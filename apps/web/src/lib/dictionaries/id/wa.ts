@@ -3,6 +3,9 @@
 export const wa = {
   consent:
     'Dengan mengirim pesan ini kamu setuju Hydromart ({PT}) mengirim pemberitahuan pesanan ke nomor WhatsApp ini: pesanan dikonfirmasi, kurir berangkat dan tiba, pembayaran, dan pengingat langganan. Balas STOP kapan saja untuk berhenti. Kamu bisa mengubahnya di aplikasi.',
+  // HD-24: the PROMO consent has its own text and version (WA_MARKETING_CONSENT_TEXT_ID in crm-service).
+  consentPromo:
+    'Kamu setuju Hydromart ({PT}) mengirim info promo dan voucher dari depot Hydromart ke nomor WhatsApp ini, paling banyak satu pesan per minggu. Balas STOP kapan saja untuk berhenti.',
   card: {
     title: 'Notifikasi WhatsApp',
     offTitle: 'Terima kabar pesanan lewat WhatsApp',

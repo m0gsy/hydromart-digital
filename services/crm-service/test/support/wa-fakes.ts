@@ -138,10 +138,11 @@ export class FakeMessages implements WaMessageRepository {
   async markSkipped(id: string, reason: string): Promise<void> {
     Object.assign(this.row(id), { status: 'SKIPPED', skipReason: reason });
   }
-  async markCancelled(id: string): Promise<boolean> {
+  async markCancelled(id: string, reason?: string): Promise<boolean> {
     const r = this.row(id);
     if (r.status !== 'QUEUED') return false;
     r.status = 'CANCELLED';
+    if (reason) r.skipReason = reason;
     return true;
   }
   async cancelQueuedForPhone(phone: string): Promise<WaMessageRecord[]> {

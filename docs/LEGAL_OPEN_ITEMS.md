@@ -68,6 +68,7 @@ item untuk direproduksi.
   sambil menyimpan baris STOP; log pesan keluar 180 hari (cukup untuk mencocokkan tagihan Meta); kunci dedupe webhook
   30 hari. Perlu dipastikan: apakah 3 tahun cukup sebagai bukti, apakah menyimpan STOP tanpa batas diizinkan, dan
   teks persetujuan versi 2026-11-29 sebelum nomor 1 dinyalakan.
+- **WhatsApp nomor 1 (HD-24): promo.** Teks persetujuan PROMO punya versi sendiri (2026-12-03, terpisah dari teks notifikasi pesanan): "paling banyak satu pesan per minggu", dikirim dari depot, bisa berhenti dengan STOP. Default yang dipakai kode, belum ditinjau pengacara: paling banyak 1 pesan promo per 7 hari dan 3 per 30 hari per nomor, hanya pukul 08.00-20.00 WIB Senin-Sabtu. Perlu dipastikan: teks itu dan batas frekuensinya sebelum WA_MARKETING_ENABLED dinyalakan.
 
 ---
 

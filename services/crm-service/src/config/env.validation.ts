@@ -60,6 +60,8 @@ export const envValidationSchema = Joi.object({
   WA_NUMBER_1_E164: Joi.string().allow('').default(''),
   WA_LEGAL_ENTITY_NAME: Joi.string().allow('').default(''),
   WA_PEER_MAX_AGE_SECONDS: Joi.string().allow('').default(''),
+  // HD-24: WhatsApp promo, on top of WA_ENABLED. Blank = off.
+  WA_MARKETING_ENABLED: Joi.string().allow('').default(''),
   // Q-6: also from x-shared. The depot-scope resolver fails CLOSED on it, so an
   // unset value does not degrade tenant isolation — it refuses every scoped request.
   DEPOT_SERVICE_URL: Joi.string()

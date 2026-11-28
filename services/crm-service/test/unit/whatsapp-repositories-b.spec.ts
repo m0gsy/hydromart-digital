@@ -25,6 +25,9 @@ describe('WaMessagePrismaRepository (sender release)', () => {
     await expect(repo.markCancelled('m1')).resolves.toBe(true);
     await expect(repo.markCancelled('m1')).resolves.toBe(false);
     expect(waMessage.updateMany).toHaveBeenCalledWith({ where: { id: 'm1', status: 'QUEUED' }, data: { status: 'CANCELLED' } });
+    waMessage.updateMany.mockResolvedValueOnce({ count: 1 });
+    await repo.markCancelled('m1', 'STOPPED');
+    expect(waMessage.updateMany).toHaveBeenLastCalledWith({ where: { id: 'm1', status: 'QUEUED' }, data: { status: 'CANCELLED', skipReason: 'STOPPED' } });
   });
 
   describe('applyStatus: forward only', () => {

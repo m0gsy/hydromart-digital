@@ -123,6 +123,8 @@ export class CrmConfigService {
   get whatsapp(): {
     enabled: boolean;
     ready: boolean;
+    /** HD-24: marketing sends, on top of `ready`. */
+    marketing: boolean;
     missing: string[];
     accessToken: string;
     appSecret: string;
@@ -152,6 +154,7 @@ export class CrmConfigService {
     return {
       enabled,
       ready: enabled && missing.length === 0,
+      marketing: enabled && missing.length === 0 && str('WA_MARKETING_ENABLED').toLowerCase() === 'true',
       missing,
       accessToken: str('WA_ACCESS_TOKEN'),
       appSecret: str('WA_APP_SECRET'),

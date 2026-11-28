@@ -5,11 +5,11 @@ import { randomUUID } from 'node:crypto';
 import { localMonthKey } from '@hydromart/platform';
 
 import { CrmConfigService } from '../../config/crm-config.service';
-import { consentState, utilityConsentForCustomer } from '../../domain/wa-consent';
+import { canSendMarketing, consentState, utilityConsentForCustomer } from '../../domain/wa-consent';
 import { WaCategory } from '../../domain/wa-cost';
 import { NotificationEvent } from '../../domain/notification-event';
 import { WA_NUMBER_1, buildTemplateParams } from '../../domain/wa-replies';
-import { WA_TEMPLATE_SPECS, WaUtilityEvent, isWaUtilityEvent } from '../../domain/wa-templates';
+import { WA_TEMPLATE_SPECS, WaUtilityEvent, isWaUtilityEvent, waSpecByName } from '../../domain/wa-templates';
 import {
   WaCapRepository,
   WaConsentRepository,
@@ -21,7 +21,7 @@ import { WhatsappEnqueuePort } from '../ports/whatsapp-enqueue.port';
 import { WhatsappSenderPort } from '../ports/whatsapp-sender.port';
 import { CRM_TOKENS } from '../tokens';
 import { NotificationService } from './notification.service';
-import { WhatsappConsentService } from './whatsapp-consent.service';
+import { WA_PEER_AIWEB, WhatsappConsentService } from './whatsapp-consent.service';
 
 /** A template message Meta did not take for a passing reason is retried by the sweep this often, then given up. */
 const MAX_ATTEMPTS = 3;
@@ -30,8 +30,6 @@ const CLAIM_STALE_MS = 2 * 60 * 1000;
 const SWEEP_BATCH = 50;
 
 export type DeliverOutcome = 'SENT' | 'RETRY' | 'FAILED' | 'CANCELLED';
-
-const specByName = (name: string) => Object.values(WA_TEMPLATE_SPECS).find((s) => s.name === name);
 
 /**
  * HD-12: the send path of WhatsApp number 1. WhatsApp is ADDITIVE: the inbox row and the push were filed before
@@ -162,14 +160,37 @@ export class WhatsappService implements WhatsappEnqueuePort {
     return this.caps.release(row.waNumber, row.monthKey, row.category as WaCategory);
   }
 
-  /** The last step: re-read consent (a STOP may have landed since), then hand the message to Meta. */
+  /**
+   * The last step: re-read consent (a STOP may have landed since), then hand the message to Meta. The purpose follows
+   * the row's category: UTILITY as before; MARKETING (HD-24) also needs the switch, a fresh AI web STOP list, the
+   * utility grant and an APPROVED template. A refusal cancels, gives the cap back and keeps the reason.
+   */
   async deliver(row: WaMessageRecord): Promise<DeliverOutcome> {
     const now = new Date();
-    if (consentState(await this.consent.listForPhone(row.phone), row.phone, 'UTILITY') !== 'GRANTED') {
-      if (await this.messages.markCancelled(row.id)) await this.release(row);
+    const marketing = row.category === 'MARKETING';
+    const cancel = async (reason: string | undefined): Promise<DeliverOutcome> => {
+      if (await this.messages.markCancelled(row.id, reason)) await this.release(row);
       return 'CANCELLED';
+    };
+    const rows = await this.consent.listForPhone(row.phone);
+    const spec = waSpecByName(row.templateName);
+    if (!marketing) {
+      if (consentState(rows, row.phone, 'UTILITY') !== 'GRANTED') return cancel(undefined);
+    } else {
+      const wa = this.config.whatsapp;
+      if (!wa.marketing) return cancel('OFF');
+      const ok = canSendMarketing({
+        rows,
+        phone: row.phone,
+        peerLastOkAt: await this.consent.peerLastOkAt(WA_PEER_AIWEB),
+        now,
+        maxAgeSeconds: wa.peerMaxAgeSeconds,
+      });
+      if (!ok.ok) return cancel(ok.reason);
+      if (consentState(rows, row.phone, 'UTILITY') !== 'GRANTED') return cancel('NO_CONSENT');
+      const template = spec ? await this.templates.get(spec.name, spec.language) : null;
+      if (template?.status !== 'APPROVED') return cancel('TEMPLATE_NOT_APPROVED');
     }
-    const spec = specByName(row.templateName);
     const params = spec ? spec.params.map((key) => row.vars[key] ?? '') : [];
     if (!spec || params.some((p) => !p)) {
       await this.messages.markFailed(row.id, 'BAD_TEMPLATE', 'Template or its parameters are not known here', now);

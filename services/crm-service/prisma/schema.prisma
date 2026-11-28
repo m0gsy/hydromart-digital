@@ -92,6 +92,12 @@ model Campaign {
   aiRequestHash   String?
   /// HD-14: the depot a depot campaign was made for (NULL = network-wide or older). A quality hold on it stops the send.
   depotId         String?             @db.Uuid
+  /// HD-24: the Meta template a WHATSAPP campaign sends (WA_MARKETING_SPECS); NULL for in-app campaigns.
+  waTemplate      String?
+  /// HD-24: the promo-service voucher the offer comes from.
+  offerVoucherId  String?
+  /// HD-24: the template parameters fixed at create (voucher text, code, validity); per-recipient ones are added at send.
+  offerSnapshot   Json?
 
   recipients CampaignRecipient[]
 
@@ -312,6 +318,8 @@ model WaOptInCode {
 model WaMessage {
   id             String    @id @default(uuid())
   notificationId String?
+  /// HD-24: the WhatsApp campaign a MARKETING message belongs to (no foreign key: the log outlives the campaign).
+  campaignId     String?
   dedupeKey      String    @unique
   customerId     String?
   phone          String
