@@ -183,7 +183,14 @@ describe('VoucherOfferHttpAdapter', () => {
 
   it('config reads PROMO_SERVICE_URL trimmed', () => {
     expect(waConfig({ PROMO_SERVICE_URL: ' http://promo:3010 ' }).promoServiceUrl).toBe('http://promo:3010');
-    expect(waConfig({}).promoServiceUrl).toBe('');
+    // Nest's ConfigService falls back to process.env, and CI's unit-gate env sets PROMO_SERVICE_URL: unset it here.
+    const saved = process.env.PROMO_SERVICE_URL;
+    delete process.env.PROMO_SERVICE_URL;
+    try {
+      expect(waConfig({}).promoServiceUrl).toBe('');
+    } finally {
+      if (saved !== undefined) process.env.PROMO_SERVICE_URL = saved;
+    }
   });
 });
 
