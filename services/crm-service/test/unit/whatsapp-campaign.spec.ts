@@ -58,11 +58,19 @@ describe('offerRefusal and offerSnapshot', () => {
     ['not started', baseOffer({ validFrom: new Date(NOW.getTime() + 1) }), 'NOT_STARTED'],
     ['no end date', baseOffer({ validUntil: null }), 'NO_END'],
     ['under 24 h left', baseOffer({ validUntil: new Date(NOW.getTime() + DAY - 1) }), 'ENDS_SOON'],
+    ['already ended', baseOffer({ validUntil: new Date(NOW.getTime() - 1) }), 'EXPIRED'],
     ['used up', baseOffer({ exhausted: true }), 'EXHAUSTED'],
     ['this depot, started, 24 h left', baseOffer({ depotId: DEPOT, validFrom: NOW, validUntil: new Date(NOW.getTime() + DAY) }), null],
     ['network-wide voucher', baseOffer(), null],
   ])('%s', (_label, offer, expected) => {
     expect(offerRefusal(offer, DEPOT, NOW)).toBe(expected);
+  });
+
+  it('the sweep does not apply the 24 h rule: a still-valid voucher with hours left goes on', () => {
+    const soon = baseOffer({ validUntil: new Date(NOW.getTime() + 3600_000) });
+    expect(offerRefusal(soon, DEPOT, NOW)).toBe('ENDS_SOON');
+    expect(offerRefusal(soon, DEPOT, NOW, true)).toBeNull();
+    expect(offerRefusal(baseOffer({ validUntil: new Date(NOW.getTime() - 1) }), DEPOT, NOW, true)).toBe('EXPIRED');
   });
 
   it('a depot voucher cannot go in a network-wide campaign', () => {
@@ -413,7 +421,7 @@ describe('WhatsApp campaign: the sweep', () => {
   it('holds the campaign when the voucher stops being valid or cannot be read, and goes on when it is good again', async () => {
     const w = build();
     const id = await launch(w, 1);
-    w.offers.offer = baseOffer({ validUntil: new Date(NOW.getTime() + 3600_000) });
+    w.offers.offer = baseOffer({ validUntil: new Date(NOW.getTime() - 3600_000) });
     expect(await sweep(w)).toMatchObject({ held: 1, sent: 0, ok: false });
     w.offers.down = true;
     expect(await sweep(w)).toMatchObject({ held: 1, sent: 0 });
@@ -421,6 +429,37 @@ describe('WhatsApp campaign: the sweep', () => {
     w.offers.offer = baseOffer();
     expect(await sweep(w)).toMatchObject({ sent: 1 });
     expect((await w.repo.findById(id))!.status).toBe(CampaignStatus.SENT);
+  });
+
+  it('keeps sending a voucher that is valid but ends in under 24 h', async () => {
+    const w = build();
+    await launch(w, 1);
+    w.offers.offer = baseOffer({ validUntil: new Date(NOW.getTime() + 3600_000) });
+    expect(await sweep(w)).toMatchObject({ sent: 1, held: 0 });
+  });
+
+  it('holds a recipient claimed after 20:00 (a batch claimed at 19:59 must not go out late), and a Sunday one', async () => {
+    const w = build();
+    await ready(w, 1);
+    const ctx = { campaignId: 'k', waTemplate: 'hm_promo_voucher', params: {} };
+    for (const at of ['2026-12-07T13:00:00Z', '2026-12-06T05:00:00Z']) {
+      jest.setSystemTime(new Date(at));
+      await expect(w.delivery.deliver(phoneOf(1), '', 'c1', ctx)).rejects.toMatchObject({ reason: 'HOURS' });
+    }
+    expect(w.sender.templates).toHaveLength(0);
+  });
+
+  it('two campaigns racing for one phone: exactly one message, the other is passed over for FREQUENCY', async () => {
+    const w = build();
+    await ready(w, 1);
+    const params = { name: 'Budi', depotName: 'D', offerText: 'diskon', code: 'HEMAT10', validUntil: '17/12/2026' };
+    const go = (campaignId: string) => w.delivery.deliver(phoneOf(1), '', 'c1', { campaignId, waTemplate: 'hm_promo_voucher', params });
+    const out = await Promise.allSettled([go('A'), go('B')]);
+    expect(out.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect((out.find((o) => o.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ message: 'FREQUENCY' });
+    expect(w.sender.templates).toHaveLength(1);
+    expect(w.caps.counters.get(`1|${MONTH}|MARKETING`)?.messages).toBe(1);
+    expect(w.messages.lockedInserts).toBe(2);
   });
 
   it('skips with the reason: a STOP, no consent, the promo flag, a promo already received this week', async () => {

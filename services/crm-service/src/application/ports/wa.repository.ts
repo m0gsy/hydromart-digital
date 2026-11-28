@@ -132,6 +132,16 @@ export interface WaMessageRepository {
   cancelQueuedForPhone(phone: string, category?: string): Promise<WaMessageRecord[]>;
   /** HD-24: when each phone last got a MARKETING message that still counts (QUEUED, SENT, DELIVERED, READ), since a date. */
   marketingTimes(phones: string[], since: Date): Promise<Map<string, Date[]>>;
+  /**
+   * HD-24: queue a MARKETING message only if the phone's earlier promo (QUEUED, SENT, DELIVERED, READ, last 30 days) still
+   * allows it. The read and the insert run under a per-phone lock, so two campaigns racing for one phone cannot both pass.
+   * DUPLICATE = this dedupe key is already there.
+   */
+  insertMarketingIfFrequencyOk(
+    input: WaMessageInput,
+    now: Date,
+    frequencyOk: (earlier: Date[]) => boolean,
+  ): Promise<'INSERTED' | 'DUPLICATE' | 'FREQUENCY'>;
   /** HD-24: every message of one campaign (bounded), for its results. */
   campaignMessages(campaignId: string): Promise<WaCampaignMessage[]>;
   /** Claims up to `limit` QUEUED rows not claimed since `staleBefore`, for the retry sweep. */

@@ -156,6 +156,23 @@ export class FakeMessages implements WaMessageRepository {
     }
     return out;
   }
+  /** Atomic like the real one: no await between the read and the push. */
+  async insertMarketingIfFrequencyOk(
+    input: WaMessageInput,
+    now: Date,
+    frequencyOk: (earlier: Date[]) => boolean,
+  ): Promise<'INSERTED' | 'DUPLICATE' | 'FREQUENCY'> {
+    this.lockedInserts += 1;
+    if (this.rows.some((r) => r.dedupeKey === input.dedupeKey)) return 'DUPLICATE';
+    const since = now.getTime() - 30 * 86_400_000;
+    const earlier = this.rows
+      .filter((r) => r.phone === input.phone && r.category === 'MARKETING' && ['QUEUED', 'SENT', 'DELIVERED', 'READ'].includes(r.status) && r.createdAt.getTime() >= since)
+      .map((r) => r.createdAt);
+    if (!frequencyOk(earlier)) return 'FREQUENCY';
+    this.rows.push({ ...input, id: randomUUID(), metaMessageId: null, attempts: 0, createdAt: new Date(Date.now() - 60_000) });
+    return 'INSERTED';
+  }
+  lockedInserts = 0;
   async campaignMessages(campaignId: string): Promise<WaCampaignMessage[]> {
     return this.rows
       .filter((r) => r.campaignId === campaignId)

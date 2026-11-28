@@ -117,6 +117,33 @@ export class WaMessagePrismaRepository implements WaMessageRepository {
     return out;
   }
 
+  async insertMarketingIfFrequencyOk(
+    input: WaMessageInput,
+    now: Date,
+    frequencyOk: (earlier: Date[]) => boolean,
+  ): Promise<'INSERTED' | 'DUPLICATE' | 'FREQUENCY'> {
+    // Everything on the transaction's own connection: a lock holder that needed a second connection from the small
+    // pool would starve the sweep's parallel recipients.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.phone}))`;
+      if (await tx.waMessage.findUnique({ where: { dedupeKey: input.dedupeKey }, select: { id: true } })) return 'DUPLICATE';
+      const earlier = await tx.waMessage.findMany({
+        where: {
+          phone: input.phone,
+          category: 'MARKETING',
+          status: { in: ['QUEUED', 'SENT', 'DELIVERED', 'READ'] },
+          createdAt: { gte: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) },
+        },
+        select: { createdAt: true },
+        take: 100,
+      });
+      if (!frequencyOk(earlier.map((r) => r.createdAt))) return 'FREQUENCY';
+      const data = { ...input, vars: input.vars as unknown as Prisma.InputJsonValue };
+      const { count } = await tx.waMessage.createMany({ data: [data], skipDuplicates: true });
+      return count === 1 ? 'INSERTED' : 'DUPLICATE';
+    });
+  }
+
   campaignMessages(campaignId: string): Promise<WaCampaignMessage[]> {
     return this.prisma.waMessage.findMany({
       where: { campaignId },

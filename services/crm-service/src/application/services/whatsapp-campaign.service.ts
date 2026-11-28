@@ -91,14 +91,19 @@ export class WhatsappCampaignService {
     return { offer: offer!, params: offerSnapshot(offer as VoucherOffer & { validUntil: Date }, depotName) };
   }
 
-  /** The sweep re-checks the offer every tick; one that cannot be read or stopped being valid holds the campaign. */
+  /**
+   * The sweep re-checks the offer every tick; one that cannot be read or is no longer valid holds the campaign, and the
+   * reason is logged. The 24 h rule is not applied here: a voucher that is still valid is sent until it ends.
+   */
   async offerStillValid(campaign: CampaignRecord, now: Date): Promise<boolean> {
+    let refusal: string | null;
     try {
-      return offerRefusal(await this.offers.byCode(campaign.offerSnapshot?.code ?? ''), campaign.depotId ?? null, now) === null;
+      refusal = offerRefusal(await this.offers.byCode(campaign.offerSnapshot?.code ?? ''), campaign.depotId ?? null, now, true);
     } catch (e) {
-      this.logger.warn(`campaign ${campaign.id} waits: voucher unreadable: ${(e as Error).message}`);
-      return false;
+      refusal = `UNREADABLE (${(e as Error).message})`;
     }
+    if (refusal) this.logger.warn(`campaign ${campaign.id} waits: voucher ${refusal}`);
+    return refusal === null;
   }
 
   /** The people of the candidate list a promo may reach now, and why the rest are left out. */

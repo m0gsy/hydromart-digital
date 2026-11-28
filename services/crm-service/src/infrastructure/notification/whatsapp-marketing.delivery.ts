@@ -8,7 +8,7 @@ import { WhatsappService } from '../../application/services/whatsapp.service';
 import { CRM_TOKENS } from '../../application/tokens';
 import { CrmConfigService } from '../../config/crm-config.service';
 import { WaMarketingHoldError, WaMarketingSkippedError } from '../../domain/errors';
-import { marketingEligibility } from '../../domain/wa-marketing';
+import { inWaMarketingHours, marketingEligibility } from '../../domain/wa-marketing';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,6 +32,8 @@ export class WhatsappMarketingDelivery implements BroadcastDeliveryPort {
   async deliver(phone: string, _message: string, customerId: string, context?: BroadcastContext): Promise<void> {
     if (!context) throw new Error('WhatsApp campaign context missing');
     const now = new Date();
+    // A batch claimed at 19:59 must not go out after 20:00 (or on a Sunday): held, tried again in the next window.
+    if (!inWaMarketingHours(now)) throw new WaMarketingHoldError('HOURS');
     // A replayed sweep (the first one died after queueing): already queued or sent, nothing more to do.
     if (await this.messages.findByDedupeKey(`wa:mkt:${context.campaignId}:${phone}`)) return;
     const category = await this.prefs.marketingAllowed(customerId).catch(() => null);
@@ -55,6 +57,7 @@ export class WhatsappMarketingDelivery implements BroadcastDeliveryPort {
       template: context.waTemplate,
       params: context.params,
     });
+    if (outcome === 'FREQUENCY') throw new WaMarketingSkippedError('FREQUENCY');
     if (outcome === 'HOLD_CAP' || outcome === 'HOLD_PAUSED') throw new WaMarketingHoldError(outcome === 'HOLD_CAP' ? 'CAP' : 'PAUSED');
     if (outcome === 'CANCELLED') throw new WaMarketingSkippedError('CANCELLED');
     if (outcome === 'FAILED') throw new Error('META_REFUSED');

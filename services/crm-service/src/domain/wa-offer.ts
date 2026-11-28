@@ -18,7 +18,7 @@ export interface VoucherOffer {
   exhausted: boolean;
 }
 
-export type OfferRefusal = 'NOT_FOUND' | 'INACTIVE' | 'NOT_STARTED' | 'NO_END' | 'ENDS_SOON' | 'EXHAUSTED' | 'GRANTED_ONLY' | 'OTHER_DEPOT';
+export type OfferRefusal = 'NOT_FOUND' | 'INACTIVE' | 'NOT_STARTED' | 'NO_END' | 'EXPIRED' | 'ENDS_SOON' | 'EXHAUSTED' | 'GRANTED_ONLY' | 'OTHER_DEPOT';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -27,14 +27,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * than 24 h left, is not offered. A GRANTED code belongs to its holders only, which a campaign audience cannot
  * prove, so it is refused (ponytail: grant lookup per recipient if a GRANTED promo is ever wanted).
  */
-export function offerRefusal(offer: VoucherOffer | null, depotId: string | null, now: Date): OfferRefusal | null {
+export function offerRefusal(
+  offer: VoucherOffer | null,
+  depotId: string | null,
+  now: Date,
+  /** The sweep: a voucher that is still valid is not held for having under 24 h left (that rule is for create and Kirim). */
+  sweep = false,
+): OfferRefusal | null {
   if (!offer) return 'NOT_FOUND';
   if (!offer.active) return 'INACTIVE';
   if (offer.audience === 'GRANTED') return 'GRANTED_ONLY';
   if (offer.depotId !== null && offer.depotId !== depotId) return 'OTHER_DEPOT';
   if (offer.validFrom && offer.validFrom > now) return 'NOT_STARTED';
   if (!offer.validUntil) return 'NO_END';
-  if (offer.validUntil.getTime() - now.getTime() < DAY_MS) return 'ENDS_SOON';
+  if (offer.validUntil <= now) return 'EXPIRED';
+  if (!sweep && offer.validUntil.getTime() - now.getTime() < DAY_MS) return 'ENDS_SOON';
   return offer.exhausted ? 'EXHAUSTED' : null;
 }
 

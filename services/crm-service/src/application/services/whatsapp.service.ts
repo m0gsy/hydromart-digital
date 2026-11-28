@@ -8,6 +8,7 @@ import { CrmConfigService } from '../../config/crm-config.service';
 import { canSendMarketing, consentState, utilityConsentForCustomer } from '../../domain/wa-consent';
 import { WaCategory } from '../../domain/wa-cost';
 import { NotificationEvent } from '../../domain/notification-event';
+import { marketingFrequencyOk } from '../../domain/wa-marketing';
 import { WA_NUMBER_1, buildTemplateParams } from '../../domain/wa-replies';
 import { WA_TEMPLATE_SPECS, WaUtilityEvent, isWaUtilityEvent, waSpecByName } from '../../domain/wa-templates';
 import {
@@ -166,7 +167,7 @@ export class WhatsappService implements WhatsappEnqueuePort {
     phone: string;
     template: string;
     params: Record<string, string>;
-  }): Promise<DeliverOutcome | 'DUPLICATE' | 'HOLD_CAP' | 'HOLD_PAUSED'> {
+  }): Promise<DeliverOutcome | 'DUPLICATE' | 'FREQUENCY' | 'HOLD_CAP' | 'HOLD_PAUSED'> {
     // ponytail: a campaign only ever carries a template it was made with, so the spec is always found.
     const spec = waSpecByName(input.template)!;
     const cap = await this.caps.getCap(WA_NUMBER_1, 'MARKETING');
@@ -175,7 +176,10 @@ export class WhatsappService implements WhatsappEnqueuePort {
     const slot = await this.reserveSlot({ waNumber: WA_NUMBER_1, monthKey }, 'MARKETING', cap.monthlyMessages);
     if (!slot.ok) return slot.reason === 'PAUSED' ? 'HOLD_PAUSED' : 'HOLD_CAP';
     const dedupeKey = `wa:mkt:${input.campaignId}:${input.phone}`;
-    const inserted = await this.messages.insertIfNew({
+    // The frequency read and the insert are ONE statement group under a per-phone lock, so two campaigns cannot both pass.
+    const now = new Date();
+    const inserted = await this.messages.insertMarketingIfFrequencyOk(
+      {
       notificationId: null,
       campaignId: input.campaignId,
       dedupeKey,
@@ -189,10 +193,13 @@ export class WhatsappService implements WhatsappEnqueuePort {
       status: 'QUEUED',
       skipReason: null,
       monthKey,
-    });
-    if (!inserted) {
+      },
+      now,
+      (earlier) => marketingFrequencyOk(earlier, now),
+    );
+    if (inserted !== 'INSERTED') {
       await this.caps.release(WA_NUMBER_1, monthKey, 'MARKETING');
-      return 'DUPLICATE';
+      return inserted;
     }
     return this.deliver((await this.messages.findByDedupeKey(dedupeKey))!);
   }

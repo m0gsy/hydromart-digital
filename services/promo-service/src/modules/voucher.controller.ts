@@ -11,6 +11,7 @@ import {
   Post,
   Query,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
@@ -272,6 +273,7 @@ export class VoucherController {
   @Get('internal/offer/:code')
   @ApiOperation({ summary: 'A voucher for a WhatsApp campaign offer (internal service auth)' })
   offer(@Param('code') code: string): Promise<VoucherOfferView> {
+    if (!/^[A-Za-z0-9._-]{1,40}$/.test(code)) throw new BadRequestException('Kode voucher tidak valid.');
     return this.vouchers.offerByCode(code);
   }
 

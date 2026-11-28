@@ -160,8 +160,25 @@ describe('VoucherOfferHttpAdapter', () => {
     const offer = await adapter().byCode('A B');
     expect(fetchMock).toHaveBeenCalledWith('http://promo:3010/api/v1/vouchers/internal/offer/A%20B', expect.objectContaining({ headers: { 'x-internal-key': 'k' } }));
     expect(offer).toEqual({ id: 'v1', code: 'A B', discountType: 'FIXED', value: 5000, minSpend: 0, maxDiscount: null, validFrom: new Date('2026-12-01T00:00:00.000Z'), validUntil: null, depotId: 'd1', audience: 'PUBLIC', active: true, exhausted: true });
-    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: 'v2', code: 'B', discountType: 'PERCENTAGE', value: 10, minSpend: 0, maxDiscount: 9000, audience: 'PUBLIC' }) });
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: 'v2', code: 'B', discountType: 'PERCENTAGE', value: 10, minSpend: 0, maxDiscount: 9000, audience: 'PUBLIC', active: false, exhausted: false }) });
     expect(await adapter().byCode('B')).toMatchObject({ maxDiscount: 9000, depotId: null, active: false, exhausted: false });
+  });
+
+  it('fails closed on a reply that is not the promised shape', async () => {
+    const good = { id: 'v', code: 'A', discountType: 'FIXED', value: 1, minSpend: 0, audience: 'PUBLIC', active: true, exhausted: false };
+    const bad: unknown[] = [null, 'x', { ...good, id: 5 }, { ...good, value: 'ten' }, { ...good, active: 'yes' }, { ...good, exhausted: undefined }, { ...good, maxDiscount: 'x' }, { ...good, validUntil: 'not a date' }, { ...good, validFrom: 7 }];
+    for (const body of bad) {
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => body });
+      await expect(adapter().byCode('A')).rejects.toBeInstanceOf(ServiceUnavailableException);
+    }
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new Error('not json');
+      },
+    });
+    await expect(adapter().byCode('A')).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
   it('config reads PROMO_SERVICE_URL trimmed', () => {
@@ -182,6 +199,28 @@ describe('Prisma repositories: WhatsApp campaign statements', () => {
       take: 20_000,
     });
     expect(out).toEqual(new Map([['a', [new Date(1), new Date(2)]], ['b', [new Date(3)]]]));
+  });
+
+  it('queues promo under a per-phone lock, only when the earlier promo still allows it', async () => {
+    const tx = {
+      $executeRaw: jest.fn(),
+      waMessage: { findUnique: jest.fn(), findMany: jest.fn(), createMany: jest.fn() },
+    };
+    const repo = new WaMessagePrismaRepository({ $transaction: (cb: (t: unknown) => unknown) => cb(tx) } as never);
+    const input = { phone: 'p', dedupeKey: 'k', vars: {} } as never;
+    const now = new Date('2026-12-07T05:00:00Z');
+    tx.waMessage.findUnique.mockResolvedValueOnce({ id: 'x' });
+    await expect(repo.insertMarketingIfFrequencyOk(input, now, () => true)).resolves.toBe('DUPLICATE');
+    tx.waMessage.findUnique.mockResolvedValue(null);
+    tx.waMessage.findMany.mockResolvedValue([{ createdAt: new Date(1) }]);
+    const seen = jest.fn().mockReturnValue(false);
+    await expect(repo.insertMarketingIfFrequencyOk(input, now, seen)).resolves.toBe('FREQUENCY');
+    expect(seen).toHaveBeenCalledWith([new Date(1)]);
+    expect(tx.waMessage.createMany).not.toHaveBeenCalled();
+    tx.waMessage.createMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    await expect(repo.insertMarketingIfFrequencyOk(input, now, () => true)).resolves.toBe('INSERTED');
+    await expect(repo.insertMarketingIfFrequencyOk(input, now, () => true)).resolves.toBe('DUPLICATE');
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(4);
   });
 
   it('reads one campaign, and cancels one category only when asked', async () => {
