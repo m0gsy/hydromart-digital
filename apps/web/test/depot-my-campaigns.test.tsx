@@ -16,6 +16,7 @@ vi.mock('@/lib/depot-context', () => ({
   useDepot: () => ({ depots: [{ id: 'd1', name: 'Pekayon' }], scopedId: 'd1', selected: null, ready: true }),
 }));
 
+import { resetWaMarketingCache } from '@/components/campaigns/wa-promo';
 import BroadcastPage from '@/app/dashboard/broadcast/page';
 import { ConfirmProvider } from '@/components/confirm';
 import { endpoints } from '@/lib/endpoints';
@@ -32,6 +33,7 @@ const draw = () =>
 
 describe('depot broadcast page · my customer campaigns (CRM-05)', () => {
   beforeEach(() => {
+    resetWaMarketingCache();
     get.mockReset().mockImplementation(async (path: string) => {
       if (String(path) === endpoints.crm.myCampaigns) {
         return {
@@ -59,6 +61,7 @@ describe('depot broadcast page · my customer campaigns (CRM-05)', () => {
       if (String(path) === endpoints.crm.myCampaigns) {
         return { items: [{ id: 'c2', name: 'Promo WA', channel: 'WHATSAPP', status: 'DRAFT', totalRecipients: 5, sentCount: 0, failedCount: 0 }] };
       }
+      if (String(path).endsWith('/whatsapp/status')) return { enabled: true, marketing: true };
       if (String(path) === endpoints.crm.myWaResults('c2')) {
         return { queued: 0, sent: 0, delivered: 0, read: 0, failed: 0, failedCodes: {}, cancelled: 0, skipped: {}, stoppedAfter: 0, costIdr: null, ordersSince: null };
       }

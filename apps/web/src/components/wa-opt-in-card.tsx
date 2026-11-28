@@ -22,7 +22,7 @@ import { useAsync } from '@/lib/use-async';
  */
 export function WaOptInCard() {
   const status = useAsync<{ enabled: boolean; marketing?: boolean; legalEntityName?: string }>(() => api.get(endpoints.whatsapp.status, true));
-  return status.data?.enabled === true ? <WaOptInBody marketing={status.data.marketing === true} entity={status.data.legalEntityName ?? ''} /> : null;
+  return status.data?.enabled === true ? <WaOptInBody marketing={status.data.marketing === true} entity={(status.data.legalEntityName ?? '').trim()} /> : null;
 }
 
 function WaOptInBody({ marketing, entity }: { marketing: boolean; entity: string }) {
@@ -74,7 +74,7 @@ function WaOptInBody({ marketing, entity }: { marketing: boolean; entity: string
       granted &&
       !(await confirm({
         title: t('wa.mkt.promo.confirmTitle'),
-        message: t('wa.consentPromo').replace('{PT}', entity),
+        message: t('wa.consentPromo').replace('{PT}', () => entity),
         confirmLabel: t('wa.mkt.promo.confirmOk'),
       }))
     )

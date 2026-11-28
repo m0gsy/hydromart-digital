@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { WhatsappLogo } from '@phosphor-icons/react';
 
 import { Badge, Button, Card, ErrorState, Field, Input, Skeleton } from '@/components/ui';
@@ -17,9 +17,30 @@ import { useAsync } from '@/lib/use-async';
  * HD-24: WhatsApp promo on number 1. Every piece here stays out of sight until `/whatsapp/status` says promo is on
  * (and while it loads or fails), and its strings come from the lazy `wa` chunk, not the shared dictionary.
  */
+let marketingRead: Promise<boolean> | null = null;
+
+/** One status read is shared by every promo piece; a failed read is forgotten so the next piece asks again. */
+export function resetWaMarketingCache(): void {
+  marketingRead = null;
+}
+
 export function useWaMarketing(): boolean {
-  const status = useAsync<{ marketing?: boolean }>(() => api.get(endpoints.whatsapp.status, true), []);
-  return status.data?.marketing === true;
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    marketingRead ??= api
+      .get<{ marketing?: boolean }>(endpoints.whatsapp.status, true)
+      .then((s) => s.marketing === true)
+      .catch(() => {
+        marketingRead = null;
+        return false;
+      });
+    void marketingRead.then((v) => alive && setOn(v));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return on;
 }
 
 const EXCLUDED_KEYS = {
@@ -142,7 +163,9 @@ export function WaPromoForm({ depotId, onCreated }: { depotId?: string; onCreate
 /** A DRAFT WhatsApp campaign is a request: nothing leaves until a second HQ person presses Kirim. */
 export function WaAwaiting() {
   const { t } = useT();
-  return useWaStrings() ? <Badge tone="warning">{t('wa.mkt.awaiting')}</Badge> : null;
+  const ready = useWaStrings();
+  const marketing = useWaMarketing();
+  return ready && marketing ? <Badge tone="warning">{t('wa.mkt.awaiting')}</Badge> : null;
 }
 
 const SKIP_REASONS = ['NO_CONSENT', 'STOPPED', 'FREQUENCY', 'PEER_STOP_UNKNOWN'];
@@ -153,11 +176,13 @@ export function WaResultsPanel({ id }: { id: string }) {
   const { customer } = useAuth();
   const own = !canViewCampaigns(customer?.role);
   const ready = useWaStrings();
-  const res = useAsync<WaResults>(
-    () => api.get(own ? endpoints.crm.myWaResults(id) : endpoints.crm.waResults(id), true),
-    [id, own],
+  const marketing = useWaMarketing();
+  // Nothing asks for results while promo is off (the routes would answer 404).
+  const res = useAsync<WaResults | null>(
+    () => (marketing ? api.get<WaResults>(own ? endpoints.crm.myWaResults(id) : endpoints.crm.waResults(id), true) : Promise.resolve(null)),
+    [id, own, marketing],
   );
-  if (!ready) return null;
+  if (!ready || !marketing) return null;
   if (res.loading) return <Skeleton className="h-24 w-full" />;
   if (res.error || !res.data) return <ErrorState message={t('wa.mkt.results.loadError')} onRetry={res.reload} />;
   const r = res.data;

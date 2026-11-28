@@ -33,7 +33,7 @@ vi.mock('@/lib/locale-context', () => ({
   useWaStrings: () => true,
 }));
 
-import { WaAwaiting, WaPromoForm, WaResultsPanel, useWaMarketing } from '@/components/campaigns/wa-promo';
+import { WaAwaiting, WaPromoForm, WaResultsPanel, resetWaMarketingCache, useWaMarketing } from '@/components/campaigns/wa-promo';
 import { WaOptInCard } from '@/components/wa-opt-in-card';
 import { endpoints } from '@/lib/endpoints';
 
@@ -59,6 +59,7 @@ const preview = {
 beforeEach(() => {
   for (const m of [get, post, toast, confirm]) m.mockReset();
   auth.role = 'MARKETING';
+  resetWaMarketingCache();
 });
 
 function Probe() {
@@ -78,6 +79,7 @@ describe('useWaMarketing', () => {
     await waitFor(() => expect(get).toHaveBeenCalled());
     expect(screen.getByText('false')).toBeTruthy();
     unmount();
+    resetWaMarketingCache();
     serve({ '/whatsapp/status': new Error('404') });
     render(<Probe />);
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
@@ -158,9 +160,16 @@ describe('WaPromoForm', () => {
 });
 
 describe('WaAwaiting', () => {
-  it('says the draft waits for HQ', () => {
-    render(<WaAwaiting />);
-    expect(screen.getByText('wa.mkt.awaiting')).toBeTruthy();
+  it('says the draft waits for HQ while promo is on, and shows nothing while it is off', async () => {
+    serve({ '/whatsapp/status': { enabled: true, marketing: true } });
+    const { unmount } = render(<WaAwaiting />);
+    expect(await screen.findByText('wa.mkt.awaiting')).toBeTruthy();
+    unmount();
+    resetWaMarketingCache();
+    serve({ '/whatsapp/status': { enabled: true, marketing: false } });
+    const { container } = render(<WaAwaiting />);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(container.textContent).toBe('');
   });
 });
 
@@ -180,7 +189,7 @@ describe('WaResultsPanel', () => {
   };
 
   it('HQ reads /wa-results: counts, skipped reasons, cost and the approximate orders', async () => {
-    serve({ '/campaigns/c1/wa-results': results });
+    serve({ '/whatsapp/status': { marketing: true }, '/campaigns/c1/wa-results': results });
     render(<WaResultsPanel id="c1" />);
     expect(await screen.findByTestId('wa-results')).toBeTruthy();
     expect(get).toHaveBeenCalledWith(endpoints.crm.waResults('c1'), true);
@@ -192,15 +201,23 @@ describe('WaResultsPanel', () => {
 
   it('a depot manager reads the own route; no rate and too soon are said plainly', async () => {
     auth.role = 'MANAGER';
-    serve({ '/campaigns/mine/c1/wa-results': { ...results, skipped: {}, costIdr: null, ordersSince: null } });
+    serve({ '/whatsapp/status': { marketing: true }, '/campaigns/mine/c1/wa-results': { ...results, skipped: {}, costIdr: null, ordersSince: null } });
     render(<WaResultsPanel id="c1" />);
     expect(await screen.findByText('wa.mkt.results.ordersTooSoon')).toBeTruthy();
     expect(get).toHaveBeenCalledWith(endpoints.crm.myWaResults('c1'), true);
     expect(screen.getByTestId('wa-results').textContent).toContain('wa.mkt.results.noRate');
   });
 
+  it('asks for nothing while promo is off', async () => {
+    serve({ '/whatsapp/status': { marketing: false } });
+    const { container } = render(<WaResultsPanel id="c1" />);
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    expect(container.textContent).toBe('');
+    expect(get).not.toHaveBeenCalledWith(endpoints.crm.waResults('c1'), true);
+  });
+
   it('says so when the results cannot be read', async () => {
-    serve({ '/wa-results': new Error('500') });
+    serve({ '/whatsapp/status': { marketing: true }, '/wa-results': new Error('500') });
     render(<WaResultsPanel id="c1" />);
     expect(await screen.findByText('wa.mkt.results.loadError')).toBeTruthy();
   });
@@ -232,6 +249,12 @@ describe('promo switch in the account card', () => {
     render(<WaOptInCard />);
     expect(await screen.findByText('wa.mkt.promo.noEntity')).toBeTruthy();
     expect((screen.getByText('wa.mkt.promo.turnOn') as HTMLButtonElement).closest('button')?.disabled).toBe(true);
+  });
+
+  it('a whitespace-only name counts as blank', async () => {
+    serve(me('NONE', '   '));
+    render(<WaOptInCard />);
+    expect(await screen.findByText('wa.mkt.promo.noEntity')).toBeTruthy();
   });
 
   it('declining the text changes nothing', async () => {
