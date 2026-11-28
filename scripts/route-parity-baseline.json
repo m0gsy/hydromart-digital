@@ -1,11 +1,6 @@
 {
   "orphans": [
-    "GET crm: /campaigns/:/wa-results",
-    "GET crm: /campaigns/mine/:/wa-results",
     "GET customer: /profile/directory",
-    "POST crm: /campaigns/depot/wa",
-    "POST crm: /campaigns/wa/preview",
-    "POST crm: /whatsapp/me/promo",
     "POST payout: /payout/withdrawals"
   ]
 }

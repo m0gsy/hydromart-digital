@@ -253,7 +253,7 @@ describe('admin service', () => {
   const consent = new FakeConsent();
   const build = (env = WA_ENV) => new WhatsappAdminService(waConfig(env), caps, templates, messages, consent);
 
-  it('lists every category with its month count, the ten templates as DRAFT, and shows "no rate" as null cost', async () => {
+  it('lists every category with its month count, the ten templates and the promo template as DRAFT, and shows "no rate" as null cost', async () => {
     caps.setCap('UTILITY', { monthlyMessages: 100, rateIdr: 250 });
     caps.setCap('MARKETING', { monthlyMessages: 10 });
     await caps.reserve('1', new Date().toISOString().slice(0, 7), 'UTILITY').catch(() => undefined);
@@ -263,7 +263,8 @@ describe('admin service', () => {
     expect(view.categories[0]).toMatchObject({ monthlyMessages: 100, rateIdr: 250 });
     expect(view.categories[1].costIdr).toBeNull();
     expect(view.categories[2]).toMatchObject({ monthlyMessages: null, paused: false, messages: 0, costIdr: null });
-    expect(view.templates).toHaveLength(WA_UTILITY_EVENTS.length);
+    expect(view.templates).toHaveLength(WA_UTILITY_EVENTS.length + 1);
+    expect(view.templates.map((t: WaTemplateRecord) => t.name)).toContain('hm_promo_voucher');
     expect(view.templates.every((t: WaTemplateRecord) => t.status === 'DRAFT')).toBe(true);
     expect(WA_UTILITY_EVENTS.every((e) => templates.rows.some((t) => t.name === WA_TEMPLATE_SPECS[e].name))).toBe(true);
   });
