@@ -1,4 +1,4 @@
-import { WA_CONSENT_TEXT_ID } from './wa-consent';
+import { WA_CONSENT_TEXT_ID, WA_MARKETING_CONSENT_TEXT_ID } from './wa-consent';
 
 /**
  * HD-12/HD-13: what number 1 answers when a customer writes to it. Free text inside the customer's own
@@ -7,13 +7,13 @@ import { WA_CONSENT_TEXT_ID } from './wa-consent';
 export const WA_NUMBER_1 = '1';
 
 export const waRegisteredReply = (legalEntity: string): string =>
-  `${WA_CONSENT_TEXT_ID.replace('{PT}', legalEntity)}\n\nBalas PROMO bila mau info promo juga.`;
+  `${WA_CONSENT_TEXT_ID.replace('{PT}', legalEntity)}\n\nBalas PROMO bila mau info promo juga (paling banyak satu pesan per minggu).`;
 
 export const WA_REPLY_CODE_INVALID = 'Kode tidak berlaku, minta kode baru di aplikasi atau kasir.';
 export const WA_REPLY_STOPPED =
   'Kamu tidak akan menerima pemberitahuan dari Hydromart di nomor ini lagi. Kalau butuh bantuan, kamu tetap bisa menulis di sini. Balas MULAI untuk mengaktifkan lagi.';
 export const WA_REPLY_STARTED = 'Oke, pemberitahuan pesanan aktif lagi di nomor ini. Balas STOP kapan saja untuk berhenti.';
-export const WA_REPLY_PROMO = 'Oke, kamu juga akan menerima info promo. Balas STOP kapan saja untuk berhenti.';
+export const waPromoReply = (legalEntity: string): string => WA_MARKETING_CONSENT_TEXT_ID.replace('{PT}', legalEntity);
 export const WA_REPLY_OTHER = 'Nomor ini khusus pemberitahuan pesanan. Balas STOP untuk berhenti.';
 
 /** One automatic reply per phone per 24 hours, so a chatty customer is never answered in a loop. */

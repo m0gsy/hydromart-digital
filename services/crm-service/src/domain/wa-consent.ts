@@ -12,6 +12,16 @@ export const WA_CONSENT_TEXT_VERSION = '2026-11-29';
 export const WA_CONSENT_TEXT_ID =
   'Dengan mengirim pesan ini kamu setuju Hydromart ({PT}) mengirim pemberitahuan pesanan ke nomor WhatsApp ini: pesanan dikonfirmasi, kurir berangkat dan tiba, pembayaran, dan pengingat langganan. Balas STOP kapan saja untuk berhenti. Kamu bisa mengubahnya di aplikasi.';
 
+/** HD-24: PROMO is its own consent with its own words and version (the utility text says nothing about promos). */
+export const WA_MARKETING_CONSENT_TEXT_VERSION = '2026-12-03';
+
+export const WA_MARKETING_CONSENT_TEXT_ID =
+  'Kamu setuju Hydromart ({PT}) mengirim info promo dan voucher dari depot Hydromart ke nomor WhatsApp ini, paling banyak satu pesan per minggu. Balas STOP kapan saja untuk berhenti.';
+
+/** The text version recorded with a ledger row of this purpose. */
+export const consentTextVersion = (purpose: 'UTILITY' | 'MARKETING'): string =>
+  purpose === 'MARKETING' ? WA_MARKETING_CONSENT_TEXT_VERSION : WA_CONSENT_TEXT_VERSION;
+
 export const WA_CONSENT_SOURCES = [
   'APP',
   'CASHIER_QR',
@@ -34,6 +44,8 @@ export interface WaConsentRow {
   waNumber: string;
   purpose: string;
   granted: boolean;
+  /** The consent text version the person saw (a MARKETING grant older than the PROMO text does not count). */
+  textVersion: string;
 }
 
 export type WaConsentState = 'GRANTED' | 'STOPPED' | 'NONE';
@@ -60,7 +72,14 @@ export function consentState(
   phone: string,
   purpose: WaPurpose,
 ): WaConsentState {
-  const mine = rows.filter((r) => r.phone === phone && r.purpose === purpose);
+  // A MARKETING grant stored before the PROMO text existed carries the utility version: it never saw the promo words.
+  // It reads as never asked (the customer sends PROMO again); a STOP counts whatever its version.
+  const mine = rows.filter(
+    (r) =>
+      r.phone === phone &&
+      r.purpose === purpose &&
+      !(purpose === 'MARKETING' && r.granted && r.textVersion < WA_MARKETING_CONSENT_TEXT_VERSION),
+  );
   if (purpose === 'UTILITY') {
     const onOne = [...currentConsents(mine).values()].find((r) => r.waNumber === '1');
     return !onOne ? 'NONE' : onOne.granted ? 'GRANTED' : 'STOPPED';
@@ -96,7 +115,7 @@ export function utilityConsentForCustomer(
 export type MarketingBlock = 'NO_CONSENT' | 'STOPPED' | 'PEER_STOP_UNKNOWN';
 
 /**
- * HD-24 will call this before any marketing send. MARKETING must be granted AND the AI web (number 2, which
+ * HD-24 calls this before any marketing send. MARKETING must be granted AND the AI web (number 2, which
  * holds the other half of the STOP list) must have synced recently: a stale or absent peer means a STOP we
  * have not heard of may exist, so the message is held (PEER_STOP_UNKNOWN), never sent on hope.
  */

@@ -101,3 +101,22 @@ export const WA_UTILITY_EVENTS = Object.keys(WA_TEMPLATE_SPECS) as WaUtilityEven
 export function isWaUtilityEvent(event: string): event is WaUtilityEvent {
   return (WA_UTILITY_EVENTS as string[]).includes(event);
 }
+
+/**
+ * HD-24: the one MARKETING template of number 1. The offer is always an existing voucher (its validity, budget and
+ * limits already live in promo-service), so Meta approves a template and not a sentence. `params` are the keys of
+ * `WaMessageRecord.vars`, in `{{n}}` order. Submit `body` as is in Meta Manager.
+ */
+export const WA_MARKETING_SPECS = {
+  voucher: {
+    name: 'hm_promo_voucher',
+    language: 'id',
+    category: 'MARKETING',
+    body: 'Halo {{1}}! {{2}} punya promo untuk kamu: {{3}}. Pakai kode {{4}} sebelum {{5}}. Balas STOP untuk berhenti menerima promo.',
+    params: ['name', 'depotName', 'offerText', 'code', 'validUntil'],
+  },
+} as const satisfies Record<string, Omit<WaTemplateSpec, 'category'> & { category: 'MARKETING' }>;
+
+/** Every template number 1 may send, by Meta name: utility and marketing. */
+export const waSpecByName = (name: string): Pick<WaTemplateSpec, 'name' | 'language' | 'params'> | undefined =>
+  [...Object.values(WA_TEMPLATE_SPECS), ...Object.values(WA_MARKETING_SPECS)].find((s) => s.name === name);

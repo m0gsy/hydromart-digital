@@ -7,14 +7,15 @@ import { ActivitySegmentPort } from '../ports/activity-segment.port';
 import { CustomerDirectoryPort } from '../ports/customer-directory.port';
 import { CrmConfigService } from '../../config/crm-config.service';
 import {
-  WA_CONSENT_TEXT_VERSION,
   WaConsentState,
   WaPurpose,
   consentState,
+  consentTextVersion,
   generateOptInCode,
   utilityConsentForCustomer,
   WA_OPT_IN_CODE_TTL_MS,
 } from '../../domain/wa-consent';
+import { WaCategory } from '../../domain/wa-cost';
 import { WA_NUMBER_1 } from '../../domain/wa-replies';
 import { normalizeWaPhone } from '../../domain/wa-phone';
 import { WaConsentRecord, WaConsentRepository, WaTransactionRepository } from '../ports/wa.repository';
@@ -112,7 +113,7 @@ export class WhatsappConsentService {
       }
     }
     for (const m of await t.messages.cancelQueuedForPhone(phone)) {
-      await t.caps.release(m.waNumber, m.monthKey, m.category as 'UTILITY');
+      await t.caps.release(m.waNumber, m.monthKey, m.category as WaCategory);
     }
   }
 
@@ -132,7 +133,7 @@ export class WhatsappConsentService {
       purpose,
       legalEntity: this.config.whatsapp.legalEntityName,
       granted,
-      textVersion: WA_CONSENT_TEXT_VERSION,
+      textVersion: consentTextVersion(purpose),
       source,
       sourceRef,
       depotId,

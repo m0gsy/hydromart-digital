@@ -122,8 +122,8 @@ export interface WaMessageRepository {
   recordInbound(eventKey: string, kind: string): Promise<boolean>;
   /** A QUEUED row that cannot go after all (cap, pause): kept with the reason, so HQ sees why. */
   markSkipped(id: string, reason: string): Promise<void>;
-  /** True when the row was still QUEUED and is now CANCELLED (a STOP landed first). */
-  markCancelled(id: string): Promise<boolean>;
+  /** True when the row was still QUEUED and is now CANCELLED (a STOP landed first); `reason` is kept as skipReason. */
+  markCancelled(id: string, reason?: string): Promise<boolean>;
   /**
    * Meta's delivery report. Forward only (SENT < DELIVERED < READ); FAILED overrides until DELIVERED. Null = no
    * such message here; `changed` false = a late or repeated report that moved nothing.

@@ -8,11 +8,12 @@ import {
   WA_NUMBER_1,
   WA_REPLY_CODE_INVALID,
   WA_REPLY_OTHER,
-  WA_REPLY_PROMO,
   WA_REPLY_STARTED,
   WA_REPLY_STOPPED,
+  waPromoReply,
   waRegisteredReply,
 } from '../../domain/wa-replies';
+import { WaCategory } from '../../domain/wa-cost';
 import { WaTransactionRepository, WaTemplateRepository } from '../ports/wa.repository';
 import { CRM_TOKENS } from '../tokens';
 import { WhatsappConsentService, customerIdsOf } from './whatsapp-consent.service';
@@ -117,7 +118,7 @@ export class WhatsappWebhookService {
       case 'PROMO':
         if (consentState(history, phone, 'UTILITY') === 'GRANTED') {
           await t.consent.append(this.consent.row(phone, latest, 'MARKETING', true, 'KEYWORD', `${wamid}:MARKETING`, null));
-          return WA_REPLY_PROMO;
+          return waPromoReply(this.config.whatsapp.legalEntityName);
         }
         return this.other(t, phone);
       default:
@@ -155,7 +156,7 @@ export class WhatsappWebhookService {
       // Meta did not bill it, or it failed: the upper-bound reservation goes back, once per message.
       const give = obj(item.pricing).billable === false || (status === 'FAILED' && applied.changed);
       if (give && (await t.messages.recordInbound(`${wamid}:release`, 'RELEASE'))) {
-        await t.caps.release(applied.record.waNumber, applied.record.monthKey, applied.record.category as 'UTILITY');
+        await t.caps.release(applied.record.waNumber, applied.record.monthKey, applied.record.category as WaCategory);
       }
     });
   }

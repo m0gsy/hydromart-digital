@@ -3,7 +3,8 @@ import { ModuleRef } from '@nestjs/core';
 import { WhatsappConsentService } from '../../src/application/services/whatsapp-consent.service';
 import { WhatsappWebhookService } from '../../src/application/services/whatsapp-webhook.service';
 import { WhatsappService } from '../../src/application/services/whatsapp.service';
-import { WA_REPLY_CODE_INVALID, WA_REPLY_OTHER, WA_REPLY_PROMO, WA_REPLY_STARTED, WA_REPLY_STOPPED } from '../../src/domain/wa-replies';
+import { WA_REPLY_CODE_INVALID, WA_REPLY_OTHER, WA_REPLY_STARTED, WA_REPLY_STOPPED, waPromoReply } from '../../src/domain/wa-replies';
+import { WA_CONSENT_TEXT_VERSION, WA_MARKETING_CONSENT_TEXT_VERSION } from '../../src/domain/wa-consent';
 import { FakeCaps, FakeConsent, FakeMessages, FakeSender, FakeActivity, FakeDirectory, FakeTemplates, FakeTx, waConfig } from '../support/wa-fakes';
 
 const PHONE = '6281234567890';
@@ -134,7 +135,9 @@ describe('WhatsappWebhookService', () => {
     it('PROMO needs utility first, then grants marketing; without it it is an ordinary message', async () => {
       await webhook.handle(payload({ messages: [text('PROMO')] }));
       expect(state('MARKETING')).toBe(true);
-      expect(lastReply()).toBe(WA_REPLY_PROMO);
+      expect(lastReply()).toBe(waPromoReply('PT Contoh'));
+      expect(consent.rows.find((r) => r.purpose === 'MARKETING')?.textVersion).toBe(WA_MARKETING_CONSENT_TEXT_VERSION);
+      expect(consent.rows.find((r) => r.purpose === 'UTILITY')?.textVersion).toBe(WA_CONSENT_TEXT_VERSION);
       await webhook.handle(payload({ messages: [text('PROMO', '6281888888888')] }));
       expect(consent.rows.some((r) => r.phone === '6281888888888')).toBe(false);
     });

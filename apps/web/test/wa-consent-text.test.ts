@@ -25,6 +25,16 @@ describe('WhatsApp consent text (HD-13)', () => {
     expect(/WA_CONSENT_TEXT_VERSION = '([^']+)'/.exec(crmConsent)?.[1]).toBe('2026-11-29');
   });
 
+  it('the PROMO consent has its own text and version, kept in line in both locales (HD-24)', () => {
+    const promo = /WA_MARKETING_CONSENT_TEXT_ID =\s*'([^']+)'/.exec(crmConsent)?.[1];
+    expect(promo).toBeTruthy();
+    expect(waId.consentPromo).toBe(promo);
+    expect(waEn.consentPromo).toBe(promo);
+    expect(promo).not.toBe(crmText);
+    // Bump this together with WA_MARKETING_CONSENT_TEXT_VERSION when the words change.
+    expect(/WA_MARKETING_CONSENT_TEXT_VERSION = '([^']+)'/.exec(crmConsent)?.[1]).toBe('2026-12-03');
+  });
+
   it('id and en carry the same keys', () => {
     const keys = (o: object, p = ''): string[] =>
       Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? keys(v, `${p}${k}.`) : [`${p}${k}`]));

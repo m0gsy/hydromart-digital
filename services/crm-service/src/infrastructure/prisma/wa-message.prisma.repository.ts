@@ -55,10 +55,10 @@ export class WaMessagePrismaRepository implements WaMessageRepository {
     await this.prisma.waMessage.update({ where: { id }, data: { status: 'SKIPPED', skipReason: reason } });
   }
 
-  async markCancelled(id: string): Promise<boolean> {
+  async markCancelled(id: string, reason?: string): Promise<boolean> {
     const { count } = await this.prisma.waMessage.updateMany({
       where: { id, status: 'QUEUED' },
-      data: { status: 'CANCELLED' },
+      data: { status: 'CANCELLED', ...(reason ? { skipReason: reason } : {}) },
     });
     return count === 1;
   }
