@@ -44,6 +44,8 @@ export interface WaConsentRow {
   waNumber: string;
   purpose: string;
   granted: boolean;
+  /** The consent text version the person saw (a MARKETING grant older than the PROMO text does not count). */
+  textVersion: string;
 }
 
 export type WaConsentState = 'GRANTED' | 'STOPPED' | 'NONE';
@@ -70,7 +72,14 @@ export function consentState(
   phone: string,
   purpose: WaPurpose,
 ): WaConsentState {
-  const mine = rows.filter((r) => r.phone === phone && r.purpose === purpose);
+  // A MARKETING grant stored before the PROMO text existed carries the utility version: it never saw the promo words.
+  // It reads as never asked (the customer sends PROMO again); a STOP counts whatever its version.
+  const mine = rows.filter(
+    (r) =>
+      r.phone === phone &&
+      r.purpose === purpose &&
+      !(purpose === 'MARKETING' && r.granted && r.textVersion < WA_MARKETING_CONSENT_TEXT_VERSION),
+  );
   if (purpose === 'UTILITY') {
     const onOne = [...currentConsents(mine).values()].find((r) => r.waNumber === '1');
     return !onOne ? 'NONE' : onOne.granted ? 'GRANTED' : 'STOPPED';

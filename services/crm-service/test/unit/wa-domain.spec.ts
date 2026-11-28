@@ -70,6 +70,7 @@ const row = (over: Partial<WaConsentRow>): WaConsentRow => ({
   waNumber: '1',
   purpose: 'UTILITY',
   granted: true,
+  textVersion: '2026-12-03',
   ...over,
 });
 
@@ -137,6 +138,21 @@ describe('currentConsents / consentState', () => {
         'MARKETING',
       ),
     ).toBe('GRANTED');
+  });
+});
+
+describe('MARKETING grants and the PROMO text version (HD-24)', () => {
+  const phone = '6281234567890';
+  it('a grant stored with the utility text version reads NONE, the new version GRANTED', () => {
+    expect(consentState([row({ purpose: 'MARKETING', textVersion: '2026-11-29' })], phone, 'MARKETING')).toBe('NONE');
+    expect(consentState([row({ purpose: 'MARKETING', textVersion: '2026-12-03' })], phone, 'MARKETING')).toBe('GRANTED');
+    expect(consentState([row({ purpose: 'MARKETING', textVersion: '2027-01-01' })], phone, 'MARKETING')).toBe('GRANTED');
+  });
+  it('a STOP after a grant is STOPPED, and a STOP counts whatever its version', () => {
+    const grant = row({ purpose: 'MARKETING' });
+    const stop = row({ purpose: 'MARKETING', granted: false, textVersion: '2026-11-29' });
+    expect(consentState([grant, stop], phone, 'MARKETING')).toBe('STOPPED');
+    expect(consentState([row({ purpose: 'MARKETING', textVersion: '2026-11-29' }), row({ purpose: 'MARKETING', granted: false })], phone, 'MARKETING')).toBe('STOPPED');
   });
 });
 

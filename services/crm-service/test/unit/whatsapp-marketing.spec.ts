@@ -63,6 +63,7 @@ describe('marketingEligibility', () => {
     waNumber,
     purpose,
     granted,
+    textVersion: '2026-12-03',
   });
   const rows = [row('UTILITY', true, 1n), row('MARKETING', true, 2n)];
   const base = {
