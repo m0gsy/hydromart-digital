@@ -78,7 +78,10 @@ import { WhatsappController } from './whatsapp.controller';
 import { WhatsappWebhookController } from './whatsapp-webhook.controller';
 import { WhatsappInternalController } from './whatsapp-internal.controller';
 import { WhatsappSyncController } from './whatsapp-sync.controller';
-import { MetaSignatureGuard, WaReadyGuard } from './whatsapp.guards';
+import { MetaSignatureGuard, WaMarketingGuard, WaReadyGuard } from './whatsapp.guards';
+import { WhatsappCampaignService } from '../application/services/whatsapp-campaign.service';
+import { VoucherOfferHttpAdapter } from '../infrastructure/http/voucher-offer.http.adapter';
+import { WhatsappMarketingDelivery } from '../infrastructure/notification/whatsapp-marketing.delivery';
 
 const providers: Provider[] = [
   PrismaService,
@@ -141,7 +144,12 @@ const providers: Provider[] = [
   WhatsappWebhookService,
   WhatsappAdminService,
   WaReadyGuard,
+  WaMarketingGuard,
   MetaSignatureGuard,
+  // HD-24: WhatsApp promo campaigns (inert while WA_MARKETING_ENABLED is blank).
+  WhatsappCampaignService,
+  { provide: CRM_TOKENS.VoucherOffer, useClass: VoucherOfferHttpAdapter },
+  { provide: CRM_TOKENS.WhatsappMarketingDelivery, useClass: WhatsappMarketingDelivery },
   { provide: CRM_TOKENS.WhatsappEnqueue, useExisting: WhatsappService },
   { provide: CRM_TOKENS.WhatsappSender, useClass: MetaWhatsappSenderAdapter },
   { provide: CRM_TOKENS.WaConsentRepository, useClass: WaConsentPrismaRepository },

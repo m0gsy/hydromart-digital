@@ -60,9 +60,8 @@
 # b2b_do_not_contact_kind_keyHash_key (customer-service, 2026-11-28, AREA-1a) sit on four tables its own migration creates:
 # built by that migration, not here, and the build is instant.
 #
-# wa_messages_campaignId_idx (crm-service, HD-24) is deliberately NOT in the table below yet: the column is added by
-# 20261203100000_wa_marketing in the SAME release, and the deploy builds these indexes BEFORE it migrates. It goes in
-# one release after the column, with the campaign sweep that reads it (HD-24 PR-B).
+# wa_messages_campaignId_idx (crm-service, HD-24 PR-B) IS in the table below: its column was added one release earlier by
+# 20261203100000_wa_marketing, so the build finds it. Never deploy it in the SAME release as that column.
 #
 # wa_consents_seq_key, wa_consents_phone_purpose_recordedAt_idx, wa_consents_customerId_purpose_recordedAt_idx,
 # wa_consents_source_sourceRef_key, wa_opt_in_codes_code_key, wa_opt_in_codes_expiresAt_idx, wa_messages_dedupeKey_key,
@@ -198,6 +197,7 @@ customer|customer_profiles_favoriteDepotId_idx|CREATE INDEX CONCURRENTLY IF NOT 
 customer|reseller_price_changes_customerId_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "reseller_price_changes_customerId_createdAt_idx" ON "reseller_price_changes"("customerId", "createdAt" DESC)
 customer|reseller_price_changes_appliedAt_effectiveAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "reseller_price_changes_appliedAt_effectiveAt_idx" ON "reseller_price_changes"("appliedAt", "effectiveAt")
 crm|notifications_event_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "notifications_event_createdAt_idx" ON "notifications"("event", "createdAt")
+crm|wa_messages_campaignId_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "wa_messages_campaignId_idx" ON "wa_messages"("campaignId")
 crm|campaigns_scheduledFor_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "campaigns_scheduledFor_idx" ON "campaigns"("scheduledFor") WHERE "scheduledFor" IS NOT NULL
 admin|scheduled_reports_enabled_nextRunAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "scheduled_reports_enabled_nextRunAt_idx" ON "scheduled_reports"("enabled", "nextRunAt")
 hr|loan_requests_employeeId_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "loan_requests_employeeId_createdAt_idx" ON "loan_requests"("employeeId", "createdAt")

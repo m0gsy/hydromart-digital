@@ -135,3 +135,10 @@ export class OptOutsDto {
   @Type(() => OptOutItemDto)
   items!: OptOutItemDto[];
 }
+
+/** HD-24: the customer's promo switch in the app. */
+export class SetPromoDto {
+  @ApiProperty()
+  @IsBoolean()
+  granted!: boolean;
+}

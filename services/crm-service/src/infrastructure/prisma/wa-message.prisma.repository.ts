@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../prisma/generated/client';
 
 import {
+  WaCampaignMessage,
   WaMessageInput,
   WaMessageRecord,
   WaMessageRepository,
@@ -100,8 +101,35 @@ export class WaMessagePrismaRepository implements WaMessageRepository {
     return rows.map((r) => this.toRecord(r));
   }
 
-  async cancelQueuedForPhone(phone: string): Promise<WaMessageRecord[]> {
-    const rows = await this.prisma.waMessage.findMany({ where: { phone, status: 'QUEUED' }, take: 500 });
+  async marketingTimes(phones: string[], since: Date): Promise<Map<string, Date[]>> {
+    const rows = await this.prisma.waMessage.findMany({
+      where: {
+        phone: { in: phones },
+        category: 'MARKETING',
+        status: { in: ['QUEUED', 'SENT', 'DELIVERED', 'READ'] },
+        createdAt: { gte: since },
+      },
+      select: { phone: true, createdAt: true },
+      take: 20_000,
+    });
+    const out = new Map<string, Date[]>();
+    for (const r of rows) out.set(r.phone, [...(out.get(r.phone) ?? []), r.createdAt]);
+    return out;
+  }
+
+  campaignMessages(campaignId: string): Promise<WaCampaignMessage[]> {
+    return this.prisma.waMessage.findMany({
+      where: { campaignId },
+      select: { phone: true, status: true, skipReason: true, errorCode: true, sentAt: true },
+      take: 50_000,
+    });
+  }
+
+  async cancelQueuedForPhone(phone: string, category?: string): Promise<WaMessageRecord[]> {
+    const rows = await this.prisma.waMessage.findMany({
+      where: { phone, status: 'QUEUED', ...(category ? { category } : {}) },
+      take: 500,
+    });
     if (rows.length === 0) return [];
     // Only the rows this UPDATE really moved: one a sweep sent a moment ago is SENT now and is not recalled.
     await this.prisma.waMessage.updateMany({

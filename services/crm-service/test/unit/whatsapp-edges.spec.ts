@@ -312,8 +312,8 @@ describe('controllers delegate', () => {
   const controller = new WhatsappController(waConfig(), consent as never, admin as never);
 
   it('status says on only when ready', () => {
-    expect(controller.status()).toEqual({ enabled: true });
-    expect(new WhatsappController(waConfig({}), consent as never, admin as never).status()).toEqual({ enabled: false });
+    expect(controller.status()).toEqual({ enabled: true, marketing: false });
+    expect(new WhatsappController(waConfig({}), consent as never, admin as never).status()).toEqual({ enabled: false, marketing: false });
   });
 
   it('routes the customer, the cashier and HQ to the services with the caller as the actor', async () => {

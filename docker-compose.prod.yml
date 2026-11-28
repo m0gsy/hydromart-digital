@@ -613,6 +613,8 @@ services:
       # is resolved from order-service under the shared internal key. Blank = an activity
       # segment fails closed, which is the safe direction: refused, never sent wider.
       ORDER_SERVICE_URL: http://order:3004
+      # HD-24: the voucher a WhatsApp campaign offers is read from promo-service (blank = no campaign can be made).
+      PROMO_SERVICE_URL: http://promo:3010
       # Web Push (design 7b). Blank = push disabled; the app still stores + WhatsApps.
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}

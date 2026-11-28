@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 
-import { ForbiddenException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 
 import { DraftSource } from '../../domain/draft-source';
+import { CampaignChannel } from '../../domain/channel';
 import { CampaignStatus, canCancel, canSend } from '../../domain/campaign-status';
 import { RecipientStatus } from '../../domain/recipient-status';
 import { renderTemplate } from '../../domain/template';
@@ -16,7 +17,10 @@ import {
   RecipientOptedOutError,
   ScheduledInPastError,
   CampaignDepotOnHoldError,
+  WaMarketingHoldError,
+  WaNeedsHqApprovalError,
 } from '../../domain/errors';
+import { WA_MARKETING_SPECS } from '../../domain/wa-templates';
 import { Page, buildPage } from '../pagination';
 import {
   CampaignRecord,
@@ -34,6 +38,7 @@ import {
 } from '../ports/customer-directory.port';
 import { BroadcastDeliveryPort } from '../ports/broadcast-delivery.port';
 import { HeldDepotsPort } from '../ports/held-depots.port';
+import { WaPreview, WaResults, WhatsappCampaignService } from './whatsapp-campaign.service';
 import { CRM_TOKENS } from '../tokens';
 
 /**
@@ -117,6 +122,9 @@ export class CampaignService {
     @Inject(CRM_TOKENS.CustomerDirectory) private readonly directory: CustomerDirectoryPort,
     @Inject(CRM_TOKENS.ActivitySegment) private readonly activity: ActivitySegmentPort,
     @Inject(CRM_TOKENS.HeldDepots) private readonly holds: HeldDepotsPort,
+    // HD-24: the WhatsApp half. Absent only in tests of the in-app path.
+    @Optional() private readonly wa?: WhatsappCampaignService,
+    @Optional() @Inject(CRM_TOKENS.WhatsappMarketingDelivery) private readonly waDelivery?: BroadcastDeliveryPort,
   ) {}
 
   /** HD-14: the depots on a quality hold, read fresh. Fails closed: unreadable is a 503, never "none held". */
@@ -295,6 +303,80 @@ export class CampaignService {
     }
   }
 
+  private requireWa(): WhatsappCampaignService {
+    if (!this.wa) throw new NotFoundException();
+    this.wa.requireOn();
+    return this.wa;
+  }
+
+  /** The depot's customers (or everyone, with no depot) the segment names; the eligibility cut is the WhatsApp service's. */
+  private async waCandidates(depotId: string | null, segment: SegmentFilter = {}) {
+    const { city, customerIds, ...activityConditions } = { ...segment, ...(depotId ? { depotId } : {}) };
+    const inSegment = hasActivityConditions(activityConditions) ? new Set(await this.activity.customersIn(activityConditions)) : null;
+    const named = customerIds?.length ? new Set(customerIds) : null;
+    const resolved = await this.directory.resolveSegmentAsService({ city });
+    return resolved.filter((r) => (!inSegment || inSegment.has(r.customerId)) && (!named || named.has(r.customerId)));
+  }
+
+  /** HD-24: who a WhatsApp promo would reach now, and why the others are left out. Writes nothing. */
+  async previewWa(depotId: string | null, segment?: SegmentFilter): Promise<WaPreview> {
+    const wa = this.requireWa();
+    const now = new Date();
+    return wa.preview(await wa.audience(await this.waCandidates(depotId, segment), now), now);
+  }
+
+  /**
+   * HD-24: a WhatsApp promo campaign, left DRAFT. The offer is always an existing voucher (checked now and again at
+   * Kirim and on every sweep tick); the audience is the people a promo may reach right now. A depot drafts, a second HQ
+   * person sends: nothing leaves from here.
+   */
+  async createWa(
+    createdBy: string,
+    input: { depotId: string | null; name: string; voucherCode: string; segment?: SegmentFilter; scheduledFor?: Date | null },
+  ): Promise<CampaignRecord> {
+    const wa = this.requireWa();
+    this.assertNotPast(input.scheduledFor);
+    const now = new Date();
+    if (input.depotId && (await this.heldDepots()).has(input.depotId)) throw new CampaignDepotOnHoldError();
+    const { offer, params } = await wa.offerFor(input.voucherCode, input.depotId, await this.depotName(input.depotId), now);
+    const { eligible } = await wa.audience(await this.waCandidates(input.depotId, input.segment), now);
+    if (eligible.length === 0) throw new NoRecipientsError();
+    const spec = WA_MARKETING_SPECS.voucher;
+    return this.repo.create({
+      createdBy,
+      name: input.name,
+      // What the person gets, for the HQ screen: the Meta template with the fixed parameters in place.
+      messageTemplate: spec.body
+        .replace('{{1}}', '{{name}}')
+        .replace(/\{\{(\d)\}\}/g, (_m, n: string) => params[spec.params[Number(n) - 1]]),
+      recipients: eligible,
+      scheduledFor: input.scheduledFor,
+      depotId: input.depotId ?? undefined,
+      channel: CampaignChannel.WHATSAPP,
+      waTemplate: spec.name,
+      offerVoucherId: offer.id,
+      offerSnapshot: params,
+    });
+  }
+
+  private async depotName(depotId: string | null): Promise<string> {
+    if (!depotId) return 'Hydromart';
+    try {
+      return (await this.holds.depotsById()).get(depotId)?.name || 'Hydromart';
+    } catch (e) {
+      this.logger.warn(`depot names unreadable: ${(e as Error).message}`);
+      throw new ServiceUnavailableException('Nama depot tidak bisa dibaca; coba lagi sebentar.');
+    }
+  }
+
+  /** HD-24: the results of a WhatsApp campaign (counts only); `onlyCreatedBy` = a depot manager reading their own. */
+  async waResults(id: string, onlyCreatedBy?: string): Promise<WaResults> {
+    const wa = this.requireWa();
+    const campaign = onlyCreatedBy ? await this.getOwn(id, onlyCreatedBy) : await this.get(id);
+    if (campaign.channel !== CampaignChannel.WHATSAPP) throw new NotFoundException();
+    return wa.results(campaign, new Date());
+  }
+
   // No defaults here on purpose: the only caller already defaults, so a second set
   // would be two places to change and a branch nothing can reach.
   private clampPage(page: number, limit: number): { p: number; l: number } {
@@ -359,6 +441,8 @@ export class CampaignService {
     if (campaign.createdBy !== actorId) {
       throw new ForbiddenException('Kampanye ini bukan milik akun Anda.');
     }
+    // HD-24: a paid WhatsApp campaign is approved by HQ; the depot cannot send its own.
+    if (campaign.channel === CampaignChannel.WHATSAPP) throw new WaNeedsHqApprovalError();
     return this.send(id);
   }
 
@@ -374,12 +458,14 @@ export class CampaignService {
     return this.get(id);
   }
 
-  async send(id: string): Promise<CampaignRecord> {
+  async send(id: string, approverId?: string): Promise<CampaignRecord> {
     const campaign = await this.repo.findById(id);
     if (!campaign) throw new CampaignNotFoundError();
     if (!canSend(campaign.status)) throw new CampaignNotDraftError();
     // HD-14: pressing Kirim is re-checked: a draft made before the hold must not go out during it.
     if (campaign.depotId && (await this.heldDepots()).has(campaign.depotId)) throw new CampaignDepotOnHoldError();
+    // HD-24: a WhatsApp campaign needs a second HQ person, promo on, a still-valid offer and room in this month's cap.
+    if (campaign.channel === CampaignChannel.WHATSAPP) await this.requireWa().assertSendable(campaign, approverId, new Date());
 
     // canSend() above is courtesy — this is the guard. A read-then-write pair is not one.
     if (!(await this.repo.markSending(id))) throw new CampaignNotDraftError();
@@ -424,7 +510,14 @@ export class CampaignService {
       const waiting = (await this.repo.findSending(1, now)).length > 0;
       return { campaigns: 0, sent: 0, failed: 0, completed: 0, skipped: 0, held: 0, ok: !waiting };
     }
-    const campaigns = await this.repo.findSending(CampaignService.MAX_CAMPAIGNS_PER_SWEEP, now, [...held]);
+    // HD-24: WhatsApp campaigns are only touched while promo is on and inside 08:00-20:00 WIB (no Sunday).
+    const waOpen = this.wa?.sweepOpen(now) ?? false;
+    const campaigns = await this.repo.findSending(
+      CampaignService.MAX_CAMPAIGNS_PER_SWEEP,
+      now,
+      [...held],
+      waOpen ? undefined : CampaignChannel.WHATSAPP,
+    );
     const heldCustomers = new Set<string>();
     if (held.size > 0 && campaigns.some((c) => !c.depotId)) {
       try {
@@ -450,6 +543,12 @@ export class CampaignService {
 
     for (const campaign of campaigns) {
       result.campaigns += 1;
+      const isWa = campaign.channel === CampaignChannel.WHATSAPP;
+      // A voucher that stopped being valid (or cannot be read) holds the campaign: nobody is claimed this tick.
+      if (isWa && !(await this.wa!.offerStillValid(campaign, now))) {
+        result.held += 1;
+        continue;
+      }
       const batch = await this.repo.claimRecipients(campaign.id, CampaignService.BATCH);
       // CRM-03: one recipient is a preference read, an inbox write and a push - three round trips
       // to the same places. Serially that is ~200 x 3 per tick; a small pool keeps the sweep inside
@@ -481,7 +580,14 @@ export class CampaignService {
           return;
         }
         try {
-          await this.delivery.deliver(recipient.phone, message, recipient.customerId);
+          await (isWa ? this.waDelivery! : this.delivery).deliver(
+            recipient.phone,
+            message,
+            recipient.customerId,
+            isWa
+              ? { campaignId: campaign.id, waTemplate: campaign.waTemplate!, params: this.wa!.paramsFor(campaign, recipient.name) }
+              : undefined,
+          );
           result.sent += 1;
           await this.repo.recordRecipientResult(
             recipient.id,
@@ -505,6 +611,12 @@ export class CampaignService {
             // An outage is not the recipient's fault: back in the queue for the next tick.
             result.held += 1;
             await this.repo.recordRecipientResult(recipient.id, RecipientStatus.PENDING, reason, null);
+            return;
+          }
+          if (e instanceof WaMarketingHoldError) {
+            // A day of waiting is over: passed over, not failed (nothing is wrong with the recipient).
+            result.skipped += 1;
+            await this.repo.recordRecipientResult(recipient.id, RecipientStatus.SKIPPED, reason, null);
             return;
           }
           result.failed += 1;

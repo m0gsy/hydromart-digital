@@ -86,6 +86,17 @@ export interface WaMessageInput {
   status: 'QUEUED' | 'SKIPPED';
   skipReason: string | null;
   monthKey: string;
+  /** HD-24: the WhatsApp campaign a MARKETING message belongs to. */
+  campaignId?: string | null;
+}
+
+/** HD-24: what the results of a campaign are counted from. */
+export interface WaCampaignMessage {
+  phone: string;
+  status: string;
+  skipReason: string | null;
+  errorCode: string | null;
+  sentAt: Date | null;
 }
 
 export interface WaMessageRecord {
@@ -114,8 +125,15 @@ export interface WaMessageRepository {
   /** Stays QUEUED for the sweep to retry, with the attempt counted. */
   markRetry(id: string): Promise<void>;
   markFailed(id: string, errorCode: string | null, error: string, at: Date): Promise<void>;
-  /** STOP: every message of this phone still waiting is cancelled. Returns them, so the caller gives their cap back. */
-  cancelQueuedForPhone(phone: string): Promise<WaMessageRecord[]>;
+  /**
+   * STOP: every message of this phone still waiting (of one category, when given: a promo-only STOP leaves the
+   * utility ones) is cancelled. Returns them, so the caller gives their cap back.
+   */
+  cancelQueuedForPhone(phone: string, category?: string): Promise<WaMessageRecord[]>;
+  /** HD-24: when each phone last got a MARKETING message that still counts (QUEUED, SENT, DELIVERED, READ), since a date. */
+  marketingTimes(phones: string[], since: Date): Promise<Map<string, Date[]>>;
+  /** HD-24: every message of one campaign (bounded), for its results. */
+  campaignMessages(campaignId: string): Promise<WaCampaignMessage[]>;
   /** Claims up to `limit` QUEUED rows not claimed since `staleBefore`, for the retry sweep. */
   claimQueued(limit: number, token: string, now: Date, staleBefore: Date): Promise<WaMessageRecord[]>;
   /** False = already seen (a Meta retry): process nothing. */

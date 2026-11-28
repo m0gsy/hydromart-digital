@@ -352,6 +352,8 @@ model WaMessage {
   @@index([status, createdAt])
   @@index([monthKey, category])
   @@index([phone, createdAt])
+  /// HD-24: the campaign results read by campaign.
+  @@index([campaignId])
   @@map("wa_messages")
 }
 

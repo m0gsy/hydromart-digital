@@ -41,4 +41,7 @@ export const CRM_TOKENS = {
   WhatsappSender: Symbol('WhatsappSender'),
   // What notifyOnce calls after the inbox row and push: the WhatsApp send path.
   WhatsappEnqueue: Symbol('WhatsappEnqueue'),
+  // HD-24: the voucher behind a WhatsApp offer (promo-service), and how a WhatsApp campaign reaches one recipient.
+  VoucherOffer: Symbol('VoucherOffer'),
+  WhatsappMarketingDelivery: Symbol('WhatsappMarketingDelivery'),
 } as const;

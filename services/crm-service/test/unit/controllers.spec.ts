@@ -424,8 +424,8 @@ describe('CampaignController', () => {
     const campaigns = {
       send: jest.fn().mockResolvedValue(record({ status: CampaignStatus.SENT, sentCount: 1 })),
     };
-    const out = await new CampaignController(campaigns as never).send('camp-1');
-    expect(campaigns.send).toHaveBeenCalledWith('camp-1');
+    const out = await new CampaignController(campaigns as never).send('camp-1', { sub: 'staff' } as never);
+    expect(campaigns.send).toHaveBeenCalledWith('camp-1', 'staff');
     expect(out.status).toBe(CampaignStatus.SENT);
   });
 });

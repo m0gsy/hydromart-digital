@@ -359,6 +359,7 @@ services:
       LOYALTY_SERVICE_URL: http://loyalty:3009
       # Activity half of a broadcast segment; blank would fail closed, not send wider.
       ORDER_SERVICE_URL: http://order:3004
+      PROMO_SERVICE_URL: http://promo:3010
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3012/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s

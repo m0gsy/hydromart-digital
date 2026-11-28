@@ -12,5 +12,15 @@
  * message, and moves on — one bad recipient must not abandon the batch.
  */
 export interface BroadcastDeliveryPort {
-  deliver(phone: string, message: string, customerId: string): Promise<void>;
+  /**
+   * `context` is set for a WhatsApp campaign only (HD-24): the campaign, its Meta template and the parameters
+   * fixed at create plus this recipient's name. The in-app delivery ignores it.
+   */
+  deliver(phone: string, message: string, customerId: string, context?: BroadcastContext): Promise<void>;
+}
+
+export interface BroadcastContext {
+  campaignId: string;
+  waTemplate: string;
+  params: Record<string, string>;
 }
