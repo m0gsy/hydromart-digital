@@ -168,6 +168,7 @@ export const wa = {
       onToast: 'Promo info turned on',
       offToast: 'Promo info turned off',
       error: 'Could not change it yet. Try again.',
+      noEntity: 'Cannot be turned on yet: the company name is not set.',
     },
   },
 };

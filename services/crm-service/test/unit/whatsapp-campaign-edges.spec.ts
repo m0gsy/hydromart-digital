@@ -64,7 +64,8 @@ describe('WaMarketingGuard and the promo routes', () => {
   it('the status carries `marketing`, and the promo switch goes to the consent service as the caller', async () => {
     const consent = { setPromo: jest.fn().mockResolvedValue({ promo: 'GRANTED' }) };
     const controller = new WhatsappController(waConfig(ON), consent as never, {} as never);
-    expect(controller.status()).toEqual({ enabled: true, marketing: true });
+    expect(controller.status()).toEqual({ enabled: true, marketing: true, legalEntityName: expect.any(String) });
+    expect(new WhatsappController(waConfig({ ...ON, WA_LEGAL_ENTITY_NAME: '' }), consent as never, {} as never).status().legalEntityName).toBe('');
     await expect(controller.setPromo({ sub: 'c1' } as never, { granted: true })).resolves.toEqual({ promo: 'GRANTED' });
     expect(consent.setPromo).toHaveBeenCalledWith('c1', true);
   });

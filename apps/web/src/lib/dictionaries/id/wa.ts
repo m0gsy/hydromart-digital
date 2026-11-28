@@ -167,6 +167,7 @@ export const wa = {
       onToast: 'Info promo diaktifkan',
       offToast: 'Info promo dimatikan',
       error: 'Belum bisa mengubah. Coba lagi.',
+      noEntity: 'Belum bisa diaktifkan: nama perusahaan belum diisi.',
     },
   },
 };

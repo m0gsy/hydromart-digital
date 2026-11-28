@@ -207,7 +207,7 @@ describe('WaResultsPanel', () => {
 });
 
 describe('promo switch in the account card', () => {
-  const me = (promo?: string) => ({ '/whatsapp/status': { enabled: true, marketing: true }, '/whatsapp/me': { state: 'GRANTED', phone: '+62', promo } });
+  const me = (promo?: string, legalEntityName = 'PT Contoh') => ({ '/whatsapp/status': { enabled: true, marketing: true, legalEntityName }, '/whatsapp/me': { state: 'GRANTED', phone: '+62', promo } });
 
   it('is hidden while promo is off', async () => {
     serve({ '/whatsapp/status': { enabled: true, marketing: false }, '/whatsapp/me': { state: 'GRANTED', phone: '+62' } });
@@ -225,6 +225,13 @@ describe('promo switch in the account card', () => {
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'wa.consentPromo' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith(endpoints.whatsapp.promo, { granted: true }, true));
     expect(toast).toHaveBeenCalledWith('wa.mkt.promo.onToast', 'success');
+  });
+
+  it('without a company name the switch stays disabled and says why', async () => {
+    serve(me('NONE', ''));
+    render(<WaOptInCard />);
+    expect(await screen.findByText('wa.mkt.promo.noEntity')).toBeTruthy();
+    expect((screen.getByText('wa.mkt.promo.turnOn') as HTMLButtonElement).closest('button')?.disabled).toBe(true);
   });
 
   it('declining the text changes nothing', async () => {

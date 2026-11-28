@@ -21,11 +21,11 @@ import { useAsync } from '@/lib/use-async';
  * off (or the app is older than the server) the account screen shows nothing at all. Nothing here sends.
  */
 export function WaOptInCard() {
-  const status = useAsync<{ enabled: boolean; marketing?: boolean }>(() => api.get(endpoints.whatsapp.status, true));
-  return status.data?.enabled === true ? <WaOptInBody marketing={status.data.marketing === true} /> : null;
+  const status = useAsync<{ enabled: boolean; marketing?: boolean; legalEntityName?: string }>(() => api.get(endpoints.whatsapp.status, true));
+  return status.data?.enabled === true ? <WaOptInBody marketing={status.data.marketing === true} entity={status.data.legalEntityName ?? ''} /> : null;
 }
 
-function WaOptInBody({ marketing }: { marketing: boolean }) {
+function WaOptInBody({ marketing, entity }: { marketing: boolean; entity: string }) {
   const { t } = useT();
   const { confirm } = useConfirm();
   const strings = useWaStrings();
@@ -74,7 +74,7 @@ function WaOptInBody({ marketing }: { marketing: boolean }) {
       granted &&
       !(await confirm({
         title: t('wa.mkt.promo.confirmTitle'),
-        message: t('wa.consentPromo').replace(' ({PT})', ''),
+        message: t('wa.consentPromo').replace('{PT}', entity),
         confirmLabel: t('wa.mkt.promo.confirmOk'),
       }))
     )
@@ -113,12 +113,14 @@ function WaOptInBody({ marketing }: { marketing: boolean }) {
             <div className="flex flex-col gap-1 border-t border-app pt-2" data-testid="wa-promo-switch">
               <p className="text-sm font-semibold">{t('wa.mkt.promo.title')}</p>
               <p className="text-xs text-muted">{t('wa.mkt.promo.body')}</p>
+              {!entity && <p className="text-xs text-muted">{t('wa.mkt.promo.noEntity')}</p>}
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 <Chip tone="tint">{t(me.data?.promo === 'GRANTED' ? 'wa.mkt.promo.on' : 'wa.mkt.promo.off')}</Chip>
               </p>
               <Button
                 variant="secondary"
                 loading={busy}
+                disabled={!entity && me.data?.promo !== 'GRANTED'}
                 onClick={() => void setPromo(me.data?.promo !== 'GRANTED')}
               >
                 {t(me.data?.promo === 'GRANTED' ? 'wa.mkt.promo.turnOff' : 'wa.mkt.promo.turnOn')}
