@@ -297,6 +297,12 @@ export const insight = {
     // (`depotCampaign`): its segment is pinned server-side to the depotId the
     // DepotScopeGuard already checked, so a depot cannot reach another depot's customers.
     createDepotCampaign: '/crm/api/v1/campaigns/depot',
+    // HD-24: a WhatsApp promo is drafted here, previewed first, and sent only after a second HQ person presses Kirim.
+    createDepotWaCampaign: '/crm/api/v1/campaigns/depot/wa',
+    createWaCampaign: '/crm/api/v1/campaigns/wa',
+    previewWaCampaign: '/crm/api/v1/campaigns/wa/preview',
+    waResults: (id: string) => `/crm/api/v1/campaigns/${id}/wa-results`,
+    myWaResults: (id: string) => `/crm/api/v1/campaigns/mine/${id}/wa-results`,
     // Named audience definitions (21d). Saving is an upsert BY NAME: two rows sharing a
     // label is how two people message different lists believing they picked the same one.
     savedSegments: '/crm/api/v1/segments',

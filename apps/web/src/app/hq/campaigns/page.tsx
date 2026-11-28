@@ -11,6 +11,7 @@ import {
   type Audience,
 } from '@/components/campaigns/audience-picker';
 import { CampaignList } from '@/components/campaigns/campaign-list';
+import { WaPromoForm, useWaMarketing } from '@/components/campaigns/wa-promo';
 import { HqPageHeader } from '@/components/hq/page-header';
 import { useAuth } from '@/lib/auth-context';
 import { Button, Card, Field, Input } from '@/components/ui';
@@ -45,6 +46,7 @@ export default function HqCampaignBuilderPage() {
   // HEAD_OFFICE and DIREKTUR read campaigns (campaignRead) but may not send one: the builder
   // was drawn for them anyway and its send came back 403. They get the list.
   const canManage = canManageCampaigns(customer?.role);
+  const marketing = useWaMarketing();
 
   /**
    * Conditions handed over in the URL. The segment form (now the audience step below) put
@@ -277,6 +279,8 @@ export default function HqCampaignBuilderPage() {
           </Card>
         </>
       )}
+
+      {canManage && marketing && <WaPromoForm onCreated={() => setListVersion((v) => v + 1)} />}
 
       {/* Flow plan 5c: what was sent can be seen again, read back and stopped here too — the
           same list the depot console has. It used to vanish the moment it was sent. */}

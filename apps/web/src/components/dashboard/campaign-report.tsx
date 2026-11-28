@@ -1,5 +1,6 @@
 'use client';
 
+import { WaResultsPanel } from '@/components/campaigns/wa-promo';
 import { Sheet } from '@/components/overlay';
 import { useT } from '@/lib/locale-context';
 import { Badge, ErrorState, Skeleton } from '@/components/ui';
@@ -46,6 +47,10 @@ export function CampaignReport({ campaignId, onClose }: { campaignId: string; on
             ) : null}
             <p className="whitespace-pre-wrap text-sm text-muted">{detail.data.messageTemplate}</p>
           </div>
+
+          {detail.data.channel === 'WHATSAPP' && (
+            <WaResultsPanel id={campaignId} />
+          )}
 
           <dl className="grid grid-cols-3 gap-2 text-center text-sm">
             <div className="rounded-2xl border border-app p-2.5">

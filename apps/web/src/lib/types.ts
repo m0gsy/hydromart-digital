@@ -3859,6 +3859,30 @@ export interface WaMe {
   state: WaMeState;
   /** `+62 8xx-xxxx-1234`, already masked by the server. */
   phone: string | null;
+  /** HD-24: the promo switch; only present while WhatsApp promo is on. */
+  promo?: WaMeState;
+}
+/** HD-24: who a WhatsApp promo would reach and why the rest are left out. */
+export interface WaPreview {
+  eligible: number;
+  excluded: Record<'NO_CONSENT' | 'STOPPED' | 'FREQUENCY' | 'NO_ACCOUNT', number>;
+  /** null = no rate entered yet. */
+  estimatedCostIdr: number | null;
+  roomThisMonth: number;
+}
+/** HD-24: counts only, from the message ledger. */
+export interface WaResults {
+  queued: number;
+  sent: number;
+  delivered: number;
+  read: number;
+  failed: number;
+  failedCodes: Record<string, number>;
+  cancelled: number;
+  skipped: Record<string, number>;
+  stoppedAfter: number;
+  costIdr: number | null;
+  ordersSince: { days: number; customers: number } | null;
 }
 export type WaContactState = 'OPTED_IN' | 'STOPPED' | 'NONE';
 export type WaCategory = 'UTILITY' | 'MARKETING' | 'AUTHENTICATION' | 'SERVICE';

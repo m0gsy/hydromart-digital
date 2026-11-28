@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ChatCircleText, PaperPlaneTilt } from '@phosphor-icons/react';
 
+import { WaAwaiting } from '@/components/campaigns/wa-promo';
 import { useConfirm } from '@/components/confirm';
 import { CampaignReport } from '@/components/dashboard/campaign-report';
 import { Badge, Button, Card, CenterState, ErrorState, ListFooter, Skeleton } from '@/components/ui';
@@ -97,6 +98,7 @@ function CampaignCard({
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {campaign.source === 'AI' ? <Badge tone="brand">{t('dashboard.campaigns.aiBadge')}</Badge> : null}
+          {campaign.channel === 'WHATSAPP' && campaign.status === 'DRAFT' ? <WaAwaiting /> : null}
           <Badge tone={STATUS_TONE[campaign.status]}>{campaign.status}</Badge>
         </div>
       </div>

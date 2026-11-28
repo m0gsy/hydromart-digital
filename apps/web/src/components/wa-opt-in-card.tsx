@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { WhatsappLogo } from '@phosphor-icons/react';
 
+import { useConfirm } from '@/components/confirm';
 import { Button, Card, Chip } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import { api } from '@/lib/api';
@@ -20,12 +21,13 @@ import { useAsync } from '@/lib/use-async';
  * off (or the app is older than the server) the account screen shows nothing at all. Nothing here sends.
  */
 export function WaOptInCard() {
-  const status = useAsync<{ enabled: boolean }>(() => api.get(endpoints.whatsapp.status, true));
-  return status.data?.enabled === true ? <WaOptInBody /> : null;
+  const status = useAsync<{ enabled: boolean; marketing?: boolean }>(() => api.get(endpoints.whatsapp.status, true));
+  return status.data?.enabled === true ? <WaOptInBody marketing={status.data.marketing === true} /> : null;
 }
 
-function WaOptInBody() {
+function WaOptInBody({ marketing }: { marketing: boolean }) {
   const { t } = useT();
+  const { confirm } = useConfirm();
   const strings = useWaStrings();
   const { toast } = useToast();
   const me = useAsync<WaMe>(() => api.get(endpoints.whatsapp.me, true));
@@ -66,6 +68,29 @@ function WaOptInBody() {
     }
   }
 
+  // HD-24: the promo switch. Turning it on shows the promo consent text first; the server records that text's version.
+  async function setPromo(granted: boolean) {
+    if (
+      granted &&
+      !(await confirm({
+        title: t('wa.mkt.promo.confirmTitle'),
+        message: t('wa.consentPromo').replace(' ({PT})', ''),
+        confirmLabel: t('wa.mkt.promo.confirmOk'),
+      }))
+    )
+      return;
+    setBusy(true);
+    try {
+      await api.post(endpoints.whatsapp.promo, { granted }, true);
+      toast(t(granted ? 'wa.mkt.promo.onToast' : 'wa.mkt.promo.offToast'), 'success');
+      reload();
+    } catch {
+      toast(t('wa.mkt.promo.error'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const state = me.data?.state ?? null;
   // The state is unknown while it loads or when it cannot be read: show nothing rather than a wrong button.
   if (!state || !strings) return null;
@@ -84,6 +109,22 @@ function WaOptInBody() {
           <Button variant="secondary" loading={busy} onClick={() => void disconnect()}>
             {t('wa.card.disconnect')}
           </Button>
+          {marketing && (
+            <div className="flex flex-col gap-1 border-t border-app pt-2" data-testid="wa-promo-switch">
+              <p className="text-sm font-semibold">{t('wa.mkt.promo.title')}</p>
+              <p className="text-xs text-muted">{t('wa.mkt.promo.body')}</p>
+              <p className="flex flex-wrap items-center gap-2 text-sm">
+                <Chip tone="tint">{t(me.data?.promo === 'GRANTED' ? 'wa.mkt.promo.on' : 'wa.mkt.promo.off')}</Chip>
+              </p>
+              <Button
+                variant="secondary"
+                loading={busy}
+                onClick={() => void setPromo(me.data?.promo !== 'GRANTED')}
+              >
+                {t(me.data?.promo === 'GRANTED' ? 'wa.mkt.promo.turnOff' : 'wa.mkt.promo.turnOn')}
+              </Button>
+            </div>
+          )}
         </>
       ) : (
         <>
