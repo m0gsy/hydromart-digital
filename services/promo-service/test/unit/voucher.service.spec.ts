@@ -615,3 +615,35 @@ describe('VoucherService · expiry nudge', () => {
     expect(await service.notifyExpiring(NOW)).toEqual({ notified: 0, skipped: 0, failed: 1, ok: false });
   });
 });
+
+// HD-24: the view crm-service reads before a voucher goes into a WhatsApp campaign.
+describe('VoucherService.offerByCode (HD-24)', () => {
+  let repo: InMemoryVoucherRepository;
+  let service: VoucherService;
+
+  beforeEach(() => {
+    repo = new InMemoryVoucherRepository();
+    service = new VoucherService(repo, new FakeCustomerLookup(), new FakeNotification());
+  });
+
+  it('reports a voucher whatever its state, with no exhausted flag while there is room', async () => {
+    await service.create(baseVoucher({ active: false, budgetCap: 1000, usageLimit: 5 }));
+    expect(await service.offerByCode('hemat10')).toMatchObject({ code: 'HEMAT10', active: false, audience: 'PUBLIC', depotId: null, exhausted: false });
+  });
+
+  it('is exhausted when the usage limit is reached', async () => {
+    await service.create(baseVoucher({ usageLimit: 2 }));
+    repo.vouchers[0].usedCount = 2;
+    expect((await service.offerByCode('HEMAT10')).exhausted).toBe(true);
+  });
+
+  it('is exhausted when the discount budget is burned', async () => {
+    const v = await service.create(baseVoucher({ budgetCap: 1000 }));
+    repo.redemptions.push({ voucherId: v.id, discountApplied: 1000, releasedAt: null } as never);
+    expect((await service.offerByCode('HEMAT10')).exhausted).toBe(true);
+  });
+
+  it('answers an unknown code as not found', async () => {
+    await expect(service.offerByCode('NOSUCH')).rejects.toThrow(/not found|tidak/i);
+  });
+});

@@ -57,6 +57,23 @@ export interface PublicVoucherPreview {
   categoryId: string | null;
 }
 
+/** HD-24: what crm-service needs to offer a voucher over WhatsApp (read with the internal key, never public). */
+export interface VoucherOfferView {
+  id: string;
+  code: string;
+  discountType: DiscountType;
+  value: number;
+  minSpend: number;
+  maxDiscount: number | null;
+  validFrom: Date | null;
+  validUntil: Date | null;
+  depotId: string | null;
+  audience: string;
+  active: boolean;
+  /** The usage limit or the discount budget is used up. */
+  exhausted: boolean;
+}
+
 export interface WalletVoucher {
   voucher: VoucherRecord;
   status: VoucherStatus;
@@ -234,6 +251,26 @@ export class VoucherService {
     const voucher = await this.repo.findByCode(code.toUpperCase());
     if (!voucher) throw new VoucherNotFoundError();
     return voucher;
+  }
+
+  /** HD-24: a voucher as a WhatsApp campaign sees it, whatever its state; the caller (crm) decides what may go out. */
+  async offerByCode(code: string): Promise<VoucherOfferView> {
+    const v = await this.getByCode(code);
+    const burned = v.budgetCap !== null ? await this.repo.sumRedemptionsFor(v.id) : 0;
+    return {
+      id: v.id,
+      code: v.code,
+      discountType: v.discountType,
+      value: v.value,
+      minSpend: v.minSpend,
+      maxDiscount: v.maxDiscount,
+      validFrom: v.validFrom,
+      validUntil: v.validUntil,
+      depotId: v.depotId,
+      audience: v.audience,
+      active: v.active,
+      exhausted: (v.usageLimit !== null && v.usedCount >= v.usageLimit) || (v.budgetCap !== null && burned >= v.budgetCap),
+    };
   }
 
   /**
