@@ -12,8 +12,8 @@
 #   bash scripts/install-host-cron.sh --remove  # take them out again
 #
 # Idempotent: the block is delimited by markers and replaced wholesale, so running it
-# twice installs one copy and running it after an edit updates in place. Nothing outside
-# the markers in the user's crontab is touched.
+# twice installs one copy and running it after an edit updates in place. Outside the markers
+# only the hand-written lines this block replaces are removed (see `legacy` below).
 #
 # Runs as the deploy user, not root — every job here only needs docker socket access,
 # which that user already has (it is what deploy.sh uses).
@@ -168,9 +168,10 @@ AIWEB_DRILL_LOG=$AIWEB_DRILL_LOG_PATH
 15 6 * * 1 cd $REPO && . ./scripts/load-env.sh && bash scripts/explain-hot-queries.sh >> /var/log/hydromart-ops-checks.log 2>&1
 
 # Old tagged images. Each deploy leaves the previous tag behind and nothing removed it:
-# 3315 images / 130 GB on 2026-11-08, root disk at 90%, DiskSpaceLow firing. Sunday, after
-# the Saturday-night deploys are done; keeps the last 7 days as rollback targets.
-0 4 * * 0 cd $REPO && bash scripts/docker-gc.sh --old-images >> /var/log/hydromart-ops-checks.log 2>&1
+# 3315 images / 130 GB on 2026-11-08, root disk at 90%, DiskSpaceLow firing. Daily, keeping
+# what was pulled in the last 48 hours: on 22-29 Nov 2026 deploys added ~10 GB a day, more than
+# a weekly run keeping a week can hold on this disk. A rollback pulls its images from the registry.
+0 4 * * * cd $REPO && bash scripts/docker-gc.sh --old-images >> /var/log/hydromart-ops-checks.log 2>&1
 
 # Login is an SMS one-time code, and the credit that pays for it was watched by nobody: at zero
 # nobody signs in on any depot, and the first report would be a customer. Asks Zenziva from
@@ -226,6 +227,25 @@ for f in hydromart-backup hydromart-restore-drill hydromart-watchdog hydromart-o
   fi
 done
 
+# The systemd journal (owner decision 2026-11-29). By default it may grow to 10% of the
+# filesystem, and it held 2.4 GB of the disk the database lives on. It is capped at 500 MB with
+# the same file that was put on the box that day, so a box that already has it is not restarted.
+# Without passwordless sudo it says so and goes on: the cron block matters more than the cap.
+JOURNALD_CONF=/etc/systemd/journald.conf.d/hydromart.conf
+JOURNALD_WANT='[Journal]
+# hydromart (owner decision 2026-11-29): the journal was 2.4 GB on the disk that holds the database.
+SystemMaxUse=500M'
+if [ "$(cat "$JOURNALD_CONF" 2>/dev/null)" != "$JOURNALD_WANT" ]; then
+  if sudo -n mkdir -p "$(dirname "$JOURNALD_CONF")" 2>/dev/null &&
+    printf '%s\n' "$JOURNALD_WANT" | sudo -n tee "$JOURNALD_CONF" >/dev/null 2>&1 &&
+    sudo -n systemctl restart systemd-journald 2>/dev/null; then
+    echo "the systemd journal is capped at 500 MB ($JOURNALD_CONF)"
+  else
+    echo "!! could not cap the systemd journal (no passwordless sudo?). Run once as root:" >&2
+    echo "   mkdir -p $(dirname "$JOURNALD_CONF") && printf '[Journal]\\nSystemMaxUse=500M\\n' > $JOURNALD_CONF && systemctl restart systemd-journald" >&2
+  fi
+fi
+
 # Retire the hand-written lines this block replaces, not just an older copy of the block.
 #
 # Measured on the live box 2026-08-17: installing the block left the four pre-marker lines
@@ -234,10 +254,16 @@ done
 # 2026-08-11. Two full pg_dumps at 03:00 and two watchdogs every five minutes is a worse
 # state than before the fix, and nothing would have said so.
 #
-# The two markers are narrow on purpose: `set -a` is the exact defect being retired, and
-# the home-dir BACKUP_DIR is the one override the old backup line carried. Anything else
-# in the user's crontab (docker-gc, whatever ops added by hand) is left alone.
-legacy='(set -a; *\. *\./\.env|BACKUP_DIR=.*/backups .*scripts/backup-db\.sh)'
+# The markers are narrow on purpose: `set -a` is the exact defect being retired, and the
+# home-dir BACKUP_DIR is the one override the old backup line carried. Anything else in the
+# user's crontab (whatever ops added by hand) is left alone, with one exception.
+#
+# The exception is docker-gc.sh. The box kept a hand-written `0 4 * * 0 .../docker-gc.sh` line
+# beside this block's own 04:00 run. The daemon allows one prune at a time, so on 22 and 29 Nov
+# 2026 the block's --old-images run died on "a prune operation is already running", and the
+# root disk reached 85% (measured 2026-11-29). The block's line is deleted before this grep
+# runs, so any docker-gc.sh line still left is a hand-written duplicate.
+legacy='(set -a; *\. *\./\.env|BACKUP_DIR=.*/backups .*scripts/backup-db\.sh|scripts/docker-gc\.sh)'
 
 # `|| true`: with no crontab yet, or one that is only this block, nothing is left for grep to
 # select and it exits 1; under pipefail that ended the group before `block`, and `crontab -`

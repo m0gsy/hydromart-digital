@@ -506,7 +506,7 @@ else
   fi
   if [ -n "$DISK_FINDING" ]; then
     log "!! $DISK_FINDING"
-    log "   This disk holds the database AND every backup of it. Free some: bash scripts/docker-gc.sh"
+    log "   This disk holds the database AND every backup of it. Free some: bash scripts/docker-gc.sh --old-images"
     alert "disk on $(hostname 2>/dev/null || echo box): $DISK_FINDING (databases $DB_PRETTY)"
   fi
   if [ "$DB_PRETTY" = "unreadable" ]; then
@@ -1155,6 +1155,16 @@ if health_ok; then
   echo "$PREV_SHA" > "$STATE_DIR/prev-sha"   # one step back, for manual rollback
   echo "$NEW_SHA" > "$LAST_GOOD"
   log "DEPLOY OK → $NEW_SHA (previous good: $PREV_SHA)"
+  # Owner decision 2026-11-29: the images are cleaned where they arrive. Every deploy pulls a
+  # release (19 images), and nothing removed the old ones but a weekly job, which had died
+  # quietly. On 22-29 Nov that piled up ~10 GB a day and the disk this database lives on reached
+  # 85%. Kept: this release and the one before it; a rollback further back pulls from the
+  # registry. `timeout` and `||`: a cleanup must never fail or hold a deploy that worked.
+  # docker-gc.sh alerts on its own failure.
+  if registry_mode; then
+    timeout 600 bash scripts/docker-gc.sh --keep-releases "$NEW_SHA" "$PREV_SHA" ||
+      log "!! the release image cleanup did not finish; the daily docker-gc run catches up"
+  fi
   # HD-9: the AI web, the second compose project (infra/aiweb/). After the gate, on purpose:
   # hydromart is already live and recorded as good, nothing below can roll it back, and the AI
   # web never runs a release hydromart then rolls back from under it. Its own script pulls,

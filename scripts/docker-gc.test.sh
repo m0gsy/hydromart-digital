@@ -13,8 +13,10 @@ check() {
 # A fake `docker` that just prints its arguments, so the test reads the commands rather than
 # running them.
 tmp="$(mktemp -d)"
-# The deploy's stack lock that --old-images takes: a file of this test's own, never the checkout's.
+# The deploy's stack lock that --old-images takes, and the lock every run queues on: files of
+# this test's own, never the checkout's.
 export STACK_LOCK="$tmp/stack.lock"
+export GC_LOCK="$tmp/gc.lock"
 unset HYDROMART_STACK_LOCKED
 cat > "$tmp/fake-docker" <<'EOF'
 #!/usr/bin/env bash
@@ -27,14 +29,98 @@ images="$(DOCKER_BIN="$tmp/fake-docker" bash scripts/docker-gc.sh --images-only 
 imagePrune="$(DOCKER_BIN="$tmp/fake-docker" bash scripts/docker-gc.sh --images-only 2>/dev/null | grep -c 'image prune' || true)"
 
 # HD-1: scoped to this project's label (project-isolation.test.sh covers the two-project box).
-oldFlag="$(DOCKER_BIN="$tmp/fake-docker" bash scripts/docker-gc.sh --old-images 2>/dev/null | grep -c 'image prune -f -a --filter until=168h --filter label=com.docker.compose.project=hydromart' || true)"
+oldFlag="$(DOCKER_BIN="$tmp/fake-docker" bash scripts/docker-gc.sh --old-images 2>/dev/null | grep -c 'image prune -f -a --filter until=48h --filter label=com.docker.compose.project=hydromart' || true)"
 defaultAll="$(DOCKER_BIN="$tmp/fake-docker" bash scripts/docker-gc.sh 2>/dev/null | grep -c 'prune -a' || true)"
 batchAll="$(DOCKER_BIN="$tmp/fake-docker" bash scripts/docker-gc.sh --images-only 2>/dev/null | grep -c 'prune -a' || true)"
-check "--old-images prunes unused tagged images older than 7 days" 1 "$oldFlag"
+check "--old-images prunes unused tagged images pulled more than 48 hours ago" 1 "$oldFlag"
 check "the default run never uses prune -a" 0 "$defaultAll"
 check "--images-only (between batches) never uses prune -a" 0 "$batchAll"
-cronWired="$(grep -c 'docker-gc.sh --old-images' scripts/install-host-cron.sh || true)"
-check "the weekly cron runs docker-gc.sh --old-images" 1 "$cronWired"
+# Daily: at ~10 GB of images a day (22-29 Nov 2026) a weekly run cannot keep up with this disk.
+cronWired="$(grep -c '^0 4 \* \* \* cd \$REPO && bash scripts/docker-gc.sh --old-images ' scripts/install-host-cron.sh || true)"
+check "the cron runs docker-gc.sh --old-images every day" 1 "$cronWired"
+
+# 29 Nov 2026: two runs at once. The daemon allows one prune at a time and refuses the second with
+# "a prune operation is already running"; under set -e the loser stopped at its first line, which
+# is how the old-image prune silently did not run for two weeks. This fake daemon does the same
+# (mkdir is atomic, so the directory is its "a prune is running" flag). Both runs must finish.
+cat > "$tmp/busy-docker" <<EOF
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "image prune" | "builder prune")
+    mkdir "$tmp/pruning" 2>/dev/null || { echo "Error response from daemon: a prune operation is already running" >&2; exit 1; }
+    sleep 1
+    rmdir "$tmp/pruning" ;;
+esac
+exit 0
+EOF
+chmod +x "$tmp/busy-docker"
+if command -v flock >/dev/null 2>&1; then
+  DOCKER_BIN="$tmp/busy-docker" bash scripts/docker-gc.sh --old-images >/dev/null 2>&1 &
+  first=$!
+  second=0
+  DOCKER_BIN="$tmp/busy-docker" bash scripts/docker-gc.sh >/dev/null 2>&1 || second=$?
+  first_rc=0
+  wait "$first" || first_rc=$?
+  check "two runs at once both finish: they queue on the lock instead of colliding in the daemon" "0 0" "$first_rc $second"
+else
+  echo "skip two runs at once: no flock here (it runs on CI)"
+fi
+
+# A run that fails says so. The old-image prune died quietly on 22 and 29 Nov, and a cleanup
+# nobody hears from looks exactly like one with nothing to clean.
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/curl" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$tmp/curl.log"
+EOF
+cat > "$tmp/broken-docker" <<'EOF'
+#!/usr/bin/env bash
+case "$1 $2" in "image prune") echo "Error response from daemon: boom" >&2; exit 1 ;; esac
+exit 0
+EOF
+chmod +x "$tmp/bin/curl" "$tmp/broken-docker"
+: > "$tmp/curl.log"
+rc=0
+PATH="$tmp/bin:$PATH" ALERT_WEBHOOK_URL=http://alert.invalid/hook DOCKER_BIN="$tmp/broken-docker" bash scripts/docker-gc.sh --old-images >/dev/null 2>&1 || rc=$?
+check "a run whose prune fails exits non-zero" 1 "$rc"
+check "  ...and alerts" 1 "$(grep -c 'docker-gc.sh --old-images failed (exit 1)' "$tmp/curl.log" || true)"
+: > "$tmp/curl.log"
+PATH="$tmp/bin:$PATH" ALERT_WEBHOOK_URL=http://alert.invalid/hook DOCKER_BIN="$tmp/fake-docker" bash scripts/docker-gc.sh >/dev/null 2>&1
+check "a run that succeeds alerts nobody" 0 "$(grep -c . "$tmp/curl.log" || true)"
+
+# Owner decision 2026-11-29: deploy.sh cleans right after DEPLOY OK, keeping the release that runs
+# and the one before it. Release AAA runs, BBB was the one before, CCC is older, and auth:CCC is
+# still used by a container (the daemon refuses it). Only this registry's images are asked about.
+cat > "$tmp/rel-docker" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$tmp/rel.log"
+case "\$1" in
+  images) case "\$*" in *"reference=ghcr.io/x/hd-*"*) printf '%s\n' ghcr.io/x/hd-web:AAA ghcr.io/x/hd-web:BBB ghcr.io/x/hd-web:CCC ghcr.io/x/hd-auth:AAA ghcr.io/x/hd-auth:CCC ;; esac ;;
+  rmi) case "\$*" in *hd-auth:CCC*) exit 1 ;; esac ;;
+esac
+exit 0
+EOF
+chmod +x "$tmp/rel-docker"
+: > "$tmp/rel.log"
+out="$(IMAGE_PREFIX=ghcr.io/x/hd- DOCKER_BIN="$tmp/rel-docker" bash scripts/docker-gc.sh --keep-releases AAA BBB 2>&1)" || out="exit $?: $out"
+asked="$(grep '^rmi ' "$tmp/rel.log" | tr ' ' '\n' | grep -v '^rmi$' | sort | tr '\n' ' ')"
+check "--keep-releases removes every release image but the tags it keeps" "ghcr.io/x/hd-auth:CCC ghcr.io/x/hd-web:CCC " "$asked"
+check "  ...never forced" 0 "$(grep '^rmi ' "$tmp/rel.log" | tr ' ' '\n' | grep -cxE -- '-f|--force' || true)"
+case "$out" in
+  *"release images (ghcr.io/x/hd-*)"*) check "  ...says what it did, and an image in use is no failure" yes yes ;;
+  *) check "  ...says what it did, and an image in use is no failure" yes "$out" ;;
+esac
+: > "$tmp/rel.log"
+out="$(IMAGE_PREFIX='' DOCKER_BIN="$tmp/rel-docker" bash scripts/docker-gc.sh --keep-releases AAA BBB 2>&1)" || out="exit $?: $out"
+check "--keep-releases on a box that builds its images removes nothing" 0 "$(grep -c '^rmi ' "$tmp/rel.log" || true)"
+# deploy.sh: in registry mode, after the release is recorded as good, never able to fail it.
+ok_line="$(grep -n 'log "DEPLOY OK' scripts/deploy.sh | head -1 | cut -d: -f1)"
+gc_line="$(grep -n 'docker-gc.sh --keep-releases "$NEW_SHA" "$PREV_SHA" ||' scripts/deploy.sh | head -1 | cut -d: -f1)"
+if [ -n "$ok_line" ] && [ -n "$gc_line" ] && [ "$gc_line" -gt "$ok_line" ]; then
+  check "deploy.sh cleans release images after DEPLOY OK, and a failed cleanup cannot fail the deploy" yes yes
+else
+  check "deploy.sh cleans release images after DEPLOY OK, and a failed cleanup cannot fail the deploy" yes "DEPLOY OK at ${ok_line:-none}, cleanup at ${gc_line:-none}"
+fi
 
 check "default run trims the build cache" 1 "$full"
 check "--images-only leaves the build cache alone" 0 "$images"
@@ -91,7 +177,7 @@ case "$out" in
 esac
 : > "$tmp/ai.log"
 DOCKER_BIN="$tmp/ai-docker" GC_INFRA_DIR="$repo/infra" bash scripts/docker-gc.sh >/dev/null 2>&1
-check "only the weekly --old-images run touches the AI web's images" 0 "$(grep -cE '^(rmi|images) ' "$tmp/ai.log" || true)"
+check "only the daily --old-images run touches the AI web's images" 0 "$(grep -cE '^(rmi|images) ' "$tmp/ai.log" || true)"
 # A checkout with no earlier release (one commit): only the current pins and in-use images stay.
 repo1="$tmp/repo1"
 mkdir -p "$repo1/infra/aiweb"
@@ -197,6 +283,7 @@ if command -v flock >/dev/null 2>&1; then
   : > "$tmp/ai.log"
   out="$( (flock 9; DOCKER_BIN="$tmp/ai-docker" GC_INFRA_DIR="$repo/infra" timeout 30 bash scripts/docker-gc.sh --old-images 2>&1) 9>>"$STACK_LOCK")"
   check "while a deploy holds the stack lock: no AI web image removed" 0 "$(grep -c '^rmi ' "$tmp/ai.log" || true)"
+  check "  ...and no old image pruned (a rollback may be about to use one)" 0 "$(grep -c 'prune -f -a' "$tmp/ai.log" || true)"
   case "$out" in
     *"a deploy holds the stack lock"*) check "  ...and it says so, without waiting" yes yes ;;
     *) check "  ...and it says so, without waiting" yes "$out" ;;

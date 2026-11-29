@@ -76,14 +76,18 @@ W="$(mktemp -d)"
 mkdir -p "$W/bin"
 cat > "$W/bin/sudo" <<'SH'
 #!/usr/bin/env bash
+[ -n "${SUDO_LOG:-}" ] && printf '%s\n' "$*" >> "$SUDO_LOG"
 case "$*" in *"${SUDO_FAILS_FOR:-no such log}"*) exit 1 ;; esac
 exit 0
 SH
+# `crontab -` writes through a temporary file, as the real one does: a plain `cat >` truncated
+# the tab while `crontab -l` in the same pipeline was still reading it, so every pre-existing
+# line vanished and a test about which hand-written lines survive passed for the wrong reason.
 cat > "$W/bin/crontab" <<'SH'
 #!/usr/bin/env bash
 case "$1" in
   -l) cat "$FAKE_CRONTAB" 2>/dev/null || exit 1 ;;
-  -) cat > "$FAKE_CRONTAB" ;;
+  -) cat > "$FAKE_CRONTAB.new" && mv "$FAKE_CRONTAB.new" "$FAKE_CRONTAB" ;;
 esac
 SH
 chmod +x "$W/bin/sudo" "$W/bin/crontab"
@@ -119,6 +123,31 @@ PATH="$W/bin:$PATH" FAKE_CRONTAB="$W/tab2" SUDO_FAILS_FOR=hydromart-backup bash 
 rc=$?
 [ "$rc" = 1 ] && [ ! -e "$W/tab2" ] && ok "hydromart's own logs are still a hard stop: nothing installed without them" ||
   bad "a missing hydromart log should stop the install (rc=$rc)"
+# 29 Nov 2026: a hand-written Sunday 04:00 docker-gc.sh line beside the block's own 04:00 run made
+# the daemon refuse one of the two prunes every week. It goes; other hand-written lines stay.
+printf '%s\n' '# bersihin docker tiap Minggu jam 04:00' \
+  '0 4 * * 0 /home/hydromart/hydromart/scripts/docker-gc.sh >> /home/hydromart/docker-gc.log 2>&1' \
+  '40 3 * * * docker exec hydromart-postgres find /var/lib/postgresql/data/wal_archive -type f -mtime +4 -delete' > "$W/tab4"
+PATH="$W/bin:$PATH" FAKE_CRONTAB="$W/tab4" bash scripts/install-host-cron.sh >/dev/null 2>&1
+gc_lines="$(grep -c 'scripts/docker-gc\.sh' "$W/tab4" 2>/dev/null)"
+[ "$gc_lines" = 1 ] && grep -q '^0 4 \* \* \* cd .* && bash scripts/docker-gc\.sh --old-images ' "$W/tab4" &&
+  ok "a hand-written docker-gc.sh line is retired: only the block's daily run is left" ||
+  bad "docker-gc.sh lines after install ($gc_lines): $(grep -F docker-gc "$W/tab4" 2>/dev/null | tr '\n' ';')"
+grep -qF 'wal_archive -type f -mtime +4 -delete' "$W/tab4" &&
+  ok "  ...and the other hand-written lines stay" || bad "a hand-written line that is not docker-gc was removed"
+# 29 Nov 2026: the systemd journal held 2.4 GB of the database's disk. The install caps it, and a
+# box where sudo fails still gets its cron block.
+: > "$W/sudo.log"
+PATH="$W/bin:$PATH" FAKE_CRONTAB="$W/tab5" SUDO_LOG="$W/sudo.log" bash scripts/install-host-cron.sh >/dev/null 2>&1
+grep -q '^-n tee /etc/systemd/journald.conf.d/hydromart.conf$' "$W/sudo.log" &&
+  grep -q '^-n systemctl restart systemd-journald$' "$W/sudo.log" &&
+  ok "caps the systemd journal (writes its drop-in, restarts journald)" ||
+  bad "the journal cap was not installed: $(tr '\n' ';' < "$W/sudo.log")"
+PATH="$W/bin:$PATH" FAKE_CRONTAB="$W/tab6" SUDO_FAILS_FOR=journald bash scripts/install-host-cron.sh >/dev/null 2>"$W/err"
+rc=$?
+[ "$rc" = 0 ] && grep -q 'scripts/backup-db.sh' "$W/tab6" 2>/dev/null && grep -qF 'could not cap the systemd journal' "$W/err" &&
+  ok "  ...and without sudo for it, the block still installs and says what root runs" ||
+  bad "a journal cap that cannot be written stopped the install (rc=$rc): $(cat "$W/err")"
 rm -rf "$W"
 
 # The block is an UNQUOTED heredoc (it expands $REPO), so a backtick in one of its comments is a
