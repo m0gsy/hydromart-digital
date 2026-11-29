@@ -124,12 +124,12 @@ hanya uptime, terancam.
 
 ```bash
 df -h /; docker system df
-bash scripts/docker-gc.sh                  # image dan cache yang tak dipakai; aman, tidak menyentuh volume
+bash scripts/docker-gc.sh --old-images     # image tak terpakai yang ditarik >48 jam lalu + cache; aman, tidak menyentuh volume
 du -sh /var/backups/* ~/backups 2>/dev/null
 ```
 
 Dump dipangkas ke 14 malam oleh `backup-db.sh`; log kontainer dibatasi 50 MB × 3 (`ops/docker-daemon.json`).
-Kalau masih penuh setelah `docker-gc.sh`, ukur sebelum menghapus: `docker system df -v`. Naikkan disk sebelum
+Kalau masih penuh setelah `docker-gc.sh --old-images`, ukur sebelum menghapus: `docker system df -v`. Naikkan disk sebelum
 `DiskSpaceLow` menjadi 5%.
 
 ## HostMemoryLow / ContainerOOMKilled

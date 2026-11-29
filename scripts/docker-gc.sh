@@ -6,7 +6,7 @@
 # NEVER touches volumes → the Postgres data directory is safe. No `-a` on images, so
 # only untagged/dangling layers go (the current running images stay tagged).
 #
-# Run weekly via cron (see DEPLOY / backup cron), and/or right after a deploy:
+# Run daily via cron (install-host-cron.sh, --old-images), and/or right after a deploy:
 #   bash scripts/docker-gc.sh
 set -euo pipefail
 
@@ -24,16 +24,64 @@ IMAGES_ONLY=0
 [ "${1:-}" = "--images-only" ] && IMAGES_ONLY=1
 
 #
-# `--old-images` — the weekly cron's job. Every deploy pulls/builds a TAGGED image per service
+# `--old-images` — the daily cron's job. Every deploy pulls/builds a TAGGED image per service
 # and the previous tag stays on disk, which `image prune -f` (dangling only) never touches:
 # on 2026-11-08 the VPS held 3315 images / 130 GB, 44 GB of them used by no container, and
-# docker-gc.sh reclaimed 0B while the DiskSpaceLow alert fired. Unused tagged images older than
-# 7 days go (a week of rollback targets stays; a container's image is never "unused"). This is
-# NOT the default: rebuild-stale.sh calls this script between batches, and an image it has just
-# built but not yet started is also "unused".
+# docker-gc.sh reclaimed 0B while the DiskSpaceLow alert fired. Unused tagged images pulled more
+# than 48 hours ago go (a container's image is never "unused"). This is NOT the default:
+# rebuild-stale.sh calls this script between batches, and an image it has just built but not yet
+# started is also "unused".
+#
+# 48 hours, daily, not 7 days weekly: on 22-29 Nov 2026 deploys added ~10 GB of images a day, and
+# a weekly run that keeps a week holds up to two weeks before each run, ~140 GB on a 155 GB disk.
+# The images on the box are only a cache: rollback.sh pulls the target commit's images from the
+# registry. The containerd image store counts `until` from the PULL, not the build.
 #
 OLD_IMAGES=0
 [ "${1:-}" = "--old-images" ] && OLD_IMAGES=1
+
+#
+# `--keep-releases <tag>...` — deploy.sh's call right after DEPLOY OK (owner decision 2026-11-29).
+# A cleanup on a schedule lets images pile up between its runs. Cleaning where the images arrive
+# keeps the box at the release that runs and the one before it, however many deploys a day. It
+# touches only this registry's release images (IMAGE_PREFIX<service>:<tag>, labelled or from
+# before HD-1). Every tag but the ones named goes, by `docker rmi` and never -f, so an image a
+# container uses stays. The registry keeps every release: a rollback further back pulls it
+# (rollback.sh does).
+KEEP_RELEASES=0
+[ "${1:-}" = "--keep-releases" ] && KEEP_RELEASES=1
+
+#
+# One run at a time. The daemon allows a single prune at once, and the second gets "Error response
+# from daemon: a prune operation is already running", which under `set -e` ends it at its first
+# line. On 22 and 29 Nov 2026 a hand-written Sunday 04:00 crontab line ran this script beside the
+# block's own 04:00 --old-images, which lost both times, so nothing removed an old image for a
+# fortnight and the root disk reached 85%. Runs queue on this lock instead. A run that fails for
+# any reason says so: a cleanup that dies quietly looks exactly like one with nothing to clean.
+# ponytail: flock only (the box has it); without flock, runs are not serialised, as before.
+GC_LOCK="${GC_LOCK:-$(cd "$(dirname "$0")/.." && pwd)/.deploy/docker-gc.lock}"
+GC_MODE="${1:-}"
+gc_failed() { # <exit status>
+  [ "$1" -eq 0 ] && return 0
+  # shellcheck source=scripts/lib/deploy-common.sh
+  . "$(dirname "$0")/lib/deploy-common.sh"
+  alert "docker-gc.sh${GC_MODE:+ $GC_MODE} failed (exit $1): old images are not being removed, and the disk fills on its own. Log: /var/log/hydromart-ops-checks.log"
+}
+trap 'gc_failed $?' EXIT
+if command -v flock >/dev/null 2>&1; then
+  mkdir -p "$(dirname "$GC_LOCK")"
+  exec 8>>"$GC_LOCK"
+  # A deploy never waits on a cleanup: if another run is cleaning, the deploy's own cleanup is
+  # skipped, and the next deploy or the daily run removes what it would have.
+  if [ "$KEEP_RELEASES" -eq 1 ] && ! flock -n 8; then
+    echo "docker-gc: another run is cleaning; this deploy's release cleanup is skipped"
+    exit 0
+  fi
+  flock -w 3600 8 || {
+    echo "docker-gc: another run held $GC_LOCK for an hour; this one gives up"
+    exit 1
+  }
+fi
 
 #
 # HD-1 — this project's images only. The box also runs another compose project (the AI web),
@@ -76,7 +124,7 @@ prune_images() {
 # file pinned before them (the previous release, a revert's rollback target, already here), and
 # any image a container uses, running or stopped. Everything else of that project goes, with
 # `docker rmi` and never -f, so the daemon refuses anything in use even if the list above missed
-# it. Weekly only (--old-images): between rebuild batches nothing of the AI web changes.
+# it. In the daily --old-images run only: between rebuild batches nothing of the AI web changes.
 #
 # pinned_digests <file>: the sha256 digests a compose file pins, one per line.
 pinned_digests() { grep -oE '@sha256:[0-9a-f]{64}' "$1" 2>/dev/null | cut -c2- | sort -u || true; }
@@ -136,22 +184,50 @@ aiweb_prune() {
   echo "docker-gc: AI web images ($project): $removed removed, $kept kept (the pinned releases of production and staging, the one before each, and any in use)"
 }
 
+# release_prune <image prefix> <tag to keep>...: every <prefix><service>:<tag> but the tags named.
+# In batches, because the first run after an outage can find hundreds. A refused removal (an image
+# a container uses) is the daemon doing its job, so it is not a failure here.
+release_prune() {
+  local prefix="$1" refs before after
+  shift
+  refs="$($DOCKER images --filter "reference=${prefix}*" --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | sort -u || true)"
+  before="$(printf '%s\n' "$refs" | grep -c . || true)"
+  printf '%s\n' "$refs" |
+    awk -F: -v keep="$*" 'BEGIN { n = split(keep, k, " "); for (i = 1; i <= n; i++) K[k[i]] = 1 } NF && !($NF in K)' |
+    xargs -r -n 50 $DOCKER rmi >/dev/null 2>&1 || true
+  after="$($DOCKER images --filter "reference=${prefix}*" --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | sort -u | grep -c . || true)"
+  echo "docker-gc: release images (${prefix}*): $before before, $after after (kept: tags $*, and any image a container uses)"
+}
+
 before=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
 
+if [ "$KEEP_RELEASES" -eq 1 ]; then
+  [ "$#" -ge 2 ] || {
+    echo "usage: docker-gc.sh --keep-releases <tag>..." >&2
+    exit 2
+  }
+  # shellcheck source=scripts/lib/deploy-common.sh
+  . "$(dirname "$0")/lib/deploy-common.sh"
+  if registry_mode; then
+    release_prune "$IMAGE_PREFIX" "${@:2}"
+  else
+    echo "docker-gc: IMAGE_PREFIX is empty (this box builds its images); no release images to clean"
+  fi
+fi
 prune_images                                    # dangling/orphaned images (rebuild leftovers)
 if [ "$OLD_IMAGES" -eq 1 ]; then
-  prune_images -a --filter "until=168h"         # unused tagged images older than 7 days
+  prune_images -a --filter "until=48h"          # unused tagged images pulled more than 48 h ago
   # A deploy pulls the AI web's next release before it starts it, and in between that image is
   # pinned by a compose file this run may have read before the pull, and used by no container:
   # exactly what aiweb_prune removes. So never beside a deploy, and never waiting for one (the
-  # stack lock, scripts/lib/deploy-common.sh); next week's run prunes instead.
+  # stack lock, scripts/lib/deploy-common.sh); the next day's run prunes instead.
   # shellcheck source=scripts/lib/deploy-common.sh
   . "$(dirname "$0")/lib/deploy-common.sh"
   if stack_lock 0; then
     aiweb_prune
     exec 9>&- # the lock's descriptor: a deploy waiting on it need not wait for the cache trim below
   else
-    echo "docker-gc: a deploy holds the stack lock; AI web images left alone until next week's run"
+    echo "docker-gc: a deploy holds the stack lock; AI web images left alone until the next day's run"
   fi
 fi
 if [ "$IMAGES_ONLY" -eq 0 ]; then

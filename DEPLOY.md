@@ -599,10 +599,17 @@ hide the other:
   alerted after two sightings and never started; those and a start that fails are said once per
   container until all run healthy again. `migrate` and `n8n-setup` are never touched, and a
   missing container (n8n switched off) is left to deploy.
-- **docker-gc.** The weekly prune keeps the AI web images the compose file pins (n8n's
+- **docker-gc.** The daily prune keeps the AI web images the compose file pins (n8n's
   included), those it pinned in the release before (a revert's rollback), and any a container
   uses, and removes the rest of that project's images. It leaves them all alone when the compose
-  file pins no digest, and skips them (until next week) while a deploy holds the stack lock.
+  file pins no digest, and skips them (until the next day) while a deploy holds the stack lock.
+  For hydromart's own images, two cleanups run (owner decision 2026-11-29, after the root disk
+  reached 85%). Every successful deploy runs `docker-gc.sh --keep-releases <new> <previous>`
+  right after DEPLOY OK. It removes every `${IMAGE_PREFIX}<service>:<tag>` image except the
+  release that runs and the one before it. The daily 04:00 `--old-images` run removes unused
+  images pulled more than 48 hours ago. Runs queue on `.deploy/docker-gc.lock` and never collide,
+  and a run that fails alerts. A rollback further back than the previous release pulls its
+  images from the registry.
 
 #### The AI web's own machine account (AI-31)
 
