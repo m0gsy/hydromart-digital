@@ -3,6 +3,11 @@
 
 FROM node:22.23.4-alpine AS builder
 RUN apk add --no-cache openssl
+# hr loads onnxruntime-node only through optionalRequire, for the in-process ArcFace engine.
+# Production verifies faces through NEO. The package's install script also fetches GPU builds
+# for linux x64, and this box has no GPU: measured on prod 2026-11-29, the CUDA provider alone
+# was 260 MB of hr's 884 MB node_modules. face-service already skips it the same way.
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/platform/package.json ./packages/platform/
@@ -60,8 +65,21 @@ RUN cd services/hr-service && npx prisma generate && npm run build
 # graph still resolves. `npm prune --workspace` was tried first and changes nothing —
 # npm computes the same tree with or without it.
 # The mkdir keeps the COPY below valid for a service with no nested node_modules.
+#
+# onnxruntime-node also ships every platform's binaries (win32 134 MB, darwin 86 MB, measured
+# 2026-11-29). The image needs one: linux at the architecture it is built for, kept exactly as
+# before, so the optional engine behaves the same. That is the same pruning face-service does.
+# The last two lines fail the build if a future onnxruntime-node fetches the GPU build again, or
+# if the pruning ever takes the one library the image does need.
 RUN npm prune --omit=dev \
   && rm -rf node_modules/prisma node_modules/.bin/prisma node_modules/@types node_modules/typescript \
+    node_modules/onnxruntime-node/bin/napi-v*/darwin node_modules/onnxruntime-node/bin/napi-v*/win32 \
+  && case "$(uname -m)" in \
+       x86_64) rm -rf node_modules/onnxruntime-node/bin/napi-v*/linux/arm64 ;; \
+       aarch64) rm -rf node_modules/onnxruntime-node/bin/napi-v*/linux/x64 ;; \
+     esac \
+  && if ls node_modules/onnxruntime-node/bin/napi-v*/linux/*/libonnxruntime_providers_cuda.so >/dev/null 2>&1; then echo "onnxruntime-node fetched its GPU build" >&2; exit 1; fi \
+  && ls node_modules/onnxruntime-node/bin/napi-v*/linux/*/onnxruntime_binding.node >/dev/null \
   && mkdir -p /app/services/hr-service/node_modules
 
 FROM node:22.23.4-alpine AS runtime
