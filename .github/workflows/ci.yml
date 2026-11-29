@@ -355,6 +355,14 @@ jobs:
       - name: image-inputs self-check
         run: bash scripts/image-inputs.test.sh
 
+      # Every NestJS image takes its node_modules from docker/node-base.Dockerfile. A copy of that
+      # file in a service Dockerfile that drifts, or a service missing from its package.json list,
+      # ships an image whose dependencies are not there: a crash at runtime, not a failed build.
+      - name: node-base check
+        run: node scripts/check-node-base.mjs
+      - name: node-base self-check
+        run: bash scripts/check-node-base.test.sh
+
       # HD-1: a second compose project shares the production box. The host scripts must find,
       # restart and prune this project's containers and images only — run against a fake
       # docker holding two projects whose container names collide.

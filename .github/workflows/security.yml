@@ -170,7 +170,11 @@ jobs:
           # keeps returning the old base, the new one is never scanned, and the job prints
           # "scanning node:20-alpine" and passes. Add a base sorting BEFORE it and the base
           # eighteen services actually run on stops being scanned instead.
-          for BASE in $(grep -hoP '^FROM \K\S+' services/*/Dockerfile apps/*/Dockerfile | sort -u); do
+          #
+          # Only image names, which carry a tag (`node:22.23.4-alpine`). A stage reference such as
+          # `FROM node-base AS runtime` has no ':' and is not pulled. rebuild-stale.sh uses the
+          # same rule. The shared base's own Dockerfile (docker/) is scanned with the rest.
+          for BASE in $(grep -hoP '^FROM \K\S+' services/*/Dockerfile apps/*/Dockerfile docker/*.Dockerfile | grep ':' | sort -u); do
             echo "scanning $BASE"
             # .trivyignore carries the residuals we consume but cannot patch, each with a
             # written reason and the condition that deletes it — same rule as the npm audit

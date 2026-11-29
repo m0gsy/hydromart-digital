@@ -1147,6 +1147,20 @@ hashes everything an image is built from: the Dockerfile, every path it COPYs, `
 every service's SHA tag. An unchanged image's creation date is older than its commit, and that is
 expected. When the hash cannot be computed, the service builds as before.
 
+**The NestJS services share one node_modules layer** (owner decision 2026-11-29). Each of the
+18 images used to carry its own copy, about 230 MB, so a change to `package-lock.json` put 18 new
+layers on the box at once. `docker/node-base.Dockerfile` now installs the production
+node_modules of the whole workspace once, and each service's runtime stage starts from it
+(`FROM node-base`) and adds only its own `dist`, `prisma` directory and generated Prisma
+client. `images.yml` builds the base in the `node-base` job, tagged `inputs-<hash>` like the
+services, and passes it to each service build by digest; a new base changes every service's
+input hash. When the lockfile does not change, the layer is already on the box and a deploy
+pulls only each service's own layers. A service Dockerfile carries a copy of the base as its
+`node-base` stage so that a plain `docker build` still works; edit the base, then run
+`node scripts/sync-node-base.mjs`. `scripts/check-node-base.mjs` runs in CI and fails when a
+copy differs or a service is missing from the base's list of `package.json` files. `face` (Debian)
+and `web` do not use the base.
+
 **No credential is needed.** Measured 2026-08-29: `images.yml` publishes all 19 service
 images to GHCR on every green CI, tagged with the commit SHA, and the packages are
 **public** — an anonymous token pulled the manifest for every service at `main`'s HEAD

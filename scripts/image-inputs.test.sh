@@ -85,7 +85,7 @@ check "uncommitted work is not what it hashes (it reads the commit)" "$(hash 'A=
 # The real thing: every Dockerfile images.yml publishes must be readable, or that service would
 # silently always build.
 n=0
-for df in $(sed -n 's/.*dockerfile: *\([^ }]*\).*/\1/p' .github/workflows/images.yml); do
+for df in $(sed -n 's/.*dockerfile: *\([^ ,}]*\).*/\1/p' .github/workflows/images.yml); do
   n=$((n + 1))
   out="$(bash "$H" "$df" 2>&1)" || {
     check "$df is readable by image-inputs.sh" ok "$out"
