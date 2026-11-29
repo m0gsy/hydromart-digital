@@ -6,6 +6,7 @@
 #   AIWEB_POSTGRES_PASSWORD  the AI web database's superuser (infra/aiweb/docker-compose.yml)
 #   AIWEB_DB_OWNER_PASSWORD  ai_owner: owns database ai, runs the migrations
 #   AIWEB_DB_APP_PASSWORD    ai_app: the app's role, row privileges only
+#   AIWEB_DB_SITE_PASSWORD   ai_site: the public site's role (AI-15), reads two views and counts hits
 #   AI_TOKEN_SIGNING_KEY     auth-service: signs the AI web's tokens (base64 PKCS8 DER, P-256)
 #   TOTP_ENCRYPTION_KEY      auth-service: seals authenticator secrets (32 bytes, base64), made
 #                            only while hydromart_auth holds no sealed secret at all (below)
@@ -89,7 +90,7 @@ add() {
   NAMES+=" $1"
 }
 
-for key in AIWEB_POSTGRES_PASSWORD AIWEB_DB_OWNER_PASSWORD AIWEB_DB_APP_PASSWORD \
+for key in AIWEB_POSTGRES_PASSWORD AIWEB_DB_OWNER_PASSWORD AIWEB_DB_APP_PASSWORD AIWEB_DB_SITE_PASSWORD \
   AIWEB_N8N_DB_PASSWORD AIWEB_N8N_ENCRYPTION_KEY AIWEB_N8N_TOKEN AIWEB_LEAD_FORM_SECRET; do
   # Hex, so a password needs no escaping inside a DATABASE_URL.
   if absent "$key"; then add "$key" "$(openssl rand -hex 32)"; fi

@@ -205,12 +205,53 @@ for (const key of ['LEGAL_ENTITY_ID', 'SECRET', 'WA_NUMBER', 'ORIGINS']) {
 }
 // AI-15: the public site stays a 404 in production until its own PR, so SITE_MODE is never set here.
 if ('SITE_MODE' in appEnv) bad('services.aiweb.environment.SITE_MODE must not be set: the site is staging preview only');
+
+// AI-15 (PR-S5): the public site, a second service of the app's own image. Inert (a profile keeps `up` from
+// starting it) until go-live, which removes the profile in a PR that changes this check on purpose. It joins edge
+// (Caddy reaches site:3000) and private, connects as ai_site, and is handed nothing of the app's secrets.
+const SITE_ENV = {
+  SITE_MODE: 'live',
+  SITE_URL: 'https://hydromart.id',
+  SITE_AI_ORIGIN: { from: 'AIWEB_SITE_AI_ORIGIN' },
+  SITE_CONTACT_EMAIL: { from: 'AIWEB_SITE_CONTACT_EMAIL' },
+  SITE_PRIVACY_URL: { from: 'AIWEB_SITE_PRIVACY_URL' },
+};
+const siteSvc = doc.services?.site;
+if (!siteSvc) {
+  bad('no site service: hydromart.id is served by a second service of the app image (AI-15)');
+} else {
+  if (JSON.stringify(siteSvc.profiles) !== '["site"]') {
+    bad('services.site must sit behind its own profile ["site"], so `up` never starts it before go-live');
+  }
+  if (siteSvc.read_only !== true) bad('services.site must be read_only: true');
+  if (JSON.stringify(siteSvc.cap_drop) !== '["ALL"]') bad('services.site must `cap_drop: [ALL]`');
+  if (!(siteSvc.security_opt ?? []).includes('no-new-privileges:true')) bad('services.site must set security_opt no-new-privileges:true');
+  if (!(siteSvc.tmpfs ?? []).some((t) => String(t).startsWith('/tmp'))) bad('services.site must mount /tmp as a tmpfs (its filesystem is read-only)');
+  if (siteSvc.image !== doc.services?.aiweb?.image) bad('services.site must run the image aiweb runs: one release, one digest');
+  if ([...(joinedBy.site ?? [])].sort().join(',') !== 'edge,private') bad('services.site must join edge and private, and nothing else');
+  const env = siteSvc.environment && !Array.isArray(siteSvc.environment) ? siteSvc.environment : {};
+  for (const key of Object.keys(env)) {
+    if (key !== 'DATABASE_URL' && !Object.hasOwn(SITE_ENV, key)) bad(`services.site.environment sets ${key}: the site gets only DATABASE_URL, ${Object.keys(SITE_ENV).join(', ')} (SITE_INDEXABLE is set at go-live, never here)`);
+  }
+  for (const [key, want] of Object.entries(SITE_ENV)) {
+    if (typeof want === 'string') {
+      if (env[key] !== want) bad(`services.site.environment.${key} must be ${want}, got ${env[key]}`);
+    } else if (!fromEnv(env[key], want.from)) {
+      bad(`services.site.environment.${key} must come from \${${want.from}}, got ${env[key]}`);
+    }
+  }
+  if (!Object.hasOwn(env, 'DATABASE_URL')) bad('services.site.environment.DATABASE_URL is missing');
+  else if (dbUser(siteSvc) !== 'ai_site') bad(`services.site must connect as ai_site (two views and the hit counts), not ${dbUser(siteSvc)}`);
+  else if (!String(env.DATABASE_URL).includes('${AIWEB_DB_SITE_PASSWORD')) bad("services.site.environment.DATABASE_URL must carry ai_site's password from ${AIWEB_DB_SITE_PASSWORD}");
+}
 if (onEgress.join(',') !== 'n8n') bad(`only n8n may join egress, the one network with a way off the box, found: ${onEgress.join(', ') || 'none'}`);
 
 // One service faces Caddy, and it connects as a role of its own: never the role the migration
 // job uses (the owner) and never the superuser, either of which gets past row level security.
-const [front] = onEdge;
-if (onEdge.length !== 1) bad(`exactly one service may join edge (Caddy's side), found: ${onEdge.join(', ') || 'none'}`);
+// AI-15: the one exception is the inert `site` (above).
+const edgeFronts = onEdge.filter((n) => n !== 'site');
+const [front] = edgeFronts;
+if (edgeFronts.length !== 1) bad(`exactly one service may join edge (Caddy's side), the inert site aside, found: ${edgeFronts.join(', ') || 'none'}`);
 if (front) {
   const svc = doc.services[front];
   const user = dbUser(svc);
@@ -242,6 +283,10 @@ if (front) {
   if (!flat.includes('handle /api/internal/* { respond 404 }') || !flat.includes('handle /api/internal { respond 404 }')) {
     bad(`${siteFile} must refuse /api/internal/* to the public (handle /api/internal/* { respond 404 } and handle /api/internal { respond 404 })`);
   }
+  // AI-15: the staff host never serves the public site on its own (defence in depth next to SITE_MODE).
+  if (!flat.includes('handle /situs* { respond 404 }')) {
+    bad(`${siteFile} must refuse /situs* on the staff host (handle /situs* { respond 404 })`);
+  }
 }
 
 if (problems.length > 0) {
@@ -251,6 +296,6 @@ if (problems.length > 0) {
 }
 console.log(
   `AI web compose OK: project ${doc.name}, ${services.length} digest-pinned services, ` +
-    `${front} alone on edge, n8n alone on egress, no host port but n8n's editor on 127.0.0.1, ` +
+    `${front} on edge (and the inert site), n8n alone on egress, no host port but n8n's editor on 127.0.0.1, ` +
     'only AIWEB_* from .env (and ALERT_WEBHOOK_URL + HERMES_ANTHROPIC_API_KEY for the app).',
 );

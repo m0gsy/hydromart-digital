@@ -24,6 +24,8 @@ SET log_min_error_statement = panic;
 \getenv owner_password AIWEB_DB_OWNER_PASSWORD
 \getenv n8n_password AIWEB_N8N_DB_PASSWORD
 \getenv superuser_password POSTGRES_PASSWORD
+-- AI-15 (PR-S5): the public site's role. Absent or blank (staging, or a box before go-live prep) it stays NOLOGIN.
+\getenv site_password AIWEB_DB_SITE_PASSWORD
 
 -- The image reads POSTGRES_PASSWORD only when it first creates the cluster; kept in step here
 -- so a changed AIWEB_POSTGRES_PASSWORD in .env is the password, not a stale note.
@@ -33,6 +35,20 @@ SELECT 'CREATE ROLE ai_owner' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolna
 ALTER ROLE ai_owner LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'owner_password';
 -- NOLOGIN until app-role.sql gives it its password.
 SELECT 'CREATE ROLE ai_app NOLOGIN NOSUPERUSER NOBYPASSRLS' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ai_app') \gexec
+-- AI-15: the public site's role (compose service `site`, profile `site`, inert until go-live). It may read two views
+-- and count hits, nothing else: infra/aiweb/app-role.sql sets exactly those grants after every migration.
+SELECT 'CREATE ROLE ai_site NOLOGIN NOSUPERUSER NOBYPASSRLS' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ai_site') \gexec
+\if :{?site_password}
+  SELECT :'site_password' <> '' AS has_site_password \gset
+\else
+  \set has_site_password false
+\endif
+\if :has_site_password
+  ALTER ROLE ai_site LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'site_password';
+\else
+  -- A blank or absent password always means no login.
+  ALTER ROLE ai_site NOLOGIN;
+\endif
 SELECT 'CREATE ROLE n8n' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'n8n') \gexec
 ALTER ROLE n8n LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'n8n_password';
 
@@ -46,6 +62,7 @@ ALTER DATABASE n8n OWNER TO n8n;
 -- the app could open n8n's. Granted to ai_app before PUBLIC loses it, so the running app never
 -- sees a moment without it; the owners keep theirs as owners.
 GRANT CONNECT, TEMPORARY ON DATABASE ai TO ai_app;
+GRANT CONNECT ON DATABASE ai TO ai_site;
 REVOKE ALL ON DATABASE ai FROM PUBLIC;
 REVOKE ALL ON DATABASE n8n FROM PUBLIC;
 

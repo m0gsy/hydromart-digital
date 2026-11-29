@@ -644,6 +644,48 @@ only and in `CUSTOM_FORBIDDEN`: it exists for this account alone).
   scheduled reads are off there (infra/aiweb-staging/docker-compose.yml and
   scripts/aiweb-staging-secrets.sh are unchanged).
 
+#### Go-live of hydromart.id (AI-15, PR-S5(ii))
+
+The public site is a second service of the AI web's own image, `site` in
+[`infra/aiweb/docker-compose.yml`](infra/aiweb/docker-compose.yml): `SITE_MODE=live`, `SITE_URL=https://hydromart.id`,
+`SITE_INDEXABLE` unset, connecting as `ai_site` (reads `site_live_pages` and `site_live_claims`, counts hits in
+`site_daily_hits`, nothing else; [`app-role.sql`](infra/aiweb/app-role.sql) puts exactly that back after every migration;
+its password is `AIWEB_DB_SITE_PASSWORD`, made by `scripts/aiweb-secrets.sh`). **Until go-live it is inert**: its
+`profiles: ["site"]` keeps `up` from starting it, there is no Caddy site file for `hydromart.id` and no DNS for it, and the
+staff host `ai.hydromart-digital.com` answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs` refuses the service
+without the profile, so going live is a deliberate PR. Preview needs none of this: staging runs `SITE_MODE=preview`.
+
+**Merging this PR:** the `db` service gains an environment key (`AIWEB_DB_SITE_PASSWORD`), so the first deploy after it
+recreates the AI web's database container: a short database restart (the app reconnects). Merge it after 21:00 WIB.
+
+Owner gates (spec AI-15, section 5.2) that must all be done first: G1 domain audit (registrar, owner, 2FA), G2 hosting
+and CMS confirmed, G3 legal opinion recorded at `/klaim/hukum` (the database refuses a LIVE page citing a legal-required
+claim without it), G4 design direction picked, G5 DNS, G6 consent text and legal entity confirmed for the Konsultasi form,
+G7 prospectus PDF registered, G8 release gate signed off (Impeccable no P0/P1, CWV, a11y, JS budget, screenshots, one
+screen-reader test). Then, in this order:
+
+1. **Secrets and pin.** On the box `.env` holds `AIWEB_DB_SITE_PASSWORD` (made by the next deploy when absent). Set
+   `AIWEB_SITE_AI_ORIGIN=https://ai.hydromart-digital.com`, `AIWEB_SITE_CONTACT_EMAIL` and `AIWEB_SITE_PRIVACY_URL` with
+   `ENV_SET_BLOCK`, and add `https://hydromart.id` to `AIWEB_LEAD_FORM_ORIGINS` (G6). The `site` image is the `aiweb` image
+   (same digest): a release PR that moves one moves the other.
+2. **Go-live PR** (one PR, merged only after G1-G8): remove `profiles: ["site"]` from `site` and the matching profile rule
+   from `check-aiweb-compose.mjs` (the check is the guard), and add
+   [`infra/caddy/sites/hydromart-id.caddy`](infra/caddy/sites/) for `hydromart.id` and `www.hydromart.id` (`www` redirects to
+   the apex): `import hsts`, no `log` directive, `/api/internal*` 404, `/situs*` 404 from outside, `/` and every other
+   public path rewritten to `/situs/...` and proxied to `site:3000`, anything else 404. Commit the Caddy file ONLY now:
+   before DNS exists Caddy would try to get a certificate for a domain that does not point at the box.
+3. **DNS (G5, owner).** A/AAAA for the apex and `www` to the box, as a DNS-only record like the other hosts. The MX, SPF and
+   DKIM records of `mail.hydromart.id` are not touched. Search Console verification by TXT or meta tag.
+4. **Deploy twice** (deploy.sh runs one release late): the first reloads Caddy and gets the certificate once DNS answers,
+   the second starts `site`. `aiweb-deploy.sh` accepts `site` on `edge` (with `aiweb` and Caddy) and probes the rest as
+   before. Check `https://hydromart.id/api/health`, `/situs` paths answering 404 on the staff host, and `site_daily_hits`
+   counting.
+5. **Indexing last.** `SITE_INDEXABLE=1` is a separate, later PR (it also teaches the check this one key) after G8 is
+   signed and the page copy is final; until then `robots.txt` says `Disallow: /` and responses carry `noindex`.
+6. **Back out.** Re-add the profile (or `docker compose ... rm --stop --force site`) and delete the Caddy site file; the
+   staff host and its data are untouched. `scripts/backup-aiweb-db.sh --drill` already counts `site_pages` (6) and at
+   most one LIVE version per page after every restore.
+
 #### The host's ssh, closed to the AI web
 
 The owner's decision of 24 November 2026: the box's ssh (TCP 22) answers nothing that comes from

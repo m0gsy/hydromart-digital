@@ -15,3 +15,22 @@ SET log_min_error_statement = panic;
 \getenv app_password AIWEB_DB_APP_PASSWORD
 
 ALTER ROLE ai_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'app_password';
+
+-- AI-15 (PR-S5): ai_site's grants, put back on every deploy after the migration (the views are its only reads).
+-- Everything is taken away first, so a broader grant that crept in is undone; then exactly: SELECT on the two
+-- views the site reads, SELECT/INSERT/UPDATE on the hit counts. Each only if it exists (a release before S1).
+\connect ai
+DO $$
+BEGIN
+  REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ai_site;
+  REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM ai_site;
+  IF to_regclass('public.site_live_pages') IS NOT NULL THEN
+    GRANT SELECT ON public.site_live_pages TO ai_site;
+  END IF;
+  IF to_regclass('public.site_live_claims') IS NOT NULL THEN
+    GRANT SELECT ON public.site_live_claims TO ai_site;
+  END IF;
+  IF to_regclass('public.site_daily_hits') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE ON public.site_daily_hits TO ai_site;
+  END IF;
+END $$;

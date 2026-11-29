@@ -68,6 +68,8 @@ services:
       # n8n's by roles.sql before the migration, the app's by app-role.sql only after it succeeded.
       AIWEB_DB_OWNER_PASSWORD: ${AIWEB_DB_OWNER_PASSWORD:?set by scripts/aiweb-secrets.sh}
       AIWEB_DB_APP_PASSWORD: ${AIWEB_DB_APP_PASSWORD:?set by scripts/aiweb-secrets.sh}
+      # AI-15: ai_site's, set by roles.sql; blank leaves the role NOLOGIN.
+      AIWEB_DB_SITE_PASSWORD: ${AIWEB_DB_SITE_PASSWORD:-}
       AIWEB_N8N_DB_PASSWORD: ${AIWEB_N8N_DB_PASSWORD:?set by scripts/aiweb-secrets.sh}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -214,6 +216,44 @@ services:
       db: { condition: service_healthy }
     healthcheck:
       # 503 when the database is unreachable or row level security does not hold for ai_app.
+      test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  # AI-15 (PR-S5): the public site hydromart.id. The SAME image as `aiweb` (check-aiweb-compose.mjs refuses a
+  # different digest), started as SITE_MODE=live, which answers /situs/* and /api/health only. INERT: a profile
+  # keeps it out of `up`, so nothing starts until go-live (DEPLOY.md, "go-live of hydromart.id"). It connects as
+  # ai_site, which reads two views and counts hits (infra/aiweb/app-role.sql), and holds no LEAD_FORM_*, n8n, LLM,
+  # hydromart or machine secret. Caddy reaches it as site:3000 over edge once its site file exists (go-live).
+  site:
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:7fb80dd747a037429724bd0908bb56247f90c1d52551f78c0ceb0a169b664af5
+    profiles: ["site"]
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 256m
+    cpus: 0.5
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    environment:
+      DATABASE_URL: postgresql://ai_site:${AIWEB_DB_SITE_PASSWORD:?set by scripts/aiweb-secrets.sh}@db:5432/ai
+      SITE_MODE: live
+      SITE_URL: https://hydromart.id
+      # The AI web the page's script talks to (token route, form), the footer's contact and privacy page.
+      SITE_AI_ORIGIN: ${AIWEB_SITE_AI_ORIGIN:-}
+      SITE_CONTACT_EMAIL: ${AIWEB_SITE_CONTACT_EMAIL:-}
+      SITE_PRIVACY_URL: ${AIWEB_SITE_PRIVACY_URL:-}
+    networks:
+      - edge
+      - private
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
       test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:3000/api/health"]
       interval: 30s
       timeout: 5s

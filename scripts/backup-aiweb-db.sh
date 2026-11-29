@@ -261,7 +261,7 @@ drill() {
   # The roles the dump names as owners and grantees. No login, but n8n's: the scratch n8n signs in
   # as it for the proof, with a password only this drill knows, on a network only this drill has.
   docker exec "$SCRATCH" psql -qX -v ON_ERROR_STOP=1 -U postgres -d postgres \
-    -c 'CREATE ROLE ai_owner NOLOGIN' -c 'CREATE ROLE ai_app NOLOGIN' -c "CREATE ROLE n8n LOGIN PASSWORD 'drill'" \
+    -c 'CREATE ROLE ai_owner NOLOGIN' -c 'CREATE ROLE ai_app NOLOGIN' -c 'CREATE ROLE ai_site NOLOGIN' -c "CREATE ROLE n8n LOGIN PASSWORD 'drill'" \
     -c 'CREATE DATABASE ai OWNER ai_owner' -c 'CREATE DATABASE n8n OWNER n8n' >/dev/null ||
     die "could not prepare the scratch database"
   say "drill: restoring $dump_file into $SCRATCH ($PG_IMAGE)"
@@ -290,6 +290,14 @@ drill() {
   [ "$sg" = "$lg" ] || die "ai_app holds ${sg:-0} table privileges in the restore and ${lg:-0} live"
   rls="SELECT count(*) FROM pg_class WHERE relname = 'answer_trail' AND relrowsecurity AND relforcerowsecurity"
   [ "$(scratch "$rls")" = "$(live "$rls")" ] || die "row level security on answer_trail did not survive the restore"
+  # AI-15: the public site's pages came back: the six fixed pages, and no page with two LIVE versions.
+  # Asked only when live has the tables (a box before the site's migration has none).
+  if [ -n "$(live "SELECT to_regclass('public.site_pages')")" ]; then
+    sp="$(scratch 'SELECT count(*) FROM site_pages')"
+    [ "$sp" = 6 ] || die "site_pages has ${sp:-0} rows in the restore, the six fixed pages are expected"
+    sl="$(scratch "SELECT count(*) FROM (SELECT 1 FROM site_page_versions WHERE status = 'LIVE' GROUP BY page_id HAVING count(*) > 1) x")"
+    [ "$sl" = 0 ] || die "${sl:-?} site page(s) have more than one LIVE version in the restore"
+  fi
   if [ "$n8n_dumped" = 1 ]; then drill_n8n; else N8N_SAID='; no database n8n in it, nor live'; fi
   # Rows: the largest live table must have them in the restore too. A database nobody has written
   # to yet is said, never counted as data that survived.

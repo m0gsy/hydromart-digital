@@ -244,6 +244,7 @@ done
 docker exec -i "$LIVE" psql -qX -v ON_ERROR_STOP=1 -U postgres -d postgres >/dev/null <<'SQL'
 CREATE ROLE ai_owner LOGIN PASSWORD 'o';
 CREATE ROLE ai_app LOGIN PASSWORD 'a';
+CREATE ROLE ai_site NOLOGIN;
 CREATE DATABASE ai OWNER ai_owner;
 \connect ai
 SET ROLE ai_owner;
@@ -257,6 +258,13 @@ CREATE POLICY scoped ON answer_trail USING (legal_entity_ids <@ string_to_array(
 REVOKE UPDATE, DELETE, TRUNCATE ON answer_trail FROM ai_app;
 CREATE TABLE kill_switches (name text PRIMARY KEY, engaged boolean NOT NULL);
 INSERT INTO kill_switches SELECT 'switch-' || g, false FROM generate_series(1, 40) g;
+-- AI-15: the six fixed site pages (versions shaped like the real table for the one-LIVE check).
+CREATE TABLE site_pages (id serial PRIMARY KEY, slug text NOT NULL);
+INSERT INTO site_pages (slug) VALUES ('beranda'), ('tentang'), ('peluang'), ('faq'), ('konsultasi'), ('kelola');
+CREATE TABLE site_page_versions (id serial PRIMARY KEY, page_id int NOT NULL, status text NOT NULL);
+CREATE UNIQUE INDEX site_page_versions_one_live ON site_page_versions (page_id) WHERE status = 'LIVE';
+INSERT INTO site_page_versions (page_id, status) VALUES (1, 'LIVE'), (2, 'DRAFT');
+GRANT SELECT ON site_pages TO ai_site;
 RESET ROLE;
 INSERT INTO answer_trail (legal_entity_ids, note) SELECT ARRAY['le-1'], 'answer ' || g FROM generate_series(1, 25) g;
 SQL
@@ -300,6 +308,14 @@ drill "$W/broken.sql.gz"
 gunzip -c "$DUMP" | awk '/^COPY public.kill_switches /{skip=1; print; next} skip && /^\\\.$/{skip=0} !skip' | gzip > "$W/norows.sql.gz"
 drill "$W/norows.sql.gz"
 [ "$RC" = 1 ] && grep -q 'EMPTY in the restore' <<<"$OUT" && ok "a dump that lost its rows fails the drill" || bad "no rows: rc=$RC, $OUT"
+
+gunzip -c "$DUMP" | awk '/^COPY public.site_pages /{skip=1; print; next} skip && /^\\.$/{skip=0} !skip' | gzip > "$W/nosite.sql.gz"
+drill "$W/nosite.sql.gz"
+[ "$RC" = 1 ] && grep -q 'site_pages has 0 rows' <<<"$OUT" && ok "a dump that lost the six site pages fails the drill" || bad "no site pages: rc=$RC, $OUT"
+
+{ gunzip -c "$DUMP" | grep -v 'site_page_versions_one_live'; echo "INSERT INTO public.site_page_versions (page_id, status) VALUES (1, 'LIVE');"; } | gzip > "$W/twolive.sql.gz"
+drill "$W/twolive.sql.gz"
+[ "$RC" = 1 ] && grep -q 'more than one LIVE version' <<<"$OUT" && ok "a restore with two LIVE versions of a page fails the drill" || bad "two LIVE: rc=$RC, $OUT"
 
 gunzip -c "$DUMP" | grep -v 'FORCE ROW LEVEL SECURITY' | gzip > "$W/norls.sql.gz"
 drill "$W/norls.sql.gz"
