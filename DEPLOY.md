@@ -655,6 +655,9 @@ its password is `AIWEB_DB_SITE_PASSWORD`, made by `scripts/aiweb-secrets.sh`). *
 staff host `ai.hydromart-digital.com` answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs` refuses the service
 without the profile, so going live is a deliberate PR. Preview needs none of this: staging runs `SITE_MODE=preview`.
 
+**Merging this PR:** the `db` service gains an environment key (`AIWEB_DB_SITE_PASSWORD`), so the first deploy after it
+recreates the AI web's database container: a short database restart (the app reconnects). Merge it after 21:00 WIB.
+
 Owner gates (spec AI-15, section 5.2) that must all be done first: G1 domain audit (registrar, owner, 2FA), G2 hosting
 and CMS confirmed, G3 legal opinion recorded at `/klaim/hukum` (the database refuses a LIVE page citing a legal-required
 claim without it), G4 design direction picked, G5 DNS, G6 consent text and legal entity confirmed for the Konsultasi form,

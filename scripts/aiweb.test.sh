@@ -321,6 +321,7 @@ refuses siteindex 'doc.services.site.environment.SITE_INDEXABLE = "1"' 'SITE_IND
 refuses sitesecret 'doc.services.site.environment.LEAD_FORM_SECRET = "${AIWEB_LEAD_FORM_SECRET:-}"' 'services.site.environment sets LEAD_FORM_SECRET' "the form secret handed to the site"
 refuses siterole 'doc.services.site.environment.DATABASE_URL = doc.services.aiweb.environment.DATABASE_URL' 'must connect as ai_site' "the site connecting as the app's role"
 refuses siteimage 'doc.services.site.image = "ghcr.io/m0gsy/hydromart-ai@sha256:" + "0".repeat(64)' 'must run the image aiweb runs' "the site on another image than the app"
+refuses sitero 'doc.services.site.read_only = false' 'services.site must be read_only' "a writable site filesystem"
 refuses sitemode 'doc.services.aiweb.environment.SITE_MODE = "live"' 'SITE_MODE must not be set' "the staff app serving the site"
 
 # AI-5: n8n's exceptions are exact, and nothing else gets them.
@@ -975,6 +976,7 @@ cp infra/aiweb/docker-compose.yml infra/aiweb/roles.sql infra/aiweb/app-role.sql
 GOOD_ENV='AIWEB_POSTGRES_PASSWORD=p1
 AIWEB_DB_OWNER_PASSWORD=p2
 AIWEB_DB_APP_PASSWORD=p3
+AIWEB_DB_SITE_PASSWORD=p3s
 AIWEB_N8N_DB_PASSWORD=p4
 AIWEB_N8N_ENCRYPTION_KEY=k5
 AIWEB_N8N_TOKEN=t6

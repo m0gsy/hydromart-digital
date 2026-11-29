@@ -223,6 +223,10 @@ if (!siteSvc) {
   if (JSON.stringify(siteSvc.profiles) !== '["site"]') {
     bad('services.site must sit behind its own profile ["site"], so `up` never starts it before go-live');
   }
+  if (siteSvc.read_only !== true) bad('services.site must be read_only: true');
+  if (JSON.stringify(siteSvc.cap_drop) !== '["ALL"]') bad('services.site must `cap_drop: [ALL]`');
+  if (!(siteSvc.security_opt ?? []).includes('no-new-privileges:true')) bad('services.site must set security_opt no-new-privileges:true');
+  if (!(siteSvc.tmpfs ?? []).some((t) => String(t).startsWith('/tmp'))) bad('services.site must mount /tmp as a tmpfs (its filesystem is read-only)');
   if (siteSvc.image !== doc.services?.aiweb?.image) bad('services.site must run the image aiweb runs: one release, one digest');
   if ([...(joinedBy.site ?? [])].sort().join(',') !== 'edge,private') bad('services.site must join edge and private, and nothing else');
   const env = siteSvc.environment && !Array.isArray(siteSvc.environment) ? siteSvc.environment : {};

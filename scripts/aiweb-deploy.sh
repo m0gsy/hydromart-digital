@@ -312,7 +312,7 @@ probe() {
 # ------------------------------------------------------------------------------------ deploy
 deploy() {
   local key missing='' ref images=() absent=() rc scale='' ids hold
-  for key in AIWEB_POSTGRES_PASSWORD AIWEB_DB_OWNER_PASSWORD AIWEB_DB_APP_PASSWORD \
+  for key in AIWEB_POSTGRES_PASSWORD AIWEB_DB_OWNER_PASSWORD AIWEB_DB_APP_PASSWORD AIWEB_DB_SITE_PASSWORD \
     AIWEB_N8N_DB_PASSWORD AIWEB_N8N_ENCRYPTION_KEY AIWEB_N8N_TOKEN AIWEB_N8N_MACHINE_ID; do
     has_value "$key" || missing+=" $key"
   done

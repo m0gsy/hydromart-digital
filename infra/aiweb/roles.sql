@@ -40,9 +40,14 @@ SELECT 'CREATE ROLE ai_app NOLOGIN NOSUPERUSER NOBYPASSRLS' WHERE NOT EXISTS (SE
 SELECT 'CREATE ROLE ai_site NOLOGIN NOSUPERUSER NOBYPASSRLS' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ai_site') \gexec
 \if :{?site_password}
   SELECT :'site_password' <> '' AS has_site_password \gset
-  \if :has_site_password
-    ALTER ROLE ai_site LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'site_password';
-  \endif
+\else
+  \set has_site_password false
+\endif
+\if :has_site_password
+  ALTER ROLE ai_site LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'site_password';
+\else
+  -- A blank or absent password always means no login.
+  ALTER ROLE ai_site NOLOGIN;
 \endif
 SELECT 'CREATE ROLE n8n' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'n8n') \gexec
 ALTER ROLE n8n LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'n8n_password';
