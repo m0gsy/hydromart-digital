@@ -18,6 +18,17 @@ export class WaReadyGuard implements CanActivate {
   }
 }
 
+/** HD-24: WhatsApp promo is a second switch on top of the channel: off, its routes do not exist either. */
+@Injectable()
+export class WaMarketingGuard implements CanActivate {
+  constructor(private readonly config: CrmConfigService) {}
+
+  canActivate(): boolean {
+    if (!this.config.whatsapp.marketing) throw new NotFoundException();
+    return true;
+  }
+}
+
 /** Meta's webhook POST: the signature over the raw body, or nothing is processed. */
 @Injectable()
 export class MetaSignatureGuard implements CanActivate {

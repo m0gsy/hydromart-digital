@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   HttpCode,
@@ -32,13 +33,18 @@ import {
   CampaignService,
   CampaignSweepResult,
 } from '../application/services/campaign.service';
+import { WaPreview, WaResults } from '../application/services/whatsapp-campaign.service';
 import {
   CampaignDto,
   CampaignListDto,
   CampaignPageQueryDto,
   CreateCampaignDto,
   CreateDepotCampaignDto,
+  CreateDepotWaCampaignDto,
+  CreateWaCampaignDto,
+  PreviewWaCampaignDto,
 } from './dto/campaign.dto';
+import { WaMarketingGuard } from './whatsapp.guards';
 
 @ApiTags('Campaigns')
 @ApiBearerAuth()
@@ -91,6 +97,61 @@ export class CampaignController {
       dto.scheduledFor ? new Date(dto.scheduledFor) : null,
     );
     return CampaignDto.from(campaign);
+  }
+
+  /** HD-24: a depot's own WhatsApp promo, left DRAFT until a second HQ person presses Kirim. 404 while promo is off. */
+  @ApiOkResponse({ type: CampaignDto })
+  @Can('depotCampaign')
+  @UseGuards(WaMarketingGuard)
+  @Post('depot/wa')
+  @ApiOperation({ summary: "Draft a WhatsApp promo for one depot's own customers (HD-24)" })
+  async createForDepotWa(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateDepotWaCampaignDto,
+  ): Promise<CampaignDto> {
+    return CampaignDto.from(await this.campaigns.createWa(user.sub, this.waInput(dto)));
+  }
+
+  /** HD-24: an HQ WhatsApp promo, for one depot or (no depotId) the whole network. */
+  @ApiOkResponse({ type: CampaignDto })
+  @Can('campaignWrite')
+  @UseGuards(WaMarketingGuard)
+  @Post('wa')
+  @ApiOperation({ summary: 'Draft a WhatsApp promo campaign (HQ, HD-24)' })
+  async createWa(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateWaCampaignDto): Promise<CampaignDto> {
+    return CampaignDto.from(await this.campaigns.createWa(user.sub, this.waInput(dto)));
+  }
+
+  /** HD-24: who the promo would reach and why the rest are left out. A depot-scoped caller must name their depot. */
+  @ApiOkResponse({ description: '{ eligible, excluded, estimatedCostIdr, roomThisMonth }' })
+  @Can('depotCampaign')
+  @UseGuards(WaMarketingGuard)
+  @Post('wa/preview')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Preview the audience of a WhatsApp promo (HD-24)' })
+  previewWa(@CurrentUser() user: AuthenticatedUser, @Body() dto: PreviewWaCampaignDto): Promise<WaPreview> {
+    if (!dto.depotId && !can('campaignWrite', user?.role)) throw new ForbiddenException('Pilih depot untuk pratinjau.');
+    return this.campaigns.previewWa(dto.depotId ?? null, dto.segment);
+  }
+
+  private waInput(dto: CreateWaCampaignDto | CreateDepotWaCampaignDto) {
+    return {
+      depotId: dto.depotId ?? null,
+      name: dto.name,
+      voucherCode: dto.voucherCode,
+      segment: dto.segment,
+      scheduledFor: dto.scheduledFor ? new Date(dto.scheduledFor) : null,
+    };
+  }
+
+  /** HD-24: results of a depot manager's own WhatsApp campaign. Declared before `mine/:id`'s siblings and `:id`. */
+  @ApiOkResponse({ description: 'Counts: queued, sent, delivered, read, failed, cancelled, skipped, stoppedAfter, cost, ordersSince.' })
+  @Can('depotCampaign')
+  @UseGuards(WaMarketingGuard)
+  @Get('mine/:id/wa-results')
+  @ApiOperation({ summary: 'Results of the depot manager’s own WhatsApp campaign (HD-24)' })
+  myWaResults(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser): Promise<WaResults> {
+    return this.campaigns.waResults(id, user.sub);
   }
 
   /** CRM-05: a depot manager reads the result of the campaigns they created. Declared before `:id`. */
@@ -154,6 +215,16 @@ export class CampaignController {
     return dto;
   }
 
+  /** HD-24: results of any WhatsApp campaign (HQ). */
+  @ApiOkResponse({ description: 'Counts: queued, sent, delivered, read, failed, cancelled, skipped, stoppedAfter, cost, ordersSince.' })
+  @Can('campaignRead')
+  @UseGuards(WaMarketingGuard)
+  @Get(':id/wa-results')
+  @ApiOperation({ summary: 'Results of a WhatsApp campaign (HQ, HD-24)' })
+  waResults(@Param('id', ParseUUIDPipe) id: string): Promise<WaResults> {
+    return this.campaigns.waResults(id);
+  }
+
   /**
    * OPS-04 — the depot half of sending.
    *
@@ -198,8 +269,9 @@ export class CampaignController {
     description:
       'Returns as soon as the campaign is claimed. Delivery runs on the scheduler sweep — poll GET /campaigns/:id for progress. This used to send every recipient inside the request and time out at the proxy on any real list (B-17).',
   })
-  async send(@Param('id', ParseUUIDPipe) id: string): Promise<CampaignDto> {
-    return CampaignDto.from(await this.campaigns.send(id));
+  async send(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser): Promise<CampaignDto> {
+    // The caller is the approver: a WhatsApp campaign refuses its own creator (HD-24).
+    return CampaignDto.from(await this.campaigns.send(id, user.sub));
   }
 
   /**

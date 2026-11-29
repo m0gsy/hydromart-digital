@@ -37,6 +37,10 @@ export interface CampaignRecord {
   aiRequestHash: string | null;
   /** HD-14: the depot a depot campaign was made for; null/absent = network-wide or older. */
   depotId?: string | null;
+  /** HD-24: a WHATSAPP campaign's Meta template, voucher and the parameters fixed at create. */
+  waTemplate?: string | null;
+  offerVoucherId?: string | null;
+  offerSnapshot?: Record<string, string> | null;
   recipients: CampaignRecipientRecord[];
 }
 
@@ -61,6 +65,11 @@ export interface CreateCampaignData {
   aiRequestHash?: string;
   /** HD-14: set by a depot campaign. */
   depotId?: string;
+  /** HD-24: a WhatsApp campaign (omitted = IN_APP). */
+  channel?: CampaignChannel;
+  waTemplate?: string;
+  offerVoucherId?: string;
+  offerSnapshot?: Record<string, string>;
 }
 
 export interface CampaignRepository {
@@ -89,7 +98,12 @@ export interface CampaignRepository {
    * out the campaigns of depots on a quality hold IN THE QUERY, so a few held ones cannot fill the
    * sweep's small batch and starve everyone else (network-wide campaigns, depotId null, always stay).
    */
-  findSending(limit: number, now: Date, exceptDepotIds?: readonly string[]): Promise<CampaignRecord[]>;
+  findSending(
+    limit: number,
+    now: Date,
+    exceptDepotIds?: readonly string[],
+    exceptChannel?: CampaignChannel,
+  ): Promise<CampaignRecord[]>;
   /**
    * Claim up to `limit` PENDING recipients of one campaign by moving them to SENDING, and
    * return only the rows this call actually moved. The claim is the WHERE clause: a

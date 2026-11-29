@@ -51,6 +51,9 @@ interface CampaignRow {
   aiSuggestionId: string | null;
   aiReason: string | null;
   aiRequestHash: string | null;
+  waTemplate: string | null;
+  offerVoucherId: string | null;
+  offerSnapshot: unknown;
 }
 
 @Injectable()
@@ -76,6 +79,9 @@ export class CampaignPrismaRepository implements CampaignRepository {
       aiSuggestionId: row.aiSuggestionId,
       aiReason: row.aiReason,
       aiRequestHash: row.aiRequestHash,
+      waTemplate: row.waTemplate,
+      offerVoucherId: row.offerVoucherId,
+      offerSnapshot: (row.offerSnapshot ?? null) as Record<string, string> | null,
       recipients: recipients.map((r) => this.toRecipient(r)),
     };
   }
@@ -94,6 +100,10 @@ export class CampaignPrismaRepository implements CampaignRepository {
           aiReason: data.aiReason ?? null,
           aiRequestHash: data.aiRequestHash ?? null,
           depotId: data.depotId ?? null,
+          channel: data.channel,
+          waTemplate: data.waTemplate ?? null,
+          offerVoucherId: data.offerVoucherId ?? null,
+          offerSnapshot: data.offerSnapshot,
           recipients: {
             create: data.recipients.map((r) => ({
               customerId: r.customerId ?? null,
@@ -164,13 +174,20 @@ export class CampaignPrismaRepository implements CampaignRepository {
     return count === 1;
   }
 
-  async findSending(limit: number, now: Date, exceptDepotIds: readonly string[] = []): Promise<CampaignRecord[]> {
+  async findSending(
+    limit: number,
+    now: Date,
+    exceptDepotIds: readonly string[] = [],
+    exceptChannel?: CampaignChannel,
+  ): Promise<CampaignRecord[]> {
     const rows = await this.prisma.campaign.findMany({
       // A scheduled campaign is claimed the moment staff press the button — it is SENDING
       // straight away — but it is not DUE until its time. The sweep is the only place that
       // distinction lives, so a campaign for tomorrow simply is not picked up today.
       where: {
         status: PrismaCampaignStatus.SENDING,
+        // HD-24: WhatsApp campaigns wait (marketing off, or outside 08-20 WIB) without taking a slot of the small batch.
+        ...(exceptChannel ? { channel: { not: exceptChannel } } : {}),
         AND: [
           { OR: [{ scheduledFor: null }, { scheduledFor: { lte: now } }] },
           // NOT IN alone would drop the NULL rows (network-wide campaigns): name them.

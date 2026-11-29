@@ -130,3 +130,58 @@ export class AiSuggestionReusedError extends DomainError {
     super('This X-AI-Suggestion-Id already made a different draft.');
   }
 }
+
+/** HD-24: the voucher a WhatsApp campaign would offer cannot be offered (reason = `OfferRefusal`). */
+export class WaOfferInvalidError extends DomainError {
+  readonly code = 'WA_OFFER_INVALID';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor(readonly reason: string) {
+    super(`Voucher ini tidak bisa ditawarkan lewat WhatsApp (${reason}).`);
+  }
+}
+
+/** HD-24: a paid WhatsApp campaign is sent by a second HQ person, never by the one who made it or by the depot. */
+export class WaNeedsHqApprovalError extends DomainError {
+  readonly code = 'WA_NEEDS_HQ_APPROVAL';
+  readonly status = HTTP_STATUS.FORBIDDEN;
+  constructor(selfApproval = false) {
+    super(selfApproval ? 'Kampanye WhatsApp harus disetujui orang HQ lain, bukan pembuatnya.' : 'Menunggu persetujuan HQ.');
+  }
+}
+
+/** HD-24: this month's MARKETING cap cannot take the whole campaign. */
+export class WaCapShortError extends DomainError {
+  readonly code = 'WA_CAP_SHORT';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor(readonly room: number, readonly needed: number) {
+    super(`Kuota promo WhatsApp bulan ini tinggal ${room}, kampanye butuh ${needed}.`);
+  }
+}
+
+/** HD-24: the AI web has not pulled the STOP list lately, so nobody can be told whom they may message. */
+export class WaStopListStaleError extends DomainError {
+  readonly code = 'WA_STOP_LIST_STALE';
+  readonly status = HTTP_STATUS.SERVICE_UNAVAILABLE;
+  constructor() {
+    super('Daftar berhenti promo belum diperbarui; coba lagi sebentar.');
+  }
+}
+
+/** HD-24: the recipient is passed over for a reason (the code), not failed: recorded SKIPPED. */
+export class WaMarketingSkippedError extends RecipientOptedOutError {
+  constructor(readonly reason: string) {
+    super();
+    this.message = reason;
+  }
+}
+
+/**
+ * HD-24: not now (stale STOP list, cap full or paused, a voucher that stopped being valid): back to PENDING for a
+ * day, then SKIPPED. Never FAILED: nothing is wrong with the recipient.
+ */
+export class WaMarketingHoldError extends MarketingPreferenceUnavailableError {
+  constructor(readonly reason: string) {
+    super();
+    this.message = reason;
+  }
+}

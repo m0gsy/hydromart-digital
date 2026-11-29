@@ -8,6 +8,7 @@ import {
   WaConsentRecord,
   WaConsentRepository,
   WaCounterRecord,
+  WaCampaignMessage,
   WaMessageInput,
   WaMessageRecord,
   WaMessageRepository,
@@ -104,7 +105,7 @@ export class FakeConsent implements WaConsentRepository {
 }
 
 export class FakeMessages implements WaMessageRepository {
-  rows: Array<WaMessageRecord & { customerId: string | null; errorCode?: string | null }> = [];
+  rows: Array<WaMessageRecord & { customerId: string | null; errorCode?: string | null; campaignId?: string | null; sentAt?: Date | null }> = [];
   inbound = new Set<string>();
   /** Makes recordInbound throw once, to prove a processing error rolls the dedupe key back. */
   failAfterRecord = false;
@@ -126,8 +127,8 @@ export class FakeMessages implements WaMessageRepository {
   private row(id: string) {
     return this.rows.find((r) => r.id === id)!;
   }
-  async markSent(id: string, meta: string, _at?: Date): Promise<void> {
-    Object.assign(this.row(id), { status: 'SENT', metaMessageId: meta, attempts: this.row(id).attempts + 1 });
+  async markSent(id: string, meta: string, at?: Date): Promise<void> {
+    Object.assign(this.row(id), { status: 'SENT', metaMessageId: meta, attempts: this.row(id).attempts + 1, sentAt: at ?? new Date() });
   }
   async markRetry(id: string): Promise<void> {
     this.row(id).attempts += 1;
@@ -145,8 +146,40 @@ export class FakeMessages implements WaMessageRepository {
     if (reason) r.skipReason = reason;
     return true;
   }
-  async cancelQueuedForPhone(phone: string): Promise<WaMessageRecord[]> {
-    const hit = this.rows.filter((r) => r.phone === phone && r.status === 'QUEUED');
+  async marketingTimes(phones: string[], since: Date): Promise<Map<string, Date[]>> {
+    const out = new Map<string, Date[]>();
+    for (const r of this.rows) {
+      const counts = ['QUEUED', 'SENT', 'DELIVERED', 'READ'].includes(r.status);
+      if (r.category === 'MARKETING' && counts && phones.includes(r.phone) && r.createdAt >= since) {
+        out.set(r.phone, [...(out.get(r.phone) ?? []), r.createdAt]);
+      }
+    }
+    return out;
+  }
+  /** Atomic like the real one: no await between the read and the push. */
+  async insertMarketingIfFrequencyOk(
+    input: WaMessageInput,
+    now: Date,
+    frequencyOk: (earlier: Date[]) => boolean,
+  ): Promise<'INSERTED' | 'DUPLICATE' | 'FREQUENCY'> {
+    this.lockedInserts += 1;
+    if (this.rows.some((r) => r.dedupeKey === input.dedupeKey)) return 'DUPLICATE';
+    const since = now.getTime() - 30 * 86_400_000;
+    const earlier = this.rows
+      .filter((r) => r.phone === input.phone && r.category === 'MARKETING' && ['QUEUED', 'SENT', 'DELIVERED', 'READ'].includes(r.status) && r.createdAt.getTime() >= since)
+      .map((r) => r.createdAt);
+    if (!frequencyOk(earlier)) return 'FREQUENCY';
+    this.rows.push({ ...input, id: randomUUID(), metaMessageId: null, attempts: 0, createdAt: new Date(Date.now() - 60_000) });
+    return 'INSERTED';
+  }
+  lockedInserts = 0;
+  async campaignMessages(campaignId: string): Promise<WaCampaignMessage[]> {
+    return this.rows
+      .filter((r) => r.campaignId === campaignId)
+      .map((r) => ({ phone: r.phone, status: r.status, skipReason: r.skipReason, errorCode: r.errorCode ?? null, sentAt: r.sentAt ?? null }));
+  }
+  async cancelQueuedForPhone(phone: string, category?: string): Promise<WaMessageRecord[]> {
+    const hit = this.rows.filter((r) => r.phone === phone && r.status === 'QUEUED' && (!category || r.category === category));
     hit.forEach((r) => (r.status = 'CANCELLED'));
     return hit;
   }

@@ -11,6 +11,7 @@ import {
   Post,
   Query,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
@@ -29,6 +30,7 @@ import {
 import { Page } from '../application/pagination';
 import {
   PublicVoucherPreview,
+  VoucherOfferView,
   QuoteResult,
   RedeemResult,
   VoucherService,
@@ -262,6 +264,19 @@ export class VoucherController {
   }
 
   // Hourly scheduler tick: tell wallet-voucher holders theirs lapses in about three days.
+  // HD-24: crm-service reads the voucher a WhatsApp campaign offers (validity, depot, audience, used-up flag).
+  // Internal key only; declared before the public `:code` route.
+  @ApiOkResponse({ description: 'The voucher as a WhatsApp campaign needs it.' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/offer/:code')
+  @ApiOperation({ summary: 'A voucher for a WhatsApp campaign offer (internal service auth)' })
+  offer(@Param('code') code: string): Promise<VoucherOfferView> {
+    if (!/^[A-Za-z0-9._-]{1,40}$/.test(code)) throw new BadRequestException('Kode voucher tidak valid.');
+    return this.vouchers.offerByCode(code);
+  }
+
   @ApiOkResponse({ type: NotifyExpiringVouchersResponseDto })
   @Public()
   @UseGuards(InternalAuthGuard)

@@ -49,6 +49,10 @@ export class CrmConfigService {
   get orderServiceUrl(): string {
     return this.config.get<string>('ORDER_SERVICE_URL', '').trim();
   }
+  /** HD-24: promo-service base URL, for the voucher a WhatsApp campaign offers. Blank = such a campaign is refused. */
+  get promoServiceUrl(): string {
+    return this.config.get<string>('PROMO_SERVICE_URL', '').trim();
+  }
   /**
    * F8. auth-service base URL, for resolving which staff an ops alert about a depot should
    * wake. Already validated (and required in production) by env.validation for the

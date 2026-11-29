@@ -542,3 +542,14 @@ describe('Voucher DTO @Type coercion', () => {
     });
   });
 });
+
+describe('VoucherController.offer (HD-24)', () => {
+  it('hands the code to the service', async () => {
+    const offerByCode = jest.fn().mockResolvedValue({ code: 'HEMAT' });
+    const c = new VoucherController({ offerByCode } as unknown as VoucherService);
+    await expect(c.offer('HEMAT')).resolves.toEqual({ code: 'HEMAT' });
+    expect(offerByCode).toHaveBeenCalledWith('HEMAT');
+    expect(() => c.offer('x'.repeat(41))).toThrow('tidak valid');
+    expect(() => c.offer('A B')).toThrow('tidak valid');
+  });
+});

@@ -204,6 +204,70 @@ export class CreateDepotCampaignDto {
   scheduledFor?: string;
 }
 
+/** HD-24: who a WhatsApp promo would reach. `depotId` is top-level for DepotScopeGuard; absent = the whole network (HQ only). */
+export class PreviewWaCampaignDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'The depot whose customers are targeted; omit for the whole network (HQ).' })
+  @IsOptional()
+  @IsUUID()
+  depotId?: string;
+
+  @ApiPropertyOptional({ type: CampaignSegmentDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CampaignSegmentDto)
+  segment?: CampaignSegmentDto;
+}
+
+/** HD-24: an HQ WhatsApp promo campaign (draft); the offer is always an existing voucher code. */
+export class CreateWaCampaignDto extends PreviewWaCampaignDto {
+  @ApiProperty({ example: 'Promo Desember' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @ApiProperty({ example: 'HEMAT10', description: 'The promo-service voucher the message offers.' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  voucherCode!: string;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time' })
+  @IsOptional()
+  @IsDateString()
+  scheduledFor?: string;
+}
+
+/** HD-24: a depot's own WhatsApp promo draft: `depotId` is required and checked by DepotScopeGuard. */
+export class CreateDepotWaCampaignDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  depotId!: string;
+
+  @ApiProperty({ example: 'Promo galon depot Cibubur' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @ApiProperty({ example: 'HEMAT10' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  voucherCode!: string;
+
+  @ApiPropertyOptional({ type: CampaignSegmentDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CampaignSegmentDto)
+  segment?: CampaignSegmentDto;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time' })
+  @IsOptional()
+  @IsDateString()
+  scheduledFor?: string;
+}
+
 export class CampaignPageQueryDto {
   @ApiPropertyOptional({ default: 1, minimum: 1, maximum: 1000 })
   @IsInt()

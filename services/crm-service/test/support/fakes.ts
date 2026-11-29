@@ -66,7 +66,7 @@ export class InMemoryCampaignRepository implements CampaignRepository {
     const campaign: CampaignRecord = {
       id,
       name: data.name,
-      channel: CampaignChannel.WHATSAPP,
+      channel: data.channel ?? CampaignChannel.IN_APP,
       messageTemplate: data.messageTemplate,
       status: CampaignStatus.DRAFT,
       totalRecipients: recipients.length,
@@ -82,6 +82,9 @@ export class InMemoryCampaignRepository implements CampaignRepository {
       aiReason: data.aiReason ?? null,
       aiRequestHash: data.aiRequestHash ?? null,
       depotId: data.depotId ?? null,
+      waTemplate: data.waTemplate ?? null,
+      offerVoucherId: data.offerVoucherId ?? null,
+      offerSnapshot: data.offerSnapshot ?? null,
       recipients,
     };
     this.campaigns.push(campaign);
@@ -128,9 +131,15 @@ export class InMemoryCampaignRepository implements CampaignRepository {
     return true;
   }
 
-  async findSending(limit: number, now: Date, exceptDepotIds: readonly string[] = []): Promise<CampaignRecord[]> {
+  async findSending(
+    limit: number,
+    now: Date,
+    exceptDepotIds: readonly string[] = [],
+    exceptChannel?: CampaignChannel,
+  ): Promise<CampaignRecord[]> {
     return this.campaigns
       .filter((c) => c.status === CampaignStatus.SENDING)
+      .filter((c) => c.channel !== exceptChannel)
       .filter((c) => !c.depotId || !exceptDepotIds.includes(c.depotId))
       .filter((c) => c.scheduledFor === null || c.scheduledFor <= now)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())

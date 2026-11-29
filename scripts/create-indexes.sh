@@ -60,9 +60,8 @@
 # b2b_do_not_contact_kind_keyHash_key (customer-service, 2026-11-28, AREA-1a) sit on four tables its own migration creates:
 # built by that migration, not here, and the build is instant.
 #
-# wa_messages_campaignId_idx (crm-service, HD-24) is deliberately NOT in the table below yet: the column is added by
-# 20261203100000_wa_marketing in the SAME release, and the deploy builds these indexes BEFORE it migrates. It goes in
-# one release after the column, with the campaign sweep that reads it (HD-24 PR-B).
+# wa_messages_campaignId_idx (crm-service, HD-24 PR-B) IS in the table below: its column was added one release earlier by
+# 20261203100000_wa_marketing, so the build finds it. A deploy that carries both skips it with a log line (the column check in table_absent).
 #
 # wa_consents_seq_key, wa_consents_phone_purpose_recordedAt_idx, wa_consents_customerId_purpose_recordedAt_idx,
 # wa_consents_source_sourceRef_key, wa_opt_in_codes_code_key, wa_opt_in_codes_expiresAt_idx, wa_messages_dedupeKey_key,
@@ -198,6 +197,7 @@ customer|customer_profiles_favoriteDepotId_idx|CREATE INDEX CONCURRENTLY IF NOT 
 customer|reseller_price_changes_customerId_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "reseller_price_changes_customerId_createdAt_idx" ON "reseller_price_changes"("customerId", "createdAt" DESC)
 customer|reseller_price_changes_appliedAt_effectiveAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "reseller_price_changes_appliedAt_effectiveAt_idx" ON "reseller_price_changes"("appliedAt", "effectiveAt")
 crm|notifications_event_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "notifications_event_createdAt_idx" ON "notifications"("event", "createdAt")
+crm|wa_messages_campaignId_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "wa_messages_campaignId_idx" ON "wa_messages"("campaignId")
 crm|campaigns_scheduledFor_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "campaigns_scheduledFor_idx" ON "campaigns"("scheduledFor") WHERE "scheduledFor" IS NOT NULL
 admin|scheduled_reports_enabled_nextRunAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "scheduled_reports_enabled_nextRunAt_idx" ON "scheduled_reports"("enabled", "nextRunAt")
 hr|loan_requests_employeeId_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "loan_requests_employeeId_createdAt_idx" ON "loan_requests"("employeeId", "createdAt")
@@ -252,7 +252,15 @@ table_absent() {
   # a timeout) also comes back as non-"1" text; reading that as "absent" skipped every
   # index and exited 0. Anything but an empty answer is "not known to be absent", so the
   # build is attempted and its own failure is what the run reports.
-  [ -z "$_ta_found" ]
+  [ -z "$_ta_found" ] && return 0
+  # A column the index names that is not there yet (a deploy that carries the column and its index together: the
+  # builds run BEFORE the migrations) is skipped the same way, and said so. Same fail-closed rule: only an empty
+  # ANSWER means absent; an error is "not known to be absent" and the build's own failure is reported.
+  _ta_col="$(printf '%s' "$2" | sed -n 's/.* ON "[^"]*"("\([^"]*\)".*/\1/p')"
+  [ -n "$_ta_col" ] || return 1
+  _ta_colfound="$(psql_do "$_ta_db" "SELECT 1 FROM information_schema.columns WHERE table_name='$_ta_table' AND column_name='$_ta_col';" | tr -d '[:space:]')"
+  [ -z "$_ta_colfound" ] && echo "  (column $_ta_table.$_ta_col does not exist yet: its migration owns this index)" >&2
+  [ -z "$_ta_colfound" ]
 }
 
 if ! docker exec "$CONTAINER" true >/dev/null 2>&1; then

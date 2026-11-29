@@ -8,6 +8,7 @@ import { CrmConfigService } from '../../config/crm-config.service';
 import { canSendMarketing, consentState, utilityConsentForCustomer } from '../../domain/wa-consent';
 import { WaCategory } from '../../domain/wa-cost';
 import { NotificationEvent } from '../../domain/notification-event';
+import { marketingFrequencyOk } from '../../domain/wa-marketing';
 import { WA_NUMBER_1, buildTemplateParams } from '../../domain/wa-replies';
 import { WA_TEMPLATE_SPECS, WaUtilityEvent, isWaUtilityEvent, waSpecByName } from '../../domain/wa-templates';
 import {
@@ -129,11 +130,19 @@ export class WhatsappService implements WhatsappEnqueuePort {
 
   /** Counts the message against the month; a refusal keeps the row with its reason. True = go ahead. */
   private async reserve(row: WaMessageRecord, category: WaCategory, monthlyMessages: number): Promise<boolean> {
+    const result = await this.reserveSlot(row, category, monthlyMessages);
+    if (!result.ok) await this.messages.markSkipped(row.id, result.reason);
+    return result.ok;
+  }
+
+  /** The atomic count against the month, with the 80 percent and 100 percent alerts (each filed once). */
+  private async reserveSlot(
+    row: Pick<WaMessageRecord, 'waNumber' | 'monthKey'>,
+    category: WaCategory,
+    monthlyMessages: number,
+  ): Promise<{ ok: true } | { ok: false; reason: 'CAP' | 'PAUSED' }> {
     const result = await this.caps.reserve(row.waNumber, row.monthKey, category);
-    if (!result.ok) {
-      await this.messages.markSkipped(row.id, result.reason);
-      return false;
-    }
+    if (!result.ok) return result;
     const cap = monthlyMessages;
     const shared = { category, used: String(result.messages), cap: String(cap) };
     if (result.warn && (await this.caps.markWarned(row.waNumber, row.monthKey, category, new Date()))) {
@@ -143,10 +152,63 @@ export class WhatsappService implements WhatsappEnqueuePort {
     if (result.reachesCap && (await this.caps.markStopped(row.waNumber, row.monthKey, category, new Date()))) {
       await this.alert(NotificationEvent.WA_CAP_REACHED, row, { ...shared, pct: '100' });
     }
-    return true;
+    return { ok: true };
   }
 
-  private async alert(event: NotificationEvent, row: WaMessageRecord, vars: Record<string, string>): Promise<void> {
+  /**
+   * HD-24: one recipient of a WhatsApp campaign. The cap unit is reserved BEFORE the row is written, so a full or
+   * paused cap leaves nothing behind (the recipient is simply tried again later); a row that already exists for the
+   * campaign and phone (a replayed sweep) gives the unit back and sends nothing. The caller has already checked
+   * consent, frequency and the AI web peer; `deliver` checks consent again right before the HTTP call.
+   */
+  async sendMarketing(input: {
+    campaignId: string;
+    customerId: string;
+    phone: string;
+    template: string;
+    params: Record<string, string>;
+  }): Promise<DeliverOutcome | 'DUPLICATE' | 'FREQUENCY' | 'HOLD_CAP' | 'HOLD_PAUSED'> {
+    // ponytail: a campaign only ever carries a template it was made with, so the spec is always found.
+    const spec = waSpecByName(input.template)!;
+    const cap = await this.caps.getCap(WA_NUMBER_1, 'MARKETING');
+    if (!cap) return 'HOLD_CAP';
+    const monthKey = localMonthKey(new Date());
+    const slot = await this.reserveSlot({ waNumber: WA_NUMBER_1, monthKey }, 'MARKETING', cap.monthlyMessages);
+    if (!slot.ok) return slot.reason === 'PAUSED' ? 'HOLD_PAUSED' : 'HOLD_CAP';
+    const dedupeKey = `wa:mkt:${input.campaignId}:${input.phone}`;
+    // The frequency read and the insert are ONE statement group under a per-phone lock, so two campaigns cannot both pass.
+    const now = new Date();
+    const inserted = await this.messages.insertMarketingIfFrequencyOk(
+      {
+      notificationId: null,
+      campaignId: input.campaignId,
+      dedupeKey,
+      customerId: input.customerId,
+      phone: input.phone,
+      waNumber: WA_NUMBER_1,
+      category: 'MARKETING',
+      templateName: spec.name,
+      language: spec.language,
+      vars: Object.fromEntries(spec.params.map((key) => [key, input.params[key] ?? ''])),
+      status: 'QUEUED',
+      skipReason: null,
+      monthKey,
+      },
+      now,
+      (earlier) => marketingFrequencyOk(earlier, now),
+    );
+    if (inserted !== 'INSERTED') {
+      await this.caps.release(WA_NUMBER_1, monthKey, 'MARKETING');
+      return inserted;
+    }
+    return this.deliver((await this.messages.findByDedupeKey(dedupeKey))!);
+  }
+
+  private async alert(
+    event: NotificationEvent,
+    row: Pick<WaMessageRecord, 'waNumber' | 'monthKey'>,
+    vars: Record<string, string>,
+  ): Promise<void> {
     try {
       await this.moduleRef
         .get(NotificationService, { strict: false })

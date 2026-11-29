@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 
 import { AuthenticatedUser, depotScopeIds } from '@hydromart/platform';
@@ -75,9 +75,25 @@ export class WhatsappConsentService {
     return { state, depotId: code.depotId };
   }
 
-  async me(customerId: string): Promise<{ state: WaConsentState; phone: string | null }> {
+  /** `promo` (HD-24) is only there while WhatsApp promo is on: the state of the promo switch for this number. */
+  async me(customerId: string): Promise<{ state: WaConsentState; phone: string | null; promo?: WaConsentState }> {
     const { state, phone } = utilityConsentForCustomer(await this.consent.listUtilityForCustomer(customerId), customerId);
-    return { state, phone: phone ? maskWaPhone(phone) : null };
+    const promo =
+      phone && this.config.whatsapp.marketing
+        ? consentState(await this.consent.listForPhone(phone), phone, 'MARKETING')
+        : undefined;
+    return { state, phone: phone ? maskWaPhone(phone) : null, ...(promo ? { promo } : {}) };
+  }
+
+  /**
+   * HD-24: the promo switch in the app. Needs the utility consent first (the promo text builds on it); on writes a
+   * MARKETING grant with the PROMO text version, off writes a MARKETING revoke only (utility stays).
+   */
+  async setPromo(customerId: string, granted: boolean): Promise<{ promo: WaConsentState }> {
+    const { state, phone } = utilityConsentForCustomer(await this.consent.listUtilityForCustomer(customerId), customerId);
+    if (state !== 'GRANTED' || !phone) throw new ConflictException('Aktifkan notifikasi WhatsApp dulu.');
+    await this.consent.append(this.row(phone, customerId, 'MARKETING', granted, 'APP', `app:promo:${randomUUID()}`, null));
+    return { promo: consentState(await this.consent.listForPhone(phone), phone, 'MARKETING') };
   }
 
   /** The customer withdraws in the app: both purposes, and what is still queued for that number is cancelled. */
@@ -206,8 +222,19 @@ export class WhatsappConsentService {
         recordedAt: at,
       };
     });
-    let accepted = 0;
-    for (const row of rows) if (await this.consent.append(row)) accepted += 1;
+    // A STOP also cancels the phone's queued promo in the same transaction and gives the cap back (utility is not promo).
+    const accepted = await this.tx.transaction(async (t) => {
+      let count = 0;
+      for (const row of rows) {
+        if (!(await t.consent.append(row))) continue;
+        count += 1;
+        if (row.granted) continue;
+        for (const m of await t.messages.cancelQueuedForPhone(row.phone, 'MARKETING')) {
+          await t.caps.release(m.waNumber, m.monthKey, 'MARKETING');
+        }
+      }
+      return count;
+    });
     return { accepted, duplicates: rows.length - accepted };
   }
 }

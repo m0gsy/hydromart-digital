@@ -29,11 +29,12 @@ import { WaOverview, WhatsappAdminService } from '../application/services/whatsa
 import {
   ContactStateDto,
   CreateCashierCodeDto,
+  SetPromoDto,
   PauseWaDto,
   SetWaCapDto,
   SetWaTemplateStatusDto,
 } from './dto/whatsapp.dto';
-import { WaReadyGuard } from './whatsapp.guards';
+import { WaMarketingGuard, WaReadyGuard } from './whatsapp.guards';
 
 /**
  * HD-12/HD-13: WhatsApp number 1 for people. The customer's and the cashier's routes answer 404 while the
@@ -55,12 +56,13 @@ export class WhatsappController {
    * route-authz: takes no subject. Any signed-in account may ask whether WhatsApp is on; the answer is the
    * same for everyone and holds nothing about anybody.
    */
-  @ApiOkResponse({ description: 'Whether WhatsApp number 1 is on: { enabled }.' })
+  @ApiOkResponse({ description: 'Whether WhatsApp number 1 is on: { enabled, marketing }.' })
   @SelfScoped()
   @Get('status')
   @ApiOperation({ summary: 'Is WhatsApp number 1 on? The apps hide every WhatsApp screen when it is not.' })
-  status(): { enabled: boolean } {
-    return { enabled: this.config.whatsapp.ready };
+  status(): { enabled: boolean; marketing: boolean } {
+    // `marketing` (HD-24): the apps show the promo switch and the WhatsApp campaign channel only when it is true.
+    return { enabled: this.config.whatsapp.ready, marketing: this.config.whatsapp.marketing };
   }
 
   /** The customer's own code: they open a chat to number 1 with it and press send. */
@@ -106,6 +108,17 @@ export class WhatsappController {
   @ApiOperation({ summary: "The signed-in customer's WhatsApp state (number masked)" })
   me(@CurrentUser() user: AuthenticatedUser) {
     return this.consent.me(user.sub);
+  }
+
+  /** HD-24: the promo switch. Needs the utility consent first; off withdraws promo only. */
+  @ApiOkResponse({ description: 'The promo state after the change: GRANTED or STOPPED.' })
+  @SelfScoped()
+  @UseGuards(WaReadyGuard, WaMarketingGuard)
+  @Post('me/promo')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'The customer turns WhatsApp promo on or off in the app (HD-24)' })
+  setPromo(@CurrentUser() user: AuthenticatedUser, @Body() dto: SetPromoDto) {
+    return this.consent.setPromo(user.sub, dto.granted);
   }
 
   @ApiOkResponse({ description: 'Whether anything was withdrawn.' })
