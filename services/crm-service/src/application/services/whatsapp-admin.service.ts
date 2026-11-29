@@ -5,7 +5,7 @@ import { localMonthKey } from '@hydromart/platform';
 import { CrmConfigService } from '../../config/crm-config.service';
 import { WA_CATEGORIES, WaCategory, estimatedCostIdr } from '../../domain/wa-cost';
 import { WA_NUMBER_1 } from '../../domain/wa-replies';
-import { WA_TEMPLATE_SPECS, WA_UTILITY_EVENTS } from '../../domain/wa-templates';
+import { WA_MARKETING_SPECS, WA_TEMPLATE_SPECS, WA_UTILITY_EVENTS } from '../../domain/wa-templates';
 import {
   WaCapRepository,
   WaConsentRepository,
@@ -62,6 +62,9 @@ export class WhatsappAdminService {
         bodyParams: spec.params.length,
       });
     }
+    // HD-24: the promo template is listed too (no event), so HQ can mark it once Meta approves it.
+    const promo = WA_MARKETING_SPECS.voucher;
+    await this.templates.ensure({ name: promo.name, language: promo.language, event: null, category: promo.category, bodyParams: promo.params.length });
     const caps = await this.caps.listCaps(WA_NUMBER_1);
     const counters = await this.caps.listCounters(month);
     const categories = WA_CATEGORIES.map((category) => {

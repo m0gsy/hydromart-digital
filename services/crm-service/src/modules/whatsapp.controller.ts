@@ -60,9 +60,10 @@ export class WhatsappController {
   @SelfScoped()
   @Get('status')
   @ApiOperation({ summary: 'Is WhatsApp number 1 on? The apps hide every WhatsApp screen when it is not.' })
-  status(): { enabled: boolean; marketing: boolean } {
+  status(): { enabled: boolean; marketing: boolean; legalEntityName: string } {
     // `marketing` (HD-24): the apps show the promo switch and the WhatsApp campaign channel only when it is true.
-    return { enabled: this.config.whatsapp.ready, marketing: this.config.whatsapp.marketing };
+    // `legalEntityName` fills {PT} in the consent text the app shows; blank = the promo switch stays off.
+    return { enabled: this.config.whatsapp.ready, marketing: this.config.whatsapp.marketing, legalEntityName: this.config.whatsapp.legalEntityName ?? '' };
   }
 
   /** The customer's own code: they open a chat to number 1 with it and press send. */

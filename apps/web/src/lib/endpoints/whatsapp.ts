@@ -8,6 +8,8 @@ export const whatsapp = {
     selfCode: '/crm/api/v1/whatsapp/opt-in/code',
     me: '/crm/api/v1/whatsapp/me',
     revoke: '/crm/api/v1/whatsapp/me/revoke',
+    // HD-24: the promo switch (needs the utility consent first; off withdraws promo only).
+    promo: '/crm/api/v1/whatsapp/me/promo',
     // The cashier's walk-in code and its polled state (waOptInIssue).
     cashierCode: '/crm/api/v1/whatsapp/opt-in/codes',
     codeState: (id: string) => `/crm/api/v1/whatsapp/opt-in/codes/${encodeURIComponent(id)}`,

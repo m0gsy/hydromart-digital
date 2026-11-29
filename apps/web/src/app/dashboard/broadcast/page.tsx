@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Info, Lock, Megaphone, PaperPlaneTilt, UsersThree, Warning } from '@phosphor-icons/react';
 
+import { WaPromoForm, WaResultsPanel, useWaMarketing } from '@/components/campaigns/wa-promo';
 import { RequireAuth } from '@/components/require-auth';
 import {
   Button,
@@ -263,9 +264,10 @@ function SentList({ items }: { items: Broadcast[] }) {
 }
 
 /** CRM-05: how the customer campaigns this person created went. */
-function MyCampaigns() {
+function MyCampaigns({ version }: { version: number }) {
   const { t } = useT();
-  const list = useAsync<{ items: Campaign[] }>(() => api.get(endpoints.crm.myCampaigns, true), []);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const list = useAsync<{ items: Campaign[] }>(() => api.get(endpoints.crm.myCampaigns, true), [version]);
   const items = list.data?.items ?? [];
   if (list.loading || list.error) return null;
   return (
@@ -285,6 +287,14 @@ function MyCampaigns() {
             <p className="mt-1 text-[11px] text-[color:var(--text-muted)]">
               {t('dashA.broadcast.myCampaignCounts', { total: c.totalRecipients, sent: c.sentCount, failed: c.failedCount })}
             </p>
+            {c.channel === 'WHATSAPP' && (
+              <>
+                <Button variant="ghost" onClick={() => setOpenId(openId === c.id ? null : c.id)}>
+                  {t('wa.mkt.results.show')}
+                </Button>
+                {openId === c.id && <WaResultsPanel id={c.id} />}
+              </>
+            )}
           </Card>
         ))
       )}
@@ -300,6 +310,8 @@ function BroadcastBody() {
     [scopedId],
   );
   const depot = selected ?? depots.find((d) => d.id === scopedId) ?? null;
+  const marketing = useWaMarketing();
+  const [version, setVersion] = useState(0);
 
   if (ready && depots.length === 0) {
     return (
@@ -319,7 +331,10 @@ function BroadcastBody() {
         </div>
       </div>
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
-        {scopedId && <Composer depotId={scopedId} onSent={feed.reload} />}
+        <div className="flex flex-col gap-5">
+          {scopedId && <Composer depotId={scopedId} onSent={feed.reload} />}
+          {scopedId && marketing && <WaPromoForm depotId={scopedId} onCreated={() => setVersion((v) => v + 1)} />}
+        </div>
         <div className="flex flex-col gap-3">
           <p className="text-[11px] font-extrabold uppercase tracking-wide text-[color:var(--text-muted)]">{t('dashA.broadcast.sentLabel')}</p>
           {feed.loading ? (
@@ -329,7 +344,7 @@ function BroadcastBody() {
           ) : (
             <SentList items={feed.data ?? []} />
           )}
-          <MyCampaigns />
+          <MyCampaigns version={version} />
         </div>
       </div>
     </div>
