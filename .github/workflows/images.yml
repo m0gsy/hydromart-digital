@@ -50,6 +50,14 @@ jobs:
     # A hung job holds the queue for GitHub's default SIX HOURS otherwise; a CI run
     # stalled two of them on a two-minute download and nothing said so.
     timeout-minutes: 90
+    # One list, read by the build AND by the input hash below: a build arg the hash did not see
+    # would let an image built with yesterday's value be reused under today's tag.
+    env:
+      BUILD_ARGS: |
+        NEXT_PUBLIC_API_URL=${{ vars.PUBLIC_API_URL }}
+        NEXT_PUBLIC_SENTRY_DSN=${{ vars.SENTRY_DSN_WEB }}
+        NEXT_PUBLIC_SENTRY_ENV=${{ vars.SENTRY_ENVIRONMENT || 'production' }}
+        NEXT_PUBLIC_AI_WEB_URL=${{ vars.AI_WEB_URL || 'https://ai.hydromart-digital.com' }}
     strategy:
       # One job per image: 20 runners in parallel instead of 20 serial builds on one box,
       # and a single failing image does not cost the other nineteen their work.
@@ -126,24 +134,64 @@ jobs:
             echo "::warning title=Image ships blind::SENTRY_DSN_WEB is unset, so NEXT_PUBLIC_SENTRY_DSN is inlined EMPTY and this image has no error reporting at all (audit N2). Create it under Settings -> Secrets and variables -> Actions -> Variables: SENTRY_DSN_WEB = https://<key>@<org>.ingest.sentry.io/<project-id>"
           fi
 
+      # `inputs` is the hash of everything this image is built from (scripts/image-inputs.sh), or
+      # empty when that script cannot be certain. An empty hash only means "build", as before.
       - name: Resolve tags
         id: meta
         run: |
           sha="${{ github.event.workflow_run.head_sha || github.sha }}"
           repo="$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
-          echo "image=ghcr.io/${repo}-${{ matrix.service }}" >> "$GITHUB_OUTPUT"
+          image="ghcr.io/${repo}-${{ matrix.service }}"
+          inputs="$(bash scripts/image-inputs.sh "${{ matrix.dockerfile }}" "$BUILD_ARGS" || true)"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "inputs=${inputs}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF_TAGS"
+            echo "${image}:${sha}"
+            echo "${image}:latest"
+            if [ -n "$inputs" ]; then echo "${image}:inputs-${inputs}"; fi
+            echo "EOF_TAGS"
+          } >> "$GITHUB_OUTPUT"
+
+      # Owner decision 2026-11-29: an image whose inputs did not change is not built again. It
+      # gets this commit's tag on the image already built from exactly those inputs, so the
+      # deploy finds every service's SHA tag just as before. Measured that day, an unchanged
+      # service already rebuilt into identical layers, so what runs is the same: this saves the
+      # build, not a byte of what is deployed. When no image was built from these inputs yet, or
+      # the tagging fails, the build below runs as it always did.
+      - name: Reuse the image built from the same inputs
+        id: reuse
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          INPUTS: ${{ steps.meta.outputs.inputs }}
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          if [ -z "$INPUTS" ]; then
+            echo "no input hash for this image: building"
+            exit 0
+          fi
+          if ! docker buildx imagetools inspect "$IMAGE:inputs-$INPUTS" > /dev/null 2>&1; then
+            echo "no image built from these inputs yet (inputs-$INPUTS): building"
+            exit 0
+          fi
+          if docker buildx imagetools create -t "$IMAGE:$SHA" -t "$IMAGE:latest" "$IMAGE:inputs-$INPUTS"; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+            echo "inputs unchanged: $IMAGE:$SHA names the image built from inputs-$INPUTS"
+          else
+            echo "::warning title=Image reuse failed::could not tag $IMAGE:inputs-$INPUTS as $SHA; building instead"
+          fi
 
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        if: steps.reuse.outputs.reused != 'true'
         with:
           context: .
           file: ${{ matrix.dockerfile }}
           push: true
           # The SHA tag is the immutable one and the only thing a deploy pins. `latest`
-          # exists for humans poking at the registry and is never deployed from.
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha }}
-            ${{ steps.meta.outputs.image }}:latest
+          # exists for humans poking at the registry and is never deployed from. The
+          # `inputs-<hash>` tag is what the reuse step above looks for on the next commit.
+          tags: ${{ steps.meta.outputs.tags }}
           # HD-1: the label compose puts on every image it builds itself. scripts/docker-gc.sh
           # prunes only images carrying it once a second project shares the box, so without it
           # every pulled release would stay on the disk forever.
@@ -159,8 +207,4 @@ jobs:
           # now, so a rename on either side goes red instead of silently splitting the cache.
           cache-from: type=gha,scope=hydromart-${{ matrix.service }}
           cache-to: type=gha,scope=hydromart-${{ matrix.service }},mode=max
-          build-args: |
-            NEXT_PUBLIC_API_URL=${{ vars.PUBLIC_API_URL }}
-            NEXT_PUBLIC_SENTRY_DSN=${{ vars.SENTRY_DSN_WEB }}
-            NEXT_PUBLIC_SENTRY_ENV=${{ vars.SENTRY_ENVIRONMENT || 'production' }}
-            NEXT_PUBLIC_AI_WEB_URL=${{ vars.AI_WEB_URL || 'https://ai.hydromart-digital.com' }}
+          build-args: ${{ env.BUILD_ARGS }}
