@@ -283,6 +283,7 @@ if command -v flock >/dev/null 2>&1; then
   : > "$tmp/ai.log"
   out="$( (flock 9; DOCKER_BIN="$tmp/ai-docker" GC_INFRA_DIR="$repo/infra" timeout 30 bash scripts/docker-gc.sh --old-images 2>&1) 9>>"$STACK_LOCK")"
   check "while a deploy holds the stack lock: no AI web image removed" 0 "$(grep -c '^rmi ' "$tmp/ai.log" || true)"
+  check "  ...and no old image pruned (a rollback may be about to use one)" 0 "$(grep -c 'prune -f -a' "$tmp/ai.log" || true)"
   case "$out" in
     *"a deploy holds the stack lock"*) check "  ...and it says so, without waiting" yes yes ;;
     *) check "  ...and it says so, without waiting" yes "$out" ;;

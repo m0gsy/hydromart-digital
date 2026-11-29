@@ -71,10 +71,12 @@ trap 'gc_failed $?' EXIT
 if command -v flock >/dev/null 2>&1; then
   mkdir -p "$(dirname "$GC_LOCK")"
   exec 8>>"$GC_LOCK"
-  # A deploy never waits on a cleanup: if another run is cleaning, the deploy's own cleanup is
-  # skipped, and the next deploy or the daily run removes what it would have.
-  if [ "$KEEP_RELEASES" -eq 1 ] && ! flock -n 8; then
-    echo "docker-gc: another run is cleaning; this deploy's release cleanup is skipped"
+  # Only the daily --old-images run waits. Every other run comes from a deploy (--keep-releases) or
+  # a rebuild (--images-only between batches, the full trim at its end), or from a person. Those
+  # skip, because the run that is going already cleans, and the next deploy or the daily run
+  # removes what this one would have. A deploy or a rebuild never stalls behind a cleanup.
+  if [ "$OLD_IMAGES" -eq 0 ] && ! flock -n 8; then
+    echo "docker-gc: another run is cleaning; this one is skipped"
     exit 0
   fi
   flock -w 3600 8 || {
@@ -216,18 +218,20 @@ if [ "$KEEP_RELEASES" -eq 1 ]; then
 fi
 prune_images                                    # dangling/orphaned images (rebuild leftovers)
 if [ "$OLD_IMAGES" -eq 1 ]; then
-  prune_images -a --filter "until=48h"          # unused tagged images pulled more than 48 h ago
-  # A deploy pulls the AI web's next release before it starts it, and in between that image is
-  # pinned by a compose file this run may have read before the pull, and used by no container:
-  # exactly what aiweb_prune removes. So never beside a deploy, and never waiting for one (the
-  # stack lock, scripts/lib/deploy-common.sh); the next day's run prunes instead.
+  # A deploy pulls the next release before it starts it, and in between an image it is about to
+  # use is used by no container. A rollback can even reuse one pulled days ago, which the 48 h
+  # window would then remove. aiweb_prune has the same gap for the AI web's pinned images. So both
+  # run only while no deploy holds the stack lock, and never wait for one
+  # (scripts/lib/deploy-common.sh). The next day's run prunes instead, and every deploy cleans its
+  # own release images anyway (--keep-releases).
   # shellcheck source=scripts/lib/deploy-common.sh
   . "$(dirname "$0")/lib/deploy-common.sh"
   if stack_lock 0; then
+    prune_images -a --filter "until=48h"        # unused tagged images pulled more than 48 h ago
     aiweb_prune
     exec 9>&- # the lock's descriptor: a deploy waiting on it need not wait for the cache trim below
   else
-    echo "docker-gc: a deploy holds the stack lock; AI web images left alone until the next day's run"
+    echo "docker-gc: a deploy holds the stack lock; old images and AI web images left alone until the next day's run"
   fi
 fi
 if [ "$IMAGES_ONLY" -eq 0 ]; then
