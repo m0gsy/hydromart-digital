@@ -1091,6 +1091,13 @@ daemon panic stopped all 25 containers on 2026-08-02. Every deploy now prints a
 `rollback cost probe` line saying which mode is live and, using the image step it just
 timed on this box, roughly what a rollback would cost in it.
 
+**Unchanged services are not rebuilt** (owner decision 2026-11-29). `scripts/image-inputs.sh`
+hashes everything an image is built from: the Dockerfile, every path it COPYs, `.dockerignore`,
+`images.yml` and the build args. When the registry already holds an image tagged
+`inputs-<that hash>`, `images.yml` only adds the new commit's SHA tag to it. A deploy still finds
+every service's SHA tag. An unchanged image's creation date is older than its commit, and that is
+expected. When the hash cannot be computed, the service builds as before.
+
 **No credential is needed.** Measured 2026-08-29: `images.yml` publishes all 19 service
 images to GHCR on every green CI, tagged with the commit SHA, and the packages are
 **public** — an anonymous token pulled the manifest for every service at `main`'s HEAD

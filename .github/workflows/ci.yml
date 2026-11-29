@@ -350,6 +350,11 @@ jobs:
       - name: docker-gc self-check
         run: bash scripts/docker-gc.test.sh
 
+      # images.yml reuses an image when this hash says its inputs did not change. Wrong one way it
+      # rebuilds for nothing; wrong the other way it deploys old code under a new tag, silently.
+      - name: image-inputs self-check
+        run: bash scripts/image-inputs.test.sh
+
       # HD-1: a second compose project shares the production box. The host scripts must find,
       # restart and prune this project's containers and images only — run against a fake
       # docker holding two projects whose container names collide.
