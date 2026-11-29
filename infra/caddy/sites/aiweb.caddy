@@ -27,6 +27,12 @@ ai.hydromart-digital.com {
 		respond 404
 	}
 
+	# AI-15: the public site (hydromart.id) is a second service; this staff host never serves it, whatever
+	# SITE_MODE says. check-aiweb-compose.mjs holds this block in place.
+	handle /situs* {
+		respond 404
+	}
+
 	# AI-5: hydromart's signed events (POST /api/ingress/hd) are a few hundred bytes each; nothing
 	# bigger is read past 64 KB.
 	request_body /api/ingress/* {

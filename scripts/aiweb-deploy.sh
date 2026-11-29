@@ -196,7 +196,7 @@ probe() {
     IFS='|' read -r who nets binds <<<"$line"
     ai_nets+=" $nets"
     case "$who" in
-      aiweb) allowed=" edge ${AI_PROJECT}_private " ;;
+      aiweb | site) allowed=" edge ${AI_PROJECT}_private " ;; # AI-15: `site` runs only after go-live
       n8n) allowed=" ${AI_PROJECT}_private ${AI_PROJECT}_egress " ;;
       *) allowed=" ${AI_PROJECT}_private " ;;
     esac
@@ -212,7 +212,7 @@ probe() {
 
   # 2. Who else is on the two networks that leave the box: whatever is there, the AI web (on edge)
   # or n8n (on egress) can reach. Caddy and aiweb on edge, n8n alone on egress.
-  only_members edge "the AI web" "$HYDROMART_PROJECT/caddy" "$AI_PROJECT/aiweb"
+  only_members edge "the AI web" "$HYDROMART_PROJECT/caddy" "$AI_PROJECT/aiweb" "$AI_PROJECT/site"
   if [ -n "$n8n" ]; then only_members "${AI_PROJECT}_egress" n8n "$AI_PROJECT/n8n"; fi
 
   # 3. From INSIDE the app's container, then n8n's: no hydromart address may answer either, nor
