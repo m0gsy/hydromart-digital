@@ -227,6 +227,25 @@ for f in hydromart-backup hydromart-restore-drill hydromart-watchdog hydromart-o
   fi
 done
 
+# The systemd journal (owner decision 2026-11-29). By default it may grow to 10% of the
+# filesystem, and it held 2.4 GB of the disk the database lives on. It is capped at 500 MB with
+# the same file that was put on the box that day, so a box that already has it is not restarted.
+# Without passwordless sudo it says so and goes on: the cron block matters more than the cap.
+JOURNALD_CONF=/etc/systemd/journald.conf.d/hydromart.conf
+JOURNALD_WANT='[Journal]
+# hydromart (owner decision 2026-11-29): the journal was 2.4 GB on the disk that holds the database.
+SystemMaxUse=500M'
+if [ "$(cat "$JOURNALD_CONF" 2>/dev/null)" != "$JOURNALD_WANT" ]; then
+  if sudo -n mkdir -p "$(dirname "$JOURNALD_CONF")" 2>/dev/null &&
+    printf '%s\n' "$JOURNALD_WANT" | sudo -n tee "$JOURNALD_CONF" >/dev/null 2>&1 &&
+    sudo -n systemctl restart systemd-journald 2>/dev/null; then
+    echo "the systemd journal is capped at 500 MB ($JOURNALD_CONF)"
+  else
+    echo "!! could not cap the systemd journal (no passwordless sudo?). Run once as root:" >&2
+    echo "   mkdir -p $(dirname "$JOURNALD_CONF") && printf '[Journal]\\nSystemMaxUse=500M\\n' > $JOURNALD_CONF && systemctl restart systemd-journald" >&2
+  fi
+fi
+
 # Retire the hand-written lines this block replaces, not just an older copy of the block.
 #
 # Measured on the live box 2026-08-17: installing the block left the four pre-marker lines
