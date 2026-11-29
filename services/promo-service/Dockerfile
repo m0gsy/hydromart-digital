@@ -56,6 +56,10 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci --include-workspa
      esac
 
 RUN addgroup -S app && adduser -S app -G app
+# The base ends as the unprivileged user, the same user every image built on it runs as. The
+# misconfiguration scan (trivy AVD-DS-0002) wants a non-root USER in every Dockerfile. The service
+# runtime stages on top only COPY and set USER, WORKDIR and CMD, so nothing there needs root.
+USER app
 # <<< node-base <<<
 
 FROM node:22.23.4-alpine AS builder
