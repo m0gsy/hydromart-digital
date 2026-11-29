@@ -313,7 +313,7 @@ gunzip -c "$DUMP" | awk '/^COPY public.site_pages /{skip=1; print; next} skip &&
 drill "$W/nosite.sql.gz"
 [ "$RC" = 1 ] && grep -q 'site_pages has 0 rows' <<<"$OUT" && ok "a dump that lost the six site pages fails the drill" || bad "no site pages: rc=$RC, $OUT"
 
-{ gunzip -c "$DUMP" | grep -v 'site_page_versions_one_live'; echo "INSERT INTO site_page_versions (page_id, status) VALUES (1, 'LIVE');"; } | gzip > "$W/twolive.sql.gz"
+{ gunzip -c "$DUMP" | grep -v 'site_page_versions_one_live'; echo "INSERT INTO public.site_page_versions (page_id, status) VALUES (1, 'LIVE');"; } | gzip > "$W/twolive.sql.gz"
 drill "$W/twolive.sql.gz"
 [ "$RC" = 1 ] && grep -q 'more than one LIVE version' <<<"$OUT" && ok "a restore with two LIVE versions of a page fails the drill" || bad "two LIVE: rc=$RC, $OUT"
 
