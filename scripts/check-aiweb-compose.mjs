@@ -247,7 +247,7 @@ if (onEgress.join(',') !== 'n8n') bad(`only n8n may join egress, the one network
 // AI-15: the one exception is the inert `site` (above).
 const edgeFronts = onEdge.filter((n) => n !== 'site');
 const [front] = edgeFronts;
-if (edgeFronts.length !== 1) bad(`exactly one service besides site may join edge (Caddy's side), found: ${edgeFronts.join(', ') || 'none'}`);
+if (edgeFronts.length !== 1) bad(`exactly one service may join edge (Caddy's side), the inert site aside, found: ${edgeFronts.join(', ') || 'none'}`);
 if (front) {
   const svc = doc.services[front];
   const user = dbUser(svc);

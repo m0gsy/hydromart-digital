@@ -315,6 +315,14 @@ refuses project 'doc.name = "hydromart"' 'project of its own' "hydromart's own p
 refuses edgename 'doc.networks.edge = { external: true, name: "hydromart_default" }' 'networks.edge must be' "edge pointed at another network"
 refuses origin 'doc.services.aiweb.environment.AI_WEB_URL = "https://ai.example.com"' 'serves ai.hydromart-digital.com' "an AI_WEB_URL the Caddy site does not serve"
 
+# AI-15 (PR-S5): the public site is inert and holds nothing of the app's.
+refuses siteprofile 'delete doc.services.site.profiles' 'services.site must sit behind its own profile' "the site service without its profile (it would start on every up)"
+refuses siteindex 'doc.services.site.environment.SITE_INDEXABLE = "1"' 'SITE_INDEXABLE is set at go-live' "the site indexable before go-live"
+refuses sitesecret 'doc.services.site.environment.LEAD_FORM_SECRET = "${AIWEB_LEAD_FORM_SECRET:-}"' 'services.site.environment sets LEAD_FORM_SECRET' "the form secret handed to the site"
+refuses siterole 'doc.services.site.environment.DATABASE_URL = doc.services.aiweb.environment.DATABASE_URL' 'must connect as ai_site' "the site connecting as the app's role"
+refuses siteimage 'doc.services.site.image = "ghcr.io/m0gsy/hydromart-ai@sha256:" + "0".repeat(64)' 'must run the image aiweb runs' "the site on another image than the app"
+refuses sitemode 'doc.services.aiweb.environment.SITE_MODE = "live"' 'SITE_MODE must not be set' "the staff app serving the site"
+
 # AI-5: n8n's exceptions are exact, and nothing else gets them.
 refuses alertdb 'doc.services.db.environment.HOOK = "${ALERT_WEBHOOK_URL:-}"' 'services.db.environment.HOOK reads ALERT_WEBHOOK_URL' \
   "ALERT_WEBHOOK_URL handed to anything but the app"
