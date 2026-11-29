@@ -486,11 +486,13 @@ for (const [svc, spec] of Object.entries(cacheOverlay?.services ?? {})) {
   }
 }
 const MATRIX_SVC = '${{ matrix.service }}';
+// The `node-base` job above `build` has its own cache scope; only the build job's is per service.
+const buildText = imagesText.slice(imagesText.search(/^ {2}build:/m));
 for (const key of ['cache-from', 'cache-to']) {
   // `${{ matrix.service }}` contains spaces, so the scope runs to the next comma or newline,
   // not to the next space — `\S+` captured `${{` and nothing else.
   const expr = new RegExp(`${key}:\\s*type=gha,(?:mode=max,)?scope=([^,\\n]+)`)
-    .exec(imagesText)?.[1]
+    .exec(buildText)?.[1]
     ?.trim();
   if (!expr) {
     problems.push(

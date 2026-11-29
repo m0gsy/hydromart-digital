@@ -40,7 +40,101 @@ permissions:
   packages: write
 
 jobs:
+  # Owner decision 2026-11-29: the 17+ NestJS images no longer each carry their own ~230 MB
+  # node_modules layer. docker/node-base.Dockerfile installs the production node_modules of the
+  # whole workspace once; every service build below gets it as the `node-base` named context,
+  # which replaces the `node-base` stage inside the service's Dockerfile. It is rebuilt only
+  # when its inputs change (lockfile, package.json files, the Dockerfile, this workflow), and
+  # the image digest is part of every service's input hash, so a new base means new services.
+  node-base:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      ref: ${{ steps.ref.outputs.ref }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve tags
+        id: meta
+        run: |
+          sha="${{ github.event.workflow_run.head_sha || github.sha }}"
+          repo="$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
+          image="ghcr.io/${repo}-node-base"
+          inputs="$(bash scripts/image-inputs.sh docker/node-base.Dockerfile || true)"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "inputs=${inputs}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF_TAGS"
+            echo "${image}:${sha}"
+            if [ -n "$inputs" ]; then echo "${image}:inputs-${inputs}"; fi
+            echo "EOF_TAGS"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Reuse the base built from the same inputs
+        id: reuse
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          INPUTS: ${{ steps.meta.outputs.inputs }}
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          if [ -z "$INPUTS" ]; then
+            echo "no input hash for the base: building"
+            exit 0
+          fi
+          if ! docker buildx imagetools inspect "$IMAGE:inputs-$INPUTS" > /dev/null 2>&1; then
+            echo "no base built from these inputs yet (inputs-$INPUTS): building"
+            exit 0
+          fi
+          if docker buildx imagetools create -t "$IMAGE:$SHA" "$IMAGE:inputs-$INPUTS"; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Base reuse failed::could not tag $IMAGE:inputs-$INPUTS as $SHA; building instead"
+          fi
+
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        if: steps.reuse.outputs.reused != 'true'
+        with:
+          context: .
+          file: docker/node-base.Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            com.docker.compose.project=hydromart
+          cache-from: type=gha,scope=hydromart-node-base
+          cache-to: type=gha,scope=hydromart-node-base,mode=max
+
+      # The service builds pin the base by digest, not by tag: the tag names a commit, the
+      # digest names the bytes, and the input hash below must change when the bytes do.
+      - name: Pin the base by digest
+        id: ref
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          digest="$(docker buildx imagetools inspect "$IMAGE:$SHA" --format '{{json .Manifest}}' | jq -r .digest)"
+          case "$digest" in
+            sha256:*) ;;
+            *) echo "::error::no digest for $IMAGE:$SHA (got '$digest')"; exit 1 ;;
+          esac
+          echo "ref=${IMAGE}@${digest}" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: node-base
     # Only ever off a green CI. An image in the registry is a thing someone will deploy.
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -64,27 +158,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { service: auth, dockerfile: services/auth-service/Dockerfile }
-          - { service: customer, dockerfile: services/customer-service/Dockerfile }
-          - { service: product, dockerfile: services/product-service/Dockerfile }
-          - { service: order, dockerfile: services/order-service/Dockerfile }
-          - { service: payment, dockerfile: services/payment-service/Dockerfile }
-          - { service: delivery, dockerfile: services/delivery-service/Dockerfile }
-          - { service: depot, dockerfile: services/depot-service/Dockerfile }
-          - { service: dashboard, dockerfile: services/dashboard-service/Dockerfile }
-          - { service: loyalty, dockerfile: services/loyalty-service/Dockerfile }
-          - { service: promo, dockerfile: services/promo-service/Dockerfile }
-          - { service: referral, dockerfile: services/referral-service/Dockerfile }
-          - { service: crm, dockerfile: services/crm-service/Dockerfile }
-          - { service: recommendation, dockerfile: services/recommendation-service/Dockerfile }
-          - { service: forecast, dockerfile: services/forecast-service/Dockerfile }
-          - { service: payout, dockerfile: services/payout-service/Dockerfile }
-          - { service: admin, dockerfile: services/admin-service/Dockerfile }
-          - { service: hr, dockerfile: services/hr-service/Dockerfile }
+          - { service: auth, dockerfile: services/auth-service/Dockerfile, base: node }
+          - { service: customer, dockerfile: services/customer-service/Dockerfile, base: node }
+          - { service: product, dockerfile: services/product-service/Dockerfile, base: node }
+          - { service: order, dockerfile: services/order-service/Dockerfile, base: node }
+          - { service: payment, dockerfile: services/payment-service/Dockerfile, base: node }
+          - { service: delivery, dockerfile: services/delivery-service/Dockerfile, base: node }
+          - { service: depot, dockerfile: services/depot-service/Dockerfile, base: node }
+          - { service: dashboard, dockerfile: services/dashboard-service/Dockerfile, base: node }
+          - { service: loyalty, dockerfile: services/loyalty-service/Dockerfile, base: node }
+          - { service: promo, dockerfile: services/promo-service/Dockerfile, base: node }
+          - { service: referral, dockerfile: services/referral-service/Dockerfile, base: node }
+          - { service: crm, dockerfile: services/crm-service/Dockerfile, base: node }
+          - { service: recommendation, dockerfile: services/recommendation-service/Dockerfile, base: node }
+          - { service: forecast, dockerfile: services/forecast-service/Dockerfile, base: node }
+          - { service: payout, dockerfile: services/payout-service/Dockerfile, base: node }
+          - { service: admin, dockerfile: services/admin-service/Dockerfile, base: node }
+          - { service: hr, dockerfile: services/hr-service/Dockerfile, base: node }
           # Face plan PR-3: published ahead of any compose entry — the box pulls only what
           # compose names, so this image can be checked public before anything waits on it.
           - { service: face, dockerfile: services/face-service/Dockerfile }
-          - { service: gateway, dockerfile: services/gateway-service/Dockerfile }
+          - { service: gateway, dockerfile: services/gateway-service/Dockerfile, base: node }
           - { service: web, dockerfile: apps/web/Dockerfile }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -138,11 +232,17 @@ jobs:
       # empty when that script cannot be certain. An empty hash only means "build", as before.
       - name: Resolve tags
         id: meta
+        env:
+          BASE_REF: ${{ needs.node-base.outputs.ref }}
         run: |
           sha="${{ github.event.workflow_run.head_sha || github.sha }}"
           repo="$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
           image="ghcr.io/${repo}-${{ matrix.service }}"
-          inputs="$(bash scripts/image-inputs.sh "${{ matrix.dockerfile }}" "$BUILD_ARGS" || true)"
+          # A service on the shared base also hashes the base's digest: its node_modules are not
+          # in its own Dockerfile or context any more.
+          base=""
+          if [ "${{ matrix.base }}" = "node" ]; then base="node-base=$BASE_REF"; fi
+          inputs="$(bash scripts/image-inputs.sh "${{ matrix.dockerfile }}" "$BUILD_ARGS" $base || true)"
           echo "image=${image}" >> "$GITHUB_OUTPUT"
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           echo "inputs=${inputs}" >> "$GITHUB_OUTPUT"
@@ -208,3 +308,6 @@ jobs:
           cache-from: type=gha,scope=hydromart-${{ matrix.service }}
           cache-to: type=gha,scope=hydromart-${{ matrix.service }},mode=max
           build-args: ${{ env.BUILD_ARGS }}
+          # Replaces the `node-base` stage of the Dockerfile with the shared base, by digest. Face
+          # (debian) and web have no such stage and pass nothing.
+          build-contexts: ${{ matrix.base == 'node' && format('node-base=docker-image://{0}', needs.node-base.outputs.ref) || '' }}
