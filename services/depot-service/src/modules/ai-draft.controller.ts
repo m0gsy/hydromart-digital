@@ -230,7 +230,7 @@ export class AiCrmController {
   @ExternalAccess('ai')
   @Can('prospectRead')
   @Get('access')
-  @ApiOperation({ summary: 'AI web CRM: full / settings access and the legal entities the caller may act for' })
+  @ApiOperation({ summary: 'AI web CRM: full / settings access and the franchisor legal entities the caller may act for' })
   async access(@CurrentUser() user: AuthenticatedUser): Promise<CrmAccessResponseDto> {
     // RolesGuard's own call: a depot-locked person is judged at their depot, so a per-depot
     // grant or deny shows here exactly as it would on the route.

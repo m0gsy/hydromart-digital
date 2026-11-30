@@ -345,17 +345,21 @@ describe('LegalEntityService.accessibleTo', () => {
   const A = '00000000-0000-4000-8000-0000000000f1';
   const B = '00000000-0000-4000-8000-0000000000f2';
   const C = '00000000-0000-4000-8000-0000000000f3';
+  const D = '00000000-0000-4000-8000-0000000000f4';
+  const E = '00000000-0000-4000-8000-0000000000f5';
   const entities = {
     list: async () => [
-      { id: A, name: 'PT A', active: true },
-      { id: B, name: 'PT B', active: true },
-      { id: C, name: 'PT C', active: false },
+      { id: A, name: 'PT A', active: true, kind: 'FRANCHISOR' },
+      { id: B, name: 'PT B', active: true, kind: 'FRANCHISOR' },
+      { id: C, name: 'PT C', active: false, kind: 'FRANCHISOR' },
+      { id: D, name: 'PT Operator', active: true, kind: 'OPERATOR' },
+      { id: E, name: 'PT Mitra', active: true, kind: 'FRANCHISEE' },
     ],
-    grantedEntityIds: jest.fn(async (role: string) => (role === 'SALES' ? [A.toUpperCase(), C] : [])),
+    grantedEntityIds: jest.fn(async (role: string) => (role === 'SALES' ? [A.toUpperCase(), C, D, E] : [])),
   };
   const service = new LegalEntityService(entities as never, {} as never);
 
-  it('gives SUPER_ADMIN every active entity, a granted role only its granted active ones, no grant none', async () => {
+  it('gives SUPER_ADMIN every active franchisor, a granted role only its granted active franchisors (never an operator or franchisee), no grant none', async () => {
     await expect(service.accessibleTo('SUPER_ADMIN')).resolves.toEqual([
       { id: A, name: 'PT A' },
       { id: B, name: 'PT B' },
