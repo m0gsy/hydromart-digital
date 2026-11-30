@@ -350,6 +350,15 @@ esac
 got="$(alerts_from bash scripts/backup-offsite.sh --help)"
 [ -z "$got" ] && ok "--help pages nobody" || bad "--help paged: $got"
 
+# A --verify that fails is a question answered "no", not a backup that failed: it copies nothing,
+# and its scheduled caller (check-backup-freshness.sh) pages with the reason. On 30 Nov 2026 the
+# trap paged too, so each dump sent two messages and this one claimed a FAILED backup.
+mkdir -p "$TMP/never-sent"
+got="$(alerts_from env BACKUP_OFFSITE_DEST="$TMP/never-sent" bash scripts/backup-offsite.sh --verify "$DUMP")"
+run env BACKUP_OFFSITE_DEST="$TMP/never-sent" bash scripts/backup-offsite.sh --verify "$DUMP"
+expect "  (that --verify does fail: the dump is not there)" 1 "is NOT offsite"
+[ -z "$got" ] && ok "a failing --verify pages nobody itself" || bad "a failing --verify paged: $got"
+
 # --- 13. HD-9b: the AI web's dumps (--aiweb) ------------------------------------------------
 # A family of its own in the SAME directory: --aiweb takes the newest aiweb-*.sql.gz, and a run
 # without it takes hydromart's newest even when an AI web dump is newer. Either picking the other's

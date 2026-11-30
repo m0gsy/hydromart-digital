@@ -52,6 +52,17 @@ alert() {
     --data "{\"text\":\"${text}\",\"content\":\"${text}\"}" "$url" >/dev/null 2>&1 || true
 }
 
+# Why a backup-offsite.sh --verify failed, for the alert: its "!!" lines and the SDK's one-line
+# error, never its first line. That one is the "offsite: <key> -> <dest>" banner it prints before
+# reading anything back, and on 30 Nov 2026 the banner was all that reached Discord: the reason
+# stayed in this log. Quotes and backslashes are dropped so the alert's JSON stays valid.
+offsite_why() {
+  local why
+  why="$(printf '%s\n' "$1" | grep -E '^(!!|s3 read-back failed)' | head -3 | tr '\n' ' ')"
+  [ -n "$why" ] || why="$(printf '%s\n' "$1" | tail -1)"
+  printf '%s' "${why% }" | tr -d '"\\'
+}
+
 # Age in whole hours of the newest file matching a glob, or empty when there is none.
 newest_age_hours() {
   local newest
@@ -144,7 +155,7 @@ elif OFFSITE_OUT="$(bash scripts/backup-offsite.sh --verify 2>&1)"; then
 else
   echo "!! the newest dump is NOT verifiable at $BACKUP_OFFSITE_DEST:" >&2
   echo "$OFFSITE_OUT" | sed 's/^/   /' >&2
-  alert "newest dump is not verifiable offsite — $(echo "$OFFSITE_OUT" | head -1)"
+  alert "newest dump is not verifiable offsite — $(offsite_why "$OFFSITE_OUT")"
   fails=1
 fi
 
@@ -181,7 +192,7 @@ else
   else
     echo "!! the newest dump is NOT verifiable at the second provider:" >&2
     echo "$B2_OUT" | sed 's/^/   /' >&2
-    alert "newest dump is not verifiable at the second provider — $(echo "$B2_OUT" | head -1)"
+    alert "newest dump is not verifiable at the second provider — $(offsite_why "$B2_OUT")"
     fails=1
   fi
 fi
@@ -225,7 +236,7 @@ else
     else
       echo "!! the newest AI web dump is NOT verifiable at $BACKUP_OFFSITE_DEST:" >&2
       echo "$AI_OUT" | sed 's/^/   /' >&2
-      alert "AI web: newest dump is not verifiable offsite — $(echo "$AI_OUT" | head -1)"
+      alert "AI web: newest dump is not verifiable offsite — $(offsite_why "$AI_OUT")"
       fails=1
     fi
   fi
@@ -235,7 +246,7 @@ else
     else
       echo "!! the newest AI web dump is NOT verifiable at the second provider:" >&2
       echo "$AI2_OUT" | sed 's/^/   /' >&2
-      alert "AI web: newest dump is not verifiable at the second provider — $(echo "$AI2_OUT" | head -1)"
+      alert "AI web: newest dump is not verifiable at the second provider — $(offsite_why "$AI2_OUT")"
       fails=1
     fi
   fi

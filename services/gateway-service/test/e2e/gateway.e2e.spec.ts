@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { enableMetrics } from '@hydromart/platform/dist/nest/metrics';
 import request from 'supertest';
 
 import { GatewayConfigService } from '../../src/config/gateway-config.service';
@@ -36,6 +37,10 @@ const testEnv: Record<string, string> = {
   MOBILE_UPDATE_MESSAGE: 'Perbarui aplikasinya.',
 };
 
+// enableMetrics also installs guardProcess, which exits the process on an uncaught exception.
+// Here jest must see such an exception as a failed test instead of losing its worker to it.
+jest.mock('@hydromart/platform/dist/nest/process-guard', () => ({ guardProcess: jest.fn() }));
+
 describe('Gateway ingress (e2e)', () => {
   let app: INestApplication;
 
@@ -55,6 +60,8 @@ describe('Gateway ingress (e2e)', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
+    // The order main.ts uses: metrics first, so its middleware sees every proxied request.
+    enableMetrics(app, 'gateway-service');
     configureGateway(app, app.get(GatewayConfigService));
     await app.init();
   });
@@ -82,5 +89,16 @@ describe('Gateway ingress (e2e)', () => {
   it('returns 404 JSON for an unknown service segment', async () => {
     const res = await request(server()).get('/nonsense/foo').expect(404);
     expect(res.body).toEqual({ statusCode: 404, message: 'Unknown service route' });
+  });
+
+  // 30 Nov 2026: the proxy's pathRewrite left a bare segment (`/orders`, `/admin?x=1`) with no
+  // path, the metrics label read req.path = null after the response, and the uncaught TypeError
+  // took the gateway's process down. Whatever the upstream answers, the gateway must live on,
+  // and the request is counted under `/`, the path its upstream was asked for.
+  it.each(['/orders', '/admin?x=1'])('survives a bare service segment: %s', async (url) => {
+    await request(server()).get(url);
+    await request(server()).get('/health').expect(200);
+    const metrics = await request(server()).get('/metrics').expect(200);
+    expect(metrics.text).toContain('route="/"');
   });
 });

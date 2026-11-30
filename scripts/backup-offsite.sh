@@ -144,7 +144,12 @@ alert_on_failure() {
   # second `trap ... EXIT` replaces the first, which is how a failed copy used to exit silent.
   trap 'rc=$?; [ -n "${CLEANUP:-}" ] && rm -f "$CLEANUP"; [ "$rc" -ne 0 ] && alert "offsite backup of $FAIL_WHAT FAILED (exit $rc) — the dumps on this box are the only copies"; exit $rc' EXIT
 }
-alert_on_failure
+# A copy run only. --verify copies nothing, and the one that runs on a schedule is
+# check-backup-freshness.sh's, which pages with the reason itself. Paging here as well sent a second
+# message per dump on 30 Nov 2026, claiming a FAILED backup for a run that never tried one.
+if [ "$MODE" = copy ]; then
+  alert_on_failure
+fi
 
 command -v sha256sum >/dev/null 2>&1 || {
   echo "!! sha256sum not found. Without it this script cannot verify anything, and an" >&2

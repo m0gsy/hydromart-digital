@@ -138,7 +138,12 @@ export function enableMetrics(app: INestApplication, serviceName: string): void 
     // and take the metric down with the memory it was protecting.
     const matched = req.route?.path as string | undefined;
     if (typeof matched === 'string') return matched;
-    const template = templateOf(req.path);
+    // Read at finish, after the gateway's proxy rewrote req.url: the label is the path the
+    // UPSTREAM was asked for, the one ops/alert-rules.yml matches. A bare segment (`GET /orders`,
+    // `/admin?x=1`) leaves no path at all, so Express answers null, and the upstream was asked
+    // for `/`. Read as a string, that null threw inside the 'finish' listener and the process
+    // exited (30 Nov 2026): one request to /admin took the whole API down.
+    const template = templateOf((req.path as string | null) ?? '/');
     if (knownRoutes.has(template)) return template;
     // `other` cannot collide with a template: every path starts with '/'.
     if (knownRoutes.size >= ROUTE_LABEL_CEILING) return 'other';

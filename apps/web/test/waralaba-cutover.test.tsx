@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // HD-22: /waralaba hands over to the AI web form when the server says so.
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ get: vi.fn(), native: false, replace: vi.fn() }));
@@ -34,7 +34,9 @@ describe('/waralaba cutover', () => {
     expect(await screen.findByText(franchise.movedNotice)).toBeTruthy();
     expect(screen.getByRole('link', { name: franchise.openForm }).getAttribute('href')).toBe(URL);
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(h.replace).toHaveBeenCalledWith(URL);
+    // The redirect is a useEffect, which runs after the commit that shows the notice: findByText can
+    // resolve first, and on a loaded CI runner it did (PR #1191, 30 Nov 2026).
+    await waitFor(() => expect(h.replace).toHaveBeenCalledWith(URL));
     restore();
   });
 

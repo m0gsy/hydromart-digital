@@ -139,6 +139,31 @@ case "$OUT" in
   *"NOT verifiable"*) ok "  ...and it says the dump is not verifiable" ;;
   *) bad "  expected 'NOT verifiable': $OUT" ;;
 esac
+
+# 7b. What reaches Discord for that same state (30 Nov 2026). It was two messages per dump: the
+#     --verify run's own exit trap ("offsite backup of ... FAILED", from a run that copies
+#     nothing), then this script's, quoting the first line --verify prints, its
+#     "offsite: <key> -> <dest>" banner, so the reason never left the log. Now one, with the reason.
+STUB="$WORK/stub"
+mkdir -p "$STUB"
+cat >"$STUB/curl" <<'STUBEOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$ALERT_CAPTURE"
+STUBEOF
+chmod +x "$STUB/curl"
+: >"$WORK/alerts"
+OLD_PATH="$PATH"
+export ALERT_WEBHOOK_URL='http://alert.invalid/hook' ALERT_CAPTURE="$WORK/alerts" PATH="$STUB:$PATH"
+run_check
+export ALERT_WEBHOOK_URL='' PATH="$OLD_PATH"
+PAGES="$(cat "$WORK/alerts")"
+[ "$(grep -c . "$WORK/alerts" || true)" = 1 ] && ok "  ...it pages once for it" ||
+  bad "  expected one page, got: $PAGES"
+case "$PAGES" in
+  *"offsite: hydromart-"*) bad "  the page quotes the banner, not the reason: $PAGES" ;;
+  *"does not exist"*) ok "  ...and the page says why" ;;
+  *) bad "  expected the reason in the page: $PAGES" ;;
+esac
 unset OFFSITE_OVERRIDE
 
 # 8. And the happy path, so this is not an instrument that is red on everything: the copy
