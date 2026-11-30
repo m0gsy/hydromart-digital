@@ -171,7 +171,7 @@ class DraftStore {
 
 /** The HD-5 matrix as the AI web sees it: the custom Sales role may act for one entity. */
 const legalEntities = {
-  list: async () => [{ id: ENTITY, name: 'PT Contoh Waralaba', active: true }],
+  list: async () => [{ id: ENTITY, name: 'PT Contoh Waralaba', active: true, kind: 'FRANCHISOR' }],
   grantedEntityIds: async (role: string) => (role === 'C_SALES' ? [ENTITY] : []),
 };
 

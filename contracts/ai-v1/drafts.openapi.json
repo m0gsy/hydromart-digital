@@ -668,7 +668,7 @@
     "/depot/api/v1/ai/crm/access": {
       "get": {
         "summary": "What the signed-in person may do in the CRM calon mitra (HD-21).",
-        "description": "Needs prospectRead (built in: MARKETING, DIREKTUR, HEAD_OFFICE, SUPER_ADMIN, plus any custom role the owner grants it). full and settings are evaluated against the matrix in force now, custom-role overrides included, not the compiled defaults. legalEntities are the active legal entities the person may act for under the role x legal-entity matrix of the AI read API (no grant = none; SUPER_ADMIN = every active entity).",
+        "description": "Needs prospectRead (built in: MARKETING, DIREKTUR, HEAD_OFFICE, SUPER_ADMIN, plus any custom role the owner grants it). full and settings are evaluated against the matrix in force now, custom-role overrides included, not the compiled defaults. legalEntities are the active franchisor legal entities (kind FRANCHISOR; calon mitra always belong to the franchisor) the person may act for under the role x legal-entity matrix of the AI read API (no grant = none; SUPER_ADMIN = every active franchisor).",
         "security": [
           {
             "aiToken": []
