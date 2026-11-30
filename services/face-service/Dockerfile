@@ -55,6 +55,11 @@ RUN npm prune --omit=dev \
 FROM node:22.23.4-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
+# CVE-2026-85091 (zlib gz_vacate, HIGH): this tag still ships zlib1g 1:1.2.13.dfsg-1 and Debian's fix
+# (1:1.2.13.dfsg-1+deb12u1, bookworm-security) is not in it yet, so the image we ship takes that one
+# package from Debian. Drop this line, and its .trivyignore entry, once the tag carries the fix.
+RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade zlib1g \
+  && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 COPY --from=builder --chown=app:app /app/node_modules ./node_modules
 COPY --from=builder --chown=app:app /app/packages/access/dist ./packages/access/dist
