@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 
 import { encodeCursor } from '../domain/keyset';
@@ -110,6 +111,50 @@ describe('enableMetrics', () => {
     await routes.get('/metrics')!({} as Request, { set: jest.fn(), end } as unknown as Response);
     expect(end.mock.calls[0][0] as string).toContain('route="/nope"');
   });
+
+  /*
+   * 30 Nov 2026: "TypeError: Cannot read properties of null (reading 'replace')" took the
+   * gateway's process down. Its proxy (http-proxy-middleware, `pathRewrite: {'^/orders': ''}`)
+   * rewrites req.url AFTER this middleware ran, and for a bare segment (`GET /orders`,
+   * `GET /admin?x=1`) what is left is '' or '?x=1': no path at all, so Express answers
+   * req.path = null. Reading it at 'finish' threw inside an event listener, and guardProcess
+   * turns an uncaught exception into the process exiting. One request to /admin was enough.
+   * The request object is Express's own, so req.path is Express's real getter.
+   *
+   * The last row is the label the alert rules lean on: a proxied request is counted under the
+   * path its upstream was asked for, the same one the service's own route carries.
+   */
+  it.each([
+    ['/orders', null, '/'],
+    ['/admin?x=1', null, '/'],
+    ['/orders/api/v1/orders/42?y=1', '/api/v1/orders/42', '/api/v1/orders/:id'],
+  ])(
+    'labels %s by the path its upstream was asked for, after the proxy rewrote req.url',
+    async (url, pathAfterRewrite, label) => {
+      const { app, routes, middleware } = fakeApp();
+      enableMetrics(app, 'gateway-service');
+
+      const req = Object.create(express().request) as Request;
+      Object.assign(req, { url, method: 'GET', headers: {} });
+      const finish: (() => void)[] = [];
+      middleware[0](
+        req,
+        {
+          on: (_e: string, cb: () => void) => finish.push(cb),
+          statusCode: 502,
+        } as unknown as Response,
+        (() => {
+          req.url = url.replace(/^\/[^/?]+/, '');
+        }) as NextFunction,
+      );
+      expect(req.path).toBe(pathAfterRewrite);
+      expect(() => finish[0]()).not.toThrow();
+
+      const end = jest.fn();
+      await routes.get('/metrics')!({} as Request, { set: jest.fn(), end } as unknown as Response);
+      expect(end.mock.calls[0][0] as string).toContain(`route="${label}"`);
+    },
+  );
 
   /*
    * N9. Nothing recorded which binaries are installed out there, so the compatibility floor
