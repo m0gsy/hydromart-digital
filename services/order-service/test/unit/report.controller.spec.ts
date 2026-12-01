@@ -31,6 +31,7 @@ countingOrderIds: jest.fn().mockResolvedValue(['o1']),
     reportsDepotCompare: jest.fn().mockResolvedValue('compare'),
     reportsDepotMonthly: jest.fn().mockResolvedValue('monthly'),
     depotSalesSummary: jest.fn().mockResolvedValue({ items: [] }),
+    depotOrderDays: jest.fn().mockResolvedValue({ items: [] }),
     productRevenueAll: jest.fn().mockResolvedValue({ items: [] }),
     timeAreaAll: jest.fn().mockResolvedValue({ byArea: [] }),
     audienceReach: jest.fn().mockResolvedValue('reach'),
@@ -441,6 +442,18 @@ describe('ReportController', () => {
       to: '2026-11-30T17:00:00.000Z',
     } as never);
     expect(service.depotSalesSummary).toHaveBeenCalledWith(
+      { from: new Date('2026-10-31T17:00:00.000Z'), to: new Date('2026-11-30T17:00:00.000Z') },
+      ['d1', 'd2'],
+    );
+  });
+
+  it('internalDepotOrderDays: splits the depot list and reads the window as instants', async () => {
+    await controller.internalDepotOrderDays({
+      depotIds: 'd1,d2',
+      from: '2026-10-31T17:00:00.000Z',
+      to: '2026-11-30T17:00:00.000Z',
+    } as never);
+    expect(service.depotOrderDays).toHaveBeenCalledWith(
       { from: new Date('2026-10-31T17:00:00.000Z'), to: new Date('2026-11-30T17:00:00.000Z') },
       ['d1', 'd2'],
     );

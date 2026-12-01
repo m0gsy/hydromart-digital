@@ -1,4 +1,4 @@
-import { Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 
 import { Prisma } from '../../../prisma/generated/client';
 import {
@@ -7,6 +7,7 @@ import {
   AttendanceCell,
   AttendanceDepotRow,
   AttendanceHeads,
+  DepotHeadRow,
   KasbonDepotRow,
   PayrollGateRow,
   MAX_AI_READ_GROUPS,
@@ -32,6 +33,8 @@ const dayOf = (d: Date): string => d.toISOString().slice(0, 10);
 
 @Injectable()
 export class AiReadPrismaRepository implements AiReadRepository {
+  private readonly logger = new Logger(AiReadPrismaRepository.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(HrConfigService) private readonly config: Pick<HrConfigService, 'weeklyOffDays'>,
@@ -317,6 +320,34 @@ export class AiReadPrismaRepository implements AiReadRepository {
       people: cells.get(depotId)!.owing.size,
       remainingIdr: cells.get(depotId)!.remaining,
     }));
+  }
+
+  async depotHeads(depotIds: readonly string[], date: string): Promise<DepotHeadRow[]> {
+    const ids = [...depotIds];
+    const day = new Date(`${date}T00:00:00Z`);
+    // Employed on the day: joined by it, and the exit day (the first day no wage is owed) is after it; a leaver
+    // with no exit day counts only while ACTIVE. Earliest start first, the smaller id on a tie.
+    const rows = await this.prisma.employee.findMany({
+      where: {
+        role: 'KEPALA_DEPOT',
+        joinDate: { lte: day },
+        OR: [{ exitDate: { gt: day } }, { exitDate: null, status: 'ACTIVE' }],
+        AND: [{ OR: [{ homeDepotId: { in: ids } }, { homeDepotId: null, depotId: { in: ids } }] }],
+      },
+      select: { fullName: true, depotId: true, homeDepotId: true },
+      orderBy: [{ joinDate: 'asc' }, { id: 'asc' }],
+      // One row per (home depot, live depot) pair, the earliest head of each: a depot's old heads can never crowd the answer out.
+      distinct: ['homeDepotId', 'depotId'],
+      take: MAX_AI_READ_GROUPS,
+    });
+    // At most (asked depots x depots lent to) pairs, far below the cap; if it is ever met, say so (no names) rather than lose every head.
+    if (rows.length === MAX_AI_READ_GROUPS) this.logger.warn('depotHeads: the pair cap was reached; later depots may show no head');
+    const names = new Map<string, string>();
+    for (const r of rows) {
+      const depotId = (r.homeDepotId ?? r.depotId) as string;
+      if (!names.has(depotId)) names.set(depotId, r.fullName);
+    }
+    return ids.map((depotId) => ({ depotId, name: names.get(depotId) ?? null }));
   }
 
   async turnover(depotIds: readonly string[], month: string): Promise<TurnoverDepotRow[]> {

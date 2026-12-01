@@ -155,6 +155,27 @@ export class AiOrgSourcesHttpAdapter implements AiOrgSourcesPort {
     return perDepot<TurnoverRow>(body, depotIds, ['exits', 'startHeadcount', 'endHeadcount']);
   }
 
+  async depotHeads(depotIds: readonly string[], date: string): Promise<Map<string, string | null> | null> {
+    const base = this.config.hrServiceUrl;
+    if (!base) return null;
+    const heads = new Map<string, string | null>();
+    // At most 100 depots a call (hr-service refuses more). The body is read for the names ONLY: a row that
+    // carries anything else is not copied past this point.
+    for (let i = 0; i < depotIds.length; i += 100) {
+      const part = depotIds.slice(i, i + 100);
+      const body = await this.get(`${base}/api/v1/hr-reports/internal/ai/depot-heads?${this.q({ depotIds: part.join(','), date })}`);
+      if (!isList(body) || body.length !== part.length) return null;
+      const asked = new Set(part);
+      for (const r of body) {
+        if (typeof r.depotId !== 'string' || !asked.has(r.depotId) || heads.has(r.depotId)) return null;
+        if (r.name !== null && typeof r.name !== 'string') return null;
+        // A name is 1 to 120 characters without control characters; anything else is no name, not a failed read.
+        heads.set(r.depotId, typeof r.name === 'string' && /^[^\p{Cc}]{1,120}$/u.test(r.name) ? r.name : null);
+      }
+    }
+    return heads;
+  }
+
   async depotTargets(depotIds: readonly string[], month: string): Promise<DepotTargetRow[] | null> {
     const body = await this.get(
       `${this.config.depotServiceUrl}/api/v1/depot-targets/internal/by-month?${this.q({ depotIds: depotIds.join(','), month })}`,

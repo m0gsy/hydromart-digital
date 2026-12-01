@@ -3,7 +3,7 @@
   "info": {
     "title": "hydromart-digital read API for the AI web",
     "version": "1.0.0",
-    "description": "HD-6, foundation (H1), the money metrics (H2), the customer, delivery and gallon groups (H3), the stock and loyalty groups (H4) and the franchise, legal-entity and HR groups (H5). The numbers behind the AI web's answers. Every route under /dashboard/api/v1/ai/read answers ONE envelope (AnswerEnvelope), so a metric group added later changes only metricId, value and unit. GET scope answers what the caller may read for a period; GET money?metric= (H2) answers the money metrics (sales, cash and COD, profit and loss); GET customers?metric=, GET delivery?metric= and GET gallons?metric= (H3) answer the customer, delivery/courier and gallon metrics; GET stock?metric= and GET loyalty?metric= (H4) answer the stock group and the loyalty, promo, subscription and queue group; GET franchise?metric= and GET hr?metric= (H5) answer the franchise and legal-entity group and the HR group.\n\nAuthentication: the person's own AI-web token from POST /auth/api/v1/auth/handoff/token (auth.openapi.json): ES256, aud hydromart-ai, 15 minutes. A machine token (aud hydromart-machine) is refused with 403 whatever its scopes. The door is the aiRead capability: every staff role by default, franchise owners not.\n\nScope, applied in this order: (1) the person's own depots, exactly as hydromart-digital's own screens resolve them (a network-wide role: every depot); (2) narrowed to the depots whose legal entity, on a day of the period, is one the person's ROLE is granted in the role x legal entity matrix (HD-5). No grant = only SUPER_ADMIN reads it. A grant never widens step 1. The answer echoes the depots and legal entities it covered in scope. When hydromart-digital cannot work the scope out (a depot service that does not answer), nothing is answered: 503, never an answer without the narrowing.\n\nPeriod: the WIB (Asia/Jakarta, UTC+7) calendar. Send period=day|week|month|year (with date, any day inside it; default today in WIB) OR from and to (YYYY-MM-DD, both days included, at most 366 days). Both or neither is a 400. Weeks run Monday to Sunday. The resolved period is always echoed back, with the same span as UTC instants (fromAt inclusive, toAt exclusive). A metric defined only over whole months or years refuses a range that is not a run of them (400).\n\nvalue and status: ok = a real value, and 0 is a real value. belum_ada = there is nothing to say yet (not built, no data, not defined): value is null and reason says why; never read it as 0. ditahan = held back on purpose (masking, or a decision still open): value is null and reason says why. Quote the number from value, and the period and scope from the envelope.\n\nMasking (owner decision 24 Nov 2026): no phone number, name or address ever leaves this API. Customers and couriers appear only as counts or opaque ids. A group of fewer than 3 people is not given as a number: its cell has value null and flag \"kurang dari 3\", and when a total is published beside it, the smallest other non-empty cell is held back with it (flag \"ditahan\") so the small cell cannot be computed back from the total; if there is no such cell the total itself is null with totalFlag \"ditahan\". A group of 0 people is shown as 0. Held-back cells are widened until at least 6 people are held back, so a held-back cell cannot be pinned down from the total; if the cells run out first the total is held back too. Two answers over overlapping windows are never published, because their difference would be a smaller group than either shows.\n\nNo personal data: every string, and every object key, is checked before an answer leaves. A field named phone, name, nama, address, alamat, email, hp and the like is refused, and so is any text that contains an email address or a phone number. A display name travels only under the field label. A label names a thing (a depot code, a product, a queue), never a person, and is checked like every other string. Amounts and counts are JSON numbers, never digit strings: a string of 10 to 13 digits that starts with 08, 62 or 8 reads as a phone number and is refused. A refused answer is a 500 with the fixed message \"Jawaban ini tidak bisa dikirim.\" and never echoes what tripped the check.\n\nSplit by depot (AI-7a): split=depot, on the few metrics marked splittable in x-metrics (P-01, P-04, P-07, P-10 and G-01: scalar sums over depots, and the visits metrics V-01 to V-04), answers value { total, byDepot: [{ depotId, value }] } with total equal to the answer without split and every depot readable in the period listed once. Every other metric refuses it with 400, and so does any value but depot.\n\nRead-only: nothing is written and nothing is recorded in the audit trail. Rate limit: counted per account (the token's sub), at the edge and again in the service; a 429 carries Retry-After.\n\nCompatibility: a field may be added within version 1, so ignore a field you do not know; removing or renaming one is a new contract version. AI-21: GET visits?metric= answers supervisor visits as counts per depot (V-01 visits, V-02 days since the last visit, V-03 follow-ups, V-04 findings), and H-07 of GET hr answers turnover of one closed month. HD-16: GET targets?metric= answers the monthly depot goals (revenue, gallons, orders, new customers) against their actuals, { target, actual, pct }."
+    "description": "HD-6, foundation (H1), the money metrics (H2), the customer, delivery and gallon groups (H3), the stock and loyalty groups (H4) and the franchise, legal-entity and HR groups (H5). The numbers behind the AI web's answers. Every route under /dashboard/api/v1/ai/read answers ONE envelope (AnswerEnvelope), so a metric group added later changes only metricId, value and unit. GET scope answers what the caller may read for a period; GET money?metric= (H2) answers the money metrics (sales, cash and COD, profit and loss); GET customers?metric=, GET delivery?metric= and GET gallons?metric= (H3) answer the customer, delivery/courier and gallon metrics; GET stock?metric= and GET loyalty?metric= (H4) answer the stock group and the loyalty, promo, subscription and queue group; GET franchise?metric= and GET hr?metric= (H5) answer the franchise and legal-entity group and the HR group.\n\nAuthentication: the person's own AI-web token from POST /auth/api/v1/auth/handoff/token (auth.openapi.json): ES256, aud hydromart-ai, 15 minutes. A machine token (aud hydromart-machine) is refused with 403 whatever its scopes. The door is the aiRead capability: every staff role by default, franchise owners not.\n\nScope, applied in this order: (1) the person's own depots, exactly as hydromart-digital's own screens resolve them (a network-wide role: every depot); (2) narrowed to the depots whose legal entity, on a day of the period, is one the person's ROLE is granted in the role x legal entity matrix (HD-5). No grant = only SUPER_ADMIN reads it. A grant never widens step 1. The answer echoes the depots and legal entities it covered in scope. When hydromart-digital cannot work the scope out (a depot service that does not answer), nothing is answered: 503, never an answer without the narrowing.\n\nPeriod: the WIB (Asia/Jakarta, UTC+7) calendar. Send period=day|week|month|year (with date, any day inside it; default today in WIB) OR from and to (YYYY-MM-DD, both days included, at most 366 days). Both or neither is a 400. Weeks run Monday to Sunday. The resolved period is always echoed back, with the same span as UTC instants (fromAt inclusive, toAt exclusive). A metric defined only over whole months or years refuses a range that is not a run of them (400).\n\nvalue and status: ok = a real value, and 0 is a real value. belum_ada = there is nothing to say yet (not built, no data, not defined): value is null and reason says why; never read it as 0. ditahan = held back on purpose (masking, or a decision still open): value is null and reason says why. Quote the number from value, and the period and scope from the envelope.\n\nMasking (owner decision 24 Nov 2026): no phone number, name or address ever leaves this API. Customers and couriers appear only as counts or opaque ids. One narrow exception, owner decision 6 (1 Dec 2026): the scope answer names each depot's head (depots[].headName), the name alone and only for depots already in the caller's scope; every other field is still checked. A group of fewer than 3 people is not given as a number: its cell has value null and flag \"kurang dari 3\", and when a total is published beside it, the smallest other non-empty cell is held back with it (flag \"ditahan\") so the small cell cannot be computed back from the total; if there is no such cell the total itself is null with totalFlag \"ditahan\". A group of 0 people is shown as 0. Held-back cells are widened until at least 6 people are held back, so a held-back cell cannot be pinned down from the total; if the cells run out first the total is held back too. Two answers over overlapping windows are never published, because their difference would be a smaller group than either shows.\n\nNo personal data: every string, and every object key, is checked before an answer leaves. A field named phone, name, nama, address, alamat, email, hp and the like is refused, and so is any text that contains an email address or a phone number. A display name travels only under the field label. A label names a thing (a depot code, a product, a queue), never a person, and is checked like every other string. Amounts and counts are JSON numbers, never digit strings: a string of 10 to 13 digits that starts with 08, 62 or 8 reads as a phone number and is refused. A refused answer is a 500 with the fixed message \"Jawaban ini tidak bisa dikirim.\" and never echoes what tripped the check.\n\nSplit by depot (AI-7a): split=depot, on the few metrics marked splittable in x-metrics (P-01, P-04, P-07, P-10 and G-01: scalar sums over depots, and the visits metrics V-01 to V-04), answers value { total, byDepot: [{ depotId, value }] } with total equal to the answer without split and every depot readable in the period listed once. Every other metric refuses it with 400, and so does any value but depot.\n\nRead-only: nothing is written and nothing is recorded in the audit trail. Rate limit: counted per account (the token's sub), at the edge and again in the service; a 429 carries Retry-After.\n\nCompatibility: a field may be added within version 1, so ignore a field you do not know; removing or renaming one is a new contract version. AI-21: GET visits?metric= answers supervisor visits as counts per depot (V-01 visits, V-02 days since the last visit, V-03 follow-ups, V-04 findings), and H-07 of GET hr answers turnover of one closed month. HD-16: GET targets?metric= answers the monthly depot goals (revenue, gallons, orders, new customers) against their actuals, { target, actual, pct }."
   },
   "servers": [
     {
@@ -101,7 +101,11 @@
                     {
                       "depotId": "11111111-1111-4111-8111-111111111111",
                       "code": "DPT-01",
-                      "label": "Depot Bekasi 1"
+                      "label": "Depot Bekasi 1",
+                      "ownershipType": "HKP",
+                      "lat": -6.2349,
+                      "lng": 106.9923,
+                      "headName": "Budi Santoso"
                     }
                   ]
                 }
@@ -212,6 +216,7 @@
                 "P-11",
                 "P-13",
                 "P-14",
+                "D-01",
                 "U-01",
                 "U-02",
                 "U-03",
@@ -510,6 +515,12 @@
             "wholeMonthOnly": false,
             "value": "null",
             "rules": "Always ditahan: one customer is a group of 1 person, which the masking rule holds back (fewer than 3). Pending an owner decision on whether a top-customers list may be given."
+          },
+          "D-01": {
+            "unit": "depot-hari",
+            "wholeMonthOnly": false,
+            "value": "{ byDepot: [{ depotId, code, dailyClosed, firstOrderAt, lastOrderAt, usualFirstOrderTime }] }",
+            "rules": "HD-AK1b, the depot-day status of ONE past or current day (period=day, date=YYYY-MM-DD; any other period, a future date, bucket, split or untilTime is 400), one entry for every depot the caller may read that day (same scope and role access as P-04). dailyClosed = a daily close exists for that business day and has not been reopened (false when none). firstOrderAt and lastOrderAt = ISO instants of the first and last order created that WIB day, counted as P-04 counts (cancelled and void are left out), null when the depot had none yet. usualFirstOrderTime = \"HH:MM\" WIB, the median WIB clock time of firstOrderAt over the 28 days before the asked date, using only days that had an order AND on which the caller was granted that depot (the lower middle on an even count, so a time the depot really opened), null when fewer than 7 such days exist. A day with no data is null or false, never an error; belum_ada only when a source cannot be read."
           },
           "U-01": {
             "unit": "Rp",
@@ -3451,7 +3462,11 @@
         "required": [
           "depotId",
           "code",
-          "label"
+          "label",
+          "ownershipType",
+          "lat",
+          "lng",
+          "headName"
         ],
         "properties": {
           "depotId": {
@@ -3471,6 +3486,34 @@
               "null"
             ],
             "description": "The depot's display name."
+          },
+          "ownershipType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "HD-AK1b: the depot's ownership type exactly as depot-service holds it (for example HKP); null when depot-service could not be read."
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "HD-AK1b: the depot's latitude; null when unknown."
+          },
+          "lng": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "HD-AK1b: the depot's longitude; null when unknown."
+          },
+          "headName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "HD-AK1b, owner decision 6 (1 Dec 2026): the name of the depot head (an employee with role KEPALA_DEPOT at that depot, employed on the period's last day, not past today; the one who started earliest when there are several). The ONE exception to the no-name rule: only this name, only for depots in the caller's scope, never a phone, email, employee id or NIK; 1 to 120 characters, anything else is null. null = no head recorded (write \"Kepala depot belum tercatat\") or the HR service could not be read; the other fields are still answered."
           }
         }
       },

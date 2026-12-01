@@ -19,6 +19,7 @@ import {
   DepotSales,
   DepotRating,
   DepotRatingsDetail,
+  DepotOrderDay,
   DepotRefund,
   DepotSalesSummary,
   DepotShipping,
@@ -735,6 +736,24 @@ export class InMemoryOrderRepository implements OrderRepository {
       }
     }
     return [...out.values()];
+  }
+
+  async depotOrderDays(
+    range: { from: Date; to: Date },
+    depotIds: readonly string[],
+    timeZone: string,
+  ): Promise<DepotOrderDay[]> {
+    const by = new Map<string, DepotOrderDay>();
+    for (const r of this.rows) {
+      if (!r.depotId || !depotIds.includes(r.depotId) || r.status === 'CANCELLED' || r.status === 'VOIDED') continue;
+      if (r.createdAt < range.from || r.createdAt >= range.to) continue;
+      const day = localDayKey(r.createdAt, timeZone);
+      const key = `${r.depotId}|${day}`;
+      const at = r.createdAt.toISOString();
+      const cur = by.get(key);
+      by.set(key, { depotId: r.depotId, day, firstAt: cur && cur.firstAt < at ? cur.firstAt : at, lastAt: cur && cur.lastAt > at ? cur.lastAt : at });
+    }
+    return [...by.values()].sort((a, b) => a.depotId.localeCompare(b.depotId) || a.day.localeCompare(b.day));
   }
 
   async shippingByDepot(range: ReportRange): Promise<DepotShipping[]> {

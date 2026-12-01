@@ -1,19 +1,19 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 
 import { can } from '@hydromart/access';
-import { AuthenticatedUser, localDayKey } from '@hydromart/platform';
+import { AuthenticatedUser, dayStartUtc, localDayKey, localMinutesOfDay } from '@hydromart/platform';
 
-import { AiMoneySourcesPort, DepotMoneyRow, DepotSalesRow, InstantRange, MoneyKind, UnplacedMoney } from '../ports/ai-money-sources.port';
+import { AiMoneySourcesPort, DepotMoneyRow, DepotOrderDayRow, DepotSalesRow, InstantRange, MoneyKind, UnplacedMoney } from '../ports/ai-money-sources.port';
 import { DashboardSourcesPort } from '../ports/dashboard-sources.port';
 import { DashboardService } from '../services/dashboard.service';
 import { DASHBOARD_TOKENS } from '../tokens';
 import { AnswerEnvelope, ditahan, belumAda, ok } from './envelope';
 import { PeriodQuery, ResolvedPeriod, parsePeriod } from './period';
-import { ReadScope, ReadScopeService, grantedRanges } from './scope.service';
+import { ReadScope, ReadScopeService, covers, grantedRanges } from './scope.service';
 import { assertSeriesOptions, untilInstant } from './series';
 import { splitByDepot, wantsSplit } from './split';
 import { PersonalDataError, assertNoPersonalData } from './masking';
-import { DEPOTS_PER_READ, Stretch, stretchesOf } from './stretches';
+import { DEPOTS_PER_READ, Stretch, plusDays, stretchesOf } from './stretches';
 
 /**
  * HD-6 H2, the money metrics of the metric dictionary (sections 3.1, 3.3, 3.4). `month` = only
@@ -36,6 +36,7 @@ export const MONEY_METRICS = {
   'P-11': { unit: 'Rp' },
   'P-13': { unit: 'pesanan, Rp' },
   'P-14': { unit: 'Rp' },
+  'D-01': { unit: 'depot-hari' },
   'U-01': { unit: 'Rp' },
   'U-02': { unit: 'Rp, transaksi' },
   'U-03': { unit: 'Rp' },
@@ -98,6 +99,9 @@ function coversWhole(ranges: readonly { from: string; to: string; legalEntityId:
 
 /** Most one-depot reads a single answer will make; past it the answer is "belum ada", not a partial sum. */
 const MAX_DEPOT_READS = 300;
+/** D-01: the days before the asked one that the usual first-order time reads, and the fewest of them (with an order) that make it. */
+const USUAL_DAYS = 28;
+const USUAL_MIN_DAYS = 7;
 const DOWN = 'Sumber datanya sedang tidak bisa dibaca; coba lagi nanti.';
 const NO_ORDERS = 'Tidak ada pesanan pada periode ini.';
 
@@ -141,6 +145,11 @@ export class MoneyMetricsService {
     const id = metricId as MoneyMetricId;
     const meta: { unit: string; month?: boolean } = MONEY_METRICS[id];
     const period = parsePeriod(query, now, meta.month ? { whole: 'month' } : {});
+    if (id === 'D-01') {
+      // HD-AK1b: the depot-day status is about one named day that has happened; no range, week, month or year.
+      if (query.period !== 'day') throw new BadRequestException('D-01 hanya untuk period=day');
+      if (period.from > localDayKey(now, period.timeZone)) throw new BadRequestException('D-01 tidak bisa dijawab untuk tanggal yang belum terjadi');
+    }
     // A named day or week is not a whole month even when it sits inside one, and a named year is twelve of them.
     if (meta.month && (period.unit === 'day' || period.unit === 'week' || period.unit === 'year' || period.from.slice(0, 7) !== period.to.slice(0, 7))) {
       throw new BadRequestException(`${id} hanya untuk satu bulan penuh`);
@@ -212,17 +221,11 @@ export class MoneyMetricsService {
     return out;
   }
 
-  /**
-   * AI-31: split=depot on the cash figures. make(depotId) builds the answer value for one depot
-   * (null = every depot, the unsplit answer); the split is { total, byDepot: [{ depotId, code, value }] }
-   * with every depot of the scope once and total the unsplit answer. A depot code depot-service
-   * cannot name, or that reads as personal data, is null: never guessed.
-   */
-  private async cashValue<V>(c: Ctx, make: (depotId: string | null) => V): Promise<V | { total: V; byDepot: { depotId: string; code: string | null; value: V }[] }> {
-    if (!c.split) return make(null);
+  /** The depot-code lookup of this request (read once), null for a code depot-service cannot name or that reads as personal data. */
+  private async codeOf(c: Ctx): Promise<(depotId: string) => string | null> {
     c.codes.names ??= this.depots.allDepots('').then((all) => new Map((all ?? []).map((d) => [d.id, d.code])));
     const names = await c.codes.names;
-    const codeOf = (depotId: string): string | null => {
+    return (depotId) => {
       const code = names.get(depotId) ?? null;
       try {
         assertNoPersonalData({ code });
@@ -232,6 +235,17 @@ export class MoneyMetricsService {
         return null;
       }
     };
+  }
+
+  /**
+   * AI-31: split=depot on the cash figures. make(depotId) builds the answer value for one depot
+   * (null = every depot, the unsplit answer); the split is { total, byDepot: [{ depotId, code, value }] }
+   * with every depot of the scope once and total the unsplit answer. A depot code depot-service
+   * cannot name, or that reads as personal data, is null: never guessed.
+   */
+  private async cashValue<V>(c: Ctx, make: (depotId: string | null) => V): Promise<V | { total: V; byDepot: { depotId: string; code: string | null; value: V }[] }> {
+    if (!c.split) return make(null);
+    const codeOf = await this.codeOf(c);
     return { total: make(null), byDepot: c.scope.echo.depotIds.map((depotId) => ({ depotId, code: codeOf(depotId), value: make(depotId) })) };
   }
 
@@ -268,6 +282,8 @@ export class MoneyMetricsService {
         return this.cashbook(id, c);
       case 'U-07':
         return this.closedDays(c);
+      case 'D-01':
+        return this.depotDay(c);
       case 'L-04':
       case 'L-05':
         return this.payout(id, c);
@@ -495,6 +511,50 @@ export class MoneyMetricsService {
     return id === 'U-06'
       ? c.ok(rp(sum(rows, (r) => r.opexIdr)), 'kas keluar buku kas dikurangi koreksi, tanpa kategori pembelian stok; di luar laba bersih')
       : c.ok(rp(sum(rows, (r) => r.cogsIdr)), 'pembelian diterima: PO selesai diterima pada periode, hanya untuk arus kas');
+  }
+
+  /**
+   * HD-AK1b, D-01: per depot of the day's scope, is the day closed (a DepotDailyClose row not reopened), the first and
+   * last order of the day (counted as P-04 counts), and the usual first-order time: the median WIB clock time of the
+   * first order over the 28 days before, using only days that had an order, null under 7 such days
+   * (the lower middle on an even count, so it is a time a depot really opened). A day with no data is null or false, never an error.
+   */
+  private async depotDay(c: Ctx): Promise<AnswerEnvelope> {
+    const day = c.period.from;
+    const tz = c.period.timeZone;
+    const ids = c.scope.echo.depotIds;
+    const since = plusDays(day, -USUAL_DAYS);
+    const window = { from: dayStartUtc(since, tz).toISOString(), to: c.period.toAt };
+    const rows: DepotOrderDayRow[] = [];
+    for (let i = 0; i < ids.length; i += DEPOTS_PER_READ) {
+      const part = await this.sources.depotOrderDays(ids.slice(i, i + DEPOTS_PER_READ), window);
+      if (!part) return c.none(DOWN);
+      rows.push(...part);
+    }
+    const closes = await this.perDepotKeyed(c, (d, r) => this.sources.daysClosed(d, r));
+    if (!closes) return c.none(DOWN);
+    const closed = new Set(closes.filter((k) => k.row > 0).map((k) => k.depotId));
+    const codeOf = await this.codeOf(c);
+    // The usual time reads only the days the caller was granted that depot: the scope over the whole 28-day window, not the asked day's.
+    const wide = await this.scopes.resolve(c.user, parsePeriod({ from: since, to: day }, new Date()));
+    const byDepot = ids.map((depotId) => {
+      const mine = rows.filter((r) => r.depotId === depotId);
+      const today = mine.find((r) => r.day === day);
+      const usual = mine
+        .filter((r) => r.day >= since && r.day < day && covers(wide, depotId, r.day))
+        .map((r) => localMinutesOfDay(new Date(r.firstAt), tz))
+        .sort((a, b) => a - b);
+      const at = usual.length < USUAL_MIN_DAYS ? null : usual[Math.floor((usual.length - 1) / 2)];
+      return {
+        depotId,
+        code: codeOf(depotId),
+        dailyClosed: closed.has(depotId),
+        firstOrderAt: today?.firstAt ?? null,
+        lastOrderAt: today?.lastAt ?? null,
+        usualFirstOrderTime: at === null ? null : `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`,
+      };
+    });
+    return c.ok({ byDepot }, 'status hari depot: ditutup = ada tutup harian yang belum dibuka kembali; pesanan pertama dan terakhir tanpa batal dan void; jam biasa = median jam WIB pesanan pertama 28 hari sebelumnya, dari hari yang ada pesanan (kosong bila kurang dari 7 hari)');
   }
 
   private async closedDays(c: Ctx): Promise<AnswerEnvelope> {

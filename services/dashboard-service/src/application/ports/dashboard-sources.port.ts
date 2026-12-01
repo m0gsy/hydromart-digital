@@ -67,6 +67,9 @@ export interface NetworkDepot {
   name: string;
   active: boolean;
   ownershipType: string;
+  /** The depot's map point (depot-service), absent when the list did not carry it. */
+  lat?: number;
+  lng?: number;
 }
 
 /** One depot's on-time SLA (subset of delivery-service DepotSlaRow). */

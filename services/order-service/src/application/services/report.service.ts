@@ -13,6 +13,7 @@ import {
   CustomerSales,
   DepotSales,
   DepotRating,
+  DepotOrderDay,
   DepotRefund,
   DepotSalesSummary,
   DepotShipping,
@@ -602,6 +603,14 @@ export class ReportService {
     depotIds: readonly string[],
   ): Promise<{ items: DepotSalesSummary[] }> {
     return { items: await this.orders.depotSalesSummary(range, depotIds) };
+  }
+
+  /** HD-AK1b: each depot's first and last counted order per business-zone day, for the AI read API's D-01. */
+  async depotOrderDays(
+    range: { from: Date; to: Date },
+    depotIds: readonly string[],
+  ): Promise<{ items: DepotOrderDay[] }> {
+    return { items: await this.orders.depotOrderDays(range, depotIds, this.config.businessTimeZone) };
   }
 
   async refundsByDepot(

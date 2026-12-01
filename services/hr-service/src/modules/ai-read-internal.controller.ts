@@ -8,12 +8,13 @@ import {
   AiReadRepository,
   AttendanceDepotRow,
   AttendanceHeads,
+  DepotHeadRow,
   KasbonDepotRow,
   PayrollDepotRow,
   PayrollGateRow,
   TurnoverDepotRow,
 } from '../application/ports/ai-read.repository';
-import { AiAttendanceQueryDto, AiAttendanceResponseDto, AiMonthQueryDto } from './dto/ai-read.dto';
+import { AiAttendanceQueryDto, AiAttendanceResponseDto, AiDayQueryDto, AiMonthQueryDto } from './dto/ai-read.dto';
 
 /**
  * HD-6 H5, dashboard-service's AI read API: HR figures as counts and sums per depot. Internal key
@@ -33,6 +34,17 @@ export class AiReadInternalController {
   @ApiOperation({ summary: 'Attendance counts per depot over [from, to] (internal)' })
   attendance(@Query() q: AiAttendanceQueryDto): Promise<{ rows: AttendanceDepotRow[]; heads: AttendanceHeads; rolledUp: boolean }> {
     return this.repo.attendance(q.depotIds, q.from, q.to);
+  }
+
+  /**
+   * HD-AK1b, owner decision 6 (1 Dec 2026): the depot head's NAME, nothing else of the employee, for the depots
+   * the caller has already narrowed to what the asker may read.
+   */
+  @ApiOkResponse({ description: 'One `{ depotId, name }` per depot asked for; name is null when no head is employed on the date.' })
+  @Get('depot-heads')
+  @ApiOperation({ summary: 'The name of each depot head employed on a date (internal)' })
+  depotHeads(@Query() q: AiDayQueryDto): Promise<DepotHeadRow[]> {
+    return this.repo.depotHeads(q.depotIds, q.date);
   }
 
   @ApiOkResponse({ description: 'One row per depot asked for.' })

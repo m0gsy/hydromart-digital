@@ -1,4 +1,4 @@
-import { UnprocessableEntityException } from '@nestjs/common';
+import { Logger, UnprocessableEntityException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
@@ -6,7 +6,7 @@ import { DAILY_GALLON_BONUS_LABEL } from '../../src/domain/daily-sales-bonus';
 import { MAX_AI_READ_GROUPS } from '../../src/application/ports/ai-read.repository';
 import { AiReadPrismaRepository } from '../../src/infrastructure/prisma/ai-read.prisma.repository';
 import { AiReadInternalController } from '../../src/modules/ai-read-internal.controller';
-import { AiAttendanceQueryDto, AiMonthQueryDto } from '../../src/modules/dto/ai-read.dto';
+import { AiAttendanceQueryDto, AiDayQueryDto, AiMonthQueryDto } from '../../src/modules/dto/ai-read.dto';
 
 const D1 = '11111111-1111-4111-8111-111111111111';
 const D2 = '22222222-2222-4222-8222-222222222222';
@@ -331,6 +331,48 @@ describe('AiReadPrismaRepository.turnover (H-07)', () => {
   });
 });
 
+describe('AiReadPrismaRepository.depotHeads (HD-AK1b, owner decision 6)', () => {
+  const H1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const head = (fullName: string, depotId: string | null, homeDepotId: string | null = null) => ({ fullName, depotId, homeDepotId });
+
+  it('answers the first head the query returns per depot (earliest start, smaller id), null where none, and selects only the name', async () => {
+    const { prisma, repo } = setup();
+    // the repository orders by joinDate then id: the first row of a depot is the one that started earliest
+    prisma.employee.findMany.mockResolvedValue([head('Budi', D1), head('Sari', D1), head('Lent', D2, D1), head('Ani', H1)]);
+    expect(await repo.depotHeads([D1, D2], '2026-12-01')).toEqual([
+      { depotId: D1, name: 'Budi' },
+      { depotId: D2, name: null },
+    ]);
+    const args = prisma.employee.findMany.mock.calls[0][0];
+    expect(args.where.role).toBe('KEPALA_DEPOT');
+    expect(args.where.joinDate).toEqual({ lte: new Date('2026-12-01T00:00:00Z') });
+    expect(args.where.OR).toEqual([{ exitDate: { gt: new Date('2026-12-01T00:00:00Z') } }, { exitDate: null, status: 'ACTIVE' }]);
+    expect(args.orderBy).toEqual([{ joinDate: 'asc' }, { id: 'asc' }]);
+    // no phone, email, NIK or id is even read
+    expect(args.select).toEqual({ fullName: true, depotId: true, homeDepotId: true });
+  });
+
+  it('100 depots with 3 historical heads each: one row per depot is asked for, every depot gets its head', async () => {
+    const { prisma, repo } = setup();
+    const ids = Array.from({ length: 100 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    // what the database returns after DISTINCT per (home, live) depot: the earliest head of each
+    prisma.employee.findMany.mockResolvedValue(ids.map((id, i) => head(`Kepala ${i}`, id)));
+    const rows = await repo.depotHeads(ids, '2026-12-01');
+    expect(rows.every((r, i) => r.name === `Kepala ${i}`)).toBe(true);
+    expect(prisma.employee.findMany.mock.calls[0][0].distinct).toEqual(['homeDepotId', 'depotId']);
+  });
+
+  it('warns without names, and still answers, when the pair cap is met', async () => {
+    const { prisma, repo } = setup();
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    prisma.employee.findMany.mockResolvedValue(new Array(MAX_AI_READ_GROUPS).fill(head('Rahasia', D1)));
+    expect((await repo.depotHeads([D1], '2026-12-01'))[0].name).toBe('Rahasia');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).not.toContain('Rahasia');
+    warn.mockRestore();
+  });
+});
+
 describe('AiReadInternalController and its DTOs (HD-6 H5)', () => {
   it('hands the depots and the window to the repository', async () => {
     const repo = {
@@ -339,6 +381,7 @@ describe('AiReadInternalController and its DTOs (HD-6 H5)', () => {
       payrollGate: jest.fn().mockResolvedValue([]),
       kasbon: jest.fn().mockResolvedValue([]),
       turnover: jest.fn().mockResolvedValue([]),
+      depotHeads: jest.fn().mockResolvedValue([]),
     };
     const c = new AiReadInternalController(repo as never);
     await c.attendance({ depotIds: [D1], from: '2026-11-01', to: '2026-11-30' });
@@ -346,11 +389,13 @@ describe('AiReadInternalController and its DTOs (HD-6 H5)', () => {
     await c.payrollGate({ depotIds: [D1], month: '2026-11' });
     await c.kasbon({ depotIds: [D1], month: '2026-11' });
     await c.turnover({ depotIds: [D1], month: '2026-11' });
+    await c.depotHeads({ depotIds: [D1], date: '2026-12-01' });
     expect(repo.attendance).toHaveBeenCalledWith([D1], '2026-11-01', '2026-11-30');
     expect(repo.payroll).toHaveBeenCalledWith([D1], '2026-11');
     expect(repo.payrollGate).toHaveBeenCalledWith([D1], '2026-11');
     expect(repo.kasbon).toHaveBeenCalledWith([D1], '2026-11');
     expect(repo.turnover).toHaveBeenCalledWith([D1], '2026-11');
+    expect(repo.depotHeads).toHaveBeenCalledWith([D1], '2026-12-01');
   });
 
   it('takes 1 to 100 depot ids, an ordered window of at most 366 days, and a real month', async () => {
@@ -369,5 +414,24 @@ describe('AiReadInternalController and its DTOs (HD-6 H5)', () => {
     expect(await month('2026-11')).toHaveLength(0);
     expect(await month('2026-13')).not.toHaveLength(0);
     expect(await validate(plainToInstance(AiMonthQueryDto, { depotIds: [D1], month: '2026-11' }) as object)).toHaveLength(0);
+  });
+});
+
+describe('AiDayQueryDto (HD-AK1b)', () => {
+  it('takes 1 to 100 depots and a real calendar day', async () => {
+    const day = (date: string, depotIds: unknown = D1) => validate(plainToInstance(AiDayQueryDto, { depotIds, date }) as object);
+    expect(await day('2026-12-01')).toHaveLength(0);
+    expect(await day('2026-02-31')).not.toHaveLength(0);
+    expect(await day('2026-12')).not.toHaveLength(0);
+    expect(await day('2026-12-01', '')).not.toHaveLength(0);
+  });
+});
+
+describe('AiDayQueryDto: not after tomorrow (WIB)', () => {
+  it('refuses a date more than 1 day after today', async () => {
+    const wib = (add: number) => new Date(Date.now() + 7 * 3_600_000 + add * 86_400_000).toISOString().slice(0, 10);
+    const day = (date: string) => validate(plainToInstance(AiDayQueryDto, { depotIds: D1, date }) as object);
+    expect(await day(wib(1))).toHaveLength(0);
+    expect(await day(wib(3))).not.toHaveLength(0);
   });
 });

@@ -758,7 +758,11 @@ test('the read API: scope, split and plain answers hold the contract, and follow
     assert.equal(scope.metricId, 'meta.scope');
     assert.equal(scope.unit, 'depot');
     assert.equal(scope.value, FAKE_DEPOTS.length);
-    for (const d of scope.depots) for (const f of read.components.schemas.ScopeDepot.required) assert.ok(d[f]);
+    for (const d of scope.depots) for (const f of read.components.schemas.ScopeDepot.required) assert.ok(f in d, `depot has ${f}`);
+    // HD-AK1b: the depot facts and the head's name; STG-04 has no head, the AI web then writes "Kepala depot belum tercatat"
+    assert.deepEqual(scope.depots.map((d) => [d.ownershipType, d.lat, d.lng, d.headName]), fixtures.depots.map((d) => [d.ownershipType, d.lat, d.lng, d.headName]));
+    assert.deepEqual(scope.depots.map((d) => d.headName === null), [false, false, false, true]);
+    assert.ok(scope.depots.every((d) => typeof d.ownershipType === 'string' && typeof d.lat === 'number' && typeof d.lng === 'number'));
     assert.deepEqual(scope.depots.map((d) => d.depotId), FAKE_DEPOTS);
     assert.deepEqual(scope.scope.depotIds, FAKE_DEPOTS);
     // Every metric the AI web asks, split and not.
@@ -1476,5 +1480,50 @@ test('AI-10: the /_mock/ button sends a WhatsApp message signed with the app sec
     await off.close();
     await on.close();
     await new Promise((r) => sink.close(r));
+  }
+});
+
+test('the read API: D-01, the depot-day status (HD-AK1b)', async () => {
+  // 10:00 WIB on 10 Dec 2026
+  const mock = await boot({}, () => Date.parse('2026-12-10T03:00:00Z'));
+  try {
+    const hq = await tokenOf(mock, user('HEAD_OFFICE'));
+    const ask = async (query, token = hq) => (await get(mock, `${READ_PATH}/money?metric=D-01&${query}`, token)).json();
+    const status = async (query, token = hq) => (await get(mock, `${READ_PATH}/money?metric=D-01&${query}`, token)).status;
+    const spec = read.paths[`${READ_PATH}/money`].get['x-metrics']['D-01'];
+    assert.ok(spec, 'D-01 is in the contract');
+
+    const yesterday = await ask('period=day&date=2026-12-09');
+    assertEnvelope(yesterday, 'money', 'D-01');
+    assert.equal(yesterday.status, 'ok');
+    assert.deepEqual(yesterday.value.byDepot.map((r) => r.depotId), FAKE_DEPOTS);
+    for (const r of yesterday.value.byDepot) assert.deepEqual(Object.keys(r).sort(), ['code', 'dailyClosed', 'depotId', 'firstOrderAt', 'lastOrderAt', 'usualFirstOrderTime']);
+    // yesterday: exactly one depot (STG-02) is not closed, every depot had orders, usual first order around 07.10
+    assert.deepEqual(yesterday.value.byDepot.filter((r) => !r.dailyClosed).map((r) => r.code), ['STG-02']);
+    for (const r of yesterday.value.byDepot) {
+      assert.ok(Date.parse(r.firstOrderAt) <= Date.parse(r.lastOrderAt));
+      assert.match(r.usualFirstOrderTime, /^07:(05|10|20)$/);
+      assert.equal(new Date(Date.parse(r.firstOrderAt) + 7 * 3_600_000).toISOString().slice(0, 10), '2026-12-09');
+    }
+    assert.equal(yesterday.value.byDepot.find((r) => r.code === 'STG-01').usualFirstOrderTime, '07:10');
+
+    // today: nobody closed, and one depot (STG-03) has no order yet
+    const today = await ask('period=day&date=2026-12-10');
+    assert.ok(today.value.byDepot.every((r) => r.dailyClosed === false));
+    const idle = today.value.byDepot.filter((r) => r.firstOrderAt === null);
+    assert.deepEqual(idle.map((r) => [r.code, r.lastOrderAt]), [['STG-03', null]]);
+    assert.ok(today.value.byDepot.filter((r) => r.firstOrderAt !== null).every((r) => Date.parse(r.lastOrderAt) <= Date.parse('2026-12-10T03:00:00Z')));
+    // the same question twice is the same answer (deterministic), and a token for one depot sees only that depot
+    assert.deepEqual((await ask('period=day&date=2026-12-09')).value, yesterday.value);
+    const own = await tokenOf(mock, user('KEPALA_DEPOT'));
+    const mine = await ask('period=day&date=2026-12-09', own);
+    assert.deepEqual(mine.value.byDepot.map((r) => r.depotId), mine.scope.depotIds);
+
+    // the refusals: any period but day, a future day, bucket, split and untilTime
+    for (const q of ['period=week&date=2026-12-09', 'period=month&date=2026-12-09', 'from=2026-12-08&to=2026-12-09', 'date=2026-12-09', 'period=day&date=2026-12-11', 'period=day&date=2026-12-09&bucket=day', 'period=day&date=2026-12-09&split=depot', 'period=day&date=2026-12-09&untilTime=09:00']) {
+      assert.equal(await status(q), 400, q);
+    }
+  } finally {
+    await mock.close();
   }
 });

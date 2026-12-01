@@ -157,7 +157,7 @@ function bounds(unit, date) {
 const READ = {
   money: {
     'P-01': 'Rp', 'P-04': 'pesanan', 'P-07': 'pesanan', 'P-08': 'pesanan, Rp', 'P-02': 'Rp', 'P-03': 'Rp', 'U-01': 'Rp', 'U-02': 'Rp, transaksi', 'U-04': 'Rp', 'U-05': 'Rp',
-    'L-06': 'Rp', 'L-07': 'Rp', 'L-08': 'persen', 'L-09': 'Rp',
+    'L-06': 'Rp', 'L-07': 'Rp', 'L-08': 'persen', 'L-09': 'Rp', 'D-01': 'depot-hari',
   },
   hr: { 'H-01': 'orang', 'H-02': 'hari', 'H-07': 'persen' },
   visits: { 'V-01': 'kunjungan', 'V-02': 'hari', 'V-03': 'tindak lanjut', 'V-04': 'temuan' },
@@ -172,7 +172,7 @@ const READ_UNITS = new Set(['day', 'week', 'month', 'year']);
 const EXTRA = new Set(
   Object.keys(READ.hr).map((m) => `hr:${m}`).concat(
     Object.keys(READ.visits).map((m) => `visits:${m}`),
-    ['P-02', 'P-03', 'P-08', 'U-01', 'U-02', 'U-04', 'U-05', 'L-06', 'L-07', 'L-08', 'L-09'].map((m) => `money:${m}`),
+    ['P-02', 'P-03', 'P-08', 'U-01', 'U-02', 'U-04', 'U-05', 'L-06', 'L-07', 'L-08', 'L-09', 'D-01'].map((m) => `money:${m}`),
   ),
 );
 const SPLITTABLE = new Set(['P-08', 'L-07', 'U-02', 'U-04', 'U-05', 'V-01', 'V-02', 'V-03', 'V-04']);
@@ -670,7 +670,8 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
       if (q.get('split') || q.get('bucket') || q.get('untilTime')) return bad('scope cannot be split, bucketed or cut');
       return [200, envelope(depots, unit, date, {
         metricId: 'meta.scope', value: depots.length, unit: 'depot',
-        depots: depots.map((d) => ({ depotId: d.id, code: d.code, label: d.label })),
+        // HD-AK1b: the depot facts and the head's name (null where the fixtures name none: "Kepala depot belum tercatat").
+        depots: depots.map((d) => ({ depotId: d.id, code: d.code, label: d.label, ownershipType: d.ownershipType, lat: d.lat, lng: d.lng, headName: d.headName })),
       })];
     }
     const metric = q.get('metric');
@@ -687,6 +688,12 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     }
     if (until !== null && (!UNTIL_TIME.has(metric) || q.get('period') !== 'day' || !CLOCK.test(until))) {
       return bad('untilTime is HH:MM (WIB), with period=day, on P-01 and P-04 only');
+    }
+    if (metric === 'D-01') {
+      // HD-AK1b: one named day that has happened (period=day), never a range, week, month, year or a future date.
+      if (q.get('period') !== 'day' || q.get('from') !== null || q.get('to') !== null) return bad('D-01 is for period=day only');
+      if (date > todayWib()) return bad('D-01 cannot be answered for a day that has not happened');
+      if (split !== null) return bad('D-01 is per depot already: no split');
     }
     if (EXTRA.has(`${group}:${metric}`)) {
       if (split !== null && (split !== 'depot' || !SPLITTABLE.has(metric))) return bad('this metric cannot be split like that');
@@ -797,6 +804,29 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     const held = (reason, u = unit, d = date) => answer(u, d, { value: null, status: 'ditahan', reason });
     const [from, to] = bounds(unit, date);
     const people = depots.reduce((a, d) => a + d.people, 0);
+
+    if (metric === 'D-01') {
+      // HD-AK1b, the depot-day status. Made up but fixed: every past day is closed, except yesterday of STG-02 (not closed yet);
+      // today is never closed, and STG-03 has no order yet today. A depot opens at its fixture's usual time plus 0 to 3 minutes by
+      // the day, and its last order is in the afternoon (cut at the clock on today). The usual time is the fixture's, around 07.10.
+      const at = (n, hhmm) => Date.parse(`${isoOf(n)}T${hhmm}:00+07:00`);
+      const n = dayNo(date);
+      const byDepot = depots.map((d) => {
+        const first = at(n, d.firstOrderTime) + (n % 4) * 60_000;
+        const none = n === today && d.code === 'STG-03';
+        const started = !none && first <= now();
+        const last = Math.min(at(n, `${16 + (n % 3)}:30`), now());
+        return {
+          depotId: d.id,
+          code: d.code,
+          dailyClosed: n < today && !(n === today - 1 && d.code === 'STG-02'),
+          firstOrderAt: started ? new Date(first).toISOString() : null,
+          lastOrderAt: started ? new Date(Math.max(first, last)).toISOString() : null,
+          usualFirstOrderTime: d.firstOrderTime,
+        };
+      });
+      return answer('day', date, { value: { byDepot }, label: 'status hari depot (data contoh)' });
+    }
 
     if (group === 'visits') {
       const count = (d) => {

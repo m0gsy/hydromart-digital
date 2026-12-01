@@ -56,6 +56,15 @@ export interface DepotMoneyRow {
   count: number;
 }
 
+/** order-service `reports/internal/depot-order-days`: one depot-day's first and last counted order (ISO instants). */
+export interface DepotOrderDayRow {
+  depotId: string;
+  /** `YYYY-MM-DD`, WIB. */
+  day: string;
+  firstAt: string;
+  lastAt: string;
+}
+
 export interface ProductRow {
   productId: string;
   productName: string;
@@ -94,4 +103,9 @@ export interface AiMoneySourcesPort {
   shiftVariance(depotId: string, range: InstantRange): Promise<ShiftVariance | null>;
   /** One depot, one WIB month (`YYYY-MM`): net cash flow (arus kas), null inside when a cost term is unreadable. */
   cashFlow(depotId: string, month: string): Promise<{ netCashFlowIdr: number | null } | null>;
+  /**
+   * HD-AK1b: per depot and WIB day of the window, the first and last order created that day (neither cancelled nor
+   * void). A depot-day with no order is absent. The window is clipped by the caller to what it may read.
+   */
+  depotOrderDays(depotIds: readonly string[], range: InstantRange): Promise<DepotOrderDayRow[] | null>;
 }

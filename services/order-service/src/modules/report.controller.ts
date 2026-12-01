@@ -25,7 +25,7 @@ import {
   depotScopeIds,
 } from '@hydromart/platform';
 
-import { DepotSalesSummary, ReportRange } from '../application/ports/order.repository';
+import { DepotOrderDay, DepotSalesSummary, ReportRange } from '../application/ports/order.repository';
 import { MeterService } from '../application/services/meter.service';
 import { DailySalesBroadcastResult, ReportService } from '../application/services/report.service';
 import {
@@ -466,6 +466,20 @@ export class ReportController {
       { from: new Date(q.from), to: new Date(q.to) },
       q.depotIds.split(','),
     );
+  }
+
+  /**
+   * HD-AK1b: each depot's first and last order of every business-zone day in the window, for the AI read
+   * API's D-01 (depot-day status). Internal key only; the caller has narrowed the depots to what the asker may read.
+   */
+  @ApiOkResponse({ description: '`{ items: DepotOrderDay[] }`; a depot-day with no counted order is absent.' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/depot-order-days')
+  @ApiOperation({ summary: 'First and last order per depot and local day for a window (internal service auth)' })
+  internalDepotOrderDays(@Query() q: DepotSalesSummaryQueryDto): Promise<{ items: DepotOrderDay[] }> {
+    return this.reports.depotOrderDays({ from: new Date(q.from), to: new Date(q.to) }, q.depotIds.split(','));
   }
 
   /** HD-6 H2: every product's line value for the window (no top-N), for merging across stretches. */

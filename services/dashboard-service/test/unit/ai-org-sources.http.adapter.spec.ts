@@ -191,3 +191,65 @@ describe('AiOrgSourcesHttpAdapter (HD-6 H5)', () => {
     expect(off).toHaveLength(0);
   });
 });
+
+describe('AiOrgSourcesHttpAdapter.depotHeads (HD-AK1b, owner decision 6)', () => {
+  it('asks hr-service for the day and returns the names by depot, nothing else of the person', async () => {
+    const calls = answer([
+      { depotId: D1, name: 'Budi Santoso', phone: '0812 3456 7890', email: 'b@example.com', nik: '3275010101010001' },
+      { depotId: D2, name: null },
+    ]);
+    const heads = await adapter().depotHeads([D1, D2], '2026-12-01');
+    expect([...heads!.entries()]).toEqual([[D1, 'Budi Santoso'], [D2, null]]);
+    expect(calls[0].url.pathname).toBe('/api/v1/hr-reports/internal/ai/depot-heads');
+    expect(calls[0].url.searchParams.get('date')).toBe('2026-12-01');
+    expect(calls[0].url.searchParams.get('depotIds')).toBe(`${D1},${D2}`);
+    expect((calls[0].init?.headers as Record<string, string>)['x-internal-key']).toBe('k');
+  });
+
+  it('reads 100 depots a call', async () => {
+    const ids = Array.from({ length: 101 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const calls: URL[] = [];
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      calls.push(url);
+      const asked = (url.searchParams.get('depotIds') as string).split(',');
+      return { ok: true, status: 200, json: async () => asked.map((depotId) => ({ depotId, name: null })) } as unknown as Response;
+    });
+    const heads = await adapter().depotHeads(ids, '2026-12-01');
+    expect(heads?.size).toBe(101);
+    expect(calls.map((u) => (u.searchParams.get('depotIds') as string).split(',').length)).toEqual([100, 1]);
+  });
+
+  it.each([
+    ['a failed call', [{ depotId: D1, name: 'x' }], false],
+    ['an unreachable service', 'throw', true],
+    ['a short answer', [], true],
+    ['a depot that was not asked', [{ depotId: D2, name: 'x' }], true],
+    ['a name that is not text', [{ depotId: D1, name: 7 }], true],
+    ['a body that is not a list', {}, true],
+  ])('is null for %s', async (_name, body, ok) => {
+    answer(body, ok as boolean);
+    await expect(adapter().depotHeads([D1], '2026-12-01')).resolves.toBeNull();
+  });
+
+  it('is null for a depot answered twice, and when hr-service is not wired', async () => {
+    answer([{ depotId: D1, name: 'a' }, { depotId: D1, name: 'b' }]);
+    await expect(adapter().depotHeads([D1, D2], '2026-12-01')).resolves.toBeNull();
+    const off = answer([]);
+    await expect(adapter(false).depotHeads([D1], '2026-12-01')).resolves.toBeNull();
+    expect(off).toHaveLength(0);
+  });
+});
+
+const BAD_NAMES = ['', 'a'.repeat(121), 'Budi\nSantoso', 'Bu\u0000di', 'x\u007f'];
+
+describe('AiOrgSourcesHttpAdapter.depotHeads: what counts as a name (HD-AK1b)', () => {
+  it('keeps 1 to 120 characters without control characters, and nulls anything else', async () => {
+    answer([{ depotId: D1, name: 'a'.repeat(120) }]);
+    expect((await adapter().depotHeads([D1], '2026-12-01'))!.get(D1)).toBe('a'.repeat(120));
+    for (const bad of BAD_NAMES) {
+      answer([{ depotId: D1, name: bad }]);
+      expect((await adapter().depotHeads([D1], '2026-12-01'))!.get(D1)).toBeNull();
+    }
+  });
+});

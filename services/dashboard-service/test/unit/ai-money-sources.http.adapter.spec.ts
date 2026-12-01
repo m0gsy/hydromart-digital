@@ -145,3 +145,28 @@ describe('AiMoneySourcesHttpAdapter (HD-6 H2)', () => {
     await expect(adapter().cashFlow(D1, '2026-11')).resolves.toBeNull();
   });
 });
+
+describe('AiMoneySourcesHttpAdapter.depotOrderDays (HD-AK1b)', () => {
+  const row = { depotId: D1, day: '2026-11-10', firstAt: '2026-11-10T00:10:00.000Z', lastAt: '2026-11-10T09:00:00.000Z' };
+
+  it('asks order-service for the depots and the instants, and returns the depot-days', async () => {
+    const calls = answer({ items: [row] });
+    await expect(adapter().depotOrderDays([D1], RANGE)).resolves.toEqual([row]);
+    expect(calls[0].url.pathname).toBe('/api/v1/reports/internal/depot-order-days');
+    expect(calls[0].url.searchParams.get('depotIds')).toBe(D1);
+    expect(calls[0].url.searchParams.get('from')).toBe(RANGE.from);
+    expect((calls[0].init?.headers as Record<string, string>)['x-internal-key']).toBe('k');
+  });
+
+  it.each([
+    ['a failed call', { items: [row] }, false],
+    ['an unreachable service', 'throw', true],
+    ['an answer without the list', {}, true],
+    ['a day that is not a day key', { items: [{ ...row, day: '10 Nov' }] }, true],
+    ['an instant that is not one', { items: [{ ...row, firstAt: 'soon' }] }, true],
+    ['a missing instant', { items: [{ ...row, lastAt: undefined }] }, true],
+  ])('is null for %s', async (_name, body, ok) => {
+    answer(body, ok as boolean);
+    await expect(adapter().depotOrderDays([D1], RANGE)).resolves.toBeNull();
+  });
+});
