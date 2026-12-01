@@ -97,7 +97,19 @@ export interface TurnoverDepotRow {
   endHeadcount: number;
 }
 
+/**
+ * HD-AK1b, owner decision 6 (1 Dec 2026): the one place an employee name leaves HR for the AI read API, and only
+ * the depot head's own name, one row per depot asked. Never a phone, email, id or NIK.
+ */
+export interface DepotHeadRow {
+  depotId: string;
+  /** The head who started earliest (then the smaller id) and is employed on the day; null = none. */
+  name: string | null;
+}
+
 export interface AiReadRepository {
+  /** The KEPALA_DEPOT of each depot (home depot, else the live one) who is employed on `date` (`YYYY-MM-DD`). */
+  depotHeads(depotIds: readonly string[], date: string): Promise<DepotHeadRow[]>;
   payrollGate(depotIds: readonly string[], month: string): Promise<PayrollGateRow[]>;
   /**
    * `from`..`to` are calendar days (`YYYY-MM-DD`, both included). `rolledUp`: some old days were

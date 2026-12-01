@@ -38,6 +38,13 @@ export class AiAttendanceQueryDto extends DepotsQueryDto {
   to!: string;
 }
 
+export class AiDayQueryDto extends DepotsQueryDto {
+  @ApiProperty({ example: '2026-12-01', description: 'The day the head must be employed on, YYYY-MM-DD.' })
+  @Matches(DAY)
+  @IsISO8601({ strict: true })
+  date!: string;
+}
+
 export class AiMonthQueryDto extends DepotsQueryDto {
   @ApiProperty({ example: '2026-11' })
   @Matches(MONTH, { message: 'month harus format YYYY-MM' })

@@ -32,6 +32,7 @@ const SECRET = 'test-access-secret-that-is-long-enough-01';
 const INTERNAL_KEY = 'test-internal-service-key-01';
 const AUTH_URL = 'http://auth.test';
 const DEPOT_URL = 'http://depot.test';
+const HR_URL = 'http://hr.test';
 const D1 = '11111111-1111-4111-8111-111111111111';
 const D2 = '22222222-2222-4222-8222-222222222222';
 const D3 = '33333333-3333-4333-8333-333333333333';
@@ -70,6 +71,13 @@ const aiToken = (role: string, depotId: string | null = null) =>
 const ROUTE = '/api/v1/ai/read/scope';
 const contract = JSON.parse(readFileSync(join(__dirname, '../../../../contracts/ai-v1/read.openapi.json'), 'utf8'));
 
+/** What the mocked depot list says of D1..D3 beside the name. */
+const FACTS = [
+  { ownershipType: 'HKP', lat: -6.2, lng: 106.9 },
+  { ownershipType: 'HKP', lat: -6.3, lng: 107 },
+  { ownershipType: 'FRANCHISEE', lat: -6.4, lng: 107.1 },
+];
+
 /** Which entity each depot belongs to, and which entities each role is granted. */
 const ENTITY_OF: Record<string, string | null> = { [D1]: PT_A, [D2]: PT_B, [D3]: null };
 const GRANTS: Record<string, { all: boolean; legalEntityIds: string[] }> = {
@@ -84,8 +92,15 @@ describe('GET ai/read/scope (HD-6 H1)', () => {
   let depotServiceDown = false;
   let namesDown = false;
   let phoneLabel = false;
+  /** HD-AK1b: what hr-service answers for the depot heads; null = the read fails. */
+  let heads: Record<string, string | null> | null = {};
+  /** HD-AK1b: a head row that carries more than the name, to prove nothing but the name is copied. */
+  let fatHeads = false;
+  /** HD-AK1b: one depot whose ownership type reads as personal data. */
+  let oddFact = false;
   /** The depot-service URLs the adapter asked, in order. */
   const asked: URL[] = [];
+  const hrAsked: URL[] = [];
 
   beforeAll(async () => {
     Object.assign(process.env, testEnv);
@@ -96,6 +111,12 @@ describe('GET ai/read/scope (HD-6 H1)', () => {
       if (url.href === `${AUTH_URL}/api/v1/auth/jwks`) {
         return { ok: true, json: async () => ({ keys: [JWK] }) } as unknown as Response;
       }
+      if (url.href.startsWith(HR_URL)) {
+        if (heads === null) return { ok: false, status: 503, json: async () => ({}) } as unknown as Response;
+        const ids = (url.searchParams.get('depotIds') as string).split(',');
+        hrAsked.push(url);
+        return { ok: true, json: async () => ids.map((depotId) => ({ depotId, name: heads?.[depotId] ?? null, ...(fatHeads ? { phone: '0812 3456 7890', email: 'budi@example.com', nik: '3275010101010001', employeeId: 'e1' } : {}) })) } as unknown as Response;
+      }
       if (!url.href.startsWith(DEPOT_URL) || depotServiceDown) {
         return { ok: false, status: 503, json: async () => ({}) } as unknown as Response;
       }
@@ -103,7 +124,7 @@ describe('GET ai/read/scope (HD-6 H1)', () => {
       const json = (body: unknown) => ({ ok: true, json: async () => body }) as unknown as Response;
       if (url.pathname === '/api/v1/depots/manage') {
         if (namesDown) return { ok: false, status: 503, json: async () => ({}) } as unknown as Response;
-        return json({ items: [D1, D2, D3].map((id, i) => ({ id, code: `DPT-0${i + 1}`, name: phoneLabel && i === 1 ? '0812 3456 7890' : `Depot Bekasi ${i + 1}`, active: true, ownershipType: 'HKP' })), totalPages: 1 });
+        return json({ items: [D1, D2, D3].map((id, i) => ({ id, code: `DPT-0${i + 1}`, name: phoneLabel && i === 1 ? '0812 3456 7890' : `Depot Bekasi ${i + 1}`, active: true, ownershipType: oddFact && i === 1 ? 'a@b.co' : i === 2 ? 'FRANCHISEE' : 'HKP', lat: FACTS[i].lat, lng: FACTS[i].lng })), totalPages: 1 });
       }
       if (url.pathname === '/api/v1/legal-entities/internal/depot-entities') {
         const from = url.searchParams.get('from') as string;
@@ -142,6 +163,10 @@ describe('GET ai/read/scope (HD-6 H1)', () => {
 
   afterEach(() => {
     asked.length = 0;
+    hrAsked.length = 0;
+    heads = {};
+    fatHeads = false;
+    oddFact = false;
     depotServiceDown = false;
     namesDown = false;
     phoneLabel = false;
@@ -184,14 +209,14 @@ describe('GET ai/read/scope (HD-6 H1)', () => {
   it('names the depots in scope with code and label, and refuses split here (AI-7a)', async () => {
     const res = await get(aiToken('SUPER_ADMIN')).expect(200);
     expect(res.body.depots).toEqual([
-      { depotId: D1, code: 'DPT-01', label: 'Depot Bekasi 1' },
-      { depotId: D2, code: 'DPT-02', label: 'Depot Bekasi 2' },
-      { depotId: D3, code: 'DPT-03', label: 'Depot Bekasi 3' },
+      { depotId: D1, code: 'DPT-01', label: 'Depot Bekasi 1', ...FACTS[0], headName: null },
+      { depotId: D2, code: 'DPT-02', label: 'Depot Bekasi 2', ...FACTS[1], headName: null },
+      { depotId: D3, code: 'DPT-03', label: 'Depot Bekasi 3', ...FACTS[2], headName: null },
     ]);
     // the depot list was read once for the scope and reused for the names
     expect(asked.filter((u) => u.pathname === '/api/v1/depots/manage')).toHaveLength(1);
     // a narrowed role lists only its depots
-    expect((await get(aiToken('FINANCE')).expect(200)).body.depots).toEqual([{ depotId: D1, code: 'DPT-01', label: 'Depot Bekasi 1' }]);
+    expect((await get(aiToken('FINANCE')).expect(200)).body.depots).toEqual([{ depotId: D1, code: 'DPT-01', label: 'Depot Bekasi 1', ...FACTS[0], headName: null }]);
     await get(aiToken('SUPER_ADMIN'), 'period=month&date=2026-11-10&split=depot').expect(400);
   });
 
@@ -199,16 +224,68 @@ describe('GET ai/read/scope (HD-6 H1)', () => {
     phoneLabel = true;
     const res = await get(aiToken('SUPER_ADMIN')).expect(200);
     expect(res.body.depots).toEqual([
-      { depotId: D1, code: 'DPT-01', label: 'Depot Bekasi 1' },
-      { depotId: D2, code: null, label: null },
-      { depotId: D3, code: 'DPT-03', label: 'Depot Bekasi 3' },
+      { depotId: D1, code: 'DPT-01', label: 'Depot Bekasi 1', ...FACTS[0], headName: null },
+      { depotId: D2, code: null, label: null, ...FACTS[1], headName: null },
+      { depotId: D3, code: 'DPT-03', label: 'Depot Bekasi 3', ...FACTS[2], headName: null },
     ]);
   });
 
   it('lists a depot with null code and label when depot-service cannot name it, never a guess', async () => {
     namesDown = true;
     const res = await get(aiToken('MANAGER', D1)).expect(200);
-    expect(res.body.depots).toEqual([{ depotId: D1, code: null, label: null }, { depotId: D2, code: null, label: null }]);
+    const unknown = { code: null, label: null, ownershipType: null, lat: null, lng: null, headName: null };
+    expect(res.body.depots).toEqual([{ depotId: D1, ...unknown }, { depotId: D2, ...unknown }]);
+  });
+
+  describe('the depot facts and the head name (HD-AK1b, owner decision 6)', () => {
+    it('names the head of a depot in scope, and only the name of that person', async () => {
+      heads = { [D1]: 'Budi Santoso', [D3]: 'Sari Dewi' };
+      fatHeads = true;
+      const res = await get(aiToken('FINANCE')).expect(200);
+      // FINANCE reads D1 only: D3's head is not asked for and never appears
+      expect(res.body.depots).toEqual([{ depotId: D1, code: 'DPT-01', label: 'Depot Bekasi 1', ...FACTS[0], headName: 'Budi Santoso' }]);
+      expect(hrAsked.map((u) => u.searchParams.get('depotIds'))).toEqual([D1]);
+      expect(JSON.stringify(res.body)).not.toMatch(/0812|budi@example|3275010101010001|employeeId|Sari/);
+      for (const depot of res.body.depots) expect(Object.keys(depot).sort()).toEqual(['code', 'depotId', 'headName', 'label', 'lat', 'lng', 'ownershipType']);
+    });
+
+    it('asks for the head on the period last day, and not past today', async () => {
+      await get(aiToken('SUPER_ADMIN'), 'period=day&date=2026-11-10').expect(200);
+      expect(hrAsked[0].searchParams.get('date')).toBe('2026-11-10');
+      await get(aiToken('SUPER_ADMIN'), 'from=2099-01-01&to=2099-01-31').expect(200);
+      expect(hrAsked[1].searchParams.get('date')).toMatch(/^20\d\d-\d\d-\d\d$/);
+      expect((hrAsked[1].searchParams.get('date') as string) < '2099-01-31').toBe(true);
+    });
+
+    it('a depot with no head employed has headName null', async () => {
+      heads = { [D1]: 'Budi Santoso' };
+      const res = await get(aiToken('SUPER_ADMIN')).expect(200);
+      expect(res.body.depots.map((d: { headName: string | null }) => d.headName)).toEqual(['Budi Santoso', null, null]);
+    });
+
+    it('when hr-service cannot answer, every headName is null and the facts and the answer stay', async () => {
+      heads = null;
+      const res = await get(aiToken('SUPER_ADMIN')).expect(200);
+      expect(res.body).toMatchObject({ status: 'ok', value: 3 });
+      expect(res.body.depots).toEqual([
+        { depotId: D1, code: 'DPT-01', label: 'Depot Bekasi 1', ...FACTS[0], headName: null },
+        { depotId: D2, code: 'DPT-02', label: 'Depot Bekasi 2', ...FACTS[1], headName: null },
+        { depotId: D3, code: 'DPT-03', label: 'Depot Bekasi 3', ...FACTS[2], headName: null },
+      ]);
+    });
+
+    it('a fact that reads as personal data is null on its own, the rest of the depot stays', async () => {
+      oddFact = true;
+      const res = await get(aiToken('SUPER_ADMIN')).expect(200);
+      expect(res.body.depots[1]).toEqual({ depotId: D2, code: 'DPT-02', label: 'Depot Bekasi 2', ownershipType: null, lat: -6.3, lng: 107, headName: null });
+    });
+
+    it('a personal-looking label is still dropped, and the head name does not open the check for it', async () => {
+      phoneLabel = true;
+      heads = { [D2]: 'Dewi Lestari' };
+      const res = await get(aiToken('SUPER_ADMIN')).expect(200);
+      expect(res.body.depots[1]).toEqual({ depotId: D2, code: null, label: null, ...FACTS[1], headName: 'Dewi Lestari' });
+    });
   });
 
   it('narrows a network role to the entities its role is granted', async () => {

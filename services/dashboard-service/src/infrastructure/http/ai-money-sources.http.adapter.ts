@@ -4,6 +4,7 @@ import {
   AiMoneySourcesPort,
   CodPeriod,
   DepotMoneyRow,
+  DepotOrderDayRow,
   DepotSalesRow,
   InstantRange,
   MoneyKind,
@@ -67,6 +68,17 @@ export class AiMoneySourcesHttpAdapter implements AiMoneySourcesPort {
     const keys = ['orders', 'revenueIdr', 'shippingIdr', 'appOrders', 'appRevenueIdr', 'counterOrders', 'counterRevenueIdr', 'cancelledOrders', 'deliveredOrders'];
     if (!items.every((r) => typeof r.depotId === 'string' && keys.every((k) => isNum(r[k])))) return null;
     return items as unknown as DepotSalesRow[];
+  }
+
+  async depotOrderDays(depotIds: readonly string[], range: InstantRange): Promise<DepotOrderDayRow[] | null> {
+    const body = (await this.call(
+      `${this.config.orderServiceUrl}/api/v1/reports/internal/depot-order-days?${this.q({ depotIds: depotIds.join(','), ...range })}`,
+    )) as { items?: unknown } | null;
+    const items = body?.items;
+    const when = (v: unknown): boolean => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+    if (!isList(items)) return null;
+    if (!items.every((r) => typeof r.depotId === 'string' && typeof r.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.day) && when(r.firstAt) && when(r.lastAt))) return null;
+    return items as unknown as DepotOrderDayRow[];
   }
 
   async productRevenue(depotIds: readonly string[], range: InstantRange): Promise<ProductRow[] | null> {

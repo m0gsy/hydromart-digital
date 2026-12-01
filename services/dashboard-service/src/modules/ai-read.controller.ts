@@ -1,7 +1,7 @@
 import { Controller, ForbiddenException, Get, Inject, Query, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, ExternalAccess, MachineCan } from '@hydromart/platform';
+import { AuthenticatedUser, Can, CurrentUser, ExternalAccess, MachineCan, localDayKey } from '@hydromart/platform';
 
 import { AnswerEnvelope, belumAda, ok } from '../application/ai-read/envelope';
 import { assertNoPersonalData } from '../application/ai-read/masking';
@@ -12,16 +12,24 @@ import { parsePeriod } from '../application/ai-read/period';
 import { ReadScopeService } from '../application/ai-read/scope.service';
 import { answerSeries } from '../application/ai-read/series';
 import { assertSplittable } from '../application/ai-read/split';
+import { AiOrgSourcesPort } from '../application/ports/ai-org-sources.port';
 import { DashboardSourcesPort } from '../application/ports/dashboard-sources.port';
 import { DASHBOARD_TOKENS } from '../application/tokens';
 import { AnswerEnvelopeDto, FranchiseQueryDto, HrQueryDto, MoneyQueryDto, PeriodQueryDto } from './dto/ai-read.dto';
 import { MachineReadAuditInterceptor } from './machine-read-audit.interceptor';
 
-/** One depot of the scope. A null code or label = depot-service could not name it; never guessed. */
+/**
+ * One depot of the scope. A null code or label = depot-service could not name it; never guessed. HD-AK1b: its
+ * ownership type and map point (null = unknown), and the depot head's name (null = no head employed, or hr unreadable).
+ */
 export interface ScopeDepot {
   depotId: string;
   code: string | null;
   label: string | null;
+  ownershipType: string | null;
+  lat: number | null;
+  lng: number | null;
+  headName: string | null;
 }
 
 /**
@@ -41,6 +49,7 @@ export class AiReadController {
     private readonly franchise: FranchiseMetricsService,
     private readonly hr: HrMetricsService,
     @Inject(DASHBOARD_TOKENS.Sources) private readonly depots: DashboardSourcesPort,
+    @Inject(DASHBOARD_TOKENS.AiOrgSources) private readonly org: AiOrgSourcesPort,
   ) {}
 
   @ApiOkResponse({ type: AnswerEnvelopeDto })
@@ -65,14 +74,32 @@ export class AiReadController {
     // AI-7a: the depots' codes and display names (business data, not personal), so the AI web can name a depot it ranks.
     // A network-wide role already had the list read for its scope: no second call.
     const names = new Map((scope.network ?? (await this.depots.allDepots('')) ?? []).map((d) => [d.id, d]));
+    // HD-AK1b: the heads of the depots IN SCOPE only, on the period's last day (not past today). The adapter answers null on any failure: no heads, not no answer.
+    const headDay = period.to < localDayKey(asOf, period.timeZone) ? period.to : localDayKey(asOf, period.timeZone);
+    const heads = await this.org.depotHeads(scope.echo.depotIds, headDay);
     const depots = scope.echo.depotIds.map((depotId): ScopeDepot => {
-      const entry = { depotId, code: names.get(depotId)?.code ?? null, label: names.get(depotId)?.name ?? null };
+      const d = names.get(depotId);
+      const entry = { depotId, code: d?.code ?? null, label: d?.name ?? null };
+      // The facts beside the name each pass the same personal-data check, on their own: one that trips is null.
+      const fact = <T>(value: T | null | undefined): T | null => {
+        try {
+          assertNoPersonalData({ fact: value ?? null });
+          return value ?? null;
+        } catch {
+          return null;
+        }
+      };
+      const facts = { ownershipType: fact(d?.ownershipType), lat: fact(d?.lat), lng: fact(d?.lng) };
+      // Owner decision 6 (1 Dec 2026): the depot head's NAME is the one employee field the AI read API may carry, and only
+      // for a depot already in this caller's scope. It is set AFTER the personal-data check above, never through it
+      // (a name is exactly what that check refuses), and nothing else about the person (phone, email, id, NIK) is read.
+      const headName = heads?.get(depotId) ?? null;
       try {
         assertNoPersonalData(entry);
-        return entry;
+        return { ...entry, ...facts, headName };
       } catch {
         // assertNoPersonalData throws only PersonalDataError: one depot whose name reads as personal data loses its name, not the whole answer.
-        return { depotId, code: null, label: null };
+        return { depotId, code: null, label: null, ...facts, headName };
       }
     });
     return { ...answer, depots };

@@ -106,3 +106,43 @@ describe('ReportService full per-product and per-city reads (HD-6 H2)', () => {
     expect(report.heat[0][3]).toBe(2);
   });
 });
+
+/* HD-AK1b: first and last counted order per depot and local day (the AI read API's D-01). */
+describe('depotOrderDays', () => {
+  it('reads nothing for an empty depot list, and maps the raw rows to ISO instants', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([
+      { depotId: D1, day: '2026-11-30', firstAt: new Date('2026-11-30T00:30:00.000Z'), lastAt: new Date('2026-11-30T16:59:59.000Z') },
+    ]);
+    const repo = new OrderPrismaRepository({ $queryRaw: queryRaw } as unknown as PrismaService);
+    await expect(repo.depotOrderDays(range, [], 'Asia/Jakarta')).resolves.toEqual([]);
+    expect(queryRaw).not.toHaveBeenCalled();
+    await expect(repo.depotOrderDays(range, [D1], 'Asia/Jakarta')).resolves.toEqual([
+      { depotId: D1, day: '2026-11-30', firstAt: '2026-11-30T00:30:00.000Z', lastAt: '2026-11-30T16:59:59.000Z' },
+    ]);
+    const sql = queryRaw.mock.calls[0][0] as { values: unknown[] };
+    expect(sql.values).toContain('Asia/Jakarta');
+    expect(sql.values).toEqual(expect.arrayContaining([[D1], range.from.toISOString(), range.to.toISOString(), 'CANCELLED', 'VOIDED']));
+  });
+
+  it('(fake repository) cuts the day at WIB midnight and ignores cancelled, voided and other depots', async () => {
+    const orders = new InMemoryOrderRepository();
+    const row = (id: string, createdAt: string, extra: object = {}) =>
+      ({ id, depotId: D1, total: 100, deliveryFee: 0, isWalkIn: false, status: 'COMPLETED', createdAt: new Date(createdAt), ...extra }) as never;
+    orders.rows.push(
+      row('a', '2026-11-30T16:59:59.000Z'), // 23:59:59 WIB on the 30th
+      row('b', '2026-11-30T17:00:00.000Z'), // 00:00:00 WIB on 1 Dec
+      row('c', '2026-11-30T01:00:00.000Z'),
+      row('d', '2026-11-30T00:00:00.000Z', { status: 'CANCELLED' }),
+      row('e', '2026-11-30T00:00:00.000Z', { status: 'VOIDED' }),
+      row('f', '2026-11-30T00:00:00.000Z', { depotId: D2 }),
+      row('g', '2026-12-31T00:00:00.000Z'),
+    );
+    const svc = new ReportService(orders, { businessTimeZone: 'Asia/Jakarta' } as never);
+    const wide = { from: range.from, to: new Date('2026-12-02T00:00:00.000Z') };
+    const { items } = await svc.depotOrderDays(wide, [D1]);
+    expect(items).toEqual([
+      { depotId: D1, day: '2026-11-30', firstAt: '2026-11-30T01:00:00.000Z', lastAt: '2026-11-30T16:59:59.000Z' },
+      { depotId: D1, day: '2026-12-01', firstAt: '2026-11-30T17:00:00.000Z', lastAt: '2026-11-30T17:00:00.000Z' },
+    ]);
+  });
+});

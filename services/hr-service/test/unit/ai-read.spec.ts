@@ -6,7 +6,7 @@ import { DAILY_GALLON_BONUS_LABEL } from '../../src/domain/daily-sales-bonus';
 import { MAX_AI_READ_GROUPS } from '../../src/application/ports/ai-read.repository';
 import { AiReadPrismaRepository } from '../../src/infrastructure/prisma/ai-read.prisma.repository';
 import { AiReadInternalController } from '../../src/modules/ai-read-internal.controller';
-import { AiAttendanceQueryDto, AiMonthQueryDto } from '../../src/modules/dto/ai-read.dto';
+import { AiAttendanceQueryDto, AiDayQueryDto, AiMonthQueryDto } from '../../src/modules/dto/ai-read.dto';
 
 const D1 = '11111111-1111-4111-8111-111111111111';
 const D2 = '22222222-2222-4222-8222-222222222222';
@@ -331,6 +331,34 @@ describe('AiReadPrismaRepository.turnover (H-07)', () => {
   });
 });
 
+describe('AiReadPrismaRepository.depotHeads (HD-AK1b, owner decision 6)', () => {
+  const H1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const head = (fullName: string, depotId: string | null, homeDepotId: string | null = null) => ({ fullName, depotId, homeDepotId });
+
+  it('answers the first head the query returns per depot (earliest start, smaller id), null where none, and selects only the name', async () => {
+    const { prisma, repo } = setup();
+    // the repository orders by joinDate then id: the first row of a depot is the one that started earliest
+    prisma.employee.findMany.mockResolvedValue([head('Budi', D1), head('Sari', D1), head('Lent', D2, D1), head('Ani', H1)]);
+    expect(await repo.depotHeads([D1, D2], '2026-12-01')).toEqual([
+      { depotId: D1, name: 'Budi' },
+      { depotId: D2, name: null },
+    ]);
+    const args = prisma.employee.findMany.mock.calls[0][0];
+    expect(args.where.role).toBe('KEPALA_DEPOT');
+    expect(args.where.joinDate).toEqual({ lte: new Date('2026-12-01T00:00:00Z') });
+    expect(args.where.OR).toEqual([{ exitDate: { gt: new Date('2026-12-01T00:00:00Z') } }, { exitDate: null, status: 'ACTIVE' }]);
+    expect(args.orderBy).toEqual([{ joinDate: 'asc' }, { id: 'asc' }]);
+    // no phone, email, NIK or id is even read
+    expect(args.select).toEqual({ fullName: true, depotId: true, homeDepotId: true });
+  });
+
+  it('refuses more people than it will walk', async () => {
+    const { prisma, repo } = setup();
+    prisma.employee.findMany.mockResolvedValue(new Array(MAX_AI_READ_GROUPS + 1).fill(head('X', D1)));
+    await expect(repo.depotHeads([D1], '2026-12-01')).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+});
+
 describe('AiReadInternalController and its DTOs (HD-6 H5)', () => {
   it('hands the depots and the window to the repository', async () => {
     const repo = {
@@ -339,6 +367,7 @@ describe('AiReadInternalController and its DTOs (HD-6 H5)', () => {
       payrollGate: jest.fn().mockResolvedValue([]),
       kasbon: jest.fn().mockResolvedValue([]),
       turnover: jest.fn().mockResolvedValue([]),
+      depotHeads: jest.fn().mockResolvedValue([]),
     };
     const c = new AiReadInternalController(repo as never);
     await c.attendance({ depotIds: [D1], from: '2026-11-01', to: '2026-11-30' });
@@ -346,11 +375,13 @@ describe('AiReadInternalController and its DTOs (HD-6 H5)', () => {
     await c.payrollGate({ depotIds: [D1], month: '2026-11' });
     await c.kasbon({ depotIds: [D1], month: '2026-11' });
     await c.turnover({ depotIds: [D1], month: '2026-11' });
+    await c.depotHeads({ depotIds: [D1], date: '2026-12-01' });
     expect(repo.attendance).toHaveBeenCalledWith([D1], '2026-11-01', '2026-11-30');
     expect(repo.payroll).toHaveBeenCalledWith([D1], '2026-11');
     expect(repo.payrollGate).toHaveBeenCalledWith([D1], '2026-11');
     expect(repo.kasbon).toHaveBeenCalledWith([D1], '2026-11');
     expect(repo.turnover).toHaveBeenCalledWith([D1], '2026-11');
+    expect(repo.depotHeads).toHaveBeenCalledWith([D1], '2026-12-01');
   });
 
   it('takes 1 to 100 depot ids, an ordered window of at most 366 days, and a real month', async () => {
@@ -369,5 +400,15 @@ describe('AiReadInternalController and its DTOs (HD-6 H5)', () => {
     expect(await month('2026-11')).toHaveLength(0);
     expect(await month('2026-13')).not.toHaveLength(0);
     expect(await validate(plainToInstance(AiMonthQueryDto, { depotIds: [D1], month: '2026-11' }) as object)).toHaveLength(0);
+  });
+});
+
+describe('AiDayQueryDto (HD-AK1b)', () => {
+  it('takes 1 to 100 depots and a real calendar day', async () => {
+    const day = (date: string, depotIds: unknown = D1) => validate(plainToInstance(AiDayQueryDto, { depotIds, date }) as object);
+    expect(await day('2026-12-01')).toHaveLength(0);
+    expect(await day('2026-02-31')).not.toHaveLength(0);
+    expect(await day('2026-12')).not.toHaveLength(0);
+    expect(await day('2026-12-01', '')).not.toHaveLength(0);
   });
 });

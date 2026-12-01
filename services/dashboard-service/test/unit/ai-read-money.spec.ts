@@ -2,11 +2,13 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import { AuthenticatedUser } from '@hydromart/platform';
 
-import { MONEY_METRIC_IDS, MONEY_METRICS, MoneyMetricsService } from '../../src/application/ai-read/money-metrics';
+import { AI_AGENT_MONEY_METRICS, MONEY_METRIC_IDS, MONEY_METRICS, MoneyMetricsService } from '../../src/application/ai-read/money-metrics';
+import { assertSplittable } from '../../src/application/ai-read/split';
 import { ReadScope, ReadScopeService } from '../../src/application/ai-read/scope.service';
 import {
   AiMoneySourcesPort,
   DepotMoneyRow,
+  DepotOrderDayRow,
   DepotSalesRow,
   ProductRow,
   ShiftVariance,
@@ -99,9 +101,14 @@ function build(scope: ReadScope = WHOLE) {
     codPeriod: jest.fn(async () => ({ depositedIdr: 90_000, expectedIdr: 100_000, shortfallIdr: 15_000, surplusIdr: 5_000, undepositedIdr: 30_000 })),
     shiftVariance: jest.fn(async (): Promise<ShiftVariance | null> => ({ shifts: 3, shortfallIdr: 8_000, surplusIdr: 2_000 })),
     cashFlow: jest.fn(async (): Promise<{ netCashFlowIdr: number | null } | null> => ({ netCashFlowIdr: 500 })),
+    depotOrderDays: jest.fn(async (): Promise<DepotOrderDayRow[] | null> => []),
   };
   const sourcesPort = sources as unknown as AiMoneySourcesPort;
   const depots = {
+    allDepots: jest.fn(async () => [
+      { id: D1, code: 'DPT-01', name: 'Depot 1', active: true, ownershipType: 'HKP' },
+      { id: D2, code: 'DPT-02', name: 'Depot 2', active: true, ownershipType: 'HKP' },
+    ]),
     // every depot's month is finished: slips exist and none is DRAFT
     hrSummaryMany: jest.fn(async (ids: string[]) => ids.map((depotId) => ({ depotId, payrollCount: 3, payrollDraftCount: 0, payrollFinalCount: 3, payrollExpectedCount: 3, activeHeadcount: 3 }))),
     payoutCosts: jest.fn(async (ids: string[]) => new Map(ids.map((d) => [d, { commissionIdr: 1_000, expenseClaimIdr: 200 }]))),
@@ -616,11 +623,140 @@ describe('MoneyMetricsService: the catalogue', () => {
   it('answers every metric in the dictionary list with the unit it declares, and no personal data', async () => {
     const { ask } = build();
     for (const id of MONEY_METRIC_IDS) {
-      const answer = await ask(id);
+      const answer = await ask(id, 'SUPER_ADMIN', id === 'D-01' ? { period: 'day', date: '2026-11-10' } : NOVEMBER);
       expect(answer.metricId).toBe(id);
       expect(answer.unit).toBe(MONEY_METRICS[id].unit);
       expect(['ok', 'belum_ada', 'ditahan']).toContain(answer.status);
       if (answer.status !== 'ok') expect(answer.value).toBeNull();
     }
+  });
+});
+
+describe('MoneyMetricsService: D-01, the depot-day status (HD-AK1b)', () => {
+  const DAY = { period: 'day', date: '2026-11-10' };
+  const DAY_SCOPE = scopeOf([span(D1, '2026-11-10', '2026-11-10'), span(D2, '2026-11-10', '2026-11-10', PT_B)]);
+  // 28 days before 10 Nov: 13 Oct to 9 Nov; the window the service asks for starts at 13 Oct 00:00 WIB
+  const SINCE_FROM = '2026-10-12T17:00:00.000Z';
+  const DAY_TO = '2026-11-10T17:00:00.000Z';
+  /** A first order at HH:MM WIB (UTC+7) of 'YYYY-MM-DD', as order-service answers it. */
+  const wib = (day: string, hhmm: string): string => new Date(`${day}T${hhmm}:00+07:00`).toISOString();
+  const od = (depotId: string, day: string, first: string, last = first): DepotOrderDayRow => ({ depotId, day, firstAt: wib(day, first), lastAt: wib(day, last) });
+  /** n prior days (9 Nov backwards, skipping none) at the given first-order times. */
+  const history = (depotId: string, times: string[]): DepotOrderDayRow[] =>
+    times.map((t, i) => od(depotId, `2026-11-${String(9 - i).padStart(2, '0')}`, t));
+
+  const ask = (b: ReturnType<typeof build>, query: Record<string, string> = DAY, role = 'SUPER_ADMIN') => b.ask('D-01', role, query);
+
+  it('answers one entry per depot of the day, with the facts of its own day', async () => {
+    const b = build(DAY_SCOPE);
+    (b.sources.daysClosed as jest.Mock).mockImplementation(async (d: string) => (d === D1 ? 1 : 0));
+    b.sources.depotOrderDays.mockResolvedValue([od(D1, '2026-11-10', '07:12', '16:40'), ...history(D1, ['07:00'])]);
+    const answer = await ask(b);
+    expect(answer).toMatchObject({ metricId: 'D-01', status: 'ok', unit: 'depot-hari', scope: { depotIds: [D1, D2] } });
+    expect(answer.value).toEqual({
+      byDepot: [
+        { depotId: D1, code: 'DPT-01', dailyClosed: true, firstOrderAt: wib('2026-11-10', '07:12'), lastOrderAt: wib('2026-11-10', '16:40'), usualFirstOrderTime: null },
+        { depotId: D2, code: 'DPT-02', dailyClosed: false, firstOrderAt: null, lastOrderAt: null, usualFirstOrderTime: null },
+      ],
+    });
+    // one window: 28 days before, through the end of the asked day (WIB), and the day's own range for the close
+    expect(b.sources.depotOrderDays).toHaveBeenCalledWith([D1, D2], { from: SINCE_FROM, to: DAY_TO });
+    expect(b.sources.daysClosed).toHaveBeenCalledWith(D1, { from: '2026-11-09T17:00:00.000Z', to: DAY_TO });
+  });
+
+  it('counts only the depots the caller may read on that date (scope per day)', async () => {
+    // D2 only joins an entity the role may read from 11 Nov: not on the 10th
+    const b = build(scopeOf([span(D1, '2026-11-10', '2026-11-10')]));
+    const answer = await ask(b);
+    expect((answer.value as { byDepot: { depotId: string }[] }).byDepot.map((d) => d.depotId)).toEqual([D1]);
+    expect(b.sources.depotOrderDays).toHaveBeenCalledWith([D1], expect.anything());
+    expect(b.sources.daysClosed).not.toHaveBeenCalledWith(D2, expect.anything());
+    // no depot at all: belum_ada, not an empty list
+    expect(await ask(build(scopeOf([])))).toMatchObject({ status: 'belum_ada', value: null });
+  });
+
+  it('a reopened close is "not closed": the close count of the day is 0', async () => {
+    const b = build(DAY_SCOPE);
+    b.sources.daysClosed.mockResolvedValue(0); // depot-service lists only closes that were not reopened
+    const value = (await ask(b)).value as { byDepot: { dailyClosed: boolean }[] };
+    expect(value.byDepot.map((d) => d.dailyClosed)).toEqual([false, false]);
+  });
+
+  it('puts the first order of the asked WIB day in firstOrderAt, and only the days before it in the usual time', async () => {
+    const b = build(DAY_SCOPE);
+    // 23:59:59 WIB on the 9th belongs to the 9th; 00:00:00 WIB on the 10th is the 10th's first order
+    const days = ['2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08'].map((d) => od(D1, d, '08:00'));
+    b.sources.depotOrderDays.mockResolvedValue([
+      ...days,
+      { depotId: D1, day: '2026-11-09', firstAt: '2026-11-09T16:59:59.000Z', lastAt: '2026-11-09T16:59:59.000Z' }, // 23:59:59 WIB, 9 Nov
+      { depotId: D1, day: '2026-11-10', firstAt: '2026-11-09T17:00:00.000Z', lastAt: '2026-11-10T08:00:00.000Z' }, // 00:00:00 WIB, 10 Nov
+    ]);
+    const [one] = ((await ask(b)).value as { byDepot: Record<string, unknown>[] }).byDepot;
+    expect(one).toMatchObject({ firstOrderAt: '2026-11-09T17:00:00.000Z', lastOrderAt: '2026-11-10T08:00:00.000Z', usualFirstOrderTime: '08:00' });
+  });
+
+  it('usual time: the median of the previous days, odd count', async () => {
+    const b = build(DAY_SCOPE);
+    b.sources.depotOrderDays.mockResolvedValue(history(D1, ['07:10', '06:50', '07:30', '08:00', '07:00', '07:20', '09:00'])); // sorted 06:50 07:00 07:10 07:20 07:30 08:00 09:00
+    const [d1] = ((await ask(b)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot;
+    expect(d1.usualFirstOrderTime).toBe('07:20');
+  });
+
+  it('usual time: the lower middle on an even count, so it is a time that really happened', async () => {
+    const b = build(DAY_SCOPE);
+    b.sources.depotOrderDays.mockResolvedValue(history(D1, ['07:10', '06:50', '07:30', '08:00', '07:00', '07:20', '09:00', '09:30'])); // sorted: 06:50 07:00 07:10 07:20 | 07:30 08:00 09:00 09:30
+    const [d1] = ((await ask(b)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot;
+    expect(d1.usualFirstOrderTime).toBe('07:20');
+  });
+
+  it('usual time: null with fewer than 7 days that had an order, 7 is enough, gaps are not days', async () => {
+    const six = build(DAY_SCOPE);
+    six.sources.depotOrderDays.mockResolvedValue(history(D1, ['07:00', '07:00', '07:00', '07:00', '07:00', '07:00']));
+    expect((((await ask(six)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBeNull();
+    // 9 calendar days but only 6 with an order (gaps): still null
+    const gaps = build(DAY_SCOPE);
+    gaps.sources.depotOrderDays.mockResolvedValue(['2026-11-01', '2026-11-03', '2026-11-04', '2026-11-06', '2026-11-08', '2026-11-09'].map((d) => od(D1, d, '07:00')));
+    expect((((await ask(gaps)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBeNull();
+    // 7 days with an order spread over the 28: enough
+    const spread = build(DAY_SCOPE);
+    spread.sources.depotOrderDays.mockResolvedValue(['2026-10-13', '2026-10-20', '2026-10-27', '2026-11-03', '2026-11-05', '2026-11-07', '2026-11-09'].map((d) => od(D1, d, '07:05')));
+    expect((((await ask(spread)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBe('07:05');
+    // a day older than the 28, or the asked day itself, is not in the median
+    const edge = build(DAY_SCOPE);
+    edge.sources.depotOrderDays.mockResolvedValue([...history(D1, ['07:00', '07:00', '07:00', '07:00', '07:00', '07:00']), od(D1, '2026-10-12', '07:00'), od(D1, '2026-11-10', '07:00')]);
+    expect((((await ask(edge)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBeNull();
+  });
+
+  it('is belum_ada, never a partial answer, when a source cannot be read', async () => {
+    const orders = build(DAY_SCOPE);
+    orders.sources.depotOrderDays.mockResolvedValue(null);
+    expect(await ask(orders)).toMatchObject({ status: 'belum_ada', value: null });
+    const closes = build(DAY_SCOPE);
+    closes.sources.daysClosed.mockResolvedValue(null as never);
+    expect(await ask(closes)).toMatchObject({ status: 'belum_ada', value: null });
+  });
+
+  it('is 400 for any period but day, a future date, and bucket, split or untilTime', async () => {
+    const b = build(DAY_SCOPE);
+    const bad: Record<string, string>[] = [
+      { period: 'week', date: '2026-11-10' },
+      { period: 'month', date: '2026-11-10' },
+      { from: '2026-11-09', to: '2026-11-10' },
+      { period: 'day', date: '2026-11-26' }, // NOW is 25 Nov
+    ];
+    for (const q of bad) {
+      await expect(ask(b, q)).rejects.toBeInstanceOf(BadRequestException);
+    }
+    for (const q of [{ ...DAY, bucket: 'day' }, { ...DAY, untilTime: '09:00' }]) {
+      await expect(ask(b, q)).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(() => assertSplittable('D-01', { ...DAY, split: 'depot' }, MONEY_METRICS)).toThrow(BadRequestException);
+    // today itself is allowed
+    expect(await ask(b, { period: 'day', date: '2026-11-25' })).toMatchObject({ status: 'ok' });
+    expect(b.sources.depotOrderDays).toHaveBeenCalled();
+  });
+
+  it('is not open to the AI web machine account (only P-01, U-02, U-04 and U-05 are)', () => {
+    expect(AI_AGENT_MONEY_METRICS.has('D-01')).toBe(false);
   });
 });

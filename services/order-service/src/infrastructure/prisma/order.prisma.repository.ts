@@ -24,6 +24,7 @@ import {
   DepotSales,
   DepotRating,
   DepotRatingsDetail,
+  DepotOrderDay,
   DepotRefund,
   DepotSalesSummary,
   DepotShipping,
@@ -1124,6 +1125,29 @@ export class OrderPrismaRepository implements OrderRepository {
       depotId: r.depotId as string,
       shippingBilled: r._sum.deliveryFee ? r._sum.deliveryFee.toNumber() : 0,
     }));
+  }
+
+  async depotOrderDays(
+    range: { from: Date; to: Date },
+    depotIds: readonly string[],
+    timeZone: string,
+  ): Promise<DepotOrderDay[]> {
+    if (depotIds.length === 0) return [];
+    // `createdAt` is a naive timestamp holding UTC: tag it UTC, then read it in the zone for the day key.
+    const rows = await this.prisma.$queryRaw<{ depotId: string; day: string; firstAt: Date; lastAt: Date }[]>(Prisma.sql`
+      SELECT "depotId",
+             to_char("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}, 'YYYY-MM-DD') AS "day",
+             MIN("createdAt") AS "firstAt",
+             MAX("createdAt") AS "lastAt"
+      FROM "orders"
+      WHERE "depotId" = ANY(${[...depotIds]}::uuid[])
+        AND "createdAt" >= (${range.from.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+        AND "createdAt" < (${range.to.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+        AND "status" NOT IN (${Prisma.join(VOID_LIKE.map((s) => Prisma.sql`${s}::"OrderStatus"`))})
+      GROUP BY 1, 2
+      ORDER BY 1, 2
+    `);
+    return rows.map((r) => ({ depotId: r.depotId, day: r.day, firstAt: r.firstAt.toISOString(), lastAt: r.lastAt.toISOString() }));
   }
 
   async depotSalesSummary(

@@ -104,4 +104,9 @@ export interface AiOrgSourcesPort {
   turnover(depotIds: readonly string[], month: string): Promise<TurnoverRow[] | null>;
   /** HD-16: the month targets (YYYY-MM) of the depots named, one row each, in ONE read. */
   depotTargets(depotIds: readonly string[], month: string): Promise<DepotTargetRow[] | null>;
+  /**
+   * HD-AK1b, owner decision 6 (1 Dec 2026): the NAME of each depot head (hr-service role KEPALA_DEPOT) employed on `date`,
+   * null where none; the one employee field this port carries. The map is complete (every depot asked) or the read is null.
+   */
+  depotHeads(depotIds: readonly string[], date: string): Promise<Map<string, string | null> | null>;
 }

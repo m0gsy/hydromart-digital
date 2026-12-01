@@ -387,6 +387,16 @@ export interface DepotSalesSummary {
   deliveredOrders: number;
 }
 
+/** HD-AK1b: one depot's first and last counted order of one local (WIB) day. */
+export interface DepotOrderDay {
+  depotId: string;
+  /** `YYYY-MM-DD`, the day in the business time zone. */
+  day: string;
+  /** The earliest and latest `createdAt` of that day, ISO 8601. */
+  firstAt: string;
+  lastAt: string;
+}
+
 /** Refunds settled per depot over a range — reconciliation 22a. */
 export interface DepotRefund {
   depotId: string;
@@ -809,6 +819,15 @@ export interface OrderRepository {
     range: { from: Date; to: Date },
     depotIds: readonly string[],
   ): Promise<DepotSalesSummary[]>;
+  /**
+   * HD-AK1b: per depot and local day of `[from, to)`, the first and last order created that day, counted as
+   * sales are (neither cancelled nor voided). A depot-day with no such order is absent.
+   */
+  depotOrderDays(
+    range: { from: Date; to: Date },
+    depotIds: readonly string[],
+    timeZone: string,
+  ): Promise<DepotOrderDay[]>;
   /** Refunds settled per depot (null depot excluded) — reconciliation 22a. */
   refundsByDepot(range: ReportRange, depotIds?: readonly string[]): Promise<DepotRefund[]>;
   /**
