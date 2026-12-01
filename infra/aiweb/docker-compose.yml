@@ -88,7 +88,7 @@ services:
   # One shot, before every app start: `prisma migrate deploy` as ai_owner, the role that owns
   # database ai. A profile keeps it out of `up`; scripts/aiweb-deploy.sh runs it with `run --rm`.
   migrate:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:c3deebead9b039c9e0eb451a440cd4ba92c83291e2ee8413365c5ed675f8c172
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:7f3e47f2ed81eb1beab3529442ae244008c9c839677853a12e4399c92ca17075
     profiles: ["migrate"]
     logging: *logging
     mem_limit: 512m
@@ -266,7 +266,7 @@ services:
   # only its database, its encryption key and the editor's address. Every hardening setting is
   # the image's: check-aiweb-compose.mjs refuses any other environment key here.
   n8n:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:c27878b18164946b2860f903ff2c6ee8ed158802b77a9ad0ff48daf838d22f85
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:c369c250d134ebd964943d8e628775622dbc66110fad8f3f71e325bdd088f8c6
     restart: unless-stopped
     logging: *logging
     mem_limit: 1g
@@ -311,7 +311,7 @@ services:
   # n8n/bin/setup.mjs puts what git holds into n8n's database, the credentials from the three
   # N8N_SETUP_* values below, then the workflows, published. A profile keeps it out of `up`.
   n8n-setup:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:c27878b18164946b2860f903ff2c6ee8ed158802b77a9ad0ff48daf838d22f85
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:c369c250d134ebd964943d8e628775622dbc66110fad8f3f71e325bdd088f8c6
     profiles: ["n8n-setup"]
     logging: *logging
     mem_limit: 1g
