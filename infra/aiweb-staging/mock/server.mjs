@@ -23,7 +23,7 @@
 //   POST /crm/api/v1/notifications/external/ai-cs-notice   n8n's relay of a CS chat handoff or a slow chat (AI-11)
 //   GET|POST /crm/api/v1/whatsapp/opt-outs   the WhatsApp STOP list the AI web pulls and pushes (HD-12/13): an empty list, items accepted
 //   GET  /dashboard/api/v1/ai/read/scope|money|gallons|customers|targets|hr|visits   the read API: made-up numbers
-//                                       derived from the date; a depot-bound person sees one depot
+//                                       derived from the date (money has P-04; targets T-01..T-04, T-03 = P-04, T-04 = C-01); a depot-bound person sees one depot
 //   GET  /dashboard/api/v1/dashboard/pending-approvals   the queues a person decides
 //   GET  /depot/api/v1/ai/crm/legacy-applications , /auth/api/v1/ai/crm/pic-candidates   fake applicants and PIC candidates (HD-21)
 //   GET  /depot/api/v1/ai/team/access   the Tim AI screen's access read (AI-29)
@@ -155,17 +155,17 @@ function bounds(unit, date) {
 // What each read route serves: metric -> unit, as the contract's x-metrics names it.
 const READ = {
   money: {
-    'P-01': 'Rp', 'P-07': 'pesanan', 'P-02': 'Rp', 'P-03': 'Rp', 'U-01': 'Rp', 'U-02': 'Rp, transaksi', 'U-04': 'Rp', 'U-05': 'Rp',
+    'P-01': 'Rp', 'P-04': 'pesanan', 'P-07': 'pesanan', 'P-02': 'Rp', 'P-03': 'Rp', 'U-01': 'Rp', 'U-02': 'Rp, transaksi', 'U-04': 'Rp', 'U-05': 'Rp',
     'L-06': 'Rp', 'L-07': 'Rp', 'L-08': 'persen', 'L-09': 'Rp',
   },
   hr: { 'H-01': 'orang', 'H-02': 'hari', 'H-07': 'persen' },
   visits: { 'V-01': 'kunjungan', 'V-02': 'hari', 'V-03': 'tindak lanjut', 'V-04': 'temuan' },
   gallons: { 'G-01': 'galon' },
   customers: { 'C-01': 'orang' },
-  targets: { 'T-01': 'Rp', 'T-02': 'galon', 'T-03': 'pesanan' },
+  targets: { 'T-01': 'Rp', 'T-02': 'galon', 'T-03': 'pesanan', 'T-04': 'orang' },
 };
-// A target metric and the metric that measures it (T-03 is P-07 here: the mock has no P-04).
-const TARGET_BASE = { 'T-01': 'P-01', 'T-02': 'G-01', 'T-03': 'P-07' };
+// A target metric and the metric that measures it, as the real route does (T-03 is P-04, T-04 is C-01).
+const TARGET_BASE = { 'T-01': 'P-01', 'T-02': 'G-01', 'T-03': 'P-04', 'T-04': 'C-01' };
 const READ_UNITS = new Set(['day', 'week', 'month', 'year']);
 // AI-21: the metrics a mock answer builds itself (see extraRoute), and the ones that may be split by depot.
 const EXTRA = new Set(
@@ -193,6 +193,8 @@ const HOUR_MS = 3_600_000;
 
 function loadFixtures(path) {
   const f = JSON.parse(readFileSync(path, 'utf8'));
+  // P-04 (orders not cancelled or void) is a little above P-07 (orders delivered), so it is derived, not stored.
+  for (const d of f.depots) d.base['P-04'] = Math.round(d.base['P-07'] * 1.08);
   return { users: f.users, depots: f.depots, totpRoles: new Set(f.totpRoles) };
 }
 
@@ -816,11 +818,16 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     return answer(unit, date, { value: Math.round(totalOf(net) * 0.12), label: 'arus kas bersih, bukan laba' });
   }
 
-  // T-01..T-03: one whole month. actual = the base metric's sums, up to today for the running month
+  // T-01..T-04: one whole month (T-04 has no split and, like C-01, waits for a closed month). actual = the base metric's sums, up to today for the running month
   // (a pace, as the real route answers it); target is the depot's fixed figure, null where it has none.
   function targetRoute(depots, metric, unit, date, split, bad) {
     if (unit !== 'month') return bad(`${metric} is a whole month`);
     const [from, last] = bounds('month', date);
+    if (metric === 'T-04') {
+      if (split) return bad('T-04 cannot be split');
+      // the real route holds an open month (running, or closed less than 8 days ago) like C-01 does
+      if (dayNo(todayWib()) < last + 8) return [200, envelope(depots, unit, date, { metricId: metric, unit: READ.targets[metric], value: null, status: 'ditahan', reason: 'angka orang atau kurir hanya dijawab untuk bulan yang sudah ditutup, mulai tanggal 8 bulan berikutnya.' })];
+    }
     // The running month's actual stops at today, as the real route's does ("sampai hari ini"); the mock's own
     // P-01 month answer is the whole month, which is fine for staging. A future month sums nothing: actual 0,
     // pct 0, like the real route (its scope runs to the period's end and the base metric has no orders).
