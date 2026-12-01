@@ -229,8 +229,20 @@ describe('GET ai/read/money?metric= (HD-6 H2)', () => {
   });
 
   it('refuses split on a ratio, an object, a people-free but non-sum metric and an unknown value', async () => {
-    for (const metric of ['P-05', 'P-08', 'U-01', 'L-07']) await get(aiToken('SUPER_ADMIN'), metric, `${MONTH}&split=depot`).expect(400);
+    for (const metric of ['P-05', 'U-01']) await get(aiToken('SUPER_ADMIN'), metric, `${MONTH}&split=depot`).expect(400);
     await get(aiToken('SUPER_ADMIN'), 'P-01', `${MONTH}&split=city`).expect(400);
+  });
+
+  it('answers a day series and a clock cut (HD-AK1), and refuses them where they do not belong', async () => {
+    const series = await get(aiToken('SUPER_ADMIN'), 'P-01', 'bucket=day&from=2026-11-10&to=2026-11-11').expect(200);
+    expect(series.body.status).toBe('ok');
+    expect(series.body.value.days.map((d: { date: string }) => d.date)).toEqual(['2026-11-10', '2026-11-11']);
+    await get(aiToken('SUPER_ADMIN'), 'P-05', 'bucket=day&from=2026-11-10&to=2026-11-11').expect(400);
+    await get(aiToken('SUPER_ADMIN'), 'P-01', `${MONTH}&bucket=day`).expect(400);
+    const cut = await get(aiToken('SUPER_ADMIN'), 'P-04', 'period=day&date=2026-11-10&untilTime=09:30').expect(200);
+    expect(cut.body.label).toContain('09:30');
+    await get(aiToken('SUPER_ADMIN'), 'P-04', `${MONTH}&untilTime=09:30`).expect(400);
+    await get(aiToken('SUPER_ADMIN'), 'P-07', 'period=day&date=2026-11-10&untilTime=09:30').expect(400);
   });
 
   it('keeps the door: no token, a machine token and a franchise owner are refused', async () => {
@@ -288,11 +300,11 @@ describe('GET ai/read/money?metric= (HD-6 H2)', () => {
    * ids, their units, which ones are monthly and the status rules it quotes must be what is served.
    */
   it('matches the contract the AI web codes against', async () => {
-    expect(OP.parameters.map((p: { name: string }) => p.name).sort()).toEqual(['date', 'from', 'metric', 'period', 'split', 'to']);
+    expect(OP.parameters.map((p: { name: string }) => p.name).sort()).toEqual(['bucket', 'date', 'from', 'metric', 'period', 'split', 'to', 'untilTime']);
     expect(OP.parameters.find((p: { name: string }) => p.name === 'metric').schema.enum).toEqual([...MONEY_METRIC_IDS]);
     expect(Object.keys(OP['x-metrics'])).toEqual([...MONEY_METRIC_IDS]);
     // the splittable flags are the ones the service enforces, and the machine door is documented
-    expect(Object.entries(OP['x-metrics']).filter(([, m]) => (m as { splittable?: boolean }).splittable).map(([id]) => id).filter((id) => id.startsWith('P-') || id.startsWith('U-')).sort()).toEqual(
+    expect(Object.entries(OP['x-metrics']).filter(([, m]) => (m as { splittable?: boolean }).splittable).map(([id]) => id).filter((id) => id.startsWith('P-') || id.startsWith('U-') || id === 'L-07').sort()).toEqual(
       MONEY_METRIC_IDS.filter((id) => SPLITTABLE_METRICS.has(id)).sort(),
     );
     expect(OP.security).toEqual([{ aiToken: [] }, { machineToken: [] }]);

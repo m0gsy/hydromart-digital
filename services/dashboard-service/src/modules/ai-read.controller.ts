@@ -10,6 +10,7 @@ import { HR_METRICS, HrMetricsService } from '../application/ai-read/hr-metrics'
 import { AI_AGENT_MONEY_METRICS, MONEY_METRICS, MoneyMetricsService } from '../application/ai-read/money-metrics';
 import { parsePeriod } from '../application/ai-read/period';
 import { ReadScopeService } from '../application/ai-read/scope.service';
+import { answerSeries } from '../application/ai-read/series';
 import { assertSplittable } from '../application/ai-read/split';
 import { DashboardSourcesPort } from '../application/ports/dashboard-sources.port';
 import { DASHBOARD_TOKENS } from '../application/tokens';
@@ -101,7 +102,9 @@ export class AiReadController {
       throw new ForbiddenException('Akun mesin ini hanya boleh membaca metrik yang disediakan untuk agen AI.');
     }
     assertSplittable(metric, period, MONEY_METRICS);
-    return this.money.answer(metric, user, period);
+    const now = new Date();
+    const codes = {};
+    return answerSeries(metric, MONEY_METRICS, period, now, (q) => this.money.answer(metric, user, q, now, codes));
   }
 
   /** HD-6 H5: franchise applications, depots by type, partner commission and legal entities (W-). Same envelope. */

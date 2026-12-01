@@ -287,7 +287,30 @@
                 "depot"
               ]
             },
-            "description": "Optional. depot = answer per depot: value becomes { total, byDepot: [{ depotId, value }] } instead of one number (U-02, U-04 and U-05: { total, byDepot: [{ depotId, code, value }] } with the metric's own object as value). Accepted only by P-01, P-04, P-07, P-10, U-02, U-04, U-05, G-01 (sums over depots, no people); any other metric, and any other value, is 400."
+            "description": "Optional. depot = answer per depot: value becomes { total, byDepot: [{ depotId, value }] } instead of one number (U-02, U-04, U-05, P-08 and L-07: { total, byDepot: [{ depotId, code, value }] } with the metric's own object, or for L-07 the depot's net profit, as value). Accepted only by P-01, P-04, P-07, P-08, P-10, U-02, U-04, U-05, L-07, G-01 (sums over depots, no people); any other metric, and any other value, is 400."
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day"
+              ]
+            },
+            "description": "Optional. day = one entry per day of from..to (both required, no period or date; at most 62 days): value becomes { days: [{ date, value }] } in date order, or { days: [{ date, total, byDepot }] } with split=depot. Each day is that metric's own single-day answer (scope, masking and status rules of that day); a day that is not ok carries { date, status, reason } and never 0; a day that has not happened yet is belum_ada. Accepted only by P-01, P-04, P-07, U-04 and U-05; any other metric, and any other value, is 400."
+          },
+          {
+            "name": "untilTime",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^([01]d|2[0-3]):[0-5]d$",
+              "example": "09:30"
+            },
+            "description": "Optional. WIB clock time HH:MM (00:00 to 23:59), only with period=day and only on P-01 and P-04: counts only orders created before that time of that day (an order at 09:29:59 counts for 09:30, one at 09:30:00 does not); the label says so. Any other metric or period is 400."
           }
         ],
         "responses": {
@@ -409,7 +432,7 @@
             "unit": "Rp",
             "wholeMonthOnly": false,
             "value": "number",
-            "rules": "Omzet: what was billed (after every discount, with shipping and VAT) on all orders except BATAL and VOID, by the day the order was created, before refunds, live orders only (no imported history, no gallon deposit). 0 is a real answer. belum_ada only when the order source cannot be read. With split=depot: value is { total, byDepot }; total is the unsplit answer (byDepot values are rounded on their own and may differ from the sum by at most 1 per depot), byDepot lists every depot the caller may read in the period exactly once (0 is a real value; a depot readable for only part of the period counts only those days). status and reason are the same as without split: when the source cannot be read the answer is belum_ada, never a partial list.",
+            "rules": "Omzet: what was billed (after every discount, with shipping and VAT) on all orders except BATAL and VOID, by the day the order was created, before refunds, live orders only (no imported history, no gallon deposit). 0 is a real answer. belum_ada only when the order source cannot be read. With split=depot: value is { total, byDepot }; total is the unsplit answer (byDepot values are rounded on their own and may differ from the sum by at most 1 per depot), byDepot lists every depot the caller may read in the period exactly once (0 is a real value; a depot readable for only part of the period counts only those days). status and reason are the same as without split: when the source cannot be read the answer is belum_ada, never a partial list. With period=day, untilTime=HH:MM (WIB) counts only orders created before that time of the day. bucket=day answers it per day of from..to (at most 62 days).",
             "splittable": true
           },
           "P-02": {
@@ -428,7 +451,7 @@
             "unit": "pesanan",
             "wholeMonthOnly": false,
             "value": "number",
-            "rules": "Orders except BATAL and VOID, by creation day, every channel. With split=depot: value is { total, byDepot }; total is the unsplit answer (byDepot values are rounded on their own and may differ from the sum by at most 1 per depot), byDepot lists every depot the caller may read in the period exactly once (0 is a real value; a depot readable for only part of the period counts only those days). status and reason are the same as without split: when the source cannot be read the answer is belum_ada, never a partial list.",
+            "rules": "Orders except BATAL and VOID, by creation day, every channel. With split=depot: value is { total, byDepot }; total is the unsplit answer (byDepot values are rounded on their own and may differ from the sum by at most 1 per depot), byDepot lists every depot the caller may read in the period exactly once (0 is a real value; a depot readable for only part of the period counts only those days). status and reason are the same as without split: when the source cannot be read the answer is belum_ada, never a partial list. With period=day, untilTime=HH:MM (WIB) counts only orders created before that time of the day. bucket=day answers it per day of from..to (at most 62 days).",
             "splittable": true
           },
           "P-05": {
@@ -447,14 +470,15 @@
             "unit": "pesanan",
             "wholeMonthOnly": false,
             "value": "number",
-            "rules": "Orders DELIVERED or COMPLETED (TERKIRIM or SELESAI) created in the period. With split=depot: value is { total, byDepot }; total is the unsplit answer (byDepot values are rounded on their own and may differ from the sum by at most 1 per depot), byDepot lists every depot the caller may read in the period exactly once (0 is a real value; a depot readable for only part of the period counts only those days). status and reason are the same as without split: when the source cannot be read the answer is belum_ada, never a partial list.",
+            "rules": "Orders DELIVERED or COMPLETED (TERKIRIM or SELESAI) created in the period. With split=depot: value is { total, byDepot }; total is the unsplit answer (byDepot values are rounded on their own and may differ from the sum by at most 1 per depot), byDepot lists every depot the caller may read in the period exactly once (0 is a real value; a depot readable for only part of the period counts only those days). status and reason are the same as without split: when the source cannot be read the answer is belum_ada, never a partial list. bucket=day answers it per day of from..to (at most 62 days).",
             "splittable": true
           },
           "P-08": {
             "unit": "pesanan, Rp",
             "wholeMonthOnly": false,
             "value": "{ app: { orders, revenueIdr }, counter: { orders, revenueIdr } }",
-            "rules": "P-04 and P-01 split into the app (delivery) and the counter. belum_ada with no orders."
+            "rules": "P-04 and P-01 split into the app (delivery) and the counter. belum_ada with no orders. With split=depot: value is { total, byDepot: [{ depotId, code, value }] }, each value the same { app, counter } shape, every depot of the scope once (an empty depot is a real zero).",
+            "splittable": true
           },
           "P-09": {
             "unit": "Rp",
@@ -510,14 +534,14 @@
             "unit": "Rp",
             "wholeMonthOnly": false,
             "value": "{ collectedIdr, depositedIdr, undepositedIdr, expectedIdr, shortfallIdr, surplusIdr }",
-            "rules": "Three numbers: collectedIdr = cash settled on delivery orders by paid date; depositedIdr = courier deposits verified, by verification date; undepositedIdr = COD of orders delivered in the period that no deposit lists yet. expectedIdr = what the verified deposits were expected to be; shortfallIdr and surplusIdr are the short and the over of those deposits, each summed on its own (positive rupiah). belum_ada when a source cannot be read. Each figure follows its own depot, and the label says so: collectedIdr follows the depot of the ORDER; deposited, expected, shortfall and surplus follow the depot of the courier SHIFT that handed the cash in (one deposit can list orders of another depot, and deposits are lump sums, so they cannot be split per order); undepositedIdr follows the delivery depot. With split=depot: value is { total, byDepot: [{ depotId, code, value }] }; total is the unsplit answer, value has the unsplit shape for that depot, every depot of the scope is listed once and an empty depot is a real zero.",
+            "rules": "Three numbers: collectedIdr = cash settled on delivery orders by paid date; depositedIdr = courier deposits verified, by verification date; undepositedIdr = COD of orders delivered in the period that no deposit lists yet. expectedIdr = what the verified deposits were expected to be; shortfallIdr and surplusIdr are the short and the over of those deposits, each summed on its own (positive rupiah). belum_ada when a source cannot be read. Each figure follows its own depot, and the label says so: collectedIdr follows the depot of the ORDER; deposited, expected, shortfall and surplus follow the depot of the courier SHIFT that handed the cash in (one deposit can list orders of another depot, and deposits are lump sums, so they cannot be split per order); undepositedIdr follows the delivery depot. With split=depot: value is { total, byDepot: [{ depotId, code, value }] }; total is the unsplit answer, value has the unsplit shape for that depot, every depot of the scope is listed once and an empty depot is a real zero. bucket=day answers it per day of from..to (at most 62 days).",
             "splittable": true
           },
           "U-05": {
             "unit": "Rp",
             "wholeMonthOnly": false,
             "value": "{ cashIdr, shiftVariance: { shifts, shortfallIdr, surplusIdr } | { status: \"belum_ada\", reason } }",
-            "rules": "Counter cash: CASH settled at the counter by paid date, no opening float. shiftVariance = counted minus expected cash of the till shifts closed in the period, short and over apart; if the shift source cannot be read that sub-number is {status: belum_ada, reason} inside the answer, never omitted and never 0. With split=depot: value is { total, byDepot: [{ depotId, code, value }] }; total is the unsplit answer, value has the unsplit shape for that depot, every depot of the scope is listed once and an empty depot is a real zero.",
+            "rules": "Counter cash: CASH settled at the counter by paid date, no opening float. shiftVariance = counted minus expected cash of the till shifts closed in the period, short and over apart; if the shift source cannot be read that sub-number is {status: belum_ada, reason} inside the answer, never omitted and never 0. With split=depot: value is { total, byDepot: [{ depotId, code, value }] }; total is the unsplit answer, value has the unsplit shape for that depot, every depot of the scope is listed once and an empty depot is a real zero. bucket=day answers it per day of from..to (at most 62 days).",
             "splittable": true
           },
           "U-06": {
@@ -572,7 +596,8 @@
             "unit": "Rp",
             "wholeMonthOnly": true,
             "value": "number",
-            "rules": "Net profit by the 17 Nov 2026 formula only: revenue - HPP - base pay and allowances (not bonus, overtime, THR, employer BPJS) - courier commission - expense claims - cashier refunds. Cashbook outflow is outside it; rent and electricity are not recorded. belum_ada when any element is unreadable or any depot-month payroll is not finished (as L-03: every employee of the month must have an approved or paid slip); ditahan for a role without payrollRead. The same numbers as /dashboard/network-pnl once the month is finished."
+            "rules": "Net profit by the 17 Nov 2026 formula only: revenue - HPP - base pay and allowances (not bonus, overtime, THR, employer BPJS) - courier commission - expense claims - cashier refunds. Cashbook outflow is outside it; rent and electricity are not recorded. belum_ada when any element is unreadable or any depot-month payroll is not finished (as L-03: every employee of the month must have an approved or paid slip); ditahan for a role without payrollRead. The same numbers as /dashboard/network-pnl once the month is finished. With split=depot (whole month only, as L-07 always is): value is { total, byDepot: [{ depotId, code, value }] }, value the depot's own net profit ({ status: \"belum_ada\", reason } inside for a depot whose profit is unreadable); the payroll rule above holds per caller (ditahan, no per-depot rows, for a role without payrollRead).",
+            "splittable": true
           },
           "L-08": {
             "unit": "persen",
@@ -1625,6 +1650,18 @@
               "format": "date"
             },
             "description": "Last day of an explicit range (included), with from."
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day"
+              ]
+            },
+            "description": "Optional. day = one entry per day of from..to (both required, no period or date; at most 62 days): value becomes { days: [{ date, value }] } in date order, or { days: [{ date, total, byDepot }] } with split=depot. Each day is that metric's own single-day answer (scope, masking and status rules of that day); a day that is not ok carries { date, status, reason } and never 0; a day that has not happened yet is belum_ada. Accepted only by C-01; any other metric, and any other value, is 400."
           }
         ],
         "responses": {
@@ -1747,7 +1784,7 @@
             "wholeMonthOnly": true,
             "exactlyOneMonth": true,
             "value": "number",
-            "rules": "New customers: named customers whose first order anywhere in the network (not BATAL, not VOID, any other status) was created in the month, recorded at the depot of that first order, so the depots of a network add up to the network. 0 is a real answer; 1 or 2 is ditahan. belum_ada when order-service cannot be read. Only a closed month is answered, and only from the 8th of the next month (from 8 January for December), so late cancellations have settled; before that it is ditahan. A group of 1 or 2 people is held back."
+            "rules": "New customers: named customers whose first order anywhere in the network (not BATAL, not VOID, any other status) was created in the month, recorded at the depot of that first order, so the depots of a network add up to the network. 0 is a real answer; 1 or 2 is ditahan. belum_ada when order-service cannot be read. Only a closed month is answered, and only from the 8th of the next month (from 8 January for December), so late cancellations have settled; before that it is ditahan. A group of 1 or 2 people is held back. Owner decision 1 Dec 2026, C-01 only: also answered for period=day or a from..to range of at most 7 days, as a provisional figure (the label starts with \"angka sementara\"), without waiting for the 8th; fewer than 3 people is ditahan, as always. A longer period keeps the closed-month rule above (from the 8th of the next month). bucket=day answers it per day of from..to (at most 62 days)."
           },
           "C-02": {
             "unit": "orang",
@@ -2135,6 +2172,18 @@
               ]
             },
             "description": "Optional. depot = answer per depot: value becomes { total, byDepot: [{ depotId, value }] } instead of one number. Accepted only by P-01, P-04, P-07, P-10, G-01 (scalar sums over depots, no people); any other metric, and any other value, is 400."
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day"
+              ]
+            },
+            "description": "Optional. day = one entry per day of from..to (both required, no period or date; at most 62 days): value becomes { days: [{ date, value }] } in date order, or { days: [{ date, total, byDepot }] } with split=depot. Each day is that metric's own single-day answer (scope, masking and status rules of that day); a day that is not ok carries { date, status, reason } and never 0; a day that has not happened yet is belum_ada. Accepted only by G-01; any other metric, and any other value, is 400."
           }
         ],
         "responses": {
@@ -2256,7 +2305,7 @@
             "unit": "galon",
             "wholeMonthOnly": false,
             "value": "number",
-            "rules": "Gallon units on orders DELIVERED or COMPLETED, by the day the order was created (WIB), counter sales and free promo gallons included. With split=depot: value is { total, byDepot }; total is the unsplit answer (byDepot values are rounded on their own and may differ from the sum by at most 1 per depot), byDepot lists every depot the caller may read in the period exactly once (0 is a real value; a depot readable for only part of the period counts only those days). status and reason are the same as without split: when the source cannot be read the answer is belum_ada, never a partial list.",
+            "rules": "Gallon units on orders DELIVERED or COMPLETED, by the day the order was created (WIB), counter sales and free promo gallons included. With split=depot: value is { total, byDepot }; total is the unsplit answer (byDepot values are rounded on their own and may differ from the sum by at most 1 per depot), byDepot lists every depot the caller may read in the period exactly once (0 is a real value; a depot readable for only part of the period counts only those days). status and reason are the same as without split: when the source cannot be read the answer is belum_ada, never a partial list. bucket=day answers it per day of from..to (at most 62 days).",
             "splittable": true
           },
           "G-02": {

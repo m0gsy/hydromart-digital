@@ -18,6 +18,11 @@ export interface GroupMetricMeta {
    * and no two of them can be subtracted to isolate the few people between a month and a week.
    */
   oneMonth?: boolean;
+  /**
+   * Owner decision 1 Dec 2026 (HD-AK1, C-01 only): also answered for one day or a range of at most this many
+   * days, as a provisional figure ("angka sementara"); a longer period keeps the closed-month rule.
+   */
+  dailyMaxDays?: number;
 }
 
 export interface GroupCtx {
@@ -29,6 +34,8 @@ export interface GroupCtx {
   today: string;
   /** AI-7a: `split=depot` was asked (the metric itself decides whether it honours it). */
   split: boolean;
+  /** HD-AK1: the question is a provisional day or short range (only for a metric with `dailyMaxDays`). */
+  daily: boolean;
   ok: <V>(value: V, label?: string) => AnswerEnvelope<V>;
   none: (reason: string) => AnswerEnvelope<never>;
   held: (reason: string) => AnswerEnvelope<never>;
@@ -57,10 +64,14 @@ export async function openGroup(
     throw new NotFoundException(`Metrik ${group} ini tidak ada di kamus.`);
   }
   const meta = registry[metricId];
-  const period = parsePeriod(query, now, meta.month ? { whole: 'month' } : {});
+  let period = parsePeriod(query, now, meta.month && !meta.dailyMaxDays ? { whole: 'month' } : {});
+  const days = (Date.parse(period.toAt) - Date.parse(period.fromAt)) / 86_400_000;
+  const daily = meta.dailyMaxDays !== undefined && (period.unit === 'day' || (period.unit === 'range' && days <= meta.dailyMaxDays));
+  // Not a short span: the metric's own month rule, with its own 400 for a range that is not a whole month.
+  if (meta.dailyMaxDays !== undefined && !daily) period = parsePeriod(query, now, { whole: 'month' });
   // A named day or week is never a whole month (even one inside a month), and a named year only fits a metric that may span months.
   const unitOk = !meta.month || period.unit === 'month' || period.unit === 'range' || (period.unit === 'year' && !meta.oneMonth);
-  if (!unitOk || (meta.oneMonth && period.from.slice(0, 7) !== period.to.slice(0, 7))) {
+  if (!daily && (!unitOk || (meta.oneMonth && period.from.slice(0, 7) !== period.to.slice(0, 7)))) {
     throw new BadRequestException(`${metricId} hanya untuk ${meta.oneMonth ? 'satu bulan penuh' : 'bulan penuh'}`);
   }
   const scope = await scopes.resolve(user, period);
@@ -72,6 +83,7 @@ export async function openGroup(
     now,
     today: localDayKey(now, period.timeZone),
     split: wantsSplit(query),
+    daily,
     ok: <V>(value: V, label?: string) => ok({ ...base, label }, value),
     none: (reason: string) => belumAda(base, reason),
     held: (reason: string) => ditahan(base, reason),

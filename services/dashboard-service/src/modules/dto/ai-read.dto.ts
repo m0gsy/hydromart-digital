@@ -36,6 +36,16 @@ export class PeriodQueryDto {
   @IsOptional()
   @IsString()
   split?: string;
+
+  @ApiPropertyOptional({ enum: ['day'], description: 'One entry per day of from..to (at most 62 days) for P-01, P-04, P-07, G-01, U-04, U-05 and C-01: value becomes { days: [{ date, value }] }; 400 for any other metric.' })
+  @IsOptional()
+  @IsString()
+  bucket?: string;
+
+  @ApiPropertyOptional({ example: '09:30', description: 'WIB clock time HH:MM, with period=day, on P-01 and P-04 only: counts orders created before that time of that day.' })
+  @IsOptional()
+  @IsString()
+  untilTime?: string;
 }
 
 /** The money route: a period, and which metric of the money group. An id outside it is a 404, not a 400. */

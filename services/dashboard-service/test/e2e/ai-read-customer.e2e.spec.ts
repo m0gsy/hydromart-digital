@@ -288,6 +288,17 @@ describe('GET ai/read/{customers,delivery,gallons}?metric= (HD-6 H3)', () => {
     }
   });
 
+  it('answers a day series of G-01 and C-01, and C-01 for one day (HD-AK1); bucket elsewhere is 400', async () => {
+    const g = await get(aiToken('SUPER_ADMIN'), 'gallons', 'G-01', 'bucket=day&from=2026-11-10&to=2026-11-11').expect(200);
+    expect(g.body.value.days).toHaveLength(2);
+    const c = await get(aiToken('SUPER_ADMIN'), 'customers', 'C-01', 'bucket=day&from=2026-11-10&to=2026-11-11').expect(200);
+    expect(c.body.value.days.map((d: { date: string }) => d.date)).toEqual(['2026-11-10', '2026-11-11']);
+    const day = await get(aiToken('SUPER_ADMIN'), 'customers', 'C-01', 'period=day&date=2026-11-10').expect(200);
+    expect(day.body.metricId).toBe('C-01');
+    await get(aiToken('SUPER_ADMIN'), 'gallons', 'G-02', 'bucket=day&from=2026-11-10&to=2026-11-11').expect(400);
+    await get(aiToken('SUPER_ADMIN'), 'customers', 'C-04', 'period=day&date=2026-11-10').expect(400);
+  });
+
   it('refuses split for people and network metrics, balances, and other groups (400)', async () => {
     const split = 'period=month&date=2026-11-10&split=depot';
     await get(aiToken('SUPER_ADMIN'), 'customers', 'C-01', split).expect(400);
@@ -329,7 +340,7 @@ describe('GET ai/read/{customers,delivery,gallons}?metric= (HD-6 H3)', () => {
     for (const group of ['customers', 'delivery', 'gallons', 'targets'] as const) {
       const op = OPS[group];
       const { ids, registry } = GROUPS[group];
-      expect(op.parameters.map((p: { name: string }) => p.name).sort()).toEqual(['date', 'from', 'metric', 'period', ...(group === 'gallons' || group === 'targets' ? ['split'] : []), 'to']);
+      expect(op.parameters.map((p: { name: string }) => p.name).sort()).toEqual(['date', 'from', 'metric', 'period', ...(group === 'gallons' || group === 'customers' ? ['bucket'] : []), ...(group === 'gallons' || group === 'targets' ? ['split'] : []), 'to'].sort());
       expect(op.parameters.find((p: { name: string }) => p.name === 'metric').schema.enum).toEqual([...ids]);
       expect(Object.keys(op['x-metrics'])).toEqual([...ids]);
       for (const id of ids) {
