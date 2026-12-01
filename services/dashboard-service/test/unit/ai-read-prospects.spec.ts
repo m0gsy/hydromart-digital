@@ -94,8 +94,16 @@ describe('scope', () => {
   });
 
   it('answers the running month of the real clock when no clock is passed', async () => {
-    const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
-    expect((await make({ rows: [row(KEC(1), 5)] }).service.answer('B-01', KEPALA, { month })).status).toBe('ok');
+    // The fixture scope covers November 2026 only, so "the real clock" is pinned inside it: read from
+    // the wall clock this test went red on 1 Dec 2026, when "today" left the scope (a date bomb).
+    jest.useFakeTimers({ now: RUNNING, doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
+      expect(month).toBe(Q.month);
+      expect((await make({ rows: [row(KEC(1), 5)] }).service.answer('B-01', KEPALA, { month })).status).toBe('ok');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('a caller with no readable depot gets belum_ada, and the source is not asked', async () => {
