@@ -367,7 +367,7 @@ describe('customer metrics (C-)', () => {
   it('refuses a period that is not one whole month (400) and an id outside the group (404)', async () => {
     const { service } = make();
     await expect(ask(service, 'C-01', { period: 'week', date: '2026-11-10' })).rejects.toBeInstanceOf(BadRequestException);
-    await expect(ask(service, 'C-01', { period: 'day', date: '2026-11-10' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(ask(service, 'C-02', { period: 'day', date: '2026-11-10' })).rejects.toBeInstanceOf(BadRequestException);
     await expect(ask(service, 'C-01', { from: '2026-10-01', to: '2026-11-30' })).rejects.toBeInstanceOf(BadRequestException);
     await expect(ask(service, 'C-01', { from: '2026-11-05', to: '2026-11-30' })).rejects.toBeInstanceOf(BadRequestException);
     await expect(ask(service, 'P-01')).rejects.toBeInstanceOf(NotFoundException);

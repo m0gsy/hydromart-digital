@@ -15,6 +15,10 @@ export interface PeriodQuery {
   to?: string;
   /** AI-7a: `depot` answers per depot, for the few metrics that are plain depot sums. */
   split?: string;
+  /** HD-AK1: `day` answers one entry per day of from..to (a few metrics only); see series.ts. */
+  bucket?: string;
+  /** HD-AK1: `HH:MM` (WIB), with period=day on P-01 and P-04: only orders created before that time. */
+  untilTime?: string;
 }
 
 /** The period as answered: always echoed back, so an answer never leaves the reader guessing. */

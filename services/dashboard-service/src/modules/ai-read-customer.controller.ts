@@ -7,6 +7,7 @@ import { CUSTOMER_METRICS, CustomerMetricsService } from '../application/ai-read
 import { DELIVERY_METRICS, DeliveryMetricsService } from '../application/ai-read/delivery-metrics';
 import { AnswerEnvelope } from '../application/ai-read/envelope';
 import { GALLON_METRICS, GallonMetricsService } from '../application/ai-read/gallon-metrics';
+import { answerSeries } from '../application/ai-read/series';
 import { assertSplittable } from '../application/ai-read/split';
 import { TARGET_METRICS, TargetMetricsService } from '../application/ai-read/target-metrics';
 import { AnswerEnvelopeDto } from './dto/ai-read.dto';
@@ -37,7 +38,7 @@ export class AiReadCustomerController {
   customerMetric(@CurrentUser() user: AuthenticatedUser, @Query() query: CustomerQueryDto): Promise<AnswerEnvelope> {
     const { metric, ...period } = query;
     assertSplittable(metric, period, CUSTOMER_METRICS);
-    return this.customers.answer(metric, user, period);
+    return answerSeries(metric, CUSTOMER_METRICS, period, new Date(), (q) => this.customers.answer(metric, user, q));
   }
 
   @ApiOkResponse({ type: AnswerEnvelopeDto })
@@ -59,7 +60,7 @@ export class AiReadCustomerController {
   gallonMetric(@CurrentUser() user: AuthenticatedUser, @Query() query: GallonQueryDto): Promise<AnswerEnvelope> {
     const { metric, ...period } = query;
     assertSplittable(metric, period, GALLON_METRICS);
-    return this.gallons.answer(metric, user, period);
+    return answerSeries(metric, GALLON_METRICS, period, new Date(), (q) => this.gallons.answer(metric, user, q));
   }
 
   /** HD-16: the monthly goals a depot manager sets, beside the actual of the metric that measures each. */

@@ -1,11 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 
+import { assertSeriesOptions } from './series';
+
 /**
  * AI-7a: `split=depot`. Only a scalar, non-people metric whose total is a plain sum over depots may
  * be split. A per-depot answer beside a network answer lets a reader subtract small groups, so every
  * people metric, ratio, object, balance and "now" figure refuses it (400).
  */
-export const SPLITTABLE_METRICS: ReadonlySet<string> = new Set(['P-01', 'P-04', 'P-07', 'P-10', 'U-02', 'U-04', 'U-05', 'G-01', 'T-01', 'T-02', 'T-03', 'V-01', 'V-02', 'V-03', 'V-04']);
+export const SPLITTABLE_METRICS: ReadonlySet<string> = new Set(['P-01', 'P-04', 'P-07', 'P-08', 'P-10', 'U-02', 'U-04', 'U-05', 'G-01', 'L-07', 'T-01', 'T-02', 'T-03', 'V-01', 'V-02', 'V-03', 'V-04']);
 
 export interface DepotSplit {
   total: number;
@@ -20,11 +22,13 @@ export function wantsSplit(query: { split?: string }): boolean {
 }
 
 /**
- * The 400 for a metric that cannot be split. A no-op without `split`, and for an id outside the
+ * The 400 for a metric that cannot be split, and (HD-AK1) for `bucket` / `untilTime` on a metric that has
+ * no day series or clock cut: every route that checks the split checks them here too. A no-op without `split`, and for an id outside the
  * group's `registry` (the service answers that one 404, which comes before this rule).
  */
-export function assertSplittable(metricId: string, query: { split?: string }, registry: object): void {
+export function assertSplittable(metricId: string, query: { split?: string; bucket?: string; untilTime?: string; period?: string }, registry: object): void {
   if (!Object.prototype.hasOwnProperty.call(registry, metricId)) return;
+  assertSeriesOptions(metricId, query);
   if (wantsSplit(query) && !SPLITTABLE_METRICS.has(metricId)) {
     throw new BadRequestException(`${metricId} tidak bisa dipecah per depot`);
   }

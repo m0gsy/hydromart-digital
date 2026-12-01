@@ -140,7 +140,8 @@ const dayNo = (iso) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
 const isoOf = (n) => new Date(n * DAY_MS).toISOString().slice(0, 10);
 const validDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && isoOf(dayNo(s)) === s;
 const dayValue = (depot, metric, n) =>
-  Math.round(depot.base[metric] * WEEKDAY[(n + 3) % 7] * (1 + depot.trend * WAVE[Math.floor(n / 7) % 5]));
+  // HD-AK1: P-04 (all orders but cancelled) is a tenth above P-07 (delivered ones); no fixture base of its own.
+  Math.round((metric === 'P-04' ? depot.base['P-07'] * 1.1 : depot.base[metric]) * WEEKDAY[(n + 3) % 7] * (1 + depot.trend * WAVE[Math.floor(n / 7) % 5]));
 /** First and last day number of the whole calendar period (WIB dates, so plain calendar maths). */
 function bounds(unit, date) {
   const n = dayNo(date);
@@ -155,7 +156,7 @@ function bounds(unit, date) {
 // What each read route serves: metric -> unit, as the contract's x-metrics names it.
 const READ = {
   money: {
-    'P-01': 'Rp', 'P-04': 'pesanan', 'P-07': 'pesanan', 'P-02': 'Rp', 'P-03': 'Rp', 'U-01': 'Rp', 'U-02': 'Rp, transaksi', 'U-04': 'Rp', 'U-05': 'Rp',
+    'P-01': 'Rp', 'P-04': 'pesanan', 'P-07': 'pesanan', 'P-08': 'pesanan, Rp', 'P-02': 'Rp', 'P-03': 'Rp', 'U-01': 'Rp', 'U-02': 'Rp, transaksi', 'U-04': 'Rp', 'U-05': 'Rp',
     'L-06': 'Rp', 'L-07': 'Rp', 'L-08': 'persen', 'L-09': 'Rp',
   },
   hr: { 'H-01': 'orang', 'H-02': 'hari', 'H-07': 'persen' },
@@ -171,10 +172,16 @@ const READ_UNITS = new Set(['day', 'week', 'month', 'year']);
 const EXTRA = new Set(
   Object.keys(READ.hr).map((m) => `hr:${m}`).concat(
     Object.keys(READ.visits).map((m) => `visits:${m}`),
-    ['P-02', 'P-03', 'U-01', 'U-02', 'U-04', 'U-05', 'L-06', 'L-07', 'L-08', 'L-09'].map((m) => `money:${m}`),
+    ['P-02', 'P-03', 'P-08', 'U-01', 'U-02', 'U-04', 'U-05', 'L-06', 'L-07', 'L-08', 'L-09'].map((m) => `money:${m}`),
   ),
 );
-const SPLITTABLE = new Set(['U-02', 'U-04', 'U-05', 'V-01', 'V-02', 'V-03', 'V-04']);
+const SPLITTABLE = new Set(['P-08', 'L-07', 'U-02', 'U-04', 'U-05', 'V-01', 'V-02', 'V-03', 'V-04']);
+// HD-AK1: bucket=day (one entry per day of from..to, at most 62) and untilTime (an order cut at a WIB clock time).
+const BUCKET = new Set(['P-01', 'P-04', 'P-07', 'G-01', 'U-04', 'U-05', 'C-01']);
+const UNTIL_TIME = new Set(['P-01', 'P-04']);
+const MAX_SERIES_DAYS = 62;
+const MAX_C01_DAYS = 7;
+const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
 // The role x data group matrix, as far as the mock goes: visits are for the people who run depots and above.
 const VISIT_ROLES = new Set(['KEPALA_DEPOT', 'ASSISTANT_SUPERVISOR', 'SUPERVISOR', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN']);
 const ACCESS_GROUPS = ['scope', 'money', 'stock', 'loyalty', 'franchise', 'hr', 'customers', 'delivery', 'gallons', 'visits'];
@@ -660,7 +667,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     if (!READ_UNITS.has(unit) || !validDay(date)) return bad('period must be day, week, month or year, and date a real day');
     const { depots } = who;
     if (group === 'scope') {
-      if (q.get('split')) return bad('scope cannot be split');
+      if (q.get('split') || q.get('bucket') || q.get('untilTime')) return bad('scope cannot be split, bucketed or cut');
       return [200, envelope(depots, unit, date, {
         metricId: 'meta.scope', value: depots.length, unit: 'depot',
         depots: depots.map((d) => ({ depotId: d.id, code: d.code, label: d.label })),
@@ -671,6 +678,15 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     const unitName = READ[group][metric];
     if (!unitName) return [404, errorBody(404, 'NOT_FOUND', 'Not a metric of this group (staging answers only the metrics its fixtures cover).')];
     const split = q.get('split');
+    const bucket = q.get('bucket');
+    const until = q.get('untilTime');
+    if (bucket !== null) {
+      if (bucket !== 'day' || !BUCKET.has(metric)) return bad('bucket=day answers only P-01, P-04, P-07, G-01, U-04, U-05 and C-01');
+      return seriesRoute(req, group, metric, depots, q, split, bad);
+    }
+    if (until !== null && (!UNTIL_TIME.has(metric) || q.get('period') !== 'day' || !CLOCK.test(until))) {
+      return bad('untilTime is HH:MM (WIB), with period=day, on P-01 and P-04 only');
+    }
     if (EXTRA.has(`${group}:${metric}`)) {
       if (split !== null && (split !== 'depot' || !SPLITTABLE.has(metric))) return bad('this metric cannot be split like that');
       // As the real route: a role that may not read visits gets the held envelope, not a 403.
@@ -680,17 +696,92 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
       return extraRoute(group, metric, depots, unit, date, split !== null, bad);
     }
     if (split !== null && (split !== 'depot' || group === 'customers')) return bad('this metric cannot be split like that');
-    if (metric === 'C-01' && unit !== 'month') return bad('C-01 is a whole month');
+    if (metric === 'C-01') {
+      // Owner decision 1 Dec 2026: C-01 is also answered for period=day or a from..to range of at most 7 days, as "angka sementara".
+      const ranged = q.get('from') !== null || q.get('to') !== null;
+      if (ranged || q.get('period') === 'day') return customerDays(depots, q, ranged, unit, date, bad);
+      if (unit !== 'month') return bad('C-01 is a whole month, or period=day, or a range of at most 7 days');
+    }
     if (group === 'targets') return targetRoute(depots, metric, unit, date, split, bad);
     const [from, to] = bounds(unit, date);
+    // untilTime: the share of the day's orders created before that clock time (made up, linear in the minutes).
+    const share = until === null ? 1 : (Number(until.slice(0, 2)) * 60 + Number(until.slice(3))) / 1440;
     const sum = (d) => {
       let t = 0;
       for (let n = from; n <= to; n += 1) t += dayValue(d, metric, n);
-      return t;
+      return until === null ? t : Math.round(t * share);
     };
     const byDepot = depots.map((d) => ({ depotId: d.id, value: sum(d) }));
     const total = byDepot.reduce((a, v) => a + v.value, 0);
-    return [200, envelope(depots, unit, date, { metricId: metric, value: split ? { total, byDepot } : total, unit: unitName })];
+    return [200, envelope(depots, unit, date, {
+      metricId: metric, value: split ? { total, byDepot } : total, unit: unitName,
+      ...(until === null ? {} : { label: `hanya pesanan yang dibuat sebelum pukul ${until} WIB` }),
+    })];
+  }
+
+  /** The envelope of a from..to range (the real API echoes it as unit "range"). */
+  function envelopeRange(depots, a, b, over) {
+    const e = envelope(depots, 'day', isoOf(a), {});
+    e.period = { ...e.period, unit: 'range', to: isoOf(b), toAt: new Date(Date.parse(`${isoOf(b + 1)}T00:00:00+07:00`)).toISOString() };
+    return { ...e, ...over };
+  }
+
+  /** The days of a from..to question (both required, no period or date), or the 400. */
+  function rangeOf(q, maxDays, bad) {
+    const from = q.get('from') ?? '';
+    const to = q.get('to') ?? '';
+    if (q.get('period') !== null || q.get('date') !== null || !validDay(from) || !validDay(to)) return { fail: bad('send from and to (real days), without period or date') };
+    const [a, b] = [dayNo(from), dayNo(to)];
+    if (a > b) return { fail: bad('from is after to') };
+    if (b - a + 1 > maxDays) return { fail: bad(`at most ${maxDays} days`) };
+    return { a, b };
+  }
+
+  // HD-AK1: C-01 per day, provisional ("angka sementara"); a group of 1 or 2 is held back, as for a month.
+  function customerDays(depots, q, ranged, unit, date, bad) {
+    let a;
+    let b;
+    if (ranged) {
+      const r = rangeOf(q, MAX_C01_DAYS, bad);
+      if (r.fail) return r.fail;
+      ({ a, b } = r);
+    } else {
+      [a, b] = bounds(unit, date);
+    }
+    const make = (over) => [200, ranged ? envelopeRange(depots, a, b, over) : envelope(depots, unit, date, over)];
+    const out = { metricId: 'C-01', unit: 'orang' };
+    let total = 0;
+    for (const d of depots) for (let n = a; n <= b; n += 1) total += dayValue(d, 'C-01', n);
+    if (total > 0 && total < 3) {
+      return make({ ...out, value: null, status: 'ditahan', reason: 'kurang dari 3: kelompok sekecil ini tidak dijawab dengan angkanya, supaya tidak menunjuk satu atau dua orang.' });
+    }
+    return make({ ...out, value: total, label: 'angka sementara (hari atau rentang pendek, belum menunggu pembatalan yang terlambat); pelanggan baru pada periode ini' });
+  }
+
+  // HD-AK1: bucket=day, one entry per day of from..to, each the metric's own single-day answer.
+  function seriesRoute(req, group, metric, depots, q, split, bad) {
+    const r = rangeOf(q, MAX_SERIES_DAYS, bad);
+    if (r.fail) return r.fail;
+    const today = dayNo(todayWib());
+    const days = [];
+    const answers = [];
+    for (let n = r.a; n <= r.b; n += 1) {
+      const date = isoOf(n);
+      if (n > today) {
+        days.push({ date, status: 'belum_ada', reason: 'Hari ini belum terjadi.' });
+        continue;
+      }
+      const [st, body] = readRoute(req, group, new URLSearchParams({ metric, period: 'day', date, ...(split === null ? {} : { split }) }));
+      if (st !== 200) return [st, body];
+      answers.push(body);
+      if (body.status === 'ok') days.push(split === null ? { date, value: body.value } : { date, ...body.value });
+      else days.push({ date, status: body.status, reason: body.reason });
+    }
+    const good = answers.find((x) => x.status === 'ok');
+    const out = { metricId: metric, unit: READ[group][metric] };
+    if (good) return [200, envelopeRange(depots, r.a, r.b, { ...out, value: { days }, ...(good.label ? { label: good.label } : {}) })];
+    const held = answers.length > 0 && answers.every((x) => x.status === 'ditahan');
+    return [200, envelopeRange(depots, r.a, r.b, { ...out, value: null, status: held ? 'ditahan' : 'belum_ada', reason: answers.find((x) => x.reason)?.reason ?? 'Rentang ini belum terjadi.' })];
   }
 
   // AI-21: visits V-01..V-04, HR H-01, H-02 and H-07, and the money metrics the assistants read beyond P-01 and P-07.
@@ -792,7 +883,20 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
       const add = (a, b) => (typeof a === 'number' ? a + b : Object.fromEntries(Object.keys(a).map((k) => [k, add(a[k], b[k])])));
       return list.reduce(add);
     };
+    const orders = (d) => {
+      let t = 0;
+      for (let n = from; n <= to; n += 1) t += dayValue(d, 'P-07', n);
+      return t;
+    };
     const shapes = {
+      // HD-AK1: app (delivery) and counter orders and revenue; the app takes 70% of orders and 75% of revenue.
+      'P-08': (d) => {
+        const o = orders(d);
+        const r = revenue(d);
+        const appOrders = Math.round(o * 0.7);
+        const appRevenue = Math.round(r * 0.75);
+        return { app: { orders: appOrders, revenueIdr: appRevenue }, counter: { orders: o - appOrders, revenueIdr: r - appRevenue } };
+      },
       'U-02': (d) => {
         const idr = Math.round(revenue(d) * 0.03);
         const count = Math.max(1, Math.round(idr / 60_000));

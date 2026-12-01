@@ -41,7 +41,7 @@ import { depotsOn, plusDays } from './stretches';
  *    because the exact repeat/active of C-05 minus an exact cohort diagonal would give a held row away.
  */
 export const CUSTOMER_METRICS = {
-  'C-01': { unit: 'orang', month: true, oneMonth: true },
+  'C-01': { unit: 'orang', month: true, oneMonth: true, dailyMaxDays: 7 },
   'C-02': { unit: 'orang', month: true, oneMonth: true },
   'C-03': { unit: 'akun', month: true, oneMonth: true },
   'C-04': { unit: 'orang', month: true, oneMonth: true },
@@ -80,7 +80,8 @@ export class CustomerMetricsService {
         break;
     }
     if (c.scope.spans.length === 0) return c.none(NO_SCOPE);
-    if (isOpen(c)) {
+    // Owner decision 1 Dec 2026: C-01 alone is also answered per day (provisional), so a day is not "an open month".
+    if (isOpen(c) && !c.daily) {
       // C-06 is as of a date: the month is not settled yet (from the 8th of the next month), so there is no as-of to give.
       return metricId === 'C-06' ? c.none('C-06 dijawab per hari terakhir bulan yang sudah ditutup, mulai tanggal 8 bulan berikutnya; bulan ini belum boleh dijawab.') : c.held(OPEN_MONTH_REASON);
     }
@@ -108,7 +109,8 @@ export class CustomerMetricsService {
       return peopleCount(
         c,
         w.newCustomers,
-        'pelanggan baru: orang (akun pelanggan, bukan pembeli tanpa nama di kasir) yang pesanan pertamanya di seluruh jaringan, selain BATAL dan VOID, jatuh pada bulan ini; dicatat pada depot pesanan pertama itu',
+        (c.daily ? 'angka sementara (hari atau rentang pendek, belum menunggu pembatalan yang terlambat); ' : '') +
+          `pelanggan baru: orang (akun pelanggan, bukan pembeli tanpa nama di kasir) yang pesanan pertamanya di seluruh jaringan, selain BATAL dan VOID, jatuh pada ${c.daily ? 'periode ini' : 'bulan ini'}; dicatat pada depot pesanan pertama itu`,
       );
     }
     if (id === 'C-02') {

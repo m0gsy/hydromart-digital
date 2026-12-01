@@ -30,7 +30,7 @@ const REG = Object.fromEntries(['C-01', 'P-01', 'P-05', 'P-08', 'H-01', 'K-01', 
 
 describe('split helpers', () => {
   it('lists exactly the scalar depot sums', () => {
-    expect([...SPLITTABLE_METRICS].sort()).toEqual(['G-01', 'P-01', 'P-04', 'P-07', 'P-10', 'T-01', 'T-02', 'T-03', 'U-02', 'U-04', 'U-05', 'V-01', 'V-02', 'V-03', 'V-04']);
+    expect([...SPLITTABLE_METRICS].sort()).toEqual(['G-01', 'L-07', 'P-01', 'P-04', 'P-07', 'P-08', 'P-10', 'T-01', 'T-02', 'T-03', 'U-02', 'U-04', 'U-05', 'V-01', 'V-02', 'V-03', 'V-04']);
   });
 
   it('wantsSplit: absent = no, depot = yes, anything else = 400', () => {
@@ -42,7 +42,7 @@ describe('split helpers', () => {
   it('assertSplittable refuses a metric that is not a depot sum, and does nothing without split', () => {
     expect(() => assertSplittable('C-01', {}, REG)).not.toThrow();
     expect(() => assertSplittable('P-01', { split: 'depot' }, REG)).not.toThrow();
-    for (const id of ['C-01', 'P-05', 'P-08', 'H-01', 'K-01', 'S-01', 'meta.scope']) {
+    for (const id of ['C-01', 'P-05', 'H-01', 'K-01', 'S-01', 'meta.scope']) {
       expect(() => assertSplittable(id, { split: 'depot' }, REG)).toThrow(BadRequestException);
     }
   });

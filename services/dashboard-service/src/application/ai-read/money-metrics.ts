@@ -10,6 +10,7 @@ import { DASHBOARD_TOKENS } from '../tokens';
 import { AnswerEnvelope, ditahan, belumAda, ok } from './envelope';
 import { PeriodQuery, ResolvedPeriod, parsePeriod } from './period';
 import { ReadScope, ReadScopeService, grantedRanges } from './scope.service';
+import { assertSeriesOptions, untilInstant } from './series';
 import { splitByDepot, wantsSplit } from './split';
 import { PersonalDataError, assertNoPersonalData } from './masking';
 import { DEPOTS_PER_READ, Stretch, stretchesOf } from './stretches';
@@ -128,6 +129,7 @@ export class MoneyMetricsService {
     if (!Object.prototype.hasOwnProperty.call(MONEY_METRICS, metricId)) {
       throw new NotFoundException('Metrik uang ini tidak ada di kamus.');
     }
+    assertSeriesOptions(metricId, query);
     const id = metricId as MoneyMetricId;
     const meta: { unit: string; month?: boolean } = MONEY_METRICS[id];
     const period = parsePeriod(query, now, meta.month ? { whole: 'month' } : {});
@@ -136,15 +138,18 @@ export class MoneyMetricsService {
       throw new BadRequestException(`${id} hanya untuk satu bulan penuh`);
     }
     const scope = await this.scopes.resolve(user, period);
+    // HD-AK1: untilTime cuts the day at that WIB clock time; the orders created from then on are not read.
+    const until = query.untilTime === undefined ? null : untilInstant(period.from, query.untilTime, period.timeZone).toISOString();
+    const untilNote = until === null ? null : `hanya pesanan yang dibuat sebelum pukul ${query.untilTime} WIB`;
     const make = (narrowed: ReadScope) => {
       const base = { metricId: id, period, scope: narrowed.echo, unit: meta.unit, asOf: now };
       return {
-        ok: <V>(value: V, label?: string) => ok({ ...base, label }, value),
+        ok: <V>(value: V, label?: string) => ok({ ...base, label: untilNote ? (label ? `${label}; ${untilNote}` : untilNote) : label }, value),
         none: (reason: string) => belumAda(base, reason),
         held: (reason: string) => ditahan(base, reason),
       };
     };
-    const ctx: Ctx = { user, period, scope, stretches: stretchesOf(scope, period), today: localDayKey(now, period.timeZone), split: wantsSplit(query), ...make(scope) };
+    const ctx: Ctx = { user, period, scope, stretches: stretchesOf(scope, period).map((st) => (until !== null && until < st.range.to ? { ...st, range: { ...st.range, to: until } } : st)), today: localDayKey(now, period.timeZone), split: wantsSplit(query), ...make(scope) };
     if (scope.spans.length === 0) return ctx.none('Tidak ada depot yang boleh Anda baca pada periode ini.');
     try {
       return await this.compute(id, ctx, make);
@@ -288,13 +293,15 @@ export class MoneyMetricsService {
           : c.ok({ cancelled, ratePct: pct(cancelled, orders + cancelled) }, 'batal = pesanan BATAL yang dibuat pada periode; void kasir tidak masuk');
       case 'P-07':
         return c.ok(val(sum(rows, (r) => r.deliveredOrders), (r) => r.deliveredOrders), 'pesanan TERKIRIM atau SELESAI yang dibuat pada periode');
-      case 'P-08':
-        return orders === 0
-          ? c.none(NO_ORDERS)
-          : c.ok({
-              app: { orders: sum(rows, (r) => r.appOrders), revenueIdr: rp(sum(rows, (r) => r.appRevenueIdr)) },
-              counter: { orders: sum(rows, (r) => r.counterOrders), revenueIdr: rp(sum(rows, (r) => r.counterRevenueIdr)) },
-            });
+      case 'P-08': {
+        if (orders === 0) return c.none(NO_ORDERS);
+        // HD-AK1: split=depot answers the same two channels for every depot of the scope (an empty depot is a real zero).
+        const channels = (mine: readonly DepotSalesRow[]) => ({
+          app: { orders: sum(mine, (r) => r.appOrders), revenueIdr: rp(sum(mine, (r) => r.appRevenueIdr)) },
+          counter: { orders: sum(mine, (r) => r.counterOrders), revenueIdr: rp(sum(mine, (r) => r.counterRevenueIdr)) },
+        });
+        return c.ok(await this.cashValue(c, (d) => channels(d === null ? rows : rows.filter((r) => r.depotId === d))));
+      }
       default:
         return c.ok(val(rp(sum(rows, (r) => r.shippingIdr)), (r) => r.shippingIdr, rp), 'ongkir tertagih pada pesanan bukan batal/void; sudah termasuk di omzet');
     }
@@ -565,10 +572,17 @@ export class MoneyMetricsService {
         return t.payrollIdr === null
           ? c.none('Gaji bulan ini belum selesai digaji, atau data gaji tidak terbaca.')
           : c.ok(rp(t.payrollIdr), 'gaji pokok dan tunjangan, belum termasuk bonus, lembur, THR dan BPJS perusahaan');
-      case 'L-07':
-        return t.netProfitIdr === null
-          ? c.none('Laba bersih kosong: satu unsur (omzet, HPP, gaji, komisi, klaim atau refund) belum terbaca, termasuk bulan yang belum digaji.')
-          : c.ok(rp(t.netProfitIdr), 'laba bersih rumus 17 Nov 2026: omzet - HPP - gaji pokok dan tunjangan (belum termasuk bonus, lembur, THR dan BPJS perusahaan) - komisi kurir - klaim biaya - refund kasir; kas keluar di luar rumus; sewa dan listrik tidak termasuk');
+      case 'L-07': {
+        const net = t.netProfitIdr;
+        if (net === null) return c.none('Laba bersih kosong: satu unsur (omzet, HPP, gaji, komisi, klaim atau refund) belum terbaca, termasuk bulan yang belum digaji.');
+        return c.ok(
+          // HD-AK1: split=depot is each depot's own net profit (a depot whose profit is unreadable says so inside, never 0).
+          await this.cashValue(c, (d) => {
+            const mine = d === null ? net : pnl.depots.find((x) => x.depotId === d)?.netProfitIdr ?? null;
+            return mine === null ? { status: 'belum_ada', reason: 'Laba bersih depot ini belum terbaca penuh.' } : rp(mine);
+          }),
+          'laba bersih rumus 17 Nov 2026: omzet - HPP - gaji pokok dan tunjangan (belum termasuk bonus, lembur, THR dan BPJS perusahaan) - komisi kurir - klaim biaya - refund kasir; kas keluar di luar rumus; sewa dan listrik tidak termasuk');
+      }
       default: {
         if (t.netProfitIdr === null) return c.none('Margin kosong: laba bersih belum terbaca.');
         if (t.revenueIdr === null || t.revenueIdr === 0) return c.none('Margin kosong: tidak ada omzet pada bulan ini.');

@@ -957,6 +957,127 @@ test('the read API: visits, H-01, H-02, H-07 and the extra money metrics hold th
   }
 });
 
+test('the read API: day series, an order cut, C-01 per day, P-04, and P-08 / L-07 per depot (HD-AK1)', async () => {
+  const mock = await boot({}, () => Date.parse('2026-12-10T03:00:00Z'));
+  try {
+    const hq = await tokenOf(mock, user('HEAD_OFFICE'));
+    const ask = async (group, query, token = hq) => (await get(mock, `${READ_PATH}/${group}?${query}`, token)).json();
+    const status = async (group, query, token = hq) => (await get(mock, `${READ_PATH}/${group}?${query}`, token)).status;
+    const day = (metric, date, extra = '') => ask('money', `metric=${metric}&period=day&date=${date}${extra}`);
+
+    // P-04 is a plain metric now: the contract names it, and it splits like P-01
+    const p04 = await day('P-04', '2026-11-24');
+    assertEnvelope(p04, 'money', 'P-04');
+    assert.equal(typeof p04.value, 'number');
+    const p04s = await day('P-04', '2026-11-24', '&split=depot');
+    assert.equal(p04s.value.total, p04.value);
+
+    // bucket=day: one entry per day, in date order, each the single-day answer; unit "range"
+    const series = await ask('money', 'metric=P-01&bucket=day&from=2026-11-20&to=2026-11-24');
+    assertEnvelope(series, 'money', 'P-01');
+    assert.equal(series.period.unit, 'range');
+    assert.deepEqual([series.period.from, series.period.to], ['2026-11-20', '2026-11-24']);
+    assert.deepEqual(series.value.days.map((d) => d.date), ['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24']);
+    for (const d of series.value.days) assert.equal(d.value, (await day('P-01', d.date)).value);
+    // with split: { date, total, byDepot } per day, the depots of the scope
+    const split = await ask('money', 'metric=P-01&bucket=day&from=2026-11-23&to=2026-11-24&split=depot');
+    for (const d of split.value.days) {
+      const one = await day('P-01', d.date, '&split=depot');
+      assert.equal(d.total, one.value.total);
+      assert.deepEqual(d.byDepot.map((r) => r.depotId), FAKE_DEPOTS);
+    }
+    // every metric of the brief answers a series; a day not yet happened is belum_ada (today is 10 Dec here)
+    for (const [group, metric] of [['money', 'P-04'], ['money', 'P-07'], ['money', 'U-04'], ['money', 'U-05'], ['gallons', 'G-01'], ['customers', 'C-01']]) {
+      const body = await ask(group, `metric=${metric}&bucket=day&from=2026-12-09&to=2026-12-12`);
+      assertEnvelope(body, group, metric);
+      assert.equal(body.value.days.length, 4);
+      assert.deepEqual(body.value.days.slice(2), [
+        { date: '2026-12-11', status: 'belum_ada', reason: 'Hari ini belum terjadi.' },
+        { date: '2026-12-12', status: 'belum_ada', reason: 'Hari ini belum terjadi.' },
+      ]);
+    }
+    const nothing = await ask('money', 'metric=P-01&bucket=day&from=2026-12-11&to=2026-12-12');
+    assert.equal(nothing.status, 'belum_ada');
+    assert.equal(nothing.value, null);
+    // 62 days at most
+    assert.equal((await ask('money', 'metric=P-04&bucket=day&from=2026-10-01&to=2026-11-01')).value.days.length, 32);
+    assert.equal(await status('money', 'metric=P-04&bucket=day&from=2026-09-23&to=2026-11-24'), 400);
+    assert.equal((await ask('money', 'metric=P-04&bucket=day&from=2026-09-24&to=2026-11-24')).value.days.length, 62);
+    // the refusals
+    for (const q of [
+      'metric=P-02&bucket=day&from=2026-11-20&to=2026-11-21', // not a series metric
+      'metric=P-01&bucket=week&from=2026-11-20&to=2026-11-21',
+      'metric=P-01&bucket=day&period=day&date=2026-11-20',
+      'metric=P-01&bucket=day&from=2026-11-20',
+      'metric=P-01&bucket=day&from=2026-11-22&to=2026-11-20',
+    ]) assert.equal(await status('money', q), 400, q);
+    assert.equal(await status('scope', 'period=day&date=2026-11-20&bucket=day'), 400);
+
+    // untilTime: P-01 and P-04, period=day only; the share of the day grows with the clock
+    const full = (await day('P-01', '2026-11-24')).value;
+    const noon = await day('P-01', '2026-11-24', '&untilTime=12:00');
+    assertEnvelope(noon, 'money', 'P-01');
+    assert.equal(noon.label, 'hanya pesanan yang dibuat sebelum pukul 12:00 WIB');
+    assert.ok(noon.value > 0 && noon.value < full);
+    assert.equal((await day('P-01', '2026-11-24', '&untilTime=00:00')).value, 0);
+    assert.ok((await day('P-01', '2026-11-24', '&untilTime=23:59')).value <= full);
+    const cutSplit = await day('P-04', '2026-11-24', '&untilTime=12:00&split=depot');
+    assert.equal(cutSplit.value.total, (await day('P-04', '2026-11-24', '&untilTime=12:00')).value);
+    assert.equal((await day('P-01', '2026-11-24')).label, undefined, 'no cut, no label');
+    for (const q of ['metric=P-07&period=day&untilTime=09:30', 'metric=P-01&period=month&untilTime=09:30', 'metric=P-01&untilTime=09:30', 'metric=P-01&period=day&untilTime=24:00', 'metric=P-01&period=day&untilTime=9:30', 'metric=P-01&period=day&untilTime=09:30:00']) {
+      assert.equal(await status('money', q), 400, q);
+    }
+
+    // C-01: a day or a range of at most 7 days, "angka sementara"; a group of 1 or 2 is held back
+    const c1 = await ask('customers', 'metric=C-01&period=day&date=2026-11-24');
+    assertEnvelope(c1, 'customers', 'C-01');
+    assert.equal(c1.status, 'ok');
+    assert.match(c1.label, /^angka sementara/);
+    const week = await ask('customers', 'metric=C-01&from=2026-11-18&to=2026-11-24');
+    assert.equal(week.period.unit, 'range');
+    assert.match(week.label, /^angka sementara/);
+    let sum = 0;
+    for (let i = 18; i <= 24; i += 1) sum += (await ask('customers', `metric=C-01&period=day&date=2026-11-${i}`)).value;
+    assert.equal(week.value, sum, 'a range is the sum of its days');
+    assert.equal(await status('customers', 'metric=C-01&from=2026-11-17&to=2026-11-24'), 400, '8 days');
+    assert.equal(await status('customers', 'metric=C-01&period=week&date=2026-11-24'), 400);
+    assert.equal(await status('customers', 'metric=C-01&period=day&date=2026-11-24&split=depot'), 400);
+    assert.equal((await ask('customers', 'metric=C-01&period=month&date=2026-11-10')).label, undefined, 'a month keeps its answer');
+    const kepala = await tokenOf(mock, user('KEPALA_DEPOT'));
+    const seen = new Set();
+    for (let i = 1; i <= 30; i += 1) {
+      const a = await ask('customers', `metric=C-01&period=day&date=2026-11-${String(i).padStart(2, '0')}`, kepala);
+      seen.add(a.status);
+      if (a.status === 'ditahan') {
+        assert.equal(a.value, null);
+        assert.ok(a.reason);
+      } else assert.ok(a.value === 0 || a.value >= 3);
+    }
+    assert.ok(seen.has('ditahan') && seen.has('ok'), 'one depot of 2 a day holds some days back: ' + [...seen]);
+    const cSeries = await ask('customers', 'metric=C-01&bucket=day&from=2026-11-01&to=2026-11-30', kepala);
+    assert.ok(cSeries.value.days.some((d) => d.status === 'ditahan') && cSeries.value.days.some((d) => d.value !== undefined));
+
+    // P-08 per depot: app and counter, every depot once, the total being the unsplit answer
+    const p08 = await ask('money', 'metric=P-08&period=month&date=2026-10-15');
+    assertEnvelope(p08, 'money', 'P-08');
+    assert.deepEqual(Object.keys(p08.value), ['app', 'counter']);
+    const p08s = await ask('money', 'metric=P-08&period=month&date=2026-10-15&split=depot');
+    assert.deepEqual(p08s.value.total, p08.value);
+    assert.deepEqual(p08s.value.byDepot.map((r) => r.depotId), FAKE_DEPOTS);
+    for (const k of ['app', 'counter']) {
+      for (const field of ['orders', 'revenueIdr']) {
+        assert.equal(p08s.value.byDepot.reduce((a, r) => a + r.value[k][field], 0), p08.value[k][field]);
+      }
+    }
+    // L-07 is still held for the mock's people (payroll rule), and now accepts split instead of a 400
+    const l07 = await ask('money', 'metric=L-07&period=month&date=2026-10-15&split=depot');
+    assert.equal(l07.status, 'ditahan');
+    assert.equal(await status('money', 'metric=P-03&period=month&date=2026-10-15&split=depot'), 400);
+  } finally {
+    await mock.close();
+  }
+});
+
 test('the read API: refusals use the contract shape (401, 403, 404, 400)', async () => {
   const mock = await boot();
   try {
