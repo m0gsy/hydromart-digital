@@ -9,7 +9,7 @@ import { DashboardService } from '../services/dashboard.service';
 import { DASHBOARD_TOKENS } from '../tokens';
 import { AnswerEnvelope, ditahan, belumAda, ok } from './envelope';
 import { PeriodQuery, ResolvedPeriod, parsePeriod } from './period';
-import { ReadScope, ReadScopeService, grantedRanges } from './scope.service';
+import { ReadScope, ReadScopeService, covers, grantedRanges } from './scope.service';
 import { assertSeriesOptions, untilInstant } from './series';
 import { splitByDepot, wantsSplit } from './split';
 import { PersonalDataError, assertNoPersonalData } from './masking';
@@ -535,11 +535,13 @@ export class MoneyMetricsService {
     if (!closes) return c.none(DOWN);
     const closed = new Set(closes.filter((k) => k.row > 0).map((k) => k.depotId));
     const codeOf = await this.codeOf(c);
+    // The usual time reads only the days the caller was granted that depot: the scope over the whole 28-day window, not the asked day's.
+    const wide = await this.scopes.resolve(c.user, parsePeriod({ from: since, to: day }, new Date()));
     const byDepot = ids.map((depotId) => {
       const mine = rows.filter((r) => r.depotId === depotId);
       const today = mine.find((r) => r.day === day);
       const usual = mine
-        .filter((r) => r.day >= since && r.day < day)
+        .filter((r) => r.day >= since && r.day < day && covers(wide, depotId, r.day))
         .map((r) => localMinutesOfDay(new Date(r.firstAt), tz))
         .sort((a, b) => a - b);
       const at = usual.length < USUAL_MIN_DAYS ? null : usual[Math.floor((usual.length - 1) / 2)];

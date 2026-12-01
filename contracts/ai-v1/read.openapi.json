@@ -520,7 +520,7 @@
             "unit": "depot-hari",
             "wholeMonthOnly": false,
             "value": "{ byDepot: [{ depotId, code, dailyClosed, firstOrderAt, lastOrderAt, usualFirstOrderTime }] }",
-            "rules": "HD-AK1b, the depot-day status of ONE past or current day (period=day, date=YYYY-MM-DD; any other period, a future date, bucket, split or untilTime is 400), one entry for every depot the caller may read that day (same scope and role access as P-04). dailyClosed = a daily close exists for that business day and has not been reopened (false when none). firstOrderAt and lastOrderAt = ISO instants of the first and last order created that WIB day, counted as P-04 counts (cancelled and void are left out), null when the depot had none yet. usualFirstOrderTime = \"HH:MM\" WIB, the median WIB clock time of firstOrderAt over the 28 days before the asked date, using only days that had an order (the lower middle on an even count, so a time the depot really opened), null when fewer than 7 such days exist. A day with no data is null or false, never an error; belum_ada only when a source cannot be read."
+            "rules": "HD-AK1b, the depot-day status of ONE past or current day (period=day, date=YYYY-MM-DD; any other period, a future date, bucket, split or untilTime is 400), one entry for every depot the caller may read that day (same scope and role access as P-04). dailyClosed = a daily close exists for that business day and has not been reopened (false when none). firstOrderAt and lastOrderAt = ISO instants of the first and last order created that WIB day, counted as P-04 counts (cancelled and void are left out), null when the depot had none yet. usualFirstOrderTime = \"HH:MM\" WIB, the median WIB clock time of firstOrderAt over the 28 days before the asked date, using only days that had an order AND on which the caller was granted that depot (the lower middle on an even count, so a time the depot really opened), null when fewer than 7 such days exist. A day with no data is null or false, never an error; belum_ada only when a source cannot be read."
           },
           "U-01": {
             "unit": "Rp",
@@ -3513,7 +3513,7 @@
               "string",
               "null"
             ],
-            "description": "HD-AK1b, owner decision 6 (1 Dec 2026): the name of the depot head (an employee with role KEPALA_DEPOT at that depot, employed on the period's last day, not past today; the one who started earliest when there are several). The ONE exception to the no-name rule: only this name, only for depots in the caller's scope, never a phone, email, employee id or NIK. null = no head recorded (write \"Kepala depot belum tercatat\") or the HR service could not be read; the other fields are still answered."
+            "description": "HD-AK1b, owner decision 6 (1 Dec 2026): the name of the depot head (an employee with role KEPALA_DEPOT at that depot, employed on the period's last day, not past today; the one who started earliest when there are several). The ONE exception to the no-name rule: only this name, only for depots in the caller's scope, never a phone, email, employee id or NIK; 1 to 120 characters, anything else is null. null = no head recorded (write \"Kepala depot belum tercatat\") or the HR service could not be read; the other fields are still answered."
           }
         }
       },

@@ -66,7 +66,7 @@ const money = (o: Partial<DepotMoneyRow>): DepotMoneyRow => ({
   ...o,
 });
 
-function build(scope: ReadScope = WHOLE) {
+function build(scope: ReadScope = WHOLE, wide?: ReadScope) {
   const sources = {
     salesSummary: jest.fn(async (): Promise<DepotSalesRow[] | null> => [
       sale(D1, { orders: 8, revenueIdr: 800_000, shippingIdr: 40_000, appOrders: 5, appRevenueIdr: 600_000, counterOrders: 3, counterRevenueIdr: 200_000, cancelledOrders: 2, deliveredOrders: 6 }),
@@ -121,7 +121,7 @@ function build(scope: ReadScope = WHOLE) {
       totals: { revenueIdr: 1_000_000, cogsIdr: 400_000, payrollIdr: 200_000, courierCommissionIdr: 50_000, expenseClaimIdr: 10_000, refundIdr: 15_000, netProfitIdr: 325_000 },
     })),
   };
-  const scopes = { resolve: jest.fn(async () => scope) } as unknown as ReadScopeService;
+  const scopes = { resolve: jest.fn(async (_u: unknown, p: { from: string; to: string }) => (wide && p.from !== p.to ? wide : scope)) } as unknown as ReadScopeService;
   const service = new MoneyMetricsService(
     scopes,
     sourcesPort,
@@ -645,10 +645,12 @@ describe('MoneyMetricsService: D-01, the depot-day status (HD-AK1b)', () => {
   const history = (depotId: string, times: string[]): DepotOrderDayRow[] =>
     times.map((t, i) => od(depotId, `2026-11-${String(9 - i).padStart(2, '0')}`, t));
 
+  const FULL = scopeOf([span(D1, '2026-10-13', '2026-11-10'), span(D2, '2026-10-13', '2026-11-10', PT_B)]);
+  const wideBuild = (scope: ReadScope = DAY_SCOPE, wide: ReadScope = FULL) => build(scope, wide);
   const ask = (b: ReturnType<typeof build>, query: Record<string, string> = DAY, role = 'SUPER_ADMIN') => b.ask('D-01', role, query);
 
   it('answers one entry per depot of the day, with the facts of its own day', async () => {
-    const b = build(DAY_SCOPE);
+    const b = wideBuild();
     (b.sources.daysClosed as jest.Mock).mockImplementation(async (d: string) => (d === D1 ? 1 : 0));
     b.sources.depotOrderDays.mockResolvedValue([od(D1, '2026-11-10', '07:12', '16:40'), ...history(D1, ['07:00'])]);
     const answer = await ask(b);
@@ -676,14 +678,14 @@ describe('MoneyMetricsService: D-01, the depot-day status (HD-AK1b)', () => {
   });
 
   it('a reopened close is "not closed": the close count of the day is 0', async () => {
-    const b = build(DAY_SCOPE);
+    const b = wideBuild();
     b.sources.daysClosed.mockResolvedValue(0); // depot-service lists only closes that were not reopened
     const value = (await ask(b)).value as { byDepot: { dailyClosed: boolean }[] };
     expect(value.byDepot.map((d) => d.dailyClosed)).toEqual([false, false]);
   });
 
   it('puts the first order of the asked WIB day in firstOrderAt, and only the days before it in the usual time', async () => {
-    const b = build(DAY_SCOPE);
+    const b = wideBuild();
     // 23:59:59 WIB on the 9th belongs to the 9th; 00:00:00 WIB on the 10th is the 10th's first order
     const days = ['2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08'].map((d) => od(D1, d, '08:00'));
     b.sources.depotOrderDays.mockResolvedValue([
@@ -696,48 +698,61 @@ describe('MoneyMetricsService: D-01, the depot-day status (HD-AK1b)', () => {
   });
 
   it('usual time: the median of the previous days, odd count', async () => {
-    const b = build(DAY_SCOPE);
+    const b = wideBuild();
     b.sources.depotOrderDays.mockResolvedValue(history(D1, ['07:10', '06:50', '07:30', '08:00', '07:00', '07:20', '09:00'])); // sorted 06:50 07:00 07:10 07:20 07:30 08:00 09:00
     const [d1] = ((await ask(b)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot;
     expect(d1.usualFirstOrderTime).toBe('07:20');
   });
 
   it('usual time: the lower middle on an even count, so it is a time that really happened', async () => {
-    const b = build(DAY_SCOPE);
+    const b = wideBuild();
     b.sources.depotOrderDays.mockResolvedValue(history(D1, ['07:10', '06:50', '07:30', '08:00', '07:00', '07:20', '09:00', '09:30'])); // sorted: 06:50 07:00 07:10 07:20 | 07:30 08:00 09:00 09:30
     const [d1] = ((await ask(b)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot;
     expect(d1.usualFirstOrderTime).toBe('07:20');
   });
 
   it('usual time: null with fewer than 7 days that had an order, 7 is enough, gaps are not days', async () => {
-    const six = build(DAY_SCOPE);
+    const six = wideBuild();
     six.sources.depotOrderDays.mockResolvedValue(history(D1, ['07:00', '07:00', '07:00', '07:00', '07:00', '07:00']));
     expect((((await ask(six)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBeNull();
     // 9 calendar days but only 6 with an order (gaps): still null
-    const gaps = build(DAY_SCOPE);
+    const gaps = wideBuild();
     gaps.sources.depotOrderDays.mockResolvedValue(['2026-11-01', '2026-11-03', '2026-11-04', '2026-11-06', '2026-11-08', '2026-11-09'].map((d) => od(D1, d, '07:00')));
     expect((((await ask(gaps)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBeNull();
     // 7 days with an order spread over the 28: enough
-    const spread = build(DAY_SCOPE);
+    const spread = wideBuild();
     spread.sources.depotOrderDays.mockResolvedValue(['2026-10-13', '2026-10-20', '2026-10-27', '2026-11-03', '2026-11-05', '2026-11-07', '2026-11-09'].map((d) => od(D1, d, '07:05')));
     expect((((await ask(spread)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBe('07:05');
     // a day older than the 28, or the asked day itself, is not in the median
-    const edge = build(DAY_SCOPE);
+    const edge = wideBuild();
     edge.sources.depotOrderDays.mockResolvedValue([...history(D1, ['07:00', '07:00', '07:00', '07:00', '07:00', '07:00']), od(D1, '2026-10-12', '07:00'), od(D1, '2026-11-10', '07:00')]);
     expect((((await ask(edge)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBeNull();
   });
 
+  it('reads the usual time only from the days the caller was granted the depot', async () => {
+    // D1 was granted 10 days before the asked date (31 Oct to 10 Nov): only those days count
+    const granted = scopeOf([span(D1, '2026-10-31', '2026-11-10')]);
+    const b = build(scopeOf([span(D1, '2026-11-10', '2026-11-10')]), granted);
+    // 9 Nov back to 1 Nov: 9 days; plus 3 older days at 05:00 that must be ignored
+    b.sources.depotOrderDays.mockResolvedValue([...history(D1, ['07:00', '07:00', '07:00', '07:00', '07:00', '07:00', '07:00', '07:00', '07:00']), od(D1, '2026-10-20', '05:00'), od(D1, '2026-10-21', '05:00'), od(D1, '2026-10-22', '05:00')]);
+    expect((((await ask(b)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBe('07:00');
+    // under 7 granted days with an order: null, even though older rows exist
+    const few = build(scopeOf([span(D1, '2026-11-10', '2026-11-10')]), scopeOf([span(D1, '2026-11-05', '2026-11-10')]));
+    few.sources.depotOrderDays.mockResolvedValue([...history(D1, ['07:00', '07:00', '07:00', '07:00', '07:00']), od(D1, '2026-10-20', '07:00'), od(D1, '2026-10-21', '07:00'), od(D1, '2026-10-22', '07:00')]);
+    expect((((await ask(few)).value as { byDepot: { usualFirstOrderTime: string | null }[] }).byDepot[0]).usualFirstOrderTime).toBeNull();
+  });
+
   it('is belum_ada, never a partial answer, when a source cannot be read', async () => {
-    const orders = build(DAY_SCOPE);
+    const orders = wideBuild();
     orders.sources.depotOrderDays.mockResolvedValue(null);
     expect(await ask(orders)).toMatchObject({ status: 'belum_ada', value: null });
-    const closes = build(DAY_SCOPE);
+    const closes = wideBuild();
     closes.sources.daysClosed.mockResolvedValue(null as never);
     expect(await ask(closes)).toMatchObject({ status: 'belum_ada', value: null });
   });
 
   it('is 400 for any period but day, a future date, and bucket, split or untilTime', async () => {
-    const b = build(DAY_SCOPE);
+    const b = wideBuild();
     const bad: Record<string, string>[] = [
       { period: 'week', date: '2026-11-10' },
       { period: 'month', date: '2026-11-10' },

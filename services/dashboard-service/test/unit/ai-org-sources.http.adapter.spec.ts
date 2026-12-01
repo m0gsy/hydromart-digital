@@ -240,3 +240,16 @@ describe('AiOrgSourcesHttpAdapter.depotHeads (HD-AK1b, owner decision 6)', () =>
     expect(off).toHaveLength(0);
   });
 });
+
+const BAD_NAMES = ['', 'a'.repeat(121), 'Budi\nSantoso', 'Bu\u0000di', 'x\u007f'];
+
+describe('AiOrgSourcesHttpAdapter.depotHeads: what counts as a name (HD-AK1b)', () => {
+  it('keeps 1 to 120 characters without control characters, and nulls anything else', async () => {
+    answer([{ depotId: D1, name: 'a'.repeat(120) }]);
+    expect((await adapter().depotHeads([D1], '2026-12-01'))!.get(D1)).toBe('a'.repeat(120));
+    for (const bad of BAD_NAMES) {
+      answer([{ depotId: D1, name: bad }]);
+      expect((await adapter().depotHeads([D1], '2026-12-01'))!.get(D1)).toBeNull();
+    }
+  });
+});

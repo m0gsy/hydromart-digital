@@ -1,4 +1,4 @@
-import { UnprocessableEntityException } from '@nestjs/common';
+import { Logger, UnprocessableEntityException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
@@ -352,10 +352,24 @@ describe('AiReadPrismaRepository.depotHeads (HD-AK1b, owner decision 6)', () => 
     expect(args.select).toEqual({ fullName: true, depotId: true, homeDepotId: true });
   });
 
-  it('refuses more people than it will walk', async () => {
+  it('100 depots with 3 historical heads each: one row per depot is asked for, every depot gets its head', async () => {
     const { prisma, repo } = setup();
-    prisma.employee.findMany.mockResolvedValue(new Array(MAX_AI_READ_GROUPS + 1).fill(head('X', D1)));
-    await expect(repo.depotHeads([D1], '2026-12-01')).rejects.toBeInstanceOf(UnprocessableEntityException);
+    const ids = Array.from({ length: 100 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    // what the database returns after DISTINCT per (home, live) depot: the earliest head of each
+    prisma.employee.findMany.mockResolvedValue(ids.map((id, i) => head(`Kepala ${i}`, id)));
+    const rows = await repo.depotHeads(ids, '2026-12-01');
+    expect(rows.every((r, i) => r.name === `Kepala ${i}`)).toBe(true);
+    expect(prisma.employee.findMany.mock.calls[0][0].distinct).toEqual(['homeDepotId', 'depotId']);
+  });
+
+  it('warns without names, and still answers, when the pair cap is met', async () => {
+    const { prisma, repo } = setup();
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    prisma.employee.findMany.mockResolvedValue(new Array(MAX_AI_READ_GROUPS).fill(head('Rahasia', D1)));
+    expect((await repo.depotHeads([D1], '2026-12-01'))[0].name).toBe('Rahasia');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).not.toContain('Rahasia');
+    warn.mockRestore();
   });
 });
 
@@ -410,5 +424,14 @@ describe('AiDayQueryDto (HD-AK1b)', () => {
     expect(await day('2026-02-31')).not.toHaveLength(0);
     expect(await day('2026-12')).not.toHaveLength(0);
     expect(await day('2026-12-01', '')).not.toHaveLength(0);
+  });
+});
+
+describe('AiDayQueryDto: not after tomorrow (WIB)', () => {
+  it('refuses a date more than 1 day after today', async () => {
+    const wib = (add: number) => new Date(Date.now() + 7 * 3_600_000 + add * 86_400_000).toISOString().slice(0, 10);
+    const day = (date: string) => validate(plainToInstance(AiDayQueryDto, { depotIds: D1, date }) as object);
+    expect(await day(wib(1))).toHaveLength(0);
+    expect(await day(wib(3))).not.toHaveLength(0);
   });
 });

@@ -169,7 +169,8 @@ export class AiOrgSourcesHttpAdapter implements AiOrgSourcesPort {
       for (const r of body) {
         if (typeof r.depotId !== 'string' || !asked.has(r.depotId) || heads.has(r.depotId)) return null;
         if (r.name !== null && typeof r.name !== 'string') return null;
-        heads.set(r.depotId, r.name as string | null);
+        // A name is 1 to 120 characters without control characters; anything else is no name, not a failed read.
+        heads.set(r.depotId, typeof r.name === 'string' && /^[^\p{Cc}]{1,120}$/u.test(r.name) ? r.name : null);
       }
     }
     return heads;

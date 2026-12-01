@@ -1,4 +1,4 @@
-import { Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 
 import { Prisma } from '../../../prisma/generated/client';
 import {
@@ -33,6 +33,8 @@ const dayOf = (d: Date): string => d.toISOString().slice(0, 10);
 
 @Injectable()
 export class AiReadPrismaRepository implements AiReadRepository {
+  private readonly logger = new Logger(AiReadPrismaRepository.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(HrConfigService) private readonly config: Pick<HrConfigService, 'weeklyOffDays'>,
@@ -334,9 +336,12 @@ export class AiReadPrismaRepository implements AiReadRepository {
       },
       select: { fullName: true, depotId: true, homeDepotId: true },
       orderBy: [{ joinDate: 'asc' }, { id: 'asc' }],
-      take: MAX_AI_READ_GROUPS + 1,
+      // One row per (home depot, live depot) pair, the earliest head of each: a depot's old heads can never crowd the answer out.
+      distinct: ['homeDepotId', 'depotId'],
+      take: MAX_AI_READ_GROUPS,
     });
-    if (rows.length > MAX_AI_READ_GROUPS) throw new UnprocessableEntityException(TOO_MANY);
+    // At most (asked depots x depots lent to) pairs, far below the cap; if it is ever met, say so (no names) rather than lose every head.
+    if (rows.length === MAX_AI_READ_GROUPS) this.logger.warn('depotHeads: the pair cap was reached; later depots may show no head');
     const names = new Map<string, string>();
     for (const r of rows) {
       const depotId = (r.homeDepotId ?? r.depotId) as string;
