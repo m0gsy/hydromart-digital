@@ -681,6 +681,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     const bucket = q.get('bucket');
     const until = q.get('untilTime');
     if (bucket !== null) {
+      if (until !== null) return bad('untilTime goes with period=day, not with bucket=day');
       if (bucket !== 'day' || !BUCKET.has(metric)) return bad('bucket=day answers only P-01, P-04, P-07, G-01, U-04, U-05 and C-01');
       return seriesRoute(req, group, metric, depots, q, split, bad);
     }

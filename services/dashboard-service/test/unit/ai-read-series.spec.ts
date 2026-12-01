@@ -70,8 +70,10 @@ function money(grants = GRANTS) {
     })),
   };
   const service = new MoneyMetricsService(scopes(grants), sources as never, depots as unknown as DashboardSourcesPort, dashboard as unknown as DashboardService);
-  const series = (id: string, q: Record<string, string>) =>
-    answerSeries(id, MONEY_METRICS, q, NOW, (one) => service.answer(id, user(), one, NOW));
+  const series = (id: string, q: Record<string, string>) => {
+    const codes = {}; // one memo per request, as the controller makes it
+    return answerSeries(id, MONEY_METRICS, q, NOW, (one) => service.answer(id, user(), one, NOW, codes));
+  };
   return { sources, depots, dashboard, service, series, ask: (id: string, q: Record<string, string>, role = 'SUPER_ADMIN') => service.answer(id, user(role), q, NOW) };
 }
 
@@ -222,6 +224,42 @@ describe('bucket=day (a series of days)', () => {
   });
 });
 
+describe('bounded series work', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => span(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, '2026-01-01', '2026-12-31'));
+
+  it('U-04 / U-05: days x depots over 400 is a 400, exactly 400 is answered', async () => {
+    const ok = await money(many(100)).series('U-04', { from: '2026-11-14', to: '2026-11-17', bucket: 'day' });
+    expect(ok.status).toBe('ok');
+    await expect(money(many(101)).series('U-05', { from: '2026-11-14', to: '2026-11-17', bucket: 'day' })).rejects.toThrow('Seri terlalu besar: kurangi rentang tanggal atau depot.');
+  });
+
+  it('U-04 reads at most 3 days at once, the aggregated metrics up to 5', async () => {
+    const m = money([span(D1, '2026-01-01', '2026-12-31')]);
+    let live = 0;
+    let peak = 0;
+    const track = async <T>(v: T): Promise<T> => {
+      live += 1;
+      peak = Math.max(peak, live);
+      await new Promise((r) => setTimeout(r, 5));
+      live -= 1;
+      return v;
+    };
+    m.sources.codPeriod.mockImplementation(() => track({ depositedIdr: 0, expectedIdr: 0, shortfallIdr: 0, surplusIdr: 0, undepositedIdr: 0 }));
+    await m.series('U-04', { from: '2026-11-01', to: '2026-11-12', bucket: 'day' });
+    expect(peak).toBe(3);
+    peak = 0;
+    m.sources.salesSummary.mockImplementation(() => track([sale(D1, { orders: 1 })]));
+    await m.series('P-04', { from: '2026-11-01', to: '2026-11-12', bucket: 'day' });
+    expect(peak).toBe(5);
+  });
+
+  it('reads the depot codes once for a whole split series', async () => {
+    const m = money();
+    await m.series('U-05', { from: '2026-11-14', to: '2026-11-18', bucket: 'day', split: 'depot' });
+    expect(m.depots.allDepots).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('untilTime (orders created before a clock time)', () => {
   // two orders on 24 Nov: 09:29:59 WIB and 09:30:00 WIB
   const ORDERS = [Date.parse('2026-11-24T02:29:59.000Z'), Date.parse('2026-11-24T02:30:00.000Z')];
@@ -242,6 +280,15 @@ describe('untilTime (orders created before a clock time)', () => {
     expect(a.label).toBe('hanya pesanan yang dibuat sebelum pukul 09:30 WIB');
     expect((await ask('P-04', { ...DAY, untilTime: '09:31' })).value).toBe(2);
     expect((await ask('P-01', { ...DAY, untilTime: '09:30' })).value).toBe(1000);
+  });
+
+  it('untilTime=00:00 reads nothing and answers a real 0 (ok), split or not', async () => {
+    const { ask, sources } = build();
+    for (const id of ['P-04', 'P-01']) {
+      expect(await ask(id, { ...DAY, untilTime: '00:00' })).toMatchObject({ status: 'ok', value: 0 });
+    }
+    expect((await ask('P-04', { ...DAY, untilTime: '00:00', split: 'depot' })).value).toEqual({ total: 0, byDepot: [{ depotId: D1, value: 0 }] });
+    expect(sources.salesSummary).not.toHaveBeenCalled();
   });
 
   it('the whole day, and the empty morning, are real answers; no untilTime is the plain answer', async () => {
@@ -402,6 +449,9 @@ describe('C-01 per day (owner decision 1 Dec 2026)', () => {
       { date: '2026-11-23', status: 'ditahan', reason: expect.stringContaining('kurang dari 3') },
       { date: '2026-11-24', value: 0 },
     ]);
+    // future days do not count: every ASKED day held is a held answer even with future days around
+    sources.customerWindow.mockResolvedValue(window(1));
+    expect(await answerSeries('C-01', CUSTOMER_METRICS, { from: '2026-11-24', to: '2026-11-27', bucket: 'day' }, NOW, (q) => service.answer('C-01', user(), q, NOW))).toMatchObject({ status: 'ditahan', value: null });
     // every day held: the whole answer is held
     sources.customerWindow.mockResolvedValue(window(1));
     expect(await answerSeries('C-01', CUSTOMER_METRICS, { from: '2026-11-22', to: '2026-11-23', bucket: 'day' }, NOW, (q) => service.answer('C-01', user(), q, NOW))).toMatchObject({ status: 'ditahan', value: null });

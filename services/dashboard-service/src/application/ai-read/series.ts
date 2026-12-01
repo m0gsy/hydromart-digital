@@ -37,6 +37,10 @@ export function untilInstant(day: string, untilTime: string, timeZone: string): 
 }
 
 const AT_ONCE = 5;
+/** Metrics that read upstream once per depot (U-04 COD, U-05 shifts): fewer days at once, and a cap on days x depots. */
+const PER_DEPOT_SERIES: ReadonlySet<string> = new Set(['U-04', 'U-05']);
+const PER_DEPOT_AT_ONCE = 3;
+export const MAX_PER_DEPOT_READS = 400;
 
 /**
  * HD-AK1: `bucket=day` answers the metric once per day of `from..to` (at most 62 days) and returns
@@ -67,8 +71,20 @@ export async function answerSeries(
   const today = localDayKey(now, period.timeZone);
   const asked = days.filter((d) => d <= today);
   const answers = new Map<string, AnswerEnvelope>();
-  for (let i = 0; i < asked.length; i += AT_ONCE) {
-    const part = asked.slice(i, i + AT_ONCE);
+  const perDepot = PER_DEPOT_SERIES.has(metricId);
+  let rest = asked;
+  if (perDepot && asked.length > 0) {
+    // The first day tells how many depots are in scope: days x depots is the number of upstream reads.
+    const head = await ask(asked[0]);
+    answers.set(asked[0], head);
+    if (days.length * Math.max(1, head.scope.depotIds.length) > MAX_PER_DEPOT_READS) {
+      throw new BadRequestException('Seri terlalu besar: kurangi rentang tanggal atau depot.');
+    }
+    rest = asked.slice(1);
+  }
+  const atOnce = perDepot ? PER_DEPOT_AT_ONCE : AT_ONCE;
+  for (let i = 0; i < rest.length; i += atOnce) {
+    const part = rest.slice(i, i + atOnce);
     (await Promise.all(part.map(ask))).forEach((a, k) => answers.set(part[k], a));
   }
   const first = [...answers.values()];

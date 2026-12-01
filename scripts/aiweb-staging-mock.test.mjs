@@ -1012,6 +1012,7 @@ test('the read API: day series, an order cut, C-01 per day, P-04, and P-08 / L-0
       'metric=P-01&bucket=day&from=2026-11-22&to=2026-11-20',
     ]) assert.equal(await status('money', q), 400, q);
     assert.equal(await status('scope', 'period=day&date=2026-11-20&bucket=day'), 400);
+    assert.equal(await status('money', 'metric=P-01&bucket=day&from=2026-11-20&to=2026-11-21&untilTime=09:30'), 400, 'bucket and untilTime do not mix');
 
     // untilTime: P-01 and P-04, period=day only; the share of the day grows with the clock
     const full = (await day('P-01', '2026-11-24')).value;

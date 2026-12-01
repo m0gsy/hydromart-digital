@@ -58,6 +58,11 @@ export type MoneyMetricId = keyof typeof MONEY_METRICS;
 export const AI_AGENT_MONEY_METRICS: ReadonlySet<string> = new Set(['P-01', 'U-02', 'U-04', 'U-05']);
 export const MONEY_METRIC_IDS = Object.keys(MONEY_METRICS) as MoneyMetricId[];
 
+/** A request-scoped memo of depot codes, shared by the days of one series. */
+export interface DepotCodes {
+  names?: Promise<Map<string, string>>;
+}
+
 interface Ctx {
   user: AuthenticatedUser;
   period: ResolvedPeriod;
@@ -67,6 +72,8 @@ interface Ctx {
   today: string;
   /** AI-7a: answer per depot (only the plain depot sums honour it). */
   split: boolean;
+  /** The depot-code map, read at most once however many days one series asks. */
+  codes: DepotCodes;
   ok: <V>(value: V, label?: string) => AnswerEnvelope<V>;
   none: (reason: string) => AnswerEnvelope<never>;
   held: (reason: string) => AnswerEnvelope<never>;
@@ -125,6 +132,7 @@ export class MoneyMetricsService {
     user: AuthenticatedUser,
     query: PeriodQuery,
     now: Date = new Date(),
+    codes: DepotCodes = {},
   ): Promise<AnswerEnvelope> {
     if (!Object.prototype.hasOwnProperty.call(MONEY_METRICS, metricId)) {
       throw new NotFoundException('Metrik uang ini tidak ada di kamus.');
@@ -149,7 +157,10 @@ export class MoneyMetricsService {
         held: (reason: string) => ditahan(base, reason),
       };
     };
-    const ctx: Ctx = { user, period, scope, stretches: stretchesOf(scope, period).map((st) => (until !== null && until < st.range.to ? { ...st, range: { ...st.range, to: until } } : st)), today: localDayKey(now, period.timeZone), split: wantsSplit(query), ...make(scope) };
+    const ctx: Ctx = { user, period, scope, stretches: stretchesOf(scope, period)
+        .map((st) => (until !== null && until < st.range.to ? { ...st, range: { ...st.range, to: until } } : st))
+        // untilTime=00:00 leaves nothing of the day to read: no source call, a real 0
+        .filter((st) => st.range.from < st.range.to), today: localDayKey(now, period.timeZone), split: wantsSplit(query), codes, ...make(scope) };
     if (scope.spans.length === 0) return ctx.none('Tidak ada depot yang boleh Anda baca pada periode ini.');
     try {
       return await this.compute(id, ctx, make);
@@ -209,7 +220,8 @@ export class MoneyMetricsService {
    */
   private async cashValue<V>(c: Ctx, make: (depotId: string | null) => V): Promise<V | { total: V; byDepot: { depotId: string; code: string | null; value: V }[] }> {
     if (!c.split) return make(null);
-    const names = new Map(((await this.depots.allDepots('')) ?? []).map((d) => [d.id, d.code]));
+    c.codes.names ??= this.depots.allDepots('').then((all) => new Map((all ?? []).map((d) => [d.id, d.code])));
+    const names = await c.codes.names;
     const codeOf = (depotId: string): string | null => {
       const code = names.get(depotId) ?? null;
       try {

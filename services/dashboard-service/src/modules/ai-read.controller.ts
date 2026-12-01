@@ -102,7 +102,9 @@ export class AiReadController {
       throw new ForbiddenException('Akun mesin ini hanya boleh membaca metrik yang disediakan untuk agen AI.');
     }
     assertSplittable(metric, period, MONEY_METRICS);
-    return answerSeries(metric, MONEY_METRICS, period, new Date(), (q) => this.money.answer(metric, user, q));
+    const now = new Date();
+    const codes = {};
+    return answerSeries(metric, MONEY_METRICS, period, now, (q) => this.money.answer(metric, user, q, now, codes));
   }
 
   /** HD-6 H5: franchise applications, depots by type, partner commission and legal entities (W-). Same envelope. */
