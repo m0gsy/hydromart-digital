@@ -1,6 +1,6 @@
 {
   "_note": "Synthetic people for the staging AI web. Made up: no real name, phone or email.",
-  "_targets": "Monthly targets (T-01 revenue, T-02 gallons, T-03 orders); STG-04 has none on purpose, so the league shows both its target and its usual-day branch.",
+  "_targets": "Monthly targets (T-01 revenue, T-02 gallons, T-03 orders, T-04 new customers); STG-04 has none on purpose, so the league shows both its target and its usual-day branch.",
   "_depots": "Fake depots for the read API. Every day value = base * weekday factor * (1 + trend * wave of the week), so a depot with a positive trend sits above its usual on some days and below on others; made up, no real depot.",
   "totpRoles": [
     "DIREKTUR",
@@ -23,7 +23,8 @@
       "target": {
         "T-01": 80000000,
         "T-02": 7000,
-        "T-03": 2000
+        "T-03": 2000,
+        "T-04": 60
       },
       "people": 12,
       "exits": 2,
@@ -48,7 +49,8 @@
       "target": {
         "T-01": 90000000,
         "T-02": 10000,
-        "T-03": 2600
+        "T-03": 2600,
+        "T-04": 90
       },
       "people": 9,
       "exits": 1,
@@ -73,7 +75,8 @@
       "target": {
         "T-01": 60000000,
         "T-02": 5000,
-        "T-03": 1500
+        "T-03": 1500,
+        "T-04": 30
       },
       "people": 6,
       "exits": 0,

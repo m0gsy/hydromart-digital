@@ -762,7 +762,7 @@ test('the read API: scope, split and plain answers hold the contract, and follow
     assert.deepEqual(scope.depots.map((d) => d.depotId), FAKE_DEPOTS);
     assert.deepEqual(scope.scope.depotIds, FAKE_DEPOTS);
     // Every metric the AI web asks, split and not.
-    const asks = [['money', 'P-01', 'day'], ['money', 'P-07', 'day'], ['gallons', 'G-01', 'day'], ['customers', 'C-01', 'month']];
+    const asks = [['money', 'P-01', 'day'], ['money', 'P-04', 'day'], ['money', 'P-07', 'day'], ['gallons', 'G-01', 'day'], ['customers', 'C-01', 'month']];
     for (const [group, metric, period] of asks) {
       const date = period === 'month' ? '2026-10-15' : '2026-11-24';
       const plain = await (await get(mock, `${READ_PATH}/${group}?metric=${metric}&period=${period}&date=${date}`, hq)).json();
@@ -824,7 +824,7 @@ test('the read API: targets hold the contract, match P-01 and G-01 sums, and one
   try {
     const hq = await tokenOf(mock, user('HR'));
     const body = async (path) => (await get(mock, `${READ_PATH}/${path}`, hq)).json();
-    for (const [metric, base, group] of [['T-01', 'P-01', 'money'], ['T-02', 'G-01', 'gallons']]) {
+    for (const [metric, base, group] of [['T-01', 'P-01', 'money'], ['T-02', 'G-01', 'gallons'], ['T-03', 'P-04', 'money']]) {
       const q = `period=month&date=2026-10-15`;
       const split = await body(`targets?metric=${metric}&${q}&split=depot`);
       assertEnvelope(split, 'targets', metric);
@@ -862,7 +862,15 @@ test('the read API: targets hold the contract, match P-01 and G-01 sums, and one
     assert.equal(future.status, 'ok');
     assert.equal(future.value.actual, 0);
     assert.deepEqual(future.value.byDepot.map((r) => r.pct), [0, 0, 0, null]);
-    assert.equal((await get(mock, `${READ_PATH}/targets?metric=T-04&period=month`, hq)).status, 404);
+    // T-04: actual is C-01 of a closed month, no split, held while the month is open
+    const t4 = await body('targets?metric=T-04&period=month&date=2026-10-15');
+    assertEnvelope(t4, 'targets', 'T-04');
+    assert.equal(t4.status, 'belum_ada', 'STG-04 has no target, so no network target');
+    const t4one = await (await get(mock, `${READ_PATH}/targets?metric=T-04&period=month&date=2026-10-15`, kepala)).json();
+    assert.equal(t4one.value.target, fixtures.depots[0].target['T-04']);
+    assert.equal(t4one.value.actual, (await (await get(mock, `${READ_PATH}/customers?metric=C-01&period=month&date=2026-10-15`, kepala)).json()).value);
+    assert.equal((await get(mock, `${READ_PATH}/targets?metric=T-04&period=month&date=2026-10-15&split=depot`, hq)).status, 400);
+    assert.equal((await body('targets?metric=T-04&period=month&date=2999-01-15')).status, 'ditahan');
     assert.equal((await get(mock, `${READ_PATH}/targets?metric=T-01&period=month&split=zone`, hq)).status, 400);
     assert.equal((await get(mock, `${READ_PATH}/targets?metric=T-01&period=month`)).status, 401);
   } finally {
