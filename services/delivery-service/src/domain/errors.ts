@@ -169,6 +169,15 @@ export class DepotOnHoldError extends DomainError {
   }
 }
 
+/** `tracking` roles without `orderFulfilment` cannot cancel the order behind a delivery. */
+export class StaffCannotCancelOrderError extends DomainError {
+  readonly code = 'DELIVERY_STAFF_CANNOT_CANCEL_ORDER';
+  readonly status = HTTP_STATUS.FORBIDDEN;
+  constructor() {
+    super('Peran Anda tidak boleh membatalkan pesanan. Minta kepala depot atau manajer membatalkannya.');
+  }
+}
+
 export class OrderAlreadyClaimedError extends DomainError {
   readonly code = 'DELIVERY_ORDER_ALREADY_CLAIMED';
   readonly status = HTTP_STATUS.CONFLICT;

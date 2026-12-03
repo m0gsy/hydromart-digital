@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
+import { can } from '@hydromart/access';
 import { AuthenticatedUser, alertServerError, assertDepotAccess } from '@hydromart/platform';
 
 import {
@@ -16,6 +17,7 @@ import {
   StaleDeliveryStatusError,
   OrderCoordinationError,
   OrderOutOfScopeError,
+  StaffCannotCancelOrderError,
   OrderNotClaimableError,
   PaymentLookupUnavailableError,
   ProofTooFarError,
@@ -1414,20 +1416,33 @@ export class DeliveryService {
     reason: string,
     authorization = '',
   ): Promise<DeliveryRecord> {
+    /*
+     * `tracking` alone is not enough: SUPERVISOR / ASSISTANT_SUPERVISOR hold it but not
+     * `orderFulfilment`, so order-service refused the cancel (403) AFTER the delivery had
+     * already gone FAILED. Refused here, before any write.
+     */
+    if (!can('orderFulfilment', user.role)) throw new StaffCannotCancelOrderError();
     const delivery = await this.staffOwned(user, id);
     this.assertTransition(delivery.status, DeliveryStatus.FAILED);
     this.logger.warn(`Delivery ${id} cancelled by staff ${user.sub}: ${reason}`);
-    // Fail-open on order-service exactly like the courier's own failure report: the record
-    // that this delivery is over must not be lost because another service blinked.
-    await this.cancelOrderFor(delivery.orderId, authorization);
-    return this.deliveries.applyStatus(
-      id,
-      delivery.status,
-      DeliveryStatus.FAILED,
-      { failedAt: new Date(), failureReason: reason, failureReasonCode: 'DEPOT_CANCELLED' },
-      user.sub,
-      reason,
-    );
+    // Status first (see `fail`): a courier's Selesai that landed in between wins, and the
+    // order is never cancelled/refunded over delivered goods. The loser only answers.
+    let failed: DeliveryRecord;
+    try {
+      failed = await this.deliveries.applyStatus(
+        id,
+        delivery.status,
+        DeliveryStatus.FAILED,
+        { failedAt: new Date(), failureReason: reason, failureReasonCode: 'DEPOT_CANCELLED' },
+        user.sub,
+        reason,
+      );
+    } catch (error) {
+      return this.replayIfAlreadyAt(error, id, DeliveryStatus.FAILED, async (won) => won);
+    }
+    // Fail-open on order-service exactly like the courier's own failure report.
+    await this.cancelOrderFor(failed.orderId, authorization);
+    return failed;
   }
 
   /** A delivery this staff member's depot owns. The staff counterpart of `ownedByDriver`. */
