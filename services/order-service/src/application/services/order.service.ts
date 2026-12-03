@@ -2584,7 +2584,7 @@ export class OrderService {
         status: 200,
         exception: new Error(
           `Depot waralaba ${depotName} tidak punya commission_schemes: order ${order.orderNumber} ` +
-            'membukukan komisi HQ 0% (tagihan mitra ikut Rp0). Isi persentasenya di HQ > Rekonsiliasi ' +
+            'membukukan komisi HQ 0% (tagihan mitra ikut kosong). Isi persentasenya di HQ > Rekonsiliasi ' +
             'keuangan > Skema komisi (/hq/forms/commission). Alert ini muncul sekali per depot per hari.',
         ),
       });
