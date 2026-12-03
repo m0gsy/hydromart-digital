@@ -392,7 +392,7 @@ describe('C-01 per day (owner decision 1 Dec 2026)', () => {
   const window = (n: number) => ({ active: 40, newCustomers: n, repeat: 1, newAtDepot: [] });
   const build = (n = 7) => {
     const sources = { customerWindow: jest.fn(async () => window(n)) };
-    const service = new CustomerMetricsService(scopes([span(D1, '2026-01-01', '2026-12-31')]), {} as never, sources as never);
+    const service = new CustomerMetricsService(scopes([span(D1, '2026-01-01', '2026-12-31')]), {} as never, sources as never, {} as never);
     return { sources, service, ask: (q: Record<string, string>, now = NOW) => service.answer('C-01', user(), q, now) };
   };
 
@@ -435,14 +435,14 @@ describe('C-01 per day (owner decision 1 Dec 2026)', () => {
   });
 
   it('a day with nothing to read is belum_ada', async () => {
-    const service = new CustomerMetricsService(scopes([]), {} as never, { customerWindow: jest.fn() } as never);
+    const service = new CustomerMetricsService(scopes([]), {} as never, { customerWindow: jest.fn() } as never, {} as never);
     expect(await service.answer('C-01', user(), { period: 'day', date: '2026-11-24' }, NOW)).toMatchObject({ status: 'belum_ada' });
   });
 
   it('bucket=day over C-01: a held day stays held inside the series, never 0', async () => {
     const counts = [5, 2, 0];
     const sources = { customerWindow: jest.fn(async () => window(counts.shift() as number)) };
-    const service = new CustomerMetricsService(scopes(), {} as never, sources as never);
+    const service = new CustomerMetricsService(scopes(), {} as never, sources as never, {} as never);
     const a = await answerSeries('C-01', CUSTOMER_METRICS, { from: '2026-11-22', to: '2026-11-24', bucket: 'day' }, NOW, (q) => service.answer('C-01', user(), q, NOW));
     expect((a.value as { days: unknown[] }).days).toEqual([
       { date: '2026-11-22', value: 5 },

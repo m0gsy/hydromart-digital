@@ -164,7 +164,7 @@ const READ = {
   hr: { 'H-01': 'orang', 'H-02': 'hari', 'H-07': 'persen' },
   visits: { 'V-01': 'kunjungan', 'V-02': 'hari', 'V-03': 'tindak lanjut', 'V-04': 'temuan' },
   gallons: { 'G-01': 'galon' },
-  customers: { 'C-01': 'orang' },
+  customers: { 'C-01': 'orang', 'C-11': 'orang, galon per minggu' },
   targets: { 'T-01': 'Rp', 'T-02': 'galon', 'T-03': 'pesanan', 'T-04': 'orang' },
 };
 // A target metric and the metric that measures it, as the real route does (T-03 is P-04, T-04 is C-01).
@@ -779,6 +779,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     if (until !== null && (!UNTIL_TIME.has(metric) || q.get('period') !== 'day' || !CLOCK.test(until))) {
       return bad('untilTime is HH:MM (WIB), with period=day, on P-01 and P-04 only');
     }
+    if (metric === 'C-11') return stoppedRoute(depots, q, split, bad);
     if (metric === 'D-01') {
       // HD-AK1b: one named day that has happened (period=day), never a range, week, month, year or a future date.
       if (q.get('period') !== 'day' || q.get('from') !== null || q.get('to') !== null) return bad('D-01 is for period=day only');
@@ -833,6 +834,40 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     if (a > b) return { fail: bad('from is after to') };
     if (b - a + 1 > maxDays) return { fail: bad(`at most ${maxDays} days`) };
     return { a, b };
+  }
+
+  // HD-AK3b: C-11, regular customers of ONE depot who stopped, as of today; the rows are worked out in the fixtures and carry no identity.
+  function stoppedRoute(depots, q, split, bad) {
+    if (split !== null) return bad('C-11 cannot be split');
+    const depotId = q.get('depotId');
+    let one = depots.length === 1 ? depots[0] : undefined;
+    if (depotId !== null) one = depots.find((d) => d.id === depotId);
+    else if (!one) return bad('Pelanggan rutin berhenti dijawab untuk satu depot; sebutkan depotId, atau pakai akun yang hanya membaca satu depot.');
+    const today = dayNo(todayWib());
+    const make = (over) => [200, envelope(one ? [one] : [], 'day', isoOf(today), { metricId: 'C-11', unit: READ.customers['C-11'], ...over })];
+    if (!one) return make({ value: null, status: 'belum_ada', reason: 'Tidak ada depot yang boleh Anda baca pada periode ini.' });
+    const days = one.hold ? one.hold.startedDaysAgo : 14;
+    if (days < 7) return make({ value: null, status: 'belum_ada', reason: `Hold baru ${days} hari; pelanggan rutin dinilai setelah 7 hari.` });
+    const lost = one.stopped.map((r) => ({ ...r, drop: r.gallonsPerWeekBefore - r.gallonsPerWeekSince })).sort((a, b) => b.drop - a.drop);
+    if (lost.length > 0 && lost.length < 3) {
+      return make({ value: null, status: 'ditahan', reason: 'kurang dari 3: kelompok sekecil ini tidak dijawab dengan angkanya, supaya tidak menunjuk satu atau dua orang.' });
+    }
+    return make({
+      value: {
+        since: isoOf(today - days),
+        sinceReason: one.hold ? 'hold' : 'default',
+        people: lost.length,
+        gallonsPerWeekLost: r1(lost.reduce((a, r) => a + r.drop, 0)),
+        rows: lost.map((r, i) => ({
+          label: `Pelanggan rutin ${String(i + 1).padStart(2, '0')}`,
+          ordersPerWeekBefore: r.ordersPerWeekBefore,
+          gallonsPerWeekBefore: r.gallonsPerWeekBefore,
+          gallonsPerWeekSince: r.gallonsPerWeekSince,
+          lastOrderOn: isoOf(today - r.lastOrderDaysAgo),
+        })),
+      },
+      label: 'pelanggan rutin yang berhenti (data contoh); nama dan nomor hanya di HYDROMART',
+    });
   }
 
   // HD-AK1: C-01 per day, provisional ("angka sementara"); a group of 1 or 2 is held back, as for a month.

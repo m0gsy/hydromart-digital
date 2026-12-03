@@ -340,7 +340,7 @@ describe('GET ai/read/{customers,delivery,gallons}?metric= (HD-6 H3)', () => {
     for (const group of ['customers', 'delivery', 'gallons', 'targets'] as const) {
       const op = OPS[group];
       const { ids, registry } = GROUPS[group];
-      expect(op.parameters.map((p: { name: string }) => p.name).sort()).toEqual(['date', 'from', 'metric', 'period', ...(group === 'gallons' || group === 'customers' ? ['bucket'] : []), ...(group === 'gallons' || group === 'targets' ? ['split'] : []), 'to'].sort());
+      expect(op.parameters.map((p: { name: string }) => p.name).sort()).toEqual(['date', 'from', 'metric', 'period', ...(group === 'gallons' || group === 'customers' ? ['bucket'] : []), ...(group === 'customers' ? ['depotId'] : []), ...(group === 'gallons' || group === 'targets' ? ['split'] : []), 'to'].sort());
       expect(op.parameters.find((p: { name: string }) => p.name === 'metric').schema.enum).toEqual([...ids]);
       expect(Object.keys(op['x-metrics'])).toEqual([...ids]);
       for (const id of ids) {

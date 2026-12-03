@@ -3,6 +3,7 @@
   "_targets": "Monthly targets (T-01 revenue, T-02 gallons, T-03 orders, T-04 new customers); STG-04 has none on purpose, so the league shows both its target and its usual-day branch.",
   "_headName": "Made-up depot head names (STG-04 has none on purpose: the AI web then writes Kepala depot belum tercatat); firstOrderTime is the usual first-order time D-01 answers.",
   "_depots": "Fake depots for the read API. Every day value = base * weekday factor * (1 + trend * wave of the week), so a depot with a positive trend sits above its usual on some days and below on others; made up, no real depot.",
+  "_stopped": "HD-AK3b: C-11 rows per depot, already worked out (rates per week; lastOrderDaysAgo = days before today): STG-02 has 4 stopped regulars (rows), STG-03 has 2 (ditahan), STG-04 has none (a real 0), STG-01 has a hold that started 2 days ago (belum_ada, under 7 days). Made up, no person.",
   "_stock": "HD-AK2: per depot stock (onHand, available, use14 = units taken by orders over the last 14 complete days, GALON has none), lab tests (takenAgo = days before today, dueOn is computed by the real rule), and a hold (startedDaysAgo). STG-01 has TUTUP cover under 2 days, a FAIL ECOLI and an active LAB_FAIL hold since 2 days ago; STG-02 has a test due in 7 days; STG-03 has no test and no use of TUTUP; STG-04 has a full panel (LENGKAP). Made up.",
   "totpRoles": [
     "DIREKTUR",
@@ -58,6 +59,11 @@
         }
       },
       "createdDaysAgo": 400,
+      "stopped": [
+        { "ordersPerWeekBefore": 1, "gallonsPerWeekBefore": 6, "gallonsPerWeekSince": 0, "lastOrderDaysAgo": 3 },
+        { "ordersPerWeekBefore": 1, "gallonsPerWeekBefore": 5, "gallonsPerWeekSince": 0, "lastOrderDaysAgo": 2 },
+        { "ordersPerWeekBefore": 2, "gallonsPerWeekBefore": 10, "gallonsPerWeekSince": 4, "lastOrderDaysAgo": 1 }
+      ],
       "labs": [
         {
           "kind": "FISIK_MIKRO",
@@ -131,6 +137,12 @@
         }
       },
       "createdDaysAgo": 400,
+      "stopped": [
+        { "ordersPerWeekBefore": 2, "gallonsPerWeekBefore": 12, "gallonsPerWeekSince": 3, "lastOrderDaysAgo": 4 },
+        { "ordersPerWeekBefore": 1.5, "gallonsPerWeekBefore": 9, "gallonsPerWeekSince": 2, "lastOrderDaysAgo": 6 },
+        { "ordersPerWeekBefore": 1, "gallonsPerWeekBefore": 6, "gallonsPerWeekSince": 0, "lastOrderDaysAgo": 12 },
+        { "ordersPerWeekBefore": 1.3, "gallonsPerWeekBefore": 8, "gallonsPerWeekSince": 3.5, "lastOrderDaysAgo": 9 }
+      ],
       "labs": [
         {
           "kind": "FISIK_MIKRO",
@@ -200,6 +212,10 @@
         }
       },
       "createdDaysAgo": 60,
+      "stopped": [
+        { "ordersPerWeekBefore": 1, "gallonsPerWeekBefore": 5, "gallonsPerWeekSince": 0, "lastOrderDaysAgo": 10 },
+        { "ordersPerWeekBefore": 1.3, "gallonsPerWeekBefore": 7.5, "gallonsPerWeekSince": 2, "lastOrderDaysAgo": 8 }
+      ],
       "labs": [],
       "hold": null
     },
@@ -244,6 +260,7 @@
         }
       },
       "createdDaysAgo": 400,
+      "stopped": [],
       "labs": [
         {
           "kind": "LENGKAP",

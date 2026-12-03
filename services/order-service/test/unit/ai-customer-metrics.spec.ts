@@ -4,11 +4,11 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { AiCustomerMetricsService, MAX_AI_DEPOTS } from '../../src/application/services/ai-customer-metrics.service';
+import { AiCustomerMetricsService, MAX_AI_DEPOTS, MAX_REGULARS, REGULAR_MIN_ORDERS } from '../../src/application/services/ai-customer-metrics.service';
 import { AiSpan } from '../../src/application/ports/ai-customer.repository';
 import { AiCustomerPrismaRepository } from '../../src/infrastructure/prisma/ai-customer.prisma.repository';
 import { AiCustomerMetricsController } from '../../src/modules/ai-customer-metrics.controller';
-import { AiCustomerMetricsDto, AiLiveOrdersQueryDto, AiSegmentsDto, AiSpansDto } from '../../src/modules/dto/ai-customer.dto';
+import { AiCustomerMetricsDto, AiLiveOrdersQueryDto, AiRegularsDto, AiSegmentsDto, AiSpansDto } from '../../src/modules/dto/ai-customer.dto';
 
 /*
  * HD-6 H3: the customer and gallon facts of the AI read API. The SQL itself runs on a real Postgres
@@ -255,5 +255,62 @@ describe('HD-20c area points', () => {
     const c = new AiCustomerMetricsController(metrics as never);
     await expect(c.areaPoints({ spans: [{ depotId: D1, from: from.toISOString(), to: to.toISOString() }] } as never)).resolves.toBe('p');
     expect(metrics.areaPoints).toHaveBeenCalledWith([span(D1)]);
+  });
+});
+
+describe('HD-AK3b regular customers (C-11)', () => {
+  const win = { depotId: D1, beforeFrom: new Date('2026-10-21T17:00:00.000Z'), sinceFrom: new Date('2026-11-18T17:00:00.000Z'), until: new Date('2026-12-02T17:00:00.000Z') };
+  const sqlRow = { ordersBefore: 5n, gallonsBefore: 20n, gallonsSince: 3n, lastOrderOn: '2026-11-20' };
+  const make = (rows: unknown[]) => {
+    const $queryRaw = jest.fn().mockResolvedValue(rows);
+    return { $queryRaw, repo: new AiCustomerPrismaRepository({ $queryRaw } as never) };
+  };
+
+  it('maps the rows to numbers with no identity, and asks for the 4-order floor in SQL, one grouped query', async () => {
+    const { repo, $queryRaw } = make([sqlRow, { ...sqlRow, lastOrderOn: null }]);
+    const rows = await repo.regularCustomers(win, REGULAR_MIN_ORDERS, 'Asia/Jakarta', 10);
+    expect(rows).toEqual([
+      { ordersBefore: 5, gallonsBefore: 20, gallonsSince: 3, lastOrderOn: '2026-11-20' },
+      { ordersBefore: 5, gallonsBefore: 20, gallonsSince: 3, lastOrderOn: null },
+    ]);
+    expect(Object.keys(rows![0]).sort()).toEqual(['gallonsBefore', 'gallonsSince', 'lastOrderOn', 'ordersBefore']);
+    expect($queryRaw).toHaveBeenCalledTimes(1);
+    const sql = $queryRaw.mock.calls[0][0] as { sql: string; values: unknown[] };
+    // the customer id only groups, it is never selected; the depot index is used by the depot + createdAt filter
+    expect(sql.sql).toContain('GROUP BY o."customerId"');
+    expect(sql.sql).not.toMatch(/SELECT[^F]*"customerId"/);
+    expect(sql.sql).toContain('HAVING COUNT(*) FILTER');
+    expect(sql.values).toEqual(expect.arrayContaining([D1, 'Asia/Jakarta', REGULAR_MIN_ORDERS, 11]));
+  });
+
+  it('is null past the limit (the caller refuses with 422)', async () => {
+    await expect(make([sqlRow, sqlRow]).repo.regularCustomers(win, 4, 'Asia/Jakarta', 1)).resolves.toBeNull();
+  });
+
+  it('the service reads with the zone and the cap, and answers 422 when there are too many', async () => {
+    const config = { businessTimeZone: 'Asia/Jakarta' } as never;
+    const regularCustomers = jest.fn().mockResolvedValueOnce([sqlRow]).mockResolvedValueOnce(null);
+    const service = new AiCustomerMetricsService({ regularCustomers } as never, config);
+    await expect(service.regulars(win)).resolves.toEqual({ rows: [sqlRow] });
+    expect(regularCustomers).toHaveBeenCalledWith(win, REGULAR_MIN_ORDERS, 'Asia/Jakarta', MAX_REGULARS);
+    await expect(service.regulars(win)).rejects.toThrow(UnprocessableEntityException);
+  });
+
+  it('the controller turns the ISO strings into dates', async () => {
+    const metrics = { regulars: jest.fn().mockResolvedValue('r') };
+    const c = new AiCustomerMetricsController(metrics as never);
+    const body = { depotId: D1, beforeFrom: win.beforeFrom.toISOString(), sinceFrom: win.sinceFrom.toISOString(), until: win.until.toISOString() };
+    await expect(c.regulars(body as never)).resolves.toBe('r');
+    expect(metrics.regulars).toHaveBeenCalledWith(win);
+  });
+
+  it('the DTO wants a uuid and windows in order, within a leap year', async () => {
+    const ok = { depotId: D1, beforeFrom: '2026-10-21T17:00:00.000Z', sinceFrom: '2026-11-18T17:00:00.000Z', until: '2026-12-02T17:00:00.000Z' };
+    const errors = async (body: object) => (await validate(plainToInstance(AiRegularsDto, body))).length;
+    expect(await errors(ok)).toBe(0);
+    expect(await errors({ ...ok, depotId: 'x' })).toBeGreaterThan(0);
+    expect(await errors({ ...ok, sinceFrom: '2026-10-01T00:00:00.000Z' })).toBeGreaterThan(0);
+    expect(await errors({ ...ok, until: '2026-11-01T00:00:00.000Z' })).toBeGreaterThan(0);
+    expect(await errors({ ...ok, until: '2028-01-01T00:00:00.000Z' })).toBeGreaterThan(0);
   });
 });

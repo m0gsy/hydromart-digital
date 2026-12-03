@@ -74,14 +74,14 @@ describe('customer metrics (C-)', () => {
       segments: jest.fn(async () => ({ active: 30, atRisk: 12, inactive: 50 })),
       ...over,
     };
-    return { sources, service: new CustomerMetricsService(scopes(scope), cumulative(held), sources as never) };
+    return { sources, service: new CustomerMetricsService(scopes(scope), cumulative(held), sources as never, {} as never) };
   };
   // the default answers a CLOSED month; askOpen answers while November is still running (held, never rounded)
   const ask = (s: CustomerMetricsService, id: string, q: Record<string, string> = NOVEMBER) => s.answer(id, user, q, CLOSED);
   const askOpen = (s: CustomerMetricsService, id: string, q: Record<string, string> = NOVEMBER) => s.answer(id, user, q, NOW);
 
   it('echoes every metric of the dictionary, with a unit and whole-month rule', () => {
-    expect(CUSTOMER_METRIC_IDS).toEqual(['C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'C-06', 'C-07', 'C-08', 'C-09', 'C-10']);
+    expect(CUSTOMER_METRIC_IDS).toEqual(['C-01', 'C-02', 'C-03', 'C-04', 'C-05', 'C-06', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11']);
     for (const id of CUSTOMER_METRIC_IDS) expect(CUSTOMER_METRICS[id].unit.length).toBeGreaterThan(0);
   });
 
@@ -382,7 +382,8 @@ describe('customer metrics (C-)', () => {
 
   it('never carries a name, phone or address: the answer passes the personal-data guard for every metric', async () => {
     const { service } = make();
-    for (const id of CUSTOMER_METRIC_IDS) {
+    // C-11 has its own describe below (it needs exactly one depot)
+    for (const id of CUSTOMER_METRIC_IDS.filter((x) => x !== 'C-11')) {
       const a = await ask(service, id, id === 'C-08' ? { from: '2026-09-01', to: '2026-11-30' } : NOVEMBER);
       expect(() => assertNoPersonalData(a)).not.toThrow();
     }
@@ -774,5 +775,126 @@ describe('gallon metrics (G-)', () => {
     });
     expect(await ask(balanceDown.service, 'G-02')).toMatchObject({ status: 'belum_ada' });
     await expect(ask(make().service, 'G-09')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+/*
+ * HD-AK3b C-11: the regular customers of ONE depot who stopped. The source rows carry no identity; what is under
+ * test is X (hold start or 14 days ago), the 7-day guard, the 50% rule, the privacy floor and the answer shape.
+ */
+describe('C-11 regular customers who stopped', () => {
+  const TODAY = new Date('2026-12-03T03:00:00.000Z'); // 10:00 WIB 3 Dec
+  const reg = (ordersBefore: number, gallonsBefore: number, gallonsSince: number, lastOrderOn: string | null = '2026-11-20') => ({
+    ordersBefore,
+    gallonsBefore,
+    gallonsSince,
+    lastOrderOn,
+  });
+  // before = 4 weeks, since (default) = 14 days = 2 weeks: stopped when gallonsSince < gallonsBefore / 4 (half the weekly rate x 2 weeks)
+  const FOUR = [reg(8, 40, 0), reg(4, 20, 4), reg(6, 60, 10), reg(5, 30, 0, null)];
+  const GONE = [reg(8, 40, 0), reg(4, 20, 0), reg(6, 60, 0)];
+  const make = (rows: unknown, holds: unknown = [], scope: ReadScope = ONE_TODAY, held: Record<string, string | null> = {}) => {
+    const sources = { regularCustomers: jest.fn(async () => rows) };
+    const stock = { holds: jest.fn(async () => holds) };
+    return { sources, stock, service: new CustomerMetricsService(scopes(scope), cumulative(held), sources as never, stock as never) };
+  };
+  const ONE_TODAY = scopeOf([span(D1, '2026-12-01', '2026-12-03')]);
+
+  it('answers anonymous rows sorted by the weekly gallons lost, labelled in order, with the default X (14 days ago)', async () => {
+    const { service, sources } = make(FOUR);
+    const a = await service.answer('C-11', user, { period: 'day' }, TODAY);
+    expect(a).toMatchObject({ metricId: 'C-11', status: 'ok', unit: 'orang, galon per minggu' });
+    expect(a.value).toEqual({
+      since: '2026-11-19',
+      sinceReason: 'default',
+      people: 4,
+      // lost per week: (40/4 - 0) 10, (60/4 - 10/2) 10, (30/4) 7.5, (20/4 - 4/2) 3
+      gallonsPerWeekLost: 30.5,
+      rows: [
+        { label: 'Pelanggan rutin 01', ordersPerWeekBefore: 2, gallonsPerWeekBefore: 10, gallonsPerWeekSince: 0, lastOrderOn: '2026-11-20' },
+        { label: 'Pelanggan rutin 02', ordersPerWeekBefore: 1.5, gallonsPerWeekBefore: 15, gallonsPerWeekSince: 5, lastOrderOn: '2026-11-20' },
+        { label: 'Pelanggan rutin 03', ordersPerWeekBefore: 1.3, gallonsPerWeekBefore: 7.5, gallonsPerWeekSince: 0, lastOrderOn: null },
+        { label: 'Pelanggan rutin 04', ordersPerWeekBefore: 1, gallonsPerWeekBefore: 5, gallonsPerWeekSince: 2, lastOrderOn: '2026-11-20' },
+      ],
+    });
+    // complete WIB days only: before [22 Oct, 19 Nov), since [19 Nov, 3 Dec); today (3 Dec) never counts
+    expect(sources.regularCustomers).toHaveBeenCalledWith(D1, {
+      beforeFrom: '2026-10-21T17:00:00.000Z',
+      sinceFrom: '2026-11-18T17:00:00.000Z',
+      until: '2026-12-02T17:00:00.000Z',
+    });
+    // no identity anywhere in the answer
+    expect(Object.keys((a.value as { rows: object[] }).rows[0]).sort()).toEqual(['gallonsPerWeekBefore', 'gallonsPerWeekSince', 'label', 'lastOrderOn', 'ordersPerWeekBefore']);
+  });
+
+  it('X is the WIB start day of an active hold, and a hold of 7 days or more is judged', async () => {
+    // 23:30 UTC on 25 Nov = 06:30 WIB on 26 Nov: the WIB day, not the UTC one
+    const { service, sources } = make(GONE, [{ depotId: D1, reasonCode: 'LAB_FAIL', note: null, startedAt: '2026-11-25T23:30:00.000Z' }]);
+    const a = await service.answer('C-11', user, { period: 'day' }, TODAY);
+    expect(a.value).toMatchObject({ since: '2026-11-26', sinceReason: 'hold' });
+    expect(sources.regularCustomers).toHaveBeenCalledWith(D1, expect.objectContaining({ sinceFrom: '2026-11-25T17:00:00.000Z', beforeFrom: '2026-10-28T17:00:00.000Z' }));
+    expect(a.label).toContain('awal hold');
+  });
+
+  it('a hold under 7 complete days old is belum_ada and nothing is read', async () => {
+    for (const [startedAt, days] of [['2026-11-30T05:00:00.000Z', 3], ['2026-11-26T05:00:00.000Z', 7]] as const) {
+      const { service, sources } = make(GONE, [{ depotId: D1, reasonCode: 'LAB_FAIL', note: null, startedAt }]);
+      const a = await service.answer('C-11', user, { period: 'day' }, TODAY);
+      if (days === 3) {
+        expect(a).toMatchObject({ status: 'belum_ada', value: null, reason: 'Hold baru 3 hari; pelanggan rutin dinilai setelah 7 hari.' });
+        expect(sources.regularCustomers).not.toHaveBeenCalled();
+      } else {
+        expect(a.status).toBe('ok'); // exactly 7 complete days is enough
+      }
+    }
+    // a hold that starts today is 0 days, never negative
+    const today = make(FOUR, [{ depotId: D1, reasonCode: 'OTHER', note: null, startedAt: '2026-12-03T01:00:00.000Z' }]);
+    expect((await today.service.answer('C-11', user, {}, TODAY)).reason).toContain('Hold baru 0 hari');
+  });
+
+  it('a weekly buyer who keeps buying is not stopped, and exactly 50% is not stopped either', async () => {
+    // 20 gal before = 5/week; since 2 weeks: 20 gal (10/week) keeps buying; 5 gal = 2.5/week = exactly half; 4 gal = 2/week is below half
+    const { service } = make([reg(4, 20, 20), reg(4, 20, 5), reg(4, 20, 4), reg(4, 20, 3), reg(4, 20, 0)]);
+    const a = await service.answer('C-11', user, { period: 'day' }, TODAY);
+    expect((a.value as { people: number }).people).toBe(3);
+    // a regular whose orders carried no gallons (before 0) cannot have stopped
+    const none = make([reg(4, 0, 0)]);
+    expect(await none.service.answer('C-11', user, { period: 'day' }, TODAY)).toMatchObject({ status: 'ok', value: { people: 0, rows: [], gallonsPerWeekLost: 0 } });
+  });
+
+  it('0 stopped people is a real answer; 1 or 2 is held back whole, never the rows', async () => {
+    const zero = await make([reg(5, 20, 20)]).service.answer('C-11', user, { period: 'day' }, TODAY);
+    expect(zero).toMatchObject({ status: 'ok', value: { people: 0, rows: [] } });
+    for (const n of [1, 2]) {
+      const a = await make(FOUR.slice(0, n)).service.answer('C-11', user, { period: 'day' }, TODAY);
+      expect(a).toMatchObject({ status: 'ditahan', value: null });
+      expect(a.reason).toContain('kurang dari 3');
+    }
+    expect((await make(FOUR.slice(0, 3)).service.answer('C-11', user, { period: 'day' }, TODAY)).status).toBe('ok');
+  });
+
+  it('is per ONE depot: several depots without depotId is a 400, with depotId it answers that depot, another depot is belum_ada', async () => {
+    const two = scopeOf([span(D1, '2026-12-01', '2026-12-03'), span(D2, '2026-12-01', '2026-12-03', PT_B)]);
+    const { service, sources } = make(FOUR, [], two);
+    await expect(service.answer('C-11', user, { period: 'day' }, TODAY)).rejects.toThrow('satu depot');
+    expect((await service.answer('C-11', user, { period: 'day', depotId: D2 }, TODAY)).status).toBe('ok');
+    expect(sources.regularCustomers).toHaveBeenCalledWith(D2, expect.anything());
+    expect(await service.answer('C-11', user, { period: 'day', depotId: '33333333-3333-4333-8333-333333333333' }, TODAY)).toMatchObject({ status: 'belum_ada' });
+    expect(await make(FOUR, [], NONE).service.answer('C-11', user, {}, TODAY)).toMatchObject({ status: 'belum_ada' });
+  });
+
+  it('any period sent is validated but the answer is today; depotId on another metric is a 400', async () => {
+    const { service } = make(FOUR);
+    expect((await service.answer('C-11', user, { period: 'month', date: '2026-10-10' }, TODAY)).period).toMatchObject({ unit: 'day', from: '2026-12-03' });
+    await expect(service.answer('C-11', user, { period: 'nonsense' }, TODAY)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.answer('C-04', user, { ...NOVEMBER, depotId: D1 }, CLOSED)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('is belum_ada when a source is down, ditahan when the depot history is not all readable', async () => {
+    expect(await make(null).service.answer('C-11', user, {}, TODAY)).toMatchObject({ status: 'belum_ada' });
+    expect(await make(FOUR, null).service.answer('C-11', user, {}, TODAY)).toMatchObject({ status: 'belum_ada' });
+    const held = make(FOUR, [], ONE_TODAY, { [D1]: '2026-12-01' });
+    expect(await held.service.answer('C-11', user, {}, TODAY)).toMatchObject({ status: 'ditahan', value: null });
+    expect(held.sources.regularCustomers).not.toHaveBeenCalled();
   });
 });

@@ -81,7 +81,18 @@ export interface GallonLedgerRow {
   depositRefundedInWindow: number;
 }
 
+/** order-service `internal/regular-customers`: one regular customer of a depot, anonymous (no id of any kind). */
+export interface RegularCustomerRow {
+  ordersBefore: number;
+  gallonsBefore: number;
+  gallonsSince: number;
+  /** The WIB date of the last counted order at the depot. */
+  lastOrderOn: string | null;
+}
+
 export interface AiCustomerSourcesPort {
+  /** C-11: the regular customers of one depot (>= 4 orders in `[beforeFrom, sinceFrom)`), with their counts in both windows. ISO instants. */
+  regularCustomers(depotId: string, w: { beforeFrom: string; sinceFrom: string; until: string }): Promise<RegularCustomerRow[] | null>;
   customerWindow(spans: readonly SourceSpan[], periodFrom: string): Promise<CustomerWindow | null>;
   cohorts(spans: readonly SourceSpan[]): Promise<CohortCell[] | null>;
   ratings(spans: readonly SourceSpan[]): Promise<RatingTotals | null>;

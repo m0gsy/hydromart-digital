@@ -194,4 +194,29 @@ describeRace('HD-6 H3 customer and gallon reads on real Postgres', () => {
     await at(other.id, '2026-11-10T03:00:00.000Z'); // another depot
     await expect(repo.cancelledBeforeDeparture([span(D1)])).resolves.toBe(baseline + 1);
   });
+  it('HD-AK3b C-11: regulars of one depot with counts before and since, only the 4-order floor, no identity, G-01 and P-04 counting', async () => {
+    const DEPOT = randomUUID();
+    const before = '2026-11-05T03:00:00.000Z'; // inside [beforeFrom, sinceFrom)
+    const since = '2026-11-25T03:00:00.000Z';
+    const w = { depotId: DEPOT, beforeFrom: new Date('2026-10-21T17:00:00.000Z'), sinceFrom: new Date('2026-11-18T17:00:00.000Z'), until: new Date('2026-12-02T17:00:00.000Z') };
+    const regular = randomUUID();
+    for (let i = 0; i < 4; i++) await order({ customerId: regular, depotId: DEPOT, at: before, gallons: 5 });
+    await order({ customerId: regular, depotId: DEPOT, at: before, gallons: 9, status: 'CANCELLED' }); // not counted anywhere
+    await order({ customerId: regular, depotId: DEPOT, at: before, gallons: 9, status: 'CREATED' }); // an order, but no gallons yet (G-01)
+    await order({ customerId: regular, depotId: DEPOT, at: since, gallons: 2 });
+    await order({ customerId: regular, depotId: DEPOT, at: '2026-12-02T16:30:00.000Z', gallons: 7 }); // 23:30 WIB 2 Dec: inside
+    await order({ customerId: regular, depotId: DEPOT, at: '2026-12-02T17:10:00.000Z', gallons: 7 }); // today: out
+    const three = randomUUID(); // 3 orders: not regular
+    for (let i = 0; i < 3; i++) await order({ customerId: three, depotId: DEPOT, at: before, gallons: 5 });
+    const late = randomUUID(); // 4 orders but only after the cut: not regular
+    for (let i = 0; i < 4; i++) await order({ customerId: late, depotId: DEPOT, at: since, gallons: 5 });
+    for (let i = 0; i < 4; i++) await order({ customerId: ANONYMOUS_CUSTOMER_ID, depotId: DEPOT, at: before, gallons: 5, walkIn: true }); // nobody
+    const elsewhere = randomUUID();
+    for (let i = 0; i < 4; i++) await order({ customerId: elsewhere, depotId: randomUUID(), at: before, gallons: 5 }); // another depot
+    const rows = await repo.regularCustomers(w, 4, 'Asia/Jakarta', 10);
+    // 5 counted before-orders (4 COMPLETED + 1 CREATED); gallons 20 before; since 2 + 7 = 9; last order 2 Dec 23:30 WIB
+    expect(rows).toEqual([{ ordersBefore: 5, gallonsBefore: 20, gallonsSince: 9, lastOrderOn: '2026-12-02' }]);
+    expect(Object.keys(rows![0]).sort()).toEqual(['gallonsBefore', 'gallonsSince', 'lastOrderOn', 'ordersBefore']);
+    await expect(repo.regularCustomers(w, 4, 'Asia/Jakarta', 0)).resolves.toBeNull();
+  });
 });

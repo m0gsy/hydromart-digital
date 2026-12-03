@@ -1642,3 +1642,47 @@ test('the read API (HD-AK2): stock per item, cover days, lab tests, the hold and
     await mock.close();
   }
 });
+
+test('the read API: C-11 regular customers who stopped, per ONE depot, no identity (HD-AK3b)', async () => {
+  const mock = await boot({}, () => Date.parse('2026-12-10T03:00:00Z'));
+  try {
+    const hq = await tokenOf(mock, user('HEAD_OFFICE'));
+    const ask = async (query, token = hq) => get(mock, `${READ_PATH}/customers?metric=C-11${query}`, token);
+    const [stg1, stg2, stg3, stg4] = FAKE_DEPOTS;
+
+    // 4 stopped regulars: rows, largest weekly loss first, labelled in order, four rate fields and a date, nothing else
+    const four = await (await ask(`&depotId=${stg2}`)).json();
+    assertEnvelope(four, 'customers', 'C-11');
+    assert.equal(four.status, 'ok');
+    assert.equal(four.value.people, 4);
+    assert.equal(four.value.sinceReason, 'default');
+    assert.equal(four.value.since, '2026-11-26', '14 days before 10 Dec');
+    assert.deepEqual(four.value.rows.map((r) => r.label), ['Pelanggan rutin 01', 'Pelanggan rutin 02', 'Pelanggan rutin 03', 'Pelanggan rutin 04']);
+    const drops = four.value.rows.map((r) => r.gallonsPerWeekBefore - r.gallonsPerWeekSince);
+    assert.deepEqual(drops, [...drops].sort((a, b) => b - a));
+    assert.equal(four.value.gallonsPerWeekLost, Math.round(drops.reduce((a, b) => a + b, 0) * 10) / 10);
+    for (const r of four.value.rows) assert.deepEqual(Object.keys(r).sort(), ['gallonsPerWeekBefore', 'gallonsPerWeekSince', 'label', 'lastOrderOn', 'ordersPerWeekBefore']);
+    assert.doesNotMatch(JSON.stringify(four), /customerId|"name"|phone|orderId/i);
+
+    // 2 people: held back whole; none: a real 0; a hold of 2 days: belum_ada with the contract's words
+    const two = await (await ask(`&depotId=${stg3}`)).json();
+    assert.deepEqual([two.status, two.value], ['ditahan', null]);
+    assert.match(two.reason, /kurang dari 3/);
+    const none = await (await ask(`&depotId=${stg4}`)).json();
+    assert.deepEqual([none.status, none.value.people, none.value.rows], ['ok', 0, []]);
+    const fresh = await (await ask(`&depotId=${stg1}`)).json();
+    assert.deepEqual([fresh.status, fresh.value, fresh.reason], ['belum_ada', null, 'Hold baru 2 hari; pelanggan rutin dinilai setelah 7 hari.']);
+
+    // per ONE depot: a network reader must name it; a depot-bound person needs no depotId; unknown depot is belum_ada
+    assert.equal((await ask('')).status, 400);
+    const unknown = await (await ask('&depotId=00000000-0000-4000-9000-0000000000ff')).json();
+    assert.equal(unknown.status, 'belum_ada');
+    const mine = await tokenOf(mock, user('SUPERVISOR'));
+    assert.equal((await ask('', mine)).status, 200);
+    // no split, no bucket, no untilTime; no token is 401
+    for (const q of ['&split=depot', '&bucket=day&from=2026-12-01&to=2026-12-02', '&untilTime=09:00&period=day']) assert.equal((await ask(`&depotId=${stg2}${q}`)).status, 400, q);
+    assert.equal((await get(mock, `${READ_PATH}/customers?metric=C-11&depotId=${stg2}`)).status, 401);
+  } finally {
+    await mock.close();
+  }
+});

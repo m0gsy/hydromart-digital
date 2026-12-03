@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsOptional, IsString, IsUUID } from 'class-validator';
 
 import { PeriodQueryDto } from './ai-read.dto';
 
@@ -8,6 +8,11 @@ export class CustomerQueryDto extends PeriodQueryDto {
   @ApiProperty({ example: 'C-01', description: 'A metric of the customer group (see the contract).' })
   @IsString()
   metric!: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'C-11 only (per ONE depot): the depot to answer for. Any other metric refuses it with 400.' })
+  @IsOptional()
+  @IsUUID()
+  depotId?: string;
 }
 
 /** The delivery route: same shape, its own group. */

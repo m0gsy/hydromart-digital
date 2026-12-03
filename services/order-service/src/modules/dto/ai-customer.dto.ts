@@ -56,3 +56,18 @@ export class AiLiveOrdersQueryDto {
   @Matches(UUID_LIST)
   depotIds!: string;
 }
+
+/** HD-AK3b (C-11): one depot, the start of the before window, the cut between before and since, and the end of since. */
+export class AiRegularsDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() depotId!: string;
+  @ApiProperty({ description: 'Start of the before window (ISO 8601).' }) @IsISO8601({ strict: true }) beforeFrom!: string;
+  @ApiProperty({ description: 'The cut: before is [beforeFrom, sinceFrom), since is [sinceFrom, until).' })
+  @IsISO8601({ strict: true })
+  @IsNotBefore('beforeFrom')
+  sinceFrom!: string;
+  @ApiProperty({ description: 'Exclusive end of since, not before sinceFrom, at most a leap year after beforeFrom.' })
+  @IsISO8601({ strict: true })
+  @IsNotBefore('sinceFrom')
+  @IsWithinDays('beforeFrom', 367)
+  until!: string;
+}

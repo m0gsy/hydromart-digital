@@ -10,6 +10,8 @@ import {
   CustomerWindowStats,
   RatingStats,
   RefillSplitStats,
+  RegularCustomerRow,
+  RegularWindows,
   SegmentThresholds,
 } from '../../application/ports/ai-customer.repository';
 import { ANONYMOUS_CUSTOMER_ID } from '../../domain/anonymous';
@@ -140,6 +142,37 @@ export class AiCustomerPrismaRepository implements AiCustomerRepository {
       repeat: n(head?.repeat),
       newAtDepot: perDepot.map((r) => ({ depotId: r.depotId, customers: n(r.customers) })),
     };
+  }
+
+  /**
+   * HD-AK3b C-11: per named customer of ONE depot over `[beforeFrom, until)`: counted orders before `sinceFrom`
+   * (P-04's count: not cancelled, not voided), gallons of DELIVERED or COMPLETED orders in each part (G-01's count),
+   * and the last order's day. Only customers with `minOrders` before `sinceFrom` come back, and the customer
+   * id is never selected: the rows are anonymous. Uses (depotId, createdAt) and order_items(orderId).
+   */
+  async regularCustomers(w: RegularWindows, minOrders: number, timeZone: string, limit: number): Promise<RegularCustomerRow[] | null> {
+    const at = (d: Date) => Prisma.sql`(${d.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
+    const done = Prisma.join([DbOrderStatus.DELIVERED, DbOrderStatus.COMPLETED].map((s) => Prisma.sql`${s}::"OrderStatus"`));
+    const rows = await this.prisma.$queryRaw<
+      { ordersBefore: bigint; gallonsBefore: bigint; gallonsSince: bigint; lastOrderOn: string | null }[]
+    >(Prisma.sql`
+      SELECT COUNT(*) FILTER (WHERE o."createdAt" < ${at(w.sinceFrom)})::bigint AS "ordersBefore",
+             COALESCE(SUM(g."q") FILTER (WHERE o."createdAt" < ${at(w.sinceFrom)} AND o."status" IN (${done})), 0)::bigint AS "gallonsBefore",
+             COALESCE(SUM(g."q") FILTER (WHERE o."createdAt" >= ${at(w.sinceFrom)} AND o."status" IN (${done})), 0)::bigint AS "gallonsSince",
+             to_char(MAX(o."createdAt") AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}, 'YYYY-MM-DD') AS "lastOrderOn"
+      FROM "orders" o
+      LEFT JOIN LATERAL (
+        SELECT SUM(i."quantity") AS "q" FROM "order_items" i WHERE i."orderId" = o."id" AND i."isGallon" = true
+      ) g ON true
+      WHERE o."depotId" = ${w.depotId}::uuid
+        AND o."createdAt" >= ${at(w.beforeFrom)} AND o."createdAt" < ${at(w.until)}
+        AND ${COUNTS} AND ${NAMED}
+      GROUP BY o."customerId"
+      HAVING COUNT(*) FILTER (WHERE o."createdAt" < ${at(w.sinceFrom)}) >= ${minOrders}
+      LIMIT ${limit + 1}
+    `);
+    if (rows.length > limit) return null;
+    return rows.map((r) => ({ ordersBefore: n(r.ordersBefore), gallonsBefore: n(r.gallonsBefore), gallonsSince: n(r.gallonsSince), lastOrderOn: r.lastOrderOn }));
   }
 
   async customerCohorts(spans: readonly AiSpan[], timeZone: string): Promise<CohortCell[]> {

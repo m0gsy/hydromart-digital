@@ -74,7 +74,26 @@ export interface AreaPoints {
   points: AreaPoint[];
 }
 
+/** HD-AK3b (C-11): one regular customer's counts at one depot, anonymous: no id, name, phone or address. */
+export interface RegularCustomerRow {
+  ordersBefore: number;
+  gallonsBefore: number;
+  gallonsSince: number;
+  /** The business-zone date (`YYYY-MM-DD`) of the customer's last counted order at the depot. */
+  lastOrderOn: string | null;
+}
+
+export interface RegularWindows {
+  depotId: string;
+  /** Start of the before window; it runs to `sinceFrom` (exclusive). The since window runs `[sinceFrom, until)`. */
+  beforeFrom: Date;
+  sinceFrom: Date;
+  until: Date;
+}
+
 export interface AiCustomerRepository {
+  /** C-11: named customers with at least `minOrders` counted orders at the depot in the before window, at most `limit`; null when there are more. */
+  regularCustomers(w: RegularWindows, minOrders: number, timeZone: string, limit: number): Promise<RegularCustomerRow[] | null>;
   /** HD-20c: at most `limit` pins; null when there are more (the caller refuses, never cuts). */
   areaPoints(spans: readonly AiSpan[], limit: number): Promise<AreaPoints | null>;
   customerWindow(spans: readonly AiSpan[], periodFrom: Date): Promise<CustomerWindowStats>;
