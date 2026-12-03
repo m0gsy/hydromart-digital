@@ -23,6 +23,7 @@ import {
 } from '../ports/loan-request.repository';
 import { NOTIFICATION_PORT, NotificationPort } from '../ports/notification.port';
 import { SUPERVISION_PORT, SupervisionPort } from '../ports/supervision.port';
+import { PendingSummary } from '../ports/pending-approvals.reader';
 import { EmployeeService } from './employee.service';
 import { LoanService } from './loan.service';
 
@@ -267,7 +268,8 @@ export class LoanRequestService {
   async decidableSummary(
     actorId: string,
     depotIds: readonly string[] | undefined,
-  ): Promise<{ count: number; oldestAt: Date | null }> {
+    items?: number,
+  ): Promise<PendingSummary> {
     const me = await this.employees.findByAuthSubjectId(actorId);
     const groups = await this.repo.pendingCountsByDepot(depotIds, me?.id ?? null);
     // ponytail: one depot-service read per depot, all at once (about a hundred depots at most
@@ -276,13 +278,30 @@ export class LoanRequestService {
     const deciders = await Promise.all(groups.map((g) => this.supervision.assistantOfDepot(g.depotId)));
     let count = 0;
     let oldestAt: Date | null = null;
+    const mine: string[] = [];
     for (const [i, g] of groups.entries()) {
       const decider = deciders[i];
       if (decider && decider !== actorId) continue;
       count += g.count;
+      mine.push(g.depotId);
       if (!oldestAt || g.oldestAt < oldestAt) oldestAt = g.oldestAt;
     }
-    return { count, oldestAt };
+    if (!items) return { count, oldestAt };
+    // HD-AK3a: the N oldest of exactly the depots counted above; the title is the kind only.
+    const rows = mine.length ? await this.repo.oldestPending(mine, me?.id ?? null, items) : [];
+    return {
+      count,
+      oldestAt,
+      items: rows.map((r) => ({
+        id: r.id,
+        title: 'Pengajuan kasbon',
+        amountRp: Math.round(Number(r.amount)),
+        requesterRole: null, // the request records the employee, not their role
+        createdAt: r.createdAt.toISOString(),
+        depotId: r.depotId,
+        href: '/hr/loans/requests',
+      })),
+    };
   }
 
   /** The decision queue, depot-scoped and paged like every other HR list. */

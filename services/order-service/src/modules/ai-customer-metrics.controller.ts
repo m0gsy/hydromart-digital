@@ -5,7 +5,7 @@ import { InternalAuthGuard, Public } from '@hydromart/platform';
 
 import { AiSpan } from '../application/ports/ai-customer.repository';
 import { AiCustomerMetricsService } from '../application/services/ai-customer-metrics.service';
-import { AiCustomerMetricsDto, AiLiveOrdersQueryDto, AiSegmentsDto, AiSpanDto, AiSpansDto } from './dto/ai-customer.dto';
+import { AiCustomerMetricsDto, AiLiveOrdersQueryDto, AiRegularsDto, AiSegmentsDto, AiSpanDto, AiSpansDto } from './dto/ai-customer.dto';
 
 const toSpans = (spans: AiSpanDto[]): AiSpan[] =>
   spans.map((s) => ({ depotId: s.depotId, from: new Date(s.from), to: new Date(s.to) }));
@@ -30,6 +30,22 @@ export class AiCustomerMetricsController {
   @ApiOperation({ summary: 'New, active and repeat customers over spans (internal service auth)' })
   customers(@Body() body: AiCustomerMetricsDto) {
     return this.metrics.customers(toSpans(body.spans), new Date(body.periodFrom));
+  }
+
+  @ApiOkResponse({ description: 'rows: { ordersBefore, gallonsBefore, gallonsSince, lastOrderOn } per regular customer of one depot, anonymous (no id of any kind). 422 past 5000.' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('regular-customers')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Regular customers of one depot with their before and since counts, anonymous (internal service auth)' })
+  regulars(@Body() body: AiRegularsDto) {
+    return this.metrics.regulars({
+      depotId: body.depotId,
+      beforeFrom: new Date(body.beforeFrom),
+      sinceFrom: new Date(body.sinceFrom),
+      until: new Date(body.until),
+    });
   }
 
   @ApiOkResponse({ description: 'points: k (a number within this answer, never an id), lat, lng, orders, galon, one per customer per pin (lat and lng null = no pin). 422 past the cap.' })

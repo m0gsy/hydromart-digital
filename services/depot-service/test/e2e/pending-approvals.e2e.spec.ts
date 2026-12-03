@@ -32,11 +32,11 @@ const OLDEST = new Date('2026-11-20T01:02:03.000Z');
 describe('Pending approvals, internal (e2e)', () => {
   let app: INestApplication;
   const reader = {
-    priceOverrides: jest.fn<ReturnType<PendingApprovalsReader['priceOverrides']>, [readonly string[] | undefined]>(
+    priceOverrides: jest.fn<ReturnType<PendingApprovalsReader['priceOverrides']>, [readonly string[] | undefined, number | undefined]>(
       async () => ({ count: 2, oldestAt: OLDEST }),
     ),
-    franchiseApplications: jest.fn(async () => ({ count: 1, oldestAt: OLDEST })),
-    approvals: jest.fn<ReturnType<PendingApprovalsReader['approvals']>, [readonly string[] | undefined, string]>(
+    franchiseApplications: jest.fn(async (_items?: number) => ({ count: 1, oldestAt: OLDEST })),
+    approvals: jest.fn<ReturnType<PendingApprovalsReader['approvals']>, [readonly string[] | undefined, string, number | undefined]>(
       async () => ({ count: 0, oldestAt: null }),
     ),
   };
@@ -95,20 +95,30 @@ describe('Pending approvals, internal (e2e)', () => {
   it('answers the depots it is given, as a count and the oldest time', async () => {
     const res = await get(`price-overrides?${who}&depotIds=${D1},${D2}`).expect(200);
     expect(res.body).toEqual({ count: 2, oldestAt: OLDEST.toISOString() });
-    expect(reader.priceOverrides).toHaveBeenLastCalledWith([D1, D2]);
+    expect(reader.priceOverrides).toHaveBeenLastCalledWith([D1, D2], undefined);
   });
 
   it('reads the whole network when no depot is named', async () => {
     await get(`price-overrides?${who}`).expect(200);
-    expect(reader.priceOverrides).toHaveBeenLastCalledWith(undefined);
+    expect(reader.priceOverrides).toHaveBeenLastCalledWith(undefined, undefined);
     await get(`franchise-applications?${who}`).expect(200);
-    expect(reader.franchiseApplications).toHaveBeenCalledWith();
+    expect(reader.franchiseApplications).toHaveBeenCalledWith(undefined);
   });
 
   it('leaves out what the person raised, for every depot named, repeated or listed', async () => {
     const res = await get(`approvals?${who}&depotIds=${D1}&depotIds=${D2}`).expect(200);
     expect(res.body).toEqual({ count: 0, oldestAt: null });
-    expect(reader.approvals).toHaveBeenLastCalledWith([D1, D2], ACTOR);
+    expect(reader.approvals).toHaveBeenLastCalledWith([D1, D2], ACTOR, undefined);
+  });
+
+  it('passes items=N down, and refuses it outside 1..10', async () => {
+    await get(`price-overrides?${who}&items=3`).expect(200);
+    expect(reader.priceOverrides).toHaveBeenLastCalledWith(undefined, 3);
+    await get(`franchise-applications?${who}&items=10`).expect(200);
+    expect(reader.franchiseApplications).toHaveBeenLastCalledWith(10);
+    await get(`approvals?${who}&items=2`).expect(200);
+    expect(reader.approvals).toHaveBeenLastCalledWith(undefined, ACTOR, 2);
+    for (const bad of ['0', '11', 'x', '1.5']) await get(`approvals?${who}&items=${bad}`).expect(400);
   });
 
   it('turns away anyone without the internal key, a staff session included', async () => {
@@ -194,5 +204,78 @@ describe('PendingApprovalsPrismaReader', () => {
       _count: { _all: true },
       _min: { createdAt: true },
     });
+  });
+});
+
+describe('PendingApprovalsPrismaReader items (HD-AK3a)', () => {
+  const T1 = new Date('2026-11-20T01:02:03.000Z');
+  const agg = () => jest.fn(async () => ({ _count: { _all: 9 }, _min: { createdAt: T1, submittedAt: T1 } }));
+  const prisma = {
+    priceOverrideProposal: { aggregate: agg(), findMany: jest.fn() },
+    franchiseApplication: { aggregate: agg(), findMany: jest.fn() },
+    approval: { aggregate: agg(), findMany: jest.fn() },
+  };
+  const reader = new PendingApprovalsPrismaReader(prisma as unknown as PrismaService);
+
+  it('answers no items key and runs no extra query when items is absent', async () => {
+    const out = await reader.priceOverrides([D1]);
+    expect(out).toEqual({ count: 9, oldestAt: T1 });
+    expect('items' in out).toBe(false);
+    expect(prisma.priceOverrideProposal.findMany).not.toHaveBeenCalled();
+    expect('items' in (await reader.franchiseApplications())).toBe(false);
+    expect('items' in (await reader.approvals([D1], ACTOR))).toBe(false);
+  });
+
+  it('price changes: the N oldest of the counted set, titled from product and depot code, with the impact in rupiah', async () => {
+    prisma.priceOverrideProposal.findMany.mockResolvedValue([
+      { id: 'p1', depotId: D1, depot: { code: 'JKT-01' }, productName: 'Galon 19L', currentPrice: '20000', adjustType: 'ABSOLUTE', value: '18000', createdAt: T1 },
+    ]);
+    const out = await reader.priceOverrides([D1], 2);
+    expect(prisma.priceOverrideProposal.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { status: PriceOverrideStatus.PENDING, depotId: { in: [D1] } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: 2,
+      }),
+    );
+    expect(out.items).toEqual([
+      { id: 'p1', title: 'Ubah harga Galon 19L di JKT-01', amountRp: 2000, requesterRole: null, createdAt: T1.toISOString(), depotId: D1, href: '/hq/pricing' },
+    ]);
+  });
+
+  it('franchise applications: no depot, a stage label and no typed text, opened at its own page', async () => {
+    prisma.franchiseApplication.findMany.mockResolvedValue([{ id: 'f1', stage: 'SURVEY', submittedAt: T1 }]);
+    const out = await reader.franchiseApplications(1);
+    expect(prisma.franchiseApplication.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { stage: { notIn: [FranchiseAppStage.APPROVED, FranchiseAppStage.REJECTED] } },
+        orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+        take: 1,
+      }),
+    );
+    expect(out.items).toEqual([
+      { id: 'f1', title: 'Pengajuan franchise, tahap survei', amountRp: null, requesterRole: null, createdAt: T1.toISOString(), depotId: null, href: '/hq/applications/f1' },
+    ]);
+  });
+
+  it('approvals: the same exclusions as the count (own item), a type label, never the typed title', async () => {
+    prisma.approval.findMany.mockResolvedValue([
+      { id: 'a1', depotId: D2, depot: { code: 'BDG-02' }, type: 'COD_VARIANCE', amountIdr: 15000, createdAt: T1 },
+    ]);
+    const out = await reader.approvals([D1, D2], ACTOR, 3);
+    expect(prisma.approval.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          status: { in: [ApprovalStatus.PENDING, ApprovalStatus.HELD] },
+          depotId: { in: [D1, D2] },
+          submittedBy: { not: ACTOR },
+        },
+        take: 3,
+      }),
+    );
+    expect(prisma.approval.findMany.mock.calls.at(-1)![0].select).not.toHaveProperty('title');
+    expect(out.items).toEqual([
+      { id: 'a1', title: 'Persetujuan selisih COD di BDG-02', amountRp: 15000, requesterRole: null, createdAt: T1.toISOString(), depotId: D2, href: '/dashboard/approvals/a1' },
+    ]);
   });
 });

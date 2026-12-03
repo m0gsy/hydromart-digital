@@ -95,6 +95,13 @@ class FakeRepo implements LoanRequestRepository {
   async listByEmployee(employeeId: string): Promise<LoanRequest[]> {
     return this.rows.filter((r) => r.employeeId === employeeId).map((r) => ({ ...r }));
   }
+  async oldestPending(depotIds: readonly string[], excludeEmployeeId: string | null, take: number) {
+    return this.rows
+      .filter((r) => r.status === 'PENDING' && depotIds.includes(r.depotId) && r.employeeId !== excludeEmployeeId)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+      .slice(0, take)
+      .map((r) => ({ id: r.id, depotId: r.depotId, amount: r.amount, createdAt: r.createdAt }));
+  }
   async pendingCountsByDepot(
     depotIds: readonly string[] | undefined,
     excludeEmployeeId: string | null,
@@ -775,6 +782,27 @@ describe('LoanRequestService.decidableSummary', () => {
     await repo.create({ employeeId: 'emp-3', depotId: DEPOT_C, amount: 1, reason: 'c' });
     await svc.decidableSummary(ASV, undefined);
     expect(lookups.peak).toBe(3);
+  });
+
+  it('answers the N oldest items of exactly the counted depots, titled by kind only, never the reason', async () => {
+    const { svc, repo } = make({ assistant: ASV });
+    await repo.create({ employeeId: 'emp-1', depotId: DEPOT_A, amount: 1500, reason: 'hubungi 081234567890' });
+    await repo.create({ employeeId: 'emp-2', depotId: DEPOT_B, amount: 2500, reason: 'b' });
+    await repo.create({ employeeId: 'emp-asv', depotId: DEPOT_B, amount: 9, reason: 'mine' });
+    repo.rows[1]!.createdAt = OLD;
+    const out = await svc.decidableSummary(ASV, undefined, 1);
+    expect(out.count).toBe(2);
+    expect(out.items).toEqual([
+      { id: repo.rows[1]!.id, title: 'Pengajuan kasbon', amountRp: 2500, requesterRole: null, createdAt: OLD.toISOString(), depotId: DEPOT_B, href: '/hr/loans/requests' },
+    ]);
+    expect(JSON.stringify(out)).not.toContain('0812');
+    expect('items' in (await svc.decidableSummary(ASV, undefined))).toBe(false);
+  });
+
+  it('asks for no items when no depot is this person to decide', async () => {
+    const { svc, repo } = make({ assistant: 'someone-else' });
+    await repo.create({ employeeId: 'emp-1', depotId: DEPOT_A, amount: 1, reason: 'a' });
+    await expect(svc.decidableSummary(ASV, undefined, 3)).resolves.toEqual({ count: 0, oldestAt: null, items: [] });
   });
 
   it('answers nothing for depots another assistant decides, held to the depots given', async () => {

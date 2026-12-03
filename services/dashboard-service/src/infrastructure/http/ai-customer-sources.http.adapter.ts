@@ -10,6 +10,7 @@ import {
   GallonLedgerRow,
   RatingTotals,
   RefillTotals,
+  RegularCustomerRow,
   SegmentTotals,
   SourceSpan,
 } from '../../application/ports/ai-customer-sources.port';
@@ -75,6 +76,18 @@ export class AiCustomerSourcesHttpAdapter implements AiCustomerSourcesPort {
       repeat: b.repeat as number,
       newAtDepot: rows.map((r) => ({ depotId: (r as { depotId: string }).depotId, customers: (r as { customers: number }).customers })),
     };
+  }
+
+  async regularCustomers(depotId: string, w: { beforeFrom: string; sinceFrom: string; until: string }): Promise<RegularCustomerRow[] | null> {
+    const b = await this.order('regular-customers', { depotId, ...w });
+    if (!isObj(b) || !Array.isArray(b.rows)) return null;
+    const ok = (b.rows as unknown[]).every(
+      (r) => isObj(r) && allCounts(r, ['ordersBefore', 'gallonsBefore', 'gallonsSince']) && (r.lastOrderOn === null || (typeof r.lastOrderOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.lastOrderOn))),
+    );
+    // Only the four known fields are read: whatever else a source sends (an id, say) goes no further.
+    return ok
+      ? (b.rows as RegularCustomerRow[]).map((r) => ({ ordersBefore: r.ordersBefore, gallonsBefore: r.gallonsBefore, gallonsSince: r.gallonsSince, lastOrderOn: r.lastOrderOn }))
+      : null;
   }
 
   async cohorts(spans: readonly SourceSpan[]): Promise<CohortCell[] | null> {

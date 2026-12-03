@@ -30,7 +30,7 @@ export class PendingApprovalsController {
   @Get('price-overrides')
   @ApiOperation({ summary: 'Price-override proposals waiting for head office (internal)' })
   priceOverrides(@Query() query: PendingSummaryQueryDto): Promise<PendingSummary> {
-    return this.reader.priceOverrides(query.depotIds);
+    return this.reader.priceOverrides(query.depotIds, query.items);
   }
 
   @ApiOkResponse({ description: '{ count, oldestAt }: applications not yet approved or rejected' })
@@ -39,9 +39,9 @@ export class PendingApprovalsController {
   @ApiSecurity('internal-key')
   @Get('franchise-applications')
   @ApiOperation({ summary: 'Franchise applications waiting for a decision (internal)' })
-  franchiseApplications(@Query() _query: PendingSummaryQueryDto): Promise<PendingSummary> {
+  franchiseApplications(@Query() query: PendingSummaryQueryDto): Promise<PendingSummary> {
     // No depot and no applicant among the staff: the queue is the same for every reviewer.
-    return this.reader.franchiseApplications();
+    return this.reader.franchiseApplications(query.items);
   }
 
   @ApiOkResponse({ description: '{ count, oldestAt }: depot approval items PENDING or HELD' })
@@ -51,6 +51,6 @@ export class PendingApprovalsController {
   @Get('approvals')
   @ApiOperation({ summary: "Depot approval items waiting for this person's decision (internal)" })
   approvals(@Query() query: PendingSummaryQueryDto): Promise<PendingSummary> {
-    return this.reader.approvals(query.depotIds, query.actorId);
+    return this.reader.approvals(query.depotIds, query.actorId, query.items);
   }
 }

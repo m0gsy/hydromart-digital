@@ -58,6 +58,19 @@ export class LoanRequestPrismaRepository implements LoanRequestRepository {
     }));
   }
 
+  oldestPending(depotIds: readonly string[], excludeEmployeeId: string | null, take: number) {
+    return this.prisma.loanRequest.findMany({
+      where: {
+        status: 'PENDING',
+        depotId: { in: [...depotIds] },
+        ...(excludeEmployeeId ? { employeeId: { not: excludeEmployeeId } } : {}),
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take,
+      select: { id: true, depotId: true, amount: true, createdAt: true },
+    });
+  }
+
   async listAll(
     filter: LoanRequestListFilter,
   ): Promise<{ rows: LoanRequestListRow[]; total: number }> {

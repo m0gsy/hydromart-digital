@@ -1,6 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsOptional, IsString, IsUUID, Length } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Max,
+  Min,
+} from 'class-validator';
 
 /**
  * HD-11: the person dashboard-service asks for, read from their verified token. Each queue
@@ -36,4 +46,17 @@ export class PendingSummaryQueryDto {
   @ArrayMaxSize(100)
   @IsUUID('all', { each: true })
   depotIds?: string[];
+
+  /** HD-AK3a: absent = the count answer exactly as before. */
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 10,
+    description: 'Also answer the N oldest items of exactly the set that is counted (1..10).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'items harus bilangan bulat 1 sampai 10' })
+  @Min(1, { message: 'items harus bilangan bulat 1 sampai 10' })
+  @Max(10, { message: 'items harus bilangan bulat 1 sampai 10' })
+  items?: number;
 }

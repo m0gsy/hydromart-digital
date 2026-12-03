@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AuthenticatedUser, Can, CurrentUser, ExternalAccess } from '@hydromart/platform';
@@ -7,7 +7,7 @@ import {
   PendingApprovals,
   PendingApprovalsService,
 } from '../application/services/pending-approvals.service';
-import { PendingApprovalsResponseDto } from './dto/pending-approvals.dto';
+import { PendingApprovalsQueryDto, PendingApprovalsResponseDto } from './dto/pending-approvals.dto';
 
 /**
  * HD-11: "jumlah persetujuan yang menunggu" for the AI web's Command Center
@@ -27,7 +27,10 @@ export class PendingApprovalsController {
   @Can('pendingApprovals')
   @Get('pending-approvals')
   @ApiOperation({ summary: 'How many items wait for my decision, per queue I decide' })
-  pendingApprovals(@CurrentUser() user: AuthenticatedUser): Promise<PendingApprovals> {
-    return this.pending.forCaller(user);
+  pendingApprovals(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: PendingApprovalsQueryDto,
+  ): Promise<PendingApprovals> {
+    return this.pending.forCaller(user, query.items);
   }
 }

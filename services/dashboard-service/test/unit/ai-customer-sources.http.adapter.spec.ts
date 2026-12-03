@@ -235,3 +235,32 @@ describe('AiCustomerSourcesHttpAdapter (HD-6 H3)', () => {
     }
   });
 });
+
+describe('AiCustomerSourcesHttpAdapter regularCustomers (HD-AK3b C-11)', () => {
+  const W = { beforeFrom: '2026-10-21T17:00:00.000Z', sinceFrom: '2026-11-18T17:00:00.000Z', until: '2026-12-02T17:00:00.000Z' };
+  const row = { ordersBefore: 5, gallonsBefore: 20, gallonsSince: 1, lastOrderOn: '2026-11-20' };
+
+  it('posts one depot and the windows, and keeps only the four anonymous fields of each row', async () => {
+    const calls = answer({ rows: [{ ...row, customerId: 'c1', name: 'Budi' }, { ...row, lastOrderOn: null }] });
+    await expect(adapter().regularCustomers(D1, W)).resolves.toEqual([row, { ...row, lastOrderOn: null }]);
+    expect(calls[0].url.pathname).toBe('/api/v1/reports/internal/regular-customers');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ depotId: D1, ...W });
+  });
+
+  it.each(BROKEN)('is null for %s', async (_n, body, ok) => {
+    answer(body, ok);
+    expect(await adapter().regularCustomers(D1, W)).toBeNull();
+  });
+
+  it.each([
+    [{ rows: 'x' }],
+    [{ rows: [{ ...row, gallonsSince: -1 }] }],
+    [{ rows: [{ ...row, ordersBefore: 1.5 }] }],
+    [{ rows: [{ ...row, lastOrderOn: '20 Nov' }] }],
+    [{ rows: [{ ...row, lastOrderOn: 5 }] }],
+    [{ rows: [null] }],
+  ])('is null for a shape it does not know %#', async (body) => {
+    answer(body);
+    expect(await adapter().regularCustomers(D1, W)).toBeNull();
+  });
+});

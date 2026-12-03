@@ -131,4 +131,74 @@ describe('PendingApprovalSourcesHttpAdapter', () => {
       new PendingApprovalSourcesHttpAdapter(config()).count('approvals', { actorId: ACTOR, role: 'MANAGER' }),
     ).rejects.toThrow();
   });
+
+  describe('items', () => {
+    const item = (id: string, createdAt: string, over: object = {}) => ({
+      id, title: 'Klaim biaya bahan bakar', amountRp: 1000, requesterRole: 'KURIR', createdAt, depotId: D1, href: '/dashboard/expense-claims', ...over,
+    });
+
+    it('asks for items only when told to, and answers them as written', async () => {
+      fetchMock.mockResolvedValue(answer({ count: 1, oldestAt: null, items: [item('a', '2026-11-20T08:00:00+07:00')] }));
+      const adapter = new PendingApprovalSourcesHttpAdapter(config());
+      await expect(adapter.count('expenses', { actorId: ACTOR, role: 'FINANCE' }, 3)).resolves.toEqual({
+        count: 1,
+        oldestAt: null,
+        items: [item('a', '2026-11-20T01:00:00.000Z')],
+      });
+      expect(urlOf().searchParams.get('items')).toBe('3');
+      await adapter.count('expenses', { actorId: ACTOR, role: 'FINANCE' });
+      expect(urlOf(1).searchParams.has('items')).toBe(false);
+    });
+
+    it('keeps the count and omits items when an older holder answers none (single call and chunks)', async () => {
+      fetchMock.mockResolvedValue(answer({ count: 3, oldestAt: null }));
+      const adapter = new PendingApprovalSourcesHttpAdapter(config());
+      await expect(adapter.count('expenses', { actorId: ACTOR, role: 'FINANCE' }, 2)).resolves.toEqual({ count: 3, oldestAt: null });
+      const ids = Array.from({ length: 150 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+      let n = 0;
+      fetchMock.mockImplementation(async () =>
+        answer(n++ === 0 ? { count: 1, oldestAt: null, items: [item('a', '2026-11-03T00:00:00.000Z')] } : { count: 1, oldestAt: null }),
+      );
+      const got = await adapter.count('expenses', { actorId: ACTOR, role: 'FINANCE', depotIds: ids }, 2);
+      expect(got).toEqual({ count: 2, oldestAt: null });
+    });
+
+    it('passes through no more than N items, even from a holder that sends more', async () => {
+      fetchMock.mockResolvedValue(answer({ count: 3, oldestAt: null, items: [item('a', '2026-11-03T00:00:00.000Z'), item('b', '2026-11-04T00:00:00.000Z')] }));
+      const got = await new PendingApprovalSourcesHttpAdapter(config()).count('expenses', { actorId: ACTOR, role: 'FINANCE' }, 1);
+      expect(got.items!.map((i) => i.id)).toEqual(['a']);
+    });
+
+    it('keeps the N oldest across depot chunks, ties by id', async () => {
+      const ids = Array.from({ length: 150 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+      const parts = [
+        [item('b', '2026-11-03T00:00:00.000Z'), item('d', '2026-11-09T00:00:00.000Z')],
+        [item('a', '2026-11-03T00:00:00.000Z'), item('c', '2026-11-04T00:00:00.000Z')],
+      ];
+      let n = 0;
+      fetchMock.mockImplementation(async () => answer({ count: 2, oldestAt: '2026-11-03T00:00:00.000Z', items: parts[n++] }));
+      const got = await new PendingApprovalSourcesHttpAdapter(config()).count(
+        'expenses',
+        { actorId: ACTOR, role: 'FINANCE', depotIds: ids },
+        3,
+      );
+      expect(got.count).toBe(4);
+      expect(got.items!.map((i) => i.id)).toEqual(['a', 'b', 'c']);
+      expect(urlOf(0).searchParams.get('items')).toBe('3');
+    });
+
+    it.each([
+      ['an item that is not an object', [null]],
+      ['a title that is not text', [item('a', '2026-11-03T00:00:00.000Z', { title: 5 })]],
+      ['an amount that is text', [item('a', '2026-11-03T00:00:00.000Z', { amountRp: '5' })]],
+      ['a time that is not a time', [item('a', 'yesterday')]],
+      ['a depot that is a number', [item('a', '2026-11-03T00:00:00.000Z', { depotId: 3 })]],
+      ['an href that is not a path', [item('a', '2026-11-03T00:00:00.000Z', { href: 'https://evil.example' })]],
+    ])('rejects an answer with %s', async (_label, items) => {
+      fetchMock.mockResolvedValue(answer({ count: 1, oldestAt: null, items }));
+      await expect(
+        new PendingApprovalSourcesHttpAdapter(config()).count('expenses', { actorId: ACTOR, role: 'FINANCE' }, 2),
+      ).rejects.toThrow();
+    });
+  });
 });

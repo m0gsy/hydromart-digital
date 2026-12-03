@@ -9,6 +9,8 @@ import {
   CustomerWindowStats,
   RatingStats,
   RefillSplitStats,
+  RegularCustomerRow,
+  RegularWindows,
   SegmentThresholds,
 } from '../ports/ai-customer.repository';
 import { OrderConfigService } from '../../config/order-config.service';
@@ -18,6 +20,10 @@ import { ORDER_TOKENS } from '../tokens';
 export const MAX_AI_DEPOTS = 100;
 /** HD-20c: most distinct (customer, pin) rows one areas read may carry; past it is 422. */
 export const MAX_AREA_POINTS = 50_000;
+/** HD-AK3b: most regular customers of one depot one C-11 read may carry; past it is 422. */
+export const MAX_REGULARS = 5000;
+/** HD-AK3b: a regular customer averages at least one order a week over the 28 days before the cut. */
+export const REGULAR_MIN_ORDERS = 4;
 
 /**
  * HD-6 H3: customer, rating and gallon facts for the AI read API, over the spans the caller may
@@ -50,6 +56,12 @@ export class AiCustomerMetricsService {
   customers(spans: readonly AiSpan[], periodFrom: Date): Promise<CustomerWindowStats> {
     this.check(spans);
     return this.repo.customerWindow(spans, periodFrom);
+  }
+
+  async regulars(w: RegularWindows): Promise<{ rows: RegularCustomerRow[] }> {
+    const rows = await this.repo.regularCustomers(w, REGULAR_MIN_ORDERS, this.config.businessTimeZone, MAX_REGULARS);
+    if (!rows) throw new UnprocessableEntityException(`Lebih dari ${MAX_REGULARS} pelanggan rutin; persempit rentang.`);
+    return { rows };
   }
 
   async areaPoints(spans: readonly AiSpan[]): Promise<AreaPoints> {

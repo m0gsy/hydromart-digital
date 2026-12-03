@@ -58,6 +58,12 @@ export interface LoanRequestRepository {
     depotIds: readonly string[] | undefined,
     excludeEmployeeId: string | null,
   ): Promise<Array<{ depotId: string; count: number; oldestAt: Date }>>;
+  /** HD-AK3a: the `take` oldest PENDING requests of these depots, leaving out one employee's own. */
+  oldestPending(
+    depotIds: readonly string[],
+    excludeEmployeeId: string | null,
+    take: number,
+  ): Promise<Array<Pick<LoanRequest, 'id' | 'depotId' | 'amount' | 'createdAt'>>>;
   /**
    * Answer a request — but only while it is still PENDING; null when somebody else got there
    * first. `seenUpdatedAt` is checked by the service, not here.

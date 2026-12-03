@@ -33,7 +33,7 @@ describe('Pending approvals, internal (HTTP)', () => {
     count: 2,
     oldestAt: OLDEST,
   }));
-  const decidableSummary = jest.fn<Promise<PendingSummary>, [string, readonly string[] | undefined]>(
+  const decidableSummary = jest.fn<Promise<PendingSummary>, [string, readonly string[] | undefined, number | undefined]>(
     async () => ({ count: 1, oldestAt: null }),
   );
   let employee: { id: string } | null = { id: 'emp-me' };
@@ -80,6 +80,7 @@ describe('Pending approvals, internal (HTTP)', () => {
       depotIds: [D1],
       notEmployeeId: 'emp-me',
       notManagerDecidedBy: null,
+      items: undefined,
     });
   });
 
@@ -94,6 +95,7 @@ describe('Pending approvals, internal (HTTP)', () => {
       depotIds: undefined,
       notEmployeeId: null,
       notManagerDecidedBy: ACTOR,
+      items: undefined,
     });
   });
 
@@ -151,7 +153,29 @@ describe('Pending approvals, internal (HTTP)', () => {
   it('answers kasbon with the decision inbox rule, for the depots given', async () => {
     const res = await get(`kasbon?actorId=${ACTOR}&role=ASSISTANT_SUPERVISOR&depotIds=${D1}&depotIds=${D1}`).expect(200);
     expect(res.body).toEqual({ count: 1, oldestAt: null });
-    expect(decidableSummary).toHaveBeenLastCalledWith(ACTOR, [D1, D1]);
+    expect(decidableSummary).toHaveBeenLastCalledWith(ACTOR, [D1, D1], undefined);
+  });
+
+  it('passes items=N to both leave stages and kasbon, merges the stages oldest first, and refuses 0 and 11', async () => {
+    const mk = (id: string, createdAt: string) => ({
+      id, title: 'Cuti tahunan, 2 hari kerja', amountRp: null, requesterRole: null, createdAt, depotId: D1, href: '/hr/leave',
+    });
+    leave.mockClear();
+    leave
+      .mockResolvedValueOnce({ count: 2, oldestAt: OLDEST, items: [mk('b', '2026-11-05T00:00:00.000Z'), mk('d', '2026-11-09T00:00:00.000Z')] })
+      .mockResolvedValueOnce({ count: 2, oldestAt: OLDEST, items: [mk('a', '2026-11-05T00:00:00.000Z'), mk('c', '2026-11-06T00:00:00.000Z')] });
+    const res = await get(`leave?actorId=${ACTOR}&role=HR&items=3`).expect(200);
+    expect(res.body.count).toBe(4);
+    expect(res.body.items.map((i: { id: string }) => i.id)).toEqual(['a', 'b', 'c']);
+    expect(leave.mock.calls.every(([f]) => f.items === 3)).toBe(true);
+    // A stage with no items array (nothing waits there) merges as empty.
+    leave.mockResolvedValueOnce({ count: 0, oldestAt: null }).mockResolvedValueOnce({ count: 0, oldestAt: null });
+    expect((await get(`leave?actorId=${ACTOR}&role=HR&items=3`).expect(200)).body.items).toEqual([]);
+    await get(`kasbon?actorId=${ACTOR}&role=ASSISTANT_SUPERVISOR&items=2`).expect(200);
+    expect(decidableSummary).toHaveBeenLastCalledWith(ACTOR, undefined, 2);
+    // Without items, the answer has no items key.
+    expect(Object.keys((await get(`leave?actorId=${ACTOR}&role=HR`).expect(200)).body)).toEqual(['count', 'oldestAt']);
+    for (const bad of ['0', '11', 'x', '1.5']) await get(`leave?actorId=${ACTOR}&role=HR&items=${bad}`).expect(400);
   });
 
   it('turns away a call without the internal key, and a query of the wrong shape', async () => {
@@ -187,5 +211,29 @@ describe('PendingApprovalsPrismaReader', () => {
       _count: { _all: true },
       _min: { createdAt: true },
     });
+  });
+});
+
+describe('PendingApprovalsPrismaReader items (HD-AK3a)', () => {
+  const T1 = new Date('2026-11-20T01:02:03.000Z');
+  const aggregate = jest.fn(async () => ({ _count: { _all: 6 }, _min: { createdAt: T1 } }));
+  const findMany = jest.fn(async () => [
+    { id: 'l1', depotId: D1, type: 'SICK', workingDays: 2, createdAt: T1 },
+  ]);
+  const reader = new PendingApprovalsPrismaReader({ leaveRequest: { aggregate, findMany } } as unknown as PrismaService);
+
+  it('answers the same set as the count, titled from type and days only, never the reason', async () => {
+    const filter = { status: 'PENDING_MANAGER', depotIds: [D1], notEmployeeId: 'emp-me', notManagerDecidedBy: null } as const;
+    expect('items' in (await reader.leave(filter))).toBe(false);
+    expect(findMany).not.toHaveBeenCalled();
+    const out = await reader.leave({ ...filter, items: 2 });
+    const where = { status: 'PENDING_MANAGER', depotId: { in: [D1] }, employeeId: { not: 'emp-me' } };
+    expect(aggregate).toHaveBeenLastCalledWith(expect.objectContaining({ where }));
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 2 }),
+    );
+    expect(out.items).toEqual([
+      { id: 'l1', title: 'Cuti sakit, 2 hari kerja', amountRp: null, requesterRole: null, createdAt: T1.toISOString(), depotId: D1, href: '/hr/leave' },
+    ]);
   });
 });

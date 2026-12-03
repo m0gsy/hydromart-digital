@@ -31,6 +31,6 @@ export class PendingApprovalsController {
   expenses(@Query() query: PendingSummaryQueryDto): Promise<PendingSummary> {
     // PYO-5: above the manager's ceiling a manager cannot approve, but can still reject (`reject`
     // has no ceiling), so every PENDING claim waits for their decision, and for finance's.
-    return this.reader.expenses(query.depotIds);
+    return this.reader.expenses(query.depotIds, query.items);
   }
 }

@@ -54,16 +54,24 @@ export class PendingApprovalsController {
           depotIds,
           notEmployeeId: me?.id ?? null,
           notManagerDecidedBy: stage.stageOneSigner,
+          items: query.items,
         });
       }),
     );
-    return parts.reduce<PendingSummary>(
-      (sum, part) => ({
-        count: sum.count + (part?.count ?? 0),
-        oldestAt: part?.oldestAt && (!sum.oldestAt || part.oldestAt < sum.oldestAt) ? part.oldestAt : sum.oldestAt,
+    const sum = parts.reduce<PendingSummary>(
+      (acc, part) => ({
+        count: acc.count + (part?.count ?? 0),
+        oldestAt: part?.oldestAt && (!acc.oldestAt || part.oldestAt < acc.oldestAt) ? part.oldestAt : acc.oldestAt,
       }),
       { count: 0, oldestAt: null },
     );
+    if (!query.items) return sum;
+    // Each stage answered its own N oldest; the N oldest of both stages are among them.
+    const items = parts
+      .flatMap((p) => p?.items ?? [])
+      .sort((a, b) => (a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt.localeCompare(b.createdAt)))
+      .slice(0, query.items);
+    return { ...sum, items };
   }
 
   @ApiOkResponse({ description: '{ count, oldestAt }: PENDING kasbon this person may decide (K1/K2)' })
@@ -73,6 +81,6 @@ export class PendingApprovalsController {
   @Get('kasbon')
   @ApiOperation({ summary: "Kasbon requests waiting for this person's decision (internal)" })
   kasbon(@Query() query: PendingSummaryQueryDto): Promise<PendingSummary> {
-    return this.loanRequests.decidableSummary(query.actorId, query.depotIds);
+    return this.loanRequests.decidableSummary(query.actorId, query.depotIds, query.items);
   }
 }

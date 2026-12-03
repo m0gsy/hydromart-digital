@@ -2859,6 +2859,24 @@ describe('LoanRequestPrismaRepository', () => {
     });
   });
 
+  it('oldestPending reads the N oldest PENDING of the depots, without one employee, oldest first', async () => {
+    const p = makePrisma();
+    const rows = [{ id: 'r1' }];
+    m(p, 'loanRequest').findMany.mockResolvedValue(rows);
+    const repo = new LoanRequestPrismaRepository(asService(p));
+    await expect(repo.oldestPending(['d1'], 'e9', 2)).resolves.toBe(rows);
+    expect(m(p, 'loanRequest').findMany).toHaveBeenLastCalledWith({
+      where: { status: 'PENDING', depotId: { in: ['d1'] }, employeeId: { not: 'e9' } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: 2,
+      select: { id: true, depotId: true, amount: true, createdAt: true },
+    });
+    await repo.oldestPending(['d1'], null, 1);
+    expect(m(p, 'loanRequest').findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { status: 'PENDING', depotId: { in: ['d1'] } } }),
+    );
+  });
+
   it('create/findById/listByEmployee/decide passthrough', async () => {
     const p = makePrisma();
     const out = sentinel();

@@ -97,7 +97,7 @@
     "/dashboard/api/v1/dashboard/pending-approvals": {
       "get": {
         "summary": "How many items wait for my decision, per queue I decide.",
-        "description": "The queues the person decides, in the fixed order of x-hydromart-queues. Each has key, count, oldestAt (the UTC time the oldest counted item was raised; null when none waits), href (the hydromart-digital web path where the person acts on it, to be opened on the hydromart-digital web origin) and, only when the queue could not be read, error.\n\nThe number means items waiting for THIS person's decision, not the rows on their screen, so it can be lower than the screen's list: it leaves out what they raised themselves, what only a higher approver can release, and the depots where their role is denied the decision. A depot-level DENY can make it stricter than the decide route of two queues (price overrides, approvals). x-hydromart-queues gives the rule for each queue (waiting).",
+        "description": "The queues the person decides, in the fixed order of x-hydromart-queues. Each has key, count, oldestAt (the UTC time the oldest counted item was raised; null when none waits), href (the hydromart-digital web path where the person acts on it, to be opened on the hydromart-digital web origin) and, only when the queue could not be read, error.\n\nThe number means items waiting for THIS person's decision, not the rows on their screen, so it can be lower than the screen's list: it leaves out what they raised themselves, what only a higher approver can release, and the depots where their role is denied the decision. A depot-level DENY can make it stricter than the decide route of two queues (price overrides, approvals). x-hydromart-queues gives the rule for each queue (waiting).\n\nWith ?items=N, hydromart-digital approves these items itself (the AI web only opens them there): each item has `href`, the web path that opens THIS item (its detail page when the web has one, otherwise the queue list). `title` is built only from structured fields (kind, category, depot code, day count), never from text a person typed, and never carries a name, phone number or email.",
         "security": [
           {
             "aiToken": []
@@ -133,6 +133,16 @@
                       "error": "unavailable"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BAD_REQUEST: items is not a whole number from 1 to 10. The message is Indonesian: items harus bilangan bulat 1 sampai 10.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -185,7 +195,20 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "items",
+            "in": "query",
+            "required": false,
+            "description": "HD-AK3a. An integer 1..10 (anything else is 400 with an Indonesian message). Each queue then also answers `items`: the N OLDEST items of exactly the set `count` counts (same person, same depots, same exclusions: what they raised, what only a higher approver releases, the depots where their role is denied), oldest first, ties by id. Absent: the answer is exactly what it was before, with no `items` key. A queue that is unavailable has no `items`. An item whose title would carry personal data is left out of `items` (never the queue).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          }
+        ]
       }
     }
   },
@@ -262,6 +285,14 @@
               "unavailable"
             ],
             "description": "Present only when the queue could not be read: show \"belum lengkap\"."
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/PendingItem"
+            },
+            "description": "Only when ?items=N was asked and the queue was readable: the N oldest items of the counted set, oldest first."
           }
         }
       },
@@ -293,6 +324,59 @@
               }
             ],
             "description": "For people reading logs. Route on statusCode and code."
+          }
+        }
+      },
+      "PendingItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "amountRp",
+          "requesterRole",
+          "createdAt",
+          "depotId",
+          "href"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The item id in its own service."
+          },
+          "title": {
+            "type": "string",
+            "description": "Indonesian, from structured fields only; never typed text, never a person name, phone or email."
+          },
+          "amountRp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Rupiah when the item carries money (refund, expense, courier cash deposit, kasbon, price change impact, depot approval amount); else null."
+          },
+          "requesterRole": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Role key of whoever raised it, only when the item or the flow fixes it (KURIR for an expense claim and a cash deposit); else null. Never looked up, never guessed."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC time the item was raised (what oldestAt reads)."
+          },
+          "depotId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The item depot; null for the network queues (refunds, franchiseApplications) and an expense claim with no depot."
+          },
+          "href": {
+            "type": "string",
+            "description": "Path on the hydromart-digital web that opens this item: /dashboard/approvals/<id> and /hq/applications/<id> have a detail page; every other queue opens its list (no list screen reads an item parameter)."
           }
         }
       }

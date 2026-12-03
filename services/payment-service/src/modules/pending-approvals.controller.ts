@@ -30,6 +30,6 @@ export class PendingApprovalsController {
   refunds(@Query() query: PendingSummaryQueryDto): Promise<PendingSummary> {
     // PPA-04, as `approveRefund` applies it: whoever raised a refund does not release it, the
     // superuser excepted. No depot filter: the queue is network-wide and so is deciding it.
-    return this.reader.refunds(query.role === 'SUPER_ADMIN' ? null : query.actorId);
+    return this.reader.refunds(query.role === 'SUPER_ADMIN' ? null : query.actorId, query.items);
   }
 }

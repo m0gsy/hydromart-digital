@@ -1,8 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 
-import { AuthenticatedUser, addLocalDays, dayStartUtc } from '@hydromart/platform';
+import { AuthenticatedUser, addLocalDays, dayStartUtc, localDayKey } from '@hydromart/platform';
 
 import { AiCustomerSourcesPort } from '../ports/ai-customer-sources.port';
+import { AiStockSourcesPort } from '../ports/ai-stock-sources.port';
 import { DASHBOARD_TOKENS } from '../tokens';
 import { CumulativeScopeService, heldBackNote } from './cumulative-scope.service';
 import { AnswerEnvelope } from './envelope';
@@ -22,7 +23,7 @@ import {
   sourceSpans,
 } from './group-context';
 import { SMALL_GROUP_FLAG, SMALL_GROUP_MIN, suppressSmallGroups } from './masking';
-import { PeriodQuery } from './period';
+import { PeriodQuery, parsePeriod } from './period';
 import { ReadScopeService } from './scope.service';
 import { depotsOn, plusDays } from './stretches';
 
@@ -51,12 +52,21 @@ export const CUSTOMER_METRICS = {
   'C-08': { unit: 'orang, persen', month: true },
   'C-09': { unit: 'Rp', month: true, oneMonth: true },
   'C-10': { unit: 'bintang', month: true, oneMonth: true },
+  // HD-AK3b: about now, for ONE depot, so no month rule (see `stopped`).
+  'C-11': { unit: 'orang, galon per minggu' },
 } as const satisfies Record<string, GroupMetricMeta>;
 export type CustomerMetricId = keyof typeof CUSTOMER_METRICS;
 export const CUSTOMER_METRIC_IDS = Object.keys(CUSTOMER_METRICS) as CustomerMetricId[];
 
 const SEGMENT_ACTIVE_DAYS = 30;
 const SEGMENT_RISK_DAYS = 60;
+/** C-11: the before window is this many days; a regular customer is one who averages at least one order a week in it. */
+const REGULARS_BEFORE_DAYS = 28;
+/** C-11: the since window must be at least this many complete days, or a weekly buyer who has not come yet looks stopped. */
+const REGULARS_MIN_SINCE_DAYS = 7;
+/** C-11: without a quality hold, the cut is this many days ago. */
+const REGULARS_DEFAULT_DAYS = 14;
+const r1 = (n: number): number => Math.round(n * 10) / 10;
 const pct = (part: number, whole: number): number => Math.round((part / whole) * 1000) / 10;
 
 @Injectable()
@@ -65,10 +75,16 @@ export class CustomerMetricsService {
     private readonly scopes: ReadScopeService,
     private readonly cumulative: CumulativeScopeService,
     @Inject(DASHBOARD_TOKENS.AiCustomerSources) private readonly sources: AiCustomerSourcesPort,
+    @Inject(DASHBOARD_TOKENS.AiStockSources) private readonly stock: AiStockSourcesPort,
   ) {}
 
   async answer(metricId: string, user: AuthenticatedUser, query: PeriodQuery, now: Date = new Date()): Promise<AnswerEnvelope> {
-    const c = await openGroup(this.scopes, CUSTOMER_METRICS, 'pelanggan', metricId, user, query, now);
+    // C-11 is about NOW (today, WIB): a period sent is still validated (a nonsense one is a 400), the answer is today's.
+    const now11 = metricId === 'C-11';
+    if (now11 && (query.period !== undefined || query.from !== undefined || query.to !== undefined || query.date !== undefined)) parsePeriod(query, now);
+    // Before any read: an id outside the dictionary is still the 404 of openGroup.
+    if (!now11 && query.depotId !== undefined && Object.prototype.hasOwnProperty.call(CUSTOMER_METRICS, metricId)) throw new BadRequestException('depotId hanya untuk C-11');
+    const c = await openGroup(this.scopes, CUSTOMER_METRICS, 'pelanggan', metricId, user, now11 ? { period: 'day' } : query, now);
     switch (metricId as CustomerMetricId) {
       case 'C-03':
         return c.none('Jumlah akun baru belum bisa dibaca dari sini: auth-service belum punya jalur baca internal untuk hitungan akun, dan akun tidak punya depot untuk dipotong menurut cakupan Anda.');
@@ -80,6 +96,7 @@ export class CustomerMetricsService {
         break;
     }
     if (c.scope.spans.length === 0) return c.none(NO_SCOPE);
+    if (now11) return this.stopped(c, query.depotId);
     // Owner decision 1 Dec 2026: C-01 alone is also answered per day (provisional), so a day is not "an open month".
     if (isOpen(c) && !c.daily) {
       // C-06 is as of a date: the month is not settled yet (from the 8th of the next month), so there is no as-of to give.
@@ -98,6 +115,65 @@ export class CustomerMetricsService {
       default:
         return this.ratings(c);
     }
+  }
+
+  /**
+   * C-11 (HD-AK3b): the regular customers of ONE depot who stopped buying since X, anonymous. X is the WIB day the
+   * depot's active quality hold started, else 14 days ago. Complete days only (today never counts): before is the 28
+   * days up to X, since is X up to today. A hold younger than 7 days is not judged. order-service sends rows with no
+   * identity; fewer than 3 stopped people is held back as a whole (owner decision 5).
+   */
+  private async stopped(c: GroupCtx, depotId: string | undefined): Promise<AnswerEnvelope> {
+    const depots = depotsOn(c.scope, c.today);
+    // A uuid may arrive in capitals; an unreadable depot and a missing one answer alike, so existence never leaks.
+    const asked = depotId?.toLowerCase();
+    if (asked !== undefined && !depots.includes(asked)) return c.held('Depot ini tidak ada dalam cakupan baca Anda.');
+    const one = asked ?? depots[0];
+    if (asked === undefined && depots.length !== 1) {
+      throw new BadRequestException('Pelanggan rutin berhenti dijawab untuk satu depot; sebutkan depotId, atau pakai akun yang hanya membaca satu depot.');
+    }
+    const split = await this.cumulative.split(c.user, [one], c.today);
+    if (split.readable.length === 0) return c.held(`Depot ini baru boleh dibaca belum lama ini; riwayat pesanannya sebelum itu bukan hak baca Anda${heldBackNote(split.heldBack)}.`);
+    const tz = c.period.timeZone;
+    const holds = await this.stock.holds([one]);
+    if (!holds) return c.none(DOWN);
+    const hold = holds.find((h) => h.depotId === one);
+    if (hold && Number.isNaN(Date.parse(hold.startedAt))) return c.none(DOWN);
+    const since = hold ? localDayKey(new Date(hold.startedAt), tz) : plusDays(c.today, -REGULARS_DEFAULT_DAYS);
+    const days = Math.round((Date.parse(`${c.today}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / 86_400_000); // tz-ok: calendar days as UTC midnights
+    if (days < REGULARS_MIN_SINCE_DAYS) {
+      return c.none(`Hold baru ${Math.max(days, 0)} hari; pelanggan rutin dinilai setelah ${REGULARS_MIN_SINCE_DAYS} hari.`);
+    }
+    const regulars = await this.sources.regularCustomers(one, {
+      beforeFrom: dayStartUtc(plusDays(since, -REGULARS_BEFORE_DAYS), tz).toISOString(),
+      sinceFrom: dayStartUtc(since, tz).toISOString(),
+      until: dayStartUtc(c.today, tz).toISOString(),
+    });
+    if (!regulars) return c.none(DOWN);
+    const beforeWeeks = REGULARS_BEFORE_DAYS / 7;
+    const sinceWeeks = days / 7;
+    const lost = regulars
+      // fewer than half the weekly gallons of before; exactly half is not stopped (integers: gallonsSince/sinceWeeks < gallonsBefore/beforeWeeks/2)
+      .filter((r) => r.gallonsSince * beforeWeeks * 2 < r.gallonsBefore * sinceWeeks)
+      .map((r) => ({ r, drop: r.gallonsBefore / beforeWeeks - r.gallonsSince / sinceWeeks }))
+      .sort((a, b) => b.drop - a.drop || (a.r.lastOrderOn ?? '').localeCompare(b.r.lastOrderOn ?? ''));
+    if (lost.length > 0 && lost.length < SMALL_GROUP_MIN) return c.held(SMALL_GROUP_REASON);
+    return c.ok(
+      {
+        since,
+        sinceReason: hold ? 'hold' : 'default',
+        people: lost.length,
+        gallonsPerWeekLost: r1(lost.reduce((n, x) => n + x.drop, 0)),
+        rows: lost.map(({ r }, i) => ({
+          label: `Pelanggan rutin ${String(i + 1).padStart(2, '0')}`,
+          ordersPerWeekBefore: r1(r.ordersBefore / beforeWeeks),
+          gallonsPerWeekBefore: r1(r.gallonsBefore / beforeWeeks),
+          gallonsPerWeekSince: r1(r.gallonsSince / sinceWeeks),
+          lastOrderOn: r.lastOrderOn,
+        })),
+      },
+      `pelanggan rutin yang berhenti di depot ini: pelanggan bernama dengan paling sedikit ${REGULARS_BEFORE_DAYS / 7} pesanan (rata-rata satu per minggu) selama ${REGULARS_BEFORE_DAYS} hari sebelum ${since}, yang galon per minggunya sejak ${since} sampai kemarin kurang dari separuh galon per minggu sebelumnya; ${since} adalah ${hold ? 'awal hold mutu air yang sedang aktif' : `${REGULARS_DEFAULT_DAYS} hari lalu (tidak ada hold)`}; hanya hari penuh yang dihitung (hari ini tidak); pesanan dan galon dihitung seperti P-04 dan G-01. Baris tanpa nama atau nomor: nama dan nomor hanya di HYDROMART. 0 orang adalah jawaban nyata; 1 atau 2 orang ditahan`,
+    );
   }
 
   private async window(id: CustomerMetricId, c: GroupCtx): Promise<AnswerEnvelope> {

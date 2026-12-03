@@ -164,7 +164,7 @@ const READ = {
   hr: { 'H-01': 'orang', 'H-02': 'hari', 'H-07': 'persen' },
   visits: { 'V-01': 'kunjungan', 'V-02': 'hari', 'V-03': 'tindak lanjut', 'V-04': 'temuan' },
   gallons: { 'G-01': 'galon' },
-  customers: { 'C-01': 'orang' },
+  customers: { 'C-01': 'orang', 'C-11': 'orang, galon per minggu' },
   targets: { 'T-01': 'Rp', 'T-02': 'galon', 'T-03': 'pesanan', 'T-04': 'orang' },
 };
 // A target metric and the metric that measures it, as the real route does (T-03 is P-04, T-04 is C-01).
@@ -779,6 +779,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     if (until !== null && (!UNTIL_TIME.has(metric) || q.get('period') !== 'day' || !CLOCK.test(until))) {
       return bad('untilTime is HH:MM (WIB), with period=day, on P-01 and P-04 only');
     }
+    if (metric === 'C-11') return stoppedRoute(depots, q, split, bad);
     if (metric === 'D-01') {
       // HD-AK1b: one named day that has happened (period=day), never a range, week, month, year or a future date.
       if (q.get('period') !== 'day' || q.get('from') !== null || q.get('to') !== null) return bad('D-01 is for period=day only');
@@ -833,6 +834,41 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     if (a > b) return { fail: bad('from is after to') };
     if (b - a + 1 > maxDays) return { fail: bad(`at most ${maxDays} days`) };
     return { a, b };
+  }
+
+  // HD-AK3b: C-11, regular customers of ONE depot who stopped, as of today; the rows are worked out in the fixtures and carry no identity.
+  function stoppedRoute(depots, q, split, bad) {
+    if (split !== null) return bad('C-11 cannot be split');
+    const depotId = q.get('depotId');
+    let one = depots.length === 1 ? depots[0] : undefined;
+    if (depotId !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(depotId)) return bad('depotId must be a uuid');
+    if (depotId !== null) one = depots.find((d) => d.id === depotId.toLowerCase());
+    else if (!one) return bad('Pelanggan rutin berhenti dijawab untuk satu depot; sebutkan depotId, atau pakai akun yang hanya membaca satu depot.');
+    const today = dayNo(todayWib());
+    const make = (over) => [200, envelope(one ? [one] : [], 'day', isoOf(today), { metricId: 'C-11', unit: READ.customers['C-11'], ...over })];
+    if (!one) return make({ value: null, status: 'ditahan', reason: 'Depot ini tidak ada dalam cakupan baca Anda.' });
+    const days = one.hold ? one.hold.startedDaysAgo : 14;
+    if (days < 7) return make({ value: null, status: 'belum_ada', reason: `Hold baru ${days} hari; pelanggan rutin dinilai setelah 7 hari.` });
+    const lost = one.stopped.map((r) => ({ ...r, drop: r.gallonsPerWeekBefore - r.gallonsPerWeekSince })).sort((a, b) => b.drop - a.drop);
+    if (lost.length > 0 && lost.length < 3) {
+      return make({ value: null, status: 'ditahan', reason: 'kurang dari 3: kelompok sekecil ini tidak dijawab dengan angkanya, supaya tidak menunjuk satu atau dua orang.' });
+    }
+    return make({
+      value: {
+        since: isoOf(today - days),
+        sinceReason: one.hold ? 'hold' : 'default',
+        people: lost.length,
+        gallonsPerWeekLost: r1(lost.reduce((a, r) => a + r.drop, 0)),
+        rows: lost.map((r, i) => ({
+          label: `Pelanggan rutin ${String(i + 1).padStart(2, '0')}`,
+          ordersPerWeekBefore: r.ordersPerWeekBefore,
+          gallonsPerWeekBefore: r.gallonsPerWeekBefore,
+          gallonsPerWeekSince: r.gallonsPerWeekSince,
+          lastOrderOn: isoOf(today - r.lastOrderDaysAgo),
+        })),
+      },
+      label: 'pelanggan rutin yang berhenti (data contoh); nama dan nomor hanya di HYDROMART',
+    });
   }
 
   // HD-AK1: C-01 per day, provisional ("angka sementara"); a group of 1 or 2 is held back, as for a month.
@@ -1103,14 +1139,32 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
 
   // The queues a person decides: three for an HQ person, two for a depot-bound one. Counts are
   // fixed; the oldest item is a fixed number of hours old at the moment of asking.
-  function pendingApprovals(req) {
+  function pendingApprovals(req, params) {
     const who = reader(req);
     if (who.fail) return who.fail;
     const ago = (h) => new Date(now() - h * HOUR_MS).toISOString();
+    // HD-AK3a: ?items=N adds the N oldest items of each queue (the set the count counts), oldest first.
+    const asked = params.get('items');
+    if (asked !== null && !/^(10|[1-9])$/.test(asked)) return [400, errorBody(400, 'BAD_REQUEST', 'items harus bilangan bulat 1 sampai 10')];
+    const depotId = who.depots[0]?.id ?? null;
+    const row = (n, key, title, amountRp, hoursAgo, href, depot = depotId) => ({
+      id: `00000000-0000-4000-8000-${key}${String(n).padStart(2, '0')}`.slice(0, 36), title, amountRp, requesterRole: null, createdAt: ago(hoursAgo), depotId: depot, href,
+    });
+    const items = (list) => (asked === null ? {} : { items: list.slice(0, Number(asked)) });
     return [200, { queues: [
-      ...(who.depots.length > 1 ? [{ key: 'priceOverrides', count: 3, oldestAt: ago(52), href: '/hq/pricing' }] : []),
-      { key: 'leave', count: 2, oldestAt: ago(30), href: '/hr/leave' },
-      { key: 'kasbon', count: 0, oldestAt: null, href: '/hr/kasbon' },
+      ...(who.depots.length > 1 ? [{ key: 'priceOverrides', count: 3, oldestAt: ago(52), href: '/hq/pricing', ...items([
+        row(1, 'aaaaaaaa00', 'Ubah harga Galon 19L di JKT-01', 2000, 52, '/hq/pricing'),
+        row(2, 'aaaaaaaa00', 'Ubah harga Galon 19L di JKT-01', 1500, 40, '/hq/pricing'),
+        row(3, 'aaaaaaaa00', 'Ubah harga Refill 5L di JKT-01', 500, 20, '/hq/pricing'),
+      ]) }] : []),
+      { key: 'leave', count: 2, oldestAt: ago(30), href: '/hr/leave', ...items([
+        row(1, 'bbbbbbbb00', 'Cuti sakit, 2 hari kerja', null, 30, '/hr/leave'),
+        row(2, 'bbbbbbbb00', 'Cuti tahunan, 3 hari kerja', null, 10, '/hr/leave'),
+      ]) },
+      { key: 'kasbon', count: 0, oldestAt: null, href: '/hr/kasbon', ...items([]) },
+      ...(who.depots.length > 1 ? [{ key: 'franchiseApplications', count: 1, oldestAt: ago(100), href: '/hq/applications', ...items([
+        row(1, 'cccccccc00', 'Pengajuan franchise, tahap survei', null, 100, '/hq/applications/00000000-0000-4000-8000-cccccccc0001', null),
+      ]) }] : []),
     ] }];
   }
 
@@ -1544,7 +1598,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
         return send(res, status, body);
       }
       if (req.method === 'GET' && path === '/dashboard/api/v1/dashboard/pending-approvals') {
-        const [status, body] = pendingApprovals(req);
+        const [status, body] = pendingApprovals(req, url.searchParams);
         return send(res, status, body);
       }
       if (req.method === 'GET' && path === '/depot/api/v1/ai/crm/legacy-applications') {
