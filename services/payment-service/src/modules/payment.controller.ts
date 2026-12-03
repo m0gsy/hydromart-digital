@@ -259,6 +259,18 @@ export class PaymentController {
     return this.payments.cancelForOrder(dto.orderId, dto.reason, 'order-service');
   }
 
+  /** D1: a failed delivery whose courier still holds the cash parks the refund for HQ. */
+  @ApiOkResponse({ type: PaymentResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('internal/request-refund-for-order')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Park the refund of a cancelled order for HQ (internal service auth)' })
+  requestRefundForOrder(@Body() dto: VoidForOrderDto): Promise<PaymentRecord | null> {
+    return this.payments.requestRefundForOrder(dto.orderId, dto.reason, 'order-service');
+  }
+
   // Shift close asks this: how much cash should be in THIS depot's drawer right now.
   // Internal-key only — depot-service is the caller, and the answer decides whether a
   // cashier is short. Declared before ':id' so the static segment wins.

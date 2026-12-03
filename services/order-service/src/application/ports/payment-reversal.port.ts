@@ -18,4 +18,11 @@ export interface PaymentReversalPort {
    * still held is worse than an order that refused to cancel.
    */
   cancelForOrder(orderId: string, reason: string): Promise<void>;
+  /**
+   * D1: the order was cancelled but the courier still holds the cash. Parks the customer's
+   * refund in the HQ queue and leaves the payment PAID, so the courier's deposit still
+   * expects the notes. payment-service falls back to `cancelForOrder` for anything that is
+   * not courier-held cash (counter-paid, prepaid, PENDING).
+   */
+  requestRefundForOrder(orderId: string, reason: string): Promise<void>;
 }

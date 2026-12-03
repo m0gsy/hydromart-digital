@@ -182,3 +182,24 @@ describe('a refusal that IS allowed has to say why (CA-2-34)', () => {
     expect(post).not.toHaveBeenCalled();
   });
 });
+
+describe('a refund parked because the courier still holds the cash (D1)', () => {
+  it('shows the reason beside Setujui, so HQ approves only after the deposit', async () => {
+    const reason = 'Uang tunai masih dipegang kurir — setujui setelah kurir menyetor (HM-260904-001)';
+    const answer = (url: string) =>
+      String(url).includes('refunds/queue')
+        ? Promise.resolve({
+            items: [{ ...row('CANCELLED'), method: 'CASH', refundReason: reason }],
+            total: 1,
+            page: 1,
+            limit: 100,
+          })
+        : Promise.resolve({ hqApprovalThresholdIdr: 100_000 });
+    get.mockReset().mockImplementation(answer);
+    getCached.mockReset().mockImplementation(answer);
+    render(<HqRefundsPage />, { wrapper: Wrap });
+
+    expect(await screen.findByText(/masih dipegang kurir/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /setujui/i })).toBeTruthy();
+  });
+});

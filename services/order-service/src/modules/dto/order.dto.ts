@@ -634,6 +634,14 @@ export class UpdateOrderStatusDto {
   @IsOptional()
   @IsDateString()
   estimatedArrivalAt?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'CANCELLED only (delivery-service): the courier still holds the collected cash, so the refund is parked for HQ instead of reversed.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  holdRefund?: boolean;
 }
 
 /** One line of a counter sale. */

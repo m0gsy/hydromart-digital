@@ -38,6 +38,12 @@ export type OutboxTopic =
    */
   | 'PAYMENT_REVERSAL'
   /**
+   * D1: a cancellation whose courier still holds the cash. Takes the place of PAYMENT_REVERSAL
+   * (never both): the refund is parked for HQ, the payment stays PAID. Owed BY a cancelled
+   * order, so exempt from the skip guard and `cancelForOrder`, and retried as long.
+   */
+  | 'PAYMENT_REFUND_REQUEST'
+  /**
    * A voided counter sale owes its franchise owner's ledger a reversal. Written in the same
    * transaction as the VOIDED status (the inline call stays, as the fast path) so a payout
    * blip can no longer leave the owner credited for money handed back over the counter.

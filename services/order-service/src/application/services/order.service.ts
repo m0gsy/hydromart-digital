@@ -367,6 +367,7 @@ export class OrderService {
     this.outboxService.register('GALLON_ISSUE', (id) => this.bookGallonIssue(id));
     this.outboxService.register('GALLON_ISSUE_VOID', (id) => this.reverseGallonIssue(id));
     this.outboxService.register('PAYMENT_REVERSAL', (id) => this.reversePayment(id));
+    this.outboxService.register('PAYMENT_REFUND_REQUEST', (id) => this.reversePayment(id, true));
     this.outboxService.register('FRANCHISE_REVENUE_VOID', (id) => this.voidFranchiseRevenue(id));
     this.outboxService.register('REFERRAL_REVERSE', (id) => this.reverseReferralForVoid(id));
     // Owner decision 2026-11-20: a cancelled order gives its voucher back. Throws on failure
@@ -397,20 +398,23 @@ export class OrderService {
    * it stands. The reason is read back off the cancellation itself — the outbox row carries
    * only the order id.
    */
-  private async reversePayment(orderId: string): Promise<void> {
+  private async reversePayment(orderId: string, requestOnly = false): Promise<void> {
     const order = await this.orders.findById(orderId);
     if (!order) return;
     const cancellation = [...order.history].reverse().find((h) => h.status === OrderStatus.CANCELLED);
-    await this.paymentReversal.cancelForOrder(order.id, cancellation?.note || 'Order cancelled');
+    const reason = cancellation?.note || 'Order cancelled';
+    if (requestOnly) await this.paymentReversal.requestRefundForOrder(order.id, reason);
+    else await this.paymentReversal.cancelForOrder(order.id, reason);
   }
 
   /**
    * What a cancellation owes its customer, written WITH the status change: the money back and,
    * since 2026-11-20, the voucher back. See OutboxTopic.
    */
-  private static cancellationOutbox(orderId: string): OutboxWrite[] {
+  private static cancellationOutbox(orderId: string, holdRefund = false): OutboxWrite[] {
     return [
-      { topic: 'PAYMENT_REVERSAL', orderId },
+      // D1: courier-held cash is parked for HQ instead of reversed on the spot.
+      { topic: holdRefund ? 'PAYMENT_REFUND_REQUEST' : 'PAYMENT_REVERSAL', orderId },
       { topic: 'VOUCHER_RELEASE', orderId },
     ];
   }
@@ -3377,6 +3381,8 @@ export class OrderService {
     driverPhone?: string,
     estimatedArrivalAt?: string,
     driverId?: string,
+    /** D1: cancelling with the courier still holding the cash — park the refund for HQ. */
+    holdRefund = false,
   ): Promise<OrderRecord> {
     const order = await this.getAny(orderId);
     if (!canTransition(order.status, to)) {
@@ -3405,7 +3411,7 @@ export class OrderService {
       to === OrderStatus.COMPLETED
         ? OrderService.completionOutbox(order)
         : to === OrderStatus.CANCELLED
-          ? OrderService.cancellationOutbox(order.id)
+          ? OrderService.cancellationOutbox(order.id, holdRefund)
           : [],
       to === OrderStatus.DRIVER_ASSIGNED ? (driverId ?? null) : undefined,
     );

@@ -1242,6 +1242,14 @@ describe('PaymentReversalHttpAdapter', () => {
     expect(JSON.parse(sent.body)).toEqual({ orderId: 'order-1', reason: 'Dibatalkan pelanggan' });
   });
 
+  it('requestRefundForOrder posts to the refund-request endpoint (D1)', async () => {
+    fetchMock.mockResolvedValue(res({ ok: true }));
+    await reversal().requestRefundForOrder('order-1', 'Gagal');
+    const [url, sent] = fetchMock.mock.calls[0] as [string, { body: string }];
+    expect(url).toBe('http://payment:3005/api/v1/payments/internal/request-refund-for-order');
+    expect(JSON.parse(sent.body)).toEqual({ orderId: 'order-1', reason: 'Gagal' });
+  });
+
   it('posts the order and reason with the internal key', async () => {
     fetchMock.mockResolvedValue(res({ ok: true }));
     await reversal().voidForOrder('order-1', 'Salah ukuran');

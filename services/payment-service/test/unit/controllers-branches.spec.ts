@@ -36,6 +36,7 @@ describe('PaymentController', () => {
     voidForOrder: jest.fn(),
     expireStalePending: jest.fn(),
     cancelForOrder: jest.fn(),
+    requestRefundForOrder: jest.fn(),
     listRefundQueue: jest.fn(),
     getForCustomer: jest.fn(),
     attachProof: jest.fn(),
@@ -306,6 +307,12 @@ describe('PaymentController', () => {
   // depot, and `refundIssue` rightly excludes whoever took the cash.
   // K2.3: a separate route from void-for-order, and attributed the same way — the caller
   // is a service, not a person holding a token.
+  it('requestRefundForOrder is attributed to order-service', async () => {
+    svc.requestRefundForOrder.mockResolvedValue(null);
+    await controller.requestRefundForOrder({ orderId: 'order-9', reason: 'Gagal' } as never);
+    expect(svc.requestRefundForOrder).toHaveBeenCalledWith('order-9', 'Gagal', 'order-service');
+  });
+
   it('cancelForOrder is attributed to order-service, not a token holder', async () => {
     svc.cancelForOrder.mockResolvedValue(null);
     await controller.cancelForOrder({ orderId: 'order-9', reason: 'Dibatalkan' } as never);

@@ -35,6 +35,11 @@ export class PaymentReversalHttpAdapter implements PaymentReversalPort {
     return this.post('cancel-for-order', orderId, reason);
   }
 
+  /** D1: park the refund for HQ instead of reversing — see the port. */
+  requestRefundForOrder(orderId: string, reason: string): Promise<void> {
+    return this.post('request-refund-for-order', orderId, reason);
+  }
+
   private async post(route: string, orderId: string, reason: string): Promise<void> {
     const { internalServiceKey, paymentServiceUrl } = this.config;
     if (!internalServiceKey || !paymentServiceUrl) {
