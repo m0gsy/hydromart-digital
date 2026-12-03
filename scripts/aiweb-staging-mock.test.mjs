@@ -1140,6 +1140,27 @@ test('pending approvals: the queues of the contract, fewer for a depot-bound per
     const hq = check(await (await get(mock, path, await tokenOf(mock, user('HR')))).json());
     const depot = check(await (await get(mock, path, await tokenOf(mock, user('SUPERVISOR')))).json());
     assert.ok(hq.length > depot.length);
+    // HD-AK3a: items=N answers the N oldest per queue, in the shape of the contract; absent = no items.
+    const item = approvals.components.schemas.PendingItem;
+    const asked = await (await get(mock, `${path}?items=2`, await tokenOf(mock, user('HR')))).json();
+    const one = await (await get(mock, `${path}?items=1`, await tokenOf(mock, user('HR')))).json();
+    const all = asked.queues.flatMap((x) => x.items);
+    for (const x of asked.queues) {
+      assert.ok(x.items.length <= 2 && x.items.length <= x.count);
+      assert.deepEqual(x.items.map((i) => i.createdAt), [...x.items.map((i) => i.createdAt)].sort());
+      assert.equal(x.items.length === 0, x.count === 0);
+    }
+    for (const i of all) {
+      for (const f of item.required) assert.ok(i[f] !== undefined, `item has ${f}`);
+      assert.ok(i.href.startsWith('/') && !Number.isNaN(Date.parse(i.createdAt)));
+    }
+    assert.ok(all.some((i) => i.amountRp !== null && i.depotId !== null), 'a depot item with an amount');
+    assert.ok(all.some((i) => i.depotId === null), 'a network item');
+    assert.ok(all.some((i) => i.requesterRole === null));
+    assert.ok(one.queues.every((x) => x.items.length <= 1));
+    assert.equal(asked.queues.find((x) => x.key === 'leave').items[0].createdAt, asked.queues.find((x) => x.key === 'leave').oldestAt);
+    assert.ok(!('items' in (await (await get(mock, path, await tokenOf(mock, user('HR')))).json()).queues[0]));
+    for (const bad of ['0', '11', 'x', '1.5']) assert.equal((await get(mock, `${path}?items=${bad}`, await tokenOf(mock, user('HR')))).status, 400);
     assert.equal((await get(mock, path)).status, 401);
     assert.equal((await get(mock, path, await machineToken(mock))).status, 403);
     assert.equal((await get(mock, path, await tokenOf(mock, user('FRANCHISE_OWNER')))).status, 403);

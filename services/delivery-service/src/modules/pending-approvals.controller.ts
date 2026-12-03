@@ -32,6 +32,6 @@ export class PendingApprovalsController {
   settlements(@Query() query: PendingSummaryQueryDto): Promise<PendingSummary> {
     // `pendingCharge` asks the same question: a raised charge is signed under `approvals`.
     const chargeApprover = can('approvals', query.role) ? query.actorId : null;
-    return this.reader.settlements(query.depotIds, chargeApprover);
+    return this.reader.settlements(query.depotIds, chargeApprover, query.items);
   }
 }

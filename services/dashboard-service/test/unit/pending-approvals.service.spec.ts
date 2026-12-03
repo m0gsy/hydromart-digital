@@ -280,3 +280,46 @@ describe('PendingApprovalsService', () => {
     });
   });
 });
+
+describe('PendingApprovalsService items (HD-AK3a)', () => {
+  const good = { id: 'i1', title: 'Klaim biaya bahan bakar', amountRp: 1, requesterRole: 'KURIR', createdAt: OLDEST, depotId: null, href: '/x' };
+  const leaky = { ...good, id: 'i2', title: 'Hubungi 081234567890' };
+  const build = (fail: PendingQueueKey[] = []) => {
+    const calls: Array<[PendingQueueKey, number | undefined]> = [];
+    const sources: PendingApprovalSourcesPort = {
+      count: async (queue, _asker, items) => {
+        calls.push([queue, items]);
+        if (fail.includes(queue)) throw new Error('down');
+        return { count: 2, oldestAt: OLDEST, ...(items ? { items: [good, leaky] } : {}) };
+      },
+    };
+    const depots = { allDepots: async () => [] } as unknown as DashboardSourcesPort;
+    return { calls, svc: new PendingApprovalsService(sources, depots) };
+  };
+
+  it('passes items to every holder and drops only the item whose title carries a phone number', async () => {
+    const { calls, svc } = build();
+    const res = await svc.forCaller(user(Role.SUPER_ADMIN), 5);
+    expect(calls.every(([, n]) => n === 5)).toBe(true);
+    for (const q of res.queues) {
+      expect(q.count).toBe(2);
+      expect(q.items).toEqual([good]);
+    }
+  });
+
+  it('leaves items out of a queue that cannot be read, and out of every queue when not asked', async () => {
+    const { svc } = build(['refunds']);
+    const res = await svc.forCaller(user(Role.SUPER_ADMIN), 2);
+    expect(res.queues.find((q) => q.key === 'refunds')).toEqual({
+      key: 'refunds', count: null, oldestAt: null, href: '/hq/refunds', error: 'unavailable',
+    });
+    const plain = await build().svc.forCaller(user(Role.SUPER_ADMIN));
+    expect(plain.queues.every((q) => !('items' in q))).toBe(true);
+  });
+
+  it('does not ask for items on the morning-summary path (forAccount)', async () => {
+    const { calls, svc } = build();
+    await svc.forAccount('99999999-9999-4999-8999-999999999999', Role.DIREKTUR);
+    expect(calls.every(([, n]) => n === undefined)).toBe(true);
+  });
+});

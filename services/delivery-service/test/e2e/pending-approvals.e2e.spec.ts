@@ -24,7 +24,7 @@ describe('Pending approvals, internal (e2e)', () => {
   const reader = {
     settlements: jest.fn<
       ReturnType<PendingApprovalsReader['settlements']>,
-      [readonly string[] | undefined, string | null]
+      [readonly string[] | undefined, string | null, number | undefined]
     >(async () => ({ count: 2, oldestAt: OLDEST })),
   };
 
@@ -90,14 +90,20 @@ describe('Pending approvals, internal (e2e)', () => {
   it('counts raised charges for a manager, who may sign them, within their depots', async () => {
     const res = await get(`actorId=${ACTOR}&role=MANAGER&depotIds=${D1}`).expect(200);
     expect(res.body).toEqual({ count: 2, oldestAt: OLDEST.toISOString() });
-    expect(reader.settlements).toHaveBeenLastCalledWith([D1], ACTOR);
+    expect(reader.settlements).toHaveBeenLastCalledWith([D1], ACTOR, undefined);
   });
 
   it('leaves raised charges out for a cashier, who may not sign one', async () => {
     await get(`actorId=${ACTOR}&role=KEPALA_DEPOT&depotIds=${D1}&depotIds=${D1}`).expect(200);
-    expect(reader.settlements).toHaveBeenLastCalledWith([D1, D1], null);
+    expect(reader.settlements).toHaveBeenLastCalledWith([D1, D1], null, undefined);
     await get(`actorId=${ACTOR}&role=FINANCE`).expect(200);
-    expect(reader.settlements).toHaveBeenLastCalledWith(undefined, null);
+    expect(reader.settlements).toHaveBeenLastCalledWith(undefined, null, undefined);
+  });
+
+  it('passes items=N down, and refuses it outside 1..10', async () => {
+    await get(`actorId=${ACTOR}&role=FINANCE&items=6`).expect(200);
+    expect(reader.settlements).toHaveBeenLastCalledWith(undefined, null, 6);
+    for (const bad of ['0', '11', 'x', '2.5']) await get(`actorId=${ACTOR}&role=FINANCE&items=${bad}`).expect(400);
   });
 
   it('turns away a call without the internal key, and a query of the wrong shape', async () => {
@@ -128,5 +134,41 @@ describe('PendingApprovalsPrismaReader', () => {
       _count: { _all: true },
       _min: { createdAt: true },
     });
+  });
+});
+
+describe('PendingApprovalsPrismaReader items (HD-AK3a)', () => {
+  const aggregate = jest.fn(async () => ({ _count: { _all: 3 }, _min: { createdAt: OLDEST } }));
+  const findMany = jest.fn();
+  const reader = new PendingApprovalsPrismaReader({ cashSettlement: { aggregate, findMany } } as unknown as PrismaService);
+
+  it('answers no items key and runs no extra query when items is absent', async () => {
+    const out = await reader.settlements([D1], ACTOR);
+    expect('items' in out).toBe(false);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('answers the N oldest of the counted set (same where, raised charge only for a second signer)', async () => {
+    findMany.mockResolvedValue([
+      { id: 's1', depotId: D1, status: SettlementStatus.SUBMITTED, orderIds: ['o1', 'o2'], depositedAmount: 250000, createdAt: OLDEST },
+      { id: 's2', depotId: D1, status: SettlementStatus.DISPUTED, orderIds: ['o3'], depositedAmount: 90000, createdAt: OLDEST },
+    ]);
+    const out = await reader.settlements([D1], ACTOR, 2);
+    expect(findMany).toHaveBeenLastCalledWith({
+      where: {
+        status: { in: [SettlementStatus.SUBMITTED, SettlementStatus.DISPUTED] },
+        depotId: { in: [D1] },
+        OR: [{ chargeRequestedBy: null }, { chargeRequestedBy: { not: ACTOR } }],
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: 2,
+      select: { id: true, depotId: true, status: true, orderIds: true, depositedAmount: true, createdAt: true },
+    });
+    expect(out.items).toEqual([
+      { id: 's1', title: 'Setoran tunai kurir menunggu verifikasi, 2 pesanan', amountRp: 250000, requesterRole: 'KURIR', createdAt: OLDEST.toISOString(), depotId: D1, href: '/dashboard/settlements' },
+      { id: 's2', title: 'Setoran tunai kurir yang disengketakan, 1 pesanan', amountRp: 90000, requesterRole: 'KURIR', createdAt: OLDEST.toISOString(), depotId: D1, href: '/dashboard/settlements' },
+    ]);
+    await reader.settlements(undefined, null, 1);
+    expect(findMany.mock.calls.at(-1)![0].where.OR).toEqual([{ chargeRequestedBy: null }]);
   });
 });

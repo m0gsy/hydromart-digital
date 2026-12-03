@@ -1,3 +1,5 @@
+import type { PendingItem } from '@hydromart/platform';
+
 /** The eight queues HD-11 counts, in the order the owner listed them (24 Nov 2026). */
 export const PENDING_QUEUE_KEYS = [
   'priceOverrides',
@@ -24,10 +26,12 @@ export interface PendingCount {
   count: number;
   /** UTC ISO time the oldest counted item was raised; null when nothing waits. */
   oldestAt: string | null;
+  /** HD-AK3a: only when `items` was asked for; the N oldest of exactly the counted set. */
+  items?: PendingItem[];
 }
 
 /** Each queue's count, from the service that holds it. */
 export interface PendingApprovalSourcesPort {
   /** Rejects when that service cannot answer: not configured, unreachable, refused, malformed. */
-  count(queue: PendingQueueKey, asker: PendingAsker): Promise<PendingCount>;
+  count(queue: PendingQueueKey, asker: PendingAsker, items?: number): Promise<PendingCount>;
 }

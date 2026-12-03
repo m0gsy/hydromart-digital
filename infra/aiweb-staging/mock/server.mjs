@@ -1103,14 +1103,32 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
 
   // The queues a person decides: three for an HQ person, two for a depot-bound one. Counts are
   // fixed; the oldest item is a fixed number of hours old at the moment of asking.
-  function pendingApprovals(req) {
+  function pendingApprovals(req, params) {
     const who = reader(req);
     if (who.fail) return who.fail;
     const ago = (h) => new Date(now() - h * HOUR_MS).toISOString();
+    // HD-AK3a: ?items=N adds the N oldest items of each queue (the set the count counts), oldest first.
+    const asked = params.get('items');
+    if (asked !== null && !/^(10|[1-9])$/.test(asked)) return [400, errorBody(400, 'BAD_REQUEST', 'items harus bilangan bulat 1 sampai 10')];
+    const depotId = who.depots[0]?.id ?? null;
+    const row = (n, key, title, amountRp, hoursAgo, href, depot = depotId) => ({
+      id: `00000000-0000-4000-8000-${key}${String(n).padStart(2, '0')}`.slice(0, 36), title, amountRp, requesterRole: null, createdAt: ago(hoursAgo), depotId: depot, href,
+    });
+    const items = (list) => (asked === null ? {} : { items: list.slice(0, Number(asked)) });
     return [200, { queues: [
-      ...(who.depots.length > 1 ? [{ key: 'priceOverrides', count: 3, oldestAt: ago(52), href: '/hq/pricing' }] : []),
-      { key: 'leave', count: 2, oldestAt: ago(30), href: '/hr/leave' },
-      { key: 'kasbon', count: 0, oldestAt: null, href: '/hr/kasbon' },
+      ...(who.depots.length > 1 ? [{ key: 'priceOverrides', count: 3, oldestAt: ago(52), href: '/hq/pricing', ...items([
+        row(1, 'aaaaaaaa00', 'Ubah harga Galon 19L di JKT-01', 2000, 52, '/hq/pricing'),
+        row(2, 'aaaaaaaa00', 'Ubah harga Galon 19L di JKT-01', 1500, 40, '/hq/pricing'),
+        row(3, 'aaaaaaaa00', 'Ubah harga Refill 5L di JKT-01', 500, 20, '/hq/pricing'),
+      ]) }] : []),
+      { key: 'leave', count: 2, oldestAt: ago(30), href: '/hr/leave', ...items([
+        row(1, 'bbbbbbbb00', 'Cuti sakit, 2 hari kerja', null, 30, '/hr/leave'),
+        row(2, 'bbbbbbbb00', 'Cuti tahunan, 3 hari kerja', null, 10, '/hr/leave'),
+      ]) },
+      { key: 'kasbon', count: 0, oldestAt: null, href: '/hr/kasbon', ...items([]) },
+      ...(who.depots.length > 1 ? [{ key: 'franchiseApplications', count: 1, oldestAt: ago(100), href: '/hq/applications', ...items([
+        row(1, 'cccccccc00', 'Pengajuan franchise, tahap survei', null, 100, '/hq/applications/00000000-0000-4000-8000-cccccccc0001', null),
+      ]) }] : []),
     ] }];
   }
 
@@ -1544,7 +1562,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
         return send(res, status, body);
       }
       if (req.method === 'GET' && path === '/dashboard/api/v1/dashboard/pending-approvals') {
-        const [status, body] = pendingApprovals(req);
+        const [status, body] = pendingApprovals(req, url.searchParams);
         return send(res, status, body);
       }
       if (req.method === 'GET' && path === '/depot/api/v1/ai/crm/legacy-applications') {

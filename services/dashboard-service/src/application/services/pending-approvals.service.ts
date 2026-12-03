@@ -1,8 +1,9 @@
 import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 
 import { can, currentDepotOverrides, type Capability } from '@hydromart/access';
-import { AuthenticatedUser, Role, depotScopeIds, effectiveScope, isDepotLocked } from '@hydromart/platform';
+import { AuthenticatedUser, PendingItem, Role, depotScopeIds, effectiveScope, isDepotLocked } from '@hydromart/platform';
 
+import { assertNoPersonalData } from '../ai-read/masking';
 import { DashboardSourcesPort } from '../ports/dashboard-sources.port';
 
 import {
@@ -49,6 +50,8 @@ export interface PendingQueue {
   count: number | null;
   oldestAt: string | null;
   href: string;
+  /** HD-AK3a: the N oldest items of the counted set, only when `items` was asked for. */
+  items?: PendingItem[];
   error?: 'unavailable';
 }
 
@@ -84,7 +87,7 @@ export class PendingApprovalsService {
    * they do not decide is left out, not reported as 0: its size is not theirs to know. One that
    * cannot be read comes back `count: null, error: 'unavailable'`, and the rest still answer.
    */
-  async forCaller(user: AuthenticatedUser): Promise<PendingApprovals> {
+  async forCaller(user: AuthenticatedUser, items?: number): Promise<PendingApprovals> {
     const own = isDepotLocked(user.role) && user.depotId ? [user.depotId] : undefined;
     const scope = scopeOf(user);
     // The network's depots, read at most once and only when a depot-level override makes
@@ -96,7 +99,7 @@ export class PendingApprovalsService {
         () => null,
       ));
     const rows = await Promise.all(
-      PENDING_QUEUES.map((q) => this.answer(q, user, own, scope, networkDepots)),
+      PENDING_QUEUES.map((q) => this.answer(q, user, own, scope, networkDepots, items)),
     );
     return { queues: rows.filter((r): r is PendingQueue => r !== null) };
   }
@@ -120,6 +123,7 @@ export class PendingApprovalsService {
     own: string[] | undefined,
     scope: readonly string[] | undefined,
     networkDepots: () => Promise<readonly string[] | null>,
+    items?: number,
   ): Promise<PendingQueue | null> {
     let depotIds: readonly string[] | undefined;
     if (!q.depotBound) {
@@ -145,15 +149,35 @@ export class PendingApprovalsService {
     }
     if (depotIds?.length === 0) return { key: q.key, count: 0, oldestAt: null, href: q.href };
     try {
-      const { count, oldestAt } = await this.sources.count(q.key, {
-        actorId: user.sub,
-        role: user.role,
-        depotIds,
-      });
-      return { key: q.key, count, oldestAt, href: q.href };
+      const counted = await this.sources.count(
+        q.key,
+        { actorId: user.sub, role: user.role, depotIds },
+        items,
+      );
+      const { count, oldestAt } = counted;
+      return {
+        key: q.key,
+        count,
+        oldestAt,
+        href: q.href,
+        ...(items ? { items: this.clean(q.key, counted.items ?? []) } : {}),
+      };
     } catch (error) {
       this.logger.warn(`Pending ${q.key} count unavailable: ${(error as Error).message}`);
       return { key: q.key, count: null, oldestAt: null, href: q.href, error: 'unavailable' };
     }
+  }
+
+  /** An item whose text trips the personal-data check is dropped, never the queue; its text is not logged. */
+  private clean(key: PendingQueueKey, items: PendingItem[]): PendingItem[] {
+    return items.filter((item) => {
+      try {
+        assertNoPersonalData(item);
+        return true;
+      } catch (error) {
+        this.logger.warn(`Pending ${key} item dropped: personal data (${(error as { rule?: string }).rule})`);
+        return false;
+      }
+    });
   }
 }

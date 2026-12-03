@@ -1,3 +1,5 @@
+import type { PendingItem } from '@hydromart/platform';
+
 export const PENDING_APPROVALS_READER = Symbol('PENDING_APPROVALS_READER');
 
 /** How many items wait in one queue, and since when the oldest of them has. */
@@ -5,6 +7,8 @@ export interface PendingSummary {
   count: number;
   /** When the oldest counted item was raised; null when nothing waits. */
   oldestAt: Date | null;
+  /** HD-AK3a: only when `items` was asked for; the N oldest of exactly the counted set, oldest first. */
+  items?: PendingItem[];
 }
 
 export interface LeavePendingFilter {
@@ -16,6 +20,8 @@ export interface LeavePendingFilter {
   notEmployeeId: string | null;
   /** Stage 2: not the applications the asker signed at stage 1 (CA-1-40). */
   notManagerDecidedBy: string | null;
+  /** HD-AK3a: also answer this many of the oldest. */
+  items?: number;
 }
 
 /** HD-11: leave applications as the AI web's Command Center counts them for one person. */

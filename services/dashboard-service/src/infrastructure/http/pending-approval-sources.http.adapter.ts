@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
+import type { PendingItem } from '@hydromart/platform';
+
 import { DashboardConfigService } from '../../config/dashboard-config.service';
 import {
   PendingApprovalSourcesPort,
@@ -35,10 +37,10 @@ export class PendingApprovalSourcesHttpAdapter implements PendingApprovalSources
 
   constructor(private readonly config: DashboardConfigService) {}
 
-  async count(queue: PendingQueueKey, asker: PendingAsker): Promise<PendingCount> {
+  async count(queue: PendingQueueKey, asker: PendingAsker, items?: number): Promise<PendingCount> {
     const { depotIds } = asker;
     if (!depotIds || depotIds.length <= PendingApprovalSourcesHttpAdapter.DEPOTS_PER_CALL) {
-      return this.countOnce(queue, asker);
+      return this.countOnce(queue, asker, items);
     }
     // Every counted item belongs to exactly one depot (the queues that have none are never
     // sent a depot list), so the chunks never overlap: counts add, the oldest is the earliest.
@@ -47,17 +49,23 @@ export class PendingApprovalSourcesHttpAdapter implements PendingApprovalSources
     for (let i = 0; i < depotIds.length; i += size) {
       chunks.push({ ...asker, depotIds: depotIds.slice(i, i + size) });
     }
-    const parts = await Promise.all(chunks.map((chunk) => this.countOnce(queue, chunk)));
-    return parts.reduce<PendingCount>(
+    const parts = await Promise.all(chunks.map((chunk) => this.countOnce(queue, chunk, items)));
+    const total = parts.reduce<PendingCount>(
       (sum, part) => ({
         count: sum.count + part.count,
         oldestAt: part.oldestAt && (!sum.oldestAt || part.oldestAt < sum.oldestAt) ? part.oldestAt : sum.oldestAt,
       }),
       { count: 0, oldestAt: null },
     );
+    if (!items) return total;
+    // The N oldest of the whole are among each chunk's N oldest: merge, oldest first, ties by id.
+    const merged = parts
+      .flatMap((p) => p.items ?? [])
+      .sort((a, b) => (a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt.localeCompare(b.createdAt)));
+    return { ...total, items: merged.slice(0, items) };
   }
 
-  private async countOnce(queue: PendingQueueKey, asker: PendingAsker): Promise<PendingCount> {
+  private async countOnce(queue: PendingQueueKey, asker: PendingAsker, items?: number): Promise<PendingCount> {
     const { holder, segment } = ROUTES[queue];
     // payment, payout and hr are optional here (blank in a stack without them): unanswered.
     const base = {
@@ -70,22 +78,55 @@ export class PendingApprovalSourcesHttpAdapter implements PendingApprovalSources
     if (!base) throw new Error(`${holder}-service is not configured`);
     const params = new URLSearchParams({ actorId: asker.actorId, role: asker.role });
     if (asker.depotIds) params.set('depotIds', asker.depotIds.join(','));
+    if (items) params.set('items', String(items));
     const res = await fetch(`${base}/api/v1/pending-approvals/internal/${segment}?${params}`, {
       headers: { 'x-internal-key': this.config.internalServiceKey, accept: 'application/json' },
       signal: AbortSignal.timeout(PendingApprovalSourcesHttpAdapter.TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`${holder}-service answered ${res.status}`);
-    return PendingApprovalSourcesHttpAdapter.parse(await res.json());
+    return PendingApprovalSourcesHttpAdapter.parse(await res.json(), items);
   }
 
   /** Only a well-formed answer becomes a number on the Command Center; anything else is "unavailable". */
-  private static parse(body: unknown): PendingCount {
-    const { count, oldestAt } = (body ?? {}) as { count?: unknown; oldestAt?: unknown };
+  private static parse(body: unknown, wantItems?: number): PendingCount {
+    const { count, oldestAt, items } = (body ?? {}) as { count?: unknown; oldestAt?: unknown; items?: unknown };
     const at = typeof oldestAt === 'string' ? Date.parse(oldestAt) : Number.NaN;
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) {
       throw new Error('the count is not a whole number');
     }
     if (oldestAt !== null && Number.isNaN(at)) throw new Error('the oldest time is not a time');
-    return { count, oldestAt: oldestAt === null ? null : new Date(at).toISOString() };
+    const base = { count, oldestAt: oldestAt === null ? null : new Date(at).toISOString() };
+    return wantItems ? { ...base, items: PendingApprovalSourcesHttpAdapter.parseItems(items) } : base;
+  }
+
+  /** Every field of an item is checked; one that is malformed makes the whole queue "unavailable". */
+  private static parseItems(items: unknown): PendingItem[] {
+    if (!Array.isArray(items)) throw new Error('the items are not a list');
+    return items.map((raw) => {
+      const i = (raw ?? {}) as Record<string, unknown>;
+      const okNullable = (v: unknown, type: 'string' | 'number') => v === null || typeof v === type;
+      if (
+        typeof i.id !== 'string' ||
+        typeof i.title !== 'string' ||
+        !okNullable(i.amountRp, 'number') ||
+        !okNullable(i.requesterRole, 'string') ||
+        typeof i.createdAt !== 'string' ||
+        Number.isNaN(Date.parse(i.createdAt)) ||
+        !okNullable(i.depotId, 'string') ||
+        typeof i.href !== 'string' ||
+        !i.href.startsWith('/')
+      ) {
+        throw new Error('an item is malformed');
+      }
+      return {
+        id: i.id,
+        title: i.title,
+        amountRp: i.amountRp as number | null,
+        requesterRole: i.requesterRole as string | null,
+        createdAt: new Date(i.createdAt).toISOString(),
+        depotId: i.depotId as string | null,
+        href: i.href,
+      };
+    });
   }
 }

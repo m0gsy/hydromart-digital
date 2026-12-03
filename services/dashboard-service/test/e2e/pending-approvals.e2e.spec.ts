@@ -93,7 +93,14 @@ describe('GET dashboard/pending-approvals (HD-11)', () => {
       if (refusing.has(segment)) {
         return { ok: false, status: 503, json: async () => ({}) } as unknown as Response;
       }
-      return { ok: true, json: async () => ({ count: 4, oldestAt: OLDEST }) } as unknown as Response;
+      const body: Record<string, unknown> = { count: 4, oldestAt: OLDEST };
+      if (url.searchParams.has('items')) {
+        body.items = [
+          { id: `${segment}-1`, title: `Item ${segment}`, amountRp: 5000, requesterRole: null, createdAt: OLDEST, depotId: null, href: '/x' },
+          ...(segment === 'leave' ? [{ id: 'leak', title: 'Hubungi 081234567890', amountRp: null, requesterRole: null, createdAt: OLDEST, depotId: null, href: '/x' }] : []),
+        ];
+      }
+      return { ok: true, json: async () => body } as unknown as Response;
     });
 
     const moduleRef = await Test.createTestingModule({
@@ -134,8 +141,8 @@ describe('GET dashboard/pending-approvals (HD-11)', () => {
     resetDepotScope();
   });
 
-  const get = (token: string | null) => {
-    const req = request(app.getHttpServer()).get(ROUTE);
+  const get = (token: string | null, query = '') => {
+    const req = request(app.getHttpServer()).get(`${ROUTE}${query}`);
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
 
@@ -156,6 +163,25 @@ describe('GET dashboard/pending-approvals (HD-11)', () => {
       expect(a.url.searchParams.get('role')).toBe('HEAD_OFFICE');
       expect(a.url.searchParams.has('depotIds')).toBe(false);
     }
+  });
+
+  it('answers the oldest items of each queue only when items=N is asked, and drops one with a phone number', async () => {
+    const res = await get(aiToken('HEAD_OFFICE'), '?items=2').expect(200);
+    expect(asked.every((a) => a.url.searchParams.get('items') === '2')).toBe(true);
+    const items = res.body.queues.map((q: { items: Array<{ id: string }> }) => q.items.map((i) => i.id));
+    expect(items).toEqual([['price-overrides-1'], [/* the leaked one is dropped, not the queue */ 'leave-1'], ['franchise-applications-1']]);
+    expect(res.body.queues[1].count).toBe(4);
+    // Without items the answer carries none and the holders are not asked for any.
+    asked.length = 0;
+    const plain = await get(aiToken('HEAD_OFFICE')).expect(200);
+    expect(plain.body.queues.every((q: object) => !('items' in q))).toBe(true);
+    expect(asked.every((a) => !a.url.searchParams.has('items'))).toBe(true);
+  });
+
+  it.each(['0', '11', 'abc', '1.5', '-1', ''])('refuses items=%s with 400 in Indonesian', async (value) => {
+    const res = await get(aiToken('HEAD_OFFICE'), `?items=${value}`).expect(400);
+    expect(JSON.stringify(res.body)).toContain('items harus bilangan bulat 1 sampai 10');
+    expect(asked).toEqual([]);
   });
 
   it("counts a manager's queues over their own depots only", async () => {
@@ -254,5 +280,9 @@ describe('GET dashboard/pending-approvals (HD-11)', () => {
       for (const field of Object.keys(row)) expect(Object.keys(queue.properties)).toContain(field);
     }
     expect(Object.keys(res.body)).toEqual(contract.components.schemas.PendingApprovals.required);
+    const item = contract.components.schemas.PendingItem;
+    expect(item.required).toEqual(['id', 'title', 'amountRp', 'requesterRole', 'createdAt', 'depotId', 'href']);
+    expect(Object.keys(queue.properties)).toContain('items');
+    expect(op.parameters.map((p: { name: string }) => p.name)).toContain('items');
   });
 });
