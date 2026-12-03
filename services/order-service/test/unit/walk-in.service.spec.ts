@@ -1120,6 +1120,21 @@ describe('OrderService.walkInSale', () => {
         jest.spyOn(config, 'counterFirstOrderDailyCap').mockReturnValue(2);
       });
 
+      // W7: a voided sale gave the goods back and the money with them, so it must not keep
+      // using up the cashier's quota (sell, void, sell again used to count twice).
+      it('W7 · does not count a voided sale against the ceiling', async () => {
+        const buyer = newBuyer();
+        await sellTo(operator, buyer);
+        await service.voidCounterSale(operator, orders.rows[0].id, 'Salah', new Date());
+        await sellTo(operator, buyer);
+
+        const range = { from: new Date(Date.now() - 3_600_000), to: new Date(Date.now() + 3_600_000) };
+        expect(await orders.firstTimeBuyersByCashier(DEPOT, range)).toEqual([
+          { cashierId: operator.sub, count: 1 },
+        ]);
+        expect((await quoteFor(newBuyer(), operator.sub)).firstOrderCapped).toBe(false);
+      });
+
       it('still gives the promo while the cashier is under the ceiling', async () => {
         await sellTo(operator, newBuyer());
         const q = await quoteFor(newBuyer(), operator.sub);
@@ -1170,11 +1185,11 @@ describe('OrderService.walkInSale', () => {
         expect((await quoteFor(newBuyer(), operator.sub)).firstOrder).toBe(true);
       });
 
-      it('still counts a first sale that was voided, so sell-then-void cannot hand the promo out again', async () => {
+      it('W7 · a voided first sale frees its place under the ceiling', async () => {
         jest.spyOn(config, 'counterFirstOrderDailyCap').mockReturnValue(1);
         await sellTo(operator, newBuyer());
         orders.rows[0]!.status = 'VOIDED' as never;
-        expect((await quoteFor(newBuyer(), operator.sub)).firstOrderCapped).toBe(true);
+        expect((await quoteFor(newBuyer(), operator.sub)).firstOrderCapped).toBe(false);
       });
 
       it('lets a depot switch the promo off at its counter with a ceiling of 0', async () => {
@@ -2400,6 +2415,15 @@ describe('OrderService.walkInSale', () => {
         expect(voided.status).toBe(OrderStatus.VOIDED);
         expect(paymentReversal.calls).toHaveLength(1);
       });
+    });
+
+    // W13: the auto-apply audit rows (PromoApplication) only feed the promo report, which skips
+    // released rows. promo-service's release() hands them back (PLP-02) whether or not a voucher
+    // was used, so a void without any voucher must still ask for it.
+    it('W13 · a void with no voucher still asks promo-service to release the order', async () => {
+      const { order, now } = await soldToday();
+      await service.voidCounterSale(operator, order.id, 'Batal', now);
+      expect(promo.releaseCalls).toEqual([order.id]);
     });
 
     it('W10 · the window refusal names the shift, not the day', async () => {

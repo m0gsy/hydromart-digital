@@ -1023,7 +1023,11 @@ export class InMemoryOrderRepository implements OrderRepository {
     for (const row of this.rows) {
       const cashierId = (row as Attributed).cashierId ?? null;
       if (row.depotId !== depotId || !row.isWalkIn || !cashierId) continue;
-      if (row.customerId === ANONYMOUS_CUSTOMER_ID || row.status === OrderStatus.CANCELLED)
+      if (
+        row.customerId === ANONYMOUS_CUSTOMER_ID ||
+        row.status === OrderStatus.CANCELLED ||
+        row.status === OrderStatus.VOIDED
+      )
         continue;
       if (range.from && row.createdAt < range.from) continue;
       if (range.to && row.createdAt >= range.to) continue;

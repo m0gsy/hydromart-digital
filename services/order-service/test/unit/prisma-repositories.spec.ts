@@ -1920,7 +1920,7 @@ describe('OrderPrismaRepository', () => {
       ]);
     });
 
-    it('asks for counter sales at this depot with a cashier, never the anonymous buyer or cancelled ones', async () => {
+    it('asks for counter sales at this depot with a cashier, never the anonymous buyer or cancelled/voided ones', async () => {
       order.findMany.mockResolvedValue([]);
       await repo.firstTimeBuyersByCashier('depot-1', range);
       expect(order.findMany).toHaveBeenLastCalledWith(
@@ -1930,7 +1930,7 @@ describe('OrderPrismaRepository', () => {
             depotId: 'depot-1',
             cashierId: { not: null },
             customerId: { not: '00000000-0000-0000-0000-000000000000' },
-            status: { not: 'CANCELLED' },
+            status: { notIn: ['CANCELLED', 'VOIDED'] },
             createdAt: { gte: range.from, lt: range.to },
           }),
         }),
