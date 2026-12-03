@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { DepotConfigService } from '../../src/config/depot-config.service';
 import { GallonIssueService } from '../../src/application/services/gallon-issue.service';
-import { InventoryItemType, OwnershipType } from '../../src/domain/inventory';
+import { InventoryItemType, OwnershipType, StockMovementType } from '../../src/domain/inventory';
 import { DepotNotFoundError } from '../../src/domain/errors';
 import { ApprovalService } from '../../src/application/services/approval.service';
 import { InventoryService } from '../../src/application/services/inventory.service';
@@ -157,6 +157,25 @@ describe('GallonIssueService', () => {
       await service.record(depotId, input, 'staff-1');
       await service.record(depotId, input, 'staff-1');
       expect(approvalRepo.rows).toHaveLength(1);
+    });
+
+    it('a replay after the shelf is refilled takes no stock and raises the approval once', async () => {
+      const line = await galon(0);
+      const input = { quantity: 3, idempotencyKey: 'key-s4-refill' };
+      await service.record(depotId, input, 'staff-1');
+      await invRepo.applyMovement(line.id, {
+        itemId: line.id,
+        type: StockMovementType.RECEIPT,
+        delta: 10,
+        quantityBefore: 0,
+        quantityAfter: 10,
+        reason: 'refill',
+        actorId: 'staff-1',
+      });
+      await service.record(depotId, input, 'staff-1');
+      expect((await invRepo.findById(line.id))?.quantity).toBe(10);
+      expect(approvalRepo.rows).toHaveLength(1);
+      expect(approvalRepo.rows[0].payload).toMatchObject({ shortfallGallons: 3 });
     });
 
     it('a replay raises the shortfall approval the first call died before raising', async () => {

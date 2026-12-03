@@ -175,6 +175,8 @@ export class ApprovalService {
    * retried (a replayed ledger write): the retry finishes the approval the first call died
    * before raising, and never doubles one it did raise.
    */
+  // ponytail: read-then-create with no unique, so two concurrent FIRST calls can double an
+  // approval; upgrade path = partial unique on (depotId, type, subjectRef) or create under the row lock.
   async createOnce(input: CreateApprovalInput, submittedBy: string): Promise<Approval | null> {
     if (
       input.subjectRef &&

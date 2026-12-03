@@ -887,6 +887,7 @@ export class InventoryService {
       const reason = `Void order ${orderId}`;
       const next = line.quantity + quantity;
       // Check and write under one lock: a retry (or a concurrent twin) finds it and does nothing.
+      // The null ("already restocked") is deliberately ignored: either way the line is restocked.
       await this.inventory.applyMovementOnce(line.id, {
         itemId: line.id,
         type: StockMovementType.ADJUSTMENT,
@@ -990,29 +991,29 @@ export class InventoryService {
       if (done) return { shortfall: shortfallOf(done.delta) };
     }
     const applied = delta < 0 ? -Math.min(-delta, line.quantity) : delta;
-    if (applied !== 0) {
-      const movement = {
-        itemId: line.id,
-        type: StockMovementType.ADJUSTMENT,
-        delta: applied,
-        quantityBefore: line.quantity,
-        quantityAfter: line.quantity + applied,
+    const movement = {
+      itemId: line.id,
+      type: StockMovementType.ADJUSTMENT,
+      delta: applied,
+      quantityBefore: line.quantity,
+      quantityAfter: line.quantity + applied,
+      reason,
+      actorId,
+      ...(orderId ? { orderId } : {}),
+    };
+    if (orderId) {
+      if (applied !== 0) await this.inventory.applyMovement(line.id, movement);
+    } else if (!(await this.inventory.applyMovementOnce(line.id, movement))) {
+      // A concurrent twin wrote it between our read and our write.
+      const twin = await this.inventory.findMovementByReason(
+        line.id,
+        StockMovementType.ADJUSTMENT,
         reason,
-        actorId,
-        ...(orderId ? { orderId } : {}),
-      };
-      if (orderId) {
-        await this.inventory.applyMovement(line.id, movement);
-      } else if (!(await this.inventory.applyMovementOnce(line.id, movement))) {
-        // A concurrent twin wrote it between our read and our write.
-        const twin = await this.inventory.findMovementByReason(
-          line.id,
-          StockMovementType.ADJUSTMENT,
-          reason,
-        );
-        return { shortfall: shortfallOf(twin?.delta ?? applied) };
-      }
+      );
+      return { shortfall: shortfallOf(twin?.delta ?? applied) };
     }
+    // Without an order the row is written even when nothing could be taken (delta 0, a
+    // marker), so a replay after a refill finds it and reuses its delta instead of re-taking.
     return { shortfall: shortfallOf(applied) };
   }
 

@@ -261,43 +261,41 @@ export class InventoryPrismaRepository implements InventoryRepository {
      * this clause the write could still land below zero in the gap between the two.
      */
     const floored = movement.type !== StockMovementType.SALE;
-    {
-      const rows = await tx.$queryRaw<ItemRow[]>(Prisma.sql`
-        UPDATE "inventory_items"
-           SET "quantity" = "quantity"::bigint + ${movement.delta}::bigint, "updatedAt" = NOW()
-         WHERE "id" = ${itemId}::uuid
-           AND "quantity"::bigint + ${movement.delta}::bigint BETWEEN ${MIN_STOCK_UNITS} AND ${MAX_STOCK_UNITS}
-           ${floored ? Prisma.sql`AND "quantity"::bigint + ${movement.delta}::bigint >= 0` : Prisma.empty}
-        RETURNING *
-      `);
-      const row = rows[0];
-      if (!row) {
-        const current = await tx.inventoryItem.findUnique({
-          where: { id: itemId },
-          select: { quantity: true },
-        });
-        if (
-          current &&
-          (current.quantity + movement.delta < MIN_STOCK_UNITS ||
-            current.quantity + movement.delta > MAX_STOCK_UNITS)
-        ) {
-          throw new InventoryQuantityOutOfRangeError();
-        }
-        // No row matched: either the line is gone, or the delta would take it below zero.
-        // The service's own pre-check catches the ordinary case; this is the one only a
-        // concurrent write can open, and it fails the movement instead of writing a
-        // quantity nobody can explain.
-        throw new NegativeStockError();
-      }
-      await tx.stockMovement.create({
-        data: {
-          ...movement,
-          quantityBefore: row.quantity - movement.delta,
-          quantityAfter: row.quantity,
-        },
+    const rows = await tx.$queryRaw<ItemRow[]>(Prisma.sql`
+      UPDATE "inventory_items"
+         SET "quantity" = "quantity"::bigint + ${movement.delta}::bigint, "updatedAt" = NOW()
+       WHERE "id" = ${itemId}::uuid
+         AND "quantity"::bigint + ${movement.delta}::bigint BETWEEN ${MIN_STOCK_UNITS} AND ${MAX_STOCK_UNITS}
+         ${floored ? Prisma.sql`AND "quantity"::bigint + ${movement.delta}::bigint >= 0` : Prisma.empty}
+      RETURNING *
+    `);
+    const row = rows[0];
+    if (!row) {
+      const current = await tx.inventoryItem.findUnique({
+        where: { id: itemId },
+        select: { quantity: true },
       });
-      return this.toItem(row);
+      if (
+        current &&
+        (current.quantity + movement.delta < MIN_STOCK_UNITS ||
+          current.quantity + movement.delta > MAX_STOCK_UNITS)
+      ) {
+        throw new InventoryQuantityOutOfRangeError();
+      }
+      // No row matched: either the line is gone, or the delta would take it below zero.
+      // The service's own pre-check catches the ordinary case; this is the one only a
+      // concurrent write can open, and it fails the movement instead of writing a
+      // quantity nobody can explain.
+      throw new NegativeStockError();
     }
+    await tx.stockMovement.create({
+      data: {
+        ...movement,
+        quantityBefore: row.quantity - movement.delta,
+        quantityAfter: row.quantity,
+      },
+    });
+    return this.toItem(row);
   }
 
   async hasMovementForOrder(itemId: string, orderId: string): Promise<boolean> {
