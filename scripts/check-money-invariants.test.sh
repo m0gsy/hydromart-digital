@@ -27,7 +27,7 @@ WRITES='(insert[[:space:]]+into|update[[:space:]]+"?[a-z_]+"?[[:space:]]+set|del
 if code "$TARGET" | grep -inE "$WRITES" >/dev/null; then
   bad "a write statement or apply flag is present"
 else ok "no write verb, no apply flag (only TEMP tables)"; fi
-code "$TARGET" | grep -qiE 'create[[:space:]]+temp[[:space:]]+table' && ok "its scratch tables are TEMP" || bad "no TEMP table found"
+code "$TARGET" | grep -iE 'create[[:space:]]+temp[[:space:]]+table' >/dev/null && ok "its scratch tables are TEMP" || bad "no TEMP table found"
 bash -n "$TARGET" 2>/dev/null && ok "the script parses" || bad "the script does not parse"
 
 WORK="$(mktemp -d)"
@@ -81,7 +81,7 @@ run() { PATH="$WORK/bin:$PATH" ALERT_WEBHOOK_URL=http://x FAKE_CURL_LOG="$WORK/c
 
 : > "$WORK/curl.log"
 out="$(FAKE_ORDER='A1|3|150000|0|0' run)"; rc=$?
-{ [ "$rc" = 0 ] && [ ! -s "$WORK/curl.log" ] && printf '%s' "$out" | grep -q 'A1 all=3 rp=150000 last48h=0'; } &&
+{ [ "$rc" = 0 ] && [ ! -s "$WORK/curl.log" ] && printf '%s' "$out" | grep 'A1 all=3 rp=150000 last48h=0' >/dev/null; } &&
   ok "old rows only: logged all-time, exit 0, NO alert" || bad "old-only rows: rc=$rc alert=$(cat "$WORK/curl.log")"
 
 : > "$WORK/curl.log"
@@ -107,16 +107,16 @@ out="$(FAKE_DOWN=1 run)"; rc=$?
 
 for db in hydromart_order hydromart_payout hydromart_hr hydromart_payment hydromart_delivery; do
   out="$(FAKE_FAIL_DB=$db run)"; rc=$?
-  { [ "$rc" = 2 ] && printf '%s' "$out" | grep -q '^!!' && ! printf '%s' "$out" | grep -q 'money-invariants'; } &&
+  { [ "$rc" = 2 ] && printf '%s' "$out" | grep '^!!' >/dev/null && ! printf '%s' "$out" | grep 'money-invariants' >/dev/null; } &&
     ok "psql fails on $db: '!!' line, exit 2, no zeros printed" || bad "$db failure: rc=$rc out=$out"
 done
 
 out="$(FAKE_ORDER_RAW='A1|0|0|0|0' run)"; rc=$?
-{ [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'returned no row'; } && ok "a class with no row is a failure, not a zero" || bad "missing class: rc=$rc"
+{ [ "$rc" = 2 ] && printf '%s' "$out" | grep 'returned no row' >/dev/null; } && ok "a class with no row is a failure, not a zero" || bad "missing class: rc=$rc"
 
 : > "$WORK/curl.log"
 out="$(FAKE_ORDER='A1|1|100|1|100' FAKE_CURL_FAIL=1 run)"; rc=$?
-{ [ "$rc" = 0 ] && printf '%s' "$out" | grep -q 'alert gagal terkirim'; } && ok "a failed alert is said out loud, exit 0" || bad "curl failure: rc=$rc"
+{ [ "$rc" = 0 ] && printf '%s' "$out" | grep 'alert gagal terkirim' >/dev/null; } && ok "a failed alert is said out loud, exit 0" || bad "curl failure: rc=$rc"
 
 echo
 if [ "$fails" -eq 0 ]; then

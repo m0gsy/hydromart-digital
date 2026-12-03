@@ -14,6 +14,8 @@ import {
 import {
   InsufficientPointsError,
   RewardAlreadyCancelledError,
+  RewardAlreadyUsedError,
+  RewardRedemptionNotFoundError,
   RewardOutOfStockError,
 } from '../../domain/errors';
 import { PointsTxnType as PrismaTxnType } from '../../../prisma/generated/client';
@@ -261,9 +263,17 @@ export class RewardPrismaRepository implements RewardRepository {
             ]
           : []),
       ])
-      .catch((error: unknown) => {
-        if ((error as { code?: string })?.code === 'P2025') throw new RewardAlreadyCancelledError();
-        throw error;
+      .catch(async (error: unknown) => {
+        if ((error as { code?: string })?.code !== 'P2025') throw error;
+        // S7: P2025 does not say which update lost; read the row back for the real state.
+        const row = await this.prisma.rewardRedemption.findUnique({
+          where: { id: m.redemptionId },
+          select: { status: true },
+        });
+        if (!row) throw new RewardRedemptionNotFoundError();
+        if (row.status === 'USED') throw new RewardAlreadyUsedError();
+        if (row.status === 'CANCELLED') throw new RewardAlreadyCancelledError();
+        throw error; // still ACTIVE: the item/account update missed, a real fault
       });
     return this.toRecord(redemption);
   }
