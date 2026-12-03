@@ -28,6 +28,14 @@ export const driver = {
     completeWithPod: 'Selesaikan · ambil bukti',
     collectCashFirst: 'Ambil uang {amount} dulu · buka pesanan',
   },
+  invalidOrder: {
+    title: 'Pesanan tidak valid',
+    intro: 'Pesanan dikembalikan ke depot. Depot yang memutuskan membatalkannya.',
+    reasonLabel: 'Alasan (wajib)',
+    reasonPlaceholder: 'Mis. alamat palsu, nomor tidak aktif',
+    submit: 'Kembalikan ke depot',
+    error: 'Gagal mengembalikan pesanan. Coba lagi.',
+  },
   deliveryFail: {
     title: 'Tandai pengantaran gagal',
     reasonLabel: 'Alasan',

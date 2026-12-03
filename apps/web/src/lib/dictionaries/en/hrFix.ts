@@ -1848,6 +1848,7 @@ export const hrFix = {
     returnEmpties: 'Return empty gallons',
     noShow: 'Nobody home',
     reschedule: 'Reschedule',
+    invalidOrder: 'Invalid order',
     failed2: 'Failed',
     title: 'Delivery detail',
     landmark: 'Landmark:',

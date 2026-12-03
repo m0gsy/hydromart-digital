@@ -27,6 +27,14 @@ export const driver = {
     completeWithPod: 'Complete · capture proof',
     collectCashFirst: 'Collect {amount} first · open the order',
   },
+  invalidOrder: {
+    title: 'Invalid order',
+    intro: 'The order goes back to the depot. The depot decides to cancel it.',
+    reasonLabel: 'Reason (required)',
+    reasonPlaceholder: 'E.g. fake address, number not in service',
+    submit: 'Return to depot',
+    error: 'Could not return the order. Try again.',
+  },
   deliveryFail: {
     title: 'Mark delivery failed',
     reasonLabel: 'Reason',

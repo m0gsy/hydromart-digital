@@ -11,7 +11,7 @@ import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useT, type TVars } from '@/lib/locale-context';
-import { canViewTracking } from '@/lib/roles';
+import { canCancelDelivery, canViewTracking } from '@/lib/roles';
 import { ACTIVE_DELIVERY_STATUSES } from '@/lib/roster';
 import { useAsync } from '@/lib/use-async';
 import { canReadRoster, whenRosterScoped } from '@/lib/drivers-scope';
@@ -81,6 +81,8 @@ function DeliveryCard({
 }) {
   const { t } = useT();
   const { askReason } = useConfirm();
+  const { customer: viewer } = useAuth();
+  const mayCancel = canCancelDelivery(viewer?.role);
   const [busy, setBusy] = useState<'release' | 'cancel' | null>(null);
   const [showDetail, setShowDetail] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -188,14 +190,16 @@ function DeliveryCard({
             >
               {t('opsFix.tracking.release')}
             </Button>
-            <Button
-              variant="secondary"
-              className="flex-1"
-              disabled={busy !== null}
-              onClick={() => act('cancel')}
-            >
-              {t('opsFix.tracking.cancel')}
-            </Button>
+            {mayCancel && (
+              <Button
+                variant="secondary"
+                className="flex-1"
+                disabled={busy !== null}
+                onClick={() => act('cancel')}
+              >
+                {t('opsFix.tracking.cancel')}
+              </Button>
+            )}
           </div>
           <FormError message={actionError} className="text-xs" />
         </div>

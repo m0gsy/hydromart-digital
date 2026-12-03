@@ -326,6 +326,9 @@ function Detail() {
           <button type="button" onClick={() => router.push(`/driver/deliveries/detail/reschedule?id=${id}`)} className="flex-1 rounded-xl border border-[color:var(--border)] py-2">
             {t('hrFix.deliveryDetail.reschedule')}
           </button>
+          <button type="button" onClick={() => router.push(`/driver/deliveries/detail/invalid?id=${id}`)} className="flex-1 rounded-xl border border-[color:var(--border)] py-2">
+            {t('hrFix.deliveryDetail.invalidOrder')}
+          </button>
           <button type="button" onClick={() => router.push(`/driver/deliveries/detail/fail?id=${id}`)} className="flex-1 rounded-xl border border-[color:var(--border)] py-2 text-red-600">
             {t('hrFix.deliveryDetail.failed2')}
           </button>
