@@ -872,22 +872,22 @@ export class InventoryService {
     }
     const restocked: string[] = [];
     const skipped: string[] = [];
+    // One put-back per product: two lines of the same product are one movement, because the
+    // movement is keyed by (line, order) and a second one would read as "already restocked".
+    const totals = new Map<string, number>();
     for (const { productId, quantity } of items) {
-      if (quantity <= 0) {
-        continue;
-      }
+      if (quantity > 0) totals.set(productId, (totals.get(productId) ?? 0) + quantity);
+    }
+    for (const [productId, quantity] of totals) {
       const line = await this.inventory.findLine(depotId, InventoryItemType.PRODUK, productId);
       if (!line) {
         skipped.push(productId);
         continue;
       }
       const reason = `Void order ${orderId}`;
-      if (await this.inventory.hasMovementWithReason(line.id, StockMovementType.ADJUSTMENT, reason)) {
-        restocked.push(productId);
-        continue;
-      }
       const next = line.quantity + quantity;
-      await this.inventory.applyMovement(line.id, {
+      // Check and write under one lock: a retry (or a concurrent twin) finds it and does nothing.
+      await this.inventory.applyMovementOnce(line.id, {
         itemId: line.id,
         type: StockMovementType.ADJUSTMENT,
         delta: quantity,
@@ -978,13 +978,20 @@ export class InventoryService {
     }
     // No order to key on (a manual record): the reason carries the ledger row's id, so the
     // same reason on the same line means this move already happened (replay after a throw).
-    if (!orderId && (await this.inventory.hasMovementWithReason(line.id, StockMovementType.ADJUSTMENT, reason))) {
-      return { shortfall: 0 };
+    // The shortfall is rebuilt from what was actually applied, so a replay can still raise
+    // the approval the first call died before raising.
+    const shortfallOf = (appliedDelta: number): number => (delta < 0 ? -delta + appliedDelta : 0);
+    if (!orderId) {
+      const done = await this.inventory.findMovementByReason(
+        line.id,
+        StockMovementType.ADJUSTMENT,
+        reason,
+      );
+      if (done) return { shortfall: shortfallOf(done.delta) };
     }
     const applied = delta < 0 ? -Math.min(-delta, line.quantity) : delta;
-    const shortfall = delta < 0 ? -delta + applied : 0;
     if (applied !== 0) {
-      await this.inventory.applyMovement(line.id, {
+      const movement = {
         itemId: line.id,
         type: StockMovementType.ADJUSTMENT,
         delta: applied,
@@ -993,9 +1000,20 @@ export class InventoryService {
         reason,
         actorId,
         ...(orderId ? { orderId } : {}),
-      });
+      };
+      if (orderId) {
+        await this.inventory.applyMovement(line.id, movement);
+      } else if (!(await this.inventory.applyMovementOnce(line.id, movement))) {
+        // A concurrent twin wrote it between our read and our write.
+        const twin = await this.inventory.findMovementByReason(
+          line.id,
+          StockMovementType.ADJUSTMENT,
+          reason,
+        );
+        return { shortfall: shortfallOf(twin?.delta ?? applied) };
+      }
     }
-    return { shortfall };
+    return { shortfall: shortfallOf(applied) };
   }
 
   /**

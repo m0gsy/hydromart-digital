@@ -105,7 +105,7 @@ export class GallonIssueService {
       // The stock has moved by now: a failed approval must not 500 the caller into a retry.
       await this.queueBestEffort(`shortfall approval for issue ${record.id}`, () =>
         this.approvals
-          .create(
+          .createOnce(
             {
               depotId,
               type: ApprovalType.GALLON_VARIANCE,

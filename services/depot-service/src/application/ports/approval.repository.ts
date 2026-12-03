@@ -31,6 +31,8 @@ export interface ApprovalRepository {
   /** A depot's items, newest first; optionally filtered to one status. */
   listForDepot(depotId: string, status?: ApprovalStatus): Promise<Approval[]>;
   findById(id: string): Promise<Approval | null>;
+  /** The approval already raised about one subject (e.g. a ledger row), if any. */
+  findBySubject(depotId: string, type: ApprovalType, subjectRef: string): Promise<Approval | null>;
   /**
    * Records a decision — but only while the item is still open (PENDING or HELD); null when
    * somebody else decided it first.

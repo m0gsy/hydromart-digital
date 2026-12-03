@@ -170,6 +170,21 @@ export class ApprovalService {
     return created;
   }
 
+  /**
+   * `create`, unless this subject already has an approval of this type. For paths that are
+   * retried (a replayed ledger write): the retry finishes the approval the first call died
+   * before raising, and never doubles one it did raise.
+   */
+  async createOnce(input: CreateApprovalInput, submittedBy: string): Promise<Approval | null> {
+    if (
+      input.subjectRef &&
+      (await this.approvals.findBySubject(input.depotId, input.type, input.subjectRef))
+    ) {
+      return null;
+    }
+    return this.create(input, submittedBy);
+  }
+
   async list(depotId: string, status?: ApprovalStatus): Promise<Approval[]> {
     await this.requireDepot(depotId);
     return this.approvals.listForDepot(depotId, status);

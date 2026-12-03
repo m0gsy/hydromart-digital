@@ -219,6 +219,29 @@ export class InventoryPrismaRepository implements InventoryRepository {
    * read, so the ledger records what actually happened rather than what was expected to.
    */
   async applyMovement(itemId: string, movement: RecordMovementData): Promise<InventoryItemRecord> {
+    return this.prisma.$transaction((tx) => this.writeMovement(tx, itemId, movement));
+  }
+
+  async applyMovementOnce(
+    itemId: string,
+    movement: RecordMovementData,
+  ): Promise<InventoryItemRecord | null> {
+    return this.prisma.$transaction(async (tx) => {
+      // The row lock is the mutex: a concurrent caller waits here, then sees our movement.
+      await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${itemId}::uuid FOR UPDATE`;
+      const done = await tx.stockMovement.findFirst({
+        where: { itemId, type: movement.type, reason: movement.reason },
+        select: { id: true },
+      });
+      return done ? null : this.writeMovement(tx, itemId, movement);
+    });
+  }
+
+  private async writeMovement(
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    movement: RecordMovementData,
+  ): Promise<InventoryItemRecord> {
     if (
       !Number.isInteger(movement.delta) ||
       movement.delta < MIN_STOCK_UNITS ||
@@ -238,7 +261,7 @@ export class InventoryPrismaRepository implements InventoryRepository {
      * this clause the write could still land below zero in the gap between the two.
      */
     const floored = movement.type !== StockMovementType.SALE;
-    return this.prisma.$transaction(async (tx) => {
+    {
       const rows = await tx.$queryRaw<ItemRow[]>(Prisma.sql`
         UPDATE "inventory_items"
            SET "quantity" = "quantity"::bigint + ${movement.delta}::bigint, "updatedAt" = NOW()
@@ -274,7 +297,7 @@ export class InventoryPrismaRepository implements InventoryRepository {
         },
       });
       return this.toItem(row);
-    });
+    }
   }
 
   async hasMovementForOrder(itemId: string, orderId: string): Promise<boolean> {
@@ -285,16 +308,15 @@ export class InventoryPrismaRepository implements InventoryRepository {
     return row !== null;
   }
 
-  async hasMovementWithReason(
+  async findMovementByReason(
     itemId: string,
     type: StockMovementType,
     reason: string,
-  ): Promise<boolean> {
-    const row = await this.prisma.stockMovement.findFirst({
+  ): Promise<{ delta: number } | null> {
+    return this.prisma.stockMovement.findFirst({
       where: { itemId, type, reason },
-      select: { id: true },
+      select: { delta: true },
     });
-    return row !== null;
   }
 
   async listMovements(itemId: string): Promise<StockMovementRecord[]> {

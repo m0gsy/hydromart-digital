@@ -920,6 +920,37 @@ describe('InventoryService', () => {
       expect(again.restocked).toEqual([PRODUCT_ID]);
     });
 
+    it('two concurrent restocks of the same order put the stock back once', async () => {
+      const line = await produkLine(PRODUCT_ID, 20);
+      const items = [{ productId: PRODUCT_ID, quantity: 4 }];
+      await inventory.consumeForOrder(depotId, 'order-cc', items, ACTOR);
+      await Promise.all([
+        inventory.restockForOrder(depotId, 'order-cc', items, ACTOR),
+        inventory.restockForOrder(depotId, 'order-cc', items, ACTOR),
+      ]);
+      expect((await inventory.get(line.id)).quantity).toBe(20);
+    });
+
+    it('two lines of the same product are put back together, not skipped as a repeat', async () => {
+      const line = await produkLine(PRODUCT_ID, 20);
+      await inventory.consumeForOrder(
+        depotId,
+        'order-dp',
+        [{ productId: PRODUCT_ID, quantity: 5 }],
+        ACTOR,
+      );
+      await inventory.restockForOrder(
+        depotId,
+        'order-dp',
+        [
+          { productId: PRODUCT_ID, quantity: 2 },
+          { productId: PRODUCT_ID, quantity: 3 },
+        ],
+        ACTOR,
+      );
+      expect((await inventory.get(line.id)).quantity).toBe(20);
+    });
+
     it('skips a product this depot does not stock and a zero line, never erroring', async () => {
       const unstocked = '99999999-9999-9999-9999-999999999999';
       await produkLine(PRODUCT_ID, 10);

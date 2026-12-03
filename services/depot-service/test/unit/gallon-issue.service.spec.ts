@@ -34,7 +34,10 @@ const DEPOT = {
 
 const GALLON_DEPOSIT_IDR = 20000;
 /** I1: the deposit is derived here, never supplied by the caller — so the rate is a stub. */
-const configStub = { gallonDepositIdr: () => GALLON_DEPOSIT_IDR } as unknown as DepotConfigService;
+const configStub = {
+  gallonDepositIdr: () => GALLON_DEPOSIT_IDR,
+  approvalAutoPassIdr: () => 0,
+} as unknown as DepotConfigService;
 
 describe('GallonIssueService', () => {
   let depots: InMemoryDepotRepository;
@@ -136,6 +139,36 @@ describe('GallonIssueService', () => {
       await service.record(depotId, input, 'staff-1');
       expect((await invRepo.findById(line.id))?.quantity).toBe(7);
       expect((await issues.listForDepot(depotId, 1, 10)).total).toBe(1);
+    });
+
+    it('two concurrent replays move the stock once', async () => {
+      const line = await galon(10);
+      const input = { quantity: 3, idempotencyKey: 'key-s4-race' };
+      await Promise.all([
+        service.record(depotId, input, 'staff-1'),
+        service.record(depotId, input, 'staff-1'),
+      ]);
+      expect((await invRepo.findById(line.id))?.quantity).toBe(7);
+    });
+
+    it('a replay on an empty shelf does not raise the shortfall approval twice', async () => {
+      await galon(0);
+      const input = { quantity: 3, idempotencyKey: 'key-s4-zero' };
+      await service.record(depotId, input, 'staff-1');
+      await service.record(depotId, input, 'staff-1');
+      expect(approvalRepo.rows).toHaveLength(1);
+    });
+
+    it('a replay raises the shortfall approval the first call died before raising', async () => {
+      await galon(1);
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      jest.spyOn(ApprovalService.prototype, 'create').mockRejectedValueOnce(new Error('down'));
+      const input = { quantity: 3, idempotencyKey: 'key-s4-lost' };
+      await service.record(depotId, input, 'staff-1');
+      expect(approvalRepo.rows).toHaveLength(0);
+      await service.record(depotId, input, 'staff-1');
+      expect(approvalRepo.rows).toHaveLength(1);
+      expect(approvalRepo.rows[0].payload).toMatchObject({ shortfallGallons: 2 });
     });
 
     it('a failing shortfall approval is logged, not thrown', async () => {

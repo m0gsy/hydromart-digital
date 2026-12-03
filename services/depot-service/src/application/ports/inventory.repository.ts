@@ -156,8 +156,18 @@ export interface InventoryRepository {
   applyMovement(itemId: string, movement: RecordMovementData): Promise<InventoryItemRecord>;
   /** True if a movement for this item already recorded the given order (SALE idempotency). */
   hasMovementForOrder(itemId: string, orderId: string): Promise<boolean>;
-  /** True if the line already has a movement of this type carrying exactly this reason. */
-  hasMovementWithReason(itemId: string, type: StockMovementType, reason: string): Promise<boolean>;
+  /** The line's movement of this type carrying exactly this reason, if any. */
+  findMovementByReason(
+    itemId: string,
+    type: StockMovementType,
+    reason: string,
+  ): Promise<{ delta: number } | null>;
+  /**
+   * `applyMovement`, but only if the line has no movement of this type and reason yet; null
+   * when it has. The check and the write happen under one lock on the line, so two concurrent
+   * callers cannot both write (the reason is not a DB unique).
+   */
+  applyMovementOnce(itemId: string, movement: RecordMovementData): Promise<InventoryItemRecord | null>;
   listMovements(itemId: string): Promise<StockMovementRecord[]>;
   /**
    * How many movements of one type a line has. Asked instead of loading the whole history

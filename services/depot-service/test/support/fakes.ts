@@ -448,12 +448,24 @@ export class InMemoryInventoryRepository implements InventoryRepository {
   async hasMovementForOrder(itemId: string, orderId: string): Promise<boolean> {
     return this.moves.some((m) => m.itemId === itemId && m.orderId === orderId);
   }
-  async hasMovementWithReason(
+  async findMovementByReason(
     itemId: string,
     type: StockMovementType,
     reason: string,
-  ): Promise<boolean> {
-    return this.moves.some((m) => m.itemId === itemId && m.type === type && m.reason === reason);
+  ): Promise<{ delta: number } | null> {
+    const m = this.moves.find((x) => x.itemId === itemId && x.type === type && x.reason === reason);
+    return m ? { delta: m.delta } : null;
+  }
+  // Check and write with no await between them: atomic on the single JS thread, which is what
+  // the row lock gives the real repository.
+  async applyMovementOnce(
+    itemId: string,
+    movement: RecordMovementData,
+  ): Promise<InventoryItemRecord | null> {
+    const done = this.moves.some(
+      (m) => m.itemId === itemId && m.type === movement.type && m.reason === movement.reason,
+    );
+    return done ? null : this.applyMovement(itemId, movement);
   }
   async listMovements(itemId: string): Promise<StockMovementRecord[]> {
     return this.moves
@@ -684,6 +696,17 @@ export class InMemoryApprovalRepository implements ApprovalRepository {
     return this.rows
       .filter((r) => r.depotId === depotId && (!status || r.status === status))
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+  async findBySubject(
+    depotId: string,
+    type: ApprovalType,
+    subjectRef: string,
+  ): Promise<Approval | null> {
+    return (
+      this.rows.find(
+        (r) => r.depotId === depotId && r.type === type && r.subjectRef === subjectRef,
+      ) ?? null
+    );
   }
   async findById(id: string): Promise<Approval | null> {
     return this.rows.find((r) => r.id === id) ?? null;
