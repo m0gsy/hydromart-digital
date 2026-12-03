@@ -109,7 +109,7 @@ export function endsHold(hold: Pick<QualityHold, 'depotId' | 'startedAt'>, test:
  * "parameter lengkap 6 bulanan": revisit when Dinkes answers).
  */
 export const LAB_TEST_EVERY_DAYS = { FISIK_MIKRO: 30, ECOLI: 90, KIMIA: 180 } as const;
-type RequiredKind = keyof typeof LAB_TEST_EVERY_DAYS;
+export type RequiredKind = keyof typeof LAB_TEST_EVERY_DAYS;
 const LAB_TEST_NAME: Record<RequiredKind, string> = {
   FISIK_MIKRO: 'Uji fisik dan mikrobiologi',
   ECOLI: 'Uji E. coli',
@@ -158,6 +158,23 @@ export interface DueCompliance {
 const pseudoId = (depotId: string, kind: string): string =>
   createHash('sha1').update(`${depotId}:${kind}`).digest('hex').slice(0, 32);
 
+/**
+ * The day a required kind falls due at one depot: one interval after the latest test of that kind
+ * (a LENGKAP counts for all), or after the day the depot was added when it never tested; never
+ * before the reminder clock starts. The one formula behind both the reminder and the AI read API.
+ */
+export function labDueOn(
+  kind: RequiredKind,
+  createdOn: string,
+  tests: ReadonlyArray<Pick<LabTest, 'kind' | 'takenOn'>>,
+): { dueOn: string; cycleStart: string } {
+  const taken = tests.filter((t) => t.kind === kind || t.kind === 'LENGKAP').map((t) => t.takenOn);
+  // Never tested: the clock starts the day the depot was added. Either way not before launch.
+  const last = taken.length > 0 ? taken.reduce((a, b) => (a > b ? a : b)) : createdOn;
+  const cycleStart = last > LAB_CLOCK_STARTS_ON ? last : LAB_CLOCK_STARTS_ON;
+  return { dueOn: addDays(cycleStart, LAB_TEST_EVERY_DAYS[kind]), cycleStart };
+}
+
 /** Lab tests due at one depot: per required kind, the day of the latest test of that kind (or a full panel). */
 export function labTestsDue(
   depot: { id: string; name: string; createdOn: string },
@@ -166,11 +183,7 @@ export function labTestsDue(
 ): DueCompliance[] {
   const out: DueCompliance[] = [];
   for (const kind of Object.keys(LAB_TEST_EVERY_DAYS) as RequiredKind[]) {
-    const taken = tests.filter((t) => t.kind === kind || t.kind === 'LENGKAP').map((t) => t.takenOn);
-    // Never tested: the clock starts the day the depot was added. Either way not before launch.
-    const last = taken.length > 0 ? taken.reduce((a, b) => (a > b ? a : b)) : depot.createdOn;
-    const cycleStart = last > LAB_CLOCK_STARTS_ON ? last : LAB_CLOCK_STARTS_ON;
-    const dueOn = addDays(cycleStart, LAB_TEST_EVERY_DAYS[kind]);
+    const { dueOn, cycleStart } = labDueOn(kind, depot.createdOn, tests);
     const daysLeft = daysBetween(today, dueOn);
     if (daysLeft > 0) continue;
     out.push({

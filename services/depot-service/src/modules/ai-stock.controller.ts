@@ -3,7 +3,8 @@ import { ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagg
 
 import { InternalAuthGuard, Public } from '@hydromart/platform';
 
-import { AiStockService, LossRow, OpenPurchaseRow, StockPositionRow } from '../application/services/ai-stock.service';
+import { AiStockService, LabTestRow, LossRow, OpenPurchaseRow, StockPositionRow } from '../application/services/ai-stock.service';
+import { ActiveHoldRow, OrderUseRow } from '../application/ports/ai-stock.repository';
 import { AiStockDepotsQueryDto, AiStockWindowQueryDto } from './dto/ai-stock.dto';
 
 /**
@@ -54,5 +55,35 @@ export class AiStockController {
   @ApiOperation({ summary: 'Value of goods still expected on sent purchase orders (internal service auth)' })
   async openPurchases(@Query() q: AiStockDepotsQueryDto): Promise<{ items: OpenPurchaseRow[] }> {
     return { items: await this.stock.openPurchases(q.depotIds.split(',')) };
+  }
+
+  @ApiOkResponse({ description: '`{ items: OrderUseRow[] }`: units taken by orders per depot and item type (negative sale movements only).' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('order-use')
+  @ApiOperation({ summary: 'Units consumed by orders in a window, per depot and item type (internal service auth)' })
+  async orderUse(@Query() q: AiStockWindowQueryDto): Promise<{ items: OrderUseRow[] }> {
+    return { items: await this.stock.orderUse(q.depotIds.split(','), new Date(q.from), new Date(q.to)) };
+  }
+
+  @ApiOkResponse({ description: '`{ items: LabTestRow[] }`: per depot and test kind, the latest test and the day the next falls due.' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('lab-tests')
+  @ApiOperation({ summary: 'Latest lab test and due day per depot and kind (internal service auth)' })
+  async labTests(@Query() q: AiStockDepotsQueryDto): Promise<{ items: LabTestRow[] }> {
+    return { items: await this.stock.labTests(q.depotIds.split(',')) };
+  }
+
+  @ApiOkResponse({ description: '`{ items: ActiveHoldRow[] }`: the active quality hold of each depot that has one; the note is staff text.' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('holds')
+  @ApiOperation({ summary: 'Active quality holds (internal service auth)' })
+  async holds(@Query() q: AiStockDepotsQueryDto): Promise<{ items: ActiveHoldRow[] }> {
+    return { items: await this.stock.activeHolds(q.depotIds.split(',')) };
   }
 }

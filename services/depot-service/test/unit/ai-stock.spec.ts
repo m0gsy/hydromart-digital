@@ -5,11 +5,13 @@ import { validate } from 'class-validator';
 import {
   AiStockRepository,
   MovementRow,
+  LabSource,
   PurchaseOrderRow,
   StockLineRow,
 } from '../../src/application/ports/ai-stock.repository';
 import { APPROVAL_MATCH_MS, AiStockService } from '../../src/application/services/ai-stock.service';
 import { InventoryItemType } from '../../src/domain/inventory';
+import { LAB_TEST_KINDS, labTestsDue } from '../../src/domain/quality-hold';
 import { LENT_GALLON_REASON, OPNAME_REVERSAL_REASON } from '../../src/domain/stock-reasons';
 import { AI_STOCK_ROW_CAP, AiStockPrismaRepository, PRICE_ORDERS_PER_DEPOT } from '../../src/infrastructure/prisma/ai-stock.prisma.repository';
 import { PrismaService } from '../../src/infrastructure/prisma/prisma.service';
@@ -58,6 +60,9 @@ function repo(over: Partial<AiStockRepository> = {}): AiStockRepository {
     receivedPurchaseOrders: jest.fn().mockResolvedValue([]),
     sentPurchaseOrders: jest.fn().mockResolvedValue([]),
     damagedGallons: jest.fn().mockResolvedValue([]),
+    orderUse: jest.fn().mockResolvedValue([]),
+    labSource: jest.fn().mockResolvedValue({ depots: [], tests: [] }),
+    activeHolds: jest.fn().mockResolvedValue([]),
     ...over,
   };
 }
@@ -77,8 +82,65 @@ describe('AiStockService.stockPosition (S-01)', () => {
     const rows = await svc.stockPosition([D1, D2]);
     const d1 = rows.find((r) => r.depotId === D1)!;
     expect(d1).toMatchObject({ lines: 3, lowLines: 1, outLines: 1 });
-    expect(d1.byType.find((t) => t.itemType === 'GALON')).toEqual({ itemType: 'GALON', availableUnits: 4, lines: 2 });
+    expect(d1.byType.find((t) => t.itemType === 'GALON')).toEqual({ itemType: 'GALON', availableUnits: 4, onHandUnits: 13, lines: 2 });
     expect(rows.find((r) => r.depotId === D2)).toMatchObject({ lines: 1, lowLines: 1, outLines: 1 });
+  });
+});
+
+describe('AiStockService HD-AK2: order use, lab tests, holds', () => {
+  const test = (o: Partial<LabSource['tests'][number]> = {}): LabSource['tests'][number] => ({
+    depotId: D1,
+    kind: 'ECOLI',
+    takenOn: '2026-12-01',
+    resultOn: '2026-12-03',
+    result: 'PASS',
+    labName: 'Lab A',
+    ...o,
+  });
+
+  it('hands the order use and the active holds through', async () => {
+    const use = [{ depotId: D1, itemType: InventoryItemType.TUTUP, units: 5 }];
+    const hold = [{ depotId: D1, reasonCode: 'LAB_FAIL' as const, note: 'x', startedAt: FROM }];
+    const svc = new AiStockService(repo({ orderUse: jest.fn().mockResolvedValue(use), activeHolds: jest.fn().mockResolvedValue(hold) }));
+    expect(await svc.orderUse([D1], FROM, TO)).toBe(use);
+    expect(await svc.activeHolds([D1])).toBe(hold);
+  });
+
+  it('gives every depot a row for every kind; the latest wins, ties go to the later result; no test is latest null', async () => {
+    const source: LabSource = {
+      depots: [{ id: D1, createdAt: new Date('2026-12-01T03:00:00Z') }, { id: D2, createdAt: new Date('2026-12-01T03:00:00Z') }],
+      tests: [
+        test({ takenOn: '2026-12-01', resultOn: '2026-12-03' }),
+        test({ takenOn: '2026-12-10', resultOn: '2026-12-11', result: 'FAIL' }),
+        test({ takenOn: '2026-12-10', resultOn: '2026-12-12', result: 'PASS' }),
+        test({ takenOn: '2026-12-10', resultOn: '2026-12-09', result: 'FAIL' }),
+        test({ kind: 'LENGKAP', takenOn: '2026-12-05', resultOn: '2026-12-06' }),
+      ],
+    };
+    const rows = await new AiStockService(repo({ labSource: jest.fn().mockResolvedValue(source) })).labTests([D1, D2]);
+    expect(rows).toHaveLength(8);
+    const ecoli = rows.find((r) => r.depotId === D1 && r.kind === 'ECOLI')!;
+    expect(ecoli.latest).toEqual({ takenOn: '2026-12-10', resultOn: '2026-12-12', result: 'PASS', labName: 'Lab A' });
+    expect(rows.find((r) => r.depotId === D2 && r.kind === 'ECOLI')).toEqual({ depotId: D2, kind: 'ECOLI', latest: null, dueOn: '2027-03-01' });
+    expect(rows.find((r) => r.depotId === D1 && r.kind === 'LENGKAP')).toMatchObject({ dueOn: null, latest: { takenOn: '2026-12-05' } });
+  });
+
+  it('dueOn is the reminder rule itself: both answer the same day for every kind, tested or not', async () => {
+    const created = new Date('2026-12-01T03:00:00Z');
+    const tests = [test({ kind: 'KIMIA', takenOn: '2026-12-02' }), test({ kind: 'LENGKAP', takenOn: '2026-12-20' }), test({ kind: 'FISIK_MIKRO', takenOn: '2026-12-25' })];
+    for (const mine of [[], tests]) {
+      const rows = await new AiStockService(
+        repo({ labSource: jest.fn().mockResolvedValue({ depots: [{ id: D1, createdAt: created }], tests: mine }) }),
+      ).labTests([D1]);
+      // Far in the future every required kind is due, so the reminder lists each one with its dueOn.
+      const reminder = labTestsDue({ id: D1, name: 'x', createdOn: '2026-12-01' }, mine, '2099-01-01');
+      expect(reminder).toHaveLength(3);
+      for (const r of reminder) {
+        const kind = r.name.includes('fisik') ? 'FISIK_MIKRO' : r.name.includes('coli') ? 'ECOLI' : 'KIMIA';
+        expect(rows.find((x) => x.kind === kind)!.dueOn).toBe(r.dueOn);
+      }
+    }
+    expect(LAB_TEST_KINDS).toHaveLength(4);
   });
 });
 
@@ -301,6 +363,60 @@ describe('AiStockPrismaRepository', () => {
   });
 });
 
+describe('AiStockPrismaRepository HD-AK2', () => {
+  const prismaWith = (delegates: Record<string, Record<string, jest.Mock>>) =>
+    new AiStockPrismaRepository(delegates as unknown as PrismaService);
+
+  it('sums order use per depot and type from negative order movements only, one sum per line', async () => {
+    const groupBy = jest.fn().mockResolvedValue([
+      { itemId: 'i1', _sum: { delta: -6 } },
+      { itemId: 'i2', _sum: { delta: -4 } },
+      { itemId: 'i3', _sum: { delta: null } },
+      { itemId: 'gone', _sum: { delta: -1 } },
+    ]);
+    const findMany = jest.fn().mockResolvedValue([
+      { id: 'i1', depotId: D1, itemType: 'TUTUP' },
+      { id: 'i2', depotId: D1, itemType: 'TUTUP' },
+      { id: 'i3', depotId: D2, itemType: 'SEGEL' },
+    ]);
+    const r = prismaWith({ stockMovement: { groupBy }, inventoryItem: { findMany } });
+    expect(await r.orderUse([D1, D2], FROM, TO)).toEqual([
+      { depotId: D1, itemType: 'TUTUP', units: 10 },
+      { depotId: D2, itemType: 'SEGEL', units: 0 },
+    ]);
+    expect(groupBy.mock.calls[0][0].where).toEqual({
+      orderId: { not: null },
+      delta: { lt: 0 },
+      item: { depotId: { in: [D1, D2] } },
+      createdAt: { gte: FROM, lt: TO },
+    });
+  });
+
+  it('answers no use without a second read when nothing was sold', async () => {
+    const findMany = jest.fn();
+    const r = prismaWith({ stockMovement: { groupBy: jest.fn().mockResolvedValue([]) }, inventoryItem: { findMany } });
+    expect(await r.orderUse([D1], FROM, TO)).toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('reads the depots and their lab tests, and refuses past the cap', async () => {
+    const depots = jest.fn().mockResolvedValue([{ id: D1, createdAt: FROM }]);
+    const tests = jest.fn().mockResolvedValue([{ depotId: D1, kind: 'ECOLI', takenOn: 'a', resultOn: 'b', result: 'PASS', labName: 'L' }]);
+    const r = prismaWith({ depot: { findMany: depots }, depotLabTest: { findMany: tests } });
+    expect(await r.labSource([D1])).toEqual({ depots: [{ id: D1, createdAt: FROM }], tests: [{ depotId: D1, kind: 'ECOLI', takenOn: 'a', resultOn: 'b', result: 'PASS', labName: 'L' }] });
+    tests.mockResolvedValue(new Array(AI_STOCK_ROW_CAP + 1).fill({}));
+    await expect(r.labSource([D1])).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+
+  it('reads the active holds only', async () => {
+    const findMany = jest.fn().mockResolvedValue([{ depotId: D1, reasonCode: 'LAB_FAIL', note: null, startedAt: FROM }]);
+    expect(await prismaWith({ depotQualityHold: { findMany } }).activeHolds([D1])).toEqual([
+      { depotId: D1, reasonCode: 'LAB_FAIL', note: null, startedAt: FROM },
+    ]);
+    expect(findMany.mock.calls[0][0].where).toEqual({ depotId: { in: [D1] }, status: 'ACTIVE' });
+  });
+});
+
 describe('AiStockController and its DTOs', () => {
   it('passes the depots and the window to the service', async () => {
     const stock = {
@@ -308,6 +424,9 @@ describe('AiStockController and its DTOs', () => {
       wastage: jest.fn().mockResolvedValue([2]),
       opname: jest.fn().mockResolvedValue([3]),
       openPurchases: jest.fn().mockResolvedValue([4]),
+      orderUse: jest.fn().mockResolvedValue([5]),
+      labTests: jest.fn().mockResolvedValue([6]),
+      activeHolds: jest.fn().mockResolvedValue([7]),
     };
     const c = new AiStockController(stock as unknown as AiStockService);
     const q = { depotIds: `${D1},${D2}`, from: FROM.toISOString(), to: TO.toISOString() };
@@ -315,6 +434,10 @@ describe('AiStockController and its DTOs', () => {
     expect(await c.wastage(q)).toEqual({ items: [2] });
     expect(await c.opname(q)).toEqual({ items: [3] });
     expect(await c.openPurchases(q)).toEqual({ items: [4] });
+    expect(await c.orderUse(q)).toEqual({ items: [5] });
+    expect(await c.labTests(q)).toEqual({ items: [6] });
+    expect(await c.holds(q)).toEqual({ items: [7] });
+    expect(stock.orderUse).toHaveBeenCalledWith([D1, D2], FROM, TO);
     expect(stock.openPurchases).toHaveBeenCalledWith([D1, D2]);
     expect(stock.wastage).toHaveBeenCalledWith([D1, D2], FROM, TO);
   });

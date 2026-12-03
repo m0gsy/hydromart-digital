@@ -429,12 +429,19 @@ export class MoneyMetricsService {
       other.revenueIdr += t.otherAreas?.revenueIdr ?? 0;
     }
     if (weekday.size === 0 && area.size === 0) return c.none(NO_ORDERS);
+    // HD-AK2: gallons by weekday x hour, counted as G-01 counts them. A read that fails leaves it null (never 0); the rest still answers.
+    const gallons = await this.pool(c, async (d, r) => {
+      const g = await this.sources.gallonHeat(d, r);
+      return g ? [g] : null;
+    });
+    const heatGallons = gallons && Array.from({ length: 7 }, (_, w) => Array.from({ length: 24 }, (_, h) => sum(gallons, (g) => g[w][h])));
     const byArea = [...area.values()]
       .map((v) => ({ label: v.label, orders: v.orders, revenueIdr: rp(v.revenueIdr) }))
       .sort((a, b) => b.orders - a.orders || a.label.localeCompare(b.label));
     return c.ok(
       {
         heat,
+        heatGallons,
         byWeekday: [...weekday.entries()].sort((a, b) => a[0] - b[0]).map(([w, v]) => ({ weekday: w, orders: v.orders, revenueIdr: rp(v.revenueIdr) })),
         byArea: byArea.slice(0, 10),
         otherAreas: { orders: other.orders + sum(byArea.slice(10), (a) => a.orders), revenueIdr: rp(other.revenueIdr + sum(byArea.slice(10), (a) => a.revenueIdr)) },

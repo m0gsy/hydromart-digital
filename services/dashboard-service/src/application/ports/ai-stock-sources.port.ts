@@ -6,7 +6,8 @@ export interface StockPositionRow {
   lines: number;
   lowLines: number;
   outLines: number;
-  byType: { itemType: string; availableUnits: number; lines: number }[];
+  /** `onHandUnits` = quantity, reserved units included (null from a depot-service that predates it); `availableUnits` = quantity - reserved. */
+  byType: { itemType: string; availableUnits: number; onHandUnits: number | null; lines: number }[];
 }
 
 /** depot-service `internal/ai-stock/wastage` and `/opname`: units and purchase-price value per depot and type. */
@@ -22,6 +23,29 @@ export interface OpenPurchaseRow {
   depotId: string;
   orders: number;
   valueIdr: number;
+}
+
+/** depot-service `internal/ai-stock/order-use`: units taken by orders in a window, per depot and item type. */
+export interface OrderUseRow {
+  depotId: string;
+  itemType: string;
+  units: number;
+}
+
+/** depot-service `internal/ai-stock/lab-tests`: one depot x test kind (every kind is present, LENGKAP included). */
+export interface LabTestRow {
+  depotId: string;
+  kind: string;
+  latest: { takenOn: string; resultOn: string; result: string; labName: string } | null;
+  dueOn: string | null;
+}
+
+/** depot-service `internal/ai-stock/holds`: the active quality hold of a depot. */
+export interface ActiveHoldRow {
+  depotId: string;
+  reasonCode: string;
+  note: string | null;
+  startedAt: string;
 }
 
 /** One day of order-service `reports/meter/:depotId`. */
@@ -58,6 +82,12 @@ export interface AiStockSourcesPort {
   wastage(depotIds: readonly string[], range: InstantRange): Promise<StockLossRow[] | null>;
   opname(depotIds: readonly string[], range: InstantRange): Promise<StockLossRow[] | null>;
   openPurchases(depotIds: readonly string[]): Promise<OpenPurchaseRow[] | null>;
+  /** Units taken by orders (negative order movements only) in `[from, to)`; a depot-item with none is absent. */
+  orderUse(depotIds: readonly string[], range: InstantRange): Promise<OrderUseRow[] | null>;
+  /** Every depot x lab test kind of these depots (those that exist). */
+  labTests(depotIds: readonly string[]): Promise<LabTestRow[] | null>;
+  /** The active hold of each depot that has one. */
+  holds(depotIds: readonly string[]): Promise<ActiveHoldRow[] | null>;
   /** One depot, days `from`..`to` (`YYYY-MM-DD`, WIB, at most 92 of them); only days with a reading are returned. */
   meterDays(depotId: string, from: string, to: string): Promise<MeterDayRow[] | null>;
   /** One depot, the next 7 days from today. */

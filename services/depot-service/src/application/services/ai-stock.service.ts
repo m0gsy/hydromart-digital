@@ -2,7 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { InventoryItemType, available } from '../../domain/inventory';
 import { PoLine, isShortClosed, receivedOf } from '../../domain/purchase-order';
-import { AI_STOCK_REPOSITORY, AiStockRepository, MovementRow, PurchaseOrderRow } from '../ports/ai-stock.repository';
+import { LAB_TEST_EVERY_DAYS, LAB_TEST_KINDS, LabTestKind, LabTestResult, RequiredKind, labDueOn } from '../../domain/quality-hold';
+import { AI_STOCK_REPOSITORY, ActiveHoldRow, AiStockRepository, MovementRow, OrderUseRow, PurchaseOrderRow } from '../ports/ai-stock.repository';
+import { localDayKey } from '@hydromart/platform';
 
 /** An opname and the approval it raised are written one after the other; this is how far apart their stamps may be. */
 export const APPROVAL_MATCH_MS = 120_000;
@@ -14,7 +16,8 @@ export interface StockPositionRow {
   lowLines: number;
   /** Lines with nothing available (a fact: a line without a minimum is still `habis`). */
   outLines: number;
-  byType: { itemType: InventoryItemType; availableUnits: number; lines: number }[];
+  /** `onHandUnits` = quantity (reserved included); `availableUnits` = quantity - reserved. */
+  byType: { itemType: InventoryItemType; availableUnits: number; onHandUnits: number; lines: number }[];
 }
 
 export interface LossRow {
@@ -47,6 +50,14 @@ interface Cost {
 const sameLine = (c: Cost, m: { depotId: string; itemType: InventoryItemType; productId: string | null }): boolean =>
   c.depotId === m.depotId && c.itemType === m.itemType && c.productId === m.productId;
 
+/** One depot's latest test of a kind, and the day the next one falls due (null for LENGKAP: it has no cycle of its own). */
+export interface LabTestRow {
+  depotId: string;
+  kind: LabTestKind;
+  latest: { takenOn: string; resultOn: string; result: LabTestResult; labName: string } | null;
+  dueOn: string | null;
+}
+
 /** A line still expecting goods: not fully in, not closed short with a reason. */
 const waiting = (l: PoLine): boolean => receivedOf(l) < l.quantity && !isShortClosed(l);
 
@@ -68,10 +79,11 @@ export class AiStockService {
       if (avail <= 0) row.outLines += 1;
       let type = row.byType.find((t) => t.itemType === l.itemType);
       if (!type) {
-        type = { itemType: l.itemType, availableUnits: 0, lines: 0 };
+        type = { itemType: l.itemType, availableUnits: 0, onHandUnits: 0, lines: 0 };
         row.byType.push(type);
       }
       type.availableUnits += avail;
+      type.onHandUnits += l.quantity;
       type.lines += 1;
       rows.set(l.depotId, row);
     }
@@ -180,5 +192,34 @@ export class AiStockService {
       rows.set(po.depotId, row);
     }
     return [...rows.values()];
+  }
+
+  /** Units taken by orders per depot and type in `[from, to)`. */
+  orderUse(depotIds: readonly string[], from: Date, to: Date): Promise<OrderUseRow[]> {
+    return this.repo.orderUse(depotIds, from, to);
+  }
+
+  /** Every depot x test kind: the latest test and the due day, the day rule being the reminder's own (`labDueOn`). */
+  async labTests(depotIds: readonly string[]): Promise<LabTestRow[]> {
+    const { depots, tests } = await this.repo.labSource(depotIds);
+    return depots.flatMap((d) => {
+      const mine = tests.filter((t) => t.depotId === d.id);
+      return LAB_TEST_KINDS.map((kind): LabTestRow => {
+        const newest = mine
+          .filter((t) => t.kind === kind)
+          .reduce<(typeof mine)[number] | null>((a, t) => (a === null || t.takenOn > a.takenOn || (t.takenOn === a.takenOn && t.resultOn > a.resultOn) ? t : a), null);
+        return {
+          depotId: d.id,
+          kind,
+          latest: newest && { takenOn: newest.takenOn, resultOn: newest.resultOn, result: newest.result, labName: newest.labName },
+          dueOn: kind in LAB_TEST_EVERY_DAYS ? labDueOn(kind as RequiredKind, localDayKey(d.createdAt), mine).dueOn : null,
+        };
+      });
+    });
+  }
+
+  /** The active hold of each depot that has one. */
+  activeHolds(depotIds: readonly string[]): Promise<ActiveHoldRow[]> {
+    return this.repo.activeHolds(depotIds);
   }
 }

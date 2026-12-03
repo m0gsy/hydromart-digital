@@ -128,7 +128,20 @@ describe('GET ai/read/stock and ai/read/loyalty (HD-6 H4)', () => {
       if (url.pathname.startsWith('/api/v1/internal/ai-stock/')) {
         asked.push(url);
         const ids = (url.searchParams.get('depotIds') ?? '').split(',');
-        return json({ items: ids.map((depotId) => ({ depotId, lines: 3, lowLines: 1, outLines: 0, byType: [{ itemType: 'GALON', availableUnits: 30, lines: 3 }] })) });
+        if (url.pathname.endsWith('/order-use')) return json({ items: ids.map((depotId) => ({ depotId, itemType: 'TUTUP', units: 28 })) });
+        if (url.pathname.endsWith('/lab-tests')) {
+          return json({ items: ids.map((depotId) => ({ depotId, kind: 'ECOLI', latest: { takenOn: '2026-12-01', resultOn: '2026-12-02', result: 'FAIL', labName: 'Lab A' }, dueOn: '2027-03-01' })) });
+        }
+        if (url.pathname.endsWith('/holds')) return json({ items: [{ depotId: ids[0], reasonCode: 'LAB_FAIL', note: 'ulang uji', startedAt: '2026-11-23T03:00:00.000Z' }] });
+        return json({
+          items: ids.map((depotId) => ({
+            depotId,
+            lines: 3,
+            lowLines: 1,
+            outLines: 0,
+            byType: [{ itemType: 'GALON', availableUnits: 30, onHandUnits: 32, lines: 3 }, { itemType: 'TUTUP', availableUnits: 50, onHandUnits: 56, lines: 1 }],
+          })),
+        });
       }
       if (url.pathname === '/api/v1/depots/manage') {
         return json({ items: [D1, D2].map((id) => ({ id, code: id, name: id, active: true, ownershipType: 'HKP' })), totalPages: 1 });
@@ -202,6 +215,26 @@ describe('GET ai/read/stock and ai/read/loyalty (HD-6 H4)', () => {
     expect(f.body.label).toContain('PERKIRAAN');
   });
 
+  it('answers S-01 per item with split=depot, and S-07, Q-01 and Q-02 for the depots readable today', async () => {
+    const split = await get(aiToken('SUPER_ADMIN'), 'stock', 'S-01', 'split=depot').expect(200);
+    expect(split.body.value.byDepot[0].items).toEqual([
+      { item: 'TUTUP', onHand: 56, available: 50 },
+      { item: 'GALON', onHand: 32, available: 30 },
+    ]);
+    const cover = await get(aiToken('SUPER_ADMIN'), 'stock', 'S-07').expect(200);
+    // 56 on hand, 28 used over 14 days = 2 a day: 28 days; GALON is a deposit.
+    expect(cover.body.value.byDepot[0].items).toEqual([
+      { item: 'TUTUP', onHand: 56, dailyUse: 2, coverDays: 28 },
+      { item: 'GALON', onHand: 32, dailyUse: null, coverDays: null, reason: 'tidak berlaku' },
+    ]);
+    const lab = await get(aiToken('SUPER_ADMIN'), 'stock', 'Q-01').expect(200);
+    expect(lab.body.value.byDepot[0].tests[0]).toMatchObject({ kind: 'ECOLI', dueOn: '2027-03-01', latest: { result: 'FAIL' } });
+    const hold = await get(aiToken('SUPER_ADMIN'), 'stock', 'Q-02').expect(200);
+    expect(hold.body.value.byDepot.map((d: { hold: { active: boolean } }) => d.hold.active)).toEqual([true, false]);
+    await get(aiToken('SUPER_ADMIN'), 'stock', 'S-07', 'split=depot').expect(400);
+    await get(aiToken('SUPER_ADMIN'), 'stock', 'Q-01', 'bucket=day').expect(400);
+  });
+
   it('answers O-01, O-03 and O-05 belum_ada with null and a reason', async () => {
     for (const id of ['O-01', 'O-03', 'O-05']) {
       const res = await get(aiToken('SUPER_ADMIN'), 'loyalty', id).expect(200);
@@ -270,7 +303,9 @@ describe('GET ai/read/stock and ai/read/loyalty (HD-6 H4)', () => {
       { op: LOYALTY_OP, ids: [...LOYALTY_METRIC_IDS], units: (id: string) => LOYALTY_METRICS[id as keyof typeof LOYALTY_METRICS].unit },
     ];
     for (const { op, ids, units } of groups) {
-      expect(op.parameters.map((p: { name: string }) => p.name).sort()).toEqual(['date', 'from', 'metric', 'period', 'to']);
+      // the stock route also takes split (S-01 only)
+      const names = op === STOCK_OP ? ['date', 'from', 'metric', 'period', 'split', 'to'] : ['date', 'from', 'metric', 'period', 'to'];
+      expect(op.parameters.map((p: { name: string }) => p.name).sort()).toEqual(names);
       expect(op.parameters.find((p: { name: string }) => p.name === 'metric').schema.enum).toEqual(ids);
       expect(Object.keys(op['x-metrics'])).toEqual(ids);
       for (const id of ids) {

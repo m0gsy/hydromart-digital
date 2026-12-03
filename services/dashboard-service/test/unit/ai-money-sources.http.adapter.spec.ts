@@ -170,3 +170,27 @@ describe('AiMoneySourcesHttpAdapter.depotOrderDays (HD-AK1b)', () => {
     await expect(adapter().depotOrderDays([D1], RANGE)).resolves.toBeNull();
   });
 });
+
+describe('AiMoneySourcesHttpAdapter gallonHeat (HD-AK2)', () => {
+  const grid = (cell = 0) => Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => cell));
+
+  it('posts one span per depot and returns the 7 x 24 grid', async () => {
+    const calls = answer({ heat: grid(1) });
+    await expect(adapter().gallonHeat([D1], RANGE)).resolves.toEqual(grid(1));
+    expect(calls[0].url.pathname).toBe('/api/v1/reports/internal/gallon-heat');
+    expect(calls[0].init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ spans: [{ depotId: D1, ...RANGE }] });
+  });
+
+  it.each([
+    ['a failed call', { heat: [] }, false],
+    ['no grid', {}, true],
+    ['a grid of the wrong height', { heat: grid().slice(1) }, true],
+    ['a row of the wrong width', { heat: [...grid().slice(1), new Array(23).fill(0)] }, true],
+    ['a cell that is not a count', { heat: [...grid().slice(1), new Array(24).fill(-1)] }, true],
+    ['a row that is not a list', { heat: [...grid().slice(1), 5] }, true],
+  ])('is null for %s', async (_name, body, ok) => {
+    answer(body, ok as boolean);
+    await expect(adapter().gallonHeat([D1], RANGE)).resolves.toBeNull();
+  });
+});

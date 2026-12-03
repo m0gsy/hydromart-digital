@@ -1,7 +1,8 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 
-import { AuthenticatedUser, localDayKey } from '@hydromart/platform';
+import { AuthenticatedUser, addLocalDays, dayStartUtc, localDayKey } from '@hydromart/platform';
 
+import { DashboardSourcesPort, NetworkDepot } from '../ports/dashboard-sources.port';
 import {
   AiStockSourcesPort,
   FORECAST_HISTORY_DAYS,
@@ -11,6 +12,7 @@ import {
 } from '../ports/ai-stock-sources.port';
 import { DASHBOARD_TOKENS } from '../tokens';
 import { AnswerEnvelope, belumAda, ok } from './envelope';
+import { assertNoPersonalData } from './masking';
 import { PeriodQuery, ResolvedPeriod, parsePeriod } from './period';
 import { ReadScope, ReadScopeService } from './scope.service';
 import { DEPOTS_PER_READ, depotsOn, plusDays, stretchesOf } from './stretches';
@@ -27,12 +29,34 @@ export const STOCK_METRICS = {
   'S-04': { unit: 'liter, galon, Rp, persen' },
   'S-05': { unit: 'Rp', now: true },
   'S-06': { unit: 'Rp', now: true },
+  'S-07': { unit: 'hari', now: true },
+  'Q-01': { unit: 'depot x jenis uji', now: true },
+  'Q-02': { unit: 'depot', now: true },
 } as const satisfies Record<string, { unit: string; now?: boolean }>;
 export type StockMetricId = keyof typeof STOCK_METRICS;
 export const STOCK_METRIC_IDS = Object.keys(STOCK_METRICS) as StockMetricId[];
 
 const DOWN = 'Sumber datanya sedang tidak bisa dibaca; coba lagi nanti.';
 const NO_DEPOT_NOW = 'Tidak ada depot yang boleh Anda baca hari ini.';
+/** HD-AK2: the item types S-01 splits and S-07 covers; the others (AIR, PRODUK) have no "cukup untuk" in the ringkasan. */
+export const STOCK_ITEMS = ['TUTUP', 'SEGEL', 'GALON'] as const;
+/** S-07: the daily use is the mean over this many complete WIB days before today. */
+export const COVER_DAYS_WINDOW = 14;
+const NOT_APPLICABLE = 'tidak berlaku';
+const NO_USE = 'belum ada pemakaian';
+
+/** Staff text that may not leave: null when it carries a phone number or an email (the rest of the answer stays). */
+function cleanText(text: string | null): string | null {
+  if (text === null) return null;
+  try {
+    assertNoPersonalData(text);
+    return text;
+  } catch {
+    // On a plain string the check throws one thing only, PersonalDataError.
+    return null;
+  }
+}
+
 /** The longest a meter history read may be (order-service refuses more). */
 const METER_DAYS_PER_READ = 92;
 /** Most one-depot reads a single answer will make; past it the answer is "belum ada", not a partial sum. */
@@ -70,6 +94,7 @@ export class StockMetricsService {
   constructor(
     private readonly scopes: ReadScopeService,
     @Inject(DASHBOARD_TOKENS.AiStockSources) private readonly sources: AiStockSourcesPort,
+    @Inject(DASHBOARD_TOKENS.Sources) private readonly depots: DashboardSourcesPort,
   ) {}
 
   async answer(metricId: string, user: AuthenticatedUser, query: PeriodQuery, now: Date = new Date()): Promise<AnswerEnvelope> {
@@ -88,9 +113,11 @@ export class StockMetricsService {
     const scope = await this.scopes.resolve(user, period);
     const base = { metricId: id, period, scope: scope.echo, unit: meta.unit, asOf: now };
     const none = (reason: string) => belumAda(base, reason);
+    // HD-AK2: `split=depot` is S-01's per-item breakdown; the controller has refused it everywhere else.
+    const split = query.split === 'depot';
     if (scope.spans.length === 0) return none('Tidak ada depot yang boleh Anda baca pada periode ini.');
     try {
-      return await this.compute(id, { period, scope, today: localDayKey(now, period.timeZone), base, none });
+      return await this.compute(id, { period, scope, today: localDayKey(now, period.timeZone), base, none, split, network: scope.network });
     } catch (error) {
       if (error instanceof TooManyReads) {
         return none('Terlalu banyak depot untuk dihitung satu per satu dalam satu jawaban; persempit cakupan atau periode.');
@@ -110,6 +137,12 @@ export class StockMetricsService {
         return this.meter(c);
       case 'S-05':
         return this.openPurchases(c);
+      case 'S-07':
+        return this.cover(c);
+      case 'Q-01':
+        return this.labTests(c);
+      case 'Q-02':
+        return this.holds(c);
       default:
         return this.forecast(c);
     }
@@ -148,6 +181,7 @@ export class StockMetricsService {
     if (depots.length === 0) return c.none(NO_DEPOT_NOW);
     const rows = await this.chunked(depots, (ids) => this.sources.position(ids));
     if (!rows) return c.none(DOWN);
+    if (c.split && lacksOnHand(rows)) return c.none(DOWN);
     const availableByType: Record<string, number> = {};
     for (const r of rows) for (const t of r.byType) availableByType[t.itemType] = (availableByType[t.itemType] ?? 0) + t.availableUnits;
     return ok(
@@ -158,7 +192,101 @@ export class StockMetricsService {
         lowLines: sum(rows, (r) => r.lowLines),
         outLines: sum(rows, (r) => r.outLines),
         availableByType,
-        byDepot: rows.map((r) => ({ depotId: r.depotId, lines: r.lines, lowLines: r.lowLines, outLines: r.outLines })),
+        byDepot: rows.map((r) => ({
+          depotId: r.depotId,
+          lines: r.lines,
+          lowLines: r.lowLines,
+          outLines: r.outLines,
+          // HD-AK2: with split=depot, each depot also says what it holds per item type (only the lines it has).
+          ...(c.split ? { items: itemsOf(r.byType) } : {}),
+        })),
+      },
+    );
+  }
+
+  /** The depots the caller reads today with their codes; null when depot-service cannot name them. */
+  private async named(c: Ctx, depots: readonly string[]): Promise<Map<string, string> | null> {
+    const all = c.network ?? (await this.depots.allDepots(''));
+    if (!all) return null;
+    const codes = new Map(all.map((d) => [d.id, d.code]));
+    return depots.every((d) => codes.has(d)) ? codes : null;
+  }
+
+  /** S-07: on hand / the mean units taken by orders per day over the last 14 complete WIB days. */
+  private async cover(c: Ctx): Promise<AnswerEnvelope> {
+    const depots = this.nowDepots(c);
+    if (depots.length === 0) return c.none(NO_DEPOT_NOW);
+    const tz = c.period.timeZone;
+    const range = {
+      from: addLocalDays(dayStartUtc(c.today, tz), -COVER_DAYS_WINDOW, tz).toISOString(),
+      to: dayStartUtc(c.today, tz).toISOString(),
+    };
+    const [position, used, codes] = await Promise.all([
+      this.chunked(depots, (ids) => this.sources.position(ids)),
+      this.chunked(depots, (ids) => this.sources.orderUse(ids, range)),
+      this.named(c, depots),
+    ]);
+    if (!position || !used || !codes || lacksOnHand(position)) return c.none(DOWN);
+    const use = new Map(used.map((u) => [`${u.depotId}|${u.itemType}`, u.units]));
+    return ok(
+      {
+        ...c.base,
+        label: `cukup untuk = stok di tangan (termasuk yang dipesan) dibagi rata-rata pemakaian harian ${COVER_DAYS_WINDOW} hari WIB penuh terakhir; pemakaian = unit yang diambil pesanan (mutasi berpesanan bernilai minus), bukan transfer, penyesuaian atau hitung stok; GALON deposit tidak berlaku; belum ada pemakaian = null; posisi saat ini`,
+      },
+      {
+        windowDays: COVER_DAYS_WINDOW,
+        byDepot: position.map((r) => ({
+          depotId: r.depotId,
+          code: codes.get(r.depotId) as string,
+          items: itemsOf(r.byType).map((i) => {
+            const units = use.get(`${r.depotId}|${i.item}`) ?? 0;
+            if (i.item === 'GALON') return { item: i.item, onHand: i.onHand, dailyUse: null, coverDays: null, reason: NOT_APPLICABLE };
+            if (units <= 0) return { item: i.item, onHand: i.onHand, dailyUse: 0, coverDays: null, reason: NO_USE };
+            return { item: i.item, onHand: i.onHand, dailyUse: r1(units / COVER_DAYS_WINDOW), coverDays: r1((i.onHand * COVER_DAYS_WINDOW) / units) };
+          }),
+        })),
+      },
+    );
+  }
+
+  /** Q-01: per depot and test kind, the latest test and the day the next one falls due. */
+  private async labTests(c: Ctx): Promise<AnswerEnvelope> {
+    const depots = this.nowDepots(c);
+    if (depots.length === 0) return c.none(NO_DEPOT_NOW);
+    const [rows, codes] = await Promise.all([this.chunked(depots, (ids) => this.sources.labTests(ids)), this.named(c, depots)]);
+    if (!rows || !codes) return c.none(DOWN);
+    return ok(
+      { ...c.base, label: 'uji lab air terakhir per jenis (hasil LULUS atau GAGAL, nama lab) dan tanggal jatuh tempo berikutnya menurut aturan pengingat depot; LENGKAP berlaku untuk ketiga jenis lain dan tidak punya jatuh tempo sendiri; posisi saat ini' },
+      {
+        byDepot: depots.map((d) => ({
+          depotId: d,
+          code: codes.get(d) as string,
+          tests: rows
+            .filter((r) => r.depotId === d)
+            .map((r) => ({ kind: r.kind, latest: r.latest && { ...r.latest, labName: cleanText(r.latest.labName) }, dueOn: r.dueOn })),
+        })),
+      },
+    );
+  }
+
+  /** Q-02: per depot, whether a quality hold is active now. */
+  private async holds(c: Ctx): Promise<AnswerEnvelope> {
+    const depots = this.nowDepots(c);
+    if (depots.length === 0) return c.none(NO_DEPOT_NOW);
+    const [rows, codes] = await Promise.all([this.chunked(depots, (ids) => this.sources.holds(ids)), this.named(c, depots)]);
+    if (!rows || !codes) return c.none(DOWN);
+    const held = new Map(rows.map((r) => [r.depotId, r]));
+    return ok(
+      { ...c.base, label: 'hold mutu air yang sedang aktif per depot; catatan adalah teks staf dan dikosongkan bila memuat nomor telepon atau email; posisi saat ini' },
+      {
+        byDepot: depots.map((d) => {
+          const h = held.get(d);
+          return {
+            depotId: d,
+            code: codes.get(d) as string,
+            hold: h ? { active: true, startedAt: h.startedAt, reasonCode: h.reasonCode, note: cleanText(h.note) } : { active: false },
+          };
+        }),
       },
     );
   }
@@ -244,7 +372,21 @@ export class StockMetricsService {
   }
 }
 
+/** The item types the ringkasan reads, in a fixed order, from a depot's per-type rows (a type without a line is absent). */
+/** A depot-service that predates onHandUnits: what needs the quantity cannot be answered. */
+const lacksOnHand = (rows: readonly { byType: readonly { itemType: string; onHandUnits: number | null }[] }[]): boolean =>
+  rows.some((r) => r.byType.some((t) => (STOCK_ITEMS as readonly string[]).includes(t.itemType) && t.onHandUnits === null));
+
+function itemsOf(byType: readonly { itemType: string; availableUnits: number; onHandUnits: number | null }[]) {
+  return STOCK_ITEMS.flatMap((item) => {
+    const t = byType.find((b) => b.itemType === item);
+    return t ? [{ item, onHand: t.onHandUnits as number, available: t.availableUnits }] : [];
+  });
+}
+
 interface Ctx {
+  split: boolean;
+  network?: NetworkDepot[];
   period: ResolvedPeriod;
   scope: ReadScope;
   today: string;

@@ -45,7 +45,9 @@ const day = (d: string, o: Partial<MeterDayRow> = {}): MeterDayRow => ({
   ...o,
 });
 
-function build(scope: ReadScope = WHOLE, over: Partial<Record<keyof AiStockSourcesPort, jest.Mock>> = {}) {
+const NAMES = [D1, D2].map((id, i) => ({ id, code: `DPT-0${i + 1}`, name: `Depot ${i + 1}`, active: true, ownershipType: 'HKP' }));
+
+function build(scope: ReadScope = WHOLE, over: Partial<Record<keyof AiStockSourcesPort, jest.Mock>> = {}, names: typeof NAMES | null = NAMES) {
   const sources = {
     position: jest.fn(async (ids: readonly string[]) =>
       ids.map((depotId) => ({
@@ -53,18 +55,26 @@ function build(scope: ReadScope = WHOLE, over: Partial<Record<keyof AiStockSourc
         lines: 4,
         lowLines: 1,
         outLines: 1,
-        byType: [{ itemType: 'GALON', availableUnits: 40, lines: 2 }, { itemType: 'AIR', availableUnits: 500, lines: 2 }],
+        byType: [
+          { itemType: 'GALON', availableUnits: 40, onHandUnits: 45, lines: 2 },
+          { itemType: 'AIR', availableUnits: 500, onHandUnits: 510, lines: 2 },
+          { itemType: 'TUTUP', availableUnits: 20, onHandUnits: 28, lines: 1 },
+        ],
       })),
     ),
     wastage: jest.fn(async () => [loss({ units: 3, valueIdr: 60_000 })]),
     opname: jest.fn(async () => [loss({ units: -4, valueIdr: -80_000 })]),
     openPurchases: jest.fn(async (ids: readonly string[]) => ids.map((depotId) => ({ depotId, orders: 1, valueIdr: 20_500 }))),
     meterDays: jest.fn(async (_d: string, from: string): Promise<MeterDayRow[] | null> => [day(from)]),
+    orderUse: jest.fn(async (ids: readonly string[]) => [{ depotId: ids[0], itemType: 'TUTUP', units: 14 }, { depotId: ids[0], itemType: 'GALON', units: 99 }]),
+    labTests: jest.fn(async (ids: readonly string[]) => ids.map((depotId) => ({ depotId, kind: 'ECOLI', latest: { takenOn: '2026-12-01', resultOn: '2026-12-02', result: 'FAIL', labName: 'Lab A' }, dueOn: '2027-03-01' }))),
+    holds: jest.fn(async (ids: readonly string[]) => [{ depotId: ids[0], reasonCode: 'LAB_FAIL', note: 'ulang uji', startedAt: '2026-11-23T03:00:00.000Z' }]),
     salesForecast: jest.fn(async () => ({ predictedDaily: [100_000, 110_000, 90_000, 100_000, 100_000, 120_000, 80_000], predictedTotal: 700_000 })),
     ...over,
   };
   const scopes = { resolve: jest.fn(async () => scope) } as unknown as ReadScopeService;
-  return { sources, service: new StockMetricsService(scopes, sources as unknown as AiStockSourcesPort) };
+  const depots = { allDepots: jest.fn(async () => (names === null ? null : names)) };
+  return { sources, depots, service: new StockMetricsService(scopes, sources as unknown as AiStockSourcesPort, depots as never) };
 }
 
 describe('stretches', () => {
@@ -89,8 +99,8 @@ describe('stretches', () => {
 });
 
 describe('StockMetricsService, the door', () => {
-  it('knows exactly the six stock metrics and 404s anything else', async () => {
-    expect(STOCK_METRIC_IDS).toEqual(['S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06']);
+  it('knows exactly the nine stock metrics and 404s anything else', async () => {
+    expect(STOCK_METRIC_IDS).toEqual(['S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06', 'S-07', 'Q-01', 'Q-02']);
     const { service } = build();
     await expect(service.answer('S-99', user, NOVEMBER, NOW)).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.answer('toString', user, NOVEMBER, NOW)).rejects.toBeInstanceOf(NotFoundException);
@@ -128,7 +138,7 @@ describe('S-01 stock now', () => {
       lines: 8,
       lowLines: 2,
       outLines: 2,
-      availableByType: { GALON: 80, AIR: 1000 },
+      availableByType: { GALON: 80, AIR: 1000, TUTUP: 40 },
       // the dictionary lists depot as a dimension: per depot, only the depots the caller may read today
       byDepot: [
         { depotId: D1, lines: 4, lowLines: 1, outLines: 1 },
@@ -348,5 +358,135 @@ describe('StockMetricsService, an unexpected failure', () => {
   it('is not turned into belum_ada: it surfaces', async () => {
     const { service } = build(WHOLE, { position: jest.fn().mockRejectedValue(new Error('boom')) });
     await expect(service.answer('S-01', user, NOVEMBER, NOW)).rejects.toThrow('boom');
+  });
+});
+
+describe('HD-AK2 S-01 split=depot', () => {
+  it('adds the per-item rows (TUTUP, SEGEL, GALON only, a missing line absent) to byDepot and leaves everything else alone', async () => {
+    const { service } = build();
+    const plain = await service.answer('S-01', user, {}, NOW);
+    const split = await service.answer('S-01', user, { split: 'depot' }, NOW);
+    const strip = (v: unknown) => (v as { byDepot: { items?: unknown }[] }).byDepot.map(({ items: _i, ...r }) => r);
+    expect(strip(split.value)).toEqual(strip(plain.value));
+    expect((split.value as { byDepot: unknown[] }).byDepot[0]).toMatchObject({
+      depotId: D1,
+      items: [
+        { item: 'TUTUP', onHand: 28, available: 20 },
+        { item: 'GALON', onHand: 45, available: 40 },
+      ],
+    });
+    expect((plain.value as { byDepot: { items?: unknown }[] }).byDepot[0].items).toBeUndefined();
+  });
+});
+
+describe('HD-AK2 an older depot-service without onHandUnits', () => {
+  const old = jest.fn(async (ids: readonly string[]) =>
+    ids.map((depotId) => ({ depotId, lines: 4, lowLines: 1, outLines: 1, byType: [{ itemType: 'GALON', availableUnits: 40, onHandUnits: null, lines: 2 }, { itemType: 'AIR', availableUnits: 500, onHandUnits: null, lines: 2 }] })),
+  );
+  it('keeps S-01 without split exactly as before; S-01 split=depot and S-07 are belum_ada', async () => {
+    const { service } = build(WHOLE, { position: old });
+    expect((await service.answer('S-01', user, {}, NOW)).value).toEqual({
+      depots: 2, lines: 8, lowLines: 2, outLines: 2, availableByType: { GALON: 80, AIR: 1000 },
+      byDepot: [{ depotId: D1, lines: 4, lowLines: 1, outLines: 1 }, { depotId: D2, lines: 4, lowLines: 1, outLines: 1 }],
+    });
+    expect(await service.answer('S-01', user, { split: 'depot' }, NOW)).toMatchObject({ status: 'belum_ada', value: null, reason: expect.stringContaining('tidak bisa dibaca') });
+    expect(await service.answer('S-07', user, {}, NOW)).toMatchObject({ status: 'belum_ada', value: null, reason: expect.stringContaining('tidak bisa dibaca') });
+  });
+});
+
+describe('HD-AK2 S-07 cukup untuk N hari', () => {
+  it('on hand over the mean order use of the last 14 complete WIB days; GALON null "tidak berlaku"; no use null "belum ada pemakaian"', async () => {
+    const { service, sources } = build();
+    const res = await service.answer('S-07', user, {}, NOW);
+    expect(res.status).toBe('ok');
+    expect(res.period).toMatchObject({ unit: 'day', from: '2026-11-25' });
+    // 25 Nov WIB: the window is 11 Nov 00:00 WIB .. 25 Nov 00:00 WIB.
+    expect(sources.orderUse).toHaveBeenCalledWith([D1, D2], { from: '2026-11-10T17:00:00.000Z', to: '2026-11-24T17:00:00.000Z' });
+    const [d1, d2] = (res.value as { byDepot: { depotId: string; code: string; items: unknown[] }[] }).byDepot;
+    // TUTUP 28 on hand, 14 used in 14 days = 1/day: 28 days.
+    expect(d1).toEqual({
+      depotId: D1,
+      code: 'DPT-01',
+      items: [
+        { item: 'TUTUP', onHand: 28, dailyUse: 1, coverDays: 28 },
+        { item: 'GALON', onHand: 45, dailyUse: null, coverDays: null, reason: 'tidak berlaku' },
+      ],
+    });
+    expect(d2.items[0]).toEqual({ item: 'TUTUP', onHand: 28, dailyUse: 0, coverDays: null, reason: 'belum ada pemakaian' });
+  });
+
+  it('rounds to one decimal and never divides by zero', async () => {
+    const { service } = build(WHOLE, { orderUse: jest.fn(async () => [{ depotId: D1, itemType: 'TUTUP', units: 9 }, { depotId: D1, itemType: 'SEGEL', units: 0 }]) });
+    const v = (await service.answer('S-07', user, {}, NOW)).value as { byDepot: { items: { coverDays: number | null }[] }[] };
+    expect(v.byDepot[0].items[0].coverDays).toBe(43.6); // 28 x 14 / 9
+  });
+
+  it('is belum_ada when a source, or the depot names, cannot be read, or nobody is readable', async () => {
+    expect((await build(WHOLE, { orderUse: jest.fn(async () => null) }).service.answer('S-07', user, {}, NOW)).status).toBe('belum_ada');
+    expect((await build(WHOLE, {}, null).service.answer('S-07', user, {}, NOW)).status).toBe('belum_ada');
+    expect((await build(WHOLE, {}, NAMES.slice(0, 1)).service.answer('S-07', user, {}, NOW)).status).toBe('belum_ada');
+    expect((await build(scopeOf([])).service.answer('S-07', user, {}, NOW)).status).toBe('belum_ada');
+    expect((await build(scopeOf([span(D1, '2026-11-01', '2026-11-20')])).service.answer('S-07', user, {}, NOW)).status).toBe('belum_ada');
+  });
+
+  it('uses the network list of the scope when it has one, without asking depot-service again', async () => {
+    const scope = { ...WHOLE, network: NAMES } as ReadScope;
+    const { service, depots } = build(scope);
+    expect((await service.answer('S-07', user, {}, NOW)).status).toBe('ok');
+    expect(depots.allDepots).not.toHaveBeenCalled();
+  });
+});
+
+describe('HD-AK2 Q-01 lab tests and Q-02 hold', () => {
+  it('Q-01 lists every depot with its tests; a lab name that reads as a phone number is nulled, the rest stays', async () => {
+    const { service } = build(WHOLE, {
+      labTests: jest.fn(async (ids: readonly string[]) => [
+        { depotId: ids[0], kind: 'ECOLI', latest: { takenOn: '2026-12-01', resultOn: '2026-12-02', result: 'PASS', labName: 'Lab 081234567890' }, dueOn: '2027-03-01' },
+        { depotId: ids[0], kind: 'LENGKAP', latest: null, dueOn: null },
+      ]),
+    });
+    const res = await service.answer('Q-01', user, {}, NOW);
+    expect(res.status).toBe('ok');
+    const v = res.value as { byDepot: { depotId: string; code: string; tests: unknown[] }[] };
+    expect(v.byDepot).toHaveLength(2);
+    expect(v.byDepot[0]).toEqual({
+      depotId: D1,
+      code: 'DPT-01',
+      tests: [
+        { kind: 'ECOLI', latest: { takenOn: '2026-12-01', resultOn: '2026-12-02', result: 'PASS', labName: null }, dueOn: '2027-03-01' },
+        { kind: 'LENGKAP', latest: null, dueOn: null },
+      ],
+    });
+    expect(v.byDepot[1].tests).toEqual([]);
+  });
+
+  it('Q-01 keeps a clean lab name and is belum_ada when the source fails', async () => {
+    const ok = await build().service.answer('Q-01', user, {}, NOW);
+    expect((ok.value as { byDepot: { tests: { latest: { labName: string } }[] }[] }).byDepot[0].tests[0].latest.labName).toBe('Lab A');
+    expect((await build(WHOLE, { labTests: jest.fn(async () => null) }).service.answer('Q-01', user, {}, NOW)).status).toBe('belum_ada');
+    expect((await build(scopeOf([])).service.answer('Q-01', user, {}, NOW)).status).toBe('belum_ada');
+  });
+
+  it('Q-02 says active with the start, the reason and the note, and { active: false } for a depot without a hold', async () => {
+    const res = await build().service.answer('Q-02', user, {}, NOW);
+    const v = res.value as { byDepot: { depotId: string; code: string; hold: unknown }[] };
+    expect(v.byDepot).toEqual([
+      { depotId: D1, code: 'DPT-01', hold: { active: true, startedAt: '2026-11-23T03:00:00.000Z', reasonCode: 'LAB_FAIL', note: 'ulang uji' } },
+      { depotId: D2, code: 'DPT-02', hold: { active: false } },
+    ]);
+  });
+
+  it('Q-02: a note that carries a phone number or an email becomes null, and the rest of the answer stays', async () => {
+    for (const note of ['hubungi 081234567890', 'tulis ke a@b.co', null]) {
+      const { service } = build(WHOLE, { holds: jest.fn(async (ids: readonly string[]) => [{ depotId: ids[0], reasonCode: 'COMPLAINT', note, startedAt: '2026-11-23T03:00:00.000Z' }]) });
+      const res = await service.answer('Q-02', user, {}, NOW);
+      expect(res.status).toBe('ok');
+      expect((res.value as { byDepot: { hold: unknown }[] }).byDepot[0].hold).toEqual({ active: true, startedAt: '2026-11-23T03:00:00.000Z', reasonCode: 'COMPLAINT', note: null });
+    }
+  });
+
+  it('Q-02 is belum_ada when the source fails or nobody is readable', async () => {
+    expect((await build(WHOLE, { holds: jest.fn(async () => null) }).service.answer('Q-02', user, {}, NOW)).status).toBe('belum_ada');
+    expect((await build(scopeOf([])).service.answer('Q-02', user, {}, NOW)).status).toBe('belum_ada');
   });
 });

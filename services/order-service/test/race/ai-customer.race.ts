@@ -160,6 +160,8 @@ describeRace('HD-6 H3 customer and gallon reads on real Postgres', () => {
     const grouped = await repo.gallonsSold([span(D2), span(other), span(idle)]);
     expect(grouped).toHaveLength(2);
     expect(grouped).toEqual(expect.arrayContaining([{ depotId: D2, gallons: 3 }, { depotId: other, gallons: 5 }]));
+    // P-13 heatGallons: the same gallons, by WIB weekday (ISO, 1 = Monday) and hour. 2026-11-12 03:00Z = Thursday 10h WIB.
+    await expect(repo.gallonHeat([span(D2)], 'Asia/Jakarta')).resolves.toEqual([{ weekday: 4, hour: 10, gallons: 3 }]);
     const counter = (gallons: number, empties: number | null) =>
       order({ customerId: ANONYMOUS_CUSTOMER_ID, depotId: D2, at: '2026-11-13T03:00:00.000Z', walkIn: true, gallons, empties });
     await counter(2, 2); // refill

@@ -83,6 +83,8 @@ export interface AiCustomerRepository {
   customerSegments(depotIds: readonly string[], at: SegmentThresholds): Promise<CustomerSegmentStats>;
   /** G-01: gallon units on DELIVERED or COMPLETED orders created in the spans, per depot that sold any. */
   gallonsSold(spans: readonly AiSpan[]): Promise<{ depotId: string; gallons: number }[]>;
+  /** P-13 heatGallons: the same gallons as G-01, by ISO weekday (1 = Monday) and hour of the order's creation in `timeZone`. */
+  gallonHeat(spans: readonly AiSpan[], timeZone: string): Promise<{ weekday: number; hour: number; gallons: number }[]>;
   /** G-05: counter sales with a gallon line, by the empties the buyer brought. */
   refillSplit(spans: readonly AiSpan[]): Promise<RefillSplitStats>;
   /** K-04: delivery orders cancelled in the spans (by cancel time) that never left the depot (no PICKED_UP or ON_DELIVERY step). */

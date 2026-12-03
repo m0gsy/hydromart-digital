@@ -1527,3 +1527,97 @@ test('the read API: D-01, the depot-day status (HD-AK1b)', async () => {
     await mock.close();
   }
 });
+
+test('the read API (HD-AK2): stock per item, cover days, lab tests, the hold and P-13 gallons hold the contract with fixed cases', async () => {
+  // 10 Jan 2027, 12:00 WIB: late enough that the lab reminder clock (27 Nov 2026) no longer decides a due day for a tested depot.
+  const mock = await boot({}, () => Date.parse('2027-01-10T05:00:00Z'));
+  try {
+    const hq = await tokenOf(mock, user('HR'));
+    const body = async (path, status = 200) => {
+      const res = await get(mock, `${READ_PATH}/${path}`, hq);
+      assert.equal(res.status, status, path);
+      return res.json();
+    };
+    const stockSpec = read.paths[`${READ_PATH}/stock`].get;
+    assert.deepEqual(stockSpec.parameters.find((p) => p.name === 'metric').schema.enum.slice(-3), ['S-07', 'Q-01', 'Q-02']);
+    const [stg1, stg2, stg3, stg4] = fixtures.depots.map((d) => d.id);
+
+    // S-01: plain keeps its shape; split=depot adds the per-item rows for TUTUP, SEGEL, GALON.
+    const plain = await body('stock?metric=S-01');
+    assertEnvelope(plain, 'stock', 'S-01');
+    assert.deepEqual(Object.keys(plain.value.byDepot[0]).sort(), ['depotId', 'lines', 'lowLines', 'outLines']);
+    const split = await body('stock?metric=S-01&split=depot');
+    assertEnvelope(split, 'stock', 'S-01');
+    assert.deepEqual(split.value.byDepot[0].items, [
+      { item: 'TUTUP', onHand: 30, available: 28 },
+      { item: 'SEGEL', onHand: 400, available: 396 },
+      { item: 'GALON', onHand: 900, available: 880 },
+    ]);
+    assert.deepEqual(split.value.byDepot.map(({ items, ...r }) => r), plain.value.byDepot);
+    assert.equal(plain.period.unit, 'day');
+    assert.equal(plain.period.from, '2027-01-10');
+
+    // S-07: one depot under 2 days on TUTUP, GALON null "tidak berlaku", an unused item null "belum ada pemakaian".
+    const cover = await body('stock?metric=S-07');
+    assertEnvelope(cover, 'stock', 'S-07');
+    const items = (id) => cover.value.byDepot.find((d) => d.depotId === id).items;
+    assert.deepEqual(items(stg1)[0], { item: 'TUTUP', onHand: 30, dailyUse: 20, coverDays: 1.5 });
+    assert.ok(cover.value.byDepot.some((d) => d.items.some((i) => i.item === 'TUTUP' && i.coverDays < 2)));
+    assert.deepEqual(items(stg1)[2], { item: 'GALON', onHand: 900, dailyUse: null, coverDays: null, reason: 'tidak berlaku' });
+    assert.ok(cover.value.byDepot.every((d) => d.items.find((i) => i.item === 'GALON').coverDays === null));
+    assert.deepEqual(items(stg3)[0], { item: 'TUTUP', onHand: 100, dailyUse: 0, coverDays: null, reason: 'belum ada pemakaian' });
+    assert.equal(items(stg2)[1].coverDays, 3);
+    assert.deepEqual(cover.value.byDepot.map((d) => d.code), fixtures.depots.map((d) => d.code));
+
+    // Q-01: a FAIL ECOLI, a test due within 7 days, and a depot with no test of its own; LENGKAP has no due day and counts for the others.
+    const lab = await body('stock?metric=Q-01');
+    assertEnvelope(lab, 'stock', 'Q-01');
+    const tests = (id) => lab.value.byDepot.find((d) => d.depotId === id).tests;
+    const kinds = (id) => tests(id).map((t) => t.kind);
+    assert.deepEqual(kinds(stg1), ['FISIK_MIKRO', 'ECOLI', 'KIMIA', 'LENGKAP']);
+    assert.deepEqual(tests(stg1)[1], { kind: 'ECOLI', latest: { takenOn: '2027-01-07', resultOn: '2027-01-08', result: 'FAIL', labName: 'Lab Contoh A' }, dueOn: '2027-04-07' });
+    assert.deepEqual(tests(stg2)[0].dueOn, '2027-01-17', 'one test due within 7 days');
+    assert.equal((Date.parse(tests(stg2)[0].dueOn) - Date.parse('2027-01-10')) / 86_400_000, 7);
+    assert.deepEqual(tests(stg3)[0], { kind: 'FISIK_MIKRO', latest: null, dueOn: '2026-12-27' }, 'no test: the rule counts from the reminder clock, never before 27 Nov 2026');
+    assert.equal(tests(stg1)[3].dueOn, null);
+    assert.deepEqual(tests(stg4)[3].latest, { takenOn: '2027-01-05', resultOn: '2027-01-06', result: 'PASS', labName: 'Lab Contoh B' });
+    assert.equal(tests(stg4)[0].dueOn, '2027-02-04', 'a LENGKAP counts for FISIK_MIKRO (5 days ago + 30)');
+    assert.equal(tests(stg4)[0].latest, null);
+
+    // Q-02: one active LAB_FAIL hold since two days ago; everyone else { active: false }.
+    const hold = await body('stock?metric=Q-02');
+    assertEnvelope(hold, 'stock', 'Q-02');
+    const holds = new Map(hold.value.byDepot.map((d) => [d.depotId, d.hold]));
+    assert.deepEqual(holds.get(stg1), { active: true, startedAt: '2027-01-08T02:00:00.000Z', reasonCode: 'LAB_FAIL', note: 'Uji E. coli gagal; uji ulang dijadwalkan.' });
+    assert.ok(['LAB_FAIL', 'PERMIT', 'COMPLAINT', 'OTHER'].includes(holds.get(stg1).reasonCode));
+    for (const id of [stg2, stg3, stg4]) assert.deepEqual(holds.get(id), { active: false });
+
+    // The 400s: split only on S-01, never bucket or untilTime on stock; unknown metric 404.
+    for (const q of ['S-07&split=depot', 'Q-01&split=depot', 'Q-02&split=depot', 'S-01&split=city', 'S-07&bucket=day', 'Q-02&untilTime=09:00&period=day']) {
+      await body(`stock?metric=${q}`, 400);
+    }
+    await body('stock?metric=S-02', 404);
+    assert.equal((await get(mock, `${READ_PATH}/stock?metric=S-07`)).status, 401);
+
+    // A depot-bound person reads their depot only.
+    const mine = await tokenOf(mock, user('SUPERVISOR'));
+    const one = await (await get(mock, `${READ_PATH}/stock?metric=Q-02`, mine)).json();
+    assert.equal(one.value.byDepot.length, 1);
+
+    // P-13: heat and heatGallons, 7 x 24, Monday first, deterministic.
+    const heat = await body('money?metric=P-13&period=week&date=2027-01-10');
+    assertEnvelope(heat, 'money', 'P-13');
+    for (const grid of [heat.value.heat, heat.value.heatGallons]) {
+      assert.equal(grid.length, 7);
+      assert.ok(grid.every((row) => row.length === 24 && row.every((n) => Number.isInteger(n) && n >= 0)));
+    }
+    const sum = (g) => g.flat().reduce((a, b) => a + b, 0);
+    assert.ok(sum(heat.value.heatGallons) > 0);
+    assert.equal(heat.value.heatGallons[0][3], 0, 'no gallons at night');
+    assert.deepEqual((await body('money?metric=P-13&period=week&date=2027-01-10')).value, heat.value);
+    assert.equal(heat.value.byWeekday.reduce((a, w) => a + w.orders, 0), sum(heat.value.heat));
+    await body('money?metric=P-13&period=week&date=2027-01-10&split=depot', 400);
+  } finally {
+    await mock.close();
+  }
+});

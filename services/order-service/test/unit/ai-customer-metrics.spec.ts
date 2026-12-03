@@ -28,6 +28,7 @@ describe('AiCustomerMetricsService', () => {
     ratingStats: jest.fn().mockResolvedValue('ratings'),
     customerSegments: jest.fn().mockResolvedValue('segments'),
     gallonsSold: jest.fn().mockResolvedValue([{ depotId: D1, gallons: 40 }, { depotId: D2, gallons: 2 }]),
+    gallonHeat: jest.fn().mockResolvedValue([{ weekday: 1, hour: 9, gallons: 4 }, { weekday: 7, hour: 23, gallons: 2 }, { weekday: 3, hour: 9, gallons: 1 }, { weekday: 3, hour: 9, gallons: 1 }, { weekday: 8, hour: 0, gallons: 9 }, { weekday: 2, hour: 24, gallons: 9 }, { weekday: 0, hour: 0, gallons: 9 }, { weekday: 2, hour: -1, gallons: 9 }]),
     refillSplit: jest.fn().mockResolvedValue('split'),
     liveByStatus: jest.fn().mockResolvedValue([{ status: 'CREATED', count: 2 }]),
     cancelledBeforeDeparture: jest.fn().mockResolvedValue(4),
@@ -40,6 +41,15 @@ describe('AiCustomerMetricsService', () => {
     expect(repo.customerCohorts).toHaveBeenCalledWith([span(D1)], 'Asia/Jakarta');
     await expect(service.ratings([span(D1)])).resolves.toBe('ratings');
     await expect(service.gallons([span(D1)])).resolves.toEqual({ gallons: 42, byDepot: [{ depotId: D1, gallons: 40 }, { depotId: D2, gallons: 2 }] });
+    const { heat } = await service.gallonHeat([span(D1)]);
+    expect(repo.gallonHeat).toHaveBeenCalledWith([span(D1)], 'Asia/Jakarta');
+    expect(heat).toHaveLength(7);
+    expect(heat.every((row) => row.length === 24)).toBe(true);
+    // Monday 09h, Wednesday 09h twice (summed), Sunday 23h; cells outside the 7 x 24 grid are dropped.
+    expect(heat[0][9]).toBe(4);
+    expect(heat[2][9]).toBe(2);
+    expect(heat[6][23]).toBe(2);
+    expect(heat.flat().reduce((a, b) => a + b, 0)).toBe(8);
     await expect(service.refill([span(D1)])).resolves.toBe('split');
     const at = { activeSince: from, riskSince: from, until: to };
     await expect(service.segments([D1], at)).resolves.toBe('segments');
@@ -88,7 +98,16 @@ describe('AiCustomerPrismaRepository row mapping', () => {
     await expect(repo.ratingStats([span(D1)])).resolves.toEqual({ reviews: 0, ratingSum: 0, reviewers: 0 });
     await expect(repo.customerSegments([D1], { activeSince: from, riskSince: from, until: to })).resolves.toEqual({ active: 0, atRisk: 0, inactive: 0 });
     await expect(repo.gallonsSold([span(D1)])).resolves.toEqual([]);
+    await expect(repo.gallonHeat([span(D1)], 'Asia/Jakarta')).resolves.toEqual([]);
     await expect(repo.refillSplit([span(D1)])).resolves.toEqual({ refill: 0, partial: 0, beli: 0, notAsked: 0 });
+  });
+
+  it('maps the gallon heat cells, a null sum as 0', async () => {
+    const q = jest.fn().mockResolvedValueOnce([{ weekday: 4, hour: 10, gallons: 3n }, { weekday: 5, hour: 8, gallons: null }]);
+    await expect(make(q).gallonHeat([span(D1)], 'Asia/Jakarta')).resolves.toEqual([
+      { weekday: 4, hour: 10, gallons: 3 },
+      { weekday: 5, hour: 8, gallons: 0 },
+    ]);
   });
 
   it('maps cohorts, ratings, segments, gallons and the refill split', async () => {
@@ -133,6 +152,7 @@ describe('AiCustomerMetricsController and DTOs', () => {
     ratings: jest.fn().mockResolvedValue('r'),
     segments: jest.fn().mockResolvedValue('s'),
     gallons: jest.fn().mockResolvedValue('g'),
+    gallonHeat: jest.fn().mockResolvedValue('h'),
     refill: jest.fn().mockResolvedValue('f'),
     live: jest.fn().mockResolvedValue('l'),
     cancelledBeforeDeparture: jest.fn().mockResolvedValue('x'),
@@ -146,6 +166,8 @@ describe('AiCustomerMetricsController and DTOs', () => {
     await expect(controller.cohorts({ spans } as never)).resolves.toEqual({ cells: ['x'] });
     await controller.ratings({ spans } as never);
     await controller.gallons({ spans } as never);
+    await expect(controller.gallonHeat({ spans } as never)).resolves.toBe('h');
+    expect(metrics.gallonHeat).toHaveBeenCalledWith([span(D1)]);
     await controller.refill({ spans } as never);
     await controller.segments({
       depotIds: `${D1},${D2}`,

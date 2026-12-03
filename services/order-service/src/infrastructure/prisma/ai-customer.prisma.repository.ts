@@ -213,6 +213,23 @@ export class AiCustomerPrismaRepository implements AiCustomerRepository {
     return rows.map((r) => ({ depotId: r.depotId, gallons: n(r.gallons) }));
   }
 
+  async gallonHeat(spans: readonly AiSpan[], timeZone: string): Promise<{ weekday: number; hour: number; gallons: number }[]> {
+    const rows = await this.prisma.$queryRaw<{ weekday: number; hour: number; gallons: bigint | null }[]>(Prisma.sql`
+      WITH ${spansCte(spans)}
+      -- The column is a naive timestamp holding UTC: label it UTC, then read it in the business zone.
+      SELECT EXTRACT(ISODOW FROM o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})::int AS "weekday",
+             EXTRACT(HOUR FROM o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})::int AS "hour",
+             COALESCE(SUM(i."quantity"), 0)::bigint AS "gallons"
+      FROM sp
+      JOIN "orders" o ON ${IN_SPAN}
+      JOIN "order_items" i ON i."orderId" = o."id"
+      WHERE o."status" IN (${Prisma.join([DbOrderStatus.DELIVERED, DbOrderStatus.COMPLETED].map((s) => Prisma.sql`${s}::"OrderStatus"`))})
+        AND i."isGallon" = true
+      GROUP BY 1, 2
+    `);
+    return rows.map((r) => ({ weekday: r.weekday, hour: r.hour, gallons: n(r.gallons) }));
+  }
+
   async refillSplit(spans: readonly AiSpan[]): Promise<RefillSplitStats> {
     const [row] = await this.prisma.$queryRaw<{ refill: bigint; partial: bigint; beli: bigint; notAsked: bigint }[]>(Prisma.sql`
       WITH ${spansCte(spans)},
