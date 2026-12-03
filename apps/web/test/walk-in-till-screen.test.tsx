@@ -311,6 +311,10 @@ describe('W8 · a stored unpaid entry that can no longer succeed', () => {
     render(<WalkInPage />, { wrapper });
     expect(await screen.findByText(/Pembayaran belum tercatat/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Hapus catatan' }));
+    // One tap only asks: the payment is still unrecorded.
+    expect(screen.getByText(/masih belum tercatat/)).toBeTruthy();
+    expect(localStorage.getItem(key('depot-1.s1'))).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Ya, hapus catatan' }));
     expect(screen.queryByText(/Pembayaran belum tercatat/)).toBeNull();
     expect(localStorage.getItem(key('depot-1.s1'))).toBeNull();
   });

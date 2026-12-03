@@ -448,6 +448,9 @@ export const opsFix = {
     freeShortBlocked: 'Not enough stock for the free bonus. Lower the quantity first.',
     paidFree: 'Paid (free)',
     unpaidDismiss: 'Dismiss note',
+    unpaidDismissConfirm: "This sale's payment is still not recorded. Dismiss this note?",
+    unpaidDismissYes: 'Yes, dismiss',
+    unpaidAfterClose: 'Sale {order} still has no recorded payment.',
     emptiesExceed: 'Empty gallons exceed the filled gallons sold. Check the number.',
 
     saleSaved: 'Sale {order} saved.',

@@ -237,13 +237,16 @@ function WalkIn({ depotId }: { depotId: string }) {
   // A basket held across a closed drawer belongs to a sale that can no longer be made. Only
   // the open -> closed move counts: "no shift yet" on arrival is not a close.
   const wasShiftOpen = useRef<boolean | undefined>(undefined);
+  const unpaidRef = useRef<Unpaid | null>(null);
+  const closeNoticeRef = useRef<(order: string) => void>(() => undefined);
+  closeNoticeRef.current = (order) =>
+    toast(t('opsFix.walkIn.unpaidAfterClose', { order }), 'error');
   useEffect(() => {
     if (wasShiftOpen.current === true && shiftOpen === false) {
       saveHeld(heldScope, []);
       setHeld([]);
-      // Same reason as the baskets: a closed drawer cannot take this payment any more.
-      setUnpaid(null);
-      saveUnpaid(heldScope, null);
+      // Unlike a basket, this is a sale whose money is unrecorded: keep it, and say so.
+      if (unpaidRef.current) closeNoticeRef.current(unpaidRef.current.order.orderNumber);
     }
     wasShiftOpen.current = shiftOpen;
   }, [shiftOpen, heldScope]);
@@ -281,6 +284,8 @@ function WalkIn({ depotId }: { depotId: string }) {
   /** K3.2: the sale whose money is in the drawer but not yet in the ledger. */
   const [unpaid, setUnpaid] = useState<Unpaid | null>(null);
   // W8: the order exists before its payment, so a reload between the two must not forget it.
+  unpaidRef.current = unpaid;
+  const [confirmDismiss, setConfirmDismiss] = useState(false);
   const keepUnpaid = (u: Unpaid | null) => {
     setUnpaid(u);
     saveUnpaid(heldScope, u);
@@ -1113,9 +1118,30 @@ function WalkIn({ depotId }: { depotId: string }) {
               <MoneyIcon size={18} className="mr-1" />
               {t('hrFix.walkIn.retryPayment')}
             </Button>
-            <Button variant="ghost" onClick={() => keepUnpaid(null)} disabled={busy}>
-              {t('opsFix.walkIn.unpaidDismiss')}
-            </Button>
+            {confirmDismiss ? (
+              <div className="flex w-full flex-wrap items-center gap-2">
+                <p className="w-full text-sm font-semibold text-[color:var(--danger)]">
+                  {t('opsFix.walkIn.unpaidDismissConfirm')}
+                </p>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setConfirmDismiss(false);
+                    keepUnpaid(null);
+                  }}
+                  disabled={busy}
+                >
+                  {t('opsFix.walkIn.unpaidDismissYes')}
+                </Button>
+                <Button variant="ghost" onClick={() => setConfirmDismiss(false)}>
+                  {t('opsFix.walkIn.voidNo')}
+                </Button>
+              </div>
+            ) : (
+              <Button variant="ghost" onClick={() => setConfirmDismiss(true)} disabled={busy}>
+                {t('opsFix.walkIn.unpaidDismiss')}
+              </Button>
+            )}
           </div>
         </Card>
       )}

@@ -29,6 +29,9 @@ export const walkIn = {
   freeShortBlocked: 'Stok bonus gratis tidak cukup. Kurangi jumlah dulu.',
   paidFree: 'Lunas (gratis)',
   unpaidDismiss: 'Hapus catatan',
+  unpaidDismissConfirm: 'Pembayaran penjualan ini masih belum tercatat. Hapus catatan ini?',
+  unpaidDismissYes: 'Ya, hapus catatan',
+  unpaidAfterClose: 'Penjualan {order} belum tercatat pembayarannya.',
   emptiesExceed: 'Galon kosong melebihi galon isi yang dijual. Periksa jumlahnya.',
 
   saleSaved: 'Penjualan {order} tersimpan.',
