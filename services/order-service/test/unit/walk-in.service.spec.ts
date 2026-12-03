@@ -381,6 +381,54 @@ describe('OrderService.walkInSale', () => {
       expect(orders.rows).toHaveLength(1);
     });
 
+    it('W14 · a true retry of a delivery returns it; another address is refused', async () => {
+      depots.depots = [
+        { id: DEPOT, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 5000, minOrderAmount: null },
+      ];
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      const address = {
+        recipientName: 'Budi',
+        phone: '0812',
+        addressLine: 'Jl. Merdeka 10',
+        city: 'Bandung',
+        province: 'Jawa Barat',
+        postalCode: null,
+        latitude: -6.9,
+        longitude: 107.6,
+        notes: null,
+      };
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        deliveryAddress: address,
+        idempotencyKey: 'till-w14a',
+      };
+      const first = await service.walkInSale(operator, sale);
+      expect((await service.walkInSale(operator, sale)).id).toBe(first.id);
+      await expect(
+        service.walkInSale(operator, {
+          ...sale,
+          deliveryAddress: { ...address, addressLine: 'Jl. Lain 1' },
+        }),
+      ).rejects.toBeInstanceOf(CounterBasketChangedError);
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · a true retry of a sale that used a voucher returns it', async () => {
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+      promo.quoteDiscount = 1000;
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        customerPhone: '08123',
+        voucherCode: 'HEMAT',
+        idempotencyKey: 'till-w14vv',
+      };
+      const first = await service.walkInSale(operator, sale);
+      expect((await service.walkInSale(operator, sale)).id).toBe(first.id);
+    });
+
     it('W14 · a true retry with the phone resolves to the same sale', async () => {
       const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
       directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
