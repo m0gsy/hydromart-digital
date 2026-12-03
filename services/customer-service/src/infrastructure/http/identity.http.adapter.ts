@@ -1,4 +1,9 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 
 import { CustomerConfigService } from '../../config/customer-config.service';
 import {
@@ -43,6 +48,12 @@ export class IdentityHttpAdapter implements IdentityPort {
       throw new ServiceUnavailableException('Gagal menghubungi auth-service');
     }
 
+    // 400/422 is auth-service judging the NUMBER (PhoneNumber.create refused it: a cashier's
+    // typo), not auth-service being down. As a 503 it paged ops for a typo (1 Dec 18:26).
+    // 401/403 stay 503: a wrong internal key IS an outage.
+    if (res.status === 400 || res.status === 422) {
+      throw new UnprocessableEntityException(`Nomor HP tidak valid (auth-service ${res.status})`);
+    }
     if (!res.ok) {
       throw new ServiceUnavailableException(`auth-service menolak nomor ini (${res.status})`);
     }

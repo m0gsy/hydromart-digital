@@ -2580,19 +2580,34 @@ export class OrderService {
      * alertServerError, not logger.error: ops runs Prometheus and no log aggregation, so the
      * ownerId guard's own `logger.error` lands somewhere nobody reads. Repeating that would
      * ship a second silent failure to watch the first one.
+     *
+     * Once per depot per WIB day, and it names the depot and the screen that fixes it. Per
+     * order it sent 30 identical messages in two days (1-2 Dec, BKS-JATIWARINGIN), the
+     * depot id was a UUID the redactor blanks, and nothing said where the rate is set: a
+     * page nobody can act on, burying the one real 503 between them.
      */
     if (ownership.ownershipType === 'WARALABA' && posted && posted.commissionPct === 0) {
+      const day = localDayKey(new Date());
+      if (this.zeroCommissionAlerted.get(order.depotId) === day) return;
+      this.zeroCommissionAlerted.set(order.depotId, day);
+      const depotName =
+        (await this.depotDirectory.listContacts().catch(() => null))?.find((d) => d.id === order.depotId)
+          ?.name ?? order.depotId;
       alertServerError({
         method: 'POST',
         path: 'payout/revenue/internal',
         status: 200,
         exception: new Error(
-          `Depot waralaba ${order.depotId} tidak punya commission_schemes: order ${order.orderNumber} ` +
-            'membukukan komisi HQ 0% dan ledger-nya tetap seimbang, jadi tidak ada yang terlihat rusak.',
+          `Depot waralaba ${depotName} tidak punya commission_schemes: order ${order.orderNumber} ` +
+            'membukukan komisi HQ 0% (tagihan mitra ikut kosong). Isi persentasenya di HQ > Rekonsiliasi ' +
+            'keuangan > Skema komisi (/hq/forms/commission). Alert ini muncul sekali per depot per hari.',
         ),
       });
     }
   }
+
+  /** depotId -> WIB day the 0% commission alert last fired (per process; a restart may repeat it once). */
+  private readonly zeroCommissionAlerted = new Map<string, string>();
 
   /**
    * Everything a completed order sets in motion. Every step is fail-open (a downstream
