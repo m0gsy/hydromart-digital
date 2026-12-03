@@ -509,7 +509,14 @@ export class OrderPrismaRepository implements OrderRepository {
     idempotencyKey: string,
   ): Promise<OrderRecord | null> {
     const row = await this.prisma.order.findFirst({
-      where: { cashierId, idempotencyKey, isWalkIn: true },
+      // No index leads with cashierId, so the createdAt bound is what keeps this off a
+      // sequential scan: a till's key never outlives a shift.
+      where: {
+        cashierId,
+        idempotencyKey,
+        isWalkIn: true,
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      },
       include: INCLUDE,
     });
     return row ? this.toRecord(row) : null;

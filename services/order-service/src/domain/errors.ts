@@ -268,12 +268,12 @@ export class VoidWindowClosedError extends DomainError {
   }
 }
 
-/** W4: a cashier voids only a sale they rang up; the depot head may void any. */
+/** W4: a cashier voids only a sale they rang up; `depotFinance` roles may void any. */
 export class CounterSaleNotYoursError extends DomainError {
   readonly code = 'COUNTER_SALE_NOT_YOURS';
   readonly status = HTTP_STATUS.FORBIDDEN;
   constructor() {
-    super('Penjualan ini dibuat kasir lain. Minta kepala depot untuk membatalkannya.');
+    super('Penjualan ini dibuat kasir lain. Minta manajer atau supervisor untuk membatalkannya.');
   }
 }
 

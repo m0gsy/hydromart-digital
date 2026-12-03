@@ -2434,7 +2434,9 @@ describe('OrderService.walkInSale', () => {
         const { order, now } = await soldToday();
         await expect(
           service.voidCounterSale(otherCashier, order.id, 'Batal', now),
-        ).rejects.toBeInstanceOf(CounterSaleNotYoursError);
+        ).rejects.toThrow(
+          'Penjualan ini dibuat kasir lain. Minta manajer atau supervisor untuk membatalkannya.',
+        );
         expect(paymentReversal.calls).toHaveLength(0);
         expect(paymentReversal.cancels).toHaveLength(0);
         expect(orders.rows[0].status).toBe(OrderStatus.COMPLETED);

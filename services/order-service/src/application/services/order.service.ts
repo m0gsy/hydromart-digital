@@ -3216,12 +3216,6 @@ export class OrderService {
   }
 
   /**
-   * C8: does this basket match the sale that key already produced?
-   *
-   * Compared as a multiset of (product, quantity): line ORDER is not part of what the
-   * cashier sold, so reordering the same goods is still the same sale.
-   */
-  /**
    * W14: buyer, delivery and voucher must match too, not only the lines — adding a phone, a
    * voucher or an address after a timeout is a different sale, not a retry of the first.
    * ponytail: the voucher is not stored on the order, so "voucher added" is read as a voucher
@@ -3241,6 +3235,12 @@ export class OrderService {
     return !(input.voucherCode?.trim() && order.discount === 0);
   }
 
+  /**
+   * C8: does this basket match the sale that key already produced?
+   *
+   * Compared as a multiset of (product, quantity): line ORDER is not part of what the
+   * cashier sold, so reordering the same goods is still the same sale.
+   */
   private static sameBasket(
     order: OrderRecord,
     lines: { productId: string; quantity: number }[],

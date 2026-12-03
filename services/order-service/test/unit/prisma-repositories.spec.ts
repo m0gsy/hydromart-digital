@@ -695,9 +695,18 @@ describe('OrderPrismaRepository', () => {
     const found = await repo.findByCashierIdempotencyKey('c-1', 'key-1');
     expect(found?.cashierId).toBe('c-1');
     expect(order.findFirst).toHaveBeenCalledWith({
-      where: { cashierId: 'c-1', idempotencyKey: 'key-1', isWalkIn: true },
+      where: {
+        cashierId: 'c-1',
+        idempotencyKey: 'key-1',
+        isWalkIn: true,
+        createdAt: { gte: expect.any(Date) },
+      },
       include: expect.any(Object),
     });
+    const bound = (order.findFirst.mock.calls[0][0] as { where: { createdAt: { gte: Date } } })
+      .where.createdAt.gte;
+    expect(Date.now() - bound.getTime()).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000 - 1000);
+    expect(Date.now() - bound.getTime()).toBeLessThan(24 * 60 * 60 * 1000 + 60_000);
     order.findFirst.mockResolvedValue(null);
     await expect(repo.findByCashierIdempotencyKey('c-1', 'key-2')).resolves.toBeNull();
   });
