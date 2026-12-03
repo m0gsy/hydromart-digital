@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AuthenticatedUser } from '@hydromart/platform';
 
 import { DeliveryService } from '../../src/application/services/delivery.service';
+import { DriverDeliveryController } from '../../src/modules/driver-delivery.controller';
 import { ShiftService } from '../../src/application/services/shift.service';
 import { DeliveryStatus } from '../../src/domain/delivery-status';
 import { InvalidDeliveryTransitionError, OrderAlreadyClaimedError } from '../../src/domain/errors';
@@ -175,6 +176,69 @@ describe('delivery transition ordering (bfx PR-3)', () => {
       ));
       await expect(service.pickup(driver, delivery.id, AUTH)).rejects.toBeInstanceOf(Error);
       expect(orders.calls.length).toBe(before);
+    });
+  });
+
+  describe('D6 Pesanan tidak valid', () => {
+    const invalid = (id: string, extra: { cashReturned?: boolean } = {}) =>
+      service.markInvalidOrder(driver, id, { reason: 'Alamat palsu', authorization: AUTH, ...extra });
+
+    it('returns the order to PREPARING, never cancels it, and is not a failure', async () => {
+      const { delivery, orderId } = await inFlight();
+      const out = await invalid(delivery.id);
+      expect(out.status).toBe(DeliveryStatus.RESCHEDULED);
+      expect(out.failureReasonCode).toBeNull();
+      expect(out.rescheduledFor).toBeNull();
+      expect(out.rescheduleNote).toBe('Pesanan tidak valid: Alamat palsu');
+      expect(out.history.at(-1)?.note).toBe('Pesanan tidak valid: Alamat palsu');
+      expect(orders.calls.at(-1)).toMatchObject({ orderId, status: 'PREPARING' });
+      expect(cancelled(orderId)).toBe(false);
+      expect(payments.reversals).toHaveLength(0);
+    });
+
+    it('asks the same cash question as reschedule', async () => {
+      const { delivery, orderId } = await inFlight();
+      payments.payments.set(orderId, { method: 'CASH', status: 'PAID', amount: 20000 } as never);
+      await invalid(delivery.id, { cashReturned: true });
+      expect(payments.reversals).toHaveLength(1);
+    });
+
+    it('requires a reason', async () => {
+      const { delivery } = await inFlight();
+      await expect(
+        service.markInvalidOrder(driver, delivery.id, { reason: '  ' }),
+      ).rejects.toThrow('alasan');
+    });
+
+    it('a repeat is a replay that still retries the hand-back', async () => {
+      const { delivery, orderId } = await inFlight();
+      orders.throwOnStatus = 'PREPARING';
+      await expect(invalid(delivery.id)).rejects.toBeInstanceOf(Error);
+      orders.throwOnStatus = null;
+      await invalid(delivery.id);
+      expect(orders.calls.at(-1)).toMatchObject({ orderId, status: 'PREPARING' });
+    });
+
+    it('a different reason after release is a new request, not a replay', async () => {
+      const { delivery } = await inFlight();
+      await invalid(delivery.id);
+      await expect(
+        service.markInvalidOrder(driver, delivery.id, { reason: 'Lain', authorization: AUTH }),
+      ).rejects.toBeInstanceOf(InvalidDeliveryTransitionError);
+    });
+  });
+});
+
+describe('DriverDeliveryController.invalidOrder', () => {
+  it('hands the courier, reason, cash answer and bearer through', async () => {
+    const markInvalidOrder = jest.fn().mockResolvedValue({ id: 'd' });
+    const controller = new DriverDeliveryController({ markInvalidOrder } as unknown as DeliveryService);
+    const user = { sub: 'drv' } as AuthenticatedUser;
+    await controller.invalidOrder(user, 'd', { reason: 'x', cashReturned: true }, 'Bearer t');
+    expect(markInvalidOrder).toHaveBeenCalledWith('drv', 'd', {
+      reason: 'x',
+      cashReturned: true,
+      authorization: 'Bearer t',
     });
   });
 });

@@ -177,7 +177,10 @@ export interface DriverDeliveryView extends DeliveryRecord {
 }
 
 export interface RescheduleInput {
-  rescheduledFor: Date;
+  /** Null only for `invalidOrder`: the order goes back to the depot, no new slot. */
+  rescheduledFor: Date | null;
+  /** "Pesanan tidak valid": a reschedule variant, see `markInvalidOrder`. */
+  invalidOrder?: boolean;
   slot?: string;
   note?: string;
   /** Forwarded so the order can be handed back to dispatch on the caller's behalf. */
@@ -191,6 +194,9 @@ export interface RescheduleInput {
   /** Who asked (HD-6 #20). Defaults to CUSTOMER: the courier's reschedule is the customer's new time. */
   initiator?: RescheduleInitiator;
 }
+
+/** Marks a RESCHEDULED row as "courier says the order is invalid"; read in the note and history. */
+export const INVALID_ORDER_PREFIX = 'Pesanan tidak valid';
 
 @Injectable()
 export class DeliveryService {
@@ -944,6 +950,38 @@ export class DeliveryService {
     return delivery;
   }
 
+  /** A repeat of the same request: same date to the millisecond, or the same invalid-order note. */
+  private sameReschedule(row: DeliveryRecord, input: RescheduleInput): boolean {
+    if (input.invalidOrder) {
+      return row.rescheduledFor === null && row.rescheduleNote === (input.note ?? null);
+    }
+    return row.rescheduledFor?.getTime() === input.rescheduledFor?.getTime();
+  }
+
+  /**
+   * Courier: "Pesanan tidak valid". Owner decision 3 Dec: the order goes back to the depot
+   * (PREPARING) and the depot cancels it. A variant of reschedule, with the same cash
+   * question and the same hand-back, but no new slot and no customer notice. The note
+   * (`Pesanan tidak valid: <alasan>`) is the marker, so no migration is needed. RESCHEDULED
+   * is never a courier failure, so this stays out of the failure statistics.
+   */
+  async markInvalidOrder(
+    driverId: string,
+    id: string,
+    input: { reason: string; cashReturned?: boolean; authorization?: string },
+  ): Promise<DeliveryRecord> {
+    const reason = input.reason?.trim();
+    if (!reason) throw new BadRequestException('Tulis alasan pesanan tidak valid.');
+    return this.reschedule(driverId, id, {
+      rescheduledFor: null,
+      invalidOrder: true,
+      note: `${INVALID_ORDER_PREFIX}: ${reason}`.slice(0, 255),
+      cashReturned: input.cashReturned,
+      authorization: input.authorization,
+      initiator: 'DEPOT',
+    });
+  }
+
   /**
    * Reschedules the delivery to a later slot (design 3c). The delivery goes
    * RESCHEDULED (non-active, frees the driver) and the order is NOT advanced —
@@ -959,10 +997,7 @@ export class DeliveryService {
      * making a new request, not repeating one. So the replay must say the same thing —
      * same date to the millisecond — and anything else still conflicts.
      */
-    if (
-      delivery.status === DeliveryStatus.RESCHEDULED &&
-      delivery.rescheduledFor?.getTime() === input.rescheduledFor.getTime()
-    ) {
+    if (delivery.status === DeliveryStatus.RESCHEDULED && this.sameReschedule(delivery, input)) {
       return this.finishRescheduleReplay(delivery, driverId, input);
     }
     this.assertTransition(delivery.status, DeliveryStatus.RESCHEDULED);
@@ -979,7 +1014,7 @@ export class DeliveryService {
      * caller routes through, rather than in the DTO — a `min` on the input is a courtesy,
      * not the rule (the offline queue replays a body nothing re-validates in the browser).
      */
-    if (input.rescheduledFor.getTime() < Date.now()) {
+    if (input.rescheduledFor && input.rescheduledFor.getTime() < Date.now()) {
       throw new BadRequestException('Waktu antar ulang tidak boleh sudah lewat');
     }
     // Status first, money second — see `fail`. A reversal that throws leaves the row
@@ -1003,10 +1038,7 @@ export class DeliveryService {
     } catch (error) {
       if (!(error instanceof StaleDeliveryStatusError)) throw error;
       const now = await this.deliveries.findById(id);
-      if (
-        now?.status === DeliveryStatus.RESCHEDULED &&
-        now.rescheduledFor?.getTime() === input.rescheduledFor.getTime()
-      ) {
+      if (now?.status === DeliveryStatus.RESCHEDULED && this.sameReschedule(now, input)) {
         return this.finishRescheduleReplay(now, driverId, input);
       }
       throw error;
@@ -1041,7 +1073,9 @@ export class DeliveryService {
     // they were the only party not told: the courier picked a new slot, the order went
     // back to the queue, and this line logged "notice pending". crm's internal endpoint
     // has been carrying order, depot, promo, hr and auth notifications for months.
-    await this.notifyRescheduled(delivery, input);
+    if (input.rescheduledFor) {
+      await this.notifyRescheduled(delivery, { ...input, rescheduledFor: input.rescheduledFor });
+    }
     return updated;
   }
 
