@@ -131,6 +131,7 @@ interface OrderRow {
   isWalkIn: boolean;
   voidedAt: Date | null;
   voidReason: string | null;
+  cashierId?: string | null;
   subscriptionId: string | null;
   driverName: string | null;
   driverId: string | null;
@@ -253,6 +254,7 @@ export class OrderPrismaRepository implements OrderRepository {
       isWalkIn: row.isWalkIn,
       voidedAt: row.voidedAt,
       voidReason: row.voidReason,
+      cashierId: row.cashierId ?? null,
       subscriptionId: row.subscriptionId,
       driverName: row.driverName,
       driverId: row.driverId,
@@ -497,6 +499,17 @@ export class OrderPrismaRepository implements OrderRepository {
   ): Promise<OrderRecord | null> {
     const row = await this.prisma.order.findUnique({
       where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
+      include: INCLUDE,
+    });
+    return row ? this.toRecord(row) : null;
+  }
+
+  async findByCashierIdempotencyKey(
+    cashierId: string,
+    idempotencyKey: string,
+  ): Promise<OrderRecord | null> {
+    const row = await this.prisma.order.findFirst({
+      where: { cashierId, idempotencyKey, isWalkIn: true },
       include: INCLUDE,
     });
     return row ? this.toRecord(row) : null;

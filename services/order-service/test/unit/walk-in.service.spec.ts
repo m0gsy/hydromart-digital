@@ -9,6 +9,7 @@ import {
   CounterBuyerUnresolvedError,
   CounterBasketChangedError,
   CounterDeliveryUnavailableError,
+  CounterSaleNotYoursError,
   CounterSaleWithCourierError,
   CounterTotalChangedError,
   EmptyCartError,
@@ -2152,6 +2153,66 @@ describe('OrderService.walkInSale', () => {
       // what makes the failure above recoverable by simply retrying.
       expect(paymentReversal.calls).toHaveLength(1);
       expect(orders.rows[0].status).toBe(OrderStatus.VOIDED);
+    });
+
+    // W4: the shift window only proves the sale is from the open drawer, not whose it was.
+    describe('W4 · whose sale it is', () => {
+      const otherCashier: AuthenticatedUser = { ...operator, sub: 'op-2', phone: '09' };
+      const ADDRESS = {
+        recipientName: 'Budi',
+        phone: '081234567890',
+        addressLine: 'Jl. Merdeka 10',
+        city: 'Bandung',
+        province: 'Jawa Barat',
+        postalCode: null,
+        latitude: -6.9,
+        longitude: 107.6,
+        notes: null,
+      };
+
+      it('refuses a cashier voiding a sale another cashier rang up, before any money moves', async () => {
+        const { order, now } = await soldToday();
+        await expect(
+          service.voidCounterSale(otherCashier, order.id, 'Batal', now),
+        ).rejects.toBeInstanceOf(CounterSaleNotYoursError);
+        expect(paymentReversal.calls).toHaveLength(0);
+        expect(paymentReversal.cancels).toHaveLength(0);
+        expect(orders.rows[0].status).toBe(OrderStatus.COMPLETED);
+      });
+
+      it('refuses it for an unfinished delivery too (before the cancel branch)', async () => {
+        depots.depots = [
+          { id: DEPOT, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 5000, minOrderAmount: null },
+        ];
+        const delivery = await service.walkInSale(operator, {
+          depotId: DEPOT,
+          lines: [{ productId: catalog.seed({ id: randomUUID(), basePrice: 8000 }).id, quantity: 2 }],
+          deliveryAddress: ADDRESS,
+        });
+        await expect(
+          service.voidCounterSale(otherCashier, delivery.id, 'Batal', NOW),
+        ).rejects.toBeInstanceOf(CounterSaleNotYoursError);
+        expect(paymentReversal.cancels).toHaveLength(0);
+        expect(orders.rows[0].status).toBe(OrderStatus.CONFIRMED);
+      });
+
+      it('lets the manager who may close any shift void any sale of the depot', async () => {
+        const { order, now } = await soldToday();
+        const manager: AuthenticatedUser = { ...operator, sub: 'mgr-1', role: 'MANAGER' as never };
+        const voided = await service.voidCounterSale(manager, order.id, 'Batal', now);
+        expect(voided.status).toBe(OrderStatus.VOIDED);
+        expect(paymentReversal.calls).toHaveLength(1);
+      });
+    });
+
+    it('W10 · the window refusal names the shift, not the day', async () => {
+      const { order } = await soldToday();
+      shift.openedAt = new Date(order.createdAt.getTime() + 60 * 60 * 1000);
+      await expect(
+        service.voidCounterSale(operator, order.id, 'Batal', new Date(order.createdAt.getTime() + 7_200_000)),
+      ).rejects.toThrow(
+        'Penjualan ini dibuat sebelum shift kasir yang sedang buka, jadi tidak bisa dibatalkan di kasir. Ajukan refund.',
+      );
     });
 
     it('refuses a depot-locked operator voiding another depot sale', async () => {

@@ -110,6 +110,8 @@ export interface OrderRecord extends DeliveryAddressSnapshot {
    */
   voidedAt: Date | null;
   voidReason: string | null;
+  /** W4/W14: who rang a counter sale up (user id); null on an app order and on old sales. */
+  cashierId?: string | null;
   /**
    * D6: the subscription that produced this delivery, null for an order somebody placed
    * themselves. On the record rather than only in the table so the link is readable —
@@ -608,6 +610,8 @@ export interface OrderRepository {
   findByTrackingToken(token: string): Promise<PublicTrackingRecord | null>;
   /** The order a previous attempt with this idempotency key already placed, if any (B-13). */
   findByIdempotencyKey(customerId: string, idempotencyKey: string): Promise<OrderRecord | null>;
+  /** W14: the counter sale this cashier already rang up under this key, whoever the buyer was. */
+  findByCashierIdempotencyKey(cashierId: string, idempotencyKey: string): Promise<OrderRecord | null>;
   /**
    * Writes the fulfilling depot only if the order is still where the caller read it: at
    * `expectedDepotId` (null = still unrouted) and, when given, in one of `allowedStatuses`.

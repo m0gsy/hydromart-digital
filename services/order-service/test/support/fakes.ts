@@ -366,6 +366,16 @@ export class InMemoryOrderRepository implements OrderRepository {
     const id = this.byIdempotencyKey.get(`${customerId}\0${idempotencyKey}`);
     return id ? this.findById(id) : null;
   }
+  async findByCashierIdempotencyKey(
+    cashierId: string,
+    idempotencyKey: string,
+  ): Promise<OrderRecord | null> {
+    type Keyed = OrderRecord & { idempotencyKey?: string | null };
+    const row = this.rows.find(
+      (r) => r.isWalkIn && r.cashierId === cashierId && (r as Keyed).idempotencyKey === idempotencyKey,
+    );
+    return row ? structuredClone(row) : null;
+  }
   async assignDepotIf(
     id: string,
     expectedDepotId: string | null,

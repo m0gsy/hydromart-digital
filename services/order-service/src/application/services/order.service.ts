@@ -46,6 +46,7 @@ import {
   OrderAlreadyVoidedError,
   CounterSaleWithCourierError,
   VoidWindowClosedError,
+  CounterSaleNotYoursError,
 } from '../../domain/errors';
 import {
   OrderStatus,
@@ -1463,10 +1464,13 @@ export class OrderService {
     if (!order.isWalkIn) throw new NotACounterSaleError();
     assertDepotAccess(user, order.depotId);
     if (order.status === OrderStatus.VOIDED) throw new OrderAlreadyVoidedError();
-    // C5: the window is the SHIFT, not the calendar day. A morning cashier who counted,
-    // signed off and went home must not have their sales reversed out of the afternoon
-    // drawer — the money would leave a till that never took it, and the morning's booked
-    // total would never be corrected.
+    // W4: the shift window below only proves the sale belongs to the drawer that is open, not
+    // that THIS cashier rang it up — another cashier on the same shift could reverse it and
+    // pull the money from the owner's drawer. Same capability depot-service gives a manager
+    // to close any cashier's shift. First, so no money or status moves for a refused void.
+    if (order.cashierId !== user.sub && !can('depotFinance', user.role)) {
+      throw new CounterSaleNotYoursError();
+    }
     // C5: the window is the SHIFT, not the calendar day. A morning cashier who counted,
     // signed off and went home must not have their sales reversed out of the afternoon
     // drawer — the money would leave a till that never took it, and the morning's booked
