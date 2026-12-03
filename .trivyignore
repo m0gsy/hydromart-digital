@@ -53,6 +53,28 @@ CVE-2026-124851
 # node:22.x-bookworm-slim ships zlib1g 1:1.2.13.dfsg-1+deb12u1 or later (re-scan the tag).
 CVE-2026-85091
 
+# Three alpine CVEs (HIGH), first seen by this gate on 2026-12-03, all in node:22.23.4-alpine
+# (alpine 3.24.4): openssl libssl3/libcrypto3 3.5.9-r0 for CVE-2026-107494 (unbounded QUIC
+# frame queueing, DoS; fixed in 3.5.10-r0) and CVE-2026-124709 (QUIC stream memory leak, DoS;
+# fixed in 3.5.9-r2), and busybox, busybox-binsh and ssl_client 1.37.0-r31 for CVE-2026-140044
+# (information disclosure via an unconfigured httpd document root; fixed in 1.37.0-r32). Measured
+# 2026-12-03 by running each image: node:22.23.4-alpine, node:22.23.5-alpine and node:22-alpine
+# (= 22.23.5) all still carry 3.5.9-r0 and r31, so no tag to pin to exists. The alpine repo
+# already offers the fixed packages (`apk list -u` inside node:22.23.4-alpine). This gate scans
+# the base tag, not our image: every image we ship runs `apk upgrade` for exactly these
+# packages (docker/node-base.Dockerfile and its copies, apps/web/Dockerfile runtime), so our
+# images already carry the fixed versions. Not reachable either way: the node binary links no
+# system libssl or libcrypto (`ldd /usr/local/bin/node` shows none; it uses its bundled OpenSSL
+# 3.5.9), Node's QUIC is experimental, off by default and not enabled here, TLS terminates at
+# Caddy in its own image, and no container runs the busybox httpd.
+# Delete these three lines, and the apk upgrade lines in docker/node-base.Dockerfile (then
+# `node scripts/sync-node-base.mjs`) and apps/web/Dockerfile, once an official node:22.x alpine
+# tag ships libssl3/libcrypto3 3.5.10-r0 or later and busybox 1.37.0-r32 or later (re-scan the
+# tag); the base pin moves to that tag.
+CVE-2026-107494
+CVE-2026-124709
+CVE-2026-140044
+
 # Language packages are NOT scanned here (--pkg-types os). Everything trivy reported
 # in that class lives in npm's OWN bundle inside the base image
 # (/usr/local/lib/node_modules/npm) — brace-expansion, cross-spawn, glob, tar. That is
