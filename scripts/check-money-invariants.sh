@@ -20,20 +20,32 @@
 # Output: one line per class (the cron appends it to /var/log/hydromart-ops-checks.log), with the
 # ALL-TIME count, so history stays visible. ALERT_WEBHOOK_URL gets a message only for rows made in
 # the last WINDOW_HOURS (48), so resolved history does not page every morning.
-# Window clock: the order's createdAt (A/B/C), the bill's paidAt (P1: partner_bills has no
-# updatedAt), createdAt (H1/H2).
+# Window clock = the EVENT time: the latest updatedAt among the order, payment and delivery rows
+# involved (A/B/C); the bill's paidAt (P1: partner_bills has no updatedAt or voidedAt); createdAt (H1/H2).
 #
-# Exit: 0 = ran (findings are not a failure); 2 = cannot reach Postgres.
+# Exit: 0 = ran (findings are not a failure); 2 = cannot reach Postgres OR any query failed: an alarm
+# never prints zeros it did not measure.
 set -uo pipefail
 
 CONTAINER="${PG_CONTAINER:-hydromart-postgres}"
 PG_USER="${PG_USER:-hydromart}"
 WINDOW_HOURS=48
 
-pg() { # pg <db> [psql args]; SQL on stdin or via -c
+W="interval '${WINDOW_HOURS} hours'"
+
+# pg <db> [psql args]: SQL on stdin or via -c. The payout and hr checks are pure SELECTs, so they
+# run with the session forced read only (PG_RO=1).
+pg() {
   local db="$1"
   shift
-  docker exec -i "$CONTAINER" psql -U "$PG_USER" -X -q -At -F '|' -d "$db" "$@"
+  local env=()
+  [ "${PG_RO:-}" = 1 ] && env=(-e "PGOPTIONS=-c default_transaction_read_only=on")
+  docker exec -i "${env[@]}" "$CONTAINER" psql -U "$PG_USER" -X -q -At -F '|' -v ON_ERROR_STOP=1 -d "$db" "$@"
+}
+
+fail() {
+  echo "!! $1"
+  exit 2
 }
 
 alert() {
@@ -42,8 +54,10 @@ alert() {
   local host text
   host="$(hostname 2>/dev/null || echo host)"
   text="🚨 Hydromart invarian uang di ${host}: $1"
+  text="${text//\\/\\\\}"
+  text="${text//\"/\\\"}"
   curl -fsS -m 10 -X POST -H 'content-type: application/json' \
-    --data "{\"text\":\"${text}\",\"content\":\"${text}\"}" "$url" >/dev/null 2>&1 || true
+    --data "{\"text\":\"${text}\",\"content\":\"${text}\"}" "$url" >/dev/null 2>&1 || echo "!! alert gagal terkirim"
 }
 
 if ! docker exec "$CONTAINER" true </dev/null >/dev/null 2>&1; then
@@ -52,52 +66,59 @@ if ! docker exec "$CONTAINER" true </dev/null >/dev/null 2>&1; then
 fi
 
 # Cross-database: export the other services' rows, load them into TEMP tables of the order DB.
-pg hydromart_payment -c "\copy (select \"orderId\", method, status, amount, coalesce(\"refundedAmount\",0), coalesce(\"refundReason\",''), (\"paidAt\" is not null) from payments where status in ('PAID','REFUNDED')) to '/tmp/mi_pay.csv' csv" </dev/null >/dev/null
-pg hydromart_delivery -c "\copy (select \"orderId\", status from deliveries) to '/tmp/mi_dlv.csv' csv" </dev/null >/dev/null
+docker exec "$CONTAINER" rm -f /tmp/mi_pay.csv /tmp/mi_dlv.csv </dev/null >/dev/null 2>&1
+pg hydromart_payment -c "\copy (select \"orderId\", method, status, amount, coalesce(\"refundedAmount\",0), coalesce(\"refundReason\",''), (\"paidAt\" is not null), \"updatedAt\" from payments where status in ('PAID','REFUNDED')) to '/tmp/mi_pay.csv' csv" </dev/null >/dev/null ||
+  fail "payment export failed"
+pg hydromart_delivery -c "\copy (select \"orderId\", status, \"updatedAt\" from deliveries) to '/tmp/mi_dlv.csv' csv" </dev/null >/dev/null ||
+  fail "delivery export failed"
 
+# One row per class, always (VALUES left-joined to the counts): a MISSING row means the query
+# failed, a zero row means it measured nothing wrong.
 # class|count all-time|rupiah all-time|count in window|rupiah in window
 ROWS="$(pg hydromart_order <<SQL
-create temp table pay(order_id uuid, method text, status text, amount numeric, refunded numeric, reason text, paid bool);
+create temp table pay(order_id uuid, method text, status text, amount numeric, refunded numeric, reason text, paid bool, upd timestamp);
 \copy pay from '/tmp/mi_pay.csv' csv
-create temp table dlv(order_id uuid, status text);
+create temp table dlv(order_id uuid, status text, upd timestamp);
 \copy dlv from '/tmp/mi_dlv.csv' csv
-select cls, count(*), coalesce(sum(idr),0)::bigint, count(*) filter (where recent), coalesce(sum(idr) filter (where recent),0)::bigint
-from (
-  select 'A1' cls, p.amount idr, o."createdAt" > now() - interval '${WINDOW_HOURS} hours' recent
+select c.cls, count(x.cls), coalesce(sum(x.idr),0)::bigint, count(x.cls) filter (where x.recent), coalesce(sum(x.idr) filter (where x.recent),0)::bigint
+from (values ('A1'),('A2'),('A3'),('B1'),('B2'),('B3'),('C')) c(cls)
+left join (
+  select 'A1' cls, p.amount idr, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W} recent
     from orders o join pay p on p.order_id = o.id where o.status in ('CANCELLED','VOIDED') and p.status = 'PAID'
   union all
-  select 'A2', p.refunded, o."createdAt" > now() - interval '${WINDOW_HOURS} hours'
+  select 'A2', p.refunded, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W}
     from orders o join pay p on p.order_id = o.id where o.status in ('DELIVERED','COMPLETED') and p.status = 'REFUNDED' and p.refunded >= p.amount
   union all
-  select 'A3', p.refunded, o."createdAt" > now() - interval '${WINDOW_HOURS} hours'
+  select 'A3', p.refunded, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W}
     from orders o join pay p on p.order_id = o.id where o.status in ('CREATED','CONFIRMED','PREPARING','DRIVER_ASSIGNED','PICKED_UP','ON_DELIVERY') and p.status = 'REFUNDED'
   union all
-  select 'B1', 0, o."createdAt" > now() - interval '${WINDOW_HOURS} hours'
+  select 'B1', 0, greatest(o."updatedAt", d.upd) > (now() at time zone 'utc') - ${W}
     from dlv d join orders o on o.id = d.order_id where d.status = 'FAILED' and o.status <> 'CANCELLED'
   union all
-  select 'B2', 0, o."createdAt" > now() - interval '${WINDOW_HOURS} hours'
+  select 'B2', 0, greatest(o."updatedAt", d.upd) > (now() at time zone 'utc') - ${W}
     from dlv d join orders o on o.id = d.order_id where d.status = 'RESCHEDULED' and o.status not in ('PREPARING','CANCELLED')
   union all
-  select 'B3', 0, o."createdAt" > now() - interval '${WINDOW_HOURS} hours'
+  select 'B3', 0, greatest(o."updatedAt", d.upd) > (now() at time zone 'utc') - ${W}
     from dlv d join orders o on o.id = d.order_id where d.status = 'DELIVERED' and o.status = 'CANCELLED'
   union all
-  select 'C', p.refunded, o."createdAt" > now() - interval '${WINDOW_HOURS} hours'
+  select 'C', p.refunded, greatest(o."updatedAt", d.upd, p.upd) > (now() at time zone 'utc') - ${W}
     from dlv d join pay p on p.order_id = d.order_id join orders o on o.id = d.order_id
    where d.status = 'FAILED' and p.method = 'CASH' and p.status = 'REFUNDED' and p.paid and p.reason not like 'Kurir mengembalikan tunai%'
-) x group by cls;
+) x on x.cls = c.cls group by c.cls order by c.cls;
 SQL
-)"
-rc=$?
+)" || {
+  docker exec "$CONTAINER" rm -f /tmp/mi_pay.csv /tmp/mi_dlv.csv </dev/null >/dev/null 2>&1
+  fail "order-database check failed"
+}
 docker exec "$CONTAINER" rm -f /tmp/mi_pay.csv /tmp/mi_dlv.csv </dev/null >/dev/null 2>&1
-if [ "$rc" -ne 0 ]; then
-  echo "!! the order-database check failed (psql exit $rc)."
-  exit 2
-fi
 
+P1="$(PG_RO=1 pg hydromart_payout -c "select 'P1', count(*), coalesce(sum(\"totalIdr\"),0)::bigint, count(*) filter (where \"paidAt\" > (now() at time zone 'utc') - ${W}), coalesce(sum(\"totalIdr\") filter (where \"paidAt\" > (now() at time zone 'utc') - ${W}),0)::bigint from partner_bills where status = 'VOID' and \"paidAt\" is not null" </dev/null)" || fail "payout check (P1) failed"
+H1="$(PG_RO=1 pg hydromart_hr -c "select 'H1', count(*), coalesce(sum(amount),0)::bigint, count(*) filter (where \"createdAt\" > (now() at time zone 'utc') - ${W}), coalesce(sum(amount) filter (where \"createdAt\" > (now() at time zone 'utc') - ${W}),0)::bigint from loan_requests where status = 'APPROVED' and \"loanId\" is null" </dev/null)" || fail "hr check (H1) failed"
+H2="$(PG_RO=1 pg hydromart_hr -c "select 'H2', count(*), coalesce(sum(b.principal),0)::bigint, count(*) filter (where b.\"createdAt\" > (now() at time zone 'utc') - ${W}), coalesce(sum(b.principal) filter (where b.\"createdAt\" > (now() at time zone 'utc') - ${W}),0)::bigint from loans a join loans b on a.\"employeeId\" = b.\"employeeId\" and a.principal = b.principal and a.id < b.id and abs(extract(epoch from a.\"createdAt\" - b.\"createdAt\")) < 86400" </dev/null)" || fail "hr check (H2) failed"
 ROWS="$ROWS
-$(pg hydromart_payout -c "select 'P1', count(*), coalesce(sum(\"totalIdr\"),0)::bigint, count(*) filter (where \"paidAt\" > now() - interval '${WINDOW_HOURS} hours'), coalesce(sum(\"totalIdr\") filter (where \"paidAt\" > now() - interval '${WINDOW_HOURS} hours'),0)::bigint from partner_bills where status = 'VOID' and \"paidAt\" is not null" </dev/null)
-$(pg hydromart_hr -c "select 'H1', count(*), coalesce(sum(amount),0)::bigint, count(*) filter (where \"createdAt\" > now() - interval '${WINDOW_HOURS} hours'), coalesce(sum(amount) filter (where \"createdAt\" > now() - interval '${WINDOW_HOURS} hours'),0)::bigint from loan_requests where status = 'APPROVED' and \"loanId\" is null" </dev/null)
-$(pg hydromart_hr -c "select 'H2', count(*), coalesce(sum(b.principal),0)::bigint, count(*) filter (where b.\"createdAt\" > now() - interval '${WINDOW_HOURS} hours'), coalesce(sum(b.principal) filter (where b.\"createdAt\" > now() - interval '${WINDOW_HOURS} hours'),0)::bigint from loans a join loans b on a.\"employeeId\" = b.\"employeeId\" and a.principal = b.principal and a.id < b.id and abs(extract(epoch from a.\"createdAt\" - b.\"createdAt\")) < 86400" </dev/null)"
+$P1
+$H1
+$H2"
 
 LABELS="A1|Order batal tapi pembayaran masih PAID
 A2|Order selesai tapi pembayaran sudah REFUND penuh
@@ -110,11 +131,16 @@ P1|Tagihan mitra VOID tapi sudah dibayar
 H1|Pengajuan pinjaman disetujui tanpa pinjaman
 H2|Pinjaman kembar (karyawan dan pokok sama dalam 24 jam)"
 
+# Every class must have answered, before anything is printed or alerted.
+while IFS='|' read -r cls _; do
+  printf '%s\n' "$ROWS" | grep -q "^${cls}|" || fail "class ${cls} returned no row (query failed or was cut short)"
+done <<<"$LABELS"
+
 MSG=""
 while IFS='|' read -r cls label; do
   line="$(printf '%s\n' "$ROWS" | grep "^${cls}|" | head -1)"
-  IFS='|' read -r _ n idr nw idrw <<<"${line:-$cls|0|0|0|0}"
-  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') money-invariants $cls all=${n:-0} rp=${idr:-0} last${WINDOW_HOURS}h=${nw:-0} rp=${idrw:-0} :: $label"
+  IFS='|' read -r _ n idr nw idrw <<<"$line"
+  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') money-invariants $cls all=${n} rp=${idr} last${WINDOW_HOURS}h=${nw} rp=${idrw} :: $label"
   if [ "${nw:-0}" -gt 0 ]; then
     MSG="${MSG}${cls} ${label}: ${nw} baris, Rp ${idrw}. "
   fi
