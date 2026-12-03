@@ -2301,6 +2301,17 @@ describe('InventoryPrismaRepository', () => {
     expect(await repo.hasMovementForOrder('it-1', 'ord-2')).toBe(false);
   });
 
+  it('detects an existing movement by type and reason', async () => {
+    stockMovement.findFirst.mockResolvedValue({ id: 'mv-1' });
+    expect(await repo.hasMovementWithReason('it-1', StockMovementType.ADJUSTMENT, 'r')).toBe(true);
+    expect(stockMovement.findFirst).toHaveBeenCalledWith({
+      where: { itemId: 'it-1', type: 'ADJUSTMENT', reason: 'r' },
+      select: { id: true },
+    });
+    stockMovement.findFirst.mockResolvedValue(null);
+    expect(await repo.hasMovementWithReason('it-1', StockMovementType.ADJUSTMENT, 'r')).toBe(false);
+  });
+
   it('lists movements newest-first, mapping the type', async () => {
     stockMovement.findMany.mockResolvedValue([{ id: 'mv-1', type: 'ADJUSTMENT', delta: -1 }]);
     const out = await repo.listMovements('it-1');

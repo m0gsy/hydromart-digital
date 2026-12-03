@@ -156,6 +156,8 @@ export interface InventoryRepository {
   applyMovement(itemId: string, movement: RecordMovementData): Promise<InventoryItemRecord>;
   /** True if a movement for this item already recorded the given order (SALE idempotency). */
   hasMovementForOrder(itemId: string, orderId: string): Promise<boolean>;
+  /** True if the line already has a movement of this type carrying exactly this reason. */
+  hasMovementWithReason(itemId: string, type: StockMovementType, reason: string): Promise<boolean>;
   listMovements(itemId: string): Promise<StockMovementRecord[]>;
   /**
    * How many movements of one type a line has. Asked instead of loading the whole history

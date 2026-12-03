@@ -285,6 +285,18 @@ export class InventoryPrismaRepository implements InventoryRepository {
     return row !== null;
   }
 
+  async hasMovementWithReason(
+    itemId: string,
+    type: StockMovementType,
+    reason: string,
+  ): Promise<boolean> {
+    const row = await this.prisma.stockMovement.findFirst({
+      where: { itemId, type, reason },
+      select: { id: true },
+    });
+    return row !== null;
+  }
+
   async listMovements(itemId: string): Promise<StockMovementRecord[]> {
     const rows = await this.prisma.stockMovement.findMany({
       where: { itemId },

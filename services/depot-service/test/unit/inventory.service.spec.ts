@@ -899,6 +899,27 @@ describe('InventoryService', () => {
       expect(back?.reason).toBe('Void order order-w');
     });
 
+    it('consume then restock are both recorded: the void is not blocked by the sale row', async () => {
+      const line = await produkLine(PRODUCT_ID, 20);
+      const items = [{ productId: PRODUCT_ID, quantity: 4 }];
+      await inventory.consumeForOrder(depotId, 'order-cr', items, ACTOR);
+      await inventory.restockForOrder(depotId, 'order-cr', items, ACTOR);
+      const moves = await inventory.movements(line.id);
+      expect(moves.filter((m) => m.type === StockMovementType.SALE)).toHaveLength(1);
+      expect(moves.filter((m) => m.reason === 'Void order order-cr')).toHaveLength(1);
+      expect((await inventory.get(line.id)).quantity).toBe(20);
+    });
+
+    it('a retried restock (same order) does not put the stock back twice', async () => {
+      const line = await produkLine(PRODUCT_ID, 20);
+      const items = [{ productId: PRODUCT_ID, quantity: 4 }];
+      await inventory.consumeForOrder(depotId, 'order-rt', items, ACTOR);
+      await inventory.restockForOrder(depotId, 'order-rt', items, ACTOR);
+      const again = await inventory.restockForOrder(depotId, 'order-rt', items, ACTOR);
+      expect((await inventory.get(line.id)).quantity).toBe(20);
+      expect(again.restocked).toEqual([PRODUCT_ID]);
+    });
+
     it('skips a product this depot does not stock and a zero line, never erroring', async () => {
       const unstocked = '99999999-9999-9999-9999-999999999999';
       await produkLine(PRODUCT_ID, 10);

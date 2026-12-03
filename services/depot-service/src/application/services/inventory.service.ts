@@ -856,8 +856,10 @@ export class InventoryService {
    * duplicating it would erase the fact that the sale happened. The reason names the order
    * so the two rows read as a pair in the movement log.
    *
-   * Not idempotent here on purpose. Order-service guards the void on the order's status, so
-   * a second attempt never reaches this — one guard, on the fact that decides it.
+   * Idempotent per (line, order): the put-back is keyed by its reason (`Void order <id>`),
+   * because the unique (item, order) index cannot carry it. A retry after a mid-loop failure
+   * skips the lines already restocked instead of putting them back twice (they still report
+   * as restocked).
    */
   async restockForOrder(
     depotId: string,
@@ -879,6 +881,11 @@ export class InventoryService {
         skipped.push(productId);
         continue;
       }
+      const reason = `Void order ${orderId}`;
+      if (await this.inventory.hasMovementWithReason(line.id, StockMovementType.ADJUSTMENT, reason)) {
+        restocked.push(productId);
+        continue;
+      }
       const next = line.quantity + quantity;
       await this.inventory.applyMovement(line.id, {
         itemId: line.id,
@@ -886,7 +893,7 @@ export class InventoryService {
         delta: quantity,
         quantityBefore: line.quantity,
         quantityAfter: next,
-        reason: `Void order ${orderId}`,
+        reason,
         actorId,
         orderId: null,
       });

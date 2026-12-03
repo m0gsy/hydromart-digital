@@ -448,6 +448,13 @@ export class InMemoryInventoryRepository implements InventoryRepository {
   async hasMovementForOrder(itemId: string, orderId: string): Promise<boolean> {
     return this.moves.some((m) => m.itemId === itemId && m.orderId === orderId);
   }
+  async hasMovementWithReason(
+    itemId: string,
+    type: StockMovementType,
+    reason: string,
+  ): Promise<boolean> {
+    return this.moves.some((m) => m.itemId === itemId && m.type === type && m.reason === reason);
+  }
   async listMovements(itemId: string): Promise<StockMovementRecord[]> {
     return this.moves
       .filter((m) => m.itemId === itemId)
