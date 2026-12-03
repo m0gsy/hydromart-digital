@@ -1052,6 +1052,8 @@ export class PaymentService {
     user?: AuthenticatedUser,
     /** DEP-26: part of the payment to return; omitted = all of it (the original behaviour). */
     amountIdr?: number,
+    /** D1: park the refund for HQ whatever its size (cash the courier still holds). */
+    forceQueue = false,
   ): Promise<PaymentRecord> {
     const payment = await this.getAny(id);
     await this.assertSettleableBy(user, payment);
@@ -1097,7 +1099,7 @@ export class PaymentService {
       if (grown) this.tellDeciders(grown.id, grown.depotId ?? null, refundAmount);
       return grown ?? (await this.getAny(id));
     }
-    if (refundAmount > this.config.refundApprovalThreshold) {
+    if (forceQueue || refundAmount > this.config.refundApprovalThreshold) {
       this.logger.log(
         `Refund for ${id} (${refundAmount}) queued for HQ approval by ${changedBy}`,
       );
@@ -1334,6 +1336,33 @@ export class PaymentService {
       return this.refund(current.id, changedBy, reason);
     }
     return this.refund(active.id, changedBy, reason);
+  }
+
+  /**
+   * D1 (owner, 3 Dec) — a failed delivery whose courier still holds the cash. The payment
+   * stays PAID, so the courier's deposit still expects the notes, and the customer's refund
+   * waits in the HQ queue for finance instead of vanishing as an instant REFUNDED.
+   *
+   * Only for CASH + PAID with no depotId. A counter-paid sale (depotId set) was never in a
+   * courier's hands, and anything else (prepaid, PENDING, no row) has no held cash, so those
+   * take the ordinary `cancelForOrder`. A replay finds the request already PENDING and
+   * `refund` leaves it as it was.
+   */
+  async requestRefundForOrder(
+    orderId: string,
+    reason: string,
+    changedBy: string,
+  ): Promise<PaymentRecord | null> {
+    const active = await this.payments.findActiveByOrder(orderId);
+    if (
+      active &&
+      active.method === PaymentMethod.CASH &&
+      active.status === PaymentStatus.PAID &&
+      !active.depotId
+    ) {
+      return this.refund(active.id, changedBy, reason, undefined, undefined, true);
+    }
+    return this.cancelForOrder(orderId, reason, changedBy);
   }
 
   /**
