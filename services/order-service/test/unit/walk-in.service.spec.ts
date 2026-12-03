@@ -673,6 +673,31 @@ describe('OrderService.walkInSale', () => {
       expect(order.discount).toBe(order.deliveryFee);
     });
 
+    // W2: the shipping part is capped by the fee, the goods part by the goods; the whole stack
+    // used to be capped by the goods, so a cheap basket with a dear ongkir lost most of the voucher.
+    it('W2 · gives the full ongkir off when the goods cost less than the ongkir', async () => {
+      depots.depots = [
+        { id: DEPOT, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 16000, minOrderAmount: null },
+      ];
+      const p = catalog.seed({ id: randomUUID(), basePrice: 8000 });
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+      promo.quoteDiscount = 16000;
+      promo.quoteDiscountType = 'FREE_SHIPPING';
+
+      const order = await service.walkInSale(operator, {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        customerPhone: '08123',
+        voucherCode: 'GRATISONGKIR',
+        deliveryAddress: ADDRESS,
+      });
+
+      expect(order.deliveryFee).toBe(16000);
+      expect(order.discount).toBe(16000);
+      expect(order.total).toBe(8000);
+      expect(promo.redeemCalls[0].shippingFee).toBe(16000);
+    });
+
     it('still refuses a free-shipping voucher on a pick-up — there is no shipping to pay', async () => {
       const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
       directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');

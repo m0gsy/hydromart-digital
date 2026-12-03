@@ -1638,10 +1638,10 @@ export class OrderService {
     tieredProductIds: Set<string>,
     tierPricedTotal: number,
     voucherLines: VoucherLine[],
-  ): Promise<{ discount: number; agen: boolean }> {
+  ): Promise<{ discount: number; shippingDiscount: number; agen: boolean }> {
     if (customerId === ANONYMOUS_CUSTOMER_ID) {
       if (voucherCode) throw new AnonymousVoucherNotAllowedError();
-      return { discount: 0, agen: false };
+      return { discount: 0, shippingDiscount: 0, agen: false };
     }
     // An agen is an agen at the till too. This branch used not to exist, so the same buyer
     // paid the flat SOP price online and the list price minus their membership tier in
@@ -1664,11 +1664,16 @@ export class OrderService {
           tieredProductIds,
           tierPricedTotal,
         ),
+        shippingDiscount: 0,
         agen: true,
       };
     }
     const membershipRate = await this.membership.getDiscountRateFor(customerId, depotId);
     let voucherDiscount = 0;
+    // W2: the shipping part of a voucher is capped by the fee and the goods part by the goods,
+    // separately. One `min(subtotal, ...)` over the whole stack cut a free-shipping voucher
+    // down to the price of the basket while `redeem` still booked the full ongkir.
+    let shippingDiscount = 0;
     if (voucherCode) {
       // No delivery fee exists at the counter, so a FREE_SHIPPING voucher would burn a
       // redemption for nothing. Refuse it rather than spend the buyer's voucher on air.
@@ -1689,7 +1694,7 @@ export class OrderService {
         // counter DELIVERY it is worth exactly the fee, never more — capping it here rather
         // than trusting the quote keeps a voucher from paying for goods.
         if (shippingFee <= 0) throw new ShippingVoucherAtCounterError();
-        voucherDiscount = Math.min(shippingFee, quote.discount);
+        shippingDiscount = Math.min(shippingFee, quote.discount);
       } else {
         voucherDiscount = quote.discount;
       }
@@ -1701,6 +1706,7 @@ export class OrderService {
     // path, where the complaint arrives days later, is the one that leaves the trace.
     return {
       discount: money(Math.min(subtotal, money(subtotal * membershipRate.rate) + voucherDiscount)),
+      shippingDiscount,
       agen: false,
     };
   }
@@ -3138,7 +3144,7 @@ export class OrderService {
     }
 
     const voucherCode = voucherCodeInput?.trim().toUpperCase() || null;
-    const { discount: personalDiscount, agen } = await this.counterDiscount(
+    const { discount: personalDiscount, shippingDiscount, agen } = await this.counterDiscount(
       customerId,
       depotId,
       subtotal,
@@ -3150,7 +3156,10 @@ export class OrderService {
       voucherLines,
     );
     // The order discount is the till's too, and applies to a walk-in with no account as well.
-    const discount = money(Math.min(subtotal, personalDiscount + promoOrderDiscount));
+    // W2: the shipping part rides on top of the goods ceiling, capped by the fee in counterDiscount.
+    const discount = money(
+      Math.min(subtotal, personalDiscount + promoOrderDiscount) + shippingDiscount,
+    );
     return {
       items,
       subtotal,
