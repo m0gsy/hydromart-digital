@@ -46,6 +46,8 @@ import {
   OrderAlreadyVoidedError,
   CounterSaleWithCourierError,
   VoidWindowClosedError,
+  CounterSaleNotYoursError,
+  CounterBelowMinimumError,
 } from '../../domain/errors';
 import {
   OrderStatus,
@@ -188,6 +190,9 @@ export interface CounterBasketQuote {
   shippingFeeOverride: number | null;
   originalShippingFee: number;
 }
+
+/** What the receipt says about a counter sale the buyer took with them. */
+const COUNTER_PICKUP_ADDRESS = 'Ambil langsung di depot';
 
 export interface WalkInSaleInput {
   depotId: string;
@@ -1218,8 +1223,12 @@ export class OrderService {
     const customerId = await this.resolveCounterBuyer(input);
     // Same replay guard as checkout (B-13). A till on a flaky depot connection is the case
     // that matters most here: the cashier taps Bayar again and must not sell the goods twice.
+    // W14: keyed by (cashier, key), not (buyer, key) — a retry that added a phone resolves to a
+    // different buyer and used to miss the sale already booked, then book a second one.
     const idempotencyKey = OrderService.idempotencyKeyOf(input);
-    const replay = await this.findReplay(customerId, idempotencyKey);
+    const replay = idempotencyKey
+      ? await this.orders.findByCashierIdempotencyKey(user.sub, idempotencyKey)
+      : null;
     if (replay) {
       /**
        * C8: a replay is only a replay if it is the SAME sale.
@@ -1236,7 +1245,10 @@ export class OrderService {
        * so a cashier never reaches this — but the guard belongs here, where every client
        * passes.
        */
-      if (!OrderService.sameBasket(replay, input.lines)) {
+      if (
+        !OrderService.sameBasket(replay, input.lines) ||
+        !OrderService.sameCounterSale(replay, input, customerId)
+      ) {
         throw new CounterBasketChangedError();
       }
       return replay;
@@ -1363,7 +1375,7 @@ export class OrderService {
           : {
               recipientName: input.customerName?.trim() || 'Pelanggan walk-in',
               phone: input.customerPhone?.trim() || '-',
-              addressLine: 'Ambil langsung di depot',
+              addressLine: COUNTER_PICKUP_ADDRESS,
               city: '-',
               province: '-',
               postalCode: null,
@@ -1463,10 +1475,13 @@ export class OrderService {
     if (!order.isWalkIn) throw new NotACounterSaleError();
     assertDepotAccess(user, order.depotId);
     if (order.status === OrderStatus.VOIDED) throw new OrderAlreadyVoidedError();
-    // C5: the window is the SHIFT, not the calendar day. A morning cashier who counted,
-    // signed off and went home must not have their sales reversed out of the afternoon
-    // drawer — the money would leave a till that never took it, and the morning's booked
-    // total would never be corrected.
+    // W4: the shift window below only proves the sale belongs to the drawer that is open, not
+    // that THIS cashier rang it up — another cashier on the same shift could reverse it and
+    // pull the money from the owner's drawer. Same capability depot-service gives a manager
+    // to close any cashier's shift. First, so no money or status moves for a refused void.
+    if (order.cashierId !== user.sub && !can('depotFinance', user.role)) {
+      throw new CounterSaleNotYoursError();
+    }
     // C5: the window is the SHIFT, not the calendar day. A morning cashier who counted,
     // signed off and went home must not have their sales reversed out of the afternoon
     // drawer — the money would leave a till that never took it, and the morning's booked
@@ -1634,10 +1649,10 @@ export class OrderService {
     tieredProductIds: Set<string>,
     tierPricedTotal: number,
     voucherLines: VoucherLine[],
-  ): Promise<{ discount: number; agen: boolean }> {
+  ): Promise<{ discount: number; shippingDiscount: number; agen: boolean }> {
     if (customerId === ANONYMOUS_CUSTOMER_ID) {
       if (voucherCode) throw new AnonymousVoucherNotAllowedError();
-      return { discount: 0, agen: false };
+      return { discount: 0, shippingDiscount: 0, agen: false };
     }
     // An agen is an agen at the till too. This branch used not to exist, so the same buyer
     // paid the flat SOP price online and the list price minus their membership tier in
@@ -1660,11 +1675,16 @@ export class OrderService {
           tieredProductIds,
           tierPricedTotal,
         ),
+        shippingDiscount: 0,
         agen: true,
       };
     }
     const membershipRate = await this.membership.getDiscountRateFor(customerId, depotId);
     let voucherDiscount = 0;
+    // W2: the shipping part of a voucher is capped by the fee and the goods part by the goods,
+    // separately. One `min(subtotal, ...)` over the whole stack cut a free-shipping voucher
+    // down to the price of the basket while `redeem` still booked the full ongkir.
+    let shippingDiscount = 0;
     if (voucherCode) {
       // No delivery fee exists at the counter, so a FREE_SHIPPING voucher would burn a
       // redemption for nothing. Refuse it rather than spend the buyer's voucher on air.
@@ -1685,7 +1705,7 @@ export class OrderService {
         // counter DELIVERY it is worth exactly the fee, never more — capping it here rather
         // than trusting the quote keeps a voucher from paying for goods.
         if (shippingFee <= 0) throw new ShippingVoucherAtCounterError();
-        voucherDiscount = Math.min(shippingFee, quote.discount);
+        shippingDiscount = Math.min(shippingFee, quote.discount);
       } else {
         voucherDiscount = quote.discount;
       }
@@ -1697,6 +1717,7 @@ export class OrderService {
     // path, where the complaint arrives days later, is the one that leaves the trace.
     return {
       discount: money(Math.min(subtotal, money(subtotal * membershipRate.rate) + voucherDiscount)),
+      shippingDiscount,
       agen: false,
     };
   }
@@ -3077,8 +3098,14 @@ export class OrderService {
     // Both the quote and the sale price through here, so neither can pass. Fails CLOSED (an
     // unreadable directory refuses), like the cashier-shift check.
     await this.assertDepotSelling(depotId);
-    const { items: pricedItems, tierPricedTotal, tieredProductIds, categoryIdByProductId, catalogFallback } =
-      await this.priceLines(depotId, lines);
+    const {
+      items: pricedItems,
+      subtotal: pricedSubtotal,
+      tierPricedTotal,
+      tieredProductIds,
+      categoryIdByProductId,
+      catalogFallback,
+    } = await this.priceLines(depotId, lines);
     // Item 5 fase 1: auto-apply promo rules for the counter channel, computed BEFORE
     // membership/voucher discounting (same ordering as the app checkout path — see Plan 2's
     // Global Constraints). `channel: 'COUNTER'` is how a Senin-Optimis-style counter-only
@@ -3119,6 +3146,12 @@ export class OrderService {
       const depots = await this.depotDirectory.listActiveDepots();
       const depot = depots?.find((d) => d.id === depotId);
       if (!depot) throw new DepotUnavailableError();
+      // W5: the app checkout refuses a cart under the depot's minimum; the counter never did, so
+      // a Rp8.000 antar went out on a Rp16.000 ongkir. Same basis as checkout (Fix 6): the
+      // PRE-promo subtotal. Pick-up is not a delivery and is never held to it.
+      if (depot.minOrderAmount !== null && pricedSubtotal < depot.minOrderAmount) {
+        throw new CounterBelowMinimumError(depot.minOrderAmount);
+      }
       originalShippingFee = depot.deliveryFee;
       shippingAppliedRuleId = autoPromoQuote.shippingAppliedRuleId;
       shippingFeeOverride = autoPromoQuote.shippingFeeOverride;
@@ -3134,7 +3167,7 @@ export class OrderService {
     }
 
     const voucherCode = voucherCodeInput?.trim().toUpperCase() || null;
-    const { discount: personalDiscount, agen } = await this.counterDiscount(
+    const { discount: personalDiscount, shippingDiscount, agen } = await this.counterDiscount(
       customerId,
       depotId,
       subtotal,
@@ -3146,7 +3179,10 @@ export class OrderService {
       voucherLines,
     );
     // The order discount is the till's too, and applies to a walk-in with no account as well.
-    const discount = money(Math.min(subtotal, personalDiscount + promoOrderDiscount));
+    // W2: the shipping part rides on top of the goods ceiling, capped by the fee in counterDiscount.
+    const discount = money(
+      Math.min(subtotal, personalDiscount + promoOrderDiscount) + shippingDiscount,
+    );
     return {
       items,
       subtotal,
@@ -3180,6 +3216,26 @@ export class OrderService {
   }
 
   /**
+   * W14: buyer, delivery and voucher must match too, not only the lines — adding a phone, a
+   * voucher or an address after a timeout is a different sale, not a retry of the first.
+   * ponytail: the voucher is not stored on the order, so "voucher added" is read as a voucher
+   * on the retry against an order that carries no discount at all; add a column if that misses.
+   */
+  private static sameCounterSale(
+    order: OrderRecord,
+    input: WalkInSaleInput,
+    customerId: string,
+  ): boolean {
+    if (order.customerId !== customerId) return false;
+    const delivered = order.addressLine !== COUNTER_PICKUP_ADDRESS;
+    if (delivered !== !!input.deliveryAddress) return false;
+    if (input.deliveryAddress && order.addressLine !== input.deliveryAddress.addressLine) {
+      return false;
+    }
+    return !(input.voucherCode?.trim() && order.discount === 0);
+  }
+
+  /**
    * C8: does this basket match the sale that key already produced?
    *
    * Compared as a multiset of (product, quantity): line ORDER is not part of what the
@@ -3189,6 +3245,14 @@ export class OrderService {
     order: OrderRecord,
     lines: { productId: string; quantity: number }[],
   ): boolean {
+    // W3: a promo GIFT row is free and may be another product than anything on the till, so the
+    // paid-sibling rule below cannot see it. A free row the cashier never sent is not part of
+    // what was rung up.
+    const sent = new Set(lines.map((l) => l.productId));
+    order = {
+      ...order,
+      items: order.items.filter((i) => i.unitPrice > 0 || sent.has(i.productId)),
+    };
     const key = (rows: { productId: string; quantity: number }[]) =>
       rows
         .map((r) => `${r.productId}:${r.quantity}`)

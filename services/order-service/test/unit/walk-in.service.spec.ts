@@ -8,7 +8,9 @@ import {
   AnonymousVoucherNotAllowedError,
   CounterBuyerUnresolvedError,
   CounterBasketChangedError,
+  CounterBelowMinimumError,
   CounterDeliveryUnavailableError,
+  CounterSaleNotYoursError,
   CounterSaleWithCourierError,
   CounterTotalChangedError,
   EmptyCartError,
@@ -270,6 +272,174 @@ describe('OrderService.walkInSale', () => {
       // The retry sends exactly what the till originally rang up — quantity 4, no free row.
       const again = await service.walkInSale(operator, { ...sale, idempotencyKey: 'till-3' });
 
+      expect(again.id).toBe(first.id);
+      expect(orders.rows).toHaveLength(1);
+    });
+  });
+
+  describe('W3 / W14 · the replay guard', () => {
+    it('W3 · a timeout replay of a sale carrying a gift of ANOTHER product returns the order', async () => {
+      const gift = catalog.seed({
+        id: randomUUID(),
+        basePrice: 5000,
+        name: 'Botol',
+        isGallon: false,
+      });
+      const trigger = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      promoAutoApply.quoteResult = {
+        lines: [],
+        shippingAppliedRuleId: null,
+        shippingFeeOverride: null,
+        gifts: [
+          { promoRuleId: 'r-gift', productId: gift.id, quantity: 3, triggerProductId: trigger.id },
+        ],
+      };
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: trigger.id, quantity: 2 }],
+        idempotencyKey: 'till-gift',
+      };
+
+      const first = await service.walkInSale(operator, sale);
+      expect(first.items.some((i) => i.productId === gift.id)).toBe(true);
+      const again = await service.walkInSale(operator, sale);
+
+      expect(again.id).toBe(first.id);
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · the same key with a phone added is refused, not booked as a second sale', async () => {
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        idempotencyKey: 'till-w14',
+      };
+
+      await service.walkInSale(operator, sale);
+      await expect(
+        service.walkInSale(operator, { ...sale, customerPhone: '08123' }),
+      ).rejects.toBeInstanceOf(CounterBasketChangedError);
+
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · the same key with a voucher added is refused', async () => {
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        customerPhone: '08123',
+        idempotencyKey: 'till-w14v',
+      };
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+
+      await service.walkInSale(operator, sale);
+      promo.quoteDiscount = 1000;
+      await expect(
+        service.walkInSale(operator, { ...sale, voucherCode: 'HEMAT' }),
+      ).rejects.toBeInstanceOf(CounterBasketChangedError);
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · the same key with a delivery address added is refused', async () => {
+      depots.depots = [
+        {
+          id: DEPOT,
+          lat: -6.9,
+          lng: 107.6,
+          serviceRadiusKm: 10,
+          deliveryFee: 5000,
+          minOrderAmount: null,
+        },
+      ];
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        idempotencyKey: 'till-w14d',
+      };
+
+      await service.walkInSale(operator, sale);
+      await expect(
+        service.walkInSale(operator, {
+          ...sale,
+          deliveryAddress: {
+            recipientName: 'Budi',
+            phone: '0812',
+            addressLine: 'Jl. Merdeka 10',
+            city: 'Bandung',
+            province: 'Jawa Barat',
+            postalCode: null,
+            latitude: -6.9,
+            longitude: 107.6,
+            notes: null,
+          },
+        }),
+      ).rejects.toBeInstanceOf(CounterBasketChangedError);
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · a true retry of a delivery returns it; another address is refused', async () => {
+      depots.depots = [
+        { id: DEPOT, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 5000, minOrderAmount: null },
+      ];
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      const address = {
+        recipientName: 'Budi',
+        phone: '0812',
+        addressLine: 'Jl. Merdeka 10',
+        city: 'Bandung',
+        province: 'Jawa Barat',
+        postalCode: null,
+        latitude: -6.9,
+        longitude: 107.6,
+        notes: null,
+      };
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        deliveryAddress: address,
+        idempotencyKey: 'till-w14a',
+      };
+      const first = await service.walkInSale(operator, sale);
+      expect((await service.walkInSale(operator, sale)).id).toBe(first.id);
+      await expect(
+        service.walkInSale(operator, {
+          ...sale,
+          deliveryAddress: { ...address, addressLine: 'Jl. Lain 1' },
+        }),
+      ).rejects.toBeInstanceOf(CounterBasketChangedError);
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · a true retry of a sale that used a voucher returns it', async () => {
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+      promo.quoteDiscount = 1000;
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        customerPhone: '08123',
+        voucherCode: 'HEMAT',
+        idempotencyKey: 'till-w14vv',
+      };
+      const first = await service.walkInSale(operator, sale);
+      expect((await service.walkInSale(operator, sale)).id).toBe(first.id);
+    });
+
+    it('W14 · a true retry with the phone resolves to the same sale', async () => {
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        customerPhone: '08123',
+        idempotencyKey: 'till-w14ok',
+      };
+      const first = await service.walkInSale(operator, sale);
+      const again = await service.walkInSale(operator, sale);
       expect(again.id).toBe(first.id);
       expect(orders.rows).toHaveLength(1);
     });
@@ -672,6 +842,82 @@ describe('OrderService.walkInSale', () => {
       expect(order.discount).toBe(order.deliveryFee);
     });
 
+    // W2: the shipping part is capped by the fee, the goods part by the goods; the whole stack
+    // used to be capped by the goods, so a cheap basket with a dear ongkir lost most of the voucher.
+    it('W2 · gives the full ongkir off when the goods cost less than the ongkir', async () => {
+      depots.depots = [
+        { id: DEPOT, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 16000, minOrderAmount: null },
+      ];
+      const p = catalog.seed({ id: randomUUID(), basePrice: 8000 });
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+      promo.quoteDiscount = 16000;
+      promo.quoteDiscountType = 'FREE_SHIPPING';
+
+      const order = await service.walkInSale(operator, {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        customerPhone: '08123',
+        voucherCode: 'GRATISONGKIR',
+        deliveryAddress: ADDRESS,
+      });
+
+      expect(order.deliveryFee).toBe(16000);
+      expect(order.discount).toBe(16000);
+      expect(order.total).toBe(8000);
+      expect(promo.redeemCalls[0].shippingFee).toBe(16000);
+    });
+
+    describe('W5 · minimum order for antar', () => {
+      const withMin = (min: number) => {
+        depots.depots = [
+          { id: DEPOT, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 5000, minOrderAmount: min },
+        ];
+      };
+
+      it('refuses an antar below the minimum before anything is reserved', async () => {
+        withMin(30000);
+        const p = catalog.seed({ id: randomUUID(), basePrice: 10000 });
+        await expect(
+          service.walkInSale(operator, {
+            depotId: DEPOT,
+            lines: [{ productId: p.id, quantity: 2 }],
+            deliveryAddress: ADDRESS,
+          }),
+        ).rejects.toThrow('Minimum pesanan antar di depot ini Rp30.000.');
+        expect(inventory.reserveCalls).toHaveLength(0);
+        expect(orders.rows).toHaveLength(0);
+      });
+
+      it('refuses it in the quote too', async () => {
+        withMin(30000);
+        const p = catalog.seed({ id: randomUUID(), basePrice: 10000 });
+        await expect(
+          service.quoteCounterBasket(null, DEPOT, [{ productId: p.id, quantity: 2 }], null, '', true),
+        ).rejects.toBeInstanceOf(CounterBelowMinimumError);
+      });
+
+      it('lets a pick-up below the minimum through', async () => {
+        withMin(30000);
+        const p = catalog.seed({ id: randomUUID(), basePrice: 10000 });
+        const order = await service.walkInSale(operator, {
+          depotId: DEPOT,
+          lines: [{ productId: p.id, quantity: 1 }],
+        });
+        expect(order.status).toBe(OrderStatus.COMPLETED);
+      });
+
+      it('lets an antar exactly at the minimum through', async () => {
+        withMin(30000);
+        const p = catalog.seed({ id: randomUUID(), basePrice: 10000 });
+        const order = await service.walkInSale(operator, {
+          depotId: DEPOT,
+          lines: [{ productId: p.id, quantity: 3 }],
+          deliveryAddress: ADDRESS,
+        });
+        expect(order.status).toBe(OrderStatus.CONFIRMED);
+      });
+    });
+
     it('still refuses a free-shipping voucher on a pick-up — there is no shipping to pay', async () => {
       const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
       directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
@@ -922,6 +1168,21 @@ describe('OrderService.walkInSale', () => {
         jest.spyOn(config, 'counterFirstOrderDailyCap').mockReturnValue(2);
       });
 
+      // W7: a voided sale gave the goods back and the money with them, so it must not keep
+      // using up the cashier's quota (sell, void, sell again used to count twice).
+      it('W7 · does not count a voided sale against the ceiling', async () => {
+        const buyer = newBuyer();
+        await sellTo(operator, buyer);
+        await service.voidCounterSale(operator, orders.rows[0].id, 'Salah', new Date());
+        await sellTo(operator, buyer);
+
+        const range = { from: new Date(Date.now() - 3_600_000), to: new Date(Date.now() + 3_600_000) };
+        expect(await orders.firstTimeBuyersByCashier(DEPOT, range)).toEqual([
+          { cashierId: operator.sub, count: 1 },
+        ]);
+        expect((await quoteFor(newBuyer(), operator.sub)).firstOrderCapped).toBe(false);
+      });
+
       it('still gives the promo while the cashier is under the ceiling', async () => {
         await sellTo(operator, newBuyer());
         const q = await quoteFor(newBuyer(), operator.sub);
@@ -972,11 +1233,11 @@ describe('OrderService.walkInSale', () => {
         expect((await quoteFor(newBuyer(), operator.sub)).firstOrder).toBe(true);
       });
 
-      it('still counts a first sale that was voided, so sell-then-void cannot hand the promo out again', async () => {
+      it('W7 · a voided first sale frees its place under the ceiling', async () => {
         jest.spyOn(config, 'counterFirstOrderDailyCap').mockReturnValue(1);
         await sellTo(operator, newBuyer());
         orders.rows[0]!.status = 'VOIDED' as never;
-        expect((await quoteFor(newBuyer(), operator.sub)).firstOrderCapped).toBe(true);
+        expect((await quoteFor(newBuyer(), operator.sub)).firstOrderCapped).toBe(false);
       });
 
       it('lets a depot switch the promo off at its counter with a ceiling of 0', async () => {
@@ -2152,6 +2413,77 @@ describe('OrderService.walkInSale', () => {
       // what makes the failure above recoverable by simply retrying.
       expect(paymentReversal.calls).toHaveLength(1);
       expect(orders.rows[0].status).toBe(OrderStatus.VOIDED);
+    });
+
+    // W4: the shift window only proves the sale is from the open drawer, not whose it was.
+    describe('W4 · whose sale it is', () => {
+      const otherCashier: AuthenticatedUser = { ...operator, sub: 'op-2', phone: '09' };
+      const ADDRESS = {
+        recipientName: 'Budi',
+        phone: '081234567890',
+        addressLine: 'Jl. Merdeka 10',
+        city: 'Bandung',
+        province: 'Jawa Barat',
+        postalCode: null,
+        latitude: -6.9,
+        longitude: 107.6,
+        notes: null,
+      };
+
+      it('refuses a cashier voiding a sale another cashier rang up, before any money moves', async () => {
+        const { order, now } = await soldToday();
+        await expect(
+          service.voidCounterSale(otherCashier, order.id, 'Batal', now),
+        ).rejects.toThrow(
+          'Penjualan ini dibuat kasir lain. Minta manajer atau supervisor untuk membatalkannya.',
+        );
+        expect(paymentReversal.calls).toHaveLength(0);
+        expect(paymentReversal.cancels).toHaveLength(0);
+        expect(orders.rows[0].status).toBe(OrderStatus.COMPLETED);
+      });
+
+      it('refuses it for an unfinished delivery too (before the cancel branch)', async () => {
+        depots.depots = [
+          { id: DEPOT, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 5000, minOrderAmount: null },
+        ];
+        const delivery = await service.walkInSale(operator, {
+          depotId: DEPOT,
+          lines: [{ productId: catalog.seed({ id: randomUUID(), basePrice: 8000 }).id, quantity: 2 }],
+          deliveryAddress: ADDRESS,
+        });
+        await expect(
+          service.voidCounterSale(otherCashier, delivery.id, 'Batal', NOW),
+        ).rejects.toBeInstanceOf(CounterSaleNotYoursError);
+        expect(paymentReversal.cancels).toHaveLength(0);
+        expect(orders.rows[0].status).toBe(OrderStatus.CONFIRMED);
+      });
+
+      it('lets the manager who may close any shift void any sale of the depot', async () => {
+        const { order, now } = await soldToday();
+        const manager: AuthenticatedUser = { ...operator, sub: 'mgr-1', role: 'MANAGER' as never };
+        const voided = await service.voidCounterSale(manager, order.id, 'Batal', now);
+        expect(voided.status).toBe(OrderStatus.VOIDED);
+        expect(paymentReversal.calls).toHaveLength(1);
+      });
+    });
+
+    // W13: the auto-apply audit rows (PromoApplication) only feed the promo report, which skips
+    // released rows. promo-service's release() hands them back (PLP-02) whether or not a voucher
+    // was used, so a void without any voucher must still ask for it.
+    it('W13 · a void with no voucher still asks promo-service to release the order', async () => {
+      const { order, now } = await soldToday();
+      await service.voidCounterSale(operator, order.id, 'Batal', now);
+      expect(promo.releaseCalls).toEqual([order.id]);
+    });
+
+    it('W10 · the window refusal names the shift, not the day', async () => {
+      const { order } = await soldToday();
+      shift.openedAt = new Date(order.createdAt.getTime() + 60 * 60 * 1000);
+      await expect(
+        service.voidCounterSale(operator, order.id, 'Batal', new Date(order.createdAt.getTime() + 7_200_000)),
+      ).rejects.toThrow(
+        'Penjualan ini dibuat sebelum shift kasir yang sedang buka, jadi tidak bisa dibatalkan di kasir. Ajukan refund.',
+      );
     });
 
     it('refuses a depot-locked operator voiding another depot sale', async () => {

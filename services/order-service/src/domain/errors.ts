@@ -264,7 +264,25 @@ export class VoidWindowClosedError extends DomainError {
   readonly code = 'ORDER_VOID_WINDOW_CLOSED';
   readonly status = HTTP_STATUS.UNPROCESSABLE;
   constructor() {
-    super('Penjualan ini bukan hari ini, jadi tidak bisa dibatalkan di kasir. Ajukan refund.');
+    super('Penjualan ini dibuat sebelum shift kasir yang sedang buka, jadi tidak bisa dibatalkan di kasir. Ajukan refund.');
+  }
+}
+
+/** W4: a cashier voids only a sale they rang up; `depotFinance` roles may void any. */
+export class CounterSaleNotYoursError extends DomainError {
+  readonly code = 'COUNTER_SALE_NOT_YOURS';
+  readonly status = HTTP_STATUS.FORBIDDEN;
+  constructor() {
+    super('Penjualan ini dibuat kasir lain. Minta manajer atau supervisor untuk membatalkannya.');
+  }
+}
+
+/** W5: a counter delivery below the depot's minimum order. Pick-up is never subject to it. */
+export class CounterBelowMinimumError extends DomainError {
+  readonly code = 'COUNTER_BELOW_MINIMUM';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor(minimum: number) {
+    super(`Minimum pesanan antar di depot ini Rp${minimum.toLocaleString('id-ID')}.`);
   }
 }
 

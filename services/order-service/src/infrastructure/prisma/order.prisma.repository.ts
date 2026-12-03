@@ -131,6 +131,7 @@ interface OrderRow {
   isWalkIn: boolean;
   voidedAt: Date | null;
   voidReason: string | null;
+  cashierId?: string | null;
   subscriptionId: string | null;
   driverName: string | null;
   driverId: string | null;
@@ -253,6 +254,7 @@ export class OrderPrismaRepository implements OrderRepository {
       isWalkIn: row.isWalkIn,
       voidedAt: row.voidedAt,
       voidReason: row.voidReason,
+      cashierId: row.cashierId ?? null,
       subscriptionId: row.subscriptionId,
       driverName: row.driverName,
       driverId: row.driverId,
@@ -497,6 +499,24 @@ export class OrderPrismaRepository implements OrderRepository {
   ): Promise<OrderRecord | null> {
     const row = await this.prisma.order.findUnique({
       where: { customerId_idempotencyKey: { customerId, idempotencyKey } },
+      include: INCLUDE,
+    });
+    return row ? this.toRecord(row) : null;
+  }
+
+  async findByCashierIdempotencyKey(
+    cashierId: string,
+    idempotencyKey: string,
+  ): Promise<OrderRecord | null> {
+    const row = await this.prisma.order.findFirst({
+      // No index leads with cashierId, so the createdAt bound is what keeps this off a
+      // sequential scan: a till's key never outlives a shift.
+      where: {
+        cashierId,
+        idempotencyKey,
+        isWalkIn: true,
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      },
       include: INCLUDE,
     });
     return row ? this.toRecord(row) : null;
@@ -1661,15 +1681,15 @@ export class OrderPrismaRepository implements OrderRepository {
       ...(range.from ? { gte: range.from } : {}),
       ...(range.to ? { lt: range.to } : {}),
     };
-    // Cancelled orders never happened; voided ones DID reach the till, so they stay in this
-    // list even though they do not make a buyer "not new".
+    // W7: cancelled and voided sales both gave the goods and the money back, so neither uses up
+    // the cashier's quota (sell, void, sell again used to count twice).
     const sales = await this.prisma.order.findMany({
       where: {
         isWalkIn: true,
         depotId,
         cashierId: { not: null },
         customerId: { not: ANONYMOUS_CUSTOMER_ID },
-        status: { not: DbOrderStatus.CANCELLED },
+        status: { notIn: VOID_LIKE },
         ...(range.from || range.to ? { createdAt } : {}),
       },
       select: { cashierId: true, customerId: true, createdAt: true },

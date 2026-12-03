@@ -1366,10 +1366,10 @@ describe('ReportService', () => {
       await counter(r, depot, 45000, null, OrderStatus.CONFIRMED, false); // a delivery order
 
       const rep = await svc.depotDaily(depot, day);
-      // `orders` leaves out the voided sale; `newBuyers` keeps it: the cashier did sell to that
-      // buyer for the first time, and selling then voiding must not hand the promo out again.
+      // W7: `orders` and `newBuyers` both leave out the voided sale: it gave the goods and the
+      // money back, so it does not use up the cashier's new-customer quota either.
       expect(rep.perCashier).toEqual([
-        { cashierId: 'c-budi', label: '0811', orders: 1, revenueIdr: 30000, newBuyers: 2 },
+        { cashierId: 'c-budi', label: '0811', orders: 1, revenueIdr: 30000, newBuyers: 1 },
       ]);
     });
 

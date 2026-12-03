@@ -366,6 +366,16 @@ export class InMemoryOrderRepository implements OrderRepository {
     const id = this.byIdempotencyKey.get(`${customerId}\0${idempotencyKey}`);
     return id ? this.findById(id) : null;
   }
+  async findByCashierIdempotencyKey(
+    cashierId: string,
+    idempotencyKey: string,
+  ): Promise<OrderRecord | null> {
+    type Keyed = OrderRecord & { idempotencyKey?: string | null };
+    const row = this.rows.find(
+      (r) => r.isWalkIn && r.cashierId === cashierId && (r as Keyed).idempotencyKey === idempotencyKey,
+    );
+    return row ? structuredClone(row) : null;
+  }
   async assignDepotIf(
     id: string,
     expectedDepotId: string | null,
@@ -1013,7 +1023,11 @@ export class InMemoryOrderRepository implements OrderRepository {
     for (const row of this.rows) {
       const cashierId = (row as Attributed).cashierId ?? null;
       if (row.depotId !== depotId || !row.isWalkIn || !cashierId) continue;
-      if (row.customerId === ANONYMOUS_CUSTOMER_ID || row.status === OrderStatus.CANCELLED)
+      if (
+        row.customerId === ANONYMOUS_CUSTOMER_ID ||
+        row.status === OrderStatus.CANCELLED ||
+        row.status === OrderStatus.VOIDED
+      )
         continue;
       if (range.from && row.createdAt < range.from) continue;
       if (range.to && row.createdAt >= range.to) continue;

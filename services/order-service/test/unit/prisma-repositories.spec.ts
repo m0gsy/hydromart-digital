@@ -299,6 +299,7 @@ describe('OrderPrismaRepository', () => {
     create: jest.fn(),
     findUnique: jest.fn(),
     findUniqueOrThrow: jest.fn(),
+    findFirst: jest.fn(),
     findMany: jest.fn(),
     count: jest.fn(),
     update: jest.fn(),
@@ -687,6 +688,27 @@ describe('OrderPrismaRepository', () => {
   it('returns null when no attempt has used that key', async () => {
     order.findUnique.mockResolvedValue(null);
     await expect(repo.findByIdempotencyKey('cust-1', 'key-1')).resolves.toBeNull();
+  });
+
+  it('W14 · finds the counter sale a cashier already rang up under a key, and carries the cashier', async () => {
+    order.findFirst.mockResolvedValue({ ...orderRow(), cashierId: 'c-1' });
+    const found = await repo.findByCashierIdempotencyKey('c-1', 'key-1');
+    expect(found?.cashierId).toBe('c-1');
+    expect(order.findFirst).toHaveBeenCalledWith({
+      where: {
+        cashierId: 'c-1',
+        idempotencyKey: 'key-1',
+        isWalkIn: true,
+        createdAt: { gte: expect.any(Date) },
+      },
+      include: expect.any(Object),
+    });
+    const bound = (order.findFirst.mock.calls[0][0] as { where: { createdAt: { gte: Date } } })
+      .where.createdAt.gte;
+    expect(Date.now() - bound.getTime()).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000 - 1000);
+    expect(Date.now() - bound.getTime()).toBeLessThan(24 * 60 * 60 * 1000 + 60_000);
+    order.findFirst.mockResolvedValue(null);
+    await expect(repo.findByCashierIdempotencyKey('c-1', 'key-2')).resolves.toBeNull();
   });
 
   // #34
@@ -1920,7 +1942,7 @@ describe('OrderPrismaRepository', () => {
       ]);
     });
 
-    it('asks for counter sales at this depot with a cashier, never the anonymous buyer or cancelled ones', async () => {
+    it('asks for counter sales at this depot with a cashier, never the anonymous buyer or cancelled/voided ones', async () => {
       order.findMany.mockResolvedValue([]);
       await repo.firstTimeBuyersByCashier('depot-1', range);
       expect(order.findMany).toHaveBeenLastCalledWith(
@@ -1930,7 +1952,7 @@ describe('OrderPrismaRepository', () => {
             depotId: 'depot-1',
             cashierId: { not: null },
             customerId: { not: '00000000-0000-0000-0000-000000000000' },
-            status: { not: 'CANCELLED' },
+            status: { notIn: ['CANCELLED', 'VOIDED'] },
             createdAt: { gte: range.from, lt: range.to },
           }),
         }),
