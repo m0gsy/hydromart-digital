@@ -1,6 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { DepotConfigService } from '../../src/config/depot-config.service';
 import { GallonIssueService } from '../../src/application/services/gallon-issue.service';
-import { OwnershipType } from '../../src/domain/inventory';
+import { InventoryItemType, OwnershipType } from '../../src/domain/inventory';
 import { DepotNotFoundError } from '../../src/domain/errors';
 import { ApprovalService } from '../../src/application/services/approval.service';
 import { InventoryService } from '../../src/application/services/inventory.service';
@@ -111,6 +112,41 @@ describe('GallonIssueService', () => {
     const again = await service.record(depotId, { quantity: 2, depositHeld: 40000, idempotencyKey: 'key-0001' }, 'staff-1');
     expect(again.id).toBe(first.id);
     expect((await issues.listForDepot(depotId, 1, 10)).total).toBe(1);
+  });
+
+  describe('S4 · a replay finishes what the first call did not', () => {
+    const galon = async (quantity: number) =>
+      invRepo.create({
+        depotId,
+        itemType: InventoryItemType.GALON,
+        productId: null,
+        label: 'Galon',
+        unit: 'galon',
+        quantity,
+        minimumStock: 0,
+        sellPrice: null,
+      });
+
+    it('stock move throws once, the retry with the same key moves the stock exactly once', async () => {
+      const line = await galon(10);
+      jest.spyOn(invRepo, 'applyMovement').mockRejectedValueOnce(new Error('db blip'));
+      const input = { quantity: 3, idempotencyKey: 'key-s4-issue' };
+      await expect(service.record(depotId, input, 'staff-1')).rejects.toThrow('db blip');
+      await service.record(depotId, input, 'staff-1');
+      await service.record(depotId, input, 'staff-1');
+      expect((await invRepo.findById(line.id))?.quantity).toBe(7);
+      expect((await issues.listForDepot(depotId, 1, 10)).total).toBe(1);
+    });
+
+    it('a failing shortfall approval is logged, not thrown', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      await galon(1);
+      jest.spyOn(ApprovalService.prototype, 'create').mockRejectedValueOnce(new Error('queue down'));
+      const rec = await service.record(depotId, { quantity: 3, idempotencyKey: 'key-s4-appr' }, 's');
+      expect(rec.quantity).toBe(3);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('queue down'));
+      warn.mockRestore();
+    });
   });
 
   it('a different key, or none, books a new issue (DEP-07)', async () => {

@@ -368,9 +368,11 @@ export class GallonReturnService {
         return { record, excessGallons, replayed: false };
       },
     );
-    // A replay did everything the first call did; none of it happens twice.
-    if (replayed) return record;
+    // S4: the ledger row (with its refund) is committed; the shelf move is idempotent on the
+    // record id, so a replay finishes it if the first call threw. Approvals are raised once,
+    // by the first call only (a replay cannot tell whether they were).
     await this.moveStockIn(depotId, record, condition, actorId);
+    if (replayed) return record;
     if (excessGallons > 0) {
       await this.queueBestEffort(`variance approval for return ${record.id}`, () =>
         this.queueVariance(depotId, excessGallons, record.id, actorId),

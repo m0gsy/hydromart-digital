@@ -102,17 +102,30 @@ export class GallonIssueService {
       return;
     }
     if (moved.shortfall > 0) {
-      await this.approvals.create(
-        {
-          depotId,
-          type: ApprovalType.GALLON_VARIANCE,
-          title: `Stok galon fisik tidak menutupi galon keluar (${moved.shortfall} galon)`,
-          subjectRef: record.id,
-          amountIdr: this.config.gallonDepositIdr(depotId) * moved.shortfall,
-          payload: { shortfallGallons: moved.shortfall, issueId: record.id },
-        },
-        actorId,
+      // The stock has moved by now: a failed approval must not 500 the caller into a retry.
+      await this.queueBestEffort(`shortfall approval for issue ${record.id}`, () =>
+        this.approvals
+          .create(
+            {
+              depotId,
+              type: ApprovalType.GALLON_VARIANCE,
+              title: `Stok galon fisik tidak menutupi galon keluar (${moved.shortfall} galon)`,
+              subjectRef: record.id,
+              amountIdr: this.config.gallonDepositIdr(depotId) * moved.shortfall,
+              payload: { shortfallGallons: moved.shortfall, issueId: record.id },
+            },
+            actorId,
+          )
+          .then(() => undefined),
       );
+    }
+  }
+
+  private async queueBestEffort(what: string, write: () => Promise<void>): Promise<void> {
+    try {
+      await write();
+    } catch (error) {
+      this.logger.warn(`${what} not raised: ${(error as Error).message}`);
     }
   }
 
@@ -196,7 +209,7 @@ export class GallonIssueService {
     actorId: string,
   ): Promise<GallonIssueRecord> {
     await this.requireDepot(depotId);
-    const { record, created } = await this.issues.createKeyed({
+    const { record } = await this.issues.createKeyed({
       depotId,
       customerId: input.customerId ?? null,
       quantity: input.quantity,
@@ -205,8 +218,9 @@ export class GallonIssueService {
       actorId,
       idempotencyKey: input.idempotencyKey ?? null,
     });
-    // A replay did everything the first call did; the stock does not move twice.
-    if (!created) return record;
+    // S4: a replay re-runs the stock move, because the first call may have thrown after the
+    // ledger row committed. The move is idempotent (keyed on the record id), so if the first
+    // call finished it, this is a no-op.
     await this.moveStockOut(depotId, record, actorId);
     return record;
   }

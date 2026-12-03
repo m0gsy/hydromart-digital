@@ -340,6 +340,26 @@ describe('GallonReturnService', () => {
       expect(returns.all().filter((r) => r.customerId === CUST)).toHaveLength(1);
     });
 
+    it('S4: stock move throws once, the retry with the same key shelves the empty exactly once', async () => {
+      await seedFor(CUST, 5);
+      await invRepo.create({
+        depotId,
+        itemType: InventoryItemType.GALON,
+        productId: null,
+        label: 'Galon kosong',
+        unit: 'galon',
+        quantity: 10,
+        minimumStock: 0,
+        sellPrice: null,
+      });
+      jest.spyOn(invRepo, 'applyMovement').mockRejectedValueOnce(new Error('db blip'));
+      await expect(submit('submit-s4')).rejects.toThrow('db blip');
+      await submit('submit-s4');
+      await submit('submit-s4');
+      expect((await invRepo.findLine(depotId, InventoryItemType.GALON, null))?.quantity).toBe(11);
+      expect(returns.all().filter((r) => r.customerId === CUST)).toHaveLength(1);
+    });
+
     it('a different key, or no key, is a different return', async () => {
       await seedFor(CUST, 5);
       await submit('submit-0001');

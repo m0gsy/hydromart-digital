@@ -976,6 +976,11 @@ export class InventoryService {
     if (orderId && (await this.inventory.hasMovementForOrder(line.id, orderId))) {
       return { shortfall: 0 };
     }
+    // No order to key on (a manual record): the reason carries the ledger row's id, so the
+    // same reason on the same line means this move already happened (replay after a throw).
+    if (!orderId && (await this.inventory.hasMovementWithReason(line.id, StockMovementType.ADJUSTMENT, reason))) {
+      return { shortfall: 0 };
+    }
     const applied = delta < 0 ? -Math.min(-delta, line.quantity) : delta;
     const shortfall = delta < 0 ? -delta + applied : 0;
     if (applied !== 0) {
