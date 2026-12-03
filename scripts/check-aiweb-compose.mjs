@@ -215,6 +215,7 @@ const SITE_ENV = {
   SITE_AI_ORIGIN: { from: 'AIWEB_SITE_AI_ORIGIN' },
   SITE_CONTACT_EMAIL: { from: 'AIWEB_SITE_CONTACT_EMAIL' },
   SITE_PRIVACY_URL: { from: 'AIWEB_SITE_PRIVACY_URL' },
+  TERMS_URL: { from: 'AIWEB_TERMS_URL' },
 };
 const siteSvc = doc.services?.site;
 if (!siteSvc) {
