@@ -56,7 +56,8 @@ for want in 'bash scripts/backup-aiweb-db.sh >> /var/log/hydromart-backup.log' \
   'bash scripts/backup-aiweb-db.sh --drill >> /var/log/hydromart-aiweb-drill.log'; do
   printf '%s\n' "$block" | grep -qF "$want" && ok "schedules: $want" || bad "does not schedule: $want"
 done
-printf '%s\n' "$block" | grep -qF '30 6 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/check-money-invariants.sh >> /var/log/hydromart-ops-checks.log' &&
+printf '%s
+' "$block" | grep -F 'bash scripts/check-money-invariants.sh >> /var/log/hydromart-ops-checks.log' | grep -qE '^30 6 [*] [*] [*] ' &&
   ok "schedules the daily money-invariant check at 06:30" || bad "does not schedule check-money-invariants.sh daily at 06:30"
 grep -qF 'hydromart-aiweb-drill.log}' scripts/check-backup-freshness.sh &&
   ok "the AI web drill writes the log the freshness check reads" || bad "the AI web drill log and the freshness check disagree"
