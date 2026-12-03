@@ -181,6 +181,6 @@ describe('C11 · the copy the cashier reads', () => {
     // The screen must not leave a cashier reading a total that is not the one they will
     // charge; the warning is the thing that stops that.
     const w = (idDict as unknown as { opsFix: { walkIn: Record<string, string> } }).opsFix.walkIn;
-    expect(w.deliverIncomplete).toMatch(/ambil sendiri/i);
+    expect(w.deliverIncomplete).toMatch(/ambil di depot/i);
   });
 });

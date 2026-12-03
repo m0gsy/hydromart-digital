@@ -9,6 +9,7 @@
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { chooseTerms } from './helpers/till';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -216,6 +217,7 @@ async function setQty(n: number) {
 
 async function sellOne() {
   await userEvent.click(plus());
+  await chooseTerms();
   await waitFor(() => expect(pay().disabled).toBe(false));
   await userEvent.type(cashBox(), '20000');
   await userEvent.click(pay());
@@ -414,6 +416,7 @@ describe('paying with Enter', () => {
   it('sells from the cash box, exactly as the button would', async () => {
     await openTill();
     await userEvent.click(plus());
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     await userEvent.type(cashBox(), '20000{Enter}');
     await waitFor(() => expect(saleBodies).toHaveLength(1));
@@ -422,11 +425,13 @@ describe('paying with Enter', () => {
   it('does nothing while the price is still being worked out', async () => {
     await openTill();
     await userEvent.click(plus());
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     let release!: () => void;
     quoteGate = new Promise<void>((r) => (release = r));
     await userEvent.click(plus());
     await waitFor(() => expect(pay().disabled).toBe(true));
+    await chooseTerms();
     await userEvent.type(cashBox(), '40000{Enter}');
     expect(saleBodies).toHaveLength(0);
     release();
@@ -437,6 +442,7 @@ describe('paying with Enter', () => {
     await openTill();
     await userEvent.click(plus());
     await waitFor(() => expect(quoteBodies.length).toBeGreaterThan(0));
+    await chooseTerms();
     await userEvent.type(cashBox(), '20000{Enter}');
     expect(pay().disabled).toBe(true);
     expect(saleBodies).toHaveLength(0);
@@ -445,6 +451,7 @@ describe('paying with Enter', () => {
   it('does not sell short of the total', async () => {
     await openTill();
     await userEvent.click(plus());
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     await userEvent.type(cashBox(), '5000{Enter}');
     expect(saleBodies).toHaveLength(0);
@@ -485,6 +492,7 @@ describe('the amount, large, for a buyer paying by QRIS', () => {
     qrisUrl = 'https://files.example/qr.png';
     await openTill();
     await setQty(2);
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     await userEvent.click(await screen.findByRole('button', { name: 'QRIS' }));
     const label = screen.getByText('Total yang harus dibayar');
@@ -524,6 +532,7 @@ describe('is this number already a customer?', () => {
     await waitFor(() => expect(lookupPaths).toHaveLength(1));
     expect(screen.queryByText(/terdaftar/i)).toBeNull();
     await userEvent.click(plus());
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
   });
 
@@ -566,6 +575,7 @@ describe('a new customer', () => {
     expect(await screen.findByText(/batas pembeli baru kasir ini hari ini tercapai/i)).toBeTruthy();
     expect(screen.queryByText('Pelanggan baru')).toBeNull();
     // The buyer can still be served.
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
   });
 
@@ -573,6 +583,7 @@ describe('a new customer', () => {
     quoteExtras = { firstOrder: true, firstOrderCapped: false };
     await openTill();
     await userEvent.click(plus());
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     expect(screen.queryByText(/batas pembeli baru/i)).toBeNull();
   });
@@ -591,6 +602,7 @@ describe('a new customer', () => {
     quoteExtras = { firstOrder: true };
     await openTill();
     await userEvent.click(plus());
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     expect(screen.queryByText('Pelanggan baru')).toBeNull();
   });
@@ -632,6 +644,7 @@ describe('the shift tally', () => {
     });
     await openTill();
     await userEvent.click(plus());
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     expect(screen.queryByTestId('counter-shift-tally')).toBeNull();
   });
@@ -694,6 +707,7 @@ describe('after a sale', () => {
   it('keeps total and Bayar together in a bar that stays on screen', async () => {
     await openTill();
     await userEvent.click(plus());
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     const bar = pay().closest('.sticky') as HTMLElement;
     expect(bar).toBeTruthy();

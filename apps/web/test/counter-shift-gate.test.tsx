@@ -10,6 +10,7 @@
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { chooseTerms } from './helpers/till';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -141,6 +142,7 @@ describe('K3.3 · the pay button once the shift has answered', () => {
     render(<WalkInPage />, { wrapper });
     const plus = await screen.findAllByRole('button', { name: /increase quantity/i });
     await userEvent.click(plus[0]!);
+    await chooseTerms();
 
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /simpan & cetak struk/i })).toBeEnabled(),

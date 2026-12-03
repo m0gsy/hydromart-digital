@@ -172,6 +172,12 @@ test('records a cash sale at the counter and prints a receipt', async ({ page, c
   const totalText = (await totalSpan.innerText()).replace(/\D/g, '');
   const total = Number(totalText);
   expect(total).toBeGreaterThan(0);
+  // W6/W1/W9: nothing is preselected — the cashier picks how the goods leave, how the buyer
+  // pays and (a pick-up with galon) how many empties came back, or Bayar stays disabled.
+  await page.getByTestId('counter-mode-pickup').click();
+  await page.getByRole('button', { name: 'Tunai', exact: true }).click();
+  const empties = page.locator('#wi-empties');
+  if (await empties.isVisible().catch(() => false)) await empties.fill('0');
   await page.getByLabel(/Uang tunai diterima/i).fill(String(total + 50_000));
 
   // printReceipt opens a print window; capture it so the popup does not block the run.
