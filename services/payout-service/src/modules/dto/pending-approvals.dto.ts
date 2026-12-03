@@ -55,8 +55,8 @@ export class PendingSummaryQueryDto {
   })
   @IsOptional()
   @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(10)
+  @IsInt({ message: 'items harus bilangan bulat 1 sampai 10' })
+  @Min(1, { message: 'items harus bilangan bulat 1 sampai 10' })
+  @Max(10, { message: 'items harus bilangan bulat 1 sampai 10' })
   items?: number;
 }

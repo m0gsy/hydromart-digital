@@ -317,6 +317,13 @@ describe('PendingApprovalsService items (HD-AK3a)', () => {
     expect(plain.queues.every((q) => !('items' in q))).toBe(true);
   });
 
+  it('leaves the items key out of a queue whose holder answered none', async () => {
+    const sources: PendingApprovalSourcesPort = { count: async () => ({ count: 2, oldestAt: OLDEST }) };
+    const svc = new PendingApprovalsService(sources, { allDepots: async () => [] } as unknown as DashboardSourcesPort);
+    const res = await svc.forCaller(user(Role.SUPER_ADMIN), 2);
+    expect(res.queues.every((q) => !('items' in q))).toBe(true);
+  });
+
   it('does not ask for items on the morning-summary path (forAccount)', async () => {
     const { calls, svc } = build();
     await svc.forAccount('99999999-9999-4999-8999-999999999999', Role.DIREKTUR);

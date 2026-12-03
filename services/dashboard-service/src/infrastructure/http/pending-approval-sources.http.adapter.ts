@@ -57,7 +57,8 @@ export class PendingApprovalSourcesHttpAdapter implements PendingApprovalSources
       }),
       { count: 0, oldestAt: null },
     );
-    if (!items) return total;
+    // An older holder that ignores items answers none: keep the count, say nothing of items.
+    if (!items || !parts.every((p) => p.items)) return total;
     // The N oldest of the whole are among each chunk's N oldest: merge, oldest first, ties by id.
     const merged = parts
       .flatMap((p) => p.items ?? [])
@@ -96,7 +97,9 @@ export class PendingApprovalSourcesHttpAdapter implements PendingApprovalSources
     }
     if (oldestAt !== null && Number.isNaN(at)) throw new Error('the oldest time is not a time');
     const base = { count, oldestAt: oldestAt === null ? null : new Date(at).toISOString() };
-    return wantItems ? { ...base, items: PendingApprovalSourcesHttpAdapter.parseItems(items) } : base;
+    // Absent `items` (a holder not yet deployed) is not "nothing waits": keep the count, omit items.
+    if (!wantItems || items === undefined) return base;
+    return { ...base, items: PendingApprovalSourcesHttpAdapter.parseItems(items).slice(0, wantItems) };
   }
 
   /** Every field of an item is checked; one that is malformed makes the whole queue "unavailable". */

@@ -160,7 +160,7 @@ export class PendingApprovalsService {
         count,
         oldestAt,
         href: q.href,
-        ...(items ? { items: this.clean(q.key, counted.items ?? []) } : {}),
+        ...(items && counted.items ? { items: this.clean(q.key, counted.items) } : {}),
       };
     } catch (error) {
       this.logger.warn(`Pending ${q.key} count unavailable: ${(error as Error).message}`);
