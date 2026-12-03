@@ -8,6 +8,7 @@ import {
   AnonymousVoucherNotAllowedError,
   CounterBuyerUnresolvedError,
   CounterBasketChangedError,
+  CounterBelowMinimumError,
   CounterDeliveryUnavailableError,
   CounterSaleNotYoursError,
   CounterSaleWithCourierError,
@@ -816,6 +817,57 @@ describe('OrderService.walkInSale', () => {
       expect(order.discount).toBe(16000);
       expect(order.total).toBe(8000);
       expect(promo.redeemCalls[0].shippingFee).toBe(16000);
+    });
+
+    describe('W5 · minimum order for antar', () => {
+      const withMin = (min: number) => {
+        depots.depots = [
+          { id: DEPOT, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 5000, minOrderAmount: min },
+        ];
+      };
+
+      it('refuses an antar below the minimum before anything is reserved', async () => {
+        withMin(30000);
+        const p = catalog.seed({ id: randomUUID(), basePrice: 10000 });
+        await expect(
+          service.walkInSale(operator, {
+            depotId: DEPOT,
+            lines: [{ productId: p.id, quantity: 2 }],
+            deliveryAddress: ADDRESS,
+          }),
+        ).rejects.toThrow('Minimum pesanan antar di depot ini Rp30.000.');
+        expect(inventory.reserveCalls).toHaveLength(0);
+        expect(orders.rows).toHaveLength(0);
+      });
+
+      it('refuses it in the quote too', async () => {
+        withMin(30000);
+        const p = catalog.seed({ id: randomUUID(), basePrice: 10000 });
+        await expect(
+          service.quoteCounterBasket(null, DEPOT, [{ productId: p.id, quantity: 2 }], null, '', true),
+        ).rejects.toBeInstanceOf(CounterBelowMinimumError);
+      });
+
+      it('lets a pick-up below the minimum through', async () => {
+        withMin(30000);
+        const p = catalog.seed({ id: randomUUID(), basePrice: 10000 });
+        const order = await service.walkInSale(operator, {
+          depotId: DEPOT,
+          lines: [{ productId: p.id, quantity: 1 }],
+        });
+        expect(order.status).toBe(OrderStatus.COMPLETED);
+      });
+
+      it('lets an antar exactly at the minimum through', async () => {
+        withMin(30000);
+        const p = catalog.seed({ id: randomUUID(), basePrice: 10000 });
+        const order = await service.walkInSale(operator, {
+          depotId: DEPOT,
+          lines: [{ productId: p.id, quantity: 3 }],
+          deliveryAddress: ADDRESS,
+        });
+        expect(order.status).toBe(OrderStatus.CONFIRMED);
+      });
     });
 
     it('still refuses a free-shipping voucher on a pick-up — there is no shipping to pay', async () => {

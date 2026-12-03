@@ -47,6 +47,7 @@ import {
   CounterSaleWithCourierError,
   VoidWindowClosedError,
   CounterSaleNotYoursError,
+  CounterBelowMinimumError,
 } from '../../domain/errors';
 import {
   OrderStatus,
@@ -3097,8 +3098,14 @@ export class OrderService {
     // Both the quote and the sale price through here, so neither can pass. Fails CLOSED (an
     // unreadable directory refuses), like the cashier-shift check.
     await this.assertDepotSelling(depotId);
-    const { items: pricedItems, tierPricedTotal, tieredProductIds, categoryIdByProductId, catalogFallback } =
-      await this.priceLines(depotId, lines);
+    const {
+      items: pricedItems,
+      subtotal: pricedSubtotal,
+      tierPricedTotal,
+      tieredProductIds,
+      categoryIdByProductId,
+      catalogFallback,
+    } = await this.priceLines(depotId, lines);
     // Item 5 fase 1: auto-apply promo rules for the counter channel, computed BEFORE
     // membership/voucher discounting (same ordering as the app checkout path — see Plan 2's
     // Global Constraints). `channel: 'COUNTER'` is how a Senin-Optimis-style counter-only
@@ -3139,6 +3146,12 @@ export class OrderService {
       const depots = await this.depotDirectory.listActiveDepots();
       const depot = depots?.find((d) => d.id === depotId);
       if (!depot) throw new DepotUnavailableError();
+      // W5: the app checkout refuses a cart under the depot's minimum; the counter never did, so
+      // a Rp8.000 antar went out on a Rp16.000 ongkir. Same basis as checkout (Fix 6): the
+      // PRE-promo subtotal. Pick-up is not a delivery and is never held to it.
+      if (depot.minOrderAmount !== null && pricedSubtotal < depot.minOrderAmount) {
+        throw new CounterBelowMinimumError(depot.minOrderAmount);
+      }
       originalShippingFee = depot.deliveryFee;
       shippingAppliedRuleId = autoPromoQuote.shippingAppliedRuleId;
       shippingFeeOverride = autoPromoQuote.shippingFeeOverride;
