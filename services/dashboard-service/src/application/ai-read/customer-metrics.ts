@@ -82,8 +82,9 @@ export class CustomerMetricsService {
     // C-11 is about NOW (today, WIB): a period sent is still validated (a nonsense one is a 400), the answer is today's.
     const now11 = metricId === 'C-11';
     if (now11 && (query.period !== undefined || query.from !== undefined || query.to !== undefined || query.date !== undefined)) parsePeriod(query, now);
+    // Before any read: an id outside the dictionary is still the 404 of openGroup.
+    if (!now11 && query.depotId !== undefined && Object.prototype.hasOwnProperty.call(CUSTOMER_METRICS, metricId)) throw new BadRequestException('depotId hanya untuk C-11');
     const c = await openGroup(this.scopes, CUSTOMER_METRICS, 'pelanggan', metricId, user, now11 ? { period: 'day' } : query, now);
-    if (!now11 && query.depotId !== undefined) throw new BadRequestException('depotId hanya untuk C-11');
     switch (metricId as CustomerMetricId) {
       case 'C-03':
         return c.none('Jumlah akun baru belum bisa dibaca dari sini: auth-service belum punya jalur baca internal untuk hitungan akun, dan akun tidak punya depot untuk dipotong menurut cakupan Anda.');
@@ -124,9 +125,11 @@ export class CustomerMetricsService {
    */
   private async stopped(c: GroupCtx, depotId: string | undefined): Promise<AnswerEnvelope> {
     const depots = depotsOn(c.scope, c.today);
-    if (depotId !== undefined && !depots.includes(depotId)) return c.none(NO_SCOPE);
-    const one = depotId ?? depots[0];
-    if (depotId === undefined && depots.length !== 1) {
+    // A uuid may arrive in capitals; an unreadable depot and a missing one answer alike, so existence never leaks.
+    const asked = depotId?.toLowerCase();
+    if (asked !== undefined && !depots.includes(asked)) return c.held('Depot ini tidak ada dalam cakupan baca Anda.');
+    const one = asked ?? depots[0];
+    if (asked === undefined && depots.length !== 1) {
       throw new BadRequestException('Pelanggan rutin berhenti dijawab untuk satu depot; sebutkan depotId, atau pakai akun yang hanya membaca satu depot.');
     }
     const split = await this.cumulative.split(c.user, [one], c.today);
@@ -135,6 +138,7 @@ export class CustomerMetricsService {
     const holds = await this.stock.holds([one]);
     if (!holds) return c.none(DOWN);
     const hold = holds.find((h) => h.depotId === one);
+    if (hold && Number.isNaN(Date.parse(hold.startedAt))) return c.none(DOWN);
     const since = hold ? localDayKey(new Date(hold.startedAt), tz) : plusDays(c.today, -REGULARS_DEFAULT_DAYS);
     const days = Math.round((Date.parse(`${c.today}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / 86_400_000); // tz-ok: calendar days as UTC midnights
     if (days < REGULARS_MIN_SINCE_DAYS) {

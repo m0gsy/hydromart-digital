@@ -837,11 +837,11 @@ describe('C-11 regular customers who stopped', () => {
   });
 
   it('a hold under 7 complete days old is belum_ada and nothing is read', async () => {
-    for (const [startedAt, days] of [['2026-11-30T05:00:00.000Z', 3], ['2026-11-26T05:00:00.000Z', 7]] as const) {
+    for (const [startedAt, days] of [['2026-11-30T05:00:00.000Z', 3], ['2026-11-27T05:00:00.000Z', 6], ['2026-11-26T05:00:00.000Z', 7]] as const) {
       const { service, sources } = make(GONE, [{ depotId: D1, reasonCode: 'LAB_FAIL', note: null, startedAt }]);
       const a = await service.answer('C-11', user, { period: 'day' }, TODAY);
-      if (days === 3) {
-        expect(a).toMatchObject({ status: 'belum_ada', value: null, reason: 'Hold baru 3 hari; pelanggan rutin dinilai setelah 7 hari.' });
+      if (days < 7) {
+        expect(a).toMatchObject({ status: 'belum_ada', value: null, reason: `Hold baru ${days} hari; pelanggan rutin dinilai setelah 7 hari.` });
         expect(sources.regularCustomers).not.toHaveBeenCalled();
       } else {
         expect(a.status).toBe('ok'); // exactly 7 complete days is enough
@@ -879,7 +879,11 @@ describe('C-11 regular customers who stopped', () => {
     await expect(service.answer('C-11', user, { period: 'day' }, TODAY)).rejects.toThrow('satu depot');
     expect((await service.answer('C-11', user, { period: 'day', depotId: D2 }, TODAY)).status).toBe('ok');
     expect(sources.regularCustomers).toHaveBeenCalledWith(D2, expect.anything());
-    expect(await service.answer('C-11', user, { period: 'day', depotId: '33333333-3333-4333-8333-333333333333' }, TODAY)).toMatchObject({ status: 'belum_ada' });
+    // an unreadable depot and one that does not exist answer alike; a readable one in capitals is found
+    const gone = await service.answer('C-11', user, { period: 'day', depotId: '33333333-3333-4333-8333-333333333333' }, TODAY);
+    expect(gone).toMatchObject({ status: 'ditahan', value: null, reason: 'Depot ini tidak ada dalam cakupan baca Anda.' });
+    const lettered = make(FOUR, [], scopeOf([span(PT_A, '2026-12-01', '2026-12-03')]));
+    expect((await lettered.service.answer('C-11', user, { period: 'day', depotId: PT_A.toUpperCase() }, TODAY)).status).toBe('ok');
     expect(await make(FOUR, [], NONE).service.answer('C-11', user, {}, TODAY)).toMatchObject({ status: 'belum_ada' });
   });
 
@@ -887,12 +891,17 @@ describe('C-11 regular customers who stopped', () => {
     const { service } = make(FOUR);
     expect((await service.answer('C-11', user, { period: 'month', date: '2026-10-10' }, TODAY)).period).toMatchObject({ unit: 'day', from: '2026-12-03' });
     await expect(service.answer('C-11', user, { period: 'nonsense' }, TODAY)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.answer('C-04', user, { ...NOVEMBER, depotId: D1 }, CLOSED)).rejects.toBeInstanceOf(BadRequestException);
+    const m = make(FOUR);
+    await expect(m.service.answer('C-04', user, { ...NOVEMBER, depotId: D1 }, CLOSED)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(m.service.answer('C-99', user, { ...NOVEMBER, depotId: D1 }, CLOSED)).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('is belum_ada when a source is down, ditahan when the depot history is not all readable', async () => {
     expect(await make(null).service.answer('C-11', user, {}, TODAY)).toMatchObject({ status: 'belum_ada' });
     expect(await make(FOUR, null).service.answer('C-11', user, {}, TODAY)).toMatchObject({ status: 'belum_ada' });
+    const badHold = make(FOUR, [{ depotId: D1, reasonCode: 'OTHER', note: null, startedAt: 'garbage' }]);
+    expect(await badHold.service.answer('C-11', user, {}, TODAY)).toMatchObject({ status: 'belum_ada', value: null });
+    expect(badHold.sources.regularCustomers).not.toHaveBeenCalled();
     const held = make(FOUR, [], ONE_TODAY, { [D1]: '2026-12-01' });
     expect(await held.service.answer('C-11', user, {}, TODAY)).toMatchObject({ status: 'ditahan', value: null });
     expect(held.sources.regularCustomers).not.toHaveBeenCalled();

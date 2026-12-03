@@ -841,11 +841,12 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     if (split !== null) return bad('C-11 cannot be split');
     const depotId = q.get('depotId');
     let one = depots.length === 1 ? depots[0] : undefined;
-    if (depotId !== null) one = depots.find((d) => d.id === depotId);
+    if (depotId !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(depotId)) return bad('depotId must be a uuid');
+    if (depotId !== null) one = depots.find((d) => d.id === depotId.toLowerCase());
     else if (!one) return bad('Pelanggan rutin berhenti dijawab untuk satu depot; sebutkan depotId, atau pakai akun yang hanya membaca satu depot.');
     const today = dayNo(todayWib());
     const make = (over) => [200, envelope(one ? [one] : [], 'day', isoOf(today), { metricId: 'C-11', unit: READ.customers['C-11'], ...over })];
-    if (!one) return make({ value: null, status: 'belum_ada', reason: 'Tidak ada depot yang boleh Anda baca pada periode ini.' });
+    if (!one) return make({ value: null, status: 'ditahan', reason: 'Depot ini tidak ada dalam cakupan baca Anda.' });
     const days = one.hold ? one.hold.startedDaysAgo : 14;
     if (days < 7) return make({ value: null, status: 'belum_ada', reason: `Hold baru ${days} hari; pelanggan rutin dinilai setelah 7 hari.` });
     const lost = one.stopped.map((r) => ({ ...r, drop: r.gallonsPerWeekBefore - r.gallonsPerWeekSince })).sort((a, b) => b.drop - a.drop);

@@ -1676,7 +1676,9 @@ test('the read API: C-11 regular customers who stopped, per ONE depot, no identi
     // per ONE depot: a network reader must name it; a depot-bound person needs no depotId; unknown depot is belum_ada
     assert.equal((await ask('')).status, 400);
     const unknown = await (await ask('&depotId=00000000-0000-4000-9000-0000000000ff')).json();
-    assert.equal(unknown.status, 'belum_ada');
+    assert.deepEqual([unknown.status, unknown.reason], ['ditahan', 'Depot ini tidak ada dalam cakupan baca Anda.']);
+    assert.equal((await ask('&depotId=not-a-uuid')).status, 400);
+    assert.equal((await (await ask(`&depotId=${stg2.toUpperCase()}`)).json()).status, 'ok');
     const mine = await tokenOf(mock, user('SUPERVISOR'));
     assert.equal((await ask('', mine)).status, 200);
     // no split, no bucket, no untilTime; no token is 401
