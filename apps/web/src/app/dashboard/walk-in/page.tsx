@@ -1854,7 +1854,13 @@ function WalkIn({ depotId }: { depotId: string }) {
         ) : (
           <div className="divide-y divide-[color:var(--border)]">
             {(recent.data?.items ?? []).map((o) => {
-              const voided = o.status === 'VOIDED';
+              // A counter delivery cancelled before the courier took it reads as undone too, and
+              // one the courier is carrying ends in the courier's own flow: the server refuses
+              // it here, so the button is not offered.
+              const voided = o.status === 'VOIDED' || o.status === 'CANCELLED';
+              const withCourier = ['DRIVER_ASSIGNED', 'PICKED_UP', 'ON_DELIVERY', 'DELIVERED'].includes(
+                o.status,
+              );
               return (
                 <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <div className="min-w-0">
@@ -1883,7 +1889,7 @@ function WalkIn({ depotId }: { depotId: string }) {
                     >
                       <Money amount={o.total} />
                     </span>
-                    {!voided && (
+                    {!voided && !withCourier && (
                       // Up to eight rows, plus the last-sale card, all carrying the same
                       // visible words. Without a name of its own each button announces
                       // "Batalkan penjualan" and says nothing about WHICH sale it reverses

@@ -44,6 +44,7 @@ import {
   NoOpenShiftError,
   NotACounterSaleError,
   OrderAlreadyVoidedError,
+  CounterSaleWithCourierError,
   VoidWindowClosedError,
 } from '../../domain/errors';
 import {
@@ -1473,6 +1474,20 @@ export class OrderService {
     const shift = await this.cashierShift.openShift(order.depotId ?? '', authorization);
     if (!isVoidableInShift(order.createdAt, shift?.openedAt ?? null)) {
       throw new VoidWindowClosedError();
+    }
+
+    // A counter DELIVERY is born CONFIRMED and only completes at the door, while everything
+    // below reverses a COMPLETED sale. It used to refund first, find no COMPLETED row, and tell
+    // the cashier "sudah dibatalkan" while the order went on to the courier with its money gone
+    // (Jatiwaringin, 1-3 Dec 2026: six orders). One the courier does not hold is cancelled like
+    // any staff cancellation: the status first, the money back through the outbox row written
+    // with it (K2.3's order, for the same race). One the courier holds is refused untouched.
+    // ponytail: the refund goes through cancelForOrder, so above the HQ refund threshold it parks
+    // for approval like every cancellation; a till-only straight refund needs its own outbox topic.
+    if (order.status !== OrderStatus.COMPLETED) {
+      if (order.status === OrderStatus.CANCELLED) throw new OrderAlreadyVoidedError();
+      if (!isCancellable(order.status)) throw new CounterSaleWithCourierError();
+      return this.updateStatus(orderId, OrderStatus.CANCELLED, user.sub, reason, authorization);
     }
 
     // The money first, and fail CLOSED on it. An order marked reversed while payment-service
