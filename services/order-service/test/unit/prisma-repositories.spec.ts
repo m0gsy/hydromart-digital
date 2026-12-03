@@ -299,6 +299,7 @@ describe('OrderPrismaRepository', () => {
     create: jest.fn(),
     findUnique: jest.fn(),
     findUniqueOrThrow: jest.fn(),
+    findFirst: jest.fn(),
     findMany: jest.fn(),
     count: jest.fn(),
     update: jest.fn(),
@@ -687,6 +688,18 @@ describe('OrderPrismaRepository', () => {
   it('returns null when no attempt has used that key', async () => {
     order.findUnique.mockResolvedValue(null);
     await expect(repo.findByIdempotencyKey('cust-1', 'key-1')).resolves.toBeNull();
+  });
+
+  it('W14 · finds the counter sale a cashier already rang up under a key, and carries the cashier', async () => {
+    order.findFirst.mockResolvedValue({ ...orderRow(), cashierId: 'c-1' });
+    const found = await repo.findByCashierIdempotencyKey('c-1', 'key-1');
+    expect(found?.cashierId).toBe('c-1');
+    expect(order.findFirst).toHaveBeenCalledWith({
+      where: { cashierId: 'c-1', idempotencyKey: 'key-1', isWalkIn: true },
+      include: expect.any(Object),
+    });
+    order.findFirst.mockResolvedValue(null);
+    await expect(repo.findByCashierIdempotencyKey('c-1', 'key-2')).resolves.toBeNull();
   });
 
   // #34
