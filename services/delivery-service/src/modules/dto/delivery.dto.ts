@@ -433,3 +433,20 @@ export class ListDeliveriesQueryDto {
   @Max(100)
   limit?: number;
 }
+
+/** Courier: "Pesanan tidak valid" — the order goes back to the depot. */
+export class InvalidOrderDto {
+  @ApiProperty({ example: 'Alamat palsu, nomor tidak aktif.', description: 'Why the order is invalid.' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  reason!: string;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: 'Courier returned the collected cash to the customer.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  cashReturned?: boolean;
+}

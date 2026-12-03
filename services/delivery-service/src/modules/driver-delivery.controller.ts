@@ -25,6 +25,7 @@ import { Page } from '../application/pagination';
 import {
   ClaimOrderDto,
   FailDeliveryDto,
+  InvalidOrderDto,
   ListDeliveriesQueryDto,
   ProofOfDeliveryDto,
   RecordContactAttemptDto,
@@ -198,6 +199,22 @@ export class DriverDeliveryController {
     @Headers('authorization') authorization?: string,
   ): Promise<DeliveryRecord> {
     return this.deliveries.markNoShow(user.sub, id, new Date(), authorization);
+  }
+
+  @ApiOkResponse({ type: DeliveryResponseDto })
+  @Patch(':id/invalid-order')
+  @ApiOperation({ summary: 'Courier: the order is invalid, hand it back to the depot (reschedule variant)' })
+  invalidOrder(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: InvalidOrderDto,
+    @Headers('authorization') authorization: string,
+  ): Promise<DeliveryRecord> {
+    return this.deliveries.markInvalidOrder(user.sub, id, {
+      reason: dto.reason,
+      cashReturned: dto.cashReturned,
+      authorization,
+    });
   }
 
   @ApiOkResponse({ type: DeliveryResponseDto })

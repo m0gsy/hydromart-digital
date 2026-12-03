@@ -101,6 +101,17 @@ describe('OrderCoordinationHttpAdapter', () => {
     });
   });
 
+  it('forwards the status-history note when given', async () => {
+    fetchMock.mockResolvedValue(res({ ok: true }));
+    await new OrderCoordinationHttpAdapter(makeConfig()).advanceStatus('o1', 'PREPARING', 'Bearer x', {
+      note: 'Pesanan tidak valid: alamat palsu',
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      status: 'PREPARING',
+      note: 'Pesanan tidak valid: alamat palsu',
+    });
+  });
+
   it('omits meta fields when not provided', async () => {
     fetchMock.mockResolvedValue(res({ ok: true }));
     await new OrderCoordinationHttpAdapter(makeConfig()).advanceStatus(

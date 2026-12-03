@@ -151,6 +151,9 @@ export const canViewPayout = (role: string | null | undefined) => can('payout', 
 export const canManageStaff = (role: string | null | undefined) => can('staffAdmin', role);
 export const canViewOpsNotifications = (role: string | null | undefined) => can('opsNotif', role);
 export const canViewTracking = (role: string | null | undefined) => can('tracking', role);
+// Cancelling the order behind a delivery needs `orderFulfilment` on top of `tracking` (D3).
+export const canCancelDelivery = (role: string | null | undefined) =>
+  can('tracking', role) && can('orderFulfilment', role);
 // Putting a deposit shortfall on a courier's account is a manager's call (`approvals`).
 export const canChargeCourier = (role: string | null | undefined) => can('approvals', role);
 export const canViewForecast = (role: string | null | undefined) => can('forecast', role);

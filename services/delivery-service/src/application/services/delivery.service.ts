@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
+import { can } from '@hydromart/access';
 import { AuthenticatedUser, alertServerError, assertDepotAccess } from '@hydromart/platform';
 
 import {
@@ -16,6 +17,7 @@ import {
   StaleDeliveryStatusError,
   OrderCoordinationError,
   OrderOutOfScopeError,
+  StaffCannotCancelOrderError,
   OrderNotClaimableError,
   PaymentLookupUnavailableError,
   ProofTooFarError,
@@ -175,7 +177,10 @@ export interface DriverDeliveryView extends DeliveryRecord {
 }
 
 export interface RescheduleInput {
-  rescheduledFor: Date;
+  /** Null only for `invalidOrder`: the order goes back to the depot, no new slot. */
+  rescheduledFor: Date | null;
+  /** "Pesanan tidak valid": a reschedule variant, see `markInvalidOrder`. */
+  invalidOrder?: boolean;
   slot?: string;
   note?: string;
   /** Forwarded so the order can be handed back to dispatch on the caller's behalf. */
@@ -189,6 +194,9 @@ export interface RescheduleInput {
   /** Who asked (HD-6 #20). Defaults to CUSTOMER: the courier's reschedule is the customer's new time. */
   initiator?: RescheduleInitiator;
 }
+
+/** Marks a RESCHEDULED row as "courier says the order is invalid"; read in the note and history. */
+export const INVALID_ORDER_PREFIX = 'Pesanan tidak valid';
 
 @Injectable()
 export class DeliveryService {
@@ -816,9 +824,9 @@ export class DeliveryService {
        * nothing, and `order_status_history` has no row because the cancellation never
        * happened. "Recoverable by hand" needs a hand that knows.
        *
-       * This is not hypothetical. `tracking` (packages/access) admits SUPERVISOR and
-       * ASSISTANT_SUPERVISOR; `orderFulfilment` does not — so those two roles can press
-       * cancel on /dashboard/tracking and order-service answers 403 every time.
+       * The staff cancel route now refuses a caller without `orderFulfilment` before any write
+       * (every `tracking` role holds it today, asserted in packages/access capabilities.spec.ts),
+       * so a 403 here would mean the matrix was edited between the two services.
        */
       alertServerError({
         method: 'POST',
@@ -931,14 +939,57 @@ export class DeliveryService {
     driverId: string,
     input: RescheduleInput,
   ): Promise<DeliveryRecord> {
-    if (!input.cashReturned) return delivery;
-    await this.settleHeldCash(delivery, driverId, true, 'dijadwalkan ulang');
+    // Always retried, whatever the cash answer: the first attempt may have died on the
+    // hand-back alone, and the order would stay pinned to the abandoned attempt.
+    await this.settleHeldCash(delivery, driverId, input.cashReturned ?? false, 'dijadwalkan ulang');
     try {
-      await this.advanceOrder(delivery.orderId, 'PREPARING', input.authorization ?? '');
+      await this.advanceOrder(
+        delivery.orderId,
+        'PREPARING',
+        input.authorization ?? '',
+        this.handBackMeta(input),
+      );
     } catch (error) {
       if (!(error instanceof OrderAlreadyClaimedError)) throw error;
     }
     return delivery;
+  }
+
+  /** An invalid order carries its reason onto the order's status history for the depot. */
+  private handBackMeta(input: RescheduleInput): OrderAdvanceMeta | undefined {
+    return input.invalidOrder && input.note ? { note: input.note } : undefined;
+  }
+
+  /** A repeat of the same request: same date to the millisecond, or the same invalid-order note. */
+  private sameReschedule(row: DeliveryRecord, input: RescheduleInput): boolean {
+    if (input.invalidOrder) {
+      return row.rescheduledFor === null && row.rescheduleNote === (input.note ?? null);
+    }
+    return row.rescheduledFor?.getTime() === input.rescheduledFor?.getTime();
+  }
+
+  /**
+   * Courier: "Pesanan tidak valid". Owner decision 3 Dec: the order goes back to the depot
+   * (PREPARING) and the depot cancels it. A variant of reschedule, with the same cash
+   * question and the same hand-back, but no new slot and no customer notice. The note
+   * (`Pesanan tidak valid: <alasan>`) is the marker, so no migration is needed. RESCHEDULED
+   * is never a courier failure, so this stays out of the failure statistics.
+   */
+  async markInvalidOrder(
+    driverId: string,
+    id: string,
+    input: { reason: string; cashReturned?: boolean; authorization?: string },
+  ): Promise<DeliveryRecord> {
+    const reason = input.reason?.trim();
+    if (!reason) throw new BadRequestException('Tulis alasan pesanan tidak valid.');
+    return this.reschedule(driverId, id, {
+      rescheduledFor: null,
+      invalidOrder: true,
+      note: `${INVALID_ORDER_PREFIX}: ${reason}`.slice(0, 255),
+      cashReturned: input.cashReturned,
+      authorization: input.authorization,
+      initiator: 'DEPOT',
+    });
   }
 
   /**
@@ -956,10 +1007,7 @@ export class DeliveryService {
      * making a new request, not repeating one. So the replay must say the same thing —
      * same date to the millisecond — and anything else still conflicts.
      */
-    if (
-      delivery.status === DeliveryStatus.RESCHEDULED &&
-      delivery.rescheduledFor?.getTime() === input.rescheduledFor.getTime()
-    ) {
+    if (delivery.status === DeliveryStatus.RESCHEDULED && this.sameReschedule(delivery, input)) {
       return this.finishRescheduleReplay(delivery, driverId, input);
     }
     this.assertTransition(delivery.status, DeliveryStatus.RESCHEDULED);
@@ -976,7 +1024,7 @@ export class DeliveryService {
      * caller routes through, rather than in the DTO — a `min` on the input is a courtesy,
      * not the rule (the offline queue replays a body nothing re-validates in the browser).
      */
-    if (input.rescheduledFor.getTime() < Date.now()) {
+    if (input.rescheduledFor && input.rescheduledFor.getTime() < Date.now()) {
       throw new BadRequestException('Waktu antar ulang tidak boleh sudah lewat');
     }
     // Status first, money second — see `fail`. A reversal that throws leaves the row
@@ -1000,10 +1048,7 @@ export class DeliveryService {
     } catch (error) {
       if (!(error instanceof StaleDeliveryStatusError)) throw error;
       const now = await this.deliveries.findById(id);
-      if (
-        now?.status === DeliveryStatus.RESCHEDULED &&
-        now.rescheduledFor?.getTime() === input.rescheduledFor.getTime()
-      ) {
+      if (now?.status === DeliveryStatus.RESCHEDULED && this.sameReschedule(now, input)) {
         return this.finishRescheduleReplay(now, driverId, input);
       }
       throw error;
@@ -1033,12 +1078,19 @@ export class DeliveryService {
     // Hand the order back to the dispatch queue. reschedule frees the courier, so leaving
     // the order on the abandoned attempt's status (ON_DELIVERY etc.) pinned it there: the
     // re-assignment could not advance it and the order could never be delivered.
-    await this.advanceOrder(delivery.orderId, 'PREPARING', input.authorization ?? '');
+    await this.advanceOrder(
+      delivery.orderId,
+      'PREPARING',
+      input.authorization ?? '',
+      this.handBackMeta(input),
+    );
     // The person waiting at home is the one this change is about, and for a long time
     // they were the only party not told: the courier picked a new slot, the order went
     // back to the queue, and this line logged "notice pending". crm's internal endpoint
     // has been carrying order, depot, promo, hr and auth notifications for months.
-    await this.notifyRescheduled(delivery, input);
+    if (input.rescheduledFor) {
+      await this.notifyRescheduled(delivery, { ...input, rescheduledFor: input.rescheduledFor });
+    }
     return updated;
   }
 
@@ -1309,15 +1361,10 @@ export class DeliveryService {
     const eta =
       to === DeliveryStatus.ON_DELIVERY ? await this.estimateArrival(delivery) : undefined;
     const orderStatus = orderStatusFor(to);
-    if (orderStatus) {
-      await this.advanceOrder(
-        delivery.orderId,
-        orderStatus,
-        authorization,
-        eta ? { estimatedArrivalAt: eta } : undefined,
-      );
-    }
-    return this.deliveries.applyStatus(
+    // Status first (the guarded write), order second: the shape `assign` uses. The other way
+    // round, a courier who lost the compare-and-set had already moved the order. If
+    // order-service refuses, the delivery goes back to where it was.
+    const updated = await this.deliveries.applyStatus(
       id,
       delivery.status,
       to,
@@ -1325,6 +1372,24 @@ export class DeliveryService {
       driverId,
       null,
     );
+    if (orderStatus) {
+      try {
+        await this.advanceOrder(
+          delivery.orderId,
+          orderStatus,
+          authorization,
+          eta ? { estimatedArrivalAt: eta } : undefined,
+        );
+      } catch (error) {
+        await this.deliveries
+          .applyStatus(id, to, delivery.status, {}, driverId, 'Order-service menolak; status dikembalikan.')
+          .catch((undoError: Error) =>
+            this.logger.error(`Delivery ${id} stays ${to}, undo refused: ${undoError.message}`),
+          );
+        throw error;
+      }
+    }
+    return updated;
   }
 
   /**
@@ -1414,20 +1479,37 @@ export class DeliveryService {
     reason: string,
     authorization = '',
   ): Promise<DeliveryRecord> {
+    /*
+     * `tracking` alone is not enough: SUPERVISOR / ASSISTANT_SUPERVISOR hold it but not
+     * `orderFulfilment`, so order-service refused the cancel (403) AFTER the delivery had
+     * already gone FAILED. Refused here, before any write.
+     */
+    if (!can('orderFulfilment', user.role)) throw new StaffCannotCancelOrderError();
     const delivery = await this.staffOwned(user, id);
     this.assertTransition(delivery.status, DeliveryStatus.FAILED);
     this.logger.warn(`Delivery ${id} cancelled by staff ${user.sub}: ${reason}`);
-    // Fail-open on order-service exactly like the courier's own failure report: the record
-    // that this delivery is over must not be lost because another service blinked.
-    await this.cancelOrderFor(delivery.orderId, authorization);
-    return this.deliveries.applyStatus(
-      id,
-      delivery.status,
-      DeliveryStatus.FAILED,
-      { failedAt: new Date(), failureReason: reason, failureReasonCode: 'DEPOT_CANCELLED' },
-      user.sub,
-      reason,
-    );
+    // Status first (see `fail`): a courier's Selesai that landed in between wins, and the
+    // order is never cancelled/refunded over delivered goods. The loser only answers.
+    let failed: DeliveryRecord;
+    try {
+      failed = await this.deliveries.applyStatus(
+        id,
+        delivery.status,
+        DeliveryStatus.FAILED,
+        { failedAt: new Date(), failureReason: reason, failureReasonCode: 'DEPOT_CANCELLED' },
+        user.sub,
+        reason,
+      );
+    } catch (error) {
+      // The winner's order cancel may have failed open: retry it (a refusal means it landed).
+      return this.replayIfAlreadyAt(error, id, DeliveryStatus.FAILED, async (won) => {
+        await this.cancelOrderFor(won.orderId, authorization, true);
+        return won;
+      });
+    }
+    // Fail-open on order-service exactly like the courier's own failure report.
+    await this.cancelOrderFor(failed.orderId, authorization);
+    return failed;
   }
 
   /** A delivery this staff member's depot owns. The staff counterpart of `ownedByDriver`. */

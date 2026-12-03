@@ -1868,6 +1868,7 @@ export const hrFix = {
     returnEmpties: 'Retur galon kosong',
     noShow: 'Tidak di tempat',
     reschedule: 'Jadwal ulang',
+    invalidOrder: 'Pesanan tidak valid',
     failed2: 'Gagal',
     title: 'Detail pengantaran',
     landmark: 'Patokan:',

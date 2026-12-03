@@ -89,6 +89,7 @@ cancel: (id: string) => `/deliveries/api/v1/deliveries/${id}/cancel`,
     noShow: (id: string) => `/deliveries/api/v1/driver/deliveries/${id}/no-show`,
     // Reschedule (3c): PATCH { rescheduledFor, slot?, note? } → RESCHEDULED.
     reschedule: (id: string) => `/deliveries/api/v1/driver/deliveries/${id}/reschedule`,
+    invalidOrder: (id: string) => `/deliveries/api/v1/driver/deliveries/${id}/invalid-order`,
     // Position ping while ON_DELIVERY; overwrites, no history.
     location: (id: string) => `/deliveries/api/v1/driver/deliveries/${id}/location`,
     // Multipart PoD upload (photo + signature); returns { url }.
