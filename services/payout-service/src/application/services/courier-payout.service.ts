@@ -81,11 +81,15 @@ export class CourierPayoutService {
   ): Promise<CourierLedgerEntryRecord | null> {
     const sourceRef = `earning:${event.deliveryId}`;
     const existing = await this.ledger.findBySourceRef(sourceRef);
+    const deliveredAt = new Date(event.deliveredAt);
     if (existing) {
+      // S2: a replay may follow an incentive write that failed after the earning was saved.
+      // awardIncentives is idempotent on its own sourceRef, so re-run it.
+      const rule = await this.ledger.currentRule(event.depotId, deliveredAt);
+      if (rule) await this.awardIncentives(event, rule, deliveredAt);
       return existing;
     }
 
-    const deliveredAt = new Date(event.deliveredAt);
     // PPA-08: the rule in force WHEN THE WORK WAS DONE. `currentRule` defaults to "now", so a
     // delivery pushed late (a retry, a backlog) was paid under whatever rule had been created
     // by the time it arrived.

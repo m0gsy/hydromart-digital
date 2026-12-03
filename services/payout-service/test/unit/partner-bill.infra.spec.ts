@@ -216,7 +216,7 @@ describe('PartnerBillPrismaRepository', () => {
     );
     expect(await repo.markVoid('b1', 'salah')).toMatchObject({ id: 'b1' });
     expect(prisma.partnerBill.updateMany).toHaveBeenLastCalledWith(
-      expect.objectContaining({ where: { id: 'b1', status: { in: ['DRAFT', 'SENT'] } } }),
+      expect.objectContaining({ where: { id: 'b1', status: { in: ['DRAFT', 'SENT'] }, paidAt: null } }),
     );
     prisma.partnerBill.updateMany.mockResolvedValue({ count: 0 });
     expect(await repo.markSent('b1', { approvedBy: 'f', recipientIds: [], bank })).toBeNull();

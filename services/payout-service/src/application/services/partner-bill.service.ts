@@ -306,20 +306,27 @@ export class PartnerBillService {
     if (bill.status === 'SENDING') throw new PartnerBillSendingError();
     if (bill.paidAt) throw new PartnerBillPaidError();
     const why = reason.trim();
-    if (bill.status === 'SENT') {
-      await this.notifier.sendVoid({
-        billId: bill.id,
-        monthLabel: monthLabel(bill.month),
-        legalEntityName: bill.legalEntityName,
-        reason: why,
-        recipientIds: bill.recipientIds,
-      });
-    }
+    // S1: claim the void FIRST (the write refuses a paid bill), then tell the owners.
     const voided = await this.bills.markVoid(id, why);
     if (!voided) {
       // It moved between the read and the write: say which way.
       const now = await this.bills.findById(id);
+      if (now?.paidAt) throw new PartnerBillPaidError();
       throw now?.status === 'SENDING' ? new PartnerBillSendingError() : new PartnerBillVoidedError();
+    }
+    if (bill.status === 'SENT') {
+      // Fail-open: the void stands even if the notice fails (it cannot be un-claimed).
+      try {
+        await this.notifier.sendVoid({
+          billId: bill.id,
+          monthLabel: monthLabel(bill.month),
+          legalEntityName: bill.legalEntityName,
+          reason: why,
+          recipientIds: bill.recipientIds,
+        });
+      } catch (err) {
+        this.logger.error(`partner.bill.void.notice_failed id=${id}: ${String(err)}`);
+      }
     }
     this.logger.log(`partner.bill.void id=${id} by=${actorId} was=${bill.status}`);
     return voided;

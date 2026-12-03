@@ -331,10 +331,25 @@ describe('PartnerBillService approve, void and reads', () => {
     t.bills.markVoid.mockResolvedValueOnce(null as never);
     t.bills.findById.mockResolvedValueOnce(draft({ id: 'r1' })).mockResolvedValueOnce(draft({ id: 'r1', status: 'SENDING' }));
     await expect(t.svc.void('r1', 'salah', 'f')).rejects.toMatchObject({ code: 'PARTNER_BILL_SENDING' });
-    // A failed notice leaves a sent bill sent: void again later.
+    // The void is claimed first, so a failed notice cannot undo it: fail-open, the bill is VOID.
     t.stored.set('n1', draft({ id: 'n1', status: 'SENT' }));
     t.notifier.sendVoid.mockRejectedValueOnce(new Error('crm down'));
-    await expect(t.svc.void('n1', 'salah', 'f')).rejects.toThrow('crm down');
+    expect((await t.svc.void('n1', 'salah', 'f')).status).toBe('VOID');
+  });
+
+  it('claims the void before telling the owners, and a bill paid in the gap stays PAID with no notice', async () => {
+    const t = build();
+    t.stored.set('p1', draft({ id: 'p1', status: 'SENT', recipientIds: [OWNER_1] }));
+    // finance's markPaid lands between our read and our write: the claim loses.
+    t.bills.markVoid.mockResolvedValueOnce(null as never);
+    t.bills.findById
+      .mockResolvedValueOnce(draft({ id: 'p1', status: 'SENT', recipientIds: [OWNER_1] }))
+      .mockResolvedValueOnce(draft({ id: 'p1', status: 'SENT', paidAt: new Date() }));
+    await expect(t.svc.void('p1', 'salah', 'f')).rejects.toMatchObject({
+      code: 'PARTNER_BILL_PAID',
+      message: 'Tagihan sudah dibayar, tidak bisa dibatalkan.',
+    });
+    expect(t.notifier.sendVoid).not.toHaveBeenCalled();
   });
 
   it('voids a bill only once', async () => {

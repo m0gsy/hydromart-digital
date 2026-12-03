@@ -695,6 +695,23 @@ it('credits base + on-time + peak using the WIB hour of deliveredAt', async () =
       expect(incentives().map((e) => e.amount)).toEqual([25_000, 60_000]);
     });
 
+    // S2: the EARNING row was written, then the incentive write threw. The retry found the
+    // earning and returned early, so the rung was never paid.
+    it('pays the rung on the retry when the incentive write failed after the earning', async () => {
+      await service.recordDeliveryEarning(event('d1', day(1), true));
+      const create = ledger.create.bind(ledger);
+      const spy = jest
+        .spyOn(ledger, 'create')
+        .mockImplementationOnce(create) // d2 EARNING
+        .mockRejectedValueOnce(new Error('db down')); // rung INCENTIVE
+      await expect(service.recordDeliveryEarning(event('d2', day(2), true))).rejects.toThrow('db down');
+      spy.mockRestore();
+      expect(incentives()).toHaveLength(0);
+      await service.recordDeliveryEarning(event('d2', day(2), true)); // the push retried
+      expect(incentives()).toHaveLength(1);
+      expect(ledger.entries.filter((e) => e.sourceRef === 'earning:d2')).toHaveLength(1);
+    });
+
     it('is idempotent when a delivery is re-pushed', async () => {
       await service.recordDeliveryEarning(event('d1', day(1), true));
       await service.recordDeliveryEarning(event('d2', day(2), true));
