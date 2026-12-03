@@ -237,11 +237,11 @@ screens_probe() { # <password>
     / | "$AI_WEB_URL"/) ;;
     *) note "screens: the sign-in callback answered ${code:-000} and did not finish at the Ringkasan"; return 0 ;;
   esac
-  # path|heading|a string that exists only when the reads parsed (the first fake depot's label; the
+  # path|heading|a string that exists only when the reads parsed (the first fake depot's label, on /liga: since Desain Akrab the Ringkasan's depot rows depend on the reader's access; the
   # headings alone are static and print even when every read failed). No page may carry the AI web's
   # failure markers (status.ts, screens.tsx): outage banner, "Gagal dimuat", denied, stale.
-  for entry in '/|Apa yang perlu Anda putuskan hari ini?|Depot Contoh Satu' '/liga|Liga depot kemarin|Depot Contoh Satu' \
-    "/depot/$SCREEN_DEPOT|Bagaimana depot ini kemarin|" '/minta-akses?untuk=money|Minta akses ke|'; do
+  for entry in '/|Ringkasan jaringan depot|' '/liga|Liga depot kemarin|Depot Contoh Satu' \
+    "/depot/$SCREEN_DEPOT|Apa yang perlu Anda putuskan untuk depot ini?|" '/minta-akses?untuk=money|Minta akses ke|'; do
     path="${entry%%|*}"
     want="${entry#*|}"
     data="${want#*|}"

@@ -270,9 +270,9 @@ if [ -n "$hfile" ]; then
       loc "$origin/ai/masuk?challenge=c&state=s&return=r" ;;
     /ai/masuk) case "$form" in user=00000000-0000-4000-8000-000000000010\&challenge=c\&state=s\&return=r) loc "$origin/masuk/callback?code=x&state=s" ;; *) printf 400 ;; esac ;;
     /masuk/callback*) loc "$origin/" ;;
-    /) heading='Apa yang perlu Anda putuskan hari ini?' ;;
+    /) heading='Ringkasan jaringan depot' ;;
     /liga) heading='Liga depot kemarin' ;;
-    /depot/00000000-0000-4000-9000-000000000001) heading='Bagaimana depot ini kemarin' ;;
+    /depot/00000000-0000-4000-9000-000000000001) heading='Apa yang perlu Anda putuskan untuk depot ini?' ;;
     '/minta-akses?untuk=money') heading='Minta akses ke' ;;
     *) printf 404 ;;
   esac
@@ -478,7 +478,7 @@ probe_case "the sign-in not starting (/masuk answers 500)" 'screens: /masuk answ
 probe_case "a screen answering 500" 'screens: GET /liga answered 500' FAKE_SCREEN_BAD=/liga
 probe_case "a screen without its heading" "screens: GET /depot/00000000-0000-4000-9000-000000000001 answered 200 without its heading" FAKE_SCREEN_NOHEAD=/depot/00000000-0000-4000-9000-000000000001
 probe_case "the Minta akses screen without its heading" "GET /minta-akses?untuk=money answered 200 without its heading" 'FAKE_SCREEN_NOHEAD=/minta-akses?untuk=money'
-probe_case "a page with its heading but no data (every read failed)" "screens: GET / answered 200 with its heading but without its data" FAKE_SCREEN_NODATA=/
+probe_case "a page with its heading but no data (every read failed)" "screens: GET /liga answered 200 with its heading but without its data" FAKE_SCREEN_NODATA=/liga
 probe_case "the league with the outage banner" "screens: GET /liga answered 200 but shows a failure state" FAKE_SCREEN_TROUBLE=/liga
 FRESH=1 deploy STAGING_AI_PASSWORD="$PW"
 grep -qF 'edge-staging' "$W/asked.app1" 2>/dev/null || true
