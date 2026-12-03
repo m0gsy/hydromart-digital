@@ -1,3 +1,5 @@
+import { ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+
 import { CustomerConfigService } from '../../src/config/customer-config.service';
 import { LoyaltyRewardHttpAdapter } from '../../src/infrastructure/http/loyalty-reward.http.adapter';
 import { OrderCrmHttpAdapter } from '../../src/infrastructure/http/order-crm.http.adapter';
@@ -284,10 +286,22 @@ describe('IdentityHttpAdapter.preRegisterCustomer', () => {
   });
 
   it('throws on a non-2xx response, carrying the status', async () => {
+    fetchMock.mockResolvedValue(res({ ok: false, status: 500 }));
+    const err = await new IdentityHttpAdapter(config).preRegisterCustomer('0812').catch((e) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect(err.message).toMatch(/500/);
+  });
+
+  // A refused NUMBER is the caller's input, not an outage: 422, so it never pages ops.
+  it('answers 422 when auth-service refuses the number, 503 when it refuses the key', async () => {
     fetchMock.mockResolvedValue(res({ ok: false, status: 422 }));
-    await expect(new IdentityHttpAdapter(config).preRegisterCustomer('0812')).rejects.toThrow(
-      /422/,
-    );
+    const bad = await new IdentityHttpAdapter(config).preRegisterCustomer('0812').catch((e) => e);
+    expect(bad).toBeInstanceOf(UnprocessableEntityException);
+    expect(bad.message).toMatch(/422/);
+
+    fetchMock.mockResolvedValue(res({ ok: false, status: 401 }));
+    const key = await new IdentityHttpAdapter(config).preRegisterCustomer('0812').catch((e) => e);
+    expect(key).toBeInstanceOf(ServiceUnavailableException);
   });
 
   it('throws when the call itself fails, Error or not', async () => {

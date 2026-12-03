@@ -5178,7 +5178,11 @@ describe('OrderService franchise revenue on completion', () => {
     const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });
     await cartService.setItem('cust-rev', product.id, 3, false);
     const order = await service.checkout('cust-rev', { deliveryAddress: routedAddress });
-    return { service, order, revenue, depots };
+    const another = async () => {
+      await cartService.setItem('cust-rev', product.id, 1, false);
+      return service.checkout('cust-rev', { deliveryAddress: routedAddress });
+    };
+    return { service, order, revenue, depots, another };
   }
 
   afterEach(() => jest.restoreAllMocks());
@@ -5246,6 +5250,28 @@ describe('OrderService franchise revenue on completion', () => {
     const said = String((alerted.mock.calls[0]![0] as { exception: Error }).exception.message);
     expect(said).toContain(order.orderNumber);
     expect(said).toContain('commission_schemes');
+    alerted.mockRestore();
+  });
+
+  /*
+   * Per order it paged 30 times in two days (1-2 Dec) with the depot id blanked by the
+   * redactor and no word on where the rate is set. Once a day, named, with the screen.
+   */
+  it('alerts once per depot per day, naming the depot and the screen that sets the rate', async () => {
+    const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+    const { service, order, revenue, depots, another } = await build(true, 'WARALABA');
+    depots.depots = [{ ...depot, name: 'Depot Jatiwaringin' }];
+    revenue.nextResult = { commissionPct: 0 };
+
+    await complete(service, order.id);
+    const second = await another();
+    await complete(service, second.id);
+
+    expect(revenue.posted).toHaveLength(2);
+    expect(alerted).toHaveBeenCalledTimes(1);
+    const said = String((alerted.mock.calls[0]![0] as { exception: Error }).exception.message);
+    expect(said).toContain('Depot Jatiwaringin');
+    expect(said).toContain('/hq/forms/commission');
     alerted.mockRestore();
   });
 
