@@ -2926,27 +2926,54 @@ describe('LoanRequestPrismaRepository', () => {
   });
 
   // S6
-  it('findLoanForApproval finds the unlinked loan the approval created, or null', async () => {
+  describe('findLoanForApproval', () => {
     const decidedAt = new Date('2026-11-10T03:00:00Z');
-    const p = makePrisma();
-    m(p, 'loanRequest').findUnique.mockResolvedValue({
-      id: 'lr1', employeeId: 'e1', amount: 500000, status: 'APPROVED', loanId: null, decidedAt, decidedBy: 'mgr',
+    const setup = (loans: Array<{ id: string } | null>) => {
+      const p = makePrisma();
+      m(p, 'loanRequest').findUnique.mockResolvedValue({
+        id: 'abcdef12-0000', employeeId: 'e1', amount: 500000, status: 'APPROVED', loanId: null, decidedAt, decidedBy: 'mgr',
+      });
+      m(p, 'loanRequest').findMany.mockResolvedValue([{ loanId: 'l0' }]);
+      for (const l of loans) m(p, 'loan').findFirst.mockResolvedValueOnce(l);
+      return { p, repo: new LoanRequestPrismaRepository(asService(p)) };
+    };
+
+    it('matches the exact request note for the same employee, excluding loans linked elsewhere', async () => {
+      const { p, repo } = setup([{ id: 'l1' }]);
+      expect(await repo.findLoanForApproval('abcdef12-0000')).toBe('l1');
+      expect(m(p, 'loan').findFirst).toHaveBeenCalledTimes(1);
+      expect(m(p, 'loan').findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { employeeId: 'e1', note: 'Kasbon #abcdef12', id: { notIn: ['l0'] } },
+        }),
+      );
     });
-    m(p, 'loanRequest').findMany.mockResolvedValue([{ loanId: 'l0' }]);
-    m(p, 'loan').findFirst.mockResolvedValue({ id: 'l1' });
-    const repo = new LoanRequestPrismaRepository(asService(p));
-    expect(await repo.findLoanForApproval('lr1')).toBe('l1');
-    expect(m(p, 'loan').findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ employeeId: 'e1', note: 'Kasbon', createdBy: 'mgr', id: { notIn: ['l0'] } }),
-      }),
-    );
-    m(p, 'loan').findFirst.mockResolvedValue(null);
-    expect(await repo.findLoanForApproval('lr1')).toBeNull();
-    m(p, 'loanRequest').findUnique.mockResolvedValue({ status: 'PENDING', loanId: null, decidedAt: null });
-    expect(await repo.findLoanForApproval('lr1')).toBeNull();
-    m(p, 'loanRequest').findUnique.mockResolvedValue(null);
-    expect(await repo.findLoanForApproval('lr1')).toBeNull();
+
+    it('falls back to a bare Kasbon note only inside decidedAt -1 min .. +5 min', async () => {
+      const { p, repo } = setup([null, { id: 'l2' }]);
+      expect(await repo.findLoanForApproval('abcdef12-0000')).toBe('l2');
+      expect(m(p, 'loan').findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            note: 'Kasbon',
+            createdBy: 'mgr',
+            createdAt: {
+              gte: new Date(decidedAt.getTime() - 60_000),
+              lte: new Date(decidedAt.getTime() + 5 * 60_000),
+            },
+          }),
+        }),
+      );
+    });
+
+    it('returns null when nothing matches or the request is not an unlinked approval', async () => {
+      const { p, repo } = setup([null, null]);
+      expect(await repo.findLoanForApproval('abcdef12-0000')).toBeNull();
+      m(p, 'loanRequest').findUnique.mockResolvedValue({ status: 'PENDING', loanId: null, decidedAt: null });
+      expect(await repo.findLoanForApproval('x')).toBeNull();
+      m(p, 'loanRequest').findUnique.mockResolvedValue(null);
+      expect(await repo.findLoanForApproval('x')).toBeNull();
+    });
   });
 
   // HR-15

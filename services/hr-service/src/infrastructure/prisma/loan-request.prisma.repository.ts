@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { LoanRequest, Prisma } from '../../../prisma/generated/client';
 import {
+  loanNoteFor,
   LoanRequestDecision,
   LoanRequestListFilter,
   LoanRequestListRow,
@@ -109,9 +110,10 @@ export class LoanRequestPrismaRepository implements LoanRequestRepository {
   }
 
   /**
-   * No Loan -> request link exists (and no migration here), so match on what the approval wrote:
-   * same employee, principal = amount, note 'Kasbon', created by the decider after the claim,
-   * and not already linked from another request. Oldest first.
+   * The loan an approval created but never got linked to. `decide` writes `Kasbon #<first 8 of the
+   * request id>` into Loan.note, so that exact note (same employee, not linked elsewhere) IS the link.
+   * Fallback for rows approved before that marker: note exactly 'Kasbon' with the same employee,
+   * principal and decider, created within [decidedAt - 1 min, decidedAt + 5 min].
    */
   async findLoanForApproval(id: string): Promise<string | null> {
     const r = await this.prisma.loanRequest.findUnique({ where: { id } });
@@ -120,19 +122,27 @@ export class LoanRequestPrismaRepository implements LoanRequestRepository {
       where: { employeeId: r.employeeId, loanId: { not: null } },
       select: { loanId: true },
     });
-    const loan = await this.prisma.loan.findFirst({
+    const notLinked = { notIn: linked.map((l) => l.loanId as string) };
+    const exact = await this.prisma.loan.findFirst({
+      where: { employeeId: r.employeeId, note: loanNoteFor(r.id), id: notLinked },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (exact) return exact.id;
+    const at = r.decidedAt.getTime();
+    const legacy = await this.prisma.loan.findFirst({
       where: {
         employeeId: r.employeeId,
         principal: r.amount,
         note: 'Kasbon',
         createdBy: r.decidedBy,
-        createdAt: { gte: new Date(r.decidedAt.getTime() - 60_000) },
-        id: { notIn: linked.map((l) => l.loanId as string) },
+        createdAt: { gte: new Date(at - 60_000), lte: new Date(at + 5 * 60_000) },
+        id: notLinked,
       },
       orderBy: { createdAt: 'asc' },
       select: { id: true },
     });
-    return loan?.id ?? null;
+    return legacy?.id ?? null;
   }
 
   async reopen(id: string): Promise<void> {

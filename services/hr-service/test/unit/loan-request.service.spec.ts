@@ -523,6 +523,16 @@ describe('LoanRequestService.decide — concurrent deciders', () => {
     expect(repo.rows[0].status).toBe('APPROVED');
   });
 
+  it('a lost guarded decide that reads PENDING (or missing) still answers generically', async () => {
+    const { svc, repo } = make();
+    const r = await svc.submit(staff, APPLY);
+    jest.spyOn(repo, 'decide').mockResolvedValueOnce(null);
+    await expect(svc.cancel(staff, r.id)).rejects.toThrow(/sudah diputuskan/);
+    jest.spyOn(repo, 'decide').mockResolvedValueOnce(null);
+    jest.spyOn(repo, 'findById').mockResolvedValueOnce(r).mockResolvedValueOnce(null);
+    await expect(svc.cancel(staff, r.id)).rejects.toThrow(/sudah diputuskan/);
+  });
+
   it('withdrawing a request that was decided meanwhile is refused', async () => {
     const { svc, repo } = make();
     const r = await svc.submit(staff, APPLY);
@@ -570,13 +580,13 @@ describe('LoanRequestService.decide', () => {
       seenUpdatedAt: r.updatedAt.toISOString(),
     });
     expect(decided).toMatchObject({ status: 'APPROVED', loanId: 'loan-1', decidedBy: ASV });
-    // `note` is the WORD, never the request id: payroll prints this straight onto a payslip.
+    // `note` is short and carries 8 chars of the request id (the link the sweep uses); never the full UUID.
     expect(created[0]).toEqual({
       employeeId: 'emp-1',
       principal: 500_000,
       installmentAmount: 100_000,
       startPeriod: '2026-10',
-      note: 'Kasbon',
+      note: `Kasbon #${r.id.slice(0, 8)}`,
     });
     expect(sent.at(-1)).toEqual({ event: 'LOAN_REQUEST_APPROVED', subjectId: STAFF });
   });

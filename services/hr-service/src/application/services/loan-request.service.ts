@@ -18,6 +18,7 @@ import {
 import { Loan, LoanRequest } from '../../../prisma/generated/client';
 import {
   LOAN_REQUEST_REPOSITORY,
+  loanNoteFor,
   LoanRequestListRow,
   LoanRequestRepository,
 } from '../ports/loan-request.repository';
@@ -389,9 +390,9 @@ export class LoanRequestService {
     }
 
     /*
-     * `note` is the word 'Kasbon', never the request id: payroll prints this string
-     * straight onto the payslip, so a UUID here becomes a UUID on somebody's payslip. The
-     * link back to the request lives on the request, in `loanId`.
+     * `note` is 'Kasbon #<first 8 of the request id>': payroll prints it on the payslip, so it
+     * must stay short (never the full UUID), yet it is also the deterministic request->loan link
+     * `reopenOrphaned` uses if `attachLoan` fails. The normal link is the request's `loanId`.
      */
     /*
      * Decide FIRST, then create the loan — the same order as payout's approveAndCredit
@@ -416,7 +417,7 @@ export class LoanRequestService {
         principal: Number(request.amount),
         installmentAmount: installmentAmount as number,
         startPeriod: input.startPeriod,
-        note: 'Kasbon',
+        note: loanNoteFor(id),
       });
     } catch (error) {
       await this.repo.reopen(id).catch((reopenError) =>
@@ -434,6 +435,9 @@ export class LoanRequestService {
   /** The conflict to throw when a guarded decide lost: names the state the request is really in. */
   private async alreadyDecided(id: string): Promise<ConflictException> {
     const now = (await this.repo.findById(id))?.status;
+    if (now === 'PENDING' || !now) {
+      this.logger.warn(`Kasbon request ${id}: a guarded decide lost but the request reads ${now ?? 'missing'}`);
+    }
     const word =
       now === 'APPROVED' ? 'disetujui' : now === 'REJECTED' ? 'ditolak' : now === 'CANCELLED' ? 'dibatalkan' : null;
     return new ConflictException(

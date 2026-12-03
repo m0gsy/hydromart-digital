@@ -1,5 +1,8 @@
 import { LoanRequest, LoanRequestStatus } from '../../../prisma/generated/client';
 
+/** Loan.note for the loan a request's approval creates: the deterministic request->loan link (payslip reads "Cicilan: Kasbon #ab12cd34"). */
+export const loanNoteFor = (requestId: string): string => `Kasbon #${requestId.slice(0, 8)}`;
+
 export const LOAN_REQUEST_REPOSITORY = Symbol('LOAN_REQUEST_REPOSITORY');
 
 export interface LoanRequestWrite {
