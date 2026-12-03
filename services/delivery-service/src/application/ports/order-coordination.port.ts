@@ -12,6 +12,11 @@ export interface OrderAdvanceMeta {
   estimatedArrivalAt?: Date;
   /** Status-history note on the order (the reason behind this move). */
   note?: string;
+  /**
+   * D1, with CANCELLED: the courier still holds the collected cash, so order-service asks
+   * payment-service to park the refund for HQ instead of reversing the payment.
+   */
+  holdRefund?: boolean;
 }
 
 /**

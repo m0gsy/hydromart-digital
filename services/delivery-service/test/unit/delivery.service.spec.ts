@@ -980,6 +980,17 @@ describe('DeliveryService', () => {
     expect(orders.calls.map((c) => c.status)).toEqual(['DRIVER_ASSIGNED', 'CANCELLED']);
   });
 
+  // D1: the courier answered "cash not returned" (the default) -> the cancel asks for the refund to be parked.
+  it('cancels with holdRefund when the courier did not return the cash, and without when they did', async () => {
+    const d = await assign();
+    await service.fail(driver, d.id, 'address not found', AUTH);
+    expect(orders.calls[1]).toMatchObject({ status: 'CANCELLED', meta: { holdRefund: true } });
+    const e = await assign();
+    orders.calls.length = 0;
+    await service.fail(driver, e.id, 'address not found', AUTH, true);
+    expect(orders.calls.find((c) => c.status === 'CANCELLED')?.meta).toBeUndefined();
+  });
+
   it('still records the failure when the order cannot be cancelled', async () => {
     const d = await assign();
     orders.throwOnStatus = 'CANCELLED';
@@ -1031,6 +1042,7 @@ describe('DeliveryService', () => {
     expect(failed.failureReason).toContain('no-show');
     // The AI read API's failed-delivery summary counts no-shows by this exact text: the real writer must write it.
     expect(failed.failureReason).toBe(NO_SHOW_REASON);
+    expect(orders.calls[1].meta).toEqual({ holdRefund: true });
     expect(orders.calls.map((c) => c.status)).toEqual(['DRIVER_ASSIGNED', 'CANCELLED']);
   });
 
