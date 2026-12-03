@@ -121,6 +121,10 @@ AIWEB_DRILL_LOG=$AIWEB_DRILL_LOG_PATH
 # too old. Daily, an hour after the offsite copy.
 0 5 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/check-backup-freshness.sh >> /var/log/hydromart-ops-checks.log 2>&1
 
+# Money invariants (3 Dec 2026 bug-fix program): rows where order, payment, delivery, bills and
+# loans disagree. Read only; pages ALERT_WEBHOOK_URL only for rows made in the last 48 hours.
+30 6 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/check-money-invariants.sh >> /var/log/hydromart-ops-checks.log 2>&1
+
 # Converge anything that stopped between deploys, and record why it stopped.
 */5 * * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/watchdog.sh >> /var/log/hydromart-watchdog.log 2>&1
 

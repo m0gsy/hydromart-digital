@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Proof that scripts/check-money-invariants.sh cannot write, and that it alerts and exits as promised.
+#
+#   bash scripts/check-money-invariants.test.sh
+#
+# Needs no database and no Docker: a fake `docker` and a fake `curl` stand in, so it runs on any CI machine.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+TARGET=scripts/check-money-invariants.sh
+fails=0
+ok() { echo "  ok   $1"; }
+bad() {
+  echo "  FAIL $1"
+  fails=$((fails + 1))
+}
+[ -f "$TARGET" ] || {
+  echo "FAIL — $TARGET is missing."
+  exit 1
+}
+
+# Comments and echo lines stripped first, so the script's own explanation cannot trip the gate.
+code() { grep -vE '^[[:space:]]*#' "$1" | grep -vE '^[[:space:]]*(say|echo)[[:space:]]'; }
+# create temp table is allowed (session-scoped); every other write verb is not.
+WRITES='(insert[[:space:]]+into|update[[:space:]]+"?[a-z_]+"?[[:space:]]+set|delete[[:space:]]+from|truncate|drop[[:space:]]+(table|column)|alter[[:space:]]+table|create[[:space:]]+(table|index|view)|--(apply|write|fix|repair|execute))'
+
+if code "$TARGET" | grep -inE "$WRITES" >/dev/null; then
+  bad "a write statement or apply flag is present"
+else ok "no write verb, no apply flag (only TEMP tables)"; fi
+code "$TARGET" | grep -qiE 'create[[:space:]]+temp[[:space:]]+table' && ok "its scratch tables are TEMP" || bad "no TEMP table found"
+bash -n "$TARGET" 2>/dev/null && ok "the script parses" || bad "the script does not parse"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+cp "$TARGET" "$WORK/probe.sh"
+printf '\nq "UPDATE loans SET principal = 0;"\n' >> "$WORK/probe.sh"
+code "$WORK/probe.sh" | grep -inE "$WRITES" >/dev/null && ok "the grep catches an UPDATE added to a copy" || bad "an UPDATE was NOT caught; the gate proves nothing"
+
+# --- behaviour with a fake docker -------------------------------------------
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/docker" <<'FAKE'
+#!/usr/bin/env bash
+# docker exec -i <container> psql ... -d <db> [-c sql]  |  docker exec <c> true  |  docker exec <c> rm ...
+[ "${FAKE_DOWN:-}" = 1 ] && exit 1
+args="$*"
+case "$args" in
+  *" psql "*)
+    db="$(printf '%s' "$args" | sed -E 's/.* -d ([a-z_]+).*/\1/')"
+    case "$db" in
+      hydromart_order) cat >/dev/null; printf '%s\n' "${FAKE_ORDER:-}" ;;
+      hydromart_payout) printf '%s\n' "${FAKE_P1:-P1|0|0|0|0}" ;;
+      hydromart_hr) case "$args" in *loan_requests*) printf 'H1|0|0|0|0\n' ;; *) printf 'H2|0|0|0|0\n' ;; esac ;;
+    esac ;;
+esac
+exit 0
+FAKE
+cat > "$WORK/bin/curl" <<'FAKE'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FAKE_CURL_LOG"
+FAKE
+chmod +x "$WORK/bin/docker" "$WORK/bin/curl"
+run() { PATH="$WORK/bin:$PATH" ALERT_WEBHOOK_URL=http://x FAKE_CURL_LOG="$WORK/curl.log" bash "$TARGET" 2>&1; }
+
+: > "$WORK/curl.log"
+out="$(FAKE_ORDER='A1|3|150000|0|0' run)"; rc=$?
+{ [ "$rc" = 0 ] && [ ! -s "$WORK/curl.log" ] && printf '%s' "$out" | grep -q 'A1 all=3 rp=150000 last48h=0'; } &&
+  ok "old rows only: logged all-time, exit 0, NO alert" || bad "old-only rows: rc=$rc alert=$(cat "$WORK/curl.log")"
+
+: > "$WORK/curl.log"
+out="$(FAKE_ORDER='C|2|90000|1|40000' run)"; rc=$?
+{ [ "$rc" = 0 ] && grep -q '"content"' "$WORK/curl.log" && grep -q 'C Pengiriman gagal' "$WORK/curl.log" && grep -q 'Rp 40000' "$WORK/curl.log"; } &&
+  ok "a row in the window: one alert naming the class, count and rupiah, exit 0" || bad "window row: rc=$rc"
+
+: > "$WORK/curl.log"
+out="$(FAKE_ORDER='' run)"; rc=$?
+{ [ "$rc" = 0 ] && [ ! -s "$WORK/curl.log" ] && [ "$(printf '%s\n' "$out" | grep -c 'money-invariants')" = 10 ]; } &&
+  ok "nothing found: ten zero lines, no alert, exit 0" || bad "clean run: rc=$rc"
+
+out="$(FAKE_DOWN=1 run)"; rc=$?
+[ "$rc" = 2 ] && ok "Postgres unreachable: exit 2" || bad "unreachable: rc=$rc"
+
+echo
+if [ "$fails" -eq 0 ]; then
+  echo "PASS — the money-invariant check is read-only, alerts only on recent rows, and exits as promised."
+  exit 0
+fi
+echo "FAIL — $fails assertion(s) above."
+exit 1

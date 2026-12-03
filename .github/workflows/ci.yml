@@ -235,6 +235,9 @@ jobs:
       - name: The damaged-row report cannot write
         run: bash scripts/check-report-damaged-rows.test.sh
 
+      - name: The money-invariant check is read-only and alerts as promised
+        run: bash scripts/check-money-invariants.test.sh
+
       - name: Index pre-build table parses (no database needed)
         run: bash scripts/create-indexes.test.sh
 
