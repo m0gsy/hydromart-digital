@@ -276,6 +276,126 @@ describe('OrderService.walkInSale', () => {
     });
   });
 
+  describe('W3 / W14 · the replay guard', () => {
+    it('W3 · a timeout replay of a sale carrying a gift of ANOTHER product returns the order', async () => {
+      const gift = catalog.seed({
+        id: randomUUID(),
+        basePrice: 5000,
+        name: 'Botol',
+        isGallon: false,
+      });
+      const trigger = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      promoAutoApply.quoteResult = {
+        lines: [],
+        shippingAppliedRuleId: null,
+        shippingFeeOverride: null,
+        gifts: [
+          { promoRuleId: 'r-gift', productId: gift.id, quantity: 3, triggerProductId: trigger.id },
+        ],
+      };
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: trigger.id, quantity: 2 }],
+        idempotencyKey: 'till-gift',
+      };
+
+      const first = await service.walkInSale(operator, sale);
+      expect(first.items.some((i) => i.productId === gift.id)).toBe(true);
+      const again = await service.walkInSale(operator, sale);
+
+      expect(again.id).toBe(first.id);
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · the same key with a phone added is refused, not booked as a second sale', async () => {
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        idempotencyKey: 'till-w14',
+      };
+
+      await service.walkInSale(operator, sale);
+      await expect(
+        service.walkInSale(operator, { ...sale, customerPhone: '08123' }),
+      ).rejects.toBeInstanceOf(CounterBasketChangedError);
+
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · the same key with a voucher added is refused', async () => {
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        customerPhone: '08123',
+        idempotencyKey: 'till-w14v',
+      };
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+
+      await service.walkInSale(operator, sale);
+      promo.quoteDiscount = 1000;
+      await expect(
+        service.walkInSale(operator, { ...sale, voucherCode: 'HEMAT' }),
+      ).rejects.toBeInstanceOf(CounterBasketChangedError);
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · the same key with a delivery address added is refused', async () => {
+      depots.depots = [
+        {
+          id: DEPOT,
+          lat: -6.9,
+          lng: 107.6,
+          serviceRadiusKm: 10,
+          deliveryFee: 5000,
+          minOrderAmount: null,
+        },
+      ];
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        idempotencyKey: 'till-w14d',
+      };
+
+      await service.walkInSale(operator, sale);
+      await expect(
+        service.walkInSale(operator, {
+          ...sale,
+          deliveryAddress: {
+            recipientName: 'Budi',
+            phone: '0812',
+            addressLine: 'Jl. Merdeka 10',
+            city: 'Bandung',
+            province: 'Jawa Barat',
+            postalCode: null,
+            latitude: -6.9,
+            longitude: 107.6,
+            notes: null,
+          },
+        }),
+      ).rejects.toBeInstanceOf(CounterBasketChangedError);
+      expect(orders.rows).toHaveLength(1);
+    });
+
+    it('W14 · a true retry with the phone resolves to the same sale', async () => {
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      directory.byPhone.set('08123', '77777777-7777-4777-8777-777777777777');
+      const sale = {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        customerPhone: '08123',
+        idempotencyKey: 'till-w14ok',
+      };
+      const first = await service.walkInSale(operator, sale);
+      const again = await service.walkInSale(operator, sale);
+      expect(again.id).toBe(first.id);
+      expect(orders.rows).toHaveLength(1);
+    });
+  });
+
   /*
    * Fix 1 + Fix 7 (promo-order-integration review): the first real round-trip test for a
    * BUY_X_GET_Y match through walkInSale() — the free row must reach the order's `items`,

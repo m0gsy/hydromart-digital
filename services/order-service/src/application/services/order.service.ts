@@ -190,6 +190,9 @@ export interface CounterBasketQuote {
   originalShippingFee: number;
 }
 
+/** What the receipt says about a counter sale the buyer took with them. */
+const COUNTER_PICKUP_ADDRESS = 'Ambil langsung di depot';
+
 export interface WalkInSaleInput {
   depotId: string;
   lines: { productId: string; quantity: number }[];
@@ -1219,8 +1222,12 @@ export class OrderService {
     const customerId = await this.resolveCounterBuyer(input);
     // Same replay guard as checkout (B-13). A till on a flaky depot connection is the case
     // that matters most here: the cashier taps Bayar again and must not sell the goods twice.
+    // W14: keyed by (cashier, key), not (buyer, key) — a retry that added a phone resolves to a
+    // different buyer and used to miss the sale already booked, then book a second one.
     const idempotencyKey = OrderService.idempotencyKeyOf(input);
-    const replay = await this.findReplay(customerId, idempotencyKey);
+    const replay = idempotencyKey
+      ? await this.orders.findByCashierIdempotencyKey(user.sub, idempotencyKey)
+      : null;
     if (replay) {
       /**
        * C8: a replay is only a replay if it is the SAME sale.
@@ -1237,7 +1244,10 @@ export class OrderService {
        * so a cashier never reaches this — but the guard belongs here, where every client
        * passes.
        */
-      if (!OrderService.sameBasket(replay, input.lines)) {
+      if (
+        !OrderService.sameBasket(replay, input.lines) ||
+        !OrderService.sameCounterSale(replay, input, customerId)
+      ) {
         throw new CounterBasketChangedError();
       }
       return replay;
@@ -1364,7 +1374,7 @@ export class OrderService {
           : {
               recipientName: input.customerName?.trim() || 'Pelanggan walk-in',
               phone: input.customerPhone?.trim() || '-',
-              addressLine: 'Ambil langsung di depot',
+              addressLine: COUNTER_PICKUP_ADDRESS,
               city: '-',
               province: '-',
               postalCode: null,
@@ -3198,10 +3208,38 @@ export class OrderService {
    * Compared as a multiset of (product, quantity): line ORDER is not part of what the
    * cashier sold, so reordering the same goods is still the same sale.
    */
+  /**
+   * W14: buyer, delivery and voucher must match too, not only the lines — adding a phone, a
+   * voucher or an address after a timeout is a different sale, not a retry of the first.
+   * ponytail: the voucher is not stored on the order, so "voucher added" is read as a voucher
+   * on the retry against an order that carries no discount at all; add a column if that misses.
+   */
+  private static sameCounterSale(
+    order: OrderRecord,
+    input: WalkInSaleInput,
+    customerId: string,
+  ): boolean {
+    if (order.customerId !== customerId) return false;
+    const delivered = order.addressLine !== COUNTER_PICKUP_ADDRESS;
+    if (delivered !== !!input.deliveryAddress) return false;
+    if (input.deliveryAddress && order.addressLine !== input.deliveryAddress.addressLine) {
+      return false;
+    }
+    return !(input.voucherCode?.trim() && order.discount === 0);
+  }
+
   private static sameBasket(
     order: OrderRecord,
     lines: { productId: string; quantity: number }[],
   ): boolean {
+    // W3: a promo GIFT row is free and may be another product than anything on the till, so the
+    // paid-sibling rule below cannot see it. A free row the cashier never sent is not part of
+    // what was rung up.
+    const sent = new Set(lines.map((l) => l.productId));
+    order = {
+      ...order,
+      items: order.items.filter((i) => i.unitPrice > 0 || sent.has(i.productId)),
+    };
     const key = (rows: { productId: string; quantity: number }[]) =>
       rows
         .map((r) => `${r.productId}:${r.quantity}`)
