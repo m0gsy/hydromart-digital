@@ -211,7 +211,8 @@ export class PartnerBillPrismaRepository implements PartnerBillRepository {
 
   async markVoid(id: string, reason: string): Promise<PartnerBillRecord | null> {
     const { count } = await this.prisma.partnerBill.updateMany({
-      where: { id, status: { in: ['DRAFT', 'SENT'] } },
+      // paidAt: null — a payment that lands first must not be voided (S1).
+      where: { id, status: { in: ['DRAFT', 'SENT'] }, paidAt: null },
       data: { status: 'VOID', voidReason: reason },
     });
     return count === 0 ? null : this.findById(id);

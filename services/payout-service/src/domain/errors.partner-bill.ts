@@ -49,7 +49,7 @@ export class PartnerBillPaidError extends DomainError {
   readonly code = 'PARTNER_BILL_PAID';
   readonly status = HTTP_STATUS.CONFLICT;
   constructor() {
-    super('This bill is already paid and cannot be voided.');
+    super('Tagihan sudah dibayar, tidak bisa dibatalkan.');
   }
 }
 
