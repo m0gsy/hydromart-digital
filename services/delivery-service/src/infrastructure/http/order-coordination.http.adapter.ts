@@ -43,6 +43,7 @@ export class OrderCoordinationHttpAdapter implements OrderCoordinationPort {
           ...(meta?.driverName ? { driverName: meta.driverName } : {}),
           ...(meta?.driverId ? { driverId: meta.driverId } : {}),
           ...(meta?.driverPhone ? { driverPhone: meta.driverPhone } : {}),
+          ...(meta?.note ? { note: meta.note } : {}),
           ...(meta?.estimatedArrivalAt
             ? { estimatedArrivalAt: meta.estimatedArrivalAt.toISOString() }
             : {}),

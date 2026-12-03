@@ -10,6 +10,8 @@ export interface OrderAdvanceMeta {
   driverPhone?: string;
   /** Customer-facing ETA, set at ON_DELIVERY. */
   estimatedArrivalAt?: Date;
+  /** Status-history note on the order (the reason behind this move). */
+  note?: string;
 }
 
 /**

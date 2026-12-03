@@ -338,7 +338,12 @@ function Detail() {
         <Card className="p-4 text-sm">
           {delivery.status === 'RESCHEDULED' ? (
             <div>
-              <div className="font-bold">{t('hrFix.deliveryDetail.rescheduled')}</div>
+              {/* "Pesanan tidak valid" rides the reschedule row; its note names the reason. */}
+              <div className="font-bold">
+                {delivery.rescheduleNote?.startsWith('Pesanan tidak valid')
+                  ? delivery.rescheduleNote
+                  : t('hrFix.deliveryDetail.rescheduled')}
+              </div>
               {delivery.rescheduledFor && (
                 <div className="text-[color:var(--text-muted)]">
                   {new Date(delivery.rescheduledFor).toLocaleString('id-ID')}

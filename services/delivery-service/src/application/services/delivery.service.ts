@@ -824,9 +824,9 @@ export class DeliveryService {
        * nothing, and `order_status_history` has no row because the cancellation never
        * happened. "Recoverable by hand" needs a hand that knows.
        *
-       * This is not hypothetical. `tracking` (packages/access) admits SUPERVISOR and
-       * ASSISTANT_SUPERVISOR; `orderFulfilment` does not — so those two roles can press
-       * cancel on /dashboard/tracking and order-service answers 403 every time.
+       * The staff cancel route now refuses a caller without `orderFulfilment` before any write
+       * (every `tracking` role holds it today, asserted in packages/access capabilities.spec.ts),
+       * so a 403 here would mean the matrix was edited between the two services.
        */
       alertServerError({
         method: 'POST',
@@ -943,11 +943,21 @@ export class DeliveryService {
     // hand-back alone, and the order would stay pinned to the abandoned attempt.
     await this.settleHeldCash(delivery, driverId, input.cashReturned ?? false, 'dijadwalkan ulang');
     try {
-      await this.advanceOrder(delivery.orderId, 'PREPARING', input.authorization ?? '');
+      await this.advanceOrder(
+        delivery.orderId,
+        'PREPARING',
+        input.authorization ?? '',
+        this.handBackMeta(input),
+      );
     } catch (error) {
       if (!(error instanceof OrderAlreadyClaimedError)) throw error;
     }
     return delivery;
+  }
+
+  /** An invalid order carries its reason onto the order's status history for the depot. */
+  private handBackMeta(input: RescheduleInput): OrderAdvanceMeta | undefined {
+    return input.invalidOrder && input.note ? { note: input.note } : undefined;
   }
 
   /** A repeat of the same request: same date to the millisecond, or the same invalid-order note. */
@@ -1068,7 +1078,12 @@ export class DeliveryService {
     // Hand the order back to the dispatch queue. reschedule frees the courier, so leaving
     // the order on the abandoned attempt's status (ON_DELIVERY etc.) pinned it there: the
     // re-assignment could not advance it and the order could never be delivered.
-    await this.advanceOrder(delivery.orderId, 'PREPARING', input.authorization ?? '');
+    await this.advanceOrder(
+      delivery.orderId,
+      'PREPARING',
+      input.authorization ?? '',
+      this.handBackMeta(input),
+    );
     // The person waiting at home is the one this change is about, and for a long time
     // they were the only party not told: the courier picked a new slot, the order went
     // back to the queue, and this line logged "notice pending". crm's internal endpoint
@@ -1486,7 +1501,11 @@ export class DeliveryService {
         reason,
       );
     } catch (error) {
-      return this.replayIfAlreadyAt(error, id, DeliveryStatus.FAILED, async (won) => won);
+      // The winner's order cancel may have failed open: retry it (a refusal means it landed).
+      return this.replayIfAlreadyAt(error, id, DeliveryStatus.FAILED, async (won) => {
+        await this.cancelOrderFor(won.orderId, authorization, true);
+        return won;
+      });
     }
     // Fail-open on order-service exactly like the courier's own failure report.
     await this.cancelOrderFor(failed.orderId, authorization);

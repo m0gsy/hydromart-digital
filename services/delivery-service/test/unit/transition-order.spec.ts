@@ -6,7 +6,11 @@ import { DeliveryService } from '../../src/application/services/delivery.service
 import { DriverDeliveryController } from '../../src/modules/driver-delivery.controller';
 import { ShiftService } from '../../src/application/services/shift.service';
 import { DeliveryStatus } from '../../src/domain/delivery-status';
-import { InvalidDeliveryTransitionError, OrderAlreadyClaimedError } from '../../src/domain/errors';
+import {
+  InvalidDeliveryTransitionError,
+  OrderAlreadyClaimedError,
+  StaleDeliveryStatusError,
+} from '../../src/domain/errors';
 import {
   FakeCourierPayout,
   FakeDepotLocation,
@@ -88,12 +92,12 @@ describe('delivery transition ordering (bfx PR-3)', () => {
         return real(...args);
       });
       await expect(service.cancelByStaff(kepala, delivery.id, 'batal', AUTH)).rejects.toBeInstanceOf(
-        Error,
+        StaleDeliveryStatusError,
       );
       expect(cancelled(orderId)).toBe(false);
     });
 
-    it('a duplicate cancel that lost the race to another cancel replays', async () => {
+    it('a cancel that lost the race to another cancel replays and retries the order cancel', async () => {
       const { delivery, orderId } = await inFlight();
       const real = repo.applyStatus.bind(repo);
       jest.spyOn(repo, 'applyStatus').mockImplementationOnce(async (...args) => {
@@ -109,8 +113,8 @@ describe('delivery transition ordering (bfx PR-3)', () => {
       });
       const out = await service.cancelByStaff(kepala, delivery.id, 'batal', AUTH);
       expect(out.status).toBe(DeliveryStatus.FAILED);
-      // the winner owns the order cancel; the loser only answers
-      expect(cancelled(orderId)).toBe(false);
+      // the winner's order cancel may have failed open: the replay retries it, tolerating a refusal
+      expect(cancelled(orderId)).toBe(true);
     });
   });
 
@@ -208,6 +212,12 @@ describe('delivery transition ordering (bfx PR-3)', () => {
       await expect(
         service.markInvalidOrder(driver, delivery.id, { reason: '  ' }),
       ).rejects.toThrow('alasan');
+    });
+
+    it('hands the order back with the reason as the order status-history note', async () => {
+      const { delivery } = await inFlight();
+      await invalid(delivery.id);
+      expect(orders.calls.at(-1)?.meta).toMatchObject({ note: 'Pesanan tidak valid: Alamat palsu' });
     });
 
     it('a repeat is a replay that still retries the hand-back', async () => {
