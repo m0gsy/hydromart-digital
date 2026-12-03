@@ -32,16 +32,24 @@ export function canPay(i: PayInputs): boolean {
 }
 
 /**
- * W9: the galon units the server will accept empties against. order.service.ts walkInSale checks
- * `emptiesReturned` against galonQuantity(items) BEFORE the promo gift rows are added, and the
- * quote does not say which free units are BOGO rows (counted) and which are gifts (not), so the
- * safe ceiling is the paid galon lines.
+ * W9: the galon units the server accepts empties against. order.service.ts walkInSale checks
+ * `emptiesReturned` against galonQuantity(items): paid lines plus BOGO price-0 rows, BEFORE the
+ * promo gift rows are added. The quote's `freeItems` merges both kinds, but a BOGO unit is
+ * always the same product as a paid line and a gift is another product, so only free units of
+ * a paid galon product count. A same-product gift is the rare overshoot the server's refusal
+ * (ORDER_EMPTIES_RETURNED_EXCEED_GALLONS) still catches.
  */
 export function galonUnits(
   lines: readonly { productId: string; quantity: number }[],
+  free: readonly { productId: string; quantity: number }[],
   isGallon: ReadonlyMap<string, boolean>,
 ): number {
-  return lines.reduce((sum, l) => sum + (isGallon.get(l.productId) ? l.quantity : 0), 0);
+  const paid = lines.filter((l) => isGallon.get(l.productId));
+  const paidIds = new Set(paid.map((l) => l.productId));
+  return (
+    paid.reduce((sum, l) => sum + l.quantity, 0) +
+    free.filter((f) => paidIds.has(f.productId)).reduce((sum, f) => sum + f.quantity, 0)
+  );
 }
 
 /**

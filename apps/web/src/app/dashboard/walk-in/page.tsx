@@ -587,10 +587,11 @@ function WalkIn({ depotId }: { depotId: string }) {
     availableById,
   );
   const freeName = (id: string) => productNameById(id) ?? t('opsFix.walkIn.freeUnknown');
-  // #27 / W9: the paid galon units — the ceiling the server checks empties against (see
-  // galonUnits) and whether to ask at all.
+  // #27 / W9: paid galon units plus same-product BOGO units — the ceiling the server checks
+  // empties against (see galonUnits) and whether to ask at all.
   const galonQty = galonUnits(
     lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+    freeItems,
     new Map((catalog.data ?? []).map((p) => [p.id, p.isGallon === true])),
   );
   // What the empties box means for the report: a swap of all, some, or none. Informational —

@@ -63,16 +63,22 @@ describe('canPay', () => {
 describe('galonUnits (W9)', () => {
   const isGallon = new Map([
     ['g', true],
+    ['g2', true],
     ['x', false],
   ]);
-  // order.service.ts walkInSale checks emptiesReturned against galonQuantity(items), and the
-  // promo gift rows are only added after that check, so the ceiling is the paid galon lines.
-  it('counts the paid galon lines only', () => {
-    const lines = [
-      { productId: 'g', quantity: 2 },
-      { productId: 'x', quantity: 5 },
-    ];
-    expect(galonUnits(lines, isGallon)).toBe(2);
+  const lines = [
+    { productId: 'g', quantity: 1 },
+    { productId: 'x', quantity: 5 },
+  ];
+  it('counts the paid galon lines only without free units', () => {
+    expect(galonUnits(lines, [], isGallon)).toBe(1);
+  });
+  it('BOGO 1 paid + 1 free of the same galon allows 2 empties', () => {
+    expect(galonUnits(lines, [{ productId: 'g', quantity: 1 }], isGallon)).toBe(2);
+  });
+  it('a gift of another product does not raise the ceiling', () => {
+    expect(galonUnits(lines, [{ productId: 'g2', quantity: 1 }], isGallon)).toBe(1);
+    expect(galonUnits(lines, [{ productId: 'x', quantity: 1 }], isGallon)).toBe(1);
   });
 });
 
