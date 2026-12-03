@@ -980,6 +980,17 @@ describe('DeliveryService', () => {
     expect(orders.calls.map((c) => c.status)).toEqual(['DRIVER_ASSIGNED', 'CANCELLED']);
   });
 
+  // D1: the courier answered "cash not returned" (the default) -> the cancel asks for the refund to be parked.
+  it('cancels with holdRefund when the courier did not return the cash, and without when they did', async () => {
+    const d = await assign();
+    await service.fail(driver, d.id, 'address not found', AUTH);
+    expect(orders.calls[1]).toMatchObject({ status: 'CANCELLED', meta: { holdRefund: true } });
+    const e = await assign();
+    orders.calls.length = 0;
+    await service.fail(driver, e.id, 'address not found', AUTH, true);
+    expect(orders.calls.find((c) => c.status === 'CANCELLED')?.meta).toBeUndefined();
+  });
+
   it('still records the failure when the order cannot be cancelled', async () => {
     const d = await assign();
     orders.throwOnStatus = 'CANCELLED';
@@ -1031,6 +1042,7 @@ describe('DeliveryService', () => {
     expect(failed.failureReason).toContain('no-show');
     // The AI read API's failed-delivery summary counts no-shows by this exact text: the real writer must write it.
     expect(failed.failureReason).toBe(NO_SHOW_REASON);
+    expect(orders.calls[1].meta).toEqual({ holdRefund: true });
     expect(orders.calls.map((c) => c.status)).toEqual(['DRIVER_ASSIGNED', 'CANCELLED']);
   });
 
@@ -1347,6 +1359,18 @@ describe('DeliveryService', () => {
       // The audit trail must name the courier, not the service that happened to call it.
       expect(payments.reversals[0].changedBy).toBe(driver);
       expect(payments.reversals[0].reason).toContain('gagal');
+    });
+
+    it('a no-show on a CASH payment never collected cancels with holdRefund and reverses nothing here (payment-service falls back to the normal cancel)', async () => {
+      const d = await cashOrder('PENDING');
+      await service.recordContactAttempt(driver, d.id, ContactMethod.CALL);
+      const second = await service.recordContactAttempt(driver, d.id, ContactMethod.WHATSAPP);
+      orders.calls.length = 0;
+      await service.markNoShow(driver, d.id, second.eligibleAt!, AUTH);
+      expect(orders.calls).toEqual([
+        { orderId: d.orderId, status: 'CANCELLED', meta: { holdRefund: true } },
+      ]);
+      expect(payments.reversals).toHaveLength(0);
     });
 
     it('reverses the payment when the courier says they handed the cash back (reschedule)', async () => {

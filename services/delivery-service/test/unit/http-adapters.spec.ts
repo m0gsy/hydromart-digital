@@ -59,6 +59,16 @@ describe('OrderCoordinationHttpAdapter', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('forwards holdRefund on a cancel (D1) and omits it otherwise', async () => {
+    fetchMock.mockResolvedValue(res({ ok: true }));
+    const adapter = new OrderCoordinationHttpAdapter(makeConfig());
+    await adapter.advanceStatus('o1', 'CANCELLED', 'Bearer x', { holdRefund: true });
+    await adapter.advanceStatus('o1', 'CANCELLED', 'Bearer x');
+    const bodies = fetchMock.mock.calls.map((c) => JSON.parse((c[1] as { body: string }).body));
+    expect(bodies[0]).toEqual({ status: 'CANCELLED', holdRefund: true });
+    expect(bodies[1]).toEqual({ status: 'CANCELLED' });
+  });
+
   it('PATCHes order status on happy path, forwarding driver name + phone when given', async () => {
     fetchMock.mockResolvedValue(res({ ok: true }));
     await new OrderCoordinationHttpAdapter(makeConfig()).advanceStatus(

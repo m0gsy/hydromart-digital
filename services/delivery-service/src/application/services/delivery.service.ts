@@ -710,7 +710,8 @@ export class DeliveryService {
         );
       throw error;
     }
-    await this.cancelOrderFor(failed.orderId, authorization);
+    // D1: the courier did not hand the cash back, so the refund waits for HQ (see `cancelOrderFor`).
+    await this.cancelOrderFor(failed.orderId, authorization, false, !cashReturned);
     return failed;
   }
 
@@ -808,9 +809,21 @@ export class DeliveryService {
     orderId: string,
     authorization: string,
     refusalIsFine = false,
+    /**
+     * D1 (owner, 3 Dec): the courier still holds the cash. order-service then asks
+     * payment-service to PARK the customer's refund for HQ rather than reverse it, so the
+     * payment stays PAID and the courier's deposit still expects the notes. payment-service
+     * ignores the flag for anything that is not courier-held cash.
+     */
+    holdRefund = false,
   ): Promise<void> {
     try {
-      await this.advanceOrder(orderId, 'CANCELLED', authorization);
+      await this.advanceOrder(
+        orderId,
+        'CANCELLED',
+        authorization,
+        holdRefund ? { holdRefund: true } : undefined,
+      );
     } catch (exception) {
       // A replay asking again: order-service refusing means it is already cancelled.
       if (refusalIsFine && exception instanceof OrderAlreadyClaimedError) return;
@@ -925,7 +938,8 @@ export class DeliveryService {
     } catch (error) {
       return this.replayIfAlreadyAt(error, id, DeliveryStatus.FAILED, async (won) => won);
     }
-    await this.cancelOrderFor(failed.orderId, authorization);
+    // No answer to "did the cash go back" exists here, so any cash still PAID counts as held (D1).
+    await this.cancelOrderFor(failed.orderId, authorization, false, true);
     return failed;
   }
 
