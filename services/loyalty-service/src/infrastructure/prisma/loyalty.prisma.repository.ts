@@ -301,6 +301,11 @@ export class LoyaltyPrismaRepository implements LoyaltyRepository {
             reason: m.reason,
           },
         }),
+        // S3: close the sale's EARN lot so the expiry sweep cannot debit it a second time.
+        this.prisma.pointsTransaction.updateMany({
+          where: { orderId: m.orderId, type: PrismaTxnType.EARN, expired: false },
+          data: { expired: true },
+        }),
         this.prisma.$executeRaw`
           UPDATE "loyalty_accounts"
              SET "pointsBalance" = GREATEST(0, "pointsBalance" - ${m.points}),

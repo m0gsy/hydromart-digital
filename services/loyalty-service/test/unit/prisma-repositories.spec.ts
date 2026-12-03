@@ -8,6 +8,8 @@ import {
   InsufficientPointsError,
   InvalidAdjustmentError,
   RewardAlreadyCancelledError,
+  RewardAlreadyUsedError,
+  RewardRedemptionNotFoundError,
   RewardAlreadyGrantedError,
   RewardOutOfStockError,
 } from '../../src/domain/errors';
@@ -425,6 +427,25 @@ describe('LoyaltyPrismaRepository', () => {
     expect(sql).toContain('GREATEST(0, "lifetimePoints" -');
   });
 
+  // S3: the sweep must never debit a lot the void already took back.
+  it('S3: a reversal closes the order EARN lot in the same transaction', async () => {
+    loyaltyAccount.findUniqueOrThrow.mockResolvedValue(accountRow());
+    pointsTransaction.updateMany.mockClear();
+    await repo.recordReversal({
+      accountId: 'acc-1',
+      customerId: 'cust-1',
+      orderId: 'ord-9',
+      points: 60,
+      reason: 'sale voided',
+    });
+    expect(pointsTransaction.updateMany).toHaveBeenCalledWith({
+      where: { orderId: 'ord-9', type: PointsTxnType.EARN, expired: false },
+      data: { expired: true },
+    });
+    const ops = $transaction.mock.calls.at(-1)![0] as unknown[];
+    expect(ops).toHaveLength(3);
+  });
+
   it('treats a repeated void as a no-op and answers with the account as it stands', async () => {
     loyaltyAccount.findUniqueOrThrow.mockResolvedValue(accountRow());
     $transaction.mockRejectedValueOnce(
@@ -838,6 +859,7 @@ describe('RewardPrismaRepository', () => {
   // the loser's P2025 surfaced as a 500. It is a plain "already cancelled" conflict.
   it('PLP-08: a cancel that loses the race is a conflict, not a server error', async () => {
     $transaction.mockRejectedValueOnce(Object.assign(new Error('no row'), { code: 'P2025' }));
+    rewardRedemption.findUnique.mockResolvedValueOnce({ status: 'CANCELLED' });
     await expect(
       repo.cancel({
         redemptionId: 'rd-1',
@@ -863,6 +885,44 @@ describe('RewardPrismaRepository', () => {
         restoreStock: false,
       }),
     ).rejects.toThrow('connection lost');
+  });
+
+  // S7: P2025 does not say which update lost, so the row is read back.
+  it.each([
+    ['USED', RewardAlreadyUsedError],
+    ['CANCELLED', RewardAlreadyCancelledError],
+    [null, RewardRedemptionNotFoundError],
+  ])('S7: a lost cancel on a %s redemption reports the real state', async (status, expected) => {
+    $transaction.mockRejectedValueOnce(Object.assign(new Error('no row'), { code: 'P2025' }));
+    rewardRedemption.findUnique.mockResolvedValueOnce(status === null ? null : { status });
+    await expect(
+      repo.cancel({
+        redemptionId: 'rd-1',
+        accountId: 'acc-1',
+        customerId: 'cust-1',
+        rewardItemId: 'ri-1',
+        pointsRefunded: 500,
+        reason: 'x',
+        restoreStock: false,
+      }),
+    ).rejects.toBeInstanceOf(expected);
+  });
+
+  it('S7: a lost cancel on a still-ACTIVE redemption (item/account missing) surfaces the original error', async () => {
+    const err = Object.assign(new Error('no row'), { code: 'P2025' });
+    $transaction.mockRejectedValueOnce(err);
+    rewardRedemption.findUnique.mockResolvedValueOnce({ status: 'ACTIVE' });
+    await expect(
+      repo.cancel({
+        redemptionId: 'rd-1',
+        accountId: 'acc-1',
+        customerId: 'cust-1',
+        rewardItemId: 'ri-1',
+        pointsRefunded: 500,
+        reason: 'x',
+        restoreStock: false,
+      }),
+    ).rejects.toBe(err);
   });
 
   // Losing the balance floor means somebody else spent the points first. That is the
