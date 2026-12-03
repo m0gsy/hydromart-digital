@@ -51,6 +51,16 @@ import { canRecordWalkInSale } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useQueryState } from '@/lib/use-query-param';
 import { useDebounce } from '@/lib/use-debounce';
+import {
+  canPay,
+  emptiesRefused,
+  galonUnits,
+  loadUnpaid,
+  saveUnpaid,
+  soldBeforeShift,
+  type CounterMethod,
+  type CounterMode,
+} from './till-rules';
 import type {
   CounterCustomerLookup,
   CounterQuote,
@@ -65,9 +75,6 @@ import type {
   ResolvedPrice,
   CashierShift,
 } from '@/lib/types';
-
-/** What a buyer can settle with at the counter. All three are confirmed by the cashier. */
-type CounterMethod = 'CASH' | 'QRIS' | 'TRANSFER';
 
 /**
  * K3.2: a sale that is recorded but not paid for, kept on screen until it is.
@@ -145,7 +152,9 @@ function WalkIn({ depotId }: { depotId: string }) {
    * second route. The fields are only collected when the toggle is on, because the sale DTO
    * requires all four and a cashier typing them for every pick-up would stop using the till.
    */
-  const [deliver, setDeliver] = useState(false);
+  // W6: none selected at the start of a sale; Bayar waits for AMBIL DI DEPOT or ANTAR.
+  const [mode, setMode] = useState<CounterMode | null>(null);
+  const deliver = mode === 'DELIVER';
   const [addrName, setAddrName] = useState('');
   const [addrPhone, setAddrPhone] = useState('');
   const [addrLine, setAddrLine] = useState('');
@@ -196,7 +205,8 @@ function WalkIn({ depotId }: { depotId: string }) {
       clearTimeout(timer);
     };
   }, [phone, buyerId]);
-  const [method, setMethod] = useState<CounterMethod>('CASH');
+  // W1: empty at the start of every sale; Bayar waits for the cashier to pick one.
+  const [method, setMethod] = useState<CounterMethod | null>(null);
   const [busy, setBusy] = useState(false);
   /** Idempotency key for the sale being rung up; cleared once it is recorded. */
   /**
@@ -245,17 +255,31 @@ function WalkIn({ depotId }: { depotId: string }) {
   /** C6: WHICH sale is being voided — not merely "the void sheet is open". */
   const [voiding, setVoiding] = useState<Order | null>(null);
   const [voidReason, setVoidReason] = useState('');
+  // W10: the confirmation card is at the top, the buttons that open it are at the bottom. Bring
+  // it into view and put the cursor in its reason box, or the click appears to do nothing.
+  const voidCardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!voiding) return;
+    voidCardRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    document.getElementById('wi-void-reason')?.focus({ preventScroll: true });
+  }, [voiding]);
   // The sale just recorded, kept so its receipt can be printed again — the print window is a
   // popup and a blocked one used to lose the struk with the form already cleared.
   const [lastSale, setLastSale] = useState<{
     order: Order;
     cash?: { cashReceived: number; change: number };
-    method: CounterMethod;
+    method?: CounterMethod;
     /** As typed at the till, for "kirim struk"; the sale form is cleared by then. */
     phone: string;
   } | null>(null);
   /** K3.2: the sale whose money is in the drawer but not yet in the ledger. */
   const [unpaid, setUnpaid] = useState<Unpaid | null>(null);
+  // W8: the order exists before its payment, so a reload between the two must not forget it.
+  const keepUnpaid = (u: Unpaid | null) => {
+    setUnpaid(u);
+    saveUnpaid(heldScope, u);
+  };
+  useEffect(() => setUnpaid(loadUnpaid<Unpaid>(heldScope)), [heldScope]);
 
   // What this depot can actually hand over. Read FIRST, because it is also the list of
   // products the till is allowed to name (see `catalog` below).
@@ -392,9 +416,6 @@ function WalkIn({ depotId }: { depotId: string }) {
     attemptKey.current = '';
   }, [basketKey]);
 
-  // #27: how many galon this basket actually sells — the ceiling the empties box is bound
-  // to, and whether the question is worth asking at all.
-  const galonQty = lines.filter((l) => l.product.isGallon).reduce((sum, l) => sum + l.quantity, 0);
   useEffect(() => {
     setEmptiesReturned('');
   }, [basketKey]);
@@ -526,6 +547,22 @@ function WalkIn({ depotId }: { depotId: string }) {
   // instead let the previous answer pass for one render whenever a new key settled, because
   // `loading` only turns on in useAsync's effect, after that render is on screen.
   const quoteFresh = !quote.loading && !quote.error && priced.data?.key === quoteKey;
+  // What leaves the counter at no charge. Only from a quote for THIS basket: a stale answer
+  // would tell the cashier to hand over a bonus the current basket does not earn.
+  const freeItems = quoteFresh ? (quote.data?.freeItems ?? []) : [];
+  const freeShort = freeShortfall(
+    freeItems,
+    new Map(lines.map((l) => [l.product.id, l.quantity])),
+    availableById,
+  );
+  const freeName = (id: string) => productNameById(id) ?? t('opsFix.walkIn.freeUnknown');
+  // #27 / W9: how many galon this basket hands over, free units included like the server
+  // counts them — the ceiling the empties box is bound to, and whether to ask at all.
+  const galonQty = galonUnits(
+    lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+    freeItems,
+    new Map((catalog.data ?? []).map((p) => [p.id, p.isGallon === true])),
+  );
   // What the empties box means for the report: a swap of all, some, or none. Informational —
   // the sale is the same either way; only how it is counted differs.
   const emptiesNum = Number(emptiesReturned);
@@ -545,28 +582,25 @@ function WalkIn({ depotId }: { depotId: string }) {
   // sell something the button would have refused.
   // "Antar" with half an address used to sell a PICK-UP: the sale went through without the
   // address and nobody delivered anything. Finish the address or untick Antar.
-  const payDisabled =
-    busy ||
-    depotOnHold ||
-    lines.length === 0 ||
-    shiftOpen !== true ||
-    total === null ||
-    !quoteFresh ||
-    (deliver && !deliveryReady);
+  const payDisabled = !canPay({
+    busy,
+    depotOnHold,
+    hasLines: lines.length > 0,
+    shiftOpen,
+    total,
+    quoteFresh,
+    mode,
+    method,
+    deliveryReady,
+    freeShort: freeShort.length > 0,
+  });
+  // W11: nothing to collect, so no payment step and no payment row.
+  const freeSale = quoteFresh && total === 0;
   const appliedPromos = quote.data?.appliedPromos ?? [];
   // Ticked on the strip only for THIS basket: a stale quote would tick a promo it lost.
   const appliedRuleIds = new Set(
     quoteFresh ? appliedPromos.flatMap((p) => (p.ruleId ? [p.ruleId] : [])) : [],
   );
-  // What leaves the counter at no charge. Only from a quote for THIS basket: a stale answer
-  // would tell the cashier to hand over a bonus the current basket does not earn.
-  const freeItems = quoteFresh ? (quote.data?.freeItems ?? []) : [];
-  const freeShort = freeShortfall(
-    freeItems,
-    new Map(lines.map((l) => [l.product.id, l.quantity])),
-    availableById,
-  );
-  const freeName = (id: string) => productNameById(id) ?? t('opsFix.walkIn.freeUnknown');
   // ORDER promos sit inside the discount line already; name them there rather than twice.
   const orderPromoNames = appliedPromos
     .filter((p) => p.effect === 'ORDER')
@@ -656,10 +690,10 @@ function WalkIn({ depotId }: { depotId: string }) {
     const attempt: Unpaid = { ...unpaid };
     try {
       await settle(attempt);
-      setUnpaid(null);
+      keepUnpaid(null);
       toast(t('hrFix.walkIn.paymentSettled', { order: attempt.order.orderNumber }));
     } catch (e) {
-      setUnpaid(attempt);
+      keepUnpaid(attempt);
       toast(e instanceof ApiError ? e.message : t('hrFix.walkIn.orderSavedNoPayment'), 'error');
     } finally {
       setBusy(false);
@@ -679,7 +713,8 @@ function WalkIn({ depotId }: { depotId: string }) {
     setSaleNote('');
     // C11: including the address, or the next buyer's pick-up quietly becomes a delivery to
     // the previous buyer's house.
-    setDeliver(false);
+    setMode(null);
+    setMethod(null);
     setAddrName('');
     setAddrPhone('');
     setAddrLine('');
@@ -748,7 +783,7 @@ function WalkIn({ depotId }: { depotId: string }) {
     setSaleNote(b.note ?? '');
     setBuyerId(b.buyerId);
     setCash('');
-    setDeliver(b.delivery?.on ?? false);
+    setMode(b.delivery?.on ? 'DELIVER' : null);
     setAddrName(b.delivery?.recipient ?? '');
     setAddrPhone(b.delivery?.phone ?? '');
     setAddrLine(b.delivery?.line ?? '');
@@ -791,12 +826,21 @@ function WalkIn({ depotId }: { depotId: string }) {
     // to the SCREEN's sum of shelf prices, which is why an agen handing over exact money
     // was refused by the till — they were being asked for the retail number.
     if (total === null || !quoteFresh) return toast(t('opsFix.walkIn.quoteUnavailable'), 'error');
-    if (method === 'CASH' && cashReceived < total) {
+    // W1/W6: nothing is assumed about how this buyer pays or takes the goods.
+    if (mode === null) return toast(t('opsFix.walkIn.chooseModeFirst'), 'error');
+    if (!freeSale && method === null) return toast(t('opsFix.walkIn.chooseMethodFirst'), 'error');
+    // W12: the server would refuse the sale after the price was agreed.
+    if (freeShort.length > 0) return toast(t('opsFix.walkIn.freeShortBlocked'), 'error');
+    // W9: blank is not "none came back".
+    if (emptiesRefused({ mode, galon: galonQty, typed: emptiesReturned })) {
+      return toast(t('opsFix.walkIn.emptiesRequired'), 'error');
+    }
+    if (!freeSale && method === 'CASH' && cashReceived < total) {
       return toast(t('hrFix.walkIn.cashShort'), 'error');
     }
     // The depot can change under a selected method (switcher, or the payment info loading
     // late), and confirming money into an account nobody published is worse than refusing.
-    if (!methodReady[method]) {
+    if (!freeSale && method !== null && !methodReady[method]) {
       return toast(
         payTo.error ? t('hrFix.walkIn.payTargetUnreadable') : t('hrFix.walkIn.noPayTarget'),
         'error',
@@ -833,9 +877,12 @@ function WalkIn({ depotId }: { depotId: string }) {
           // C11: the same object the quote was priced from, so the sale cannot be a
           // different journey than the one the buyer was quoted.
           deliveryAddress: deliveryReady ? deliveryAddress : undefined,
-          // #27: empty string = not asked, sent as undefined rather than a false "0 brought".
+          // #27 / W9: a pick-up with galon always answers (refused above when blank). A delivery
+          // is not asked at the counter: the courier collects them.
           emptiesReturned:
-            galonQty > 0 && emptiesReturned.trim() !== '' ? Number(emptiesReturned) : undefined,
+            !deliver && galonQty > 0 && emptiesReturned.trim() !== ''
+              ? Number(emptiesReturned)
+              : undefined,
           // The number the cashier collected against. A sale that prices differently is
           // refused before anything is held (ORDER_COUNTER_TOTAL_CHANGED).
           expectedTotalIdr: total,
@@ -881,7 +928,8 @@ function WalkIn({ depotId }: { depotId: string }) {
     // The sale is recorded and the goods are gone; a payment hiccup must not lose the
     // receipt, so the struk prints either way — and K3.2 keeps the unsettled payment on
     // this screen, where the cashier is still holding the money, instead of in a toast.
-    const attempt: Unpaid = { order, method, cashReceived, paymentId: null };
+    // W11: a Rp0 sale has no payment to record; the method is only meaningful when money moves.
+    const payMethod = freeSale ? undefined : (method ?? undefined);
     // A gift the shelf could not cover is dropped by the server rather than failing the sale.
     // The buyer was told about it, so the cashier has to be told it is not coming.
     const dropped = promisedFree.length > 0 ? droppedFree(promisedFree, order.items) : [];
@@ -897,24 +945,29 @@ function WalkIn({ depotId }: { depotId: string }) {
         'error',
       );
     }
-    try {
-      await settle(attempt);
+    if (payMethod === undefined) {
       toast(t('opsFix.walkIn.saleSaved', { order: order.orderNumber }));
-    } catch {
-      setUnpaid(attempt);
-      toast(t('hrFix.walkIn.orderSavedNoPayment'), 'error');
+    } else {
+      const attempt: Unpaid = { order, method: payMethod, cashReceived, paymentId: null };
+      try {
+        await settle(attempt);
+        toast(t('opsFix.walkIn.saleSaved', { order: order.orderNumber }));
+      } catch {
+        keepUnpaid(attempt);
+        toast(t('hrFix.walkIn.orderSavedNoPayment'), 'error');
+      }
     }
 
     const receipt =
-      method === 'CASH' ? { cashReceived, change: cashReceived - order.total } : undefined;
-    setLastSale({ order, cash: receipt, method, phone: phone.trim() });
+      payMethod === 'CASH' ? { cashReceived, change: cashReceived - order.total } : undefined;
+    setLastSale({ order, cash: receipt, method: payMethod, phone: phone.trim() });
     // C14: the sale just reserved stock, so the number on screen and the stepper's ceiling
     // are both wrong until this lands. One cashier is enough to make them wrong — this is
     // not about a second till.
     stockReloadRef.current();
     // C6: the sale just made belongs in the till's own list too, not only in the card above.
     void recent.reload();
-    if (!printReceipt(order, { t, locale }, receipt, method, outlet(), thermalFailed)) {
+    if (!printReceipt(order, { t, locale }, receipt, payMethod, outlet(), thermalFailed)) {
       toast(t('hrFix.walkIn.receiptBlocked'), 'error');
     }
     resetTill();
@@ -946,7 +999,7 @@ function WalkIn({ depotId }: { depotId: string }) {
       toast(t('opsFix.walkIn.saleVoided', { order: target.orderNumber }));
       if (lastSale?.order.id === target.id) setLastSale(null);
       // K3.2: a voided sale has no payment to chase — the reversal already covers it.
-      if (unpaid?.order.id === target.id) setUnpaid(null);
+      if (unpaid?.order.id === target.id) keepUnpaid(null);
       setVoiding(null);
       setVoidReason('');
       // Stock came back, so what the counter may sell changed with it.
@@ -1040,6 +1093,11 @@ function WalkIn({ depotId }: { depotId: string }) {
             {t('opsFix.walkIn.lastSale')}{' '}
             <span className="font-bold">{lastSale.order.orderNumber}</span> ·{' '}
             <Money amount={lastSale.order.total} />
+            {lastSale.order.total === 0 && (
+              <span className="ml-1 font-semibold text-[color:var(--success)]">
+                · {t('opsFix.walkIn.paidFree')}
+              </span>
+            )}
             {lastSale.order.counterNote && (
               <span className="mt-0.5 block text-xs text-muted">
                 {t('opsFix.walkIn.saleNoteShown', { note: lastSale.order.counterNote })}
@@ -1077,39 +1135,41 @@ function WalkIn({ depotId }: { depotId: string }) {
       )}
 
       {voiding && (
-        <Card className="space-y-3 p-4">
-          <div>
-            <p className="font-semibold">
-              {t('opsFix.walkIn.voidConfirm', { order: voiding.orderNumber })}
-            </p>
-            <p className="text-sm text-muted">{t('opsFix.walkIn.voidBody')}</p>
-            {voiding.counterNote && (
-              <p className="mt-1 text-sm font-semibold">
-                {t('opsFix.walkIn.saleNoteShown', { note: voiding.counterNote })}
+        <div ref={voidCardRef} className="scroll-mt-4">
+          <Card className="space-y-3 p-4">
+            <div>
+              <p className="font-semibold">
+                {t('opsFix.walkIn.voidConfirm', { order: voiding.orderNumber })}
               </p>
-            )}
-          </div>
-          <Field
-            label={t('opsFix.walkIn.voidReason')}
-            htmlFor="wi-void-reason"
-            hint={t('opsFix.walkIn.voidReasonHint')}
-          >
-            <Input
-              id="wi-void-reason"
-              value={voidReason}
-              onChange={(e) => setVoidReason(e.target.value)}
-              placeholder={t('opsFix.walkIn.voidReasonPlaceholder')}
-            />
-          </Field>
-          <div className="flex gap-2">
-            <Button onClick={() => void voidSale()} disabled={busy || !voidReason.trim()}>
-              {t('opsFix.walkIn.voidYes')}
-            </Button>
-            <Button variant="ghost" onClick={() => setVoiding(null)} disabled={busy}>
-              {t('opsFix.walkIn.voidNo')}
-            </Button>
-          </div>
-        </Card>
+              <p className="text-sm text-muted">{t('opsFix.walkIn.voidBody')}</p>
+              {voiding.counterNote && (
+                <p className="mt-1 text-sm font-semibold">
+                  {t('opsFix.walkIn.saleNoteShown', { note: voiding.counterNote })}
+                </p>
+              )}
+            </div>
+            <Field
+              label={t('opsFix.walkIn.voidReason')}
+              htmlFor="wi-void-reason"
+              hint={t('opsFix.walkIn.voidReasonHint')}
+            >
+              <Input
+                id="wi-void-reason"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                placeholder={t('opsFix.walkIn.voidReasonPlaceholder')}
+              />
+            </Field>
+            <div className="flex gap-2">
+              <Button onClick={() => void voidSale()} disabled={busy || !voidReason.trim()}>
+                {t('opsFix.walkIn.voidYes')}
+              </Button>
+              <Button variant="ghost" onClick={() => setVoiding(null)} disabled={busy}>
+                {t('opsFix.walkIn.voidNo')}
+              </Button>
+            </div>
+          </Card>
+        </div>
       )}
 
       {/*
@@ -1224,6 +1284,34 @@ function WalkIn({ depotId }: { depotId: string }) {
           <Card className="space-y-3 p-4">
             {/* What is being sold, as the buyer will hear it read back: the steppers say it only
             one product at a time, scattered over the list. */}
+            {/* W6: asked every sale, never preselected. Two big targets, because the answer
+            changes the total (ongkir) and who hands the goods over. */}
+            <fieldset className="space-y-1.5">
+              <legend className="sr-only">{t('opsFix.walkIn.modeLegend')}</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {(['PICKUP', 'DELIVER'] as const).map((m) => (
+                  <Button
+                    key={m}
+                    type="button"
+                    className="min-h-14 text-base font-extrabold"
+                    variant={mode === m ? 'primary' : 'ghost'}
+                    aria-pressed={mode === m}
+                    data-testid={m === 'PICKUP' ? 'counter-mode-pickup' : 'counter-mode-deliver'}
+                    onClick={() => setMode(m)}
+                  >
+                    {m === 'PICKUP'
+                      ? t('opsFix.walkIn.modePickup')
+                      : t('opsFix.walkIn.modeDeliver')}
+                  </Button>
+                ))}
+              </div>
+              {mode === null && (
+                <p className="text-xs font-semibold text-[color:var(--danger)]">
+                  {t('opsFix.walkIn.chooseModeFirst')}
+                </p>
+              )}
+            </fieldset>
+
             <div>
               <p className="text-sm font-bold">{t('opsFix.walkIn.basketTitle')}</p>
               {lines.length === 0 ? (
@@ -1362,21 +1450,13 @@ function WalkIn({ depotId }: { depotId: string }) {
           pick-up would go back to writing on paper. Province left with the customer address
           form: nothing downstream ever read it.
         */}
-            <div className="rounded-xl border border-app p-3">
-              <label className="flex cursor-pointer items-center justify-between gap-3">
+            {deliver && (
+              <div className="rounded-xl border border-app p-3">
                 <span className="text-sm font-bold">{t('opsFix.walkIn.deliverToggle')}</span>
-                <input
-                  type="checkbox"
-                  className="h-5 w-9 cursor-pointer accent-brand-600"
-                  checked={deliver}
-                  onChange={(e) => setDeliver(e.target.checked)}
-                />
-              </label>
-              <p className="mt-1 text-[11.5px] leading-snug text-muted">
-                {t('opsFix.walkIn.deliverHint')}
-              </p>
+                <p className="mt-1 text-[11.5px] leading-snug text-muted">
+                  {t('opsFix.walkIn.deliverHint')}
+                </p>
 
-              {deliver && (
                 <div className="mt-3 flex flex-col gap-2.5">
                   <Input
                     id="wi-addr-line"
@@ -1422,10 +1502,10 @@ function WalkIn({ depotId }: { depotId: string }) {
                     </p>
                   )}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            {galonQty > 0 && (
+            {galonQty > 0 && !deliver && (
               <Field
                 label={t('opsFix.reports.emptiesReturnedLabel')}
                 htmlFor="wi-empties"
@@ -1654,28 +1734,43 @@ function WalkIn({ depotId }: { depotId: string }) {
               </p>
             )}
 
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">{t('hrFix.walkIn.paymentMethod')}</legend>
-              <div className="flex flex-wrap gap-2">
-                {(['CASH', 'QRIS', 'TRANSFER'] as const).map((m) => (
-                  <Button
-                    key={m}
-                    type="button"
-                    variant={method === m ? 'primary' : 'ghost'}
-                    disabled={!methodReady[m]}
-                    aria-pressed={method === m}
-                    onClick={() => setMethod(m)}
-                  >
-                    {m === 'CASH' ? t('hrFix.walkIn.cash') : m}
-                  </Button>
-                ))}
-              </div>
-              {(!methodReady.QRIS || !methodReady.TRANSFER) && (
-                <p className="text-xs text-muted">{t('opsFix.walkIn.methodOffHint')}</p>
-              )}
-            </fieldset>
+            {freeSale ? (
+              // W11: nothing to collect, so there is no payment step to get stuck in.
+              <p
+                className="text-center text-lg font-extrabold text-[color:var(--success)]"
+                role="status"
+              >
+                {t('opsFix.walkIn.paidFree')}
+              </p>
+            ) : (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">{t('hrFix.walkIn.paymentMethod')}</legend>
+                <div className="flex flex-wrap gap-2">
+                  {(['CASH', 'QRIS', 'TRANSFER'] as const).map((m) => (
+                    <Button
+                      key={m}
+                      type="button"
+                      variant={method === m ? 'primary' : 'ghost'}
+                      disabled={!methodReady[m]}
+                      aria-pressed={method === m}
+                      onClick={() => setMethod(m)}
+                    >
+                      {m === 'CASH' ? t('hrFix.walkIn.cash') : m}
+                    </Button>
+                  ))}
+                </div>
+                {(!methodReady.QRIS || !methodReady.TRANSFER) && (
+                  <p className="text-xs text-muted">{t('opsFix.walkIn.methodOffHint')}</p>
+                )}
+                {method === null && (
+                  <p className="text-xs font-semibold text-[color:var(--danger)]">
+                    {t('opsFix.walkIn.chooseMethodFirst')}
+                  </p>
+                )}
+              </fieldset>
+            )}
 
-            {(method === 'QRIS' || method === 'TRANSFER') && (
+            {!freeSale && (method === 'QRIS' || method === 'TRANSFER') && (
               // The buyer is about to type this number into their own app. Said once, large, at
               // the exact spot they are looking at, instead of leaving it to the small total row.
               <div className="text-center">
@@ -1707,7 +1802,7 @@ function WalkIn({ depotId }: { depotId: string }) {
               </div>
             )}
 
-            {method === 'CASH' && (
+            {!freeSale && method === 'CASH' && (
               <>
                 {/*
               K3.6: the same three controls the courier's COD screen already has, on the
@@ -1783,7 +1878,11 @@ function WalkIn({ depotId }: { depotId: string }) {
           env() as the fallback) so it is never under a system bar.
         */}
             {depotOnHold && (
-              <p className="rounded-lg bg-[color:var(--danger)] px-3 py-2 text-sm font-bold text-white" role="alert" data-testid="counter-hold-banner">
+              <p
+                className="rounded-lg bg-[color:var(--danger)] px-3 py-2 text-sm font-bold text-white"
+                role="alert"
+                data-testid="counter-hold-banner"
+              >
                 {t('opsFix.walkIn.depotOnHold')}
               </p>
             )}
@@ -1794,6 +1893,16 @@ function WalkIn({ depotId }: { depotId: string }) {
                   {quote.loading ? '…' : total === null ? '—' : <Money amount={total} />}
                 </span>
               </div>
+              {/* W6: what the cashier chose, beside the number the buyer hears. */}
+              {mode !== null && (
+                <p className="text-xs font-semibold text-muted" data-testid="counter-mode-shown">
+                  {mode === 'PICKUP'
+                    ? t('opsFix.walkIn.modePickupShown')
+                    : t('opsFix.walkIn.modeDeliverShown', {
+                        fee: formatIDR(quote.data?.shippingIdr ?? 0),
+                      })}
+                </p>
+              )}
               <Button
                 className="w-full"
                 onClick={() => void submit()}
@@ -1815,7 +1924,7 @@ function WalkIn({ depotId }: { depotId: string }) {
                   ? t('opsFix.walkIn.checkingShift')
                   : shiftOpen === false
                     ? t('opsFix.walkIn.openShiftFirst')
-                    : method === 'CASH'
+                    : freeSale || method === 'CASH' || method === null
                       ? t('opsFix.walkIn.saveAndPrint')
                       : t('opsFix.walkIn.paidAndPrint')}
               </Button>
@@ -1858,9 +1967,12 @@ function WalkIn({ depotId }: { depotId: string }) {
               // one the courier is carrying ends in the courier's own flow: the server refuses
               // it here, so the button is not offered.
               const voided = o.status === 'VOIDED' || o.status === 'CANCELLED';
-              const withCourier = ['DRIVER_ASSIGNED', 'PICKED_UP', 'ON_DELIVERY', 'DELIVERED'].includes(
-                o.status,
-              );
+              const withCourier = [
+                'DRIVER_ASSIGNED',
+                'PICKED_UP',
+                'ON_DELIVERY',
+                'DELIVERED',
+              ].includes(o.status);
               return (
                 <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <div className="min-w-0">
@@ -1889,7 +2001,7 @@ function WalkIn({ depotId }: { depotId: string }) {
                     >
                       <Money amount={o.total} />
                     </span>
-                    {!voided && !withCourier && (
+                    {!voided && !withCourier && !soldBeforeShift(o.createdAt, shift) && (
                       // Up to eight rows, plus the last-sale card, all carrying the same
                       // visible words. Without a name of its own each button announces
                       // "Batalkan penjualan" and says nothing about WHICH sale it reverses

@@ -9,6 +9,7 @@
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { chooseTerms } from './helpers/till';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -99,9 +100,10 @@ describe('the till and a delivery address', () => {
     render(<WalkInPage />, { wrapper });
     const plus = await screen.findAllByRole('button', { name: /increase quantity/i });
     await userEvent.click(plus[0]!);
+    await chooseTerms();
     await waitFor(() => expect(payButton()).toBeEnabled());
 
-    await userEvent.click(screen.getByRole('checkbox', { name: /antar ke alamat pembeli/i }));
+    await userEvent.click(screen.getByTestId('counter-mode-deliver'));
     await userEvent.type(screen.getByPlaceholderText(/alamat lengkap/i), 'Jl. Dago 1');
     // Street but no city or number: still a pick-up quote, and no longer sellable.
     expect(payButton()).toBeDisabled();
@@ -112,15 +114,14 @@ describe('the till and a delivery address', () => {
     await waitFor(() => expect(payButton()).toBeEnabled());
   });
 
-  it('sells a pick-up again as soon as Antar is turned off', async () => {
+  it('sells a pick-up again as soon as AMBIL DI DEPOT is chosen over Antar', async () => {
     render(<WalkInPage />, { wrapper });
     const plus = await screen.findAllByRole('button', { name: /increase quantity/i });
     await userEvent.click(plus[0]!);
-    const toggle = await screen.findByRole('checkbox', { name: /antar ke alamat pembeli/i });
 
-    await userEvent.click(toggle);
+    await chooseTerms({ deliver: true });
     expect(payButton()).toBeDisabled();
-    await userEvent.click(toggle);
+    await chooseTerms();
     await waitFor(() => expect(payButton()).toBeEnabled());
   });
 });

@@ -14,6 +14,7 @@
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { chooseTerms } from './helpers/till';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -152,6 +153,7 @@ describe('K3.6 · the cash column says how much is missing', () => {
     render(<WalkInPage />, { wrapper });
     await waitFor(() => expect(screen.getByText('Air Galon 19L')).toBeTruthy());
     await userEvent.click(screen.getAllByRole('button', { name: /Increase quantity/i })[0]!);
+    await chooseTerms();
     await waitFor(() => expect(screen.getByLabelText(/uang tunai diterima/i)).toBeTruthy());
     await userEvent.type(screen.getByLabelText(/uang tunai diterima/i), '15000');
     // 20.000 due, 15.000 handed over: the screen must say 5.000 short, not "Rp 0".
@@ -164,6 +166,7 @@ describe('K3.6 · the cash column says how much is missing', () => {
     render(<WalkInPage />, { wrapper });
     await waitFor(() => expect(screen.getByText('Air Galon 19L')).toBeTruthy());
     await userEvent.click(screen.getAllByRole('button', { name: /Increase quantity/i })[0]!);
+    await chooseTerms();
     const field = (await screen.findByLabelText(/uang tunai diterima/i)) as HTMLInputElement;
     await userEvent.type(field, '20.0o0x0');
     expect(field.value).toBe('20000');
@@ -174,6 +177,7 @@ describe('K3.6 · the cash column says how much is missing', () => {
     render(<WalkInPage />, { wrapper });
     await waitFor(() => expect(screen.getByText('Air Galon 19L')).toBeTruthy());
     await userEvent.click(screen.getAllByRole('button', { name: /Increase quantity/i })[0]!);
+    await chooseTerms();
     await waitFor(() => expect(screen.getByLabelText(/uang tunai diterima/i)).toBeTruthy());
     await userEvent.click(await screen.findByRole('button', { name: /uang pas/i }));
     expect((screen.getByLabelText(/uang tunai diterima/i) as HTMLInputElement).value).toBe('20000');

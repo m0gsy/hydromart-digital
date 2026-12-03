@@ -12,6 +12,7 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { chooseTerms } from './helpers/till';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -200,6 +201,7 @@ const addOneGalon = () =>
  */
 async function payWhenReady() {
   const pay = screen.getByTestId('counter-pay');
+  await chooseTerms();
   await waitFor(() => expect(pay).toBeEnabled());
   await userEvent.click(pay);
 }
@@ -241,6 +243,7 @@ describe('the strip of promos running now', () => {
     expect(screen.queryByTestId('counter-promo-strip')).toBeNull();
     expect(screen.queryByText(/promo-service down/i)).toBeNull();
     await addOneGalon();
+    await chooseTerms();
     await waitFor(() => expect(screen.getByLabelText(/uang tunai diterima/i)).toBeTruthy());
   });
 });
@@ -302,6 +305,7 @@ describe("the identified buyer's own vouchers, one tap", () => {
     await screen.findByRole('button', { name: /MAAF10/ });
     await waitFor(() => expect(quoteBodies.at(-1)?.customerId).toBe('buyer-1'));
 
+    await chooseTerms();
     await userEvent.type(screen.getByLabelText(/uang tunai diterima/i), '20000');
     await payWhenReady();
     // Exact, so it is the last-sale card. /WI-001/ also matched the "Penjualan WI-001
@@ -378,6 +382,7 @@ describe('the pay button only charges a total that belongs to this basket', () =
   it('waits for the new quote after the basket changes, instead of charging the last one', async () => {
     await openTill();
     await addOneGalon();
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
 
     let release!: () => void;
@@ -386,12 +391,14 @@ describe('the pay button only charges a total that belongs to this basket', () =
     // The previous total is still on screen, but it is not this basket's.
     await waitFor(() => expect(pay().disabled).toBe(true));
     release();
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
   });
 
   it('stays shut while the quote is refused, rather than selling at the last good total', async () => {
     await openTill();
     await addOneGalon();
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
 
     quoteGate = 'fail';
@@ -419,6 +426,7 @@ describe('the pay button only charges a total that belongs to this basket', () =
 
     await openTill();
     await addOneGalon();
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     shutWhenAsked.length = 0;
 
@@ -432,6 +440,7 @@ describe('the pay button only charges a total that belongs to this basket', () =
     release();
     // One galon is asked for again, and only that answer opens Bayar.
     await waitFor(() => askedFor(1));
+    await chooseTerms();
     await waitFor(() => expect(pay().disabled).toBe(false));
     expect(shutWhenAsked).toEqual([true, true]);
   });
@@ -462,6 +471,7 @@ describe('what the till remembers between buyers', () => {
   it("puts the sale just made into the till's own recent list", async () => {
     await openTill();
     await addOneGalon();
+    await chooseTerms();
     await waitFor(() => expect(pay2().disabled).toBe(false));
     const before = recentReads;
     await userEvent.type(screen.getByLabelText(/uang tunai diterima/i), '20000');
@@ -498,6 +508,10 @@ describe('the bonus and the total the till collects against', () => {
     expect(
       await screen.findByText(/Stok Air Galon 19L kurang untuk bonus: perlu 13, sisa 12/),
     ).toBeTruthy();
+    // W12: and it does not stop at warning — the server would refuse the sale after the price
+    // was agreed, so Bayar stays shut.
+    await chooseTerms();
+    expect(payButton().disabled).toBe(true);
   });
 
   it('sends the total it showed, and on a different one looks the phone up and re-quotes', async () => {
@@ -521,7 +535,9 @@ describe('the bonus and the total the till collects against', () => {
     await addOneGalon();
     // A phone typed, never looked up: the quote priced nobody.
     await userEvent.type(screen.getByLabelText(/nomor hp/i), '08123456789');
+    await chooseTerms();
     await userEvent.click(await screen.findByRole('button', { name: /uang pas/i }));
+    await chooseTerms();
     await waitFor(() => expect(payButton().disabled).toBe(false));
     await userEvent.click(payButton());
 
@@ -534,7 +550,8 @@ describe('the bonus and the total the till collects against', () => {
   });
 
   it('tells the cashier a promised bonus did not come with the sale', async () => {
-    quoteExtras = { freeItems: [{ productId: 'p-gift', quantity: 1 }] };
+    // The bonus is stocked (W12 blocks Bayar otherwise); the server drops it anyway.
+    quoteExtras = { freeItems: [{ productId: 'p-air', quantity: 1 }] };
     const base = post.getMockImplementation()!;
     post.mockImplementation(async (path: string, body: Record<string, unknown>) => {
       if (String(path).endsWith('/orders/walk-in')) {
@@ -551,12 +568,14 @@ describe('the bonus and the total the till collects against', () => {
     });
     await openTill();
     await addOneGalon();
+    await chooseTerms();
     await userEvent.click(await screen.findByRole('button', { name: /uang pas/i }));
+    await chooseTerms();
     await waitFor(() => expect(payButton().disabled).toBe(false));
     await userEvent.click(payButton());
 
     expect(
-      await screen.findByText(/Bonus tidak diberikan karena stok habis: 1× produk bonus/),
+      await screen.findByText(/Bonus tidak diberikan karena stok habis: 1× Air Galon 19L/),
     ).toBeTruthy();
   });
 });
@@ -593,8 +612,10 @@ describe('the POS layout', () => {
   it('shows the change, large, after a cash sale', async () => {
     await openTill();
     await addOneGalon();
+    await chooseTerms();
     await userEvent.type(screen.getByLabelText(/uang tunai diterima/i), '50000');
     const pay = screen.getByTestId('counter-pay') as HTMLButtonElement;
+    await chooseTerms();
     await waitFor(() => expect(pay.disabled).toBe(false));
     await userEvent.click(pay);
     const label = await screen.findByText('Kembalian', { selector: 'p' });

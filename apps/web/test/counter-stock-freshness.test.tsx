@@ -14,6 +14,7 @@
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { chooseTerms } from './helpers/till';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
@@ -162,6 +163,7 @@ describe('C14 · the ceiling follows what is really there', () => {
     const before = get.mock.calls.filter((c) => String(c[0]).includes('/inventory')).length;
 
     // The cash guard uses the SERVER total (C12); without cash in the box submit stops here.
+    await chooseTerms();
     await userEvent.type(screen.getByLabelText(/Uang tunai diterima/i), '50000');
     await userEvent.click(await screen.findByRole('button', { name: /Simpan & cetak/i }));
 
@@ -197,9 +199,11 @@ describe('C14 · a stock refusal is readable, and retryable', () => {
     );
 
     await userEvent.click(screen.getAllByRole('button', { name: /Increase quantity/i })[0]!);
+    await chooseTerms();
     await userEvent.type(screen.getByLabelText(/Uang tunai diterima/i), '50000');
     const pay = (await screen.findByRole('button', { name: /Simpan & cetak/i })) as HTMLButtonElement;
     // The basket is priced once it has been still for a moment (PR-C); Bayar waits for it.
+    await chooseTerms();
     await waitFor(() => expect(pay.disabled).toBe(false));
     const before = get.mock.calls.filter((c) => String(c[0]).includes('/inventory')).length;
     await userEvent.click(pay);
@@ -229,6 +233,7 @@ describe('C8 · a basket edit retires the till attempt key', () => {
     // The basket is priced once it has been still for a moment (PR-C); Bayar waits for it.
     const pay = async () => {
       const b = (await screen.findByRole('button', { name: /Simpan & cetak/i })) as HTMLButtonElement;
+      await chooseTerms();
       await waitFor(() => expect(b.disabled).toBe(false));
       return b;
     };
@@ -239,6 +244,7 @@ describe('C8 · a basket edit retires the till attempt key', () => {
 
     walkInError = new Error('depot-service down');
     await userEvent.click(increase());
+    await chooseTerms();
     await userEvent.type(screen.getByLabelText(/Uang tunai diterima/i), '50000');
     await userEvent.click(await pay());
     await waitFor(() => expect(keys()).toHaveLength(1));
