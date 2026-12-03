@@ -1361,6 +1361,18 @@ describe('DeliveryService', () => {
       expect(payments.reversals[0].reason).toContain('gagal');
     });
 
+    it('a no-show on a CASH payment never collected cancels with holdRefund and reverses nothing here (payment-service falls back to the normal cancel)', async () => {
+      const d = await cashOrder('PENDING');
+      await service.recordContactAttempt(driver, d.id, ContactMethod.CALL);
+      const second = await service.recordContactAttempt(driver, d.id, ContactMethod.WHATSAPP);
+      orders.calls.length = 0;
+      await service.markNoShow(driver, d.id, second.eligibleAt!, AUTH);
+      expect(orders.calls).toEqual([
+        { orderId: d.orderId, status: 'CANCELLED', meta: { holdRefund: true } },
+      ]);
+      expect(payments.reversals).toHaveLength(0);
+    });
+
     it('reverses the payment when the courier says they handed the cash back (reschedule)', async () => {
       const d = await cashOrder('PAID');
 
