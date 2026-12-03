@@ -37,8 +37,9 @@ printf '\nq "UPDATE loans SET principal = 0;"\n' >> "$WORK/probe.sh"
 code "$WORK/probe.sh" | grep -inE "$WRITES" >/dev/null && ok "the grep catches an UPDATE added to a copy" || bad "an UPDATE was NOT caught; the gate proves nothing"
 
 # every class id is in the script's SQL (a dropped or renamed class must fail the build)
+# `select '<id>'` is the query branch itself: the VALUES list alone must not satisfy this.
 for c in A1 A2 A3 B1 B2 B3 C P1 H1 H2; do
-  grep -qE "'$c'" "$TARGET" && ok "class $c is in the SQL" || bad "class $c is missing from the SQL"
+  grep -qE "select '$c'" "$TARGET" && ok "class $c has its own query branch" || bad "class $c has no query branch in the SQL"
 done
 # the window follows the event time, and psql stops on the first error
 grep -q 'updatedAt' "$TARGET" && grep -q 'ON_ERROR_STOP=1' "$TARGET" && ok "event-time window and ON_ERROR_STOP" || bad "updatedAt or ON_ERROR_STOP missing"
