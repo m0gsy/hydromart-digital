@@ -236,7 +236,7 @@ export class GallonReturnService {
     returnId: string,
     actorId: string,
   ): Promise<void> {
-    await this.approvals.create(
+    await this.approvals.createOnce(
       {
         depotId,
         type: ApprovalType.GALLON_VARIANCE,
@@ -267,7 +267,7 @@ export class GallonReturnService {
       record.depositRefunded > 0
         ? record.depositRefunded
         : this.config.gallonDepositIdr(depotId) * record.quantity;
-    await this.approvals.create(
+    await this.approvals.createOnce(
       {
         depotId,
         type: ApprovalType.DEPOSIT_REFUND,
@@ -331,7 +331,7 @@ export class GallonReturnService {
     const condition = input.condition ?? GallonCondition.GOOD;
     // Measure and write under one lock per balance: two returns at once used to measure the
     // same outstanding deposit and both refund it.
-    const { record, excessGallons, replayed } = await this.returns.serialized(
+    const { record, excessGallons } = await this.returns.serialized(
       this.balanceKey(depotId, input.customerId),
       async () => {
         // DEP-07: answered from the stored row, BEFORE the balance is measured. The first
@@ -368,8 +368,10 @@ export class GallonReturnService {
         return { record, excessGallons, replayed: false };
       },
     );
-    // A replay did everything the first call did; none of it happens twice.
-    if (replayed) return record;
+    // S4: the ledger row (with its refund) is committed; the shelf move and the approvals are
+    // idempotent (keyed on the record id), so a replay finishes whatever the first call died
+    // before. The one thing a replay cannot rebuild is the over-return `excessGallons`, which
+    // is measured once, under the lock, and not stored.
     await this.moveStockIn(depotId, record, condition, actorId);
     if (excessGallons > 0) {
       await this.queueBestEffort(`variance approval for return ${record.id}`, () =>

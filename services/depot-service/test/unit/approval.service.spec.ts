@@ -51,6 +51,20 @@ describe('ApprovalService', () => {
       SUBMITTER,
     );
 
+  it('createOnce raises an approval once per subject and type', async () => {
+    const input = {
+      depotId,
+      type: ApprovalType.OPNAME_VARIANCE,
+      title: 'Selisih',
+      amountIdr: 100,
+      subjectRef: 'rec-1',
+    };
+    expect(await service.createOnce(input, SUBMITTER)).not.toBeNull();
+    expect(await service.createOnce(input, SUBMITTER)).toBeNull();
+    // No subject, no key to dedupe on: it always raises.
+    expect(await service.createOnce({ ...input, subjectRef: undefined }, SUBMITTER)).not.toBeNull();
+  });
+
   /*
    * DEP-05 (owner decision 2026-11-09). An approval is decided AFTER the fact: the opname has
    * already moved the stock. Rejecting used to change a status and nothing else. A type may now

@@ -179,6 +179,12 @@ class SpyApprovalService {
     this.created.push(input);
     return { id: `approval-${this.created.length}` };
   }
+  async createOnce(input: CreateApprovalInput, submittedBy: string): Promise<unknown> {
+    if (this.created.some((c) => c.type === input.type && c.subjectRef === input.subjectRef)) {
+      return null;
+    }
+    return this.create(input, submittedBy);
+  }
   /** DEP-05: reversals the services registered, so a test can fire one as a rejection would. */
   reversals = new Map<string, (a: never, decidedBy: string) => Promise<void>>();
   registerReversal(type: string, fn: (a: never, decidedBy: string) => Promise<void>): void {
@@ -338,6 +344,53 @@ describe('GallonReturnService', () => {
       const again = await submit('submit-0001');
       expect(again.id).toBe(first.id);
       expect(returns.all().filter((r) => r.customerId === CUST)).toHaveLength(1);
+    });
+
+    it('S4: stock move throws once, the retry with the same key shelves the empty exactly once', async () => {
+      await seedFor(CUST, 5);
+      await invRepo.create({
+        depotId,
+        itemType: InventoryItemType.GALON,
+        productId: null,
+        label: 'Galon kosong',
+        unit: 'galon',
+        quantity: 10,
+        minimumStock: 0,
+        sellPrice: null,
+      });
+      jest.spyOn(invRepo, 'applyMovement').mockRejectedValueOnce(new Error('db blip'));
+      await expect(submit('submit-s4')).rejects.toThrow('db blip');
+      await submit('submit-s4');
+      await submit('submit-s4');
+      expect((await invRepo.findLine(depotId, InventoryItemType.GALON, null))?.quantity).toBe(11);
+      expect(returns.all().filter((r) => r.customerId === CUST)).toHaveLength(1);
+    });
+
+    it('S4: a replay raises the damaged-refund approval the first call died before raising', async () => {
+      await seedFor(CUST, 5);
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const original = approvals.create.bind(approvals);
+      approvals.create = async () => {
+        throw new Error('down');
+      };
+      const damaged = () =>
+        service.record(
+          depotId,
+          {
+            customerId: CUST,
+            quantity: 1,
+            condition: GallonCondition.DAMAGED,
+            idempotencyKey: 'submit-dmg',
+          },
+          'staff-1',
+        );
+      await damaged();
+      expect(approvals.ofType(ApprovalType.DEPOSIT_REFUND)).toHaveLength(0);
+      approvals.create = original;
+      await damaged();
+      await damaged();
+      expect(approvals.ofType(ApprovalType.DEPOSIT_REFUND)).toHaveLength(1);
+      warn.mockRestore();
     });
 
     it('a different key, or no key, is a different return', async () => {

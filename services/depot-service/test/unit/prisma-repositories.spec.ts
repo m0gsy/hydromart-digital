@@ -46,6 +46,7 @@ describe('ApprovalPrismaRepository', () => {
     create: jest.fn(),
     findMany: jest.fn(),
     findUnique: jest.fn(),
+    findFirst: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn(),
     groupBy: jest.fn(),
@@ -53,6 +54,14 @@ describe('ApprovalPrismaRepository', () => {
   };
   const prisma = { approval: model } as unknown as PrismaService;
   const repo = new ApprovalPrismaRepository(prisma);
+
+  it('finds the approval already raised about a subject', async () => {
+    model.findFirst.mockResolvedValue(null);
+    expect(await repo.findBySubject('d1', 'GALLON_VARIANCE' as never, 'rec-1')).toBeNull();
+    expect(model.findFirst).toHaveBeenCalledWith({
+      where: { depotId: 'd1', type: 'GALLON_VARIANCE', subjectRef: 'rec-1' },
+    });
+  });
 
   it('counts only the approvals a PERSON decided in the window', async () => {
     const from = new Date('2026-07-01T00:00:00.000Z');
@@ -2299,6 +2308,49 @@ describe('InventoryPrismaRepository', () => {
     });
     stockMovement.findFirst.mockResolvedValue(null);
     expect(await repo.hasMovementForOrder('it-1', 'ord-2')).toBe(false);
+  });
+
+  it('finds an existing movement by type and reason', async () => {
+    stockMovement.findFirst.mockResolvedValue({ delta: -2 });
+    expect(await repo.findMovementByReason('it-1', StockMovementType.ADJUSTMENT, 'r')).toEqual({
+      delta: -2,
+    });
+    expect(stockMovement.findFirst).toHaveBeenCalledWith({
+      where: { itemId: 'it-1', type: 'ADJUSTMENT', reason: 'r' },
+      select: { delta: true },
+    });
+  });
+
+  describe('applyMovementOnce', () => {
+    const move = {
+      itemId: 'it-1',
+      type: StockMovementType.ADJUSTMENT,
+      delta: 2,
+      quantityBefore: 1,
+      quantityAfter: 3,
+      reason: 'Void order o-1',
+      actorId: 'a',
+    } as never;
+
+    it('locks the line row, then checks, so concurrent twins serialise', async () => {
+      stockMovement.findFirst.mockResolvedValue({ id: 'mv-1' });
+      $queryRaw.mockClear();
+      expect(await repo.applyMovementOnce('it-1', move)).toBeNull();
+      const lock = ($queryRaw.mock.calls[0] as unknown[])[0] as string[];
+      expect(lock.join('?')).toMatch(/FOR UPDATE/);
+      // Already written: no second UPDATE, no second movement row.
+      expect($queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes the movement when none exists yet', async () => {
+      stockMovement.findFirst.mockResolvedValue(null);
+      $queryRaw.mockReset();
+      $queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...item, quantity: 3 }]);
+      stockMovement.create.mockResolvedValue({ id: 'mv-2' });
+      const out = await repo.applyMovementOnce('it-1', move);
+      expect(out?.quantity).toBe(3);
+      expect(stockMovement.create).toHaveBeenCalled();
+    });
   });
 
   it('lists movements newest-first, mapping the type', async () => {

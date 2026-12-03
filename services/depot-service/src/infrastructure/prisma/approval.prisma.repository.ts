@@ -55,6 +55,15 @@ export class ApprovalPrismaRepository implements ApprovalRepository {
     return rows.map((r) => this.toRecord(r));
   }
 
+  async findBySubject(
+    depotId: string,
+    type: ApprovalType,
+    subjectRef: string,
+  ): Promise<Approval | null> {
+    const row = await this.prisma.approval.findFirst({ where: { depotId, type, subjectRef } });
+    return row ? this.toRecord(row) : null;
+  }
+
   async findById(id: string): Promise<Approval | null> {
     const row = await this.prisma.approval.findUnique({ where: { id } });
     return row ? this.toRecord(row) : null;
