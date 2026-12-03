@@ -58,6 +58,8 @@ import {
   loadUnpaid,
   saveUnpaid,
   soldBeforeShift,
+  unpaidIsStale,
+  unpaidOrder,
   type CounterMethod,
   type CounterMode,
 } from './till-rules';
@@ -83,7 +85,8 @@ import type {
  * only confirms — it never asks for a second row against the same order.
  */
 type Unpaid = {
-  order: Order;
+  // Only what the card and the retry need: this is what goes to localStorage.
+  order: Pick<Order, 'id' | 'orderNumber' | 'total' | 'customerId'>;
   method: CounterMethod;
   cashReceived: number;
   paymentId: string | null;
@@ -238,6 +241,9 @@ function WalkIn({ depotId }: { depotId: string }) {
     if (wasShiftOpen.current === true && shiftOpen === false) {
       saveHeld(heldScope, []);
       setHeld([]);
+      // Same reason as the baskets: a closed drawer cannot take this payment any more.
+      setUnpaid(null);
+      saveUnpaid(heldScope, null);
     }
     wasShiftOpen.current = shiftOpen;
   }, [shiftOpen, heldScope]);
@@ -279,7 +285,32 @@ function WalkIn({ depotId }: { depotId: string }) {
     setUnpaid(u);
     saveUnpaid(heldScope, u);
   };
-  useEffect(() => setUnpaid(loadUnpaid<Unpaid>(heldScope)), [heldScope]);
+  useEffect(() => {
+    const stored = loadUnpaid<Unpaid>(heldScope);
+    setUnpaid(stored);
+    if (!stored) return;
+    // Voided elsewhere, or paid on another device: the retry could never succeed, so drop it.
+    // A failed read keeps the card — better a retry that errors than a sale nobody chases.
+    let alive = true;
+    void (async () => {
+      try {
+        const o = await api.get<Order>(endpoints.orders.get(stored.order.id), true);
+        const pays = await api.get<Page<Payment>>(
+          endpoints.payments.forOrderStaff(stored.order.id),
+          true,
+        );
+        if (alive && unpaidIsStale(o.status, pays.items)) {
+          setUnpaid(null);
+          saveUnpaid(heldScope, null);
+        }
+      } catch {
+        // keep
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [heldScope]);
 
   // What this depot can actually hand over. Read FIRST, because it is also the list of
   // products the till is allowed to name (see `catalog` below).
@@ -556,11 +587,10 @@ function WalkIn({ depotId }: { depotId: string }) {
     availableById,
   );
   const freeName = (id: string) => productNameById(id) ?? t('opsFix.walkIn.freeUnknown');
-  // #27 / W9: how many galon this basket hands over, free units included like the server
-  // counts them — the ceiling the empties box is bound to, and whether to ask at all.
+  // #27 / W9: the paid galon units — the ceiling the server checks empties against (see
+  // galonUnits) and whether to ask at all.
   const galonQty = galonUnits(
     lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
-    freeItems,
     new Map((catalog.data ?? []).map((p) => [p.id, p.isGallon === true])),
   );
   // What the empties box means for the report: a swap of all, some, or none. Informational —
@@ -784,6 +814,7 @@ function WalkIn({ depotId }: { depotId: string }) {
     setBuyerId(b.buyerId);
     setCash('');
     setMode(b.delivery?.on ? 'DELIVER' : null);
+    setMethod(null);
     setAddrName(b.delivery?.recipient ?? '');
     setAddrPhone(b.delivery?.phone ?? '');
     setAddrLine(b.delivery?.line ?? '');
@@ -916,6 +947,9 @@ function WalkIn({ depotId }: { depotId: string }) {
         else void quote.reload();
         return toast(e.message, 'error');
       }
+      if (e instanceof ApiError && e.code === 'ORDER_EMPTIES_RETURNED_EXCEED_GALLONS') {
+        return toast(t('opsFix.walkIn.emptiesExceed'), 'error');
+      }
       if (e instanceof ApiError && e.code === 'ORDER_INSUFFICIENT_STOCK') {
         stockReloadRef.current();
         // C6: the sale just made belongs in the till's own list.
@@ -948,7 +982,12 @@ function WalkIn({ depotId }: { depotId: string }) {
     if (payMethod === undefined) {
       toast(t('opsFix.walkIn.saleSaved', { order: order.orderNumber }));
     } else {
-      const attempt: Unpaid = { order, method: payMethod, cashReceived, paymentId: null };
+      const attempt: Unpaid = {
+        order: unpaidOrder(order),
+        method: payMethod,
+        cashReceived,
+        paymentId: null,
+      };
       try {
         await settle(attempt);
         toast(t('opsFix.walkIn.saleSaved', { order: order.orderNumber }));
@@ -1072,6 +1111,9 @@ function WalkIn({ depotId }: { depotId: string }) {
             <Button onClick={() => void retrySettle()} disabled={busy}>
               <MoneyIcon size={18} className="mr-1" />
               {t('hrFix.walkIn.retryPayment')}
+            </Button>
+            <Button variant="ghost" onClick={() => keepUnpaid(null)} disabled={busy}>
+              {t('opsFix.walkIn.unpaidDismiss')}
             </Button>
           </div>
         </Card>
@@ -1899,7 +1941,10 @@ function WalkIn({ depotId }: { depotId: string }) {
                   {mode === 'PICKUP'
                     ? t('opsFix.walkIn.modePickupShown')
                     : t('opsFix.walkIn.modeDeliverShown', {
-                        fee: formatIDR(quote.data?.shippingIdr ?? 0),
+                        fee:
+                          quoteFresh && deliveryReady
+                            ? formatIDR(quote.data?.shippingIdr ?? 0)
+                            : '…',
                       })}
                 </p>
               )}

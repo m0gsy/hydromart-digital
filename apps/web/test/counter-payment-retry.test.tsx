@@ -79,6 +79,8 @@ let initiateFails: 'no' | 'network' | 'conflict' = 'no';
 let existingPayments: Array<{ id: string; status: string }> = [];
 
 beforeEach(() => {
+  // W8: an unpaid sale now persists, so the previous test's entry must not leak in.
+  localStorage.clear();
   calls = [];
   confirmFails = [true];
   initiateFails = 'no';

@@ -65,6 +65,8 @@ let recent: Array<Record<string, unknown>> = [];
 let paymentCalls: string[] = [];
 let saleBodies: Array<Record<string, unknown>> = [];
 let confirmFails = false;
+let orderStatus = 'COMPLETED';
+let payments: Array<{ status: string }> = [];
 
 const ORDER = (total: number) => ({
   id: 'o-1',
@@ -83,6 +85,8 @@ beforeEach(() => {
   paymentCalls = [];
   saleBodies = [];
   confirmFails = false;
+  orderStatus = 'COMPLETED';
+  payments = [];
   post.mockReset().mockImplementation(async (path: string, body: Record<string, unknown>) => {
     const p = String(path);
     if (p.includes('/walk-in/quote')) {
@@ -125,6 +129,8 @@ beforeEach(() => {
     }
     if (p.includes('/orders/manage'))
       return { items: recent, total: recent.length, page: 1, limit: 8 };
+    if (p.includes('/for-order/')) return { items: payments };
+    if (/\/orders\/api\/v1\/orders\/o-1$/.test(p)) return { ...ORDER(20000), status: orderStatus };
     if (p.includes('/payment-info') || p.includes('/payment')) {
       return { paymentQrisImageUrl: 'https://x/qr.png', paymentBankAccountNumber: '123' };
     }
@@ -183,7 +189,7 @@ describe('W6 · AMBIL DI DEPOT or ANTAR is chosen every sale', () => {
     await userEvent.click(screen.getByTestId('counter-mode-pickup'));
     expect(screen.getByTestId('counter-mode-shown').textContent).toBe('Ambil di depot');
     await userEvent.click(screen.getByTestId('counter-mode-deliver'));
-    expect(screen.getByTestId('counter-mode-shown').textContent).toMatch(/^Antar · ongkir Rp/);
+    expect(screen.getByTestId('counter-mode-shown').textContent).toBe('Antar · ongkir …');
   });
 });
 
@@ -271,5 +277,61 @@ describe('W10 · the void list only offers what the server will accept', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Batalkan penjualan WI-NEW' }));
     await waitFor(() => expect(document.activeElement?.id).toBe('wi-void-reason'));
+  });
+});
+
+describe('W8 · a stored unpaid entry that can no longer succeed', () => {
+  const key = (scope: string) => `hm.walkin.unpaid.${scope}`;
+  const entry = {
+    order: { id: 'o-1', orderNumber: 'WI-001', total: 20000, customerId: 'c-1' },
+    method: 'CASH',
+    cashReceived: 20000,
+    paymentId: null,
+  };
+  const seed = (scope = 'depot-1.s1') => localStorage.setItem(key(scope), JSON.stringify(entry));
+
+  it('drops a voided sale and a sale paid elsewhere on restore', async () => {
+    seed();
+    orderStatus = 'VOIDED';
+    const first = render(<WalkInPage />, { wrapper });
+    await screen.findByText('Penjualan konter terakhir');
+    await waitFor(() => expect(localStorage.getItem(key('depot-1.s1'))).toBeNull());
+    expect(screen.queryByText(/Pembayaran belum tercatat/)).toBeNull();
+    first.unmount();
+
+    seed();
+    orderStatus = 'COMPLETED';
+    payments = [{ status: 'PAID' }];
+    render(<WalkInPage />, { wrapper });
+    await waitFor(() => expect(localStorage.getItem(key('depot-1.s1'))).toBeNull());
+  });
+
+  it('keeps a live entry, and the dismiss action clears it from storage', async () => {
+    seed();
+    render(<WalkInPage />, { wrapper });
+    expect(await screen.findByText(/Pembayaran belum tercatat/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Hapus catatan' }));
+    expect(screen.queryByText(/Pembayaran belum tercatat/)).toBeNull();
+    expect(localStorage.getItem(key('depot-1.s1'))).toBeNull();
+  });
+
+  it('is cleared when that sale is voided from the recent list', async () => {
+    seed();
+    recent = [{ ...ORDER(20000), createdAt: '2026-12-03T09:00:00.000Z' }];
+    render(<WalkInPage />, { wrapper });
+    expect(await screen.findByText(/Pembayaran belum tercatat/)).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: 'Batalkan penjualan WI-001' }));
+    await userEvent.type(screen.getByLabelText(/Alasan/i), 'salah');
+    await userEvent.click(screen.getByRole('button', { name: /Ya, batalkan/i }));
+    await waitFor(() => expect(screen.queryByText(/Pembayaran belum tercatat/)).toBeNull());
+    expect(localStorage.getItem(key('depot-1.s1'))).toBeNull();
+  });
+
+  it("does not restore another cashier's entry", async () => {
+    seed('depot-1.other');
+    render(<WalkInPage />, { wrapper });
+    await screen.findByText('Penjualan konter terakhir');
+    expect(screen.queryByText(/Pembayaran belum tercatat/)).toBeNull();
+    expect(localStorage.getItem(key('depot-1.other'))).not.toBeNull();
   });
 });

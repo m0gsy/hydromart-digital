@@ -447,6 +447,8 @@ export const opsFix = {
     emptiesRequired: 'Enter how many empty gallons were brought (0 if none).',
     freeShortBlocked: 'Not enough stock for the free bonus. Lower the quantity first.',
     paidFree: 'Paid (free)',
+    unpaidDismiss: 'Dismiss note',
+    emptiesExceed: 'Empty gallons exceed the filled gallons sold. Check the number.',
 
     saleSaved: 'Sale {order} saved.',
     saleVoided: 'Sale {order} voided.',

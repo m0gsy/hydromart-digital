@@ -28,6 +28,8 @@ export const walkIn = {
   emptiesRequired: 'Isi jumlah galon kosong yang dibawa (0 jika tidak ada).',
   freeShortBlocked: 'Stok bonus gratis tidak cukup. Kurangi jumlah dulu.',
   paidFree: 'Lunas (gratis)',
+  unpaidDismiss: 'Hapus catatan',
+  emptiesExceed: 'Galon kosong melebihi galon isi yang dijual. Periksa jumlahnya.',
 
   saleSaved: 'Penjualan {order} tersimpan.',
   saleVoided: 'Penjualan {order} dibatalkan.',

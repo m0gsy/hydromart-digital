@@ -1,5 +1,3 @@
-import type { FreeItem } from '@/lib/counter-free';
-
 /** What a buyer can settle with at the counter. */
 export type CounterMethod = 'CASH' | 'QRIS' | 'TRANSFER';
 /** W6: how the goods leave. Neither is preselected: the cashier asks every buyer. */
@@ -33,16 +31,17 @@ export function canPay(i: PayInputs): boolean {
   return i.total === 0 || i.method !== null;
 }
 
-/** W9: galon units the server will count — paid lines plus free (bonus) units. */
+/**
+ * W9: the galon units the server will accept empties against. order.service.ts walkInSale checks
+ * `emptiesReturned` against galonQuantity(items) BEFORE the promo gift rows are added, and the
+ * quote does not say which free units are BOGO rows (counted) and which are gifts (not), so the
+ * safe ceiling is the paid galon lines.
+ */
 export function galonUnits(
-  lines: readonly FreeItem[],
-  free: readonly FreeItem[],
+  lines: readonly { productId: string; quantity: number }[],
   isGallon: ReadonlyMap<string, boolean>,
 ): number {
-  return [...lines, ...free].reduce(
-    (sum, l) => sum + (isGallon.get(l.productId) ? l.quantity : 0),
-    0,
-  );
+  return lines.reduce((sum, l) => sum + (isGallon.get(l.productId) ? l.quantity : 0), 0);
 }
 
 /**
@@ -84,4 +83,26 @@ export function saveUnpaid(scope: string, value: unknown): void {
   } catch {
     // Storage full or blocked: the card still shows for this session.
   }
+}
+
+/** W8 / PII: the unpaid card and its retry need these four fields, not the whole order. */
+export function unpaidOrder(o: {
+  id: string;
+  orderNumber: string;
+  total: number;
+  customerId: string;
+}) {
+  return { id: o.id, orderNumber: o.orderNumber, total: o.total, customerId: o.customerId };
+}
+
+/** W8: a restored entry is dead when the sale was undone or its money is already booked. */
+export function unpaidIsStale(
+  orderStatus: string,
+  payments: readonly { status: string }[],
+): boolean {
+  return (
+    orderStatus === 'VOIDED' ||
+    orderStatus === 'CANCELLED' ||
+    payments.some((p) => p.status === 'PAID')
+  );
 }

@@ -5,6 +5,8 @@ import {
   canPay,
   emptiesRefused,
   galonUnits,
+  unpaidIsStale,
+  unpaidOrder,
   loadUnpaid,
   saveUnpaid,
   soldBeforeShift,
@@ -63,13 +65,14 @@ describe('galonUnits (W9)', () => {
     ['g', true],
     ['x', false],
   ]);
-  it('counts paid and free galon units like the server', () => {
+  // order.service.ts walkInSale checks emptiesReturned against galonQuantity(items), and the
+  // promo gift rows are only added after that check, so the ceiling is the paid galon lines.
+  it('counts the paid galon lines only', () => {
     const lines = [
       { productId: 'g', quantity: 2 },
       { productId: 'x', quantity: 5 },
     ];
-    expect(galonUnits(lines, [{ productId: 'g', quantity: 1 }], isGallon)).toBe(3);
-    expect(galonUnits(lines, [{ productId: 'x', quantity: 1 }], isGallon)).toBe(2);
+    expect(galonUnits(lines, isGallon)).toBe(2);
   });
 });
 
@@ -101,6 +104,28 @@ describe('soldBeforeShift (W10)', () => {
     expect(soldBeforeShift('2026-12-03T08:01:00.000Z', shift)).toBe(false);
     expect(soldBeforeShift('2026-12-03T07:00:00.000Z', null)).toBe(false);
     expect(soldBeforeShift('2026-12-03T07:00:00.000Z', undefined)).toBe(false);
+  });
+});
+
+describe('unpaid housekeeping (W8)', () => {
+  it('stores only what the card and the retry need', () => {
+    const full = {
+      id: 'o1',
+      orderNumber: 'WI-1',
+      total: 5,
+      customerId: 'c1',
+      customerName: 'Budi',
+      addressLine: 'Jl. Dago',
+      items: [],
+    };
+    expect(unpaidOrder(full)).toEqual({ id: 'o1', orderNumber: 'WI-1', total: 5, customerId: 'c1' });
+  });
+  it('is stale when the sale was voided/cancelled or a payment is already PAID', () => {
+    expect(unpaidIsStale('VOIDED', [])).toBe(true);
+    expect(unpaidIsStale('CANCELLED', [])).toBe(true);
+    expect(unpaidIsStale('COMPLETED', [{ status: 'PAID' }])).toBe(true);
+    expect(unpaidIsStale('COMPLETED', [{ status: 'PENDING' }])).toBe(false);
+    expect(unpaidIsStale('COMPLETED', [])).toBe(false);
   });
 });
 
