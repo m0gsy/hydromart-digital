@@ -9,6 +9,7 @@ import {
   CounterBuyerUnresolvedError,
   CounterBasketChangedError,
   CounterDeliveryUnavailableError,
+  CounterSaleWithCourierError,
   CounterTotalChangedError,
   EmptyCartError,
   InsufficientStockError,
@@ -703,6 +704,94 @@ describe('OrderService.walkInSale', () => {
       expect(promo.quoteForCalls[0].shippingFee).toBe(order.deliveryFee);
       expect(promo.redeemCalls[0].shippingFee).toBe(order.deliveryFee);
       expect(promo.redeemCalls[0].shippingFee).toBe(promo.quoteForCalls[0].shippingFee);
+    });
+
+    /*
+     * Jatiwaringin, 1-3 Dec 2026: "Batalkan penjualan" on a delivery still at the depot gave
+     * the money back and then failed, because the void only reverses a COMPLETED sale. The
+     * cashier read "Penjualan ini sudah dibatalkan.", rang the sale up again, and the first
+     * one went on to the courier and stayed in the day's revenue until a sweep cancelled it.
+     */
+    describe('voiding a delivery that is not finished', () => {
+      const sellDelivery = () =>
+        service.walkInSale(operator, {
+          depotId: DEPOT,
+          lines: [{ productId: catalog.seed({ id: randomUUID(), basePrice: 8000 }).id, quantity: 2 }],
+          deliveryAddress: ADDRESS,
+        });
+      const later = (order: { createdAt: Date }) => new Date(order.createdAt.getTime() + 60_000);
+      const moveTo = async (id: string, ...steps: OrderStatus[]) => {
+        for (const to of steps) {
+          await service.updateStatus(id, to, 'op-1', undefined, '', 'Kurir', '0812');
+        }
+      };
+
+      it('cancels one still at the depot, and owes the money back through the cancellation', async () => {
+        const order = await sellDelivery();
+        await moveTo(order.id, OrderStatus.PREPARING);
+
+        const cancelled = await service.voidCounterSale(operator, order.id, 'Salah input', later(order), 'Bearer t');
+
+        expect(cancelled.status).toBe(OrderStatus.CANCELLED);
+        expect(cancelled.history.at(-1)).toMatchObject({
+          status: OrderStatus.CANCELLED,
+          note: 'Salah input',
+        });
+        // The status is written first and carries the reversal, like any cancellation: the
+        // till's straight refund is what used to run ahead of a write that then failed.
+        expect(paymentReversal.calls).toHaveLength(0);
+        expect(paymentReversal.cancels).toEqual([{ orderId: order.id, reason: 'Salah input' }]);
+        expect(inventory.releaseCalls).toHaveLength(1);
+        expect(inventory.restockCalls).toHaveLength(0);
+      });
+
+      // Rescheduled back to the depot: the courier released it, so it is the depot's to cancel.
+      it('cancels one the courier handed back on a reschedule', async () => {
+        const order = await sellDelivery();
+        await moveTo(
+          order.id,
+          OrderStatus.PREPARING,
+          OrderStatus.DRIVER_ASSIGNED,
+          OrderStatus.PICKED_UP,
+          OrderStatus.ON_DELIVERY,
+          OrderStatus.PREPARING,
+        );
+
+        const cancelled = await service.voidCounterSale(operator, order.id, 'Dobel', later(order), 'Bearer t');
+
+        expect(cancelled.status).toBe(OrderStatus.CANCELLED);
+        expect(paymentReversal.calls).toHaveLength(0);
+      });
+
+      it.each([OrderStatus.DRIVER_ASSIGNED, OrderStatus.PICKED_UP, OrderStatus.ON_DELIVERY])(
+        'refuses one the courier holds (%s) before any money moves',
+        async (held) => {
+          const order = await sellDelivery();
+          const path = [OrderStatus.PREPARING, OrderStatus.DRIVER_ASSIGNED, OrderStatus.PICKED_UP, OrderStatus.ON_DELIVERY];
+          await moveTo(order.id, ...path.slice(0, path.indexOf(held) + 1));
+
+          await expect(
+            service.voidCounterSale(operator, order.id, 'Salah input', later(order), 'Bearer t'),
+          ).rejects.toBeInstanceOf(CounterSaleWithCourierError);
+
+          expect(paymentReversal.calls).toHaveLength(0);
+          expect(paymentReversal.cancels).toHaveLength(0);
+          expect(orders.rows[0].status).toBe(held);
+        },
+      );
+
+      it('says a cancelled one is cancelled, and moves no money', async () => {
+        const order = await sellDelivery();
+        await service.updateStatus(order.id, OrderStatus.CANCELLED, 'op-1', 'Dobel');
+        const cancelsBefore = paymentReversal.cancels.length;
+
+        await expect(
+          service.voidCounterSale(operator, order.id, 'Salah input', later(order), 'Bearer t'),
+        ).rejects.toBeInstanceOf(OrderAlreadyVoidedError);
+
+        expect(paymentReversal.calls).toHaveLength(0);
+        expect(paymentReversal.cancels).toHaveLength(cancelsBefore);
+      });
     });
   });
 

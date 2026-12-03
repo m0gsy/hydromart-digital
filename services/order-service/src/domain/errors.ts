@@ -280,6 +280,20 @@ export class PaymentReversalFailedError extends DomainError {
 }
 
 /** Two cashiers voiding the same sale: only the first may restock and refund it. */
+/**
+ * A counter delivery the courier is carrying: it ends through the courier's own flow (Gagal
+ * antar), which settles the cash they may hold. Refused before any money moves.
+ */
+export class CounterSaleWithCourierError extends DomainError {
+  readonly code = 'COUNTER_SALE_WITH_COURIER';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super(
+      'Pesanan antar ini sedang dibawa kurir, jadi tidak bisa dibatalkan dari kasir. Minta kurir menandai Gagal antar di aplikasinya.',
+    );
+  }
+}
+
 export class OrderAlreadyVoidedError extends DomainError {
   readonly code = 'ORDER_ALREADY_VOIDED';
   readonly status = HTTP_STATUS.CONFLICT;
