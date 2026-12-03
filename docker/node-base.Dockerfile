@@ -8,6 +8,8 @@ FROM node:22.23.4-alpine
 # run `node scripts/sync-node-base.mjs`; scripts/check-node-base.mjs fails CI when a copy differs.
 # The block is the Dockerfile text from the FROM line on, with ` AS node-base` added to FROM.
 RUN apk add --no-cache openssl
+# Alpine fixed these after the node base tags were built (CVE-2026-107494, -124709, -140044); see .trivyignore.
+RUN apk upgrade --no-cache libssl3 libcrypto3 busybox busybox-binsh ssl_client
 # hr-service pulls in onnxruntime-node, whose install script fetches GPU builds for linux x64.
 ENV ONNXRUNTIME_NODE_INSTALL=skip
 ENV NODE_ENV=production
