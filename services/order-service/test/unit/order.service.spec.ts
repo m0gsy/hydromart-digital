@@ -485,6 +485,20 @@ describe('OrderService', () => {
       expect(reversal.cancels).toEqual([{ orderId: id, reason: 'stok habis' }]);
     });
 
+    // D1: the courier still holds the cash, so the refund is REQUESTED (parked for HQ), not executed.
+    it('holdRefund: cancels with a refund request instead of a reversal, and a replay owes it once', async () => {
+      const id = await placeOrder();
+      await service.updateStatus(
+        id, OrderStatus.CANCELLED, 'staff-1', 'Gagal', '', undefined, undefined, undefined, undefined, true,
+      );
+      expect(reversal.cancels).toHaveLength(0);
+      expect(reversal.refundRequests).toEqual([{ orderId: id, reason: 'Gagal' }]);
+      const topics = orders.outbox!.rows.filter((r) => r.orderId === id).map((r) => r.topic);
+      expect(topics).toContain('PAYMENT_REFUND_REQUEST');
+      expect(topics).not.toContain('PAYMENT_REVERSAL');
+      expect(topics).toContain('VOUCHER_RELEASE');
+    });
+
     it('leaves other transitions alone', async () => {
       const id = await placeOrder();
       await service.updateStatus(id, OrderStatus.CONFIRMED, 'staff-1');

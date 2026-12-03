@@ -66,6 +66,7 @@ describe('OutboxPrismaRepository', () => {
         topic: {
           notIn: [
             'PAYMENT_REVERSAL',
+            'PAYMENT_REFUND_REQUEST',
             'FRANCHISE_REVENUE_VOID',
             'REFERRAL_REVERSE',
             'GALLON_ISSUE_VOID',

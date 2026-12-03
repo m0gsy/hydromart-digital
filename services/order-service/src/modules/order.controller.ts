@@ -1113,6 +1113,7 @@ export class OrderController {
       dto.driverPhone,
       dto.estimatedArrivalAt,
       dto.driverId,
+      dto.holdRefund,
     );
   }
 }

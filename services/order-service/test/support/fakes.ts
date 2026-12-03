@@ -1456,6 +1456,12 @@ export class FakePaymentReversal implements PaymentReversalPort {
     if (this.cancelError) throw this.cancelError;
     this.cancels.push({ orderId, reason });
   }
+  /** D1: refunds parked for HQ because the courier still holds the cash. */
+  refundRequests: { orderId: string; reason: string }[] = [];
+  async requestRefundForOrder(orderId: string, reason: string): Promise<void> {
+    if (this.cancelError) throw this.cancelError;
+    this.refundRequests.push({ orderId, reason });
+  }
 }
 
 export class FakeDepotPricing implements DepotPricingPort {
@@ -2074,6 +2080,7 @@ export class InMemoryOutboxRepository implements OutboxRepository {
         r.orderId === orderId &&
         r.status === 'PENDING' &&
         r.topic !== 'PAYMENT_REVERSAL' &&
+        r.topic !== 'PAYMENT_REFUND_REQUEST' &&
         r.topic !== 'FRANCHISE_REVENUE_VOID' &&
         r.topic !== 'REFERRAL_REVERSE' &&
         r.topic !== 'GALLON_ISSUE_VOID',
