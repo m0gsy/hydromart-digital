@@ -73,8 +73,9 @@ export class CourierPayoutService {
 
   /**
    * Records a courier's pay for one completed delivery. Idempotent: the delivery id
-   * is the source ref, so an at-least-once push re-posts nothing. Returns null when no
-   * earning rule is configured (the delivery still happened — never throw upstream).
+   * is the source ref, so an at-least-once push never posts the earning twice; a replay
+   * only re-runs the incentive rungs, which are idempotent on their own source ref.
+   * Returns null when no earning rule is configured (the delivery still happened).
    */
   async recordDeliveryEarning(
     event: DeliveryCompletedEvent,
