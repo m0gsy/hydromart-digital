@@ -3,11 +3,11 @@ import { BadRequestException } from '@nestjs/common';
 import { assertSeriesOptions } from './series';
 
 /**
- * AI-7a: `split=depot`. Only a scalar, non-people metric whose total is a plain sum over depots may
+ * AI-7a: `split=depot`. Only a scalar (and S-01, whose split adds the per-item rows to its own byDepot), non-people metric whose total is a plain sum over depots may
  * be split. A per-depot answer beside a network answer lets a reader subtract small groups, so every
  * people metric, ratio, object, balance and "now" figure refuses it (400).
  */
-export const SPLITTABLE_METRICS: ReadonlySet<string> = new Set(['P-01', 'P-04', 'P-07', 'P-08', 'P-10', 'U-02', 'U-04', 'U-05', 'G-01', 'L-07', 'T-01', 'T-02', 'T-03', 'V-01', 'V-02', 'V-03', 'V-04']);
+export const SPLITTABLE_METRICS: ReadonlySet<string> = new Set(['P-01', 'P-04', 'P-07', 'P-08', 'P-10', 'U-02', 'U-04', 'U-05', 'G-01', 'L-07', 'S-01', 'T-01', 'T-02', 'T-03', 'V-01', 'V-02', 'V-03', 'V-04']);
 
 export interface DepotSplit {
   total: number;

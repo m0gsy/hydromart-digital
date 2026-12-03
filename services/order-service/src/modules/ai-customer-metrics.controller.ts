@@ -91,6 +91,17 @@ export class AiCustomerMetricsController {
     return this.metrics.gallons(toSpans(body.spans));
   }
 
+  @ApiOkResponse({ description: 'heat[weekday 0 = Monday][hour 0..23]: the gallons of gallon-metrics by the order creation time in WIB.' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('gallon-heat')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Gallons sold over spans by weekday and hour (internal service auth)' })
+  gallonHeat(@Body() body: AiSpansDto) {
+    return this.metrics.gallonHeat(toSpans(body.spans));
+  }
+
   @ApiOkResponse({ description: 'refill, partial, beli, notAsked: counter gallon sales by empties brought.' })
   @Public()
   @UseGuards(InternalAuthGuard)

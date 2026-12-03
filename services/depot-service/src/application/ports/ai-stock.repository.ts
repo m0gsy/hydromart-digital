@@ -1,5 +1,6 @@
 import { InventoryItemType } from '../../domain/inventory';
 import { PoLine } from '../../domain/purchase-order';
+import { LabTestKind, LabTestResult, QualityHoldReason } from '../../domain/quality-hold';
 
 /** HD-6 H4: the stock facts the AI read API asks for. Every list is capped; past the cap the repo refuses, never cuts. */
 export interface StockLineRow {
@@ -37,6 +38,26 @@ export interface PurchaseOrderRow {
   lines: PoLine[];
 }
 
+/** One depot's units consumed by orders (negative SALE deltas, sign flipped) in a window, per item type. */
+export interface OrderUseRow {
+  depotId: string;
+  itemType: InventoryItemType;
+  units: number;
+}
+
+/** Depots with the day they were added, and every lab test recorded for them (HD-AK2). */
+export interface LabSource {
+  depots: { id: string; createdAt: Date }[];
+  tests: { depotId: string; kind: LabTestKind; takenOn: string; resultOn: string; result: LabTestResult; labName: string }[];
+}
+
+export interface ActiveHoldRow {
+  depotId: string;
+  reasonCode: QualityHoldReason;
+  note: string | null;
+  startedAt: Date;
+}
+
 export interface AiStockRepository {
   /** Visible (not hidden) stock lines of these depots. */
   stockLines(depotIds: readonly string[]): Promise<StockLineRow[]>;
@@ -55,6 +76,12 @@ export interface AiStockRepository {
   sentPurchaseOrders(depotIds: readonly string[]): Promise<PurchaseOrderRow[]>;
   /** Gallons handed back damaged in `[from, to)`, one row per return. */
   damagedGallons(depotIds: readonly string[], from: Date, to: Date): Promise<{ depotId: string; quantity: number; createdAt: Date }[]>;
+  /** HD-AK2 S-07: per depot and item type, units taken by orders in `[from, to)`: movements with an order and a negative delta only. */
+  orderUse(depotIds: readonly string[], from: Date, to: Date): Promise<OrderUseRow[]>;
+  /** HD-AK2 Q-01: these depots (those that exist) and all their lab tests. */
+  labSource(depotIds: readonly string[]): Promise<LabSource>;
+  /** HD-AK2 Q-02: the ACTIVE hold of each of these depots that has one. */
+  activeHolds(depotIds: readonly string[]): Promise<ActiveHoldRow[]>;
 }
 
 export const AI_STOCK_REPOSITORY = Symbol('AiStockRepository');

@@ -2,11 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { InstantRange } from '../../application/ports/ai-money-sources.port';
 import {
+  ActiveHoldRow,
   AiStockSourcesPort,
   FORECAST_HISTORY_DAYS,
   FORECAST_HORIZON_DAYS,
+  LabTestRow,
   MeterDayRow,
   OpenPurchaseRow,
+  OrderUseRow,
   SalesForecastRow,
   StockLossRow,
   StockPositionRow,
@@ -71,9 +74,12 @@ export class AiStockSourcesHttpAdapter implements AiStockSourcesPort {
         isNum(r.lowLines) &&
         isNum(r.outLines) &&
         isList(r.byType) &&
-        r.byType.every((t) => typeof t.itemType === 'string' && isNum(t.availableUnits) && isNum(t.lines)),
+        r.byType.every((t) => typeof t.itemType === 'string' && isNum(t.availableUnits) && (t.onHandUnits === undefined || isNum(t.onHandUnits)) && isNum(t.lines)),
     );
-    return ok ? (items as unknown as StockPositionRow[]) : null;
+    // An older depot-service has no onHandUnits: it is null, and only what needs it (S-07, S-01 split) says so.
+    if (!ok) return null;
+    for (const r of items) for (const t of r.byType as Record<string, unknown>[]) t.onHandUnits ??= null;
+    return items as unknown as StockPositionRow[];
   }
 
   private async losses(path: 'wastage' | 'opname', depotIds: readonly string[], range: InstantRange): Promise<StockLossRow[] | null> {
@@ -94,6 +100,29 @@ export class AiStockSourcesHttpAdapter implements AiStockSourcesPort {
   async openPurchases(depotIds: readonly string[]): Promise<OpenPurchaseRow[] | null> {
     const items = await this.items('open-purchases', depotIds, {});
     return items && items.every((r) => isNum(r.orders) && isNum(r.valueIdr)) ? (items as unknown as OpenPurchaseRow[]) : null;
+  }
+
+  async orderUse(depotIds: readonly string[], range: InstantRange): Promise<OrderUseRow[] | null> {
+    const items = await this.items('order-use', depotIds, { ...range });
+    return items && items.every((r) => typeof r.itemType === 'string' && isNum(r.units)) ? (items as unknown as OrderUseRow[]) : null;
+  }
+
+  async labTests(depotIds: readonly string[]): Promise<LabTestRow[] | null> {
+    const items = await this.items('lab-tests', depotIds, {});
+    const ok = items?.every((r) => {
+      const l = r.latest as Record<string, unknown> | null;
+      const latest =
+        l === null || (!!l && typeof l === 'object' && typeof l.takenOn === 'string' && typeof l.resultOn === 'string' && typeof l.result === 'string' && typeof l.labName === 'string');
+      return typeof r.kind === 'string' && latest && (r.dueOn === null || typeof r.dueOn === 'string');
+    });
+    return items && ok ? (items as unknown as LabTestRow[]) : null;
+  }
+
+  async holds(depotIds: readonly string[]): Promise<ActiveHoldRow[] | null> {
+    const items = await this.items('holds', depotIds, {});
+    return items && items.every((r) => typeof r.reasonCode === 'string' && (r.note === null || typeof r.note === 'string') && typeof r.startedAt === 'string')
+      ? (items as unknown as ActiveHoldRow[])
+      : null;
   }
 
   async meterDays(depotId: string, from: string, to: string): Promise<MeterDayRow[] | null> {

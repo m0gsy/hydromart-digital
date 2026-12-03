@@ -107,5 +107,7 @@ export interface AiMoneySourcesPort {
    * HD-AK1b: per depot and WIB day of the window, the first and last order created that day (neither cancelled nor
    * void). A depot-day with no order is absent. The window is clipped by the caller to what it may read.
    */
+  /** HD-AK2 P-13: gallons (as G-01 counts them) by `[weekday 0 = Monday][hour 0..23]` in WIB, over these depots and the instants. */
+  gallonHeat(depotIds: readonly string[], range: InstantRange): Promise<number[][] | null>;
   depotOrderDays(depotIds: readonly string[], range: InstantRange): Promise<DepotOrderDayRow[] | null>;
 }

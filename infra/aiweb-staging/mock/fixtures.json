@@ -3,6 +3,7 @@
   "_targets": "Monthly targets (T-01 revenue, T-02 gallons, T-03 orders, T-04 new customers); STG-04 has none on purpose, so the league shows both its target and its usual-day branch.",
   "_headName": "Made-up depot head names (STG-04 has none on purpose: the AI web then writes Kepala depot belum tercatat); firstOrderTime is the usual first-order time D-01 answers.",
   "_depots": "Fake depots for the read API. Every day value = base * weekday factor * (1 + trend * wave of the week), so a depot with a positive trend sits above its usual on some days and below on others; made up, no real depot.",
+  "_stock": "HD-AK2: per depot stock (onHand, available, use14 = units taken by orders over the last 14 complete days, GALON has none), lab tests (takenAgo = days before today, dueOn is computed by the real rule), and a hold (startedDaysAgo). STG-01 has TUTUP cover under 2 days, a FAIL ECOLI and an active LAB_FAIL hold since 2 days ago; STG-02 has a test due in 7 days; STG-03 has no test and no use of TUTUP; STG-04 has a full panel (LENGKAP). Made up.",
   "totpRoles": [
     "DIREKTUR",
     "HEAD_OFFICE",
@@ -39,6 +40,48 @@
         "lastDays": 3,
         "open": 3,
         "overdue": 1
+      },
+      "stock": {
+        "TUTUP": {
+          "onHand": 30,
+          "available": 28,
+          "use14": 280
+        },
+        "SEGEL": {
+          "onHand": 400,
+          "available": 396,
+          "use14": 140
+        },
+        "GALON": {
+          "onHand": 900,
+          "available": 880
+        }
+      },
+      "createdDaysAgo": 400,
+      "labs": [
+        {
+          "kind": "FISIK_MIKRO",
+          "takenAgo": 10,
+          "result": "PASS",
+          "labName": "Lab Contoh A"
+        },
+        {
+          "kind": "ECOLI",
+          "takenAgo": 3,
+          "result": "FAIL",
+          "labName": "Lab Contoh A"
+        },
+        {
+          "kind": "KIMIA",
+          "takenAgo": 20,
+          "result": "PASS",
+          "labName": "Lab Contoh B"
+        }
+      ],
+      "hold": {
+        "reasonCode": "LAB_FAIL",
+        "startedDaysAgo": 2,
+        "note": "Uji E. coli gagal; uji ulang dijadwalkan."
       }
     },
     {
@@ -70,7 +113,45 @@
         "lastDays": 11,
         "open": 2,
         "overdue": 2
-      }
+      },
+      "stock": {
+        "TUTUP": {
+          "onHand": 400,
+          "available": 390,
+          "use14": 280
+        },
+        "SEGEL": {
+          "onHand": 90,
+          "available": 88,
+          "use14": 420
+        },
+        "GALON": {
+          "onHand": 1200,
+          "available": 1180
+        }
+      },
+      "createdDaysAgo": 400,
+      "labs": [
+        {
+          "kind": "FISIK_MIKRO",
+          "takenAgo": 23,
+          "result": "PASS",
+          "labName": "Lab Contoh A"
+        },
+        {
+          "kind": "ECOLI",
+          "takenAgo": 40,
+          "result": "PASS",
+          "labName": "Lab Contoh A"
+        },
+        {
+          "kind": "KIMIA",
+          "takenAgo": 100,
+          "result": "PASS",
+          "labName": "Lab Contoh B"
+        }
+      ],
+      "hold": null
     },
     {
       "id": "00000000-0000-4000-9000-000000000003",
@@ -101,7 +182,26 @@
         "lastDays": 26,
         "open": 0,
         "overdue": 0
-      }
+      },
+      "stock": {
+        "TUTUP": {
+          "onHand": 100,
+          "available": 100,
+          "use14": 0
+        },
+        "SEGEL": {
+          "onHand": 300,
+          "available": 296,
+          "use14": 210
+        },
+        "GALON": {
+          "onHand": 500,
+          "available": 490
+        }
+      },
+      "createdDaysAgo": 60,
+      "labs": [],
+      "hold": null
     },
     {
       "id": "00000000-0000-4000-9000-000000000004",
@@ -126,7 +226,33 @@
         "lastDays": null,
         "open": 0,
         "overdue": 0
-      }
+      },
+      "stock": {
+        "TUTUP": {
+          "onHand": 250,
+          "available": 248,
+          "use14": 140
+        },
+        "SEGEL": {
+          "onHand": 250,
+          "available": 250,
+          "use14": 350
+        },
+        "GALON": {
+          "onHand": 700,
+          "available": 690
+        }
+      },
+      "createdDaysAgo": 400,
+      "labs": [
+        {
+          "kind": "LENGKAP",
+          "takenAgo": 5,
+          "result": "PASS",
+          "labName": "Lab Contoh B"
+        }
+      ],
+      "hold": null
     }
   ],
   "users": [

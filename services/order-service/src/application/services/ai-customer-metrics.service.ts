@@ -80,6 +80,16 @@ export class AiCustomerMetricsService {
     return this.repo.gallonsSold(spans).then((byDepot) => ({ gallons: byDepot.reduce((s, r) => s + r.gallons, 0), byDepot }));
   }
 
+  /** Gallons by weekday (0 = Monday) and hour (0..23) in the business zone, always the full 7 x 24 grid. */
+  async gallonHeat(spans: readonly AiSpan[]): Promise<{ heat: number[][] }> {
+    this.check(spans);
+    const heat = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+    for (const c of await this.repo.gallonHeat(spans, this.config.businessTimeZone)) {
+      if (c.weekday >= 1 && c.weekday <= 7 && c.hour >= 0 && c.hour <= 23) heat[c.weekday - 1]![c.hour]! += c.gallons;
+    }
+    return { heat };
+  }
+
   refill(spans: readonly AiSpan[]): Promise<RefillSplitStats> {
     this.check(spans);
     return this.repo.refillSplit(spans);

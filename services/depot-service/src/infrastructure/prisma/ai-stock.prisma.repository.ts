@@ -1,14 +1,18 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 
 import {
+  ActiveHoldRow,
   AiStockRepository,
+  LabSource,
   MovementRow,
+  OrderUseRow,
   PurchaseOrderRow,
   RejectedOpnameRow,
   StockLineRow,
 } from '../../application/ports/ai-stock.repository';
 import { InventoryItemType } from '../../domain/inventory';
 import { PoLine } from '../../domain/purchase-order';
+import { LabTestKind, LabTestResult, QualityHoldReason } from '../../domain/quality-hold';
 import { LENT_GALLON_REASON, OPNAME_REVERSAL_REASON } from '../../domain/stock-reasons';
 import { PrismaService } from './prisma.service';
 
@@ -165,5 +169,52 @@ export class AiStockPrismaRepository implements AiStockRepository {
       take: AI_STOCK_ROW_CAP + 1,
     });
     return guard(rows);
+  }
+
+  async orderUse(depotIds: readonly string[], from: Date, to: Date): Promise<OrderUseRow[]> {
+    // One sum per stock line (at most a few per depot), then the line's depot and type: never a row per movement.
+    const sums = await this.prisma.stockMovement.groupBy({
+      by: ['itemId'],
+      where: { orderId: { not: null }, delta: { lt: 0 }, item: { depotId: { in: [...depotIds] } }, createdAt: { gte: from, lt: to } },
+      _sum: { delta: true },
+    });
+    if (sums.length === 0) return [];
+    const items = await this.prisma.inventoryItem.findMany({
+      where: { id: { in: sums.map((r) => r.itemId) } },
+      select: { id: true, depotId: true, itemType: true },
+    });
+    const line = new Map(items.map((i) => [i.id, i]));
+    const out = new Map<string, OrderUseRow>();
+    for (const r of sums) {
+      const i = line.get(r.itemId);
+      if (!i) continue;
+      const row = out.get(`${i.depotId}|${i.itemType}`) ?? { depotId: i.depotId, itemType: i.itemType as InventoryItemType, units: 0 };
+      row.units += -(r._sum.delta ?? 0);
+      out.set(`${i.depotId}|${i.itemType}`, row);
+    }
+    return [...out.values()];
+  }
+
+  async labSource(depotIds: readonly string[]): Promise<LabSource> {
+    const [depots, tests] = await Promise.all([
+      this.prisma.depot.findMany({ where: { id: { in: [...depotIds] } }, select: { id: true, createdAt: true } }),
+      this.prisma.depotLabTest.findMany({
+        where: { depotId: { in: [...depotIds] } },
+        select: { depotId: true, kind: true, takenOn: true, resultOn: true, result: true, labName: true },
+        take: AI_STOCK_ROW_CAP + 1,
+      }),
+    ]);
+    return {
+      depots,
+      tests: guard(tests).map((t) => ({ ...t, kind: t.kind as LabTestKind, result: t.result as LabTestResult })),
+    };
+  }
+
+  async activeHolds(depotIds: readonly string[]): Promise<ActiveHoldRow[]> {
+    const rows = await this.prisma.depotQualityHold.findMany({
+      where: { depotId: { in: [...depotIds] }, status: 'ACTIVE' },
+      select: { depotId: true, reasonCode: true, note: true, startedAt: true },
+    });
+    return rows.map((r) => ({ ...r, reasonCode: r.reasonCode as QualityHoldReason }));
   }
 }

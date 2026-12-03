@@ -28,7 +28,7 @@ function answer(body: unknown, ok = true) {
 
 afterEach(() => jest.restoreAllMocks());
 
-const position = { depotId: D1, lines: 4, lowLines: 1, outLines: 0, byType: [{ itemType: 'GALON', availableUnits: 9, lines: 2 }] };
+const position = { depotId: D1, lines: 4, lowLines: 1, outLines: 0, byType: [{ itemType: 'GALON', availableUnits: 9, onHandUnits: 10, lines: 2 }] };
 const lossRow = { depotId: D1, itemType: 'GALON', units: 3, valueIdr: null, unpricedUnits: 3 };
 const meterRow = { day: '2026-11-02', meterLiters: 2600, soldLiters: 2430, varianceLiters: 170, varianceGallons: 8.95, varianceIdr: null, sourceLiters: null, roYieldPct: null };
 
@@ -135,5 +135,63 @@ describe('AiStockSourcesHttpAdapter (HD-6 H4), forecast-service', () => {
     jest.restoreAllMocks();
     answer({}, false);
     await expect(adapter().salesForecast(D1)).resolves.toBeNull();
+  });
+});
+
+describe('AiStockSourcesHttpAdapter, a depot-service without onHandUnits', () => {
+  it('still answers position, with onHandUnits null; a non-number onHandUnits is refused', async () => {
+    const bare = { itemType: 'GALON', availableUnits: 9, lines: 2 };
+    answer({ items: [{ ...position, byType: [bare] }] });
+    await expect(adapter().position([D1])).resolves.toEqual([{ ...position, byType: [{ ...bare, onHandUnits: null }] }]);
+    answer({ items: [{ ...position, byType: [{ ...bare, onHandUnits: 'x' }] }] });
+    await expect(adapter().position([D1])).resolves.toBeNull();
+  });
+});
+
+describe('AiStockSourcesHttpAdapter HD-AK2: order use, lab tests, holds', () => {
+  const test = { depotId: D1, kind: 'ECOLI', latest: { takenOn: '2026-12-01', resultOn: '2026-12-02', result: 'FAIL', labName: 'Lab A' }, dueOn: '2027-03-01' };
+  const hold = { depotId: D1, reasonCode: 'LAB_FAIL', note: null, startedAt: '2026-11-23T03:00:00.000Z' };
+
+  it('asks the three internal routes and returns what they answer', async () => {
+    const u = answer({ items: [{ depotId: D1, itemType: 'TUTUP', units: 4 }] });
+    await expect(adapter().orderUse([D1], RANGE)).resolves.toEqual([{ depotId: D1, itemType: 'TUTUP', units: 4 }]);
+    expect(u[0].url.pathname).toBe('/api/v1/internal/ai-stock/order-use');
+    expect(u[0].url.searchParams.get('from')).toBe(RANGE.from);
+    const l = answer({ items: [test, { depotId: D1, kind: 'LENGKAP', latest: null, dueOn: null }] });
+    await expect(adapter().labTests([D1])).resolves.toHaveLength(2);
+    expect(l[0].url.pathname).toBe('/api/v1/internal/ai-stock/lab-tests');
+    const h = answer({ items: [hold, { ...hold, depotId: D1, note: 'x' }] });
+    await expect(adapter().holds([D1])).resolves.toHaveLength(2);
+    expect(h[0].url.pathname).toBe('/api/v1/internal/ai-stock/holds');
+  });
+
+  it.each([
+    ['a use row without units', { items: [{ depotId: D1, itemType: 'TUTUP', units: 'x' }] }],
+    ['a use row for a depot nobody asked about', { items: [{ depotId: D2, itemType: 'TUTUP', units: 1 }] }],
+  ])('order use is null for %s', async (_n, body) => {
+    answer(body);
+    await expect(adapter().orderUse([D1], RANGE)).resolves.toBeNull();
+  });
+
+  it.each([
+    ['no kind', { items: [{ ...test, kind: 3 }] }],
+    ['a latest that is not an object', { items: [{ ...test, latest: 'x' }] }],
+    ['a latest without its fields', { items: [{ ...test, latest: { takenOn: 'a' } }] }],
+    ['a latest that is missing', { items: [{ depotId: D1, kind: 'ECOLI', dueOn: null }] }],
+    ['a due day that is a number', { items: [{ ...test, dueOn: 5 }] }],
+    ['a failed read', 'throw'],
+  ])('lab tests are null for %s', async (_n, body) => {
+    answer(body);
+    await expect(adapter().labTests([D1])).resolves.toBeNull();
+  });
+
+  it.each([
+    ['no reason', { items: [{ ...hold, reasonCode: 1 }] }],
+    ['a note that is a number', { items: [{ ...hold, note: 1 }] }],
+    ['no start', { items: [{ ...hold, startedAt: null }] }],
+    ['a failed read', 'throw'],
+  ])('holds are null for %s', async (_n, body) => {
+    answer(body);
+    await expect(adapter().holds([D1])).resolves.toBeNull();
   });
 });

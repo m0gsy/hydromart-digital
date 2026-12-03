@@ -22,7 +22,7 @@
 //   POST /crm/api/v1/notifications/external/ai-lead-notice   n8n's relay of a public form lead or its SLA reminder (AI-14)
 //   POST /crm/api/v1/notifications/external/ai-cs-notice   n8n's relay of a CS chat handoff or a slow chat (AI-11)
 //   GET|POST /crm/api/v1/whatsapp/opt-outs   the WhatsApp STOP list the AI web pulls and pushes (HD-12/13): an empty list, items accepted
-//   GET  /dashboard/api/v1/ai/read/scope|money|gallons|customers|targets|hr|visits   the read API: made-up numbers
+//   GET  /dashboard/api/v1/ai/read/scope|money|stock|gallons|customers|targets|hr|visits   the read API: made-up numbers
 //                                       derived from the date (money has P-04; targets T-01..T-04, T-03 = P-04, T-04 = C-01); a depot-bound person sees one depot
 //   GET  /dashboard/api/v1/dashboard/pending-approvals   the queues a person decides
 //   GET  /depot/api/v1/ai/crm/legacy-applications , /auth/api/v1/ai/crm/pic-candidates   fake applicants and PIC candidates (HD-21)
@@ -157,8 +157,10 @@ function bounds(unit, date) {
 const READ = {
   money: {
     'P-01': 'Rp', 'P-04': 'pesanan', 'P-07': 'pesanan', 'P-08': 'pesanan, Rp', 'P-02': 'Rp', 'P-03': 'Rp', 'U-01': 'Rp', 'U-02': 'Rp, transaksi', 'U-04': 'Rp', 'U-05': 'Rp',
-    'L-06': 'Rp', 'L-07': 'Rp', 'L-08': 'persen', 'L-09': 'Rp', 'D-01': 'depot-hari',
+    'L-06': 'Rp', 'L-07': 'Rp', 'L-08': 'persen', 'L-09': 'Rp', 'D-01': 'depot-hari', 'P-13': 'pesanan, Rp',
   },
+  // HD-AK2: stock now (S-01 per item with split=depot, S-07 cover days), lab tests (Q-01) and the quality hold (Q-02).
+  stock: { 'S-01': 'unit, baris', 'S-07': 'hari', 'Q-01': 'depot x jenis uji', 'Q-02': 'depot' },
   hr: { 'H-01': 'orang', 'H-02': 'hari', 'H-07': 'persen' },
   visits: { 'V-01': 'kunjungan', 'V-02': 'hari', 'V-03': 'tindak lanjut', 'V-04': 'temuan' },
   gallons: { 'G-01': 'galon' },
@@ -172,10 +174,12 @@ const READ_UNITS = new Set(['day', 'week', 'month', 'year']);
 const EXTRA = new Set(
   Object.keys(READ.hr).map((m) => `hr:${m}`).concat(
     Object.keys(READ.visits).map((m) => `visits:${m}`),
-    ['P-02', 'P-03', 'P-08', 'U-01', 'U-02', 'U-04', 'U-05', 'L-06', 'L-07', 'L-08', 'L-09', 'D-01'].map((m) => `money:${m}`),
+    ['P-02', 'P-03', 'P-08', 'U-01', 'U-02', 'U-04', 'U-05', 'L-06', 'L-07', 'L-08', 'L-09', 'D-01', 'P-13'].map((m) => `money:${m}`),
+    Object.keys(READ.stock).map((m) => `stock:${m}`),
   ),
 );
-const SPLITTABLE = new Set(['P-08', 'L-07', 'U-02', 'U-04', 'U-05', 'V-01', 'V-02', 'V-03', 'V-04']);
+// S-01 takes split=depot too (per-item rows); S-07, Q-01 and Q-02 are per depot already.
+const SPLITTABLE = new Set(['S-01', 'P-08', 'L-07', 'U-02', 'U-04', 'U-05', 'V-01', 'V-02', 'V-03', 'V-04']);
 // HD-AK1: bucket=day (one entry per day of from..to, at most 62) and untilTime (an order cut at a WIB clock time).
 const BUCKET = new Set(['P-01', 'P-04', 'P-07', 'G-01', 'U-04', 'U-05', 'C-01']);
 const UNTIL_TIME = new Set(['P-01', 'P-04']);
@@ -197,6 +201,17 @@ export const REMINDER_KINDS = ['SUBSCRIPTION_TOMORROW', 'POINTS_EXPIRING', 'UNPA
 const ACCESS_PER_REQUESTER = 3;
 const ACCESS_PER_HOUR = 30;
 const HOUR_MS = 3_600_000;
+
+// HD-AK2: the lab rule of depot-service (LAB_TEST_EVERY_DAYS) and the day arithmetic of the stock answers.
+const LAB_EVERY_DAYS = { FISIK_MIKRO: 30, ECOLI: 90, KIMIA: 180 };
+// The reminder clock never starts before this day (a depot added earlier, or never tested, counts from it).
+const LAB_CLOCK_STARTS_ON = '2026-11-27';
+const LAB_KINDS = ['FISIK_MIKRO', 'ECOLI', 'KIMIA', 'LENGKAP'];
+const STOCK_ITEMS = ['TUTUP', 'SEGEL', 'GALON'];
+const COVER_WINDOW_DAYS = 14;
+const r1 = (n) => Math.round(n * 10) / 10;
+// Orders by hour of the day (sums to 1): a morning and an evening peak, nothing at night.
+const HOUR_SHARE = [0, 0, 0, 0, 0, 0.02, 0.06, 0.1, 0.1, 0.07, 0.05, 0.05, 0.06, 0.05, 0.04, 0.05, 0.08, 0.1, 0.09, 0.05, 0.02, 0.01, 0, 0];
 
 function loadFixtures(path) {
   const f = JSON.parse(readFileSync(path, 'utf8'));
@@ -646,6 +661,81 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
   }
   const todayWib = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(now());
 
+  /** HD-AK2: [weekday 0 = Monday][hour] of a depot metric over the days n0..n1, split by the hour shares. */
+  function heatOf(depots, metric, from, to) {
+    const heat = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+    for (const d of depots) {
+      for (let n = from; n <= to; n += 1) {
+        const total = dayValue(d, metric, n);
+        for (let h = 0; h < 24; h += 1) heat[(n + 3) % 7][h] += Math.round(total * HOUR_SHARE[h]);
+      }
+    }
+    return heat;
+  }
+
+  /** HD-AK2: the day a lab test of `kind` falls due: one interval after the latest test of the kind or a LENGKAP, or after the depot was added. */
+  function labDue(d, kind, today) {
+    const ago = d.labs.filter((t) => t.kind === kind || t.kind === 'LENGKAP').map((t) => t.takenAgo);
+    const last = today - (ago.length > 0 ? Math.min(...ago) : d.createdDaysAgo);
+    return isoOf(Math.max(last, dayNo(LAB_CLOCK_STARTS_ON)) + LAB_EVERY_DAYS[kind]);
+  }
+
+  /** HD-AK2: the stock group's S-01 (with split=depot), S-07, Q-01 and Q-02, all about now. */
+  function stockRoute(metric, depots, split, answer) {
+    const today = dayNo(todayWib());
+    const nowDate = isoOf(today);
+    if (metric === 'S-01') {
+      const items = (d) => STOCK_ITEMS.map((item) => ({ item, onHand: d.stock[item].onHand, available: d.stock[item].available }));
+      const byType = {};
+      for (const d of depots) for (const i of items(d)) byType[i.item] = (byType[i.item] ?? 0) + i.available;
+      const lines = depots.length * STOCK_ITEMS.length;
+      const value = {
+        depots: depots.length,
+        lines,
+        lowLines: depots.reduce((a, d) => a + STOCK_ITEMS.filter((i) => d.stock[i].use14 > 0 && (d.stock[i].onHand * COVER_WINDOW_DAYS) / d.stock[i].use14 < 2).length, 0),
+        outLines: 0,
+        availableByType: byType,
+        byDepot: depots.map((d) => ({ depotId: d.id, lines: STOCK_ITEMS.length, lowLines: STOCK_ITEMS.filter((i) => d.stock[i].use14 > 0 && (d.stock[i].onHand * COVER_WINDOW_DAYS) / d.stock[i].use14 < 2).length, outLines: 0, ...(split ? { items: items(d) } : {}) })),
+      };
+      return answer('day', nowDate, { value, label: 'posisi saat ini (data contoh)' });
+    }
+    if (metric === 'S-07') {
+      const byDepot = depots.map((d) => ({
+        depotId: d.id,
+        code: d.code,
+        items: STOCK_ITEMS.map((item) => {
+          const s = d.stock[item];
+          if (item === 'GALON') return { item, onHand: s.onHand, dailyUse: null, coverDays: null, reason: 'tidak berlaku' };
+          if (!(s.use14 > 0)) return { item, onHand: s.onHand, dailyUse: 0, coverDays: null, reason: 'belum ada pemakaian' };
+          return { item, onHand: s.onHand, dailyUse: r1(s.use14 / COVER_WINDOW_DAYS), coverDays: r1((s.onHand * COVER_WINDOW_DAYS) / s.use14) };
+        }),
+      }));
+      return answer('day', nowDate, { value: { windowDays: COVER_WINDOW_DAYS, byDepot }, label: 'cukup untuk N hari (data contoh)' });
+    }
+    if (metric === 'Q-01') {
+      const byDepot = depots.map((d) => ({
+        depotId: d.id,
+        code: d.code,
+        tests: LAB_KINDS.map((kind) => {
+          const t = d.labs.filter((x) => x.kind === kind).sort((a, b) => a.takenAgo - b.takenAgo)[0];
+          return {
+            kind,
+            latest: t ? { takenOn: isoOf(today - t.takenAgo), resultOn: isoOf(today - t.takenAgo + 1), result: t.result, labName: t.labName } : null,
+            dueOn: kind === 'LENGKAP' ? null : labDue(d, kind, today),
+          };
+        }),
+      }));
+      return answer('day', nowDate, { value: { byDepot }, label: 'uji lab air (data contoh)' });
+    }
+    const wib = (n) => new Date(Date.parse(`${isoOf(n)}T09:00:00+07:00`)).toISOString();
+    const byDepot = depots.map((d) => ({
+      depotId: d.id,
+      code: d.code,
+      hold: d.hold ? { active: true, startedAt: wib(today - d.hold.startedDaysAgo), reasonCode: d.hold.reasonCode, note: d.hold.note } : { active: false },
+    }));
+    return answer('day', nowDate, { value: { byDepot }, label: 'hold mutu air (data contoh)' });
+  }
+
   function envelope(depots, unit, date, over) {
     const [from, to] = bounds(unit, date);
     const wib = (n) => new Date(Date.parse(`${isoOf(n)}T00:00:00+07:00`)).toISOString();
@@ -804,6 +894,29 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     const held = (reason, u = unit, d = date) => answer(u, d, { value: null, status: 'ditahan', reason });
     const [from, to] = bounds(unit, date);
     const people = depots.reduce((a, d) => a + d.people, 0);
+
+    if (group === 'stock') return stockRoute(metric, depots, split, answer);
+
+    if (metric === 'P-13') {
+      // HD-AK2: orders and gallons by weekday x hour (WIB), made up from the day values; weekday 0 = Monday.
+      const heat = heatOf(depots, 'P-07', from, to);
+      const heatGallons = heatOf(depots, 'G-01', from, to);
+      const orders = heat.reduce((a, row) => a + row.reduce((x, y) => x + y, 0), 0);
+      const avg = depots.length === 0 ? 0 : depots.reduce((a, d) => a + d.base['P-01'] / d.base['P-07'], 0) / depots.length;
+      return answer(unit, date, {
+        value: {
+          heat,
+          heatGallons,
+          byWeekday: heat.map((row, weekday) => {
+            const o = row.reduce((x, y) => x + y, 0);
+            return { weekday, orders: o, revenueIdr: Math.round(o * avg) };
+          }),
+          byArea: [{ label: 'Bekasi', orders, revenueIdr: Math.round(orders * avg) }],
+          otherAreas: { orders: 0, revenueIdr: 0 },
+        },
+        label: 'pesanan menurut hari dan jam WIB; heatGallons = galon seperti G-01 (data contoh)',
+      });
+    }
 
     if (metric === 'D-01') {
       // HD-AK1b, the depot-day status. Made up but fixed: every past day is closed, except yesterday of STG-02 (not closed yet);
@@ -1420,7 +1533,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
       }
       if (req.method === 'GET' && path.startsWith('/dashboard/api/v1/ai/read/')) {
         const group = path.slice('/dashboard/api/v1/ai/read/'.length);
-        if (['scope', 'money', 'gallons', 'customers', 'targets', 'hr', 'visits'].includes(group)) {
+        if (['scope', 'money', 'stock', 'gallons', 'customers', 'targets', 'hr', 'visits'].includes(group)) {
           const [status, body] = readRoute(req, group, url.searchParams);
           return send(res, status, body);
         }

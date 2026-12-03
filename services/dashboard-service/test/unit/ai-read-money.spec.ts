@@ -66,6 +66,13 @@ const money = (o: Partial<DepotMoneyRow>): DepotMoneyRow => ({
   ...o,
 });
 
+/** A 7 x 24 grid of gallons (weekday 0 = Monday) with the given [weekday, hour, gallons] cells. */
+const grid = (cells: number[][]): number[][] => {
+  const g = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+  for (const [w, h, n] of cells) g[w][h] = n;
+  return g;
+};
+
 function build(scope: ReadScope = WHOLE, wide?: ReadScope) {
   const sources = {
     salesSummary: jest.fn(async (): Promise<DepotSalesRow[] | null> => [
@@ -82,6 +89,7 @@ function build(scope: ReadScope = WHOLE, wide?: ReadScope) {
       byArea: [{ area: 'Bekasi', orders: 3, revenueIdr: 300_000 }],
       otherAreas: { orders: 1, revenueIdr: 10_000 },
     })),
+    gallonHeat: jest.fn(async (): Promise<number[][] | null> => grid([[0, 9, 4], [6, 23, 1]])),
     money: jest.fn(async (kind: string): Promise<DepotMoneyRow[] | null> => {
       if (kind === 'refunded') {
         return [money({ orderId: 'o1', amountIdr: 15_000 }), money({ orderId: 'o2', amountIdr: 7_000 })];
@@ -206,10 +214,23 @@ describe('MoneyMetricsService: sales (3.1)', () => {
     const { ask } = build();
     expect((await ask('P-13')).value).toEqual({
       heat: [[1, 2], [3, 4]],
+      heatGallons: grid([[0, 9, 4], [6, 23, 1]]),
       byWeekday: [{ weekday: 1, orders: 3, revenueIdr: 300_000 }],
       byArea: [{ label: 'Bekasi', orders: 3, revenueIdr: 300_000 }],
       otherAreas: { orders: 1, revenueIdr: 10_000 },
     });
+  });
+
+  it('heatGallons adds the grids of every stretch, and is null (not 0) when the gallon read fails, the rest still answering', async () => {
+    const two = scopeOf([span(D1, '2026-11-01', '2026-11-15'), span(D2, '2026-11-01', '2026-11-30')]);
+    const a = build(two);
+    const v = (await a.ask('P-13')).value as { heatGallons: number[][] };
+    expect(a.sources.gallonHeat).toHaveBeenCalledTimes(2);
+    expect(v.heatGallons[0][9]).toBe(8);
+    expect(v.heatGallons[6][23]).toBe(2);
+    const b = build();
+    b.sources.gallonHeat.mockResolvedValue(null);
+    expect(await b.ask('P-13')).toMatchObject({ status: 'ok', value: { heatGallons: null, byWeekday: [{ weekday: 1 }] } });
   });
 
   it('keeps the ten biggest cities, ties by name, the weekdays in order, and counts the rest as other', async () => {

@@ -96,6 +96,14 @@ export class AiMoneySourcesHttpAdapter implements AiMoneySourcesPort {
     }));
   }
 
+  async gallonHeat(depotIds: readonly string[], range: InstantRange): Promise<number[][] | null> {
+    const spans = depotIds.map((depotId) => ({ depotId, ...range }));
+    const body = (await this.call(`${this.config.orderServiceUrl}/api/v1/reports/internal/gallon-heat`, { method: 'POST', body: { spans } })) as { heat?: unknown } | null;
+    const heat = body?.heat;
+    const whole = Array.isArray(heat) && heat.length === 7 && heat.every((row) => Array.isArray(row) && row.length === 24 && row.every((n) => Number.isInteger(n) && n >= 0));
+    return whole ? (heat as number[][]) : null;
+  }
+
   async timeArea(depotIds: readonly string[], range: InstantRange): Promise<TimeAreaRows | null> {
     const body = (await this.call(
       `${this.config.orderServiceUrl}/api/v1/reports/internal/time-area-all?${this.q({ depotIds: depotIds.join(','), ...range })}`,
