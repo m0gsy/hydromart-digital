@@ -159,6 +159,11 @@ class FakeRepo implements LoanRequestRepository {
       .slice(0, limit)
       .map((r) => r.id);
   }
+  /** Loans the approval created that never got linked (request id -> loan id). */
+  unlinked = new Map<string, string>();
+  async findLoanForApproval(id: string): Promise<string | null> {
+    return this.unlinked.get(id) ?? null;
+  }
   async reopen(id: string): Promise<void> {
     const row = this.rows.find((r) => r.id === id)!;
     if (row.status !== 'APPROVED' || row.loanId !== null) return;
@@ -203,6 +208,24 @@ describe('LoanRequestService.reopenOrphaned (HR-15)', () => {
     seed(repo, { status: 'REJECTED' });
     expect(await svc.reopenOrphaned(NOW)).toEqual({ reopened: 0 });
     expect(repo.rows.map((r) => r.status)).toEqual(['APPROVED', 'APPROVED', 'REJECTED']);
+  });
+
+  it('an approval whose loan exists but was never linked is linked, not reopened (no second loan)', async () => {
+    const { svc, repo } = make();
+    seed(repo, {});
+    repo.unlinked.set('lr-1', 'loan-9');
+    expect(await svc.reopenOrphaned(NOW)).toEqual({ reopened: 0 });
+    expect(repo.rows[0]).toMatchObject({ status: 'APPROVED', loanId: 'loan-9' });
+  });
+
+  it('one request that cannot be linked does not stop the rest', async () => {
+    const { svc, repo } = make();
+    seed(repo, {});
+    seed(repo, {});
+    repo.unlinked.set('lr-1', 'loan-9');
+    jest.spyOn(repo, 'attachLoan').mockRejectedValueOnce(new Error('db blip'));
+    expect(await svc.reopenOrphaned(NOW)).toEqual({ reopened: 1 });
+    expect(repo.rows[0]).toMatchObject({ status: 'APPROVED', loanId: null });
   });
 
   it('one request that cannot be reopened does not stop the rest', async () => {
@@ -507,6 +530,16 @@ describe('LoanRequestService.decide — concurrent deciders', () => {
     expect(repo.rows[0].status).toBe('APPROVED');
   });
 
+  it('a lost guarded decide that reads PENDING (or missing) still answers generically', async () => {
+    const { svc, repo } = make();
+    const r = await svc.submit(staff, APPLY);
+    jest.spyOn(repo, 'decide').mockResolvedValueOnce(null);
+    await expect(svc.cancel(staff, r.id)).rejects.toThrow(/sudah diputuskan/);
+    jest.spyOn(repo, 'decide').mockResolvedValueOnce(null);
+    jest.spyOn(repo, 'findById').mockResolvedValueOnce(r).mockResolvedValueOnce(null);
+    await expect(svc.cancel(staff, r.id)).rejects.toThrow(/sudah diputuskan/);
+  });
+
   it('withdrawing a request that was decided meanwhile is refused', async () => {
     const { svc, repo } = make();
     const r = await svc.submit(staff, APPLY);
@@ -516,8 +549,30 @@ describe('LoanRequestService.decide — concurrent deciders', () => {
       return real(id, decision);
     });
 
-    await expect(svc.cancel(staff, r.id)).rejects.toThrow(/sudah diputuskan/);
+    await expect(svc.cancel(staff, r.id)).rejects.toThrow(/sudah ditolak/);
     expect(repo.rows[0].status).toBe('REJECTED');
+  });
+});
+
+describe('LoanRequestService.decide — expiry loses to a concurrent decision (S7)', () => {
+  it.each([
+    ['APPROVED', /sudah disetujui/],
+    ['REJECTED', /sudah ditolak/],
+    ['CANCELLED', /sudah dibatalkan/],
+  ])('reports the real state when the request is already %s', async (status, message) => {
+    const { svc, repo } = make();
+    const r = await svc.submit(staff, APPLY);
+    (repo.rows[0] as { createdAt: Date }).createdAt = new Date(Date.now() - 10 * 86_400_000);
+    const real = repo.decide.bind(repo);
+    jest.spyOn(repo, 'decide').mockImplementationOnce(async (id, decision) => {
+      await real(id, { ...decision, status: status as 'APPROVED', decidedBy: 'someone-else' });
+      return real(id, decision);
+    });
+
+    await expect(
+      svc.decide(asv, r.id, { approve: true, seenUpdatedAt: r.updatedAt.toISOString() } as never),
+    ).rejects.toThrow(message);
+    expect(repo.rows[0].status).toBe(status);
   });
 });
 
@@ -532,13 +587,13 @@ describe('LoanRequestService.decide', () => {
       seenUpdatedAt: r.updatedAt.toISOString(),
     });
     expect(decided).toMatchObject({ status: 'APPROVED', loanId: 'loan-1', decidedBy: ASV });
-    // `note` is the WORD, never the request id: payroll prints this straight onto a payslip.
+    // `note` is short and carries 8 chars of the request id (the link the sweep uses); never the full UUID.
     expect(created[0]).toEqual({
       employeeId: 'emp-1',
       principal: 500_000,
       installmentAmount: 100_000,
       startPeriod: '2026-10',
-      note: 'Kasbon',
+      note: `Kasbon #${r.id.slice(0, 8)}`,
     });
     expect(sent.at(-1)).toEqual({ event: 'LOAN_REQUEST_APPROVED', subjectId: STAFF });
   });

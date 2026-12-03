@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { LoanRequest, Prisma } from '../../../prisma/generated/client';
 import {
+  loanNoteFor,
   LoanRequestDecision,
   LoanRequestListFilter,
   LoanRequestListRow,
@@ -119,6 +120,42 @@ export class LoanRequestPrismaRepository implements LoanRequestRepository {
       select: { id: true },
     });
     return rows.map((r) => r.id);
+  }
+
+  /**
+   * The loan an approval created but never got linked to. `decide` writes `Kasbon #<first 8 of the
+   * request id>` into Loan.note, so that exact note (same employee, not linked elsewhere) IS the link.
+   * Fallback for rows approved before that marker: note exactly 'Kasbon' with the same employee,
+   * principal and decider, created within [decidedAt - 1 min, decidedAt + 5 min].
+   */
+  async findLoanForApproval(id: string): Promise<string | null> {
+    const r = await this.prisma.loanRequest.findUnique({ where: { id } });
+    if (!r || r.status !== 'APPROVED' || r.loanId || !r.decidedAt) return null;
+    const linked = await this.prisma.loanRequest.findMany({
+      where: { employeeId: r.employeeId, loanId: { not: null } },
+      select: { loanId: true },
+    });
+    const notLinked = { notIn: linked.map((l) => l.loanId as string) };
+    const exact = await this.prisma.loan.findFirst({
+      where: { employeeId: r.employeeId, note: loanNoteFor(r.id), id: notLinked },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (exact) return exact.id;
+    const at = r.decidedAt.getTime();
+    const legacy = await this.prisma.loan.findFirst({
+      where: {
+        employeeId: r.employeeId,
+        principal: r.amount,
+        note: 'Kasbon',
+        createdBy: r.decidedBy,
+        createdAt: { gte: new Date(at - 60_000), lte: new Date(at + 5 * 60_000) },
+        id: notLinked,
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    return legacy?.id ?? null;
   }
 
   async reopen(id: string): Promise<void> {

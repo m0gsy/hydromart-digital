@@ -18,6 +18,7 @@ import {
 import { Loan, LoanRequest } from '../../../prisma/generated/client';
 import {
   LOAN_REQUEST_REPOSITORY,
+  loanNoteFor,
   LoanRequestListRow,
   LoanRequestRepository,
 } from '../ports/loan-request.repository';
@@ -245,7 +246,7 @@ export class LoanRequestService {
       loanId: null,
     });
     // Lost to a decision that landed first (the write is guarded on PENDING).
-    if (!cancelled) throw new ConflictException('Pengajuan ini sudah diputuskan.');
+    if (!cancelled) throw await this.alreadyDecided(id);
     return cancelled;
   }
 
@@ -366,13 +367,15 @@ export class LoanRequestService {
       throw new ConflictException('Pengajuan ini sudah diputuskan.');
     }
     if (request.createdAt < subtractWorkingDays(new Date(), DECISION_WINDOW_WORKING_DAYS)) {
-      // The write is guarded on PENDING: if a concurrent approval won, it stands.
-      await this.repo.decide(id, {
+      // The write is guarded on PENDING: if a concurrent decision won, it stands, and the
+      // answer says what it was rather than claiming expiry.
+      const expired = await this.repo.decide(id, {
         status: 'CANCELLED',
         decidedBy: user.sub,
         decisionNote: `Kedaluwarsa: tidak diputuskan dalam ${DECISION_WINDOW_WORKING_DAYS} hari kerja.`,
         loanId: null,
       });
+      if (!expired) throw await this.alreadyDecided(id);
       throw new ConflictException(
         `Pengajuan ini kedaluwarsa (lewat ${DECISION_WINDOW_WORKING_DAYS} hari kerja); pemohon perlu mengajukan lagi.`,
       );
@@ -406,9 +409,9 @@ export class LoanRequestService {
     }
 
     /*
-     * `note` is the word 'Kasbon', never the request id: payroll prints this string
-     * straight onto the payslip, so a UUID here becomes a UUID on somebody's payslip. The
-     * link back to the request lives on the request, in `loanId`.
+     * `note` is 'Kasbon #<first 8 of the request id>': payroll prints it on the payslip, so it
+     * must stay short (never the full UUID), yet it is also the deterministic request->loan link
+     * `reopenOrphaned` uses if `attachLoan` fails. The normal link is the request's `loanId`.
      */
     /*
      * Decide FIRST, then create the loan — the same order as payout's approveAndCredit
@@ -433,7 +436,7 @@ export class LoanRequestService {
         principal: Number(request.amount),
         installmentAmount: installmentAmount as number,
         startPeriod: input.startPeriod,
-        note: 'Kasbon',
+        note: loanNoteFor(id),
       });
     } catch (error) {
       await this.repo.reopen(id).catch((reopenError) =>
@@ -446,6 +449,19 @@ export class LoanRequestService {
     const decided = await this.repo.attachLoan(id, loan.id);
     await this.notifyApplicant(decided, employee.fullName, employee.phone, employee.authSubjectId);
     return decided;
+  }
+
+  /** The conflict to throw when a guarded decide lost: names the state the request is really in. */
+  private async alreadyDecided(id: string): Promise<ConflictException> {
+    const now = (await this.repo.findById(id))?.status;
+    if (now === 'PENDING' || !now) {
+      this.logger.warn(`Kasbon request ${id}: a guarded decide lost but the request reads ${now ?? 'missing'}`);
+    }
+    const word =
+      now === 'APPROVED' ? 'disetujui' : now === 'REJECTED' ? 'ditolak' : now === 'CANCELLED' ? 'dibatalkan' : null;
+    return new ConflictException(
+      word ? `Pengajuan ini sudah ${word}.` : 'Pengajuan ini sudah diputuskan.',
+    );
   }
 
   /**
@@ -461,6 +477,14 @@ export class LoanRequestService {
     let reopened = 0;
     for (const id of ids) {
       try {
+        // S6: the loan may exist already (attachLoan failed after it was created). Link it;
+        // reopening would let a second approval create a second loan and deduct twice.
+        const loanId = await this.repo.findLoanForApproval(id);
+        if (loanId) {
+          await this.repo.attachLoan(id, loanId);
+          this.logger.warn(`Kasbon request ${id} was APPROVED with its loan ${loanId} unlinked; linked`);
+          continue;
+        }
         await this.repo.reopen(id);
         reopened += 1;
         this.logger.warn(`Kasbon request ${id} was APPROVED with no loan; reopened for a new decision`);
