@@ -1360,7 +1360,11 @@ export class PaymentService {
       active.status === PaymentStatus.PAID &&
       !active.depotId
     ) {
-      return this.refund(active.id, changedBy, reason, undefined, undefined, true);
+      // Until the courier deposits, the deposit reads this live PAID row: approving first would
+      // make the held cash vanish again. The queue shows this reason beside "Setujui".
+      const number = (await this.orderCoordination.getOrderNumbers([orderId]).catch(() => null))?.get(orderId);
+      const held = `Uang tunai masih dipegang kurir — setujui setelah kurir menyetor (${number ?? orderId.slice(0, 8)}). ${reason}`;
+      return this.refund(active.id, changedBy, held, undefined, undefined, true);
     }
     return this.cancelForOrder(orderId, reason, changedBy);
   }

@@ -17,14 +17,16 @@ import {
 describe('PaymentService.requestRefundForOrder — courier-held cash', () => {
   let repo: InMemoryPaymentRepository;
   let service: PaymentService;
+  let orders: FakeOrderCoordination;
   const customer = randomUUID();
 
   beforeEach(() => {
     repo = new InMemoryPaymentRepository();
+    orders = new FakeOrderCoordination();
     service = new PaymentService(
       repo,
       new FakeGateway(),
-      new FakeOrderCoordination(),
+      orders,
       buildTestConfig(),
     );
   });
@@ -48,6 +50,15 @@ describe('PaymentService.requestRefundForOrder — courier-held cash', () => {
     expect(await repo.cashByOrder([orderId])).toEqual([{ orderId, amountIdr: 45000 }]);
   });
 
+  it('the parked reason says in Indonesian that the courier still holds the cash, with the order number', async () => {
+    const { orderId, id } = await paid(PaymentMethod.CASH);
+    orders.orderNumbers.set(orderId, 'HM-260904-001');
+    await service.requestRefundForOrder(orderId, 'Pengantaran gagal', 'order-service');
+    expect(row(id).refundReason).toBe(
+      'Uang tunai masih dipegang kurir — setujui setelah kurir menyetor (HM-260904-001). Pengantaran gagal',
+    );
+  });
+
   it('a replay does not park twice', async () => {
     const { orderId, id } = await paid(PaymentMethod.CASH);
     await service.requestRefundForOrder(orderId, 'Gagal', 'order-service');
@@ -63,6 +74,14 @@ describe('PaymentService.requestRefundForOrder — courier-held cash', () => {
     await service.requestRefundForOrder(orderId, 'Gagal', 'order-service');
     expect(row(id).status).toBe(PaymentStatus.REFUNDED);
     expect(row(id).refundApproval).not.toBe(RefundApproval.PENDING);
+  });
+
+  it('a CASH payment never collected (PENDING) is failed, nothing is parked', async () => {
+    const orderId = randomUUID();
+    const p = await service.initiate(customer, { orderId, method: PaymentMethod.CASH, amount: 45000 });
+    await service.requestRefundForOrder(orderId, 'Tidak ada di tempat', 'order-service');
+    expect(row(p.id).status).toBe(PaymentStatus.FAILED);
+    expect(row(p.id).refundApproval).not.toBe(RefundApproval.PENDING);
   });
 
   it('a prepaid (non-cash) payment is refunded as before', async () => {
