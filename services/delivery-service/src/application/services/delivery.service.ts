@@ -933,8 +933,9 @@ export class DeliveryService {
     driverId: string,
     input: RescheduleInput,
   ): Promise<DeliveryRecord> {
-    if (!input.cashReturned) return delivery;
-    await this.settleHeldCash(delivery, driverId, true, 'dijadwalkan ulang');
+    // Always retried, whatever the cash answer: the first attempt may have died on the
+    // hand-back alone, and the order would stay pinned to the abandoned attempt.
+    await this.settleHeldCash(delivery, driverId, input.cashReturned ?? false, 'dijadwalkan ulang');
     try {
       await this.advanceOrder(delivery.orderId, 'PREPARING', input.authorization ?? '');
     } catch (error) {
@@ -1311,15 +1312,10 @@ export class DeliveryService {
     const eta =
       to === DeliveryStatus.ON_DELIVERY ? await this.estimateArrival(delivery) : undefined;
     const orderStatus = orderStatusFor(to);
-    if (orderStatus) {
-      await this.advanceOrder(
-        delivery.orderId,
-        orderStatus,
-        authorization,
-        eta ? { estimatedArrivalAt: eta } : undefined,
-      );
-    }
-    return this.deliveries.applyStatus(
+    // Status first (the guarded write), order second: the shape `assign` uses. The other way
+    // round, a courier who lost the compare-and-set had already moved the order. If
+    // order-service refuses, the delivery goes back to where it was.
+    const updated = await this.deliveries.applyStatus(
       id,
       delivery.status,
       to,
@@ -1327,6 +1323,24 @@ export class DeliveryService {
       driverId,
       null,
     );
+    if (orderStatus) {
+      try {
+        await this.advanceOrder(
+          delivery.orderId,
+          orderStatus,
+          authorization,
+          eta ? { estimatedArrivalAt: eta } : undefined,
+        );
+      } catch (error) {
+        await this.deliveries
+          .applyStatus(id, to, delivery.status, {}, driverId, 'Order-service menolak; status dikembalikan.')
+          .catch((undoError: Error) =>
+            this.logger.error(`Delivery ${id} stays ${to}, undo refused: ${undoError.message}`),
+          );
+        throw error;
+      }
+    }
+    return updated;
   }
 
   /**
