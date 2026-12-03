@@ -2925,6 +2925,30 @@ describe('LoanRequestPrismaRepository', () => {
     });
   });
 
+  // S6
+  it('findLoanForApproval finds the unlinked loan the approval created, or null', async () => {
+    const decidedAt = new Date('2026-11-10T03:00:00Z');
+    const p = makePrisma();
+    m(p, 'loanRequest').findUnique.mockResolvedValue({
+      id: 'lr1', employeeId: 'e1', amount: 500000, status: 'APPROVED', loanId: null, decidedAt, decidedBy: 'mgr',
+    });
+    m(p, 'loanRequest').findMany.mockResolvedValue([{ loanId: 'l0' }]);
+    m(p, 'loan').findFirst.mockResolvedValue({ id: 'l1' });
+    const repo = new LoanRequestPrismaRepository(asService(p));
+    expect(await repo.findLoanForApproval('lr1')).toBe('l1');
+    expect(m(p, 'loan').findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ employeeId: 'e1', note: 'Kasbon', createdBy: 'mgr', id: { notIn: ['l0'] } }),
+      }),
+    );
+    m(p, 'loan').findFirst.mockResolvedValue(null);
+    expect(await repo.findLoanForApproval('lr1')).toBeNull();
+    m(p, 'loanRequest').findUnique.mockResolvedValue({ status: 'PENDING', loanId: null, decidedAt: null });
+    expect(await repo.findLoanForApproval('lr1')).toBeNull();
+    m(p, 'loanRequest').findUnique.mockResolvedValue(null);
+    expect(await repo.findLoanForApproval('lr1')).toBeNull();
+  });
+
   // HR-15
   it('listOrphanedApprovals reads the approved requests with no loan, oldest first', async () => {
     const p = makePrisma();

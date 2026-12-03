@@ -76,6 +76,8 @@ export interface LoanRequestRepository {
    * filed another request (one PENDING at a time), this one is cancelled instead.
    */
   reopen(id: string): Promise<void>;
+  /** S6: id of a loan the approval created but never got linked to, or null. */
+  findLoanForApproval(id: string): Promise<string | null>;
   /** HR-15: ids of APPROVED requests with no loan, decided before the cutoff (oldest first, bounded). */
   listOrphanedApprovals(decidedBefore: Date, limit: number): Promise<string[]>;
 }

@@ -108,6 +108,33 @@ export class LoanRequestPrismaRepository implements LoanRequestRepository {
     return rows.map((r) => r.id);
   }
 
+  /**
+   * No Loan -> request link exists (and no migration here), so match on what the approval wrote:
+   * same employee, principal = amount, note 'Kasbon', created by the decider after the claim,
+   * and not already linked from another request. Oldest first.
+   */
+  async findLoanForApproval(id: string): Promise<string | null> {
+    const r = await this.prisma.loanRequest.findUnique({ where: { id } });
+    if (!r || r.status !== 'APPROVED' || r.loanId || !r.decidedAt) return null;
+    const linked = await this.prisma.loanRequest.findMany({
+      where: { employeeId: r.employeeId, loanId: { not: null } },
+      select: { loanId: true },
+    });
+    const loan = await this.prisma.loan.findFirst({
+      where: {
+        employeeId: r.employeeId,
+        principal: r.amount,
+        note: 'Kasbon',
+        createdBy: r.decidedBy,
+        createdAt: { gte: new Date(r.decidedAt.getTime() - 60_000) },
+        id: { notIn: linked.map((l) => l.loanId as string) },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    return loan?.id ?? null;
+  }
+
   async reopen(id: string): Promise<void> {
     const decided = { status: 'APPROVED' as const, loanId: null };
     try {

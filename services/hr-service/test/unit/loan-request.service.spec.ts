@@ -152,6 +152,11 @@ class FakeRepo implements LoanRequestRepository {
       .slice(0, limit)
       .map((r) => r.id);
   }
+  /** Loans the approval created that never got linked (request id -> loan id). */
+  unlinked = new Map<string, string>();
+  async findLoanForApproval(id: string): Promise<string | null> {
+    return this.unlinked.get(id) ?? null;
+  }
   async reopen(id: string): Promise<void> {
     const row = this.rows.find((r) => r.id === id)!;
     if (row.status !== 'APPROVED' || row.loanId !== null) return;
@@ -196,6 +201,24 @@ describe('LoanRequestService.reopenOrphaned (HR-15)', () => {
     seed(repo, { status: 'REJECTED' });
     expect(await svc.reopenOrphaned(NOW)).toEqual({ reopened: 0 });
     expect(repo.rows.map((r) => r.status)).toEqual(['APPROVED', 'APPROVED', 'REJECTED']);
+  });
+
+  it('an approval whose loan exists but was never linked is linked, not reopened (no second loan)', async () => {
+    const { svc, repo } = make();
+    seed(repo, {});
+    repo.unlinked.set('lr-1', 'loan-9');
+    expect(await svc.reopenOrphaned(NOW)).toEqual({ reopened: 0 });
+    expect(repo.rows[0]).toMatchObject({ status: 'APPROVED', loanId: 'loan-9' });
+  });
+
+  it('one request that cannot be linked does not stop the rest', async () => {
+    const { svc, repo } = make();
+    seed(repo, {});
+    seed(repo, {});
+    repo.unlinked.set('lr-1', 'loan-9');
+    jest.spyOn(repo, 'attachLoan').mockRejectedValueOnce(new Error('db blip'));
+    expect(await svc.reopenOrphaned(NOW)).toEqual({ reopened: 1 });
+    expect(repo.rows[0]).toMatchObject({ status: 'APPROVED', loanId: null });
   });
 
   it('one request that cannot be reopened does not stop the rest', async () => {
@@ -509,8 +532,30 @@ describe('LoanRequestService.decide — concurrent deciders', () => {
       return real(id, decision);
     });
 
-    await expect(svc.cancel(staff, r.id)).rejects.toThrow(/sudah diputuskan/);
+    await expect(svc.cancel(staff, r.id)).rejects.toThrow(/sudah ditolak/);
     expect(repo.rows[0].status).toBe('REJECTED');
+  });
+});
+
+describe('LoanRequestService.decide — expiry loses to a concurrent decision (S7)', () => {
+  it.each([
+    ['APPROVED', /sudah disetujui/],
+    ['REJECTED', /sudah ditolak/],
+    ['CANCELLED', /sudah dibatalkan/],
+  ])('reports the real state when the request is already %s', async (status, message) => {
+    const { svc, repo } = make();
+    const r = await svc.submit(staff, APPLY);
+    (repo.rows[0] as { createdAt: Date }).createdAt = new Date(Date.now() - 10 * 86_400_000);
+    const real = repo.decide.bind(repo);
+    jest.spyOn(repo, 'decide').mockImplementationOnce(async (id, decision) => {
+      await real(id, { ...decision, status: status as 'APPROVED', decidedBy: 'someone-else' });
+      return real(id, decision);
+    });
+
+    await expect(
+      svc.decide(asv, r.id, { approve: true, seenUpdatedAt: r.updatedAt.toISOString() } as never),
+    ).rejects.toThrow(message);
+    expect(repo.rows[0].status).toBe(status);
   });
 });
 
