@@ -180,7 +180,7 @@ const MANAGER = R(`
 // reschedule, return, success) and had never been in this list.
 const DRIVER = R(`
 /driver /driver/announcements /driver/deliveries/detail /driver/deliveries/detail/fail
-/driver/deliveries/detail/no-show /driver/deliveries/detail/pay
+/driver/deliveries/detail/invalid /driver/deliveries/detail/no-show /driver/deliveries/detail/pay
 /driver/deliveries/detail/reschedule /driver/deliveries/detail/returns
 /driver/deliveries/detail/success /driver/earnings /driver/earnings/history /driver/expenses /driver/goal
 /driver/help /driver/history /driver/incidents/new /driver/onboarding

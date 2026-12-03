@@ -452,6 +452,10 @@
     "auth",
     "deliveries"
   ],
+  "/driver/deliveries/detail/invalid": [
+    "auth",
+    "deliveries"
+  ],
   "/driver/deliveries/detail/pay": [
     "auth",
     "deliveries",
