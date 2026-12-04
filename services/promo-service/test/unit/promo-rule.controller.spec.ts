@@ -369,6 +369,26 @@ describe('PromoRuleController', () => {
     });
   });
 
+  it('quote() passes currentPrice through, and leaves the key off when absent', async () => {
+    const service = makeService();
+    (service.quote as jest.Mock).mockResolvedValue({
+      lines: [],
+      shipping: { appliedRuleId: null, shippingFeeOverride: null },
+      orderDiscount: { appliedRuleId: null, amount: 0 },
+      gifts: [],
+    });
+    await new PromoRuleController(service).quote({
+      channel: 'APP',
+      lines: [
+        { productId: 'p1', quantity: 1, unitPrice: 8000, currentPrice: 7000 },
+        { productId: 'p2', quantity: 1, unitPrice: 8000 },
+      ],
+    } as never);
+    const lines = (service.quote as jest.Mock).mock.calls[0][0].lines;
+    expect(lines[0]).toHaveProperty('currentPrice', 7000);
+    expect(lines[1]).not.toHaveProperty('currentPrice');
+  });
+
   it('quote() passes skipPromo and firstOrder through and returns the order discount and gifts', async () => {
     const service = makeService();
     (service.quote as jest.Mock).mockResolvedValue({

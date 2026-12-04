@@ -977,6 +977,18 @@ describe('PromoRuleService', () => {
       expect(r.orderDiscount.amount).toBe(5000); // 100000 reached only because the line was NOT halved
     });
 
+    it('judges ORDER_DISCOUNT on the subtotal at the dynamic price, and a price offer must beat it', async () => {
+      await service.create(
+        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 90000, discountAmount: 5000, daysOfWeek: [] }),
+      );
+      // Normal 2 x 50000 would clear 90000, but at the dynamic 40000 the subtotal is 80000.
+      const r = await quote({
+        lines: [{ productId: 'p1', categoryId: null, quantity: 2, unitPrice: 50000, currentPrice: 40000 }],
+      });
+      expect(r.lines[0]).toMatchObject({ unitPriceAfter: 40000, lineTotal: 80000 });
+      expect(r.orderDiscount.amount).toBe(0);
+    });
+
     it('honours firstOrder for a first-order-only rule', async () => {
       await service.create(baseInput({ firstOrderOnly: true, daysOfWeek: [] }));
       expect((await quote()).lines[0].unitPriceAfter).toBe(50000);
@@ -989,6 +1001,87 @@ describe('PromoRuleService', () => {
       );
       const r = await quote({ lines: [{ productId: 'p1', categoryId: null, quantity: 5, unitPrice: 50000 }] });
       expect(r.gifts).toMatchObject([{ productId: 'gift', quantity: 2, triggerProductId: 'p1' }]);
+    });
+  });
+
+  describe('currentPrice (dynamic price) · quote then apply', () => {
+    const FRI = new Date('2026-10-02T03:00:00.000Z');
+    const quoteOne = (unitPrice: number, currentPrice: number | undefined, quantity = 2) =>
+      service.quote({
+        depotId: null,
+        channel: 'APP',
+        occurredAt: FRI,
+        lines: [{ productId: 'p1', categoryId: null, quantity, unitPrice, currentPrice }],
+      });
+    // Contract: the caller sends as apply's unitPrice the price WITHOUT a promo = the dynamic price.
+    const applyFrom = (q: Awaited<ReturnType<typeof quoteOne>>, unitPrice: number, quantity = 2) =>
+      service.apply({
+        orderId: 'order-cp',
+        originalLines: [{ productId: 'p1', unitPrice, quantity }],
+        quotedLines: q.lines,
+        quotedShipping: q.shipping,
+      });
+
+    it('a) dynamic price wins, no promo: apply accepts and records nothing', async () => {
+      await service.create(baseInput({ specialPrice: 7800, daysOfWeek: [] }));
+      const q = await quoteOne(8000, 7500);
+      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 7500, appliedRuleIds: [] });
+      await applyFrom(q, 7500);
+      expect(repo.applications).toEqual([]);
+    });
+
+    it('b) a surcharged dynamic price, special price below it: discount measured from the dynamic price', async () => {
+      await service.create(baseInput({ specialPrice: 8500, daysOfWeek: [] }));
+      const q = await quoteOne(8000, 9000);
+      expect(q.lines[0].unitPriceAfter).toBe(8500);
+      expect(q.lines[0].appliedRuleIds).toHaveLength(1);
+      await applyFrom(q, 9000);
+      expect(repo.applications).toMatchObject([{ productId: 'p1', discountValue: (9000 - 8500) * 2 }]);
+    });
+
+    it('c) percent off the normal price: discount = dynamic - promo price', async () => {
+      await service.create(baseInput({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 10, daysOfWeek: [] }));
+      const q = await quoteOne(8000, 7500, 3);
+      expect(q.lines[0].unitPriceAfter).toBe(7200);
+      await applyFrom(q, 7500, 3);
+      expect(repo.applications).toMatchObject([{ discountValue: 300 * 3 }]);
+    });
+
+    it('d) free units are valued at the dynamic price', async () => {
+      await service.create(
+        baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: 1, getQty: 1, daysOfWeek: [] }),
+      );
+      const q = await quoteOne(8000, 7000, 2);
+      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 7000, freeQty: 2 });
+      await applyFrom(q, 7000, 2);
+      expect(repo.applications).toMatchObject([{ discountValue: 2 * 7000 }]);
+    });
+
+    it('BOGO and a price offer fire together: both recorded, price = the offer', async () => {
+      await service.create(baseInput({ specialPrice: 6500, daysOfWeek: [] }));
+      await service.create(
+        baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: 1, getQty: 1, daysOfWeek: [] }),
+      );
+      const q = await quoteOne(8000, 7000, 1);
+      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 6500, freeQty: 1 });
+      expect(q.lines[0].appliedRuleIds).toHaveLength(2);
+    });
+
+    it('currentPrice 0 behaves like unitPrice 0: no offer can win, result 0', async () => {
+      await service.create(baseInput({ specialPrice: 6000, daysOfWeek: [] }));
+      await service.create(baseInput({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 50, daysOfWeek: [] }));
+      const q = await quoteOne(8000, 0);
+      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 0, appliedRuleIds: [], lineTotal: 0 });
+      const today = await quoteOne(0, undefined);
+      expect(q.lines[0]).toEqual(today.lines[0]);
+    });
+
+    it('ORDER_DISCOUNT minSubtotal is judged on currentPrice line totals: just below, then at the threshold', async () => {
+      await service.create(
+        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 15000, discountAmount: 1000, daysOfWeek: [] }),
+      );
+      expect((await quoteOne(8000, 7499, 2)).orderDiscount.amount).toBe(0); // 14998
+      expect((await quoteOne(8000, 7500, 2)).orderDiscount.amount).toBe(1000); // 15000
     });
   });
 

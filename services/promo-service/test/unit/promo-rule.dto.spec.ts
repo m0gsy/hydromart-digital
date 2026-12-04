@@ -291,3 +291,22 @@ describe('AutoApplyQuoteDto · nested cart-line validation', () => {
     expect(result).toEqual([]);
   });
 });
+
+describe('CartLineDto currentPrice', () => {
+  const lineWith = (extra: Record<string, unknown>) =>
+    plainToInstance(AutoApplyQuoteDto, {
+      channel: 'APP',
+      lines: [{ productId: '00000000-0000-4000-8000-000000000001', quantity: 1, unitPrice: 8000, ...extra }],
+    });
+
+  it('is optional, and accepts 0 and a positive integer', async () => {
+    expect(await validate(lineWith({}))).toEqual([]);
+    expect(await validate(lineWith({ currentPrice: 0 }))).toEqual([]);
+    expect(await validate(lineWith({ currentPrice: 7500 }))).toEqual([]);
+  });
+
+  it('rejects a negative or non-integer value', async () => {
+    expect(await validate(lineWith({ currentPrice: -1 }))).not.toEqual([]);
+    expect(await validate(lineWith({ currentPrice: 7500.5 }))).not.toEqual([]);
+  });
+});

@@ -80,6 +80,7 @@ export interface QuoteOutput {
 
 export interface ApplyOriginalLine {
   productId: string;
+  /** What the customer pays WITHOUT a promo = the depot's dynamic price (quote's `currentPrice`). */
   unitPrice: number;
   quantity: number;
 }

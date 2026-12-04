@@ -46,7 +46,13 @@ export interface CartLine {
   productId: string;
   categoryId: string | null;
   quantity: number;
+  /** The normal (catalogue) price; percent promos are computed from it. */
   unitPrice: number;
+  /**
+   * What the customer pays without a promo: the price after the depot's dynamic rule. Absent
+   * means the same as `unitPrice`. A price offer only counts when it is lower than this.
+   */
+  currentPrice?: number;
   /**
    * A wholesale-band line: already the depot's lowest price, so no promo touches it, but it
    * still counts towards the order subtotal an ORDER_DISCOUNT is judged on.
@@ -168,33 +174,35 @@ export function evaluateLine(
   line: CartLine,
   ctx: EvaluationContext,
 ): LineResult {
+  const current = line.currentPrice ?? line.unitPrice;
   if (line.skipPromo) {
     return {
       productId: line.productId,
       appliedRuleIds: [],
-      unitPriceAfter: line.unitPrice,
+      unitPriceAfter: current,
       freeQty: 0,
-      lineTotal: line.unitPrice * line.quantity,
+      lineTotal: current * line.quantity,
     };
   }
   const matching = candidates.filter((r) => ruleMatchesLine(r, line, ctx));
 
   // SPECIAL_PRICE and PERCENTAGE_OFF are the same thing to the customer (a lower unit price),
-  // so they compete in one group and the lowest resulting price wins.
+  // so they compete in one group and the lowest resulting price wins. The depot's dynamic
+  // price (`current`) is the bar to beat: cheapest wins, nothing is combined.
   const priceOffers: { id: string; price: number }[] = [];
   for (const r of matching) {
-    if (r.kind === 'SPECIAL_PRICE' && r.specialPrice !== null && r.specialPrice < line.unitPrice) {
+    if (r.kind === 'SPECIAL_PRICE' && r.specialPrice !== null && r.specialPrice < current) {
       priceOffers.push({ id: r.id, price: r.specialPrice });
     } else if (r.kind === 'PERCENTAGE_OFF' && r.percentOff !== null) {
       // Never below Rp1: order-service reads unitPrice 0 as a free BOGO row. A rule that
       // cannot lower the price (a Rp1 item) is simply not an offer.
       const price = Math.max(1, Math.round((line.unitPrice * (100 - r.percentOff)) / 100));
-      if (price < line.unitPrice) priceOffers.push({ id: r.id, price });
+      if (price < current) priceOffers.push({ id: r.id, price });
     }
   }
   const bogoCandidates = matching.filter((r) => r.kind === 'BUY_X_GET_Y');
 
-  let unitPriceAfter = line.unitPrice;
+  let unitPriceAfter = current;
   const appliedRuleIds: string[] = [];
 
   if (priceOffers.length > 0) {
