@@ -685,10 +685,13 @@ screen-reader test). Then, in this order:
    old WordPress site and the domain's mail from `101.50.1.89` (checked 4 Dec 2026). The MX record points at the apex
    itself (`hydromart.id`), so moving the apex A record alone would send `admin@`/`cs@hydromart.id` mail to the box,
    which takes no mail. In this order:
-   1. Repoint the MX to `mail.hydromart.id` (it already resolves to `101.50.1.89`) and wait out the old record's TTL.
-      Leave the SPF record as it is: it names `ip4:101.50.1.89` and Jagoan Hosting's include.
-   2. Only then set A/AAAA for the apex and `www` to the box, as a DNS-only record like the other hosts, and check mail
-      to both addresses still arrives. Search Console verification by TXT or meta tag.
+   1. A day ahead, lower the TTL of the MX record and of the apex A record (300 s is enough), so the next two changes
+      take effect in minutes.
+   2. Repoint the MX to `mail.hydromart.id` (it already resolves to `101.50.1.89`) and wait out the old record's TTL.
+      Leave the SPF record as it is: it names `ip4:101.50.1.89` and Jagoan Hosting's include. Any mail app or webmail
+      that uses `hydromart.id` itself as its IMAP, SMTP or webmail host moves to `mail.hydromart.id` now.
+   3. Only then set A/AAAA for the apex and `www` to the box, as a DNS-only record like the other hosts, and check mail
+      to both addresses still arrives and can still be sent. Search Console verification by TXT or meta tag.
 4. **Deploy twice** (deploy.sh runs one release late): the first reloads Caddy and gets the certificate once DNS answers,
    the second starts `site`. `aiweb-deploy.sh` accepts `site` on `edge` (with `aiweb` and Caddy) and probes the rest as
    before. Check `https://hydromart.id/api/health`, `/situs` paths answering 404 on the staff host, and `site_daily_hits`
