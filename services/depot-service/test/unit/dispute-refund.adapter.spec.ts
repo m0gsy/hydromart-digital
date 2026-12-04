@@ -156,6 +156,53 @@ describe('DisputeRefundHttpAdapter (CA-2-39)', () => {
     ).rejects.toThrow(/belum ada pembayaran yang lunas/);
   });
 
+  /*
+   * A retry after a lost response: the first POST already executed a small refund and the payment
+   * is REFUNDED. Nothing is sent again, and the call succeeds so the dispute resolves.
+   */
+  it('treats an order whose newest payment is REFUNDED as already refunded, and sends nothing', async () => {
+    const calls = wire(
+      { items: [{ id: 'o-1', orderNumber: 'HM-1' }] },
+      { items: [{ id: 'p-1', status: 'REFUNDED', amount: 45000 }] },
+    );
+
+    await expect(
+      new DisputeRefundHttpAdapter(config()).request('HM-1', 'x', 'Bearer t'),
+    ).resolves.toBeUndefined();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('still refuses when the only payments are PENDING or FAILED, or an older one was refunded', async () => {
+    for (const items of [
+      [{ id: 'p-1', status: 'PENDING' }],
+      [{ id: 'p-1', status: 'FAILED' }],
+      [
+        { id: 'p-2', status: 'PENDING' },
+        { id: 'p-1', status: 'REFUNDED' },
+      ],
+    ]) {
+      const calls = wire({ items: [{ id: 'o-1', orderNumber: 'HM-1' }] }, { items });
+      await expect(
+        new DisputeRefundHttpAdapter(config()).request('HM-1', 'x', 'Bearer t'),
+      ).rejects.toThrow(/belum ada pembayaran yang lunas/);
+      expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    }
+  });
+
+  it('posts the refund for the PAID payment when an older one was REFUNDED', async () => {
+    const calls = wire(
+      { items: [{ id: 'o-1', orderNumber: 'HM-1' }] },
+      {
+        items: [
+          { id: 'p-2', status: 'PAID', amount: 10000 },
+          { id: 'p-1', status: 'REFUNDED', amount: 10000 },
+        ],
+      },
+    );
+    await new DisputeRefundHttpAdapter(config()).request('HM-1', 'x', 'Bearer t');
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: expect.stringContaining('/payments/p-2/refund') });
+  });
+
   /* The other service's own message is more use to an operator than a status code. */
   it("passes payment-service's refusal through in its own words", async () => {
     wire(

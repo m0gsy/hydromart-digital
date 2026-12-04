@@ -315,6 +315,24 @@ describe('DisputeService REFUND queues the money (CA-2-39)', () => {
     expect((await svc.get(claimed.id)).status).toBe(DisputeStatus.OPEN);
   });
 
+  // A lost response: the first attempt threw (dispute back to OPEN), the refund had in fact run. On
+  // the manager's retry the adapter now reports success (already refunded) and the dispute resolves.
+  it('resolves as REFUND on a retry after a failed first attempt', async () => {
+    const depotRepo = new InMemoryDepotRepository();
+    const refunds = new FakeDisputeRefund();
+    const svc = new DisputeService(new InMemoryDisputeRepository(), depotRepo, refunds);
+    const d = await raise(svc, await seedDepot(depotRepo));
+
+    refunds.fail = 'timeout';
+    await expect(svc.resolve(d.id, DisputeResolution.REFUND, 'x', MANAGER, 'Bearer t')).rejects.toThrow('timeout');
+    expect((await svc.get(d.id)).status).toBe(DisputeStatus.OPEN);
+
+    refunds.fail = null;
+    const out = await svc.resolve(d.id, DisputeResolution.REFUND, 'x', MANAGER, 'Bearer t');
+    expect(out.status).toBe(DisputeStatus.RESOLVED);
+    expect(out.resolution).toBe(DisputeResolution.REFUND);
+  });
+
   // D1-02 / DEP-26: read-then-write let two managers (or a double click) both see OPEN, both
   // queue a refund, and both write. The status is now CLAIMED atomically before any money
   // moves, so exactly one of two concurrent resolves proceeds.

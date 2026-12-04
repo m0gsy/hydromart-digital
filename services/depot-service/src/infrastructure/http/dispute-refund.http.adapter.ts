@@ -48,6 +48,14 @@ export class DisputeRefundHttpAdapter implements DisputeRefundPort {
     const orderId = await this.findOrderId(orderServiceUrl, orderRef, authorization);
     const payment = await this.findPayment(paymentServiceUrl, orderId, authorization);
     const paymentId = payment.id;
+    if (payment.refunded) {
+      // A retry after a lost response: the first POST already executed the refund (a small one runs
+      // at once and the payment turns REFUNDED). Nothing to send; the dispute stays RESOLVED/REFUND.
+      this.logger.log(
+        `Refund for order ${orderRef} already settled (payment ${paymentId} REFUNDED) — dispute recorded as refunded`,
+      );
+      return;
+    }
     // DEP-26: a claim smaller than the payment is a part-refund; anything else is the whole. The
     // comparison needs the payment's own amount: if there is a claim to honour and that amount is
     // unreadable, refuse - guessing would refund the WHOLE payment for a part claim.
@@ -96,7 +104,7 @@ export class DisputeRefundHttpAdapter implements DisputeRefundPort {
     base: string,
     orderId: string,
     auth: string,
-  ): Promise<{ id: string; amount: number }> {
+  ): Promise<{ id: string; amount: number; refunded?: boolean }> {
     const res = await this.get(`${base}/api/v1/payments/for-order/${orderId}`, auth);
     if (!res.ok) {
       throw new DisputeRefundUnavailableError(await this.why(res, 'pembayaran tidak terbaca'));
@@ -106,6 +114,9 @@ export class DisputeRefundHttpAdapter implements DisputeRefundPort {
     };
     const paid = (body.items ?? []).filter((p) => p.status === 'PAID');
     if (paid.length === 0) {
+      // No PAID payment and the NEWEST one is REFUNDED: the refund already went through.
+      const newest = (body.items ?? [])[0];
+      if (newest?.status === 'REFUNDED') return { id: newest.id, amount: Number(newest.amount), refunded: true };
       throw new DisputeRefundUnavailableError('pesanan ini belum ada pembayaran yang lunas');
     }
     // Newest first is what the endpoint returns; the last PAID payment is the one the
