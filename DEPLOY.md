@@ -682,15 +682,21 @@ screen-reader test). Then, in this order:
    public path rewritten to `/situs/...` and proxied to `site:3000`, anything else 404. Commit the Caddy file ONLY now:
    before DNS exists Caddy would try to get a certificate for a domain that does not point at the box.
 3. **DNS (G5, owner).** The zone is at Jagoan Hosting (nameservers `*.jagoanhosting.com`), and today the apex serves an
-   old WordPress site and the domain's mail from `101.50.1.89` (checked 4 Dec 2026). The MX record points at the apex
-   itself (`hydromart.id`), so moving the apex A record alone would send `admin@`/`cs@hydromart.id` mail to the box,
-   which takes no mail. In this order:
-   1. A day ahead, lower the TTL of the MX record and of the apex A record (300 s is enough), so the next two changes
-      take effect in minutes.
-   2. Repoint the MX to `mail.hydromart.id` (it already resolves to `101.50.1.89`) and wait out the old record's TTL.
-      Leave the SPF record as it is: it names `ip4:101.50.1.89` and Jagoan Hosting's include. Any mail app or webmail
-      that uses `hydromart.id` itself as its IMAP, SMTP or webmail host moves to `mail.hydromart.id` now.
-   3. Only then set A/AAAA for the apex and `www` to the box, as a DNS-only record like the other hosts, and check mail
+   old WordPress site and the domain's mail from `101.50.1.89`. Checked on 4 Dec 2026 from 8.8.8.8 and from the
+   authoritative `best.jagoanhosting.com`: `hydromart.id` MX is `0 hydromart.id` (TTL 3600); `mail.hydromart.id` is a CNAME
+   to `hydromart.id` (TTL 300), as is `www`; the apex A is `101.50.1.89` (TTL 300); SPF is
+   `v=spf1 ip4:101.50.1.89 +a +mx +include:spf.jagoanhosting.com -all`. Pointing the MX at `mail.hydromart.id` is not enough:
+   it is a CNAME to the apex, so when the apex A moves to the box the name would carry the mail along with it. The mail
+   host needs an A record of its own first. In this order:
+   1. A day ahead, lower the TTL of the MX record to 300 s (the apex A is already 300 s), so the next changes take
+      effect in minutes.
+   2. Replace the CNAME `mail.hydromart.id` with an A record `mail.hydromart.id -> 101.50.1.89` (TTL 300). Do it while the
+      MX still points at the apex, so inbound mail never depends on the new name. Check it from 8.8.8.8 and from
+      `best.jagoanhosting.com`.
+   3. Repoint the MX to `mail.hydromart.id` (TTL 300) and wait out the old record's TTL (3600 s). Keep the SPF record as
+      it is: its `ip4:101.50.1.89` keeps naming the mail host. In cPanel, Email Routing must be Local Mail Exchanger. Any
+      mail app or webmail that uses `hydromart.id` itself as its IMAP, SMTP or webmail host moves to `mail.hydromart.id` now.
+   4. Only then set A/AAAA for the apex and `www` to the box, as a DNS-only record like the other hosts, and check mail
       to both addresses still arrives and can still be sent. Search Console verification by TXT or meta tag.
 4. **Deploy twice** (deploy.sh runs one release late): the first reloads Caddy and gets the certificate once DNS answers,
    the second starts `site`. `aiweb-deploy.sh` accepts `site` on `edge` (with `aiweb` and Caddy) and probes the rest as
@@ -701,6 +707,36 @@ screen-reader test). Then, in this order:
 6. **Back out.** Re-add the profile (or `docker compose ... rm --stop --force site`) and delete the Caddy site file; the
    staff host and its data are untouched. `scripts/backup-aiweb-db.sh --drill` already counts `site_pages` (6) and at
    most one LIVE version per page after every restore.
+
+#### Switching on the AI web's external gates
+
+The owner's decision of 4 December 2026: every external gate goes on as soon as its account exists. Production and
+staging already pass every switch and credential through (`AIWEB_*` and `STAGING_*`, each blank = off), so turning one
+on is only an `ENV_SET_BLOCK` change. For every gate the order is the same: set the lines in the `ENV_SET_BLOCK` secret,
+run Deploy in mode `env-set`, then deploy (the app reads its environment only when it starts). Only names are listed
+here, never values. Webhooks are registered at Meta for the host `https://ai.hydromart-digital.com`.
+
+- **WhatsApp number 2 (customer service).** `AIWEB_WA2_ENABLED=true`, `AIWEB_WA2_ACCESS_TOKEN`, `AIWEB_WA2_APP_SECRET`,
+  `AIWEB_WA2_VERIFY_TOKEN`, `AIWEB_WA2_PHONE_NUMBER_ID`, `AIWEB_WA2_WABA_ID`, `AIWEB_WA2_LEGAL_ENTITY_ID`,
+  `AIWEB_WA2_PUBLIC_E164`. Callback URL at Meta: `https://ai.hydromart-digital.com/api/ingress/wa`, with the verify token.
+- **WhatsApp number 3 (Sales).** `AIWEB_WA3_ENABLED=true`, `AIWEB_WA3_ACCESS_TOKEN`, `AIWEB_WA3_APP_SECRET`,
+  `AIWEB_WA3_VERIFY_TOKEN`, `AIWEB_WA3_PHONE_NUMBER_ID`, `AIWEB_WA3_WABA_ID`, `AIWEB_WA3_LEGAL_ENTITY_ID`,
+  `AIWEB_WA3_PUBLIC_E164`. Callback URL: `https://ai.hydromart-digital.com/api/ingress/wa3`.
+- **Meta lead forms.** `AIWEB_META_LEADS_ENABLED=true`, `AIWEB_META_LEADS_APP_SECRET`, `AIWEB_META_LEADS_VERIFY_TOKEN`,
+  `AIWEB_META_LEADS_PAGE_ID`, `AIWEB_META_LEADS_PAGE_TOKEN`, `AIWEB_META_LEADS_FORM_IDS`. Webhook URL (object Page, field
+  `leadgen`): `https://ai.hydromart-digital.com/api/ingress/meta-leads`.
+- **Google Business Profile.** `AIWEB_GBP_ENABLED=true`, `AIWEB_GBP_CLIENT_ID`, `AIWEB_GBP_CLIENT_SECRET`,
+  `AIWEB_GBP_REFRESH_TOKEN`, `AIWEB_GBP_ACCOUNT_ID`. No webhook: the app polls Google. The OAuth scope of the refresh
+  token is `https://www.googleapis.com/auth/business.manage`, granted by an account that manages the locations. After the
+  deploy a location still needs `verified` and `active` in the app, and `gbp_state.paused` starts true.
+- **The assistants (WhatsApp 2 and 3).** `AIWEB_ASSIST_ENABLED=true`, `AIWEB_ASSIST_NOTICE_OK=true` and
+  `AIWEB_LLM_PERSONAL_DATA_VENDORS=anthropic`, together with the WA2/WA3 lines above. Set `AIWEB_ASSIST_NOTICE_OK` only
+  once the privacy policy naming Anthropic is live at the privacy URL below. `LLM_ROUTES` already names `agent:cs-faq`
+  and `agent:sales-asisten`, and the LLM key lines are the ones in "The AI web".
+- **Ads.** `AIWEB_ADS_ENABLED=true`. Nothing is sent to Meta: the person types an ad in by hand, and the LIVE mark still
+  needs the recorded legal opinion and the verified Meta business account on `/iklan/gerbang`.
+- **The privacy URL.** `AIWEB_SITE_PRIVACY_URL` defaults to `https://ai.hydromart-digital.com/kebijakan-privasi`; set it
+  only to move the policy elsewhere (the staging default is the same path on `staging-ai.hydromart-digital.com`).
 
 #### The host's ssh, closed to the AI web
 
