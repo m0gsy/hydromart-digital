@@ -223,6 +223,8 @@ describe('PriceOverrideService', () => {
       const created = await svc.propose('d1', 'mgr-1', PROPOSE);
       await svc.approve(created.id, 'hq-1');
 
+      // The pricing rule it creates is audited too: the decider must reach it as the actor.
+      expect(pricingCreate.mock.calls[0][2]).toBe('hq-1');
       expect(entries()).toEqual([
         expect.objectContaining({
           action: 'depot.price_override.approved',

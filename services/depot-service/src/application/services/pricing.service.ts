@@ -100,6 +100,9 @@ export class PricingService {
     actorId: string,
     metadata: Record<string, unknown>,
   ): Promise<void> {
+    // Awaited ON PURPOSE, like the price-override audit (H-29): recordAuditEvent never throws and
+    // is bounded at 5 s by its own timeout; the write above is already committed; the clients retry
+    // a POST only after a 429, never on latency, so a slow auth-service cannot cause a duplicate create.
     await recordAuditEvent(
       {
         // ?? '': a caller that never configured the trail (and its tests) records nothing.
