@@ -72,6 +72,12 @@ describe('destinationFor', () => {
     expect(destinationFor(NotificationEvent.COURIER_DELIVERY_ASSIGNED, {})).toBe('/driver');
   });
 
+  it("opens the courier's deposit screen for an auto-closed shift", () => {
+    expect(destinationFor(NotificationEvent.COURIER_SHIFT_AUTO_CLOSED, { shiftId: 's-1' })).toBe(
+      '/driver/settlement',
+    );
+  });
+
   it("opens a manager's pending approval, or the queue without an id", () => {
     expect(destinationFor(NotificationEvent.APPROVAL_REQUESTED, { approvalId: 'a 1' })).toBe(
       '/m/manager/approvals/detail?id=a%201',

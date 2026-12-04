@@ -162,6 +162,9 @@ export function destinationFor(
       return vars.deliveryId
         ? `/driver/deliveries/detail?id=${encodeURIComponent(vars.deliveryId)}`
         : '/driver';
+    // The courier's deposit screen (`/driver/settlement` is a static ops-binary route).
+    case NotificationEvent.COURIER_SHIFT_AUTO_CLOSED:
+      return '/driver/settlement';
     // The manager's phone console; `/m/manager` is asserted by build-mobile.mjs.
     case NotificationEvent.APPROVAL_REQUESTED:
       return vars.approvalId
