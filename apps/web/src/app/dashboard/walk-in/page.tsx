@@ -1803,6 +1803,16 @@ function WalkIn({ depotId }: { depotId: string }) {
               </p>
             )}
 
+            {/* promo-service was down: the total is priced without promos. Informational only,
+            Bayar stays as it is. Warning amber, not the danger red of the line above. Only for
+            THIS basket's quote, like every other number here: a stale answer would warn about
+            a basket the cashier has already changed. */}
+            {quoteFresh && quote.data?.promoUnavailable === true && (
+              <p role="status" className="text-xs font-semibold text-[color:var(--warning)]">
+                {t('opsFix.walkIn.promoUnavailable')}
+              </p>
+            )}
+
             {freeSale ? (
               // W11: nothing to collect, so there is no payment step to get stuck in.
               <p

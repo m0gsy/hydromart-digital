@@ -500,6 +500,8 @@ function PricingBody() {
 
       {preview && depotId && <EffectivePreview depotId={depotId} />}
 
+      <p className="text-[12.5px] text-muted">{t('dashboard.pricing.promoNote')}</p>
+
       {scopedDepot && (
         <p className="text-[12.5px] text-muted">
           {t('dashboard.pricing.scopedBefore')}

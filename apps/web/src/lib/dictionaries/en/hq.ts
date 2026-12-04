@@ -965,6 +965,8 @@ export const hq = {
     cancel: 'Cancel',
     pricingRule: {
       title: 'New pricing rule',
+      promoNote:
+        'Applies in the app and at the walk-in counter. If the same item also has a promo, the customer pays whichever is cheaper — the two are never combined.',
       subtitle: 'Adjust a product price for one depot',
       product: 'Product',
       depot: 'Depot',
@@ -1414,6 +1416,8 @@ export const hq = {
     inactive: 'Inactive',
     empty: 'No promo rules yet. Create the first one.',
     editorNew: 'New promo rule',
+    priceNote:
+      'If the depot has a dynamic price, the customer pays whichever is cheaper — the two are never combined.',
     editorEdit: 'Edit promo rule',
     save: 'Save',
     create: 'Create',

@@ -458,6 +458,7 @@ export const opsFix = {
     reload: 'Reload',
     priceUnreadable:
       'Depot-specific prices could not be read — the total uses catalogue base prices.',
+    promoUnavailable: 'Promo could not be read — price without promo',
     subtotal: 'Subtotal',
     discount: 'Discount',
     agenPrice: 'Agent price',

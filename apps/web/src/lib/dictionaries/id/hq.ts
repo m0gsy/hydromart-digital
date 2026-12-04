@@ -970,6 +970,8 @@ export const hq = {
     cancel: 'Batal',
     pricingRule: {
       title: 'Aturan harga baru',
+      promoNote:
+        'Berlaku di app dan kasir walk-in. Kalau barang yang sama juga kena promo, pelanggan bayar yang termurah — tidak digabung.',
       subtitle: 'Sesuaikan harga produk untuk satu depot',
       product: 'Produk',
       depot: 'Depot',
@@ -1419,6 +1421,8 @@ export const hq = {
     inactive: 'Nonaktif',
     empty: 'Belum ada aturan promo. Buat yang pertama.',
     editorNew: 'Aturan promo baru',
+    priceNote:
+      'Kalau depot punya harga dinamis, pelanggan bayar yang termurah — tidak digabung.',
     editorEdit: 'Edit aturan promo',
     save: 'Simpan',
     create: 'Buat',
