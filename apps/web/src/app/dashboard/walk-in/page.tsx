@@ -47,7 +47,7 @@ import {
 } from '@/lib/held-baskets';
 import { receiptToText, whatsappUrl } from '@/lib/receipt-text';
 import { openExternal } from '@/lib/platform';
-import { canRecordWalkInSale } from '@/lib/roles';
+import { can, canRecordWalkInSale } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useQueryState } from '@/lib/use-query-param';
 import { useDebounce } from '@/lib/use-debounce';
@@ -2045,6 +2045,9 @@ function WalkIn({ depotId }: { depotId: string }) {
                 'ON_DELIVERY',
                 'DELIVERED',
               ].includes(o.status);
+              // W4, mirrored from order-service `voidCounterSale`: another cashier's sale (or one
+              // with no cashier on record) is refused unless the role holds `depotFinance`.
+              const notMine = o.cashierId !== me?.id && !can('depotFinance', me?.role);
               return (
                 <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <div className="min-w-0">
@@ -2073,7 +2076,7 @@ function WalkIn({ depotId }: { depotId: string }) {
                     >
                       <Money amount={o.total} />
                     </span>
-                    {!voided && !withCourier && !soldBeforeShift(o.createdAt, shift) && (
+                    {!voided && !withCourier && !notMine && !soldBeforeShift(o.createdAt, shift) && (
                       // Up to eight rows, plus the last-sale card, all carrying the same
                       // visible words. Without a name of its own each button announces
                       // "Batalkan penjualan" and says nothing about WHICH sale it reverses

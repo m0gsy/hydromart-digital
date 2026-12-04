@@ -278,6 +278,7 @@ describe('C6 · a counter sale is voidable after a refresh, and voids leave a tr
         total: 20000,
         status: 'COMPLETED',
         isWalkIn: true,
+        cashierId: 's1',
         createdAt: '2026-08-20T02:00:00Z',
       },
     ];
@@ -307,6 +308,7 @@ describe('C6 · a counter sale is voidable after a refresh, and voids leave a tr
         total: 20000,
         status: 'VOIDED',
         isWalkIn: true,
+        cashierId: 's1',
         createdAt: '2026-08-20T02:00:00Z',
         voidReason: 'Pembeli batal',
       },
@@ -334,6 +336,7 @@ describe('C6 · a counter sale is voidable after a refresh, and voids leave a tr
         total: 20000,
         status: 'COMPLETED',
         isWalkIn: true,
+        cashierId: 's1',
         createdAt: '2026-08-20T02:00:00Z',
       },
       {
@@ -342,6 +345,7 @@ describe('C6 · a counter sale is voidable after a refresh, and voids leave a tr
         total: 30000,
         status: 'COMPLETED',
         isWalkIn: true,
+        cashierId: 's1',
         createdAt: '2026-08-20T03:00:00Z',
       },
     ];

@@ -773,6 +773,7 @@ describe("the cashier's note on a sale", () => {
         createdAt: '2026-10-23T02:00:00.000Z',
         voidReason: null,
         counterNote: 'bayar sisanya besok',
+        cashierId: 's1',
       },
     ];
     await openTill();
