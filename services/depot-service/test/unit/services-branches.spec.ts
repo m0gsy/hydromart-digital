@@ -275,7 +275,7 @@ describe('PricingService not-found and empty-input branches', () => {
   it('raises PricingRuleNotFound from get and remove', async () => {
     rules.findById.mockResolvedValue(null);
     await expect(service.get('nope')).rejects.toBeInstanceOf(PricingRuleNotFoundError);
-    await expect(service.remove('nope')).rejects.toBeInstanceOf(PricingRuleNotFoundError);
+    await expect(service.remove('nope', 'actor-1')).rejects.toBeInstanceOf(PricingRuleNotFoundError);
   });
 
   it('short-circuits an empty product list and defaults `now` to the current clock', async () => {

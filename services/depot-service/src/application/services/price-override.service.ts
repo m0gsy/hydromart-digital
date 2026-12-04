@@ -259,7 +259,7 @@ export class PriceOverrideService {
         validUntil: null,
         priority: APPROVED_OVERRIDE_PRIORITY,
         active: true,
-      });
+      }, decidedBy);
     } catch (error) {
       await this.proposals.update(id, { status: PriceOverrideStatus.PENDING, decidedBy: null });
       throw error;

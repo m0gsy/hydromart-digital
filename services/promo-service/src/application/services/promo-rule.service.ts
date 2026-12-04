@@ -1,5 +1,5 @@
-﻿import { Inject, Injectable, Optional } from '@nestjs/common';
-import { assertFresh } from '@hydromart/platform';
+﻿import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { assertFresh, recordAuditEvent } from '@hydromart/platform';
 
 import {
   CartLine,
@@ -114,8 +114,39 @@ export interface ApplyInput {
   gifts?: { promoRuleId: string; productId: string; value: number }[];
 }
 
+/** Every field of a rule, for the audit trail (before/after on update, the deleted rule on delete). */
+function ruleSnapshot(r: PromoRuleRecord): Record<string, unknown> {
+  return {
+    name: r.name,
+    kind: r.kind,
+    depotId: r.depotId,
+    productId: r.productId,
+    categoryId: r.categoryId,
+    specialPrice: r.specialPrice,
+    buyQty: r.buyQty,
+    getQty: r.getQty,
+    shippingFeeOverride: r.shippingFeeOverride,
+    percentOff: r.percentOff,
+    minSubtotal: r.minSubtotal,
+    discountAmount: r.discountAmount,
+    giftProductId: r.giftProductId,
+    firstOrderOnly: r.firstOrderOnly,
+    validFrom: r.validFrom,
+    validUntil: r.validUntil,
+    daysOfWeek: r.daysOfWeek,
+    startTime: r.startTime,
+    endTime: r.endTime,
+    minQty: r.minQty,
+    maxQty: r.maxQty,
+    channels: r.channels,
+    active: r.active,
+  };
+}
+
 @Injectable()
 export class PromoRuleService {
+  private readonly logger = new Logger(PromoRuleService.name);
+
   constructor(
     @Inject(PROMO_TOKENS.PromoRuleRepository) private readonly repo: PromoRuleRepository,
     private readonly config: PromoConfigService,
@@ -139,6 +170,35 @@ export class PromoRuleService {
     if ((await this.holds.heldDepotIds()).has(depotId)) throw new PromoDepotOnHoldError();
   }
 
+  /**
+   * Who created, changed (switching on/off included) or deleted a promo rule. Fail-open: the
+   * change is already written when this runs; a dropped entry is logged at error.
+   */
+  private async audit(
+    action: string,
+    rule: PromoRuleRecord,
+    actorId: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    // Awaited ON PURPOSE, like the price-override audit (H-29): recordAuditEvent never throws and
+    // is bounded at 5 s by its own timeout; the write above is already committed; the clients retry
+    // a POST only after a 429, never on latency, so a slow auth-service cannot cause a duplicate create.
+    await recordAuditEvent(
+      {
+        // ?? '': a caller that never configured the trail (and its tests) records nothing.
+        authServiceUrl: this.config.authServiceUrl ?? '',
+        internalServiceKey: this.config.internalServiceKey ?? '',
+      },
+      {
+        action,
+        actorId: actorId || null,
+        target: rule.name,
+        metadata: { ...metadata, ruleId: rule.id, depotId: rule.depotId },
+      },
+      this.logger,
+    );
+  }
+
   findAll(depotIds?: readonly string[]): Promise<PromoRuleRecord[]> {
     return this.repo.findAll(depotIds);
   }
@@ -149,11 +209,13 @@ export class PromoRuleService {
     return row;
   }
 
-  async create(input: CreatePromoRuleData): Promise<PromoRuleRecord> {
+  async create(input: CreatePromoRuleData, actorId: string): Promise<PromoRuleRecord> {
     this.validate(input);
     // A new rule is live at once, so creating one is an activation.
     await this.assertDepotNotHeld(input.depotId);
-    return this.repo.create(input);
+    const created = await this.repo.create(input);
+    await this.audit('promo.rule.created', created, actorId, ruleSnapshot(created));
+    return created;
   }
 
   /**
@@ -163,6 +225,7 @@ export class PromoRuleService {
   async update(
     id: string,
     patch: UpdatePromoRuleData,
+    actorId: string,
     seenUpdatedAt?: string,
   ): Promise<PromoRuleRecord> {
     const current = await this.findById(id);
@@ -184,14 +247,19 @@ export class PromoRuleService {
     const switchedOn = patch.active === true && !current.active;
     const moved = patch.depotId !== undefined && patch.depotId !== current.depotId;
     if (merged.active && (switchedOn || moved)) await this.assertDepotNotHeld(merged.depotId);
-    return this.repo.update(id, patch, current.updatedAt);
+    // Snapshot first: a repository may hand back the very object it mutates.
+    const before = ruleSnapshot(current);
+    const updated = await this.repo.update(id, patch, current.updatedAt);
+    await this.audit('promo.rule.updated', updated, actorId, { before, after: ruleSnapshot(updated) });
+    return updated;
   }
 
-  async remove(id: string): Promise<void> {
-    await this.findById(id);
+  async remove(id: string, actorId: string): Promise<void> {
+    const existing = await this.findById(id);
     // Fix 5: the P2003→PromoRuleInUseError translation now lives in the repository (same
     // discipline as recordApplications' P2002 handling) — this is a plain pass-through.
     await this.repo.delete(id);
+    await this.audit('promo.rule.deleted', existing, actorId, ruleSnapshot(existing));
   }
 
   /** How often each visible rule has fired. Rules that never fired are simply absent. */

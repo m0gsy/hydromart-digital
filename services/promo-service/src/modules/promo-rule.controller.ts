@@ -222,7 +222,7 @@ export class PromoRuleController {
       minQty: dto.minQty ?? 1,
       maxQty: dto.maxQty ?? null,
       channels: dto.channels ?? [],
-    });
+    }, user?.sub ?? '');
   }
 
   @ApiOkResponse({ type: PromoRuleResponseDto })
@@ -262,7 +262,7 @@ export class PromoRuleController {
       maxQty: dto.maxQty,
       channels: dto.channels,
       active: dto.active,
-    }, dto.seenUpdatedAt);
+    }, user?.sub ?? '', dto.seenUpdatedAt);
   }
 
   @ApiOkResponse({ description: 'No content.' })
@@ -277,7 +277,7 @@ export class PromoRuleController {
   ): Promise<void> {
     const row = await this.promoRules.findById(id);
     assertDepotAccess(user, row.depotId);
-    await this.promoRules.remove(id);
+    await this.promoRules.remove(id, user?.sub ?? '');
   }
 
   @ApiOkResponse({ type: AutoApplyQuoteResponseDto })
