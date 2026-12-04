@@ -14,6 +14,7 @@ import {
   DeliveredRow,
   DeliveryItem,
   DeliveryPingState,
+  CourierDepositStatus,
   DeliveryQuery,
   DeliveryRecord,
   DeliveryRepository,
@@ -534,6 +535,51 @@ export class DeliveryPrismaRepository implements DeliveryRepository {
       codAmount: r.codAmount,
       status: r.status as DeliveryStatus,
     }));
+  }
+
+  async courierDepositStatus(orderId: string): Promise<CourierDepositStatus> {
+    const [listed] = await this.prisma.$queryRaw<{ listed: boolean }[]>(Prisma.sql`
+      SELECT EXISTS (
+        SELECT 1 FROM "cash_settlements" s WHERE s."orderIds" @> ARRAY[${orderId}::uuid]
+      ) AS "listed"`);
+    if (listed?.listed) return 'DEPOSITED';
+
+    const delivery = await this.prisma.delivery.findUnique({
+      where: { orderId },
+      select: {
+        driverId: true,
+        status: true,
+        deliveredAt: true,
+        failedAt: true,
+        history: {
+          where: { status: DeliveryStatus.RESCHEDULED },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+    });
+    // The close time is read the way codBearingInWindow reads it, one column per ending.
+    const closedAt =
+      delivery?.status === DeliveryStatus.DELIVERED
+        ? delivery.deliveredAt
+        : delivery?.status === DeliveryStatus.FAILED
+          ? delivery.failedAt
+          : delivery?.status === DeliveryStatus.RESCHEDULED
+            ? delivery.history[0]?.createdAt
+            : null;
+    if (!delivery || !closedAt) return 'NONE';
+
+    // Shifts are often left ONLINE for days, so an open shift (checkOutAt null) still covers `closedAt`.
+    const shift = await this.prisma.shift.findFirst({
+      where: {
+        driverId: delivery.driverId,
+        checkInAt: { lte: closedAt },
+        OR: [{ checkOutAt: null }, { checkOutAt: { gte: closedAt } }],
+      },
+      select: { id: true },
+    });
+    return shift ? 'AWAITING_DEPOSIT' : 'NONE';
   }
 
   async driverDeliveredInWindow(driverId: string, from: Date, to: Date): Promise<DeliveredRow[]> {

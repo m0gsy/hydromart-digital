@@ -34,7 +34,7 @@ import {
 import { ShiftStatus } from '../../domain/shift';
 import { CashCollectionPort } from '../ports/cash-collection.port';
 import { CourierPayoutPort } from '../ports/courier-payout.port';
-import { CodBearing, DeliveryRepository } from '../ports/delivery.repository';
+import { CodBearing, CourierDepositStatus, DeliveryRepository } from '../ports/delivery.repository';
 import {
   DepositedCod,
   SettlementRecord,
@@ -568,6 +568,11 @@ export class SettlementService {
    * verified settlements by verification day; shortfall and surplus are their variances apart;
    * undeposited is delivered COD in the window that no settlement lists yet.
    */
+  /** D1 follow-up: payment-service asks before HQ may release a courier-held-cash refund. */
+  async courierDepositStatus(orderId: string): Promise<{ orderId: string; status: CourierDepositStatus }> {
+    return { orderId, status: await this.deliveries.courierDepositStatus(orderId) };
+  }
+
   async codPeriod(depotId: string, from: Date, to: Date) {
     const [deposited, variance, undeposited] = await Promise.all([
       this.settlements.depositedInWindow(depotId, from, to),

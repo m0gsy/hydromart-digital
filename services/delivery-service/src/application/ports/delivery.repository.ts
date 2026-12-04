@@ -340,6 +340,13 @@ export interface DeliveryRepository {
    */
   codBearingInWindow(driverId: string, from: Date, to: Date): Promise<CodBearing[]>;
   /**
+   * D1 follow-up: where the cash of one order stands in the courier's deposit. DEPOSITED when a
+   * settlement lists the order; AWAITING_DEPOSIT when the courier closed the delivery inside one
+   * of their shifts, so a settlement WILL list it; NONE otherwise (nobody closed it, or it was
+   * closed outside every shift, so no deposit will ever ask for it).
+   */
+  courierDepositStatus(orderId: string): Promise<CourierDepositStatus>;
+  /**
    * Cash-on-delivery a depot's couriers delivered since `since` that no settlement covers yet:
    * per courier, how many deliveries, the COD recorded on them, and when the oldest was
    * delivered. A delivery counts until its order id appears in ANY settlement (submitted,
@@ -509,3 +516,5 @@ export interface DeliveryRepository {
    */
   markSlaAlerted(id: string, at: Date): Promise<void>;
 }
+
+export type CourierDepositStatus = 'DEPOSITED' | 'AWAITING_DEPOSIT' | 'NONE';

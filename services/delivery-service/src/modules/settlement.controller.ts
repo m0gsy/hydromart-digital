@@ -71,6 +71,20 @@ export class SettlementController {
     );
   }
 
+  /**
+   * D1 follow-up: has the courier's deposit listed this order yet? payment-service asks before HQ
+   * may approve a refund of cash the courier still holds. Internal key only.
+   */
+  @ApiOkResponse({ description: '`{ orderId, status: DEPOSITED | AWAITING_DEPOSIT | NONE }`' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/courier-deposit/:orderId')
+  @ApiOperation({ summary: "Where an order's courier-held cash stands in the deposit (internal service auth)" })
+  courierDeposit(@Param('orderId', ParseUUIDPipe) orderId: string) {
+    return this.settlements.courierDepositStatus(orderId);
+  }
+
   /** HD-6 H2: the period's three COD numbers for the AI read API (internal key). */
   @ApiOkResponse({ description: '`{ depositedIdr, expectedIdr, shortfallIdr, surplusIdr, undepositedIdr, undepositedDeliveries }`' })
   @Public()
