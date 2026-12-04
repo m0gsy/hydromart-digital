@@ -6,7 +6,7 @@ import { SettingRow, SettingsCache, localDayKey } from '@hydromart/platform';
 import { OrderConfigService } from '../../src/config/order-config.service';
 import { SettingsRepository } from '../../src/application/ports/settings.repository';
 import { OrderStatus } from '../../src/domain/order-status';
-import { galonQuantity } from '../../src/domain/pricing';
+import { PriceAdjustType, galonQuantity } from '../../src/domain/pricing';
 import { CartItemRecord, CartRepository } from '../../src/application/ports/cart.repository';
 import {
   CashierFirstBuyers,
@@ -1517,7 +1517,7 @@ export class FakeDepotPricing implements DepotPricingPort {
   setRule(
     depotId: string,
     productId: string,
-    adjustType: 'PERCENT' | 'FIXED',
+    adjustType: PriceAdjustType,
     value: number,
   ): void {
     const row = this.forDepot(depotId).get(productId) ?? {};

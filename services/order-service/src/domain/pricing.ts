@@ -1,6 +1,6 @@
 import { money } from '@hydromart/platform';
 
-export type PriceAdjustType = 'PERCENT' | 'FIXED';
+export type PriceAdjustType = 'PERCENT' | 'FIXED' | 'ABSOLUTE';
 
 export interface PriceAdjustment {
   adjustType: PriceAdjustType;
@@ -10,12 +10,21 @@ export interface PriceAdjustment {
 /**
  * Applies a dynamic-pricing adjustment to a base unit price. PERCENT scales
  * (value = signed percent, -10 = 10% off, +5 = 5% surge); FIXED adds a signed
- * rupiah delta. Never returns below 0. The caller rounds with money().
+ * rupiah delta; ABSOLUTE ("harga tetap") IS the price, whatever the base was. An unknown
+ * type leaves the base alone. Never returns below 0. The caller rounds with money().
  */
 export function applyAdjustment(base: number, adj: PriceAdjustment | null): number {
   if (!adj) return base;
-  const raw = adj.adjustType === 'PERCENT' ? base * (1 + adj.value / 100) : base + adj.value;
-  return Math.max(0, raw);
+  switch (adj.adjustType) {
+    case 'PERCENT':
+      return Math.max(0, base * (1 + adj.value / 100));
+    case 'FIXED':
+      return Math.max(0, base + adj.value);
+    case 'ABSOLUTE':
+      return Math.max(0, adj.value);
+    default:
+      return base;
+  }
 }
 
 /**
@@ -85,6 +94,12 @@ export interface PricedLines {
    * are spread straight into a Prisma create, which would reject an unknown column.
    */
   categoryIdByProductId: Map<string, string | null>;
+  /**
+   * The price before any dynamic rule, positional with `items`: a wholesale band's price for
+   * a tier line, otherwise `sellPrice ?? basePrice`. The promo quote competes against the
+   * dynamic price from this one. Kept OFF the items: they are persisted.
+   */
+  normalUnitPrices: number[];
 }
 
 /**
@@ -110,6 +125,7 @@ export function priceLines(
   let tierPricedTotal = 0;
   const tieredProductIds = new Set<string>();
   const categoryIdByProductId = new Map<string, string | null>();
+  const normalUnitPrices: number[] = [];
   for (const line of lines) {
     // Every line is resolved before it gets here, and the assertion says so rather than
     // hiding a miss: checkout rejects an unresolvable product outright (`pricedAll`), and
@@ -124,6 +140,7 @@ export function priceLines(
       : null;
     const tiered = typeof priceRow?.tierPrice === 'number';
     const unitPrice = tiered ? money(priceRow!.tierPrice!) : money(applyAdjustment(base, adj));
+    normalUnitPrices.push(tiered ? unitPrice : money(base));
     const lineTotal = money(unitPrice * line.quantity);
     if (tiered) {
       tierPricedTotal += lineTotal;
@@ -149,6 +166,7 @@ export function priceLines(
     tierPricedTotal,
     tieredProductIds,
     categoryIdByProductId,
+    normalUnitPrices,
   };
 }
 

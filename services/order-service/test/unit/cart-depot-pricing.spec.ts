@@ -128,6 +128,18 @@ describe('cart pricing agrees with checkout (A1/A2/A4)', () => {
     return p.id;
   };
 
+  it('shows a harga tetap (ABSOLUTE) rule as the price itself, and checkout bills the same', async () => {
+    const productId = await seedGallon(8000, 2);
+    pricing.setRule(homeDepot.id, productId, 'ABSOLUTE', 7000);
+
+    const view = await cartService.view(customer, homeDepot.id);
+    const order = await service.checkout(customer, { deliveryAddress: address });
+
+    expect(view.items[0].unitPrice).toBe(7000);
+    expect(order.items[0].unitPrice).toBe(7000);
+    expect(view.subtotal).toBe(order.subtotal);
+  });
+
   it('quotes the depot price, not the catalog price, when the depot has a rule', async () => {
     const productId = await seedGallon(20000, 2);
     pricing.setRule(homeDepot.id, productId, 'PERCENT', 10);

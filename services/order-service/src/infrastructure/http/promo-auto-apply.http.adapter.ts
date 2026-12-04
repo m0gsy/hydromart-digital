@@ -17,6 +17,7 @@ const EMPTY_QUOTE: AutoApplyQuoteResult = {
   orderDiscountAmount: 0,
   gifts: [],
   ruleNames: {},
+  unavailable: true,
 };
 
 @Injectable()
@@ -50,6 +51,7 @@ export class PromoAutoApplyHttpAdapter implements PromoAutoApplyPort {
             categoryId: l.categoryId,
             quantity: l.quantity,
             unitPrice: l.unitPrice,
+            ...(l.currentPrice !== undefined ? { currentPrice: l.currentPrice } : {}),
             skipPromo: l.skipPromo === true,
           })),
         }),

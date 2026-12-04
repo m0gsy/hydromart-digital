@@ -12,6 +12,7 @@ describe('CounterQuoteResponseDto.freeItems', () => {
     total: 32000,
     agen: false,
     catalogFallback: null,
+    promoUnavailable: false,
     shippingFee: 0,
     appliedPromos: [],
     firstOrder: false,

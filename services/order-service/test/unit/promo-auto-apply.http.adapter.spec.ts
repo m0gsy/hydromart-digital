@@ -37,6 +37,26 @@ describe('PromoAutoApplyHttpAdapter', () => {
       expect(body.channel).toBe('APP');
     });
 
+    it('forwards currentPrice only when set, and flags every unreadable case as unavailable', async () => {
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ lines: [] }) });
+      global.fetch = fetchMock as unknown as typeof fetch;
+      const adapter = new PromoAutoApplyHttpAdapter(config());
+      await adapter.quote('d', 'APP', [
+        { productId: 'p1', categoryId: null, quantity: 1, unitPrice: 8000, currentPrice: 7000 },
+        { productId: 'p2', categoryId: null, quantity: 1, unitPrice: 8000 },
+      ]);
+      const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+      expect(body.lines[0].currentPrice).toBe(7000);
+      expect('currentPrice' in body.lines[1]).toBe(false);
+      expect((await adapter.quote('d', 'APP', [])).unavailable).toBeUndefined();
+
+      expect((await new PromoAutoApplyHttpAdapter(config({ internalServiceKey: '' })).quote('d', 'APP', [])).unavailable).toBe(true);
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 }) as unknown as typeof fetch;
+      expect((await adapter.quote('d', 'APP', [])).unavailable).toBe(true);
+      global.fetch = jest.fn().mockRejectedValue(new Error('down')) as unknown as typeof fetch;
+      expect((await adapter.quote('d', 'APP', [])).unavailable).toBe(true);
+    });
+
     it('returns the parsed result on a 200', async () => {
       const expected = {
         lines: [{ productId: 'p1', appliedRuleIds: ['r1'], unitPriceAfter: 7000, freeQty: 0, lineTotal: 7000 }],
@@ -115,6 +135,7 @@ describe('PromoAutoApplyHttpAdapter', () => {
         orderDiscountAmount: 0,
         gifts: [],
         ruleNames: {},
+        unavailable: true,
       });
     });
 
@@ -130,6 +151,7 @@ describe('PromoAutoApplyHttpAdapter', () => {
         orderDiscountAmount: 0,
         gifts: [],
         ruleNames: {},
+        unavailable: true,
       });
     });
 
@@ -146,6 +168,7 @@ describe('PromoAutoApplyHttpAdapter', () => {
         orderDiscountAmount: 0,
         gifts: [],
         ruleNames: {},
+        unavailable: true,
       });
       expect(fetchMock).not.toHaveBeenCalled();
     });

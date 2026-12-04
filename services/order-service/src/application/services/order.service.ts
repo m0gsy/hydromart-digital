@@ -158,6 +158,8 @@ export interface CounterBasketQuote {
   voucherCode: string | null;
   /** Why the catalogue price was used instead of the depot's, or null when it was not. */
   catalogFallback: 'DEPOT_UNREACHABLE' | 'NO_DEPOT' | null;
+  /** promo-service could not be read: this basket is priced without any promo. */
+  promoUnavailable: boolean;
   /** C12: the agen band is what priced this basket — the screen badges it. */
   agen: boolean;
   /**
@@ -642,6 +644,7 @@ export class OrderService {
         tierPricedTotal,
         tieredProductIds,
         categoryIdByProductId,
+        normalUnitPrices,
         catalogFallback,
       },
       resellerLookup,
@@ -662,11 +665,14 @@ export class OrderService {
     const autoPromoQuote = await this.promoAutoApply.quote(
       depot.id,
       'APP',
-      pricedItems.map((i) => ({
+      pricedItems.map((i, idx) => ({
         productId: i.productId,
         categoryId: categoryIdByProductId.get(i.productId) ?? null,
         quantity: i.quantity,
-        unitPrice: i.unitPrice,
+        // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
+        // it is judged from the normal price and must beat `currentPrice` to count.
+        unitPrice: normalUnitPrices[idx],
+        currentPrice: i.unitPrice,
         skipPromo: tieredProductIds.has(i.productId),
       })),
       firstOrder,
@@ -897,6 +903,7 @@ export class OrderService {
     });
     await this.cart.clear(customerId);
     if (catalogFallback) await this.markCatalogPricing(order, catalogFallback);
+    if (autoPromoQuote.unavailable) await this.markPromoUnavailable(order);
     if (membershipUnavailable) await this.markMembershipUnavailable(order);
     if (resellerUnavailable) await this.markResellerUnavailable(order);
     /*
@@ -980,6 +987,7 @@ export class OrderService {
     tierPricedTotal: number;
     tieredProductIds: Set<string>;
     categoryIdByProductId: Map<string, string | null>;
+    normalUnitPrices: number[];
     /** Set when these are catalog prices standing in for the depot's own. */
     catalogFallback: 'DEPOT_UNREACHABLE' | 'NO_DEPOT' | null;
   }> {
@@ -1035,6 +1043,37 @@ export class OrderService {
         ),
       });
     }
+  }
+
+  /**
+   * Leave a trace when promo-service could not be read, so the sale ran at the price
+   * without any promo. Same shape as `markCatalogPricing`: fail-open, never unwinds the order.
+   * It used to leave one log line that a container restart wiped, and nothing on the order.
+   */
+  private async markPromoUnavailable(order: {
+    id: string;
+    status: OrderStatus;
+    orderNumber: string;
+    depotId: string | null;
+  }): Promise<void> {
+    try {
+      await this.orders.appendNote(
+        order.id,
+        order.status,
+        'order-service',
+        'Promo otomatis tidak terbaca saat transaksi: harga tanpa promo',
+      );
+    } catch (err) {
+      this.logger.warn(`Gagal menandai order ${order.orderNumber}: ${(err as Error).message}`);
+    }
+    alertServerError({
+      method: 'POST',
+      path: 'checkout/promo',
+      status: 200,
+      exception: new Error(
+        `Order ${order.orderNumber} (depot ${order.depotId}) dijual tanpa promo: promo-service tidak terbaca`,
+      ),
+    });
   }
 
   /**
@@ -1296,6 +1335,7 @@ export class OrderService {
       total,
       voucherCode,
       catalogFallback,
+      promoUnavailable,
       appliedLines,
       shippingFee,
       shippingAppliedRuleId,
@@ -1426,6 +1466,7 @@ export class OrderService {
       gifts: promoGifts.audit.filter((g) => keptGifts.some((k) => k.productId === g.productId)),
     });
     if (catalogFallback) await this.markCatalogPricing(order, catalogFallback);
+    if (promoUnavailable) await this.markPromoUnavailable(order);
     if (wantsDelivery) {
       // C11: a live order now, not a finished one. It joins the dispatch queue and completes
       // at proof of delivery like any other — so no completion fan-out here, and the buyer
@@ -3113,6 +3154,7 @@ export class OrderService {
       tierPricedTotal,
       tieredProductIds,
       categoryIdByProductId,
+      normalUnitPrices,
       catalogFallback,
     } = await this.priceLines(depotId, lines);
     // Item 5 fase 1: auto-apply promo rules for the counter channel, computed BEFORE
@@ -3128,11 +3170,14 @@ export class OrderService {
     const autoPromoQuote = await this.promoAutoApply.quote(
       depotId,
       'COUNTER',
-      pricedItems.map((i) => ({
+      pricedItems.map((i, idx) => ({
         productId: i.productId,
         categoryId: categoryIdByProductId.get(i.productId) ?? null,
         quantity: i.quantity,
-        unitPrice: i.unitPrice,
+        // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
+        // it is judged from the normal price and must beat `currentPrice` to count.
+        unitPrice: normalUnitPrices[idx],
+        currentPrice: i.unitPrice,
         skipPromo: tieredProductIds.has(i.productId),
       })),
       firstOrder,
@@ -3203,6 +3248,7 @@ export class OrderService {
       shippingFee,
       voucherCode,
       catalogFallback,
+      promoUnavailable: autoPromoQuote.unavailable === true,
       agen,
       appliedLines,
       voucherLines,

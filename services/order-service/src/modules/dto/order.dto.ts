@@ -894,6 +894,12 @@ export class CounterQuoteResponseDto {
 
   @ApiProperty({
     example: false,
+    description: 'promo-service could not be read: this basket is priced without any promo.',
+  })
+  promoUnavailable!: boolean;
+
+  @ApiProperty({
+    example: false,
     description: 'The buyer has no earlier active/completed order, so first-order-only promos apply.',
   })
   firstOrder!: boolean;
@@ -925,6 +931,7 @@ export class CounterQuoteResponseDto {
     total: number;
     agen: boolean;
     catalogFallback: string | null;
+    promoUnavailable: boolean;
     shippingFee: number;
     appliedPromos: AppliedPromoDto[];
     firstOrder: boolean;
@@ -954,6 +961,7 @@ export class CounterQuoteResponseDto {
       shippingIdr: quote.shippingFee,
       agen: quote.agen,
       catalogFallback: quote.catalogFallback,
+      promoUnavailable: quote.promoUnavailable,
     };
   }
 }

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { OrderConfigService } from '../../config/order-config.service';
+import { PriceAdjustType } from '../../domain/pricing';
 import {
   DepotPrice,
   DepotPriceLookup,
@@ -42,7 +43,7 @@ export class DepotPricingHttpAdapter implements DepotPricingPort {
       const body = (await res.json()) as {
         productId: string;
         sellPrice?: number;
-        adjustType?: 'PERCENT' | 'FIXED';
+        adjustType?: PriceAdjustType;
         value?: number;
         tierPrice?: number;
       }[];

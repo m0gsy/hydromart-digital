@@ -654,6 +654,85 @@ describe('OrderService', () => {
       ]);
     });
 
+    it('sends the promo the normal AND the dynamic price (cheapest wins) at checkout', async () => {
+      const productId = await addToCart(8000, 2);
+      pricing.setRule(homeDepot.id, productId, 'FIXED', -1000);
+
+      await service.checkout(customer, { deliveryAddress: address });
+
+      expect(promoAutoApply.quoteCalls[0].lines[0]).toMatchObject({ unitPrice: 8000, currentPrice: 7000 });
+    });
+
+    it('records the apply line at the DYNAMIC price, never the normal price (no promo, then a 7.200 promo)', async () => {
+      const productId = await addToCart(8000, 1);
+      pricing.setRule(homeDepot.id, productId, 'FIXED', -500);
+
+      await service.checkout(customer, { deliveryAddress: address });
+      expect(promoAutoApply.applyCalls[0].lines[0]).toMatchObject({
+        unitPrice: 7500,
+        unitPriceAfter: 7500,
+        appliedRuleIds: [],
+      });
+
+      await addToCart(8000, 1).then(async (id) => {
+        pricing.setRule(homeDepot.id, id, 'FIXED', -500);
+        promoAutoApply.quoteResult = {
+          lines: [{ productId: id, appliedRuleIds: ['r1'], unitPriceAfter: 7200, freeQty: 0, lineTotal: 7200 }],
+          shippingAppliedRuleId: null,
+          shippingFeeOverride: null,
+        };
+      });
+      await service.checkout(customer, { deliveryAddress: address });
+      expect(promoAutoApply.applyCalls[1].lines[0]).toMatchObject({
+        unitPrice: 7500,
+        unitPriceAfter: 7200,
+        appliedRuleIds: ['r1'],
+      });
+    });
+
+    it('Galaxy: dynamic 7.000 against a promo special of 7.000 bills 7.000 with no promo attribution', async () => {
+      const productId = await addToCart(8000, 1);
+      pricing.setRule(homeDepot.id, productId, 'FIXED', -1000);
+      promoAutoApply.quoteResult = {
+        lines: [{ productId, appliedRuleIds: ['r-sp'], unitPriceAfter: 8000, freeQty: 0, lineTotal: 8000 }],
+        shippingAppliedRuleId: null,
+        shippingFeeOverride: null,
+      };
+
+      const order = await service.checkout(customer, { deliveryAddress: address });
+
+      expect(order.items[0].unitPrice).toBe(7000);
+      expect(promoAutoApply.applyCalls[0].lines[0].appliedRuleIds).toEqual([]);
+    });
+
+    it('notes and alerts when promo-service could not be read', async () => {
+      const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+      await addToCart(8000, 1);
+      promoAutoApply.quoteResult = { ...promoAutoApply.quoteResult, unavailable: true };
+
+      const order = await service.checkout(customer, { deliveryAddress: address });
+
+      expect(orders.notes.map((n) => n.note)).toEqual([
+        'Promo otomatis tidak terbaca saat transaksi: harga tanpa promo',
+      ]);
+      expect(orders.notes[0].id).toBe(order.id);
+      expect(alerted).toHaveBeenCalledTimes(1);
+      alerted.mockRestore();
+    });
+
+    it('a failing note write on the promo trace never unwinds the order', async () => {
+      const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+      await addToCart(8000, 1);
+      promoAutoApply.quoteResult = { ...promoAutoApply.quoteResult, unavailable: true };
+      jest.spyOn(orders, 'appendNote').mockRejectedValue(new Error('db'));
+
+      const order = await service.checkout(customer, { deliveryAddress: address });
+
+      expect(order.id).toBeDefined();
+      expect(alerted).toHaveBeenCalledTimes(1);
+      alerted.mockRestore();
+    });
+
     it('says nothing when the depot answered', async () => {
       await addToCart(20000, 1);
 
@@ -4102,7 +4181,7 @@ describe('OrderService', () => {
     await service.checkout(customer, { deliveryAddress: address });
 
     expect(promoAutoApply.quoteCalls[0].lines).toEqual([
-      { productId: p.id, categoryId: 'cat-air', quantity: 1, unitPrice: 20000, skipPromo: false },
+      { productId: p.id, categoryId: 'cat-air', quantity: 1, unitPrice: 20000, currentPrice: 20000, skipPromo: false },
     ]);
   });
 

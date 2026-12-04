@@ -45,12 +45,15 @@ export function applyPromoQuote(
   // entry the Map happened to keep last, cross-applying one line's promo match to the other.
   const appliedLines: AutoApplyAppliedLine[] = items.map((original, i) => {
     const line = skipProductIds.has(original.productId) ? undefined : quote.lines[i];
+    const worse = line !== undefined && line.unitPriceAfter > original.unitPrice && line.freeQty === 0;
     return {
       productId: original.productId,
       unitPrice: original.unitPrice,
       quantity: original.quantity,
-      appliedRuleIds: line?.appliedRuleIds ?? [],
-      unitPriceAfter: line?.unitPriceAfter ?? original.unitPrice,
+      // ponytail: guards a promo-service that predates PR-A (it prices off the normal price and
+      // can answer above the dynamic one); with PR-A live this never fires.
+      appliedRuleIds: worse ? [] : (line?.appliedRuleIds ?? []),
+      unitPriceAfter: line ? Math.min(line.unitPriceAfter, original.unitPrice) : original.unitPrice,
       freeQty: line?.freeQty ?? 0,
     };
   });
@@ -61,10 +64,11 @@ export function applyPromoQuote(
       result.push(original);
       return;
     }
+    const applied = Math.min(line.unitPriceAfter, original.unitPrice);
     result.push({
       ...original,
-      unitPrice: line.unitPriceAfter,
-      lineTotal: money(line.unitPriceAfter * original.quantity),
+      unitPrice: applied,
+      lineTotal: money(applied * original.quantity),
     });
     if (line.freeQty > 0) {
       // A separate row, not a split within the same row — `CreateOrderItemData` carries one
