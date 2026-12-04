@@ -681,8 +681,14 @@ screen-reader test). Then, in this order:
    the apex): `import hsts`, no `log` directive, `/api/internal*` 404, `/situs*` 404 from outside, `/` and every other
    public path rewritten to `/situs/...` and proxied to `site:3000`, anything else 404. Commit the Caddy file ONLY now:
    before DNS exists Caddy would try to get a certificate for a domain that does not point at the box.
-3. **DNS (G5, owner).** A/AAAA for the apex and `www` to the box, as a DNS-only record like the other hosts. The MX, SPF and
-   DKIM records of `mail.hydromart.id` are not touched. Search Console verification by TXT or meta tag.
+3. **DNS (G5, owner).** The zone is at Jagoan Hosting (nameservers `*.jagoanhosting.com`), and today the apex serves an
+   old WordPress site and the domain's mail from `101.50.1.89` (checked 4 Dec 2026). The MX record points at the apex
+   itself (`hydromart.id`), so moving the apex A record alone would send `admin@`/`cs@hydromart.id` mail to the box,
+   which takes no mail. In this order:
+   1. Repoint the MX to `mail.hydromart.id` (it already resolves to `101.50.1.89`) and wait out the old record's TTL.
+      Leave the SPF record as it is: it names `ip4:101.50.1.89` and Jagoan Hosting's include.
+   2. Only then set A/AAAA for the apex and `www` to the box, as a DNS-only record like the other hosts, and check mail
+      to both addresses still arrives. Search Console verification by TXT or meta tag.
 4. **Deploy twice** (deploy.sh runs one release late): the first reloads Caddy and gets the certificate once DNS answers,
    the second starts `site`. `aiweb-deploy.sh` accepts `site` on `edge` (with `aiweb` and Caddy) and probes the rest as
    before. Check `https://hydromart.id/api/health`, `/situs` paths answering 404 on the staff host, and `site_daily_hits`
