@@ -24,6 +24,7 @@ import {
 } from '../support/fakes';
 
 const SECRET = 'test-access-secret-that-is-long-enough-01';
+const INTERNAL_KEY = 'test-internal-service-key-01';
 const DEPOT_ID = '00000000-0000-4000-8000-000000000001';
 
 describe('Cash settlement HTTP flows (e2e)', () => {
@@ -104,6 +105,7 @@ describe('Cash settlement HTTP flows (e2e)', () => {
               DELIVERY_SERVICE_PORT: 3006,
               DELIVERY_DATABASE_URL: 'postgresql://u:p@localhost:5432/db?schema=public',
               JWT_ACCESS_SECRET: SECRET,
+              INTERNAL_SERVICE_KEY: INTERNAL_KEY,
               ORDER_SERVICE_URL: 'http://localhost:3004',
               DEPOT_SERVICE_URL: 'http://localhost:3007',
               PAYMENT_SERVICE_URL: 'http://localhost:3005',
@@ -187,6 +189,21 @@ describe('Cash settlement HTTP flows (e2e)', () => {
       .set(auth(token(randomUUID(), Role.MANAGER, DEPOT_ID)))
       .expect(200);
     expect(res.body).toEqual({ surplusNoteThresholdIdr: 5000 });
+  });
+
+  // D1 follow-up: the REAL InternalAuthGuard stands on the courier-deposit lookup payment-service calls.
+  it('refuses the courier-deposit lookup without the internal key, and answers with it', async () => {
+    const orderId = randomUUID();
+    await request(server()).get(`/api/v1/settlements/internal/courier-deposit/${orderId}`).expect(401);
+    await request(server())
+      .get(`/api/v1/settlements/internal/courier-deposit/${orderId}`)
+      .set('x-internal-key', 'wrong-key-wrong-key-wrong')
+      .expect(401);
+    const res = await request(server())
+      .get(`/api/v1/settlements/internal/courier-deposit/${orderId}`)
+      .set('x-internal-key', INTERNAL_KEY)
+      .expect(200);
+    expect(res.body).toEqual({ orderId, status: 'NONE' });
   });
 
   it('forbids a courier from verifying a settlement', async () => {
