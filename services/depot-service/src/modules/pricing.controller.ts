@@ -109,7 +109,7 @@ export class PricingController {
       validUntil: toDate(dto.validUntil, 'end', this.config.businessTimeZone),
       priority: dto.priority ?? 0,
       active: dto.active ?? true,
-    });
+    }, user.sub);
   }
 
   @ApiOkResponse({ type: PricingRuleResponseDto, isArray: true })
@@ -149,7 +149,7 @@ export class PricingController {
       patch.validUntil = toDate(dto.validUntil, 'end', this.config.businessTimeZone);
     if (dto.priority !== undefined) patch.priority = dto.priority;
     if (dto.active !== undefined) patch.active = dto.active;
-    return this.pricing.update(ruleId, patch, dto.seenUpdatedAt);
+    return this.pricing.update(ruleId, patch, user.sub, dto.seenUpdatedAt);
   }
 
   @ApiOkResponse({ type: RemoveResponseDto })
@@ -161,7 +161,7 @@ export class PricingController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<{ deleted: boolean }> {
     assertDepotAccess(user, (await this.pricing.get(ruleId)).depotId);
-    await this.pricing.remove(ruleId);
+    await this.pricing.remove(ruleId, user.sub);
     return { deleted: true };
   }
 }

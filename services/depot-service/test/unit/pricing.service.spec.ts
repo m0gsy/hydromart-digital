@@ -68,13 +68,13 @@ describe('PricingService CRUD', () => {
   it('rejects create for an unknown depot', async () => {
     const { service, depots } = make();
     depots.present = false;
-    await expect(service.create('d1', baseInput)).rejects.toBeInstanceOf(DepotNotFoundError);
+    await expect(service.create('d1', baseInput, 'actor-1')).rejects.toBeInstanceOf(DepotNotFoundError);
   });
 
   it('rejects an inverted time window', async () => {
     const { service } = make();
     await expect(
-      service.create('d1', { ...baseInput, startMinute: 600, endMinute: 300 }),
+      service.create('d1', { ...baseInput, startMinute: 600, endMinute: 300 }, 'actor-1'),
     ).rejects.toBeInstanceOf(InvalidPricingWindowError);
   });
 
@@ -85,28 +85,27 @@ describe('PricingService CRUD', () => {
         ...baseInput,
         validFrom: new Date('2026-07-10T00:00:00Z'),
         validUntil: new Date('2026-07-01T00:00:00Z'),
-      }),
+      }, 'actor-1'),
     ).rejects.toBeInstanceOf(InvalidPricingWindowError);
   });
 
   it('creates, lists, updates, and removes a rule', async () => {
     const { service } = make();
-    const created = await service.create('d1', baseInput);
+    const created = await service.create('d1', baseInput, 'actor-1');
     expect(await service.list('d1')).toHaveLength(1);
     // CA-2-53: a second save has to say which version it started from.
     const updated = await service.update(
       created.id,
-      { value: -20 },
-      created.updatedAt.toISOString(),
-    );
+      { value: -20 }, 'actor-1',
+      created.updatedAt.toISOString());
     expect(updated.value).toBe(-20);
-    await service.remove(created.id);
+    await service.remove(created.id, 'actor-1');
     expect(await service.list('d1')).toHaveLength(0);
   });
 
   it('throws when updating a missing rule', async () => {
     const { service } = make();
-    await expect(service.update('nope', { value: 1 })).rejects.toBeInstanceOf(
+    await expect(service.update('nope', { value: 1 }, 'actor-1')).rejects.toBeInstanceOf(
       PricingRuleNotFoundError,
     );
   });
@@ -123,13 +122,13 @@ describe('PricingService.resolvePrices', () => {
       productId: 'p1',
       adjustType: PricingAdjustType.PERCENT,
       value: -10,
-    });
+    }, 'actor-1');
     await service.create('d1', {
       ...baseInput,
       productId: null,
       adjustType: PricingAdjustType.FIXED,
       value: -500,
-    });
+    }, 'actor-1');
 
     const out = await service.resolvePrices('d1', ['p1', 'p2'], at);
     const p1 = out.find((r) => r.productId === 'p1')!;
@@ -202,20 +201,113 @@ describe('PricingService.resolvePrices', () => {
    */
   it('refuses a save built on a copy of the rule that is already out of date', async () => {
     const { service } = make();
-    const created = await service.create('d1', baseInput);
-    const first = await service.update(created.id, { value: -10 }, created.updatedAt.toISOString());
+    const created = await service.create('d1', baseInput, 'actor-1');
+    const first = await service.update(created.id, { value: -10 }, 'actor-1', created.updatedAt.toISOString());
 
     await expect(
-      service.update(created.id, { value: -30 }, created.updatedAt.toISOString()),
+      service.update(created.id, { value: -30 }, 'actor-1', created.updatedAt.toISOString()),
     ).rejects.toMatchObject({ code: 'STALE_WRITE', status: 409 });
     expect((await service.get(created.id)).value).toBe(first.value);
   });
 
   it('refuses a rule save that says nothing about what it saw', async () => {
     const { service } = make();
-    const created = await service.create('d1', baseInput);
-    await expect(service.update(created.id, { value: -30 })).rejects.toMatchObject({
+    const created = await service.create('d1', baseInput, 'actor-1');
+    await expect(service.update(created.id, { value: -30 }, 'actor-1')).rejects.toMatchObject({
       code: 'STALE_WRITE',
     });
+  });
+});
+
+describe('PricingService audit trail (every dynamic price change has a name on it)', () => {
+  let fetchMock: jest.SpyInstance;
+  beforeEach(() => {
+    fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true } as Response);
+  });
+  afterEach(() => fetchMock.mockRestore());
+
+  const entries = () =>
+    fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+
+  function audited() {
+    const m = make();
+    const config = {
+      pricingTimeZone: 'Asia/Jakarta',
+      authServiceUrl: 'http://auth:3001',
+      internalServiceKey: 'k'.repeat(16),
+    } as never;
+    const service = new PricingService(
+      m.rules as never,
+      m.inv as never,
+      m.depots as never,
+      m.tiers as never,
+      config,
+    );
+    return { ...m, service };
+  }
+
+  it('records a created rule with its values and who made it', async () => {
+    const { service } = audited();
+    const rule = await service.create('d1', { ...baseInput, productId: 'p1', daysOfWeek: [6] }, 'u-1');
+    expect(entries()).toEqual([
+      expect.objectContaining({
+        action: 'depot.pricing_rule.created',
+        actorId: 'u-1',
+        success: true,
+        metadata: expect.objectContaining({
+          depotId: 'd1',
+          ruleId: rule.id,
+          productId: 'p1',
+          adjustType: PricingAdjustType.PERCENT,
+          value: -10,
+          daysOfWeek: [6],
+          startMinute: null,
+          endMinute: null,
+          validFrom: null,
+          validUntil: null,
+          priority: 0,
+          active: true,
+        }),
+      }),
+    ]);
+  });
+
+  it('records an update as before and after (switching off included)', async () => {
+    const { service } = audited();
+    const rule = await service.create('d1', baseInput, 'u-1');
+    fetchMock.mockClear();
+    await service.update(rule.id, { value: -20, active: false }, 'u-2', rule.updatedAt.toISOString());
+    const [entry] = entries();
+    expect(entry.action).toBe('depot.pricing_rule.updated');
+    expect(entry.actorId).toBe('u-2');
+    expect(entry.metadata.before).toMatchObject({ value: -10, active: true });
+    expect(entry.metadata.after).toMatchObject({ value: -20, active: false });
+  });
+
+  it('records the content of a deleted rule', async () => {
+    const { service } = audited();
+    const rule = await service.create('d1', { ...baseInput, priority: 7 }, 'u-1');
+    fetchMock.mockClear();
+    await service.remove(rule.id, 'u-3');
+    const [entry] = entries();
+    expect(entry.action).toBe('depot.pricing_rule.deleted');
+    expect(entry.actorId).toBe('u-3');
+    expect(entry.metadata).toMatchObject({ depotId: 'd1', ruleId: rule.id, value: -10, priority: 7 });
+  });
+
+  it('writes nothing when the change itself is refused', async () => {
+    const { service } = audited();
+    await expect(service.remove('nope', 'u-3')).rejects.toBeInstanceOf(PricingRuleNotFoundError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('still changes the rule when the trail is unreachable (fail-open)', async () => {
+    const { service } = audited();
+    fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
+    const rule = await service.create('d1', baseInput, 'u-1');
+    const updated = await service.update(rule.id, { value: -5 }, 'u-1', rule.updatedAt.toISOString());
+    expect(updated.value).toBe(-5);
+    await service.remove(rule.id, 'u-1');
+    expect(await service.list('d1')).toHaveLength(0);
   });
 });

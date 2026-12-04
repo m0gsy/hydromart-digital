@@ -185,7 +185,7 @@ describe('PromoRuleController', () => {
         minQty: 2,
         maxQty: 10,
         channels: ['APP'],
-      });
+      }, 'u-1');
     });
 
     it('maps the item-5 kind fields through', async () => {
@@ -212,6 +212,7 @@ describe('PromoRuleController', () => {
           giftProductId: 'gift-1',
           firstOrderOnly: true,
         }),
+        'hq-1',
       );
     });
   });
@@ -317,8 +318,25 @@ describe('PromoRuleController', () => {
           channels: ['APP'],
           active: false,
         },
+        'u-1',
         '2026-09-01T00:00:00.000Z',
       );
+    });
+  });
+
+  describe('actor for the audit trail', () => {
+    it('passes an empty actor when no user is attached (the guard normally prevents it)', async () => {
+      const service = makeService();
+      (service.findById as jest.Mock).mockResolvedValue(rule({ depotId: null }));
+      (service.create as jest.Mock).mockResolvedValue(rule());
+      (service.update as jest.Mock).mockResolvedValue(rule());
+      const controller = new PromoRuleController(service);
+      await controller.create({ name: 'x', kind: 'SPECIAL_PRICE' } as never);
+      await controller.update('rule-1', { name: 'y' } as never);
+      await controller.remove('rule-1');
+      expect(service.create).toHaveBeenCalledWith(expect.anything(), '');
+      expect(service.update).toHaveBeenCalledWith('rule-1', expect.anything(), '', undefined);
+      expect(service.remove).toHaveBeenCalledWith('rule-1', '');
     });
   });
 
@@ -328,7 +346,7 @@ describe('PromoRuleController', () => {
       (service.findById as jest.Mock).mockResolvedValue(rule({ depotId: 'depot-a' }));
       const controller = new PromoRuleController(service);
       await controller.remove('rule-1', hqUser);
-      expect(service.remove).toHaveBeenCalledWith('rule-1');
+      expect(service.remove).toHaveBeenCalledWith('rule-1', 'hq-1');
     });
 
     it('allows a depot-scoped caller to delete their own depot\'s rule', async () => {
@@ -336,7 +354,7 @@ describe('PromoRuleController', () => {
       (service.findById as jest.Mock).mockResolvedValue(rule({ depotId: 'depot-a' }));
       const controller = new PromoRuleController(service);
       await controller.remove('rule-1', managerOwnDepot);
-      expect(service.remove).toHaveBeenCalledWith('rule-1');
+      expect(service.remove).toHaveBeenCalledWith('rule-1', 'u-1');
     });
 
     it('rejects a depot-scoped caller deleting another depot\'s rule', async () => {

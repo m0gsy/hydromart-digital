@@ -169,27 +169,26 @@ describe('PromoRuleService', () => {
 
   describe('create validation', () => {
     it('creates a valid SPECIAL_PRICE rule', async () => {
-      const row = await service.create(baseInput());
+      const row = await service.create(baseInput(), 'actor-1');
       expect(row.specialPrice).toBe(6000);
     });
 
     it('rejects SPECIAL_PRICE with no specialPrice', async () => {
       await expect(
-        service.create(baseInput({ specialPrice: null })),
+        service.create(baseInput({ specialPrice: null }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
     it('rejects BUY_X_GET_Y with no buyQty/getQty', async () => {
       await expect(
-        service.create(baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: null, getQty: null })),
+        service.create(baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: null, getQty: null }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
     it('rejects SHIPPING_DISCOUNT with no shippingFeeOverride', async () => {
       await expect(
         service.create(
-          baseInput({ kind: 'SHIPPING_DISCOUNT', specialPrice: null, shippingFeeOverride: null }),
-        ),
+          baseInput({ kind: 'SHIPPING_DISCOUNT', specialPrice: null, shippingFeeOverride: null }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
@@ -198,7 +197,7 @@ describe('PromoRuleService', () => {
     // own status/code — the filter (tested generically in packages/platform) reads those
     // fields directly, so asserting them here is what proves this throws a 400, not a 500.
     it('PromoRuleValidationError carries a 400 status and a stable code for the HTTP filter', async () => {
-      await expect(service.create(baseInput({ specialPrice: null }))).rejects.toMatchObject({
+      await expect(service.create(baseInput({ specialPrice: null }), 'actor-1')).rejects.toMatchObject({
         status: 400,
         code: 'PROMO_RULE_VALIDATION',
       });
@@ -215,8 +214,7 @@ describe('PromoRuleService', () => {
             specialPrice: null,
             shippingFeeOverride: 1000,
             minQty: 5,
-          }),
-        ),
+          }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
@@ -229,8 +227,7 @@ describe('PromoRuleService', () => {
             shippingFeeOverride: 1000,
             minQty: 1,
             maxQty: 10,
-          }),
-        ),
+          }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
@@ -245,8 +242,7 @@ describe('PromoRuleService', () => {
             specialPrice: null,
             shippingFeeOverride: 1000,
             productId: 'p1',
-          }),
-        ),
+          }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
@@ -258,15 +254,13 @@ describe('PromoRuleService', () => {
             specialPrice: null,
             shippingFeeOverride: 1000,
             categoryId: 'c1',
-          }),
-        ),
+          }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
     it('accepts SHIPPING_DISCOUNT with default minQty (1) and no maxQty', async () => {
       const row = await service.create(
-        baseInput({ kind: 'SHIPPING_DISCOUNT', specialPrice: null, shippingFeeOverride: 1000 }),
-      );
+        baseInput({ kind: 'SHIPPING_DISCOUNT', specialPrice: null, shippingFeeOverride: 1000 }), 'actor-1');
       expect(row.shippingFeeOverride).toBe(1000);
     });
 
@@ -275,14 +269,14 @@ describe('PromoRuleService', () => {
     // midnight), so reject it at creation instead of shipping a dead rule.
     it('rejects a startTime that is not before endTime', async () => {
       await expect(
-        service.create(baseInput({ startTime: '18:00', endTime: '09:00' })),
+        service.create(baseInput({ startTime: '18:00', endTime: '09:00' }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
     // Fix 1's sibling: minQty > maxQty makes the quantity window impossible to satisfy.
     it('rejects a minQty greater than maxQty', async () => {
       await expect(
-        service.create(baseInput({ minQty: 10, maxQty: 5 })),
+        service.create(baseInput({ minQty: 10, maxQty: 5 }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
@@ -292,8 +286,7 @@ describe('PromoRuleService', () => {
           baseInput({
             validFrom: new Date('2026-12-31'),
             validUntil: new Date('2026-01-01'),
-          }),
-        ),
+          }), 'actor-1'),
       ).rejects.toThrow(PromoRuleValidationError);
     });
   });
@@ -331,14 +324,12 @@ describe('PromoRuleService', () => {
     // wrongly ACCEPTING a validUntil that precedes the rule's real validFrom.
     it('rejects a validUntil-only patch that would precede the stored validFrom', async () => {
       const row = await service.create(
-        baseInput({ validFrom: new Date('2026-06-01'), validUntil: null, daysOfWeek: [] }),
-      );
+        baseInput({ validFrom: new Date('2026-06-01'), validUntil: null, daysOfWeek: [] }), 'actor-1');
       await expect(
         service.update(
           row.id,
-          fullPatch({ validUntil: new Date('2026-01-01') }),
-          row.updatedAt.toISOString(),
-        ),
+          fullPatch({ validUntil: new Date('2026-01-01') }), 'actor-1',
+          row.updatedAt.toISOString()),
       ).rejects.toThrow(PromoRuleValidationError);
     });
 
@@ -347,33 +338,30 @@ describe('PromoRuleService', () => {
     // fell into the `default` branch — which happened to still pass here, but the merge
     // itself was wrong; a stricter kind (e.g. BUY_X_GET_Y, see the next test) exposes it.
     it('accepts a name-only patch on an existing SPECIAL_PRICE rule', async () => {
-      const row = await service.create(baseInput());
+      const row = await service.create(baseInput(), 'actor-1');
       const updated = await service.update(
         row.id,
-        fullPatch({ name: 'Baru' }),
-        row.updatedAt.toISOString(),
-      );
+        fullPatch({ name: 'Baru' }), 'actor-1',
+        row.updatedAt.toISOString());
       expect(updated.name).toBe('Baru');
     });
 
     it('accepts a name-only patch on an existing BUY_X_GET_Y rule (kind must survive the merge)', async () => {
       const row = await service.create(
-        baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: 2, getQty: 1 }),
-      );
+        baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: 2, getQty: 1 }), 'actor-1');
       const updated = await service.update(
         row.id,
-        fullPatch({ name: 'Baru' }),
-        row.updatedAt.toISOString(),
-      );
+        fullPatch({ name: 'Baru' }), 'actor-1',
+        row.updatedAt.toISOString());
       expect(updated.name).toBe('Baru');
       expect(updated.kind).toBe('BUY_X_GET_Y');
     });
 
     // CA-2-53: the write is refused when the caller's copy is older than the stored rule.
     it('rejects an update whose seenUpdatedAt is stale', async () => {
-      const row = await service.create(baseInput());
+      const row = await service.create(baseInput(), 'actor-1');
       await expect(
-        service.update(row.id, fullPatch({ name: 'Baru' }), new Date(0).toISOString()),
+        service.update(row.id, fullPatch({ name: 'Baru' }), 'actor-1', new Date(0).toISOString()),
       ).rejects.toThrow(StaleWriteError);
     });
 
@@ -381,32 +369,31 @@ describe('PromoRuleService', () => {
     // through — the guard exists to catch a STALE copy, not to demand a stamp that happens
     // to equal nothing meaningful.
     it('accepts an update whose seenUpdatedAt matches the stored row exactly', async () => {
-      const row = await service.create(baseInput());
+      const row = await service.create(baseInput(), 'actor-1');
       const updated = await service.update(
         row.id,
-        fullPatch({ name: 'Baru' }),
-        row.updatedAt.toISOString(),
-      );
+        fullPatch({ name: 'Baru' }), 'actor-1',
+        row.updatedAt.toISOString());
       expect(updated.name).toBe('Baru');
     });
   });
 
   describe('findAll', () => {
     it('delegates to the repository', async () => {
-      const row = await service.create(baseInput());
+      const row = await service.create(baseInput(), 'actor-1');
       expect(await service.findAll()).toEqual([row]);
     });
   });
 
   describe('remove', () => {
     it('deletes an existing rule', async () => {
-      const row = await service.create(baseInput());
-      await service.remove(row.id);
+      const row = await service.create(baseInput(), 'actor-1');
+      await service.remove(row.id, 'actor-1');
       expect(await service.findAll()).toEqual([]);
     });
 
     it('throws PromoRuleNotFoundError when removing an unknown id', async () => {
-      await expect(service.remove('missing')).rejects.toThrow(PromoRuleNotFoundError);
+      await expect(service.remove('missing', 'actor-1')).rejects.toThrow(PromoRuleNotFoundError);
     });
 
     // Fix 5: the P2003→PromoRuleInUseError translation now lives in the repository (see
@@ -414,19 +401,19 @@ describe('PromoRuleService', () => {
     // remove() is a plain pass-through now — this proves it doesn't swallow or rewrap
     // whatever the repository already decided to throw.
     it('propagates a PromoRuleInUseError the repository already translated, unchanged', async () => {
-      const row = await service.create(baseInput());
+      const row = await service.create(baseInput(), 'actor-1');
       jest.spyOn(repo, 'delete').mockRejectedValueOnce(new PromoRuleInUseError());
-      await expect(service.remove(row.id)).rejects.toMatchObject({
+      await expect(service.remove(row.id, 'actor-1')).rejects.toMatchObject({
         status: 409,
         code: 'PROMO_RULE_IN_USE',
       });
     });
 
     it('propagates any other repository error unchanged', async () => {
-      const row = await service.create(baseInput());
+      const row = await service.create(baseInput(), 'actor-1');
       const boom = new Error('boom');
       jest.spyOn(repo, 'delete').mockRejectedValueOnce(boom);
-      await expect(service.remove(row.id)).rejects.toBe(boom);
+      await expect(service.remove(row.id, 'actor-1')).rejects.toBe(boom);
     });
   });
 
@@ -451,7 +438,7 @@ describe('PromoRuleService', () => {
     });
 
     it('applies a matching active rule', async () => {
-      await service.create(baseInput());
+      await service.create(baseInput(), 'actor-1');
       const result = await service.quote({
         depotId: null,
         channel: 'APP',
@@ -462,8 +449,8 @@ describe('PromoRuleService', () => {
     });
 
     it('ignores an inactive rule', async () => {
-      const row = await service.create(baseInput());
-      await service.update(row.id, { active: false }, row.updatedAt.toISOString());
+      const row = await service.create(baseInput(), 'actor-1');
+      await service.update(row.id, { active: false }, 'actor-1', row.updatedAt.toISOString());
       const result = await service.quote({
         depotId: null,
         channel: 'APP',
@@ -477,7 +464,7 @@ describe('PromoRuleService', () => {
     // used to, because `undefined` candidate filtering meant "every depot" rather than
     // "no depot".
     it('does not apply a depot-scoped rule to a network-wide (depotId null) quote', async () => {
-      await service.create(baseInput({ depotId: 'depot-a' }));
+      await service.create(baseInput({ depotId: 'depot-a' }), 'actor-1');
       const result = await service.quote({
         depotId: null,
         channel: 'APP',
@@ -735,7 +722,7 @@ describe('PromoRuleService', () => {
     // the two compose end to end, feeding quote()'s real output into apply() rather than a
     // hand-built fixture that could drift from what quote() actually returns.
     it('round-trips: apply() accepts quote()\'s own return value unchanged', async () => {
-      const row = await service.create(baseInput());
+      const row = await service.create(baseInput(), 'actor-1');
       const cartLines = [{ productId: 'p1', categoryId: null, quantity: 2, unitPrice: 8000 }];
       const quoted = await service.quote({
         depotId: null,
@@ -892,7 +879,7 @@ describe('PromoRuleService', () => {
 
   describe('item 5 kinds · validation', () => {
     const reject = (overrides: Parameters<typeof baseInput>[0]) =>
-      expect(service.create(baseInput({ specialPrice: null, ...overrides }))).rejects.toThrow(
+      expect(service.create(baseInput({ specialPrice: null, ...overrides }), 'actor-1')).rejects.toThrow(
         PromoRuleValidationError,
       );
 
@@ -900,7 +887,7 @@ describe('PromoRuleService', () => {
       await reject({ kind: 'PERCENTAGE_OFF' });
       await reject({ kind: 'PERCENTAGE_OFF', percentOff: 0 });
       await reject({ kind: 'PERCENTAGE_OFF', percentOff: 100 });
-      await expect(service.create(baseInput({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 15 }))).resolves.toBeDefined();
+      await expect(service.create(baseInput({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 15 }), 'actor-1')).resolves.toBeDefined();
     });
 
     it('ORDER_DISCOUNT needs a minimum and exactly one of amount / percent', async () => {
@@ -910,10 +897,10 @@ describe('PromoRuleService', () => {
       await reject({ kind: 'ORDER_DISCOUNT', minSubtotal: 100000, discountAmount: 0 });
       await reject({ kind: 'ORDER_DISCOUNT', minSubtotal: 100000, percentOff: 100 });
       await expect(
-        service.create(baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 100000, discountAmount: 10000 })),
+        service.create(baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 100000, discountAmount: 10000 }), 'actor-1'),
       ).resolves.toBeDefined();
       await expect(
-        service.create(baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 0, percentOff: 5 })),
+        service.create(baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 0, percentOff: 5 }), 'actor-1'),
       ).resolves.toBeDefined();
     });
 
@@ -931,13 +918,13 @@ describe('PromoRuleService', () => {
       await reject({ ...ok, getQty: null });
       await reject({ ...ok, giftProductId: null });
       await reject({ ...ok, productId: 'gift' });
-      await expect(service.create(baseInput({ ...ok, specialPrice: null, productId: 'p1' }))).resolves.toBeDefined();
+      await expect(service.create(baseInput({ ...ok, specialPrice: null, productId: 'p1' }), 'actor-1')).resolves.toBeDefined();
     });
 
     it('a patch that switches kind is judged against the merged row', async () => {
-      const row = await service.create(baseInput());
+      const row = await service.create(baseInput(), 'actor-1');
       await expect(
-        service.update(row.id, { kind: 'PERCENTAGE_OFF', specialPrice: null }, row.updatedAt.toISOString()),
+        service.update(row.id, { kind: 'PERCENTAGE_OFF', specialPrice: null }, 'actor-1', row.updatedAt.toISOString()),
       ).rejects.toThrow(PromoRuleValidationError);
     });
   });
@@ -954,10 +941,9 @@ describe('PromoRuleService', () => {
       });
 
     it('judges ORDER_DISCOUNT on the subtotal AFTER item promos', async () => {
-      await service.create(baseInput({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 20, daysOfWeek: [] }));
+      await service.create(baseInput({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 20, daysOfWeek: [] }), 'actor-1');
       await service.create(
-        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 90000, discountAmount: 5000, daysOfWeek: [] }),
-      );
+        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 90000, discountAmount: 5000, daysOfWeek: [] }), 'actor-1');
       // 2 x 50000 = 100000 before, 2 x 40000 = 80000 after the 20%: below the 90000 minimum.
       expect((await quote()).orderDiscount).toEqual({ appliedRuleId: null, amount: 0 });
       // Three units: 120000 after the 20%, which clears it.
@@ -966,10 +952,9 @@ describe('PromoRuleService', () => {
     });
 
     it('counts a wholesale (skipPromo) line at its own price in the order subtotal, with no promo on it', async () => {
-      await service.create(baseInput({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 50, daysOfWeek: [] }));
+      await service.create(baseInput({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 50, daysOfWeek: [] }), 'actor-1');
       await service.create(
-        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 100000, discountAmount: 5000, daysOfWeek: [] }),
-      );
+        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 100000, discountAmount: 5000, daysOfWeek: [] }), 'actor-1');
       const r = await quote({
         lines: [{ productId: 'p1', categoryId: null, quantity: 2, unitPrice: 50000, skipPromo: true }],
       });
@@ -990,15 +975,14 @@ describe('PromoRuleService', () => {
     });
 
     it('honours firstOrder for a first-order-only rule', async () => {
-      await service.create(baseInput({ firstOrderOnly: true, daysOfWeek: [] }));
+      await service.create(baseInput({ firstOrderOnly: true, daysOfWeek: [] }), 'actor-1');
       expect((await quote()).lines[0].unitPriceAfter).toBe(50000);
       expect((await quote({ firstOrder: true })).lines[0].unitPriceAfter).toBe(6000);
     });
 
     it('returns the gifts a BUNDLE_GIFT earns', async () => {
       await service.create(
-        baseInput({ kind: 'BUNDLE_GIFT', specialPrice: null, buyQty: 2, getQty: 1, giftProductId: 'gift', daysOfWeek: [] }),
-      );
+        baseInput({ kind: 'BUNDLE_GIFT', specialPrice: null, buyQty: 2, getQty: 1, giftProductId: 'gift', daysOfWeek: [] }), 'actor-1');
       const r = await quote({ lines: [{ productId: 'p1', categoryId: null, quantity: 5, unitPrice: 50000 }] });
       expect(r.gifts).toMatchObject([{ productId: 'gift', quantity: 2, triggerProductId: 'p1' }]);
     });
@@ -1219,40 +1203,40 @@ describe('PromoRuleService and quality hold (HD-14)', () => {
   });
 
   it('refuses a new rule for a held depot, and accepts one for another depot or the whole network', async () => {
-    await expect(service.create(baseInput({ depotId: HELD }))).rejects.toBeInstanceOf(PromoDepotOnHoldError);
-    expect((await service.create(baseInput({ depotId: OTHER }))).depotId).toBe(OTHER);
-    expect((await service.create(baseInput({ depotId: null }))).depotId).toBeNull();
+    await expect(service.create(baseInput({ depotId: HELD }), 'actor-1')).rejects.toBeInstanceOf(PromoDepotOnHoldError);
+    expect((await service.create(baseInput({ depotId: OTHER }), 'actor-1')).depotId).toBe(OTHER);
+    expect((await service.create(baseInput({ depotId: null }), 'actor-1')).depotId).toBeNull();
   });
 
   it('refuses to switch a rule on, or move it, to a held depot; edits and switching off stay open', async () => {
     const seen = async (id: string) => (await service.findById(id)).updatedAt.toISOString();
-    const rule = await service.create(baseInput({ depotId: OTHER }));
-    await expect(service.update(rule.id, { depotId: HELD }, await seen(rule.id))).rejects.toBeInstanceOf(PromoDepotOnHoldError);
-    expect((await service.update(rule.id, { active: false }, await seen(rule.id))).active).toBe(false);
+    const rule = await service.create(baseInput({ depotId: OTHER }), 'actor-1');
+    await expect(service.update(rule.id, { depotId: HELD }, 'actor-1', await seen(rule.id))).rejects.toBeInstanceOf(PromoDepotOnHoldError);
+    expect((await service.update(rule.id, { active: false }, 'actor-1', await seen(rule.id))).active).toBe(false);
     // The hold begins while the rule is off: switching it on is refused, renaming it is not.
-    expect((await service.update(rule.id, { name: 'Baru' }, await seen(rule.id))).name).toBe('Baru');
+    expect((await service.update(rule.id, { name: 'Baru' }, 'actor-1', await seen(rule.id))).name).toBe('Baru');
     held.add(OTHER);
-    await expect(service.update(rule.id, { active: true }, await seen(rule.id))).rejects.toBeInstanceOf(PromoDepotOnHoldError);
+    await expect(service.update(rule.id, { active: true }, 'actor-1', await seen(rule.id))).rejects.toBeInstanceOf(PromoDepotOnHoldError);
     held.clear();
-    expect((await service.update(rule.id, { active: true }, await seen(rule.id))).active).toBe(true);
+    expect((await service.update(rule.id, { active: true }, 'actor-1', await seen(rule.id))).active).toBe(true);
   });
 
   it('lets an ACTIVE rule at a held depot be edited (the web form resends depotId on every save)', async () => {
     held.clear();
-    const rule = await service.create(baseInput({ depotId: HELD }));
+    const rule = await service.create(baseInput({ depotId: HELD }), 'actor-1');
     held.add(HELD);
     const seen = (await service.findById(rule.id)).updatedAt.toISOString();
-    const edited = await service.update(rule.id, { name: 'Teks baru', depotId: HELD, active: true }, seen);
+    const edited = await service.update(rule.id, { name: 'Teks baru', depotId: HELD, active: true }, 'actor-1', seen);
     expect(edited.name).toBe('Teks baru');
     // and a rule already active is not "switched on" by saving it again
-    const again = await service.update(rule.id, { active: true }, (await service.findById(rule.id)).updatedAt.toISOString());
+    const again = await service.update(rule.id, { active: true }, 'actor-1', (await service.findById(rule.id)).updatedAt.toISOString());
     expect(again.active).toBe(true);
   });
 
   it('does not ask when there is no depot to check, and refuses when the holds cannot be read', async () => {
     readable = false;
-    await expect(service.create(baseInput({ depotId: null }))).resolves.toBeDefined();
-    await expect(service.create(baseInput({ depotId: OTHER }))).rejects.toThrow('depot-service down');
+    await expect(service.create(baseInput({ depotId: null }), 'actor-1')).resolves.toBeDefined();
+    await expect(service.create(baseInput({ depotId: OTHER }), 'actor-1')).rejects.toThrow('depot-service down');
   });
 });
 
@@ -1278,5 +1262,80 @@ describe('HeldDepotsHttpAdapter (HD-14)', () => {
     await expect(adapter('http://d').heldDepotIds()).rejects.toThrow('malformed');
     reply({ items: [{ id: 5 }] });
     await expect(adapter('http://d').heldDepotIds()).rejects.toThrow('malformed');
+  });
+});
+
+describe('PromoRuleService audit trail (every promo change has a name on it)', () => {
+  let fetchMock: jest.SpyInstance;
+  let repo: InMemoryPromoRuleRepository;
+  let service: PromoRuleService;
+  beforeEach(() => {
+    fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true } as Response);
+    repo = new InMemoryPromoRuleRepository();
+    service = new PromoRuleService(repo, {
+      businessTimeZone: 'Asia/Jakarta',
+      authServiceUrl: 'http://auth:3001',
+      internalServiceKey: 'k'.repeat(16),
+    } as unknown as PromoConfigService);
+  });
+  afterEach(() => fetchMock.mockRestore());
+
+  const entries = () =>
+    fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+
+  it('records a created rule with every field and who made it', async () => {
+    const row = await service.create(baseInput({ name: 'Jumat' }), 'u-1');
+    expect(entries()).toEqual([
+      expect.objectContaining({
+        action: 'promo.rule.created',
+        actorId: 'u-1',
+        target: 'Jumat',
+        metadata: expect.objectContaining({
+          ruleId: row.id,
+          name: 'Jumat',
+          kind: 'SPECIAL_PRICE',
+          specialPrice: 6000,
+          active: true,
+        }),
+      }),
+    ]);
+  });
+
+  it('records an update (and a switch off) as before and after', async () => {
+    const row = await service.create(baseInput(), 'u-1');
+    fetchMock.mockClear();
+    await service.update(row.id, { specialPrice: 5000, active: false }, 'u-2', row.updatedAt.toISOString());
+    const [entry] = entries();
+    expect(entry.action).toBe('promo.rule.updated');
+    expect(entry.actorId).toBe('u-2');
+    expect(entry.metadata.before).toMatchObject({ specialPrice: 6000, active: true });
+    expect(entry.metadata.after).toMatchObject({ specialPrice: 5000, active: false });
+  });
+
+  it('records the content of a deleted rule', async () => {
+    const row = await service.create(baseInput({ name: 'Hapus' }), 'u-1');
+    fetchMock.mockClear();
+    await service.remove(row.id, 'u-3');
+    const [entry] = entries();
+    expect(entry.action).toBe('promo.rule.deleted');
+    expect(entry.actorId).toBe('u-3');
+    expect(entry.metadata).toMatchObject({ ruleId: row.id, name: 'Hapus', specialPrice: 6000 });
+  });
+
+  it('writes nothing when the change is refused', async () => {
+    await expect(service.remove('missing', 'u-3')).rejects.toThrow(PromoRuleNotFoundError);
+    await expect(service.create(baseInput({ specialPrice: null }), 'u-1')).rejects.toThrow(
+      PromoRuleValidationError,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('still changes the rule when the trail is unreachable (fail-open)', async () => {
+    fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
+    const row = await service.create(baseInput(), 'u-1');
+    const updated = await service.update(row.id, { name: 'Baru' }, 'u-1', row.updatedAt.toISOString());
+    expect(updated.name).toBe('Baru');
+    await service.remove(row.id, 'u-1');
+    expect(await service.findAll()).toEqual([]);
   });
 });

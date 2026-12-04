@@ -1083,6 +1083,7 @@ describe('PricingController', () => {
         priority: 0,
         active: true,
       }),
+      'user-1',
     );
     await c.create(DEPOT, {
       productId: 'p',
@@ -1107,6 +1108,7 @@ describe('PricingController', () => {
         priority: 5,
         active: false,
       }),
+      'user-1',
     );
   });
 
@@ -1148,7 +1150,7 @@ describe('PricingController', () => {
     expect(svc.list).toHaveBeenCalledWith(DEPOT);
     await c.update(ID, {} as never, user);
     // CA-2-53: the version travels beside the body; this call names none.
-    expect(svc.update).toHaveBeenCalledWith(ID, {}, undefined);
+    expect(svc.update).toHaveBeenCalledWith(ID, {}, 'user-1', undefined);
     await c.update(
       ID,
       {
@@ -1168,6 +1170,7 @@ describe('PricingController', () => {
     expect(svc.update).toHaveBeenLastCalledWith(
       ID,
       expect.objectContaining({ productId: 'p', validFrom: new Date(ISO), active: true }),
+      'user-1',
       undefined,
     );
     // productId explicitly null exercises the `?? null` inside the defined branch;
@@ -1176,10 +1179,11 @@ describe('PricingController', () => {
     expect(svc.update).toHaveBeenLastCalledWith(
       ID,
       { productId: null, validFrom: null },
+      'user-1',
       undefined,
     );
     await c.remove(ID, user);
-    expect(svc.remove).toHaveBeenCalledWith(ID);
+    expect(svc.remove).toHaveBeenCalledWith(ID, 'user-1');
   });
 });
 

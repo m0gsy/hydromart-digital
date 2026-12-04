@@ -1,5 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { assertFresh, isDecisionOnlyPatch } from '@hydromart/platform';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { assertFresh, isDecisionOnlyPatch, recordAuditEvent } from '@hydromart/platform';
 
 import { PricingAdjustType, PricingRuleRecord, resolveRule } from '../../domain/pricing-rule';
 import {
@@ -41,8 +41,27 @@ export interface ResolvedProductPrice {
   tierPrice?: number;
 }
 
+/** The fields of a rule worth reading in the trail; `value` is always a plain number. */
+function ruleSnapshot(r: PricingRuleRecord): Record<string, unknown> {
+  return {
+    depotId: r.depotId,
+    productId: r.productId,
+    adjustType: r.adjustType,
+    value: Number(r.value),
+    daysOfWeek: r.daysOfWeek,
+    startMinute: r.startMinute,
+    endMinute: r.endMinute,
+    validFrom: r.validFrom,
+    validUntil: r.validUntil,
+    priority: r.priority,
+    active: r.active,
+  };
+}
+
 @Injectable()
 export class PricingService {
+  private readonly logger = new Logger(PricingService.name);
+
   constructor(
     @Inject(DEPOT_TOKENS.PricingRuleRepository) private readonly rules: PricingRuleRepository,
     @Inject(DEPOT_TOKENS.InventoryRepository) private readonly inventory: InventoryRepository,
@@ -70,12 +89,41 @@ export class PricingService {
     }
   }
 
-  async create(depotId: string, input: CreateRuleInput): Promise<PricingRuleRecord> {
+  /**
+   * Who changed a dynamic price rule, when, and what it was before: the rule decides what a
+   * customer is charged, and depot-service has no trail of its own. Fail-open (see
+   * recordAuditEvent): the change has already been written when this runs.
+   */
+  private async audit(
+    action: string,
+    rule: PricingRuleRecord,
+    actorId: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    await recordAuditEvent(
+      {
+        // ?? '': a caller that never configured the trail (and its tests) records nothing.
+        authServiceUrl: this.config.authServiceUrl ?? '',
+        internalServiceKey: this.config.internalServiceKey ?? '',
+      },
+      {
+        action,
+        actorId: actorId || null,
+        target: `${rule.depotId} · ${rule.productId ?? 'semua produk'}`,
+        metadata: { ...metadata, depotId: rule.depotId, ruleId: rule.id },
+      },
+      this.logger,
+    );
+  }
+
+  async create(depotId: string, input: CreateRuleInput, actorId: string): Promise<PricingRuleRecord> {
     if (!(await this.depots.exists(depotId))) {
       throw new DepotNotFoundError();
     }
     this.validateWindow(input);
-    return this.rules.create({ depotId, ...input });
+    const created = await this.rules.create({ depotId, ...input });
+    await this.audit('depot.pricing_rule.created', created, actorId, ruleSnapshot(created));
+    return created;
   }
 
   async list(depotId: string): Promise<PricingRuleRecord[]> {
@@ -97,6 +145,7 @@ export class PricingService {
   async update(
     id: string,
     patch: UpdatePricingRuleData,
+    actorId: string,
     seenUpdatedAt?: string,
   ): Promise<PricingRuleRecord> {
     const existing = await this.rules.findById(id);
@@ -110,15 +159,22 @@ export class PricingService {
       validFrom: patch.validFrom ?? existing.validFrom,
       validUntil: patch.validUntil ?? existing.validUntil,
     });
-    return this.rules.update(id, patch);
+    const before = ruleSnapshot(existing);
+    const updated = await this.rules.update(id, patch);
+    await this.audit('depot.pricing_rule.updated', updated, actorId, {
+      before,
+      after: ruleSnapshot(updated),
+    });
+    return updated;
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, actorId: string): Promise<void> {
     const existing = await this.rules.findById(id);
     if (!existing) {
       throw new PricingRuleNotFoundError();
     }
     await this.rules.delete(id);
+    await this.audit('depot.pricing_rule.deleted', existing, actorId, ruleSnapshot(existing));
   }
 
   /**
