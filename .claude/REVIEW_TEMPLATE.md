@@ -131,6 +131,24 @@ Review
 ✓ Follow-up actions documented
 
 ======================================================
+MONEY AND STOCK FLOWS
+======================================================
+
+Review
+
+✓ The guarded status write (compare-and-set) happens before any money or stock moves
+
+✓ Side effects ride an outbox row written in the same transaction (pattern K2.3, order-service `cancel()`)
+
+✓ A test proves that when the status write loses, no money or stock moves
+
+✓ A replayed request (retry, double tap, lost response) moves money or stock at most once
+
+✓ Error messages name only a cause that is certain
+
+✓ A button or action is offered only where the server accepts it
+
+======================================================
 FINAL REVIEW
 ======================================================
 
