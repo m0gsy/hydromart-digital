@@ -10,6 +10,10 @@ import { FakePricingRuleRepository } from '../support/fakes';
 // Minimal inventory + depot repo fakes sufficient for pricing (findPrices / findById).
 class InvStub {
   prices = new Map<string, number>(); // productId -> sellPrice
+  lines = new Map<string, string>(); // productId -> label
+  async findLine(_depotId: string, _type: unknown, productId: string) {
+    return this.lines.has(productId) ? ({ label: this.lines.get(productId) } as never) : null;
+  }
   async findPrices(_depotId: string, productIds: string[]) {
     return productIds
       .filter((id) => this.prices.has(id))
@@ -21,7 +25,7 @@ class DepotStub {
   // boolean field of that name would shadow it (audit S-19).
   present = true;
   async findById() {
-    return this.present ? ({ id: 'd1', name: 'Depot' } as never) : null;
+    return this.present ? ({ id: 'd1', name: 'Jatiwaringin' } as never) : null;
   }
   async exists() {
     return this.present;
@@ -309,5 +313,82 @@ describe('PricingService audit trail (every dynamic price change has a name on i
     expect(updated.value).toBe(-5);
     await service.remove(rule.id, 'u-1');
     expect(await service.list('d1')).toHaveLength(0);
+  });
+
+  describe('readable target (depot name + product name, ids only as a fallback)', () => {
+    it('names depot and product on create, update and delete', async () => {
+      const { service, inv } = audited();
+      inv.lines.set('p1', 'Galon 19L');
+      const rule = await service.create('d1', { ...baseInput, productId: 'p1' }, 'u-1');
+      await service.update(rule.id, { value: -20 }, 'u-1', rule.updatedAt.toISOString());
+      await service.remove(rule.id, 'u-1');
+      expect(entries().map((e) => e.target)).toEqual([
+        'Jatiwaringin · Galon 19L',
+        'Jatiwaringin · Galon 19L',
+        'Jatiwaringin · Galon 19L',
+      ]);
+    });
+
+    it('says "Semua produk" for a rule on every product', async () => {
+      const { service } = audited();
+      await service.create('d1', baseInput, 'u-1');
+      expect(entries()[0].target).toBe('Jatiwaringin · Semua produk');
+    });
+
+    it('falls back to the product id when the depot has no such line', async () => {
+      const { service } = audited();
+      await service.create('d1', { ...baseInput, productId: 'p-gone' }, 'u-1');
+      expect(entries()[0].target).toBe('Jatiwaringin · p-gone');
+    });
+
+    it('falls back to the depot id when the depot is missing', async () => {
+      const { service, depots } = audited();
+      await service.create('d1', baseInput, 'u-1');
+      depots.present = false;
+      fetchMock.mockClear();
+      const rule = [...(await service.list('d1'))][0];
+      await service.remove(rule.id, 'u-1');
+      expect(entries()[0].target).toBe('d1 · Semua produk');
+    });
+
+    it('a throwing depot lookup uses the depot id, the change succeeds, one audit is sent', async () => {
+      const { service, depots } = audited();
+      jest.spyOn(depots, 'findById').mockRejectedValue(new Error('db down'));
+      const rule = await service.create('d1', { ...baseInput, productId: 'p1' }, 'u-1');
+      expect(rule.id).toBeDefined();
+      expect(entries()).toHaveLength(1);
+      expect(entries()[0].target).toBe('d1 · p1');
+      fetchMock.mockClear();
+      await service.update(rule.id, { value: -1 }, 'u-1', rule.updatedAt.toISOString());
+      expect(entries()).toHaveLength(1);
+      fetchMock.mockClear();
+      await service.remove(rule.id, 'u-1');
+      expect(entries()).toHaveLength(1);
+    });
+
+    it('a throwing product lookup uses the product id, the change succeeds, one audit is sent', async () => {
+      const { service, inv } = audited();
+      jest.spyOn(inv, 'findLine').mockRejectedValue(new Error('db down'));
+      const rule = await service.create('d1', { ...baseInput, productId: 'p1' }, 'u-1');
+      expect(rule.id).toBeDefined();
+      expect(entries()).toHaveLength(1);
+      expect(entries()[0].target).toBe('Jatiwaringin · p1');
+      fetchMock.mockClear();
+      await service.update(rule.id, { value: -1 }, 'u-1', rule.updatedAt.toISOString());
+      expect(entries()).toHaveLength(1);
+      fetchMock.mockClear();
+      await service.remove(rule.id, 'u-1');
+      expect(entries()).toHaveLength(1);
+    });
+
+    it('a lookup rejecting with a non-Error still falls back, the change succeeds', async () => {
+      // The catch itself must not throw: `(err as Error).message` on undefined would.
+      const { service, depots } = audited();
+      jest.spyOn(depots, 'findById').mockRejectedValue(undefined);
+      const rule = await service.create('d1', baseInput, 'u-1');
+      expect(rule.id).toBeDefined();
+      expect(entries()).toHaveLength(1);
+      expect(entries()[0].target).toBe('d1 · Semua produk');
+    });
   });
 });

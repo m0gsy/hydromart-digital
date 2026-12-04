@@ -11,6 +11,7 @@ import { formatDateTime } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { actionLabel } from '@/lib/audit-action';
+import { auditChanges } from '@/lib/audit-changes';
 import { useT } from '@/lib/locale-context';
 import { canViewAudit } from '@/lib/roles';
 import { usePagedList } from '@/lib/use-paged-list';
@@ -22,7 +23,7 @@ import type { AuditEntry, Page } from '@/lib/types';
 // AUDIT_CATEGORIES in auth-service for the full list of what reaches this trail. A chip that
 // can only ever come back empty says "no such activity" when the truth is "not recorded here".
 const CATEGORIES: { key: string; match: string[] }[] = [
-  { key: 'HARGA', match: ['price', 'pricing', 'harga'] },
+  { key: 'HARGA', match: ['price', 'pricing', 'harga', 'promo'] },
   { key: 'REFUND', match: ['refund'] },
   { key: 'STAF', match: ['staff', 'role', 'invite', 'login', 'logout'] },
 ];
@@ -124,6 +125,11 @@ function AuditBody() {
                       {actionLabel(r.action, t)}
                       {r.target ? ` · ${r.target}` : ''}
                     </p>
+                    {auditChanges(r.action, r.metadata, t).map((l) => (
+                      <p key={l} className="text-xs text-muted">
+                        {l}
+                      </p>
+                    ))}
                   </div>
                   <span className="shrink-0 text-xs tabular-nums text-muted">
                     {formatDateTime(r.createdAt)}

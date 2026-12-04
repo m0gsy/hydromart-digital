@@ -1,4 +1,5 @@
 ﻿import { PromoDepotOnHoldError } from '../../src/domain/errors';
+import { DepotNamePort } from '../../src/application/ports/depot-name.port';
 import { HeldDepotsHttpAdapter } from '../../src/infrastructure/http/held-depots.http.adapter';
 import { randomUUID } from 'node:crypto';
 
@@ -1289,7 +1290,7 @@ describe('PromoRuleService audit trail (every promo change has a name on it)', (
       expect.objectContaining({
         action: 'promo.rule.created',
         actorId: 'u-1',
-        target: 'Jumat',
+        target: 'Semua depot · Jumat',
         metadata: expect.objectContaining({
           ruleId: row.id,
           name: 'Jumat',
@@ -1337,5 +1338,53 @@ describe('PromoRuleService audit trail (every promo change has a name on it)', (
     expect(updated.name).toBe('Baru');
     await service.remove(row.id, 'u-1');
     expect(await service.findAll()).toEqual([]);
+  });
+
+  describe('target names the depot', () => {
+    const withPort = (nameOf: DepotNamePort['nameOf']) =>
+      new PromoRuleService(
+        repo,
+        {
+          businessTimeZone: 'Asia/Jakarta',
+          authServiceUrl: 'http://auth:3001',
+          internalServiceKey: 'k'.repeat(16),
+        } as unknown as PromoConfigService,
+        undefined,
+        undefined,
+        undefined,
+        { nameOf },
+      );
+
+    it('carries the depot name', async () => {
+      const svc = withPort(async () => 'Jatiwaringin');
+      const row = await svc.create(baseInput({ name: 'PB', depotId: 'd1' }), 'u-1');
+      fetchMock.mockClear();
+      await svc.update(row.id, { active: false }, 'u-1', row.updatedAt.toISOString());
+      await svc.remove(row.id, 'u-1');
+      expect(entries().map((e) => e.target)).toEqual(['Jatiwaringin · PB', 'Jatiwaringin · PB']);
+    });
+
+    it('falls back to the rule name when the name is unknown', async () => {
+      const svc = withPort(async () => null);
+      await svc.create(baseInput({ name: 'PB', depotId: 'd1' }), 'u-1');
+      expect(entries()[0].target).toBe('PB');
+    });
+
+    it('says "Semua depot" for a rule without a depot and does not ask the port', async () => {
+      const nameOf = jest.fn(async () => 'X');
+      await withPort(nameOf).create(baseInput({ name: 'PB', depotId: null }), 'u-1');
+      expect(entries()[0].target).toBe('Semua depot · PB');
+      expect(nameOf).not.toHaveBeenCalled();
+    });
+
+    it('a rejecting port still saves the change and names the rule only', async () => {
+      const svc = withPort(async () => {
+        throw new Error('boom');
+      });
+      const row = await svc.create(baseInput({ name: 'PB', depotId: 'd1' }), 'u-1');
+      expect(row.id).toBeDefined();
+      expect(entries()).toHaveLength(1);
+      expect(entries()[0].target).toBe('PB');
+    });
   });
 });

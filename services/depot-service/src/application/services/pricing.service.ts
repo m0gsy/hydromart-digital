@@ -8,6 +8,7 @@ import {
   PricingRuleNotFoundError,
 } from '../../domain/errors';
 import { PricingRuleRepository, UpdatePricingRuleData } from '../ports/pricing-rule.repository';
+import { InventoryItemType } from '../../domain/inventory';
 import { InventoryRepository } from '../ports/inventory.repository';
 import { WholesaleTierRepository } from '../ports/wholesale-tier.repository';
 import { pickTierPrice } from '../../domain/wholesale-tier';
@@ -112,11 +113,38 @@ export class PricingService {
       {
         action,
         actorId: actorId || null,
-        target: `${rule.depotId} · ${rule.productId ?? 'semua produk'}`,
+        target: await this.targetOf(rule),
         metadata: { ...metadata, depotId: rule.depotId, ruleId: rule.id },
       },
       this.logger,
     );
+  }
+
+  /** `<depot name> · <product name>` like the H-29 audit; each part falls back to its id alone. */
+  private async targetOf(rule: PricingRuleRecord): Promise<string> {
+    const depotName = await this.nameOrId(
+      rule.depotId,
+      async () => (await this.depots.findById(rule.depotId, false))?.name,
+    );
+    const productId = rule.productId;
+    const productName =
+      productId === null
+        ? 'Semua produk'
+        : await this.nameOrId(
+            productId,
+            async () => (await this.inventory.findLine(rule.depotId, InventoryItemType.PRODUK, productId))?.label,
+          );
+    return `${depotName} · ${productName}`;
+  }
+
+  // The rule write is already committed: a failed lookup must never turn it into a 500.
+  private async nameOrId(id: string, lookup: () => Promise<string | undefined>): Promise<string> {
+    try {
+      return (await lookup()) || id;
+    } catch (err) {
+      this.logger.warn(`audit name lookup failed for ${id}: ${err instanceof Error ? err.message : String(err)}`);
+      return id;
+    }
   }
 
   async create(depotId: string, input: CreateRuleInput, actorId: string): Promise<PricingRuleRecord> {

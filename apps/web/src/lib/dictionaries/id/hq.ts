@@ -1704,6 +1704,7 @@ export const hq = {
     role: 'Peran',
     target: 'Objek',
     action: 'Aksi',
+    changes: 'Perubahan',
     time: 'Waktu',
     exportError: 'Gagal membuat berkas ekspor.',
     empty: 'Belum ada aktivitas.',

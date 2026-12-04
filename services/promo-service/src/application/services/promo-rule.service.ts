@@ -24,6 +24,7 @@ import {
   PromoRuleUsage,
   UpdatePromoRuleData,
 } from '../ports/promo-rule.repository';
+import { DepotNamePort } from '../ports/depot-name.port';
 import { HeldDepotsPort } from '../ports/held-depots.port';
 import { OrderValuePort } from '../ports/order-value.port';
 import { VoucherRepository } from '../ports/voucher.repository';
@@ -159,6 +160,8 @@ export class PromoRuleService {
     // HD-14: optional only so a caller that never activates a rule (and its tests) need not stand up
     // depot-service; the module always provides it.
     @Optional() @Inject(PROMO_TOKENS.HeldDepots) private readonly holds?: HeldDepotsPort,
+    // Optional: only the audit target reads it; a miss leaves the rule name alone.
+    @Optional() @Inject(PROMO_TOKENS.DepotName) private readonly depotNames?: DepotNamePort,
   ) {}
 
   /**
@@ -192,11 +195,21 @@ export class PromoRuleService {
       {
         action,
         actorId: actorId || null,
-        target: rule.name,
+        target: await this.targetOf(rule),
         metadata: { ...metadata, ruleId: rule.id, depotId: rule.depotId },
       },
       this.logger,
     );
+  }
+
+  private async targetOf(rule: PromoRuleRecord): Promise<string> {
+    if (rule.depotId === null) return `Semua depot · ${rule.name}`;
+    try {
+      const name = await this.depotNames?.nameOf(rule.depotId);
+      return name ? `${name} · ${rule.name}` : rule.name;
+    } catch {
+      return rule.name; // the rule write is already committed: never fail it for a label
+    }
   }
 
   findAll(depotIds?: readonly string[]): Promise<PromoRuleRecord[]> {
