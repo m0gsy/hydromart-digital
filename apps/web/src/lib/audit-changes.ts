@@ -4,7 +4,7 @@
 // ponytail: whitelist, not a generic differ. Only depot.pricing_rule.* and promo.rule.* are read, so
 // the metadata of other actions (HR, personal data) cannot newly reach a screen by accident.
 // Add an action here only after someone has reviewed what its metadata holds.
-import { formatDate, formatIDR } from '@/lib/format';
+import { formatDate, formatDateTime, formatIDR } from '@/lib/format';
 
 type T = (key: string) => string;
 type Obj = Record<string, unknown>;
@@ -43,17 +43,23 @@ function fmtValue(v: unknown, adjustType: unknown): string {
 
 function fmt(key: string, v: unknown, side: Obj, pricing: boolean, t: T): string {
   const p = (k: string) => `hrFix.auditChange.${k}`;
+  // An enum value this screen has no word for yet (a new promo kind, channel) reads as itself,
+  // never as the dictionary path t() hands back for a missing key.
+  const word = (k: string, raw: unknown) => {
+    const got = t(p(k));
+    return got && got !== p(k) ? got : String(raw);
+  };
   if (key === 'value') return fmtValue(v, side.adjustType);
   if (key === 'active') return t(p(v ? 'active' : 'inactive'));
   if (key === 'firstOrderOnly') return t(p(v ? 'yes' : 'no'));
-  if (key === 'adjustType' || key === 'kind') return empty(v) ? DASH : t(p(`${key}.${String(v)}`));
-  if (key === 'channels') return Array.isArray(v) && v.length ? v.map((c) => t(p(`channel.${String(c)}`))).join(', ') : DASH;
+  if (key === 'adjustType' || key === 'kind') return empty(v) ? DASH : word(`${key}.${String(v)}`, v);
+  if (key === 'channels') return Array.isArray(v) && v.length ? v.map((c) => word(`channel.${String(c)}`, c)).join(', ') : DASH;
   if (key === 'daysOfWeek') {
     const days = Array.isArray(v) ? v.filter((d): d is number => typeof d === 'number') : [];
     if (days.length === 0) return t(p('everyDay'));
     // Monday first: 0=Sun sorts last.
     const order = [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-    return order.map((d) => t(p(`day.${d}`))).join(', ');
+    return order.map((d) => word(`day.${d}`, d)).join(', ');
   }
   if (key === 'startMinute' || key === 'endMinute') {
     const n = num(v);
@@ -93,8 +99,19 @@ export function auditChanges(action: string, metadata: Obj | null, t: T): string
     const out: string[] = [];
     for (const k of keys) {
       // Compare what a reader would see, so "5000.00" vs 5000 is not a change.
-      const a = fmt(k, before[k], before, pricing, t);
-      const b = fmt(k, after[k], after, pricing, t);
+      let a = fmt(k, before[k], before, pricing, t);
+      let b = fmt(k, after[k], after, pricing, t);
+      // A validity date is shown by day; a move within the same day would hide behind it.
+      const ra = before[k];
+      const rb = after[k];
+      if (a === b && (k === 'validFrom' || k === 'validUntil') && typeof ra === 'string' && typeof rb === 'string') {
+        const x = new Date(ra).getTime();
+        const y = new Date(rb).getTime();
+        if (Number.isFinite(x) && Number.isFinite(y) && x !== y) {
+          a = formatDateTime(ra);
+          b = formatDateTime(rb);
+        }
+      }
       if (a !== b) out.push(`${label(k)}: ${a} → ${b}`);
     }
     return out;

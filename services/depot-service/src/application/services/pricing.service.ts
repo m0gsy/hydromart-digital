@@ -142,7 +142,7 @@ export class PricingService {
     try {
       return (await lookup()) || id;
     } catch (err) {
-      this.logger.warn(`audit name lookup failed for ${id}: ${(err as Error).message}`);
+      this.logger.warn(`audit name lookup failed for ${id}: ${err instanceof Error ? err.message : String(err)}`);
       return id;
     }
   }

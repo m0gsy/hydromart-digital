@@ -380,5 +380,15 @@ describe('PricingService audit trail (every dynamic price change has a name on i
       await service.remove(rule.id, 'u-1');
       expect(entries()).toHaveLength(1);
     });
+
+    it('a lookup rejecting with a non-Error still falls back, the change succeeds', async () => {
+      // The catch itself must not throw: `(err as Error).message` on undefined would.
+      const { service, depots } = audited();
+      jest.spyOn(depots, 'findById').mockRejectedValue(undefined);
+      const rule = await service.create('d1', baseInput, 'u-1');
+      expect(rule.id).toBeDefined();
+      expect(entries()).toHaveLength(1);
+      expect(entries()[0].target).toBe('d1 · Semua produk');
+    });
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { auditChanges } from '@/lib/audit-changes';
 import { id } from '@/lib/dictionaries/id';
 import { en } from '@/lib/dictionaries/en';
+import { formatDateTime } from '@/lib/format';
 
 const dict = (d: unknown) => (key: string): string => {
   const got = key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], d);
@@ -135,5 +136,46 @@ describe('auditChanges', () => {
     expect(lines.join('\n')).not.toMatch(/hrFix\./);
     expect(lines).toContain('Days: Mon → Fri, Sun');
     expect(auditChanges('depot.pricing_rule.updated', { before: PRICING, after: { ...PRICING, daysOfWeek: [] } }, e)).toEqual([]);
+  });
+
+  it('has every auditChange word in English too', () => {
+    const sub = (d: unknown) =>
+      ['hrFix', 'auditChange'].reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], d);
+    const keys = (o: unknown, pre = ''): string[] =>
+      Object.entries(o as Record<string, unknown>).flatMap(([k, v]) =>
+        typeof v === 'object' && v !== null ? keys(v, `${pre}${k}.`) : [`${pre}${k}`],
+      );
+    expect(keys(sub(id)).length).toBeGreaterThan(10);
+    expect(keys(sub(en)).sort()).toEqual(keys(sub(id)).sort());
+  });
+
+  it('shows an unknown enum value as itself, never a dictionary path', () => {
+    const lines = auditChanges(
+      'promo.rule.updated',
+      {
+        before: { kind: 'SPECIAL_PRICE', channels: ['APP'], daysOfWeek: [1] },
+        after: { kind: 'FLASH_SALE', channels: ['APP', 'KIOSK'], daysOfWeek: [1, 9] },
+      },
+      t,
+    );
+    expect(lines).toEqual(['Jenis promo: Harga spesial → FLASH_SALE', 'Hari: Sen → Sen, 9', 'Saluran: App → App, KIOSK']);
+    expect(lines.join('\n')).not.toMatch(/hrFix\./);
+  });
+
+  it('returns nothing when only an unshown field changed', () => {
+    const m = { before: PRICING, after: { ...PRICING, depotId: 'd2', ruleId: 'r9' } };
+    expect(auditChanges('depot.pricing_rule.updated', m, t)).toEqual([]);
+  });
+
+  it('shows the time when a validity date moved within the same day', () => {
+    const a = '2026-12-04T01:00:00.000Z';
+    const b = '2026-12-04T05:00:00.000Z';
+    const m = { before: { ...PRICING, validFrom: a }, after: { ...PRICING, validFrom: b } };
+    expect(auditChanges('depot.pricing_rule.updated', m, t)).toEqual([
+      `${t('hrFix.auditChange.label.validFrom')}: ${formatDateTime(a)} → ${formatDateTime(b)}`,
+    ]);
+    // The same instant written two ways is not a change.
+    const same = { before: { ...PRICING, validFrom: a }, after: { ...PRICING, validFrom: '2026-12-04T01:00:00Z' } };
+    expect(auditChanges('depot.pricing_rule.updated', same, t)).toEqual([]);
   });
 });
