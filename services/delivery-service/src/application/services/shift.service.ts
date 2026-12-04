@@ -300,7 +300,8 @@ export class ShiftService {
    * courier's deposit (submit needs ENDED) and kept them "available" to dispatch overnight.
    * A shift whose courier still holds deliveries on the road is left open: closing it would
    * lock them out of those deliveries (`/driver` reads tasks off an open shift); their next
-   * check-in closes it instead. `ok` is false only when every open shift failed.
+   * check-in closes it instead. `ok` is false only when a shift failed and none closed (J7, as
+   * every sweep): a skipped or courier-closed shift is not an accomplishment.
    */
   async closeForgotten(now: Date = new Date()): Promise<CloseForgottenResult> {
     const open = await this.shifts.listOpen(now);
@@ -337,7 +338,7 @@ export class ShiftService {
         this.logger.error(`Shift ${shift.id} could not be auto-closed: ${(e as Error).message}`);
       }
     }
-    result.ok = open.length === 0 || result.failed < open.length;
+    result.ok = result.failed === 0 || result.closed > 0;
     return result;
   }
 

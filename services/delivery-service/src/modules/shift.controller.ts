@@ -48,7 +48,7 @@ export class ShiftController {
   /** The nightly closer; the class-level `tracking` capability is bypassed by `@Public()` like the other internal routes. */
   @ApiOkResponse({
     description:
-      '`{ ok, open, closed, skippedActive, notified, failed }`; `ok` is false only when every open shift failed',
+      '`{ ok, open, closed, skippedActive, notified, failed }`; `ok` is false only when a shift failed and none closed',
   })
   @Public()
   @UseGuards(InternalAuthGuard)

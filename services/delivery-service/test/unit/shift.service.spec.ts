@@ -728,7 +728,23 @@ describe('ShiftService', () => {
       warn.mockRestore();
     });
 
-    it('survives a per-row error; ok is false only when every row failed', async () => {
+    it('is not ok when a row failed and nothing closed, even with a skipped courier', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const onRoad = seed(ShiftStatus.ONLINE);
+      seed(ShiftStatus.ONLINE);
+      jest
+        .spyOn(deliveries, 'countActiveByDriver')
+        .mockImplementation(async (driverId) => (driverId === onRoad.driverId ? 1 : 0));
+      jest.spyOn(repo, 'closeIfOpen').mockRejectedValue(new Error('db'));
+      expect(await svc.closeForgotten(NOW)).toMatchObject({
+        ok: false,
+        skippedActive: 1,
+        failed: 1,
+        closed: 0,
+      });
+    });
+
+    it('survives a per-row error; ok is false only when a row failed and none closed', async () => {
       jest.spyOn(Logger.prototype, 'error').mockImplementation();
       seed(ShiftStatus.ONLINE);
       seed(ShiftStatus.ONLINE);
