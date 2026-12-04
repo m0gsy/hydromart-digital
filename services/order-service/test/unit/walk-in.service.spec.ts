@@ -1539,6 +1539,16 @@ describe('OrderService.walkInSale', () => {
     expect(notes).toContain('Harga dasar katalog dipakai: depot tidak terjangkau saat checkout');
   });
 
+  it('counter with no dynamic rule sends the plain line: no currentPrice key, unitPrice as today', async () => {
+    const product = catalog.seed({ id: randomUUID(), basePrice: 8000 });
+
+    await service.walkInSale(operator, { depotId: DEPOT, lines: [{ productId: product.id, quantity: 1 }] });
+
+    const line = promoAutoApply.quoteCalls[0].lines[0];
+    expect(line.unitPrice).toBe(8000);
+    expect('currentPrice' in line).toBe(false);
+  });
+
   it('sends the promo the normal AND the dynamic price at the counter', async () => {
     const product = catalog.seed({ id: randomUUID(), basePrice: 8000 });
     pricing.setRule(DEPOT, product.id, 'ABSOLUTE', 7000);

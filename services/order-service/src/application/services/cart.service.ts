@@ -3,7 +3,7 @@ import { money } from '@hydromart/platform';
 
 import { OrderConfigService } from '../../config/order-config.service';
 import { ProductUnavailableError } from '../../domain/errors';
-import { applyPromoQuote } from '../../domain/promo-adjustment';
+import { applyPromoQuote, promoQuoteLine } from '../../domain/promo-adjustment';
 import { DepotPrice, priceLines, resellerApplies, resellerDiscountFor } from '../../domain/pricing';
 import { CartItemRecord, CartRepository } from '../ports/cart.repository';
 import { OrderRepository } from '../ports/order.repository';
@@ -262,13 +262,14 @@ export class CartService {
       const quote = await this.promoAutoApply.quote(
         depotId,
         'APP',
-        priced.items.map((i) => ({
-          productId: i.productId,
-          categoryId: priced.categoryIdByProductId.get(i.productId) ?? null,
-          quantity: i.quantity,
-          unitPrice: i.unitPrice,
-          skipPromo: priced.tieredProductIds.has(i.productId),
-        })),
+        priced.items.map((i, idx) =>
+          promoQuoteLine(
+            i,
+            priced.normalUnitPrices[idx],
+            priced.categoryIdByProductId.get(i.productId) ?? null,
+            priced.tieredProductIds.has(i.productId),
+          ),
+        ),
         firstOrder,
       );
       const after = applyPromoQuote(priced.items, quote, priced.tieredProductIds);

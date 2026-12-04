@@ -4181,7 +4181,7 @@ describe('OrderService', () => {
     await service.checkout(customer, { deliveryAddress: address });
 
     expect(promoAutoApply.quoteCalls[0].lines).toEqual([
-      { productId: p.id, categoryId: 'cat-air', quantity: 1, unitPrice: 20000, currentPrice: 20000, skipPromo: false },
+      { productId: p.id, categoryId: 'cat-air', quantity: 1, unitPrice: 20000, skipPromo: false },
     ]);
   });
 

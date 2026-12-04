@@ -6,7 +6,7 @@ import { money } from '@hydromart/platform';
 
 import { CreateOrderItemData } from '../application/ports/order.repository';
 import { VoucherLine } from '../application/ports/promo.port';
-import { AutoApplyAppliedLine, AutoApplyQuoteResult } from '../application/ports/promo-auto-apply.port';
+import { AutoApplyAppliedLine, AutoApplyCartLine, AutoApplyQuoteResult } from '../application/ports/promo-auto-apply.port';
 
 /**
  * The post-promo basket as a voucher sees it. Built from the FINAL items (free BOGO rows
@@ -21,6 +21,27 @@ export function voucherLinesFor(
     categoryId: categoryIdByProductId.get(i.productId) ?? null,
     lineTotal: i.lineTotal,
   }));
+}
+
+/**
+ * One cart line for the promo quote, shared by checkout, counter and cart preview. `unitPrice`
+ * is the NORMAL price and `currentPrice` the depot's dynamic one, sent only when they differ
+ * so a depot with no dynamic rule sends exactly the body it always did.
+ */
+export function promoQuoteLine(
+  item: { productId: string; quantity: number; unitPrice: number },
+  normalUnitPrice: number,
+  categoryId: string | null,
+  skipPromo: boolean,
+): AutoApplyCartLine {
+  return {
+    productId: item.productId,
+    categoryId,
+    quantity: item.quantity,
+    unitPrice: normalUnitPrice,
+    ...(item.unitPrice !== normalUnitPrice ? { currentPrice: item.unitPrice } : {}),
+    skipPromo,
+  };
 }
 
 export function applyPromoQuote(
@@ -50,8 +71,10 @@ export function applyPromoQuote(
       productId: original.productId,
       unitPrice: original.unitPrice,
       quantity: original.quantity,
-      // ponytail: guards a promo-service that predates PR-A (it prices off the normal price and
-      // can answer above the dynamic one); with PR-A live this never fires.
+      // ponytail: two guards, one story. An old promo-service rejects `currentPrice` with 400
+      // (forbidNonWhitelisted), so `promoQuoteLine` omits it when it equals the normal price and a
+      // depot without a dynamic rule keeps working. This min() clamp guards a mis-pricing
+      // promo-service that answers above the dynamic price; with PR-A live it never fires.
       appliedRuleIds: worse ? [] : (line?.appliedRuleIds ?? []),
       unitPriceAfter: line ? Math.min(line.unitPriceAfter, original.unitPrice) : original.unitPrice,
       freeQty: line?.freeQty ?? 0,

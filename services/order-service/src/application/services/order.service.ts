@@ -74,6 +74,7 @@ import { isOpenAt } from '../../domain/opening-hours';
 import {
   AppliedPromoSummary,
   applyPromoQuote,
+  promoQuoteLine,
   stockLinesFor,
   summarizeAppliedPromos,
   voucherLinesFor,
@@ -665,16 +666,11 @@ export class OrderService {
     const autoPromoQuote = await this.promoAutoApply.quote(
       depot.id,
       'APP',
-      pricedItems.map((i, idx) => ({
-        productId: i.productId,
-        categoryId: categoryIdByProductId.get(i.productId) ?? null,
-        quantity: i.quantity,
-        // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
-        // it is judged from the normal price and must beat `currentPrice` to count.
-        unitPrice: normalUnitPrices[idx],
-        currentPrice: i.unitPrice,
-        skipPromo: tieredProductIds.has(i.productId),
-      })),
+      // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
+      // it is judged from the normal price and must beat `currentPrice` to count.
+      pricedItems.map((i, idx) =>
+        promoQuoteLine(i, normalUnitPrices[idx], categoryIdByProductId.get(i.productId) ?? null, tieredProductIds.has(i.productId)),
+      ),
       firstOrder,
     );
     const { items, subtotal, appliedLines } = applyPromoQuote(
@@ -3170,16 +3166,11 @@ export class OrderService {
     const autoPromoQuote = await this.promoAutoApply.quote(
       depotId,
       'COUNTER',
-      pricedItems.map((i, idx) => ({
-        productId: i.productId,
-        categoryId: categoryIdByProductId.get(i.productId) ?? null,
-        quantity: i.quantity,
-        // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
-        // it is judged from the normal price and must beat `currentPrice` to count.
-        unitPrice: normalUnitPrices[idx],
-        currentPrice: i.unitPrice,
-        skipPromo: tieredProductIds.has(i.productId),
-      })),
+      // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
+      // it is judged from the normal price and must beat `currentPrice` to count.
+      pricedItems.map((i, idx) =>
+        promoQuoteLine(i, normalUnitPrices[idx], categoryIdByProductId.get(i.productId) ?? null, tieredProductIds.has(i.productId)),
+      ),
       firstOrder,
     );
     const { items, subtotal, appliedLines } = applyPromoQuote(
