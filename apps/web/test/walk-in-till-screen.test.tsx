@@ -62,6 +62,7 @@ const PRODUCT = {
 
 let quoteTotal = 20000;
 let quoteExtra: Record<string, unknown> = {};
+let quoteFails = false;
 let recent: Array<Record<string, unknown>> = [];
 let paymentCalls: string[] = [];
 let saleBodies: Array<Record<string, unknown>> = [];
@@ -84,6 +85,7 @@ beforeEach(() => {
   localStorage.clear();
   quoteTotal = 20000;
   quoteExtra = {};
+  quoteFails = false;
   recent = [];
   paymentCalls = [];
   saleBodies = [];
@@ -93,6 +95,7 @@ beforeEach(() => {
   post.mockReset().mockImplementation(async (path: string, body: Record<string, unknown>) => {
     const p = String(path);
     if (p.includes('/walk-in/quote')) {
+      if (quoteFails) throw new Error('down');
       return {
         subtotalIdr: 20000,
         discountIdr: 0,
@@ -200,6 +203,31 @@ describe('promo could not be read', () => {
     await ringOne();
     await settled();
     expect(screen.queryByText(line)).toBeNull();
+  });
+
+  async function ringAgain() {
+    const plus = await screen.findAllByRole('button', { name: /increase quantity/i });
+    await userEvent.click(plus[0]!);
+  }
+
+  it('follows the current quote: the re-priced basket without the flag clears the line', async () => {
+    quoteExtra = { promoUnavailable: true };
+    render(<WalkInPage />, { wrapper });
+    await ringOne();
+    expect(await screen.findByText(line)).toBeTruthy();
+    quoteExtra = {};
+    await ringAgain();
+    await waitFor(() => expect(screen.queryByText(line)).toBeNull());
+  });
+
+  it('drops the line when the basket changed and its re-quote failed (stale answer)', async () => {
+    quoteExtra = { promoUnavailable: true };
+    render(<WalkInPage />, { wrapper });
+    await ringOne();
+    expect(await screen.findByText(line)).toBeTruthy();
+    quoteFails = true;
+    await ringAgain();
+    await waitFor(() => expect(screen.queryByText(line)).toBeNull());
   });
 });
 
