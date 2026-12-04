@@ -19,6 +19,7 @@ enum DiscountType {
   PERCENTAGE
   FIXED
   FREE_SHIPPING
+  FREE_UNIT
 }
 
 /// A discount voucher/coupon. `code` is stored UPPERCASE and unique.
@@ -61,6 +62,12 @@ model Voucher {
   ///
   /// TEXT, not an enum, so a third audience needs no irreversible migration.
   audience    String       @default("PUBLIC")
+  /// Galon ke-6: spendable on app orders only. The till neither lists nor accepts it; the
+  /// counter quote refuses it and redeem refuses channel COUNTER. False = every voucher before this.
+  appOnly     Boolean      @default(false)
+  /// Auto-grant after this many qualifying app gallons (order-service counts them). Null =
+  /// never auto-granted. Requires audience GRANTED and a validFrom (the service enforces it).
+  grantAfterAppGallons Int?
   /// Denormalised global redemption count (kept in step with redemptions).
   usedCount   Int          @default(0)
   active      Boolean      @default(true)
