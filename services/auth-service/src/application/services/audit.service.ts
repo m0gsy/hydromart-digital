@@ -25,7 +25,8 @@ import { AUTH_TOKENS } from '../tokens';
  * other direction.
  */
 export const AUDIT_CATEGORIES: Record<string, string[]> = {
-  HARGA: ['price', 'pricing', 'harga'],
+  // 'promo': promo rules change the selling price, and the owner groups "harga dinamis dan promo" together.
+  HARGA: ['price', 'pricing', 'harga', 'promo'],
   REFUND: ['refund'],
   STAF: ['staff', 'role', 'invite', 'login', 'logout'],
 };

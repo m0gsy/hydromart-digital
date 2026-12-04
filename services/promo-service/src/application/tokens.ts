@@ -5,6 +5,8 @@ export const PROMO_TOKENS = {
   OrderValues: Symbol('OrderValues'),
   /** HD-14: depots on a quality hold (depot-service). */
   HeldDepots: Symbol('HeldDepots'),
+  /** Depot display name for the audit trail target. */
+  DepotName: Symbol('DepotName'),
   CustomerLookup: Symbol('CustomerLookup'),
   Notification: Symbol('Notification'),
   AccountNames: Symbol('AccountNameResolver'),

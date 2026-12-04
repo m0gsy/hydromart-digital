@@ -112,21 +112,29 @@ describe('AuditService', () => {
       metadata: { depotId: 'd1' },
     });
     await service.ingest({
+      actorId: 'p',
+      action: 'promo.rule.updated',
+      metadata: { depotId: 'd1' },
+    });
+    await service.ingest({
       actorId: 'c',
       action: 'payment.refund.settled',
       metadata: { depotId: 'd2' },
     });
 
     const d1 = await service.list({ page: 1, limit: 10, depotId: 'd1' });
-    expect(d1.total).toBe(2);
+    expect(d1.total).toBe(3);
 
     const refunds = await service.list({ page: 1, limit: 10, depotId: 'd1', type: 'REFUND' });
     expect(refunds.total).toBe(1);
     expect(refunds.items[0].action).toBe('payment.refund.settled');
 
     const harga = await service.list({ page: 1, limit: 10, depotId: 'd1', type: 'HARGA' });
-    expect(harga.total).toBe(1);
-    expect(harga.items[0].action).toBe('depot.price_override.approved');
+    expect(harga.total).toBe(2);
+    expect(harga.items.map((i) => i.action).sort()).toEqual([
+      'depot.price_override.approved',
+      'promo.rule.updated',
+    ]);
   });
 });
 
