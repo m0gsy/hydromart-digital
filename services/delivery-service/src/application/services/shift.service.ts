@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import { isApproximateFix } from '@hydromart/platform';
 
@@ -23,6 +23,7 @@ import {
   isOpen,
   isStale,
 } from '../../domain/shift';
+import { CustomerNotificationPort } from '../ports/customer-notification.port';
 import { DeliveryRepository } from '../ports/delivery.repository';
 import { DepotLocationPort } from '../ports/depot-location.port';
 import {
@@ -52,9 +53,20 @@ export interface DispatchShiftView extends ShiftView {
   canTakeDelivery: boolean;
 }
 
+export interface CloseForgottenResult {
+  ok: boolean;
+  open: number;
+  closed: number;
+  skippedActive: number;
+  notified: number;
+  failed: number;
+}
+
 @Injectable()
 export class ShiftService {
   private static readonly HISTORY_LIMIT = 30;
+  /** A shift opened within this long belongs to a courier working now; an older one is backlog. */
+  private static readonly NOTIFY_WITHIN_MS = 24 * 60 * 60 * 1000;
   private readonly logger = new Logger(ShiftService.name);
 
   constructor(
@@ -62,6 +74,9 @@ export class ShiftService {
     @Inject(DELIVERY_TOKENS.DeliveryRepository) private readonly deliveries: DeliveryRepository,
     @Inject(DELIVERY_TOKENS.DepotLocation) private readonly depots: DepotLocationPort,
     private readonly config: DeliveryConfigService,
+    @Optional()
+    @Inject(DELIVERY_TOKENS.CustomerNotification)
+    private readonly notifications?: CustomerNotificationPort,
   ) {}
 
   /**
@@ -78,6 +93,9 @@ export class ShiftService {
     /** The phone's own accuracy for that fix, in metres; absent from older apps. */
     accuracyM?: number | null,
   ): Promise<ShiftView> {
+    // A check-in queued offline keeps the moment the courier actually stood at the depot —
+    // the GPS gate below runs against those same capture-time coordinates.
+    const at = clampCapturedAt(capturedAt, new Date(), this.config.offlineMaxAgeHours(depotId));
     const open = await this.shifts.findOpenByDriver(driverId);
     if (open) {
       /*
@@ -95,11 +113,19 @@ export class ShiftService {
        * and this branch handed it straight back the next morning, silently. The courier
        * carried on inside yesterday's shift with yesterday's break quota already spent and
        * today's COD settling against a window that should have closed. Closing it here is
-       * also the only closer a forgotten shift has ever had.
+       * also the only closer a forgotten shift has ever had. It closes at the NEW shift's own
+       * check-in instant (the one rule every non-courier closer shares, `closeForCourier`):
+       * never at expectedEndAt, or COD finished after the scheduled end falls out of every
+       * deposit window.
        */
       if (open.depotId !== depotId) throw new ShiftAlreadyOpenError();
       if (!isStale(open.expectedEndAt, new Date())) return this.view(open);
-      await this.closeStale(open);
+      // Active deliveries do not stop this close: the courier is at the depot, and their old
+      // deliveries settle in the new shift when they close them.
+      await this.closeForCourier(open, at);
+      this.logger.warn(
+        `Shift ${open.id} (driver ${driverId}) auto-closed at the next check-in — never checked out`,
+      );
     }
 
     const depot = await this.loadDepot(depotId);
@@ -122,16 +148,13 @@ export class ShiftService {
       throw new NotAtDepotError(distance, radius, approximate);
     }
 
-    // A check-in queued offline keeps the moment the courier actually stood at the depot —
-    // the GPS gate above ran against those same capture-time coordinates.
-    const now = clampCapturedAt(capturedAt, new Date(), this.config.offlineMaxAgeHours(depotId));
     const shift = await this.shifts.open({
       driverId,
       depotId,
       checkInLat: lat,
       checkInLng: lng,
-      checkInAt: now,
-      expectedEndAt: expectedEndAt(now, this.config.shiftLengthHours(depotId)),
+      checkInAt: at,
+      expectedEndAt: expectedEndAt(at, this.config.shiftLengthHours(depotId)),
     });
     this.logger.log(`Shift ${shift.id} opened by driver ${driverId} at depot ${depotId}`);
     return this.view(shift);
@@ -273,28 +296,88 @@ export class ShiftService {
   }
 
   /**
-   * Close a shift nobody checked out of, at the end it declared for itself (CA-4-19).
-   *
-   * `checkOutAt` is `expectedEndAt`, not `now`: a shift abandoned on Monday did not end on
-   * Wednesday, and every report over these rows reads that timestamp. The check-out
-   * coordinates stay null — which is the honest record of an auto-close and how one is told
-   * apart from a courier who stood at the depot and pressed the button.
-   *
-   * A running break is banked against the same instant so the totals still add up, and the
-   * active-delivery refusal `checkOut` carries is deliberately NOT repeated: that guard
-   * protects a courier from orphaning work they are still holding, and this shift was
-   * abandoned hours ago. Refusing here would leave them unable to check in at all.
+   * The nightly closer (crontab 23:55 WIB, owner 4 Dec). A shift nobody closed blocked the
+   * courier's deposit (submit needs ENDED) and kept them "available" to dispatch overnight.
+   * A shift whose courier still holds deliveries on the road is left open: closing it would
+   * lock them out of those deliveries (`/driver` reads tasks off an open shift); their next
+   * check-in closes it instead. `ok` is false only when every open shift failed.
    */
-  private async closeStale(shift: ShiftRecord): Promise<void> {
-    await this.shifts.patchStatus(shift.id, {
-      ...this.bankRunningBreak(shift, shift.expectedEndAt),
+  async closeForgotten(now: Date = new Date()): Promise<CloseForgottenResult> {
+    const open = await this.shifts.listOpen(now);
+    const result: CloseForgottenResult = {
+      ok: true,
+      open: open.length,
+      closed: 0,
+      skippedActive: 0,
+      notified: 0,
+      failed: 0,
+    };
+    for (const shift of open) {
+      try {
+        if ((await this.deliveries.countActiveByDriver(shift.driverId)) > 0) {
+          result.skippedActive++;
+          this.logger.warn(
+            `Shift ${shift.id} (driver ${shift.driverId}) left open at the nightly close: deliveries still on the road`,
+          );
+          continue;
+        }
+        if (!(await this.closeForCourier(shift, now))) continue; // the courier's own close won
+        result.closed++;
+        this.logger.warn(
+          `Shift ${shift.id} (driver ${shift.driverId}) auto-closed at ${now.toISOString()} — never checked out`,
+        );
+        if (
+          now.getTime() - shift.checkInAt.getTime() <= ShiftService.NOTIFY_WITHIN_MS &&
+          (await this.notifyAutoClosed(shift))
+        ) {
+          result.notified++;
+        }
+      } catch (e) {
+        result.failed++;
+        this.logger.error(`Shift ${shift.id} could not be auto-closed: ${(e as Error).message}`);
+      }
+    }
+    result.ok = open.length === 0 || result.failed < open.length;
+    return result;
+  }
+
+  /**
+   * The one close rule for every closer that is not the courier (the nightly sweep, the next
+   * check-in). The window ends when the shift is CLOSED, never at `expectedEndAt`: COD from a
+   * delivery finished after the scheduled end is owed in this shift's deposit (`owedFor`), and
+   * ending the window early let it fall outside every deposit. A running break is banked only
+   * up to the scheduled end, so a break nobody ended does not become hours of break. The
+   * check-out coordinates stay null, which is how an auto-close is told from a courier's own.
+   * Compare-and-set: false = the courier closed it first.
+   */
+  private closeForCourier(shift: ShiftRecord, at: Date): Promise<boolean> {
+    const closeAt = at < shift.checkInAt ? shift.checkInAt : at;
+    const breakUntil = closeAt < shift.expectedEndAt ? closeAt : shift.expectedEndAt;
+    return this.shifts.closeIfOpen(shift.id, {
+      ...this.bankRunningBreak(shift, breakUntil),
       status: ShiftStatus.ENDED,
-      checkOutAt: shift.expectedEndAt,
+      checkOutAt: closeAt,
     });
-    this.logger.warn(
-      `Shift ${shift.id} (driver ${shift.driverId}) auto-closed at its expected end ` +
-        `${shift.expectedEndAt.toISOString()} — never checked out`,
-    );
+  }
+
+  private async notifyAutoClosed(shift: ShiftRecord): Promise<boolean> {
+    const phone = this.config.opsAlertPhone; // the row's phone column; the push goes to the account (driverId)
+    if (!this.notifications || !phone) {
+      this.logger.warn(`Shift ${shift.id} auto-closed — no notification path to tell the courier`);
+      return false;
+    }
+    try {
+      await this.notifications.notify(
+        'COURIER_SHIFT_AUTO_CLOSED',
+        phone,
+        { shiftId: shift.id },
+        shift.driverId,
+      );
+      return true;
+    } catch (e) {
+      this.logger.warn(`Auto-close push for shift ${shift.id} failed: ${(e as Error).message}`);
+      return false;
+    }
   }
 
   /** Adds a running break's elapsed seconds to the total and clears the marker. */
@@ -331,7 +414,7 @@ export class ShiftService {
    * back. The one time the figure is being read is the one time it was stale.
    *
    * `breakSecondsElapsed` already exists and this service already uses it when banking a
-   * running break (`bankRunningBreak`, and `closeStale` through it). The read side simply
+   * running break (`bankRunningBreak`, and `closeForCourier` through it). The read side simply
    * never asked. Adding the running seconds here keeps one definition of "used" for both.
    */
   private view(shift: ShiftRecord, now: Date = new Date()): ShiftView {

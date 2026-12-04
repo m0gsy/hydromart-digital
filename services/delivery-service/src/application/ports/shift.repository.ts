@@ -56,4 +56,8 @@ export interface ShiftRepository {
   listByDriver(driverId: string, limit: number): Promise<ShiftRecord[]>;
   /** Dispatch view: shifts at a depot in a window. */
   search(query: ShiftQuery): Promise<ShiftRecord[]>;
+  /** Every shift still open (ONLINE/BREAK/OFFLINE) that checked in at or before `checkedInBefore`. */
+  listOpen(checkedInBefore: Date): Promise<ShiftRecord[]>;
+  /** Closes the shift only if it is still open; false = someone closed it first (nothing written). */
+  closeIfOpen(id: string, patch: ShiftStatusPatch): Promise<boolean>;
 }
