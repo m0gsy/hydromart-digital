@@ -124,6 +124,26 @@ export class RefundOrderUnreadableError extends DomainError {
   }
 }
 
+/** D1 follow-up: delivery-service could not say whether the courier's deposit lists the order. */
+export class CourierDepositUnreadableError extends DomainError {
+  readonly code = 'COURIER_DEPOSIT_UNREADABLE';
+  readonly status = HTTP_STATUS.SERVICE_UNAVAILABLE;
+  constructor() {
+    super('Status setoran kurir tidak terbaca. Coba lagi sebentar lagi.');
+  }
+}
+
+/** D1 follow-up: the courier still holds this order's cash and no deposit lists it yet. */
+export class RefundAwaitingCourierDepositError extends DomainError {
+  readonly code = 'REFUND_AWAITING_COURIER_DEPOSIT';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super(
+      'Uang tunai pesanan ini masih dipegang kurir dan belum disetor. Setujui setelah kurir menyetor, atau minta super admin.',
+    );
+  }
+}
+
 /** COD cash handed over is less than the amount due — cannot settle short. */
 export class CashShortError extends DomainError {
   readonly code = 'PAYMENT_CASH_SHORT';

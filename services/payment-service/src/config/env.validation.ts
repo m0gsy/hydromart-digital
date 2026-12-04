@@ -33,6 +33,13 @@ export const envValidationSchema = Joi.object({
     .allow('')
     .default('')
     .when('NODE_ENV', { is: 'production', then: Joi.string().uri().required().invalid('') }),
+  // D1 follow-up: approving a courier-held-cash refund asks delivery-service whether the courier's
+  // deposit lists the order. Blank disables the check, so production must have it.
+  DELIVERY_SERVICE_URL: Joi.string()
+    .uri()
+    .allow('')
+    .default('')
+    .when('NODE_ENV', { is: 'production', then: Joi.string().uri().required().invalid('') }),
   INTERNAL_SERVICE_KEY: optionalSecret(16).when('NODE_ENV', {
     is: 'production',
     then: Joi.string().required().invalid(''),
