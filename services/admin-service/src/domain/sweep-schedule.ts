@@ -44,6 +44,7 @@ export const SWEEP_SCHEDULE: ScheduledSweep[] = [
   },
   { job: 'orders/internal/expire-abandoned', everyMinutes: 60, label: 'Pesanan terbengkalai' },
   { job: 'deliveries/internal/sla-sweep', everyMinutes: 10, label: 'Pengantaran lewat SLA' },
+  { job: 'shifts/internal/close-forgotten', everyMinutes: 1440, label: 'Shift kurir lupa ditutup' },
   { job: 'webhook-outbox/internal/process', everyMinutes: 10, label: 'Event webhook tertunda' },
   { job: 'event-outbox/internal/process', everyMinutes: 10, label: 'Event lamaran waralaba tertunda' },
   { job: 'orders/event-outbox/internal/process', everyMinutes: 1, label: 'Event pesanan tertunda' },
