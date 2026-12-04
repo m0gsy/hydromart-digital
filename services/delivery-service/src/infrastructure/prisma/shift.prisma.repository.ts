@@ -68,6 +68,24 @@ export class ShiftPrismaRepository implements ShiftRepository {
     return this.toRecord(row);
   }
 
+  async listOpen(checkedInBefore: Date): Promise<ShiftRecord[]> {
+    // ponytail: one read of every open shift; the fleet is tens of couriers. Page it if it ever is thousands.
+    const rows = await this.prisma.shift.findMany({
+      where: { status: { in: OPEN_STATUSES }, checkInAt: { lte: checkedInBefore } },
+      orderBy: { checkInAt: 'asc' },
+    });
+    return rows.map((r) => this.toRecord(r));
+  }
+
+  async closeIfOpen(id: string, patch: ShiftStatusPatch): Promise<boolean> {
+    // Compare-and-set: the courier's own check-out may land in the same second.
+    const { count } = await this.prisma.shift.updateMany({
+      where: { id, status: { in: OPEN_STATUSES } },
+      data: patch,
+    });
+    return count === 1;
+  }
+
   async listByDriver(driverId: string, limit: number): Promise<ShiftRecord[]> {
     const rows = await this.prisma.shift.findMany({
       where: { driverId },

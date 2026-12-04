@@ -768,6 +768,17 @@ export class InMemoryShiftRepository implements ShiftRepository {
     Object.assign(row, patch);
     return clone(row);
   }
+  async listOpen(checkedInBefore: Date): Promise<ShiftRecord[]> {
+    return this.rows
+      .filter((r) => OPEN.includes(r.status) && r.checkInAt.getTime() <= checkedInBefore.getTime())
+      .map((r) => clone(r));
+  }
+  async closeIfOpen(id: string, patch: ShiftStatusPatch): Promise<boolean> {
+    const row = this.rows.find((r) => r.id === id);
+    if (!row || !OPEN.includes(row.status)) return false;
+    Object.assign(row, patch);
+    return true;
+  }
   async listByDriver(driverId: string, limit: number): Promise<ShiftRecord[]> {
     return this.rows
       .filter((r) => r.driverId === driverId)

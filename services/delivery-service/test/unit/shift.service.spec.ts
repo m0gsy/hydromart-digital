@@ -13,6 +13,8 @@ import {
 } from '../../src/domain/errors';
 import { DeliveryStatus } from '../../src/domain/delivery-status';
 import { ShiftStatus } from '../../src/domain/shift';
+import { CustomerNotificationPort } from '../../src/application/ports/customer-notification.port';
+import { ShiftRecord } from '../../src/application/ports/shift.repository';
 import {
   FakeDepotLocation,
   InMemoryDeliveryRepository,
@@ -77,9 +79,9 @@ describe('ShiftService', () => {
     // 2026-11-21: a courier standing at the depot read 1409 m with GPS on — the phone's location
     // permission was "Perkiraan". The refusal names that, not just "turn on GPS".
     it('tells a courier who is already there to switch the permission to precise', async () => {
-      await expect(
-        service.checkIn(driver, DEPOT_ID, FAR_AWAY.lat, FAR_AWAY.lng),
-      ).rejects.toThrow(/pilih "Tepat" \(bukan "Perkiraan"\)/);
+      await expect(service.checkIn(driver, DEPOT_ID, FAR_AWAY.lat, FAR_AWAY.lng)).rejects.toThrow(
+        /pilih "Tepat" \(bukan "Perkiraan"\)/,
+      );
     });
 
     /*
@@ -118,7 +120,9 @@ describe('ShiftService', () => {
 
       it('still opens the shift when a grid point falls inside the radius: the decision is unchanged', async () => {
         depots.depot = { ...depots.depot!, ...ON_GRID };
-        await expect(service.checkIn(driver, DEPOT_ID, ON_GRID.lat, ON_GRID.lng)).resolves.toMatchObject({
+        await expect(
+          service.checkIn(driver, DEPOT_ID, ON_GRID.lat, ON_GRID.lng),
+        ).resolves.toMatchObject({
           status: ShiftStatus.ONLINE,
         });
       });
@@ -512,12 +516,14 @@ describe('ShiftService', () => {
       await checkIn();
       const other = randomUUID();
       await checkIn(other);
-      jest
-        .spyOn(deliveries, 'countActiveByDrivers')
-        .mockResolvedValue(new Map([[other, cap]]));
+      jest.spyOn(deliveries, 'countActiveByDrivers').mockResolvedValue(new Map([[other, cap]]));
       const rows = await service.search({ depotId: DEPOT_ID });
       const by = (id: string) => rows.find((r) => r.driverId === id)!;
-      expect(by(driver)).toMatchObject({ activeDeliveries: 0, maxActiveDeliveries: cap, canTakeDelivery: true });
+      expect(by(driver)).toMatchObject({
+        activeDeliveries: 0,
+        maxActiveDeliveries: cap,
+        canTakeDelivery: true,
+      });
       expect(by(other)).toMatchObject({ activeDeliveries: cap, canTakeDelivery: false });
     });
 
@@ -563,16 +569,15 @@ describe('ShiftService', () => {
       expect(today.status).toBe(ShiftStatus.ONLINE);
     });
 
-    it('closes the abandoned shift at the end it declared for itself, not now', async () => {
+    it("closes the abandoned shift at the new shift's own check-in instant", async () => {
       const yesterday = await abandon();
-      const declaredEnd = yesterday.expectedEndAt;
-      await checkIn();
+      const today = await checkIn();
 
       const closed = repo.rows.find((r) => r.id === yesterday.id)!;
       expect(closed.status).toBe(ShiftStatus.ENDED);
-      // A shift abandoned on Monday did not end on Wednesday: every report over these rows
-      // reads this timestamp.
-      expect(closed.checkOutAt?.getTime()).toBe(declaredEnd.getTime());
+      // One close rule: the window ends when the shift is closed, never at expectedEndAt
+      // (COD finished after the scheduled end must stay inside this shift's deposit).
+      expect(closed.checkOutAt?.getTime()).toBe(today.checkInAt.getTime());
     });
 
     it('records no check-out position, which is how an auto-close is told apart', async () => {
@@ -590,6 +595,183 @@ describe('ShiftService', () => {
       const replay = await checkIn();
       expect(replay.id).toBe(first.id);
       expect(replay.status).toBe(ShiftStatus.ONLINE);
+    });
+  });
+
+  describe('closeForgotten · the nightly closer', () => {
+    const NOW = new Date('2026-12-04T16:55:00.000Z'); // 23:55 WIB
+    const PHONE = '+628111111111';
+    const hours = (n: number) => new Date(NOW.getTime() - n * 3_600_000);
+    type Notify = jest.Mock<Promise<void>, [string, string, Record<string, string>, string | null]>;
+    let notify: Notify;
+    let svc: ShiftService;
+
+    beforeEach(() => {
+      notify = jest.fn().mockResolvedValue(undefined);
+      svc = new ShiftService(
+        repo,
+        deliveries,
+        depots,
+        buildTestConfig({ OPS_ALERT_PHONE: PHONE }),
+        { notify } as unknown as CustomerNotificationPort,
+      );
+    });
+
+    const seed = (status: ShiftStatus, over: Partial<ShiftRecord> = {}): ShiftRecord => {
+      const rec: ShiftRecord = {
+        id: randomUUID(),
+        driverId: randomUUID(),
+        depotId: DEPOT_ID,
+        status,
+        checkInAt: hours(3),
+        checkInLat: AT_DEPOT.lat,
+        checkInLng: AT_DEPOT.lng,
+        expectedEndAt: hours(-5),
+        checkOutAt: null,
+        checkOutLat: null,
+        checkOutLng: null,
+        breakSecondsUsed: 0,
+        breakStartedAt: status === ShiftStatus.BREAK ? hours(1) : null,
+        ...over,
+      };
+      repo.rows.push(rec);
+      return rec;
+    };
+
+    it('closes an ONLINE, a BREAK and an OFFLINE shift at the passed moment', async () => {
+      const rows = [ShiftStatus.ONLINE, ShiftStatus.BREAK, ShiftStatus.OFFLINE].map((s) => seed(s));
+      const res = await svc.closeForgotten(NOW);
+      expect(res).toMatchObject({ ok: true, open: 3, closed: 3, skippedActive: 0, failed: 0 });
+      for (const r of rows) {
+        expect(r.status).toBe(ShiftStatus.ENDED);
+        expect(r.checkOutAt?.getTime()).toBe(NOW.getTime());
+        expect(r.checkOutLat).toBeNull();
+        expect(r.checkOutLng).toBeNull();
+      }
+    });
+
+    it('leaves a shift open while its courier still has deliveries on the road', async () => {
+      const row = seed(ShiftStatus.ONLINE);
+      jest.spyOn(deliveries, 'countActiveByDriver').mockResolvedValue(2);
+      const patch = jest.spyOn(repo, 'closeIfOpen');
+      const res = await svc.closeForgotten(NOW);
+      expect(res).toMatchObject({ ok: true, open: 1, closed: 0, skippedActive: 1 });
+      expect(patch).not.toHaveBeenCalled();
+      expect(row.status).toBe(ShiftStatus.ONLINE);
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('banks a running break only up to the scheduled end', async () => {
+      const a = seed(ShiftStatus.BREAK, {
+        checkInAt: hours(10),
+        breakStartedAt: hours(10 - 6), // 14:00-style: 1 h before expectedEndAt
+        expectedEndAt: hours(10 - 7),
+      });
+      const b = seed(ShiftStatus.BREAK, {
+        checkInAt: hours(10),
+        expectedEndAt: hours(10 - 7),
+        breakStartedAt: hours(10 - 8), // started after the scheduled end
+      });
+      await svc.closeForgotten(NOW);
+      expect(a.breakSecondsUsed).toBe(3600);
+      expect(a.breakStartedAt).toBeNull();
+      expect(b.breakSecondsUsed).toBe(0);
+      expect(b.breakStartedAt).toBeNull();
+    });
+
+    it('does not count or notify a shift the courier closed first', async () => {
+      seed(ShiftStatus.ONLINE);
+      jest.spyOn(repo, 'closeIfOpen').mockResolvedValue(false);
+      const res = await svc.closeForgotten(NOW);
+      expect(res).toMatchObject({ ok: true, open: 1, closed: 0, notified: 0 });
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('pushes only for a shift opened in the last 24 hours', async () => {
+      const fresh = seed(ShiftStatus.ONLINE);
+      seed(ShiftStatus.ONLINE, { checkInAt: new Date('2026-08-18T01:00:00Z') });
+      const res = await svc.closeForgotten(NOW);
+      expect(res).toMatchObject({ closed: 2, notified: 1 });
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(notify).toHaveBeenCalledWith(
+        'COURIER_SHIFT_AUTO_CLOSED',
+        PHONE,
+        { shiftId: fresh.id },
+        fresh.driverId,
+      );
+    });
+
+    it('still counts the shift closed when the push fails', async () => {
+      seed(ShiftStatus.ONLINE);
+      notify.mockRejectedValue(new Error('crm down'));
+      const res = await svc.closeForgotten(NOW);
+      expect(res).toMatchObject({ ok: true, closed: 1, notified: 0 });
+    });
+
+    it('closes silently, with a warning, when there is no port or no phone', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      seed(ShiftStatus.ONLINE);
+      const noPort = new ShiftService(
+        repo,
+        deliveries,
+        depots,
+        buildTestConfig({ OPS_ALERT_PHONE: PHONE }),
+      );
+      expect(await noPort.closeForgotten(NOW)).toMatchObject({ closed: 1, notified: 0 });
+      seed(ShiftStatus.ONLINE);
+      const noPhone = new ShiftService(repo, deliveries, depots, buildTestConfig(), {
+        notify,
+      } as unknown as CustomerNotificationPort);
+      expect(await noPhone.closeForgotten(NOW)).toMatchObject({ closed: 1, notified: 0 });
+      expect(notify).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('no notification path'));
+      warn.mockRestore();
+    });
+
+    it('is not ok when a row failed and nothing closed, even with a skipped courier', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const onRoad = seed(ShiftStatus.ONLINE);
+      seed(ShiftStatus.ONLINE);
+      jest
+        .spyOn(deliveries, 'countActiveByDriver')
+        .mockImplementation(async (driverId) => (driverId === onRoad.driverId ? 1 : 0));
+      jest.spyOn(repo, 'closeIfOpen').mockRejectedValue(new Error('db'));
+      expect(await svc.closeForgotten(NOW)).toMatchObject({
+        ok: false,
+        skippedActive: 1,
+        failed: 1,
+        closed: 0,
+      });
+    });
+
+    it('survives a per-row error; ok is false only when a row failed and none closed', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      seed(ShiftStatus.ONLINE);
+      seed(ShiftStatus.ONLINE);
+      const real = repo.closeIfOpen.bind(repo);
+      const spy = jest
+        .spyOn(repo, 'closeIfOpen')
+        .mockRejectedValueOnce(new Error('db'))
+        .mockImplementation(real);
+      expect(await svc.closeForgotten(NOW)).toMatchObject({ ok: true, failed: 1, closed: 1 });
+      spy.mockRejectedValue(new Error('db'));
+      seed(ShiftStatus.ONLINE);
+      expect(await svc.closeForgotten(NOW)).toMatchObject({ ok: false, failed: 2 });
+    });
+
+    it('defaults to the clock, and never closes before the shift opened', async () => {
+      const future = seed(ShiftStatus.ONLINE, { checkInAt: new Date(Date.now() - 1000) });
+      expect(await svc.closeForgotten()).toMatchObject({ closed: 1 });
+      expect(future.checkOutAt!.getTime()).toBeGreaterThanOrEqual(future.checkInAt.getTime());
+      // A clock behind the check-in (offline-clamped capture) is lifted to the check-in.
+      const ahead = seed(ShiftStatus.ONLINE, { checkInAt: hours(-1) });
+      jest.spyOn(repo, 'listOpen').mockResolvedValue([ahead]);
+      await svc.closeForgotten(NOW);
+      expect(ahead.checkOutAt?.getTime()).toBe(ahead.checkInAt.getTime());
+    });
+
+    it('answers ok with nothing to do', async () => {
+      expect(await svc.closeForgotten(NOW)).toMatchObject({ ok: true, open: 0, closed: 0 });
     });
   });
 });

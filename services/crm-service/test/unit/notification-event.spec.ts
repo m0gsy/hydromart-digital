@@ -245,6 +245,7 @@ describe('wave-1 events are routed where their recipient will see them', () => {
   ];
   const PERSONAL = [
     NotificationEvent.COURIER_DELIVERY_ASSIGNED,
+    NotificationEvent.COURIER_SHIFT_AUTO_CLOSED,
     NotificationEvent.APPROVAL_REQUESTED,
     NotificationEvent.SHIFT_REMINDER,
     NotificationEvent.PAYSLIP_READY,
@@ -262,6 +263,21 @@ describe('wave-1 events are routed where their recipient will see them', () => {
 
   it('a depot-wide alert is not personal', () => {
     for (const event of DEPOT) expect(PERSONAL_OPS_EVENTS).not.toContain(event);
+  });
+});
+
+describe('COURIER_SHIFT_AUTO_CLOSED', () => {
+  it.each(['id', 'en'] as const)('renders with no token left over (%s)', (locale) => {
+    const message = renderMessage(
+      templateFor(NotificationEvent.COURIER_SHIFT_AUTO_CLOSED, locale),
+      { shiftId: 's-1' },
+    );
+    expect(message).not.toMatch(/\{\{/);
+    expect(message).toContain(locale === 'id' ? 'setor uang tunai' : 'hand in your cash');
+  });
+
+  it('cannot be muted by the courier', () => {
+    expect(STAFF_TOGGLE_FOR_EVENT[NotificationEvent.COURIER_SHIFT_AUTO_CLOSED]).toBeUndefined();
   });
 });
 

@@ -1414,6 +1414,7 @@ describe('ShiftPrismaRepository', () => {
     findFirst: jest.fn(),
     findMany: jest.fn(),
     update: jest.fn(),
+    updateMany: jest.fn(),
   };
   const prisma = { shift } as unknown as PrismaService;
   const repo = new ShiftPrismaRepository(prisma);
@@ -1438,6 +1439,28 @@ describe('ShiftPrismaRepository', () => {
     await repo.search({});
     expect(shift.findMany.mock.calls.at(-1)?.[0].where.depotId).toBeUndefined();
   });
+  it('lists only open shifts that checked in by the cut-off, oldest first', async () => {
+    const cut = new Date('2026-01-02T00:00:00Z');
+    shift.findMany.mockResolvedValue([shiftRow()]);
+    const rows = await repo.listOpen(cut);
+    expect(rows).toHaveLength(1);
+    const arg = shift.findMany.mock.calls.at(-1)?.[0];
+    expect(arg.where.status.in).toEqual(['ONLINE', 'BREAK', 'OFFLINE']);
+    expect(arg.where.checkInAt).toEqual({ lte: cut });
+    expect(arg.orderBy).toEqual({ checkInAt: 'asc' });
+  });
+
+  it('closeIfOpen is a compare-and-set on the open statuses', async () => {
+    shift.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    const patch = { status: ShiftStatus.ENDED, checkOutAt: new Date() };
+    expect(await repo.closeIfOpen('shf-1', patch)).toBe(true);
+    expect(shift.updateMany.mock.calls[0][0].where).toEqual({
+      id: 'shf-1',
+      status: { in: ['ONLINE', 'BREAK', 'OFFLINE'] },
+    });
+    expect(await repo.closeIfOpen('shf-1', patch)).toBe(false);
+  });
+
   const shiftRow = (over: Record<string, unknown> = {}) => ({
     id: 'shf-1',
     driverId: 'drv-1',

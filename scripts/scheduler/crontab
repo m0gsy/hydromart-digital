@@ -58,6 +58,12 @@
 # sweep alerts each delivery once (it stamps `slaAlertedAt`), so the cadence costs
 # nothing in repeat messages. It reports; it does not reassign anyone's work.
 */10 * * * * sh /scripts/sweep.sh deliveries/internal/sla-sweep delivery:3006
+# Owner 4 Dec: a courier shift nobody closed blocked the courier's deposit (a deposit needs
+# an ENDED shift) and kept them "available" to dispatch overnight. 23:55 WIB, before the day
+# turns (the container runs TZ=Asia/Jakarta). A shift whose courier still holds deliveries on
+# the road is left open and closes at their next check-in. Pushes the courier
+# (COURIER_SHIFT_AUTO_CLOSED) only for shifts opened in the last 24 h.
+55 23 * * * sh /scripts/sweep.sh shifts/internal/close-forgotten delivery:3006
 # K4.2: apply agen price/status changes that were scheduled for a date that has arrived.
 # Hourly, and on the hour: the console only lets staff pick a DATE, so anything finer
 # would be precision the feature does not have. A change scheduled for today lands within

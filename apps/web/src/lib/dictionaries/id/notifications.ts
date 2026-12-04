@@ -69,6 +69,7 @@ export const notifications = {
     REFUND_PROCESSED: 'Refund diproses',
     VOUCHER_EXPIRING: 'Voucher segera berakhir',
     COURIER_DELIVERY_ASSIGNED: 'Pengiriman baru untukmu',
+    COURIER_SHIFT_AUTO_CLOSED: 'Shift ditutup otomatis',
     DELIVERY_SLA_BREACHED: 'Pengiriman melewati SLA',
     STOCK_LOW: 'Stok menipis',
     POINTS_EARNED: 'Poin bertambah',

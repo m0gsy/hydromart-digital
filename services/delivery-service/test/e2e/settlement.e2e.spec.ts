@@ -194,7 +194,9 @@ describe('Cash settlement HTTP flows (e2e)', () => {
   // D1 follow-up: the REAL InternalAuthGuard stands on the courier-deposit lookup payment-service calls.
   it('refuses the courier-deposit lookup without the internal key, and answers with it', async () => {
     const orderId = randomUUID();
-    await request(server()).get(`/api/v1/settlements/internal/courier-deposit/${orderId}`).expect(401);
+    await request(server())
+      .get(`/api/v1/settlements/internal/courier-deposit/${orderId}`)
+      .expect(401);
     await request(server())
       .get(`/api/v1/settlements/internal/courier-deposit/${orderId}`)
       .set('x-internal-key', 'wrong-key-wrong-key-wrong')
@@ -204,6 +206,16 @@ describe('Cash settlement HTTP flows (e2e)', () => {
       .set('x-internal-key', INTERNAL_KEY)
       .expect(200);
     expect(res.body).toEqual({ orderId, status: 'NONE' });
+  });
+
+  // The REAL InternalAuthGuard stands on the nightly shift closer the scheduler calls.
+  it('refuses the nightly shift close without the internal key, and answers with it', async () => {
+    await request(server()).post('/api/v1/shifts/internal/close-forgotten').expect(401);
+    const res = await request(server())
+      .post('/api/v1/shifts/internal/close-forgotten')
+      .set('x-internal-key', INTERNAL_KEY)
+      .expect(200);
+    expect(res.body).toMatchObject({ ok: true, closed: 0, failed: 0 });
   });
 
   it('forbids a courier from verifying a settlement', async () => {

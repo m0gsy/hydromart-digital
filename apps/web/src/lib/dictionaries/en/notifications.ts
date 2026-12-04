@@ -66,6 +66,7 @@ export const notifications = {
     REFUND_PROCESSED: 'Refund processed',
     VOUCHER_EXPIRING: 'Voucher ending soon',
     COURIER_DELIVERY_ASSIGNED: 'New delivery for you',
+    COURIER_SHIFT_AUTO_CLOSED: 'Shift closed automatically',
     DELIVERY_SLA_BREACHED: 'Delivery past SLA',
     DEPOT_ORDER_RESCHEDULED: 'Order rescheduled',
     DEPOT_ORDER_ADDRESS_CHANGED: 'Order address changed',

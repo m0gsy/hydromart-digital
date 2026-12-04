@@ -86,6 +86,7 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   PARTNER_BILL: 'orders',
   PARTNER_BILL_VOID: 'orders',
   COURIER_DELIVERY_ASSIGNED: 'courier',
+  COURIER_SHIFT_AUTO_CLOSED: 'courier',
   DELIVERY_SLA_BREACHED: 'courier',
   STOCK_LOW: 'stock',
   // A sale the depot has no stock line for, and a meter reading that disagrees with the

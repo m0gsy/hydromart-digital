@@ -142,6 +142,12 @@ export enum NotificationEvent {
    * the app to find out. Tokens: {{orderNumber}}, {{deliveryId}}.
    */
   COURIER_DELIVERY_ASSIGNED = 'COURIER_DELIVERY_ASSIGNED',
+  /**
+   * delivery-service's nightly closer (23:55 WIB) ended a courier's shift nobody closed —
+   * addressed to that courier's own account. The message needs no tokens ({{shiftId}} is sent
+   * for the dedupe key only); it points the courier at the Deposit menu.
+   */
+  COURIER_SHIFT_AUTO_CLOSED = 'COURIER_SHIFT_AUTO_CLOSED',
   // B4: delivery-service has been sending this since reschedule shipped and it was never a
   // member here, so `@IsEnum` answered 400 and the sending adapter logged the refusal as a
   // warning and moved on. Every reschedule notification was lost between two services that
@@ -341,6 +347,8 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
     'Pesanan {{orderNumber}} ({{total}}) dibatalkan oleh pelanggan. Stok dikembalikan; tidak perlu diproses lagi.',
   [NotificationEvent.COURIER_DELIVERY_ASSIGNED]:
     'Pengiriman baru untukmu: pesanan {{orderNumber}}. Buka aplikasi untuk alamat dan detailnya.',
+  [NotificationEvent.COURIER_SHIFT_AUTO_CLOSED]:
+    'Shift-mu belum diakhiri, jadi sistem menutupnya otomatis. Jangan lupa setor uang tunai lewat menu Setoran.',
   [NotificationEvent.SHIFT_REMINDER]:
     'Halo {{name}}, shift Anda mulai pukul {{time}}. Jangan lupa absen masuk.',
   [NotificationEvent.PAYSLIP_READY]:
@@ -431,6 +439,7 @@ export const OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.DEPOT_PAYMENT_UNCONFIRMED,
   // Addressed to one courier's account, so it is also in PERSONAL_OPS_EVENTS below.
   NotificationEvent.COURIER_DELIVERY_ASSIGNED,
+  NotificationEvent.COURIER_SHIFT_AUTO_CLOSED,
   NotificationEvent.APPROVAL_REQUESTED,
   // Flow 6b: in the depot's feed (and head office's) like any depot alert; the PUSH goes to
   // the accounts that may decide it only (APPROVER_CAP_FOR_EVENT).
@@ -626,6 +635,7 @@ export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.LOAN_REQUEST_APPROVED,
   NotificationEvent.LOAN_REQUEST_REJECTED,
   NotificationEvent.COURIER_DELIVERY_ASSIGNED,
+  NotificationEvent.COURIER_SHIFT_AUTO_CLOSED,
   NotificationEvent.APPROVAL_REQUESTED,
   NotificationEvent.SHIFT_REMINDER,
   NotificationEvent.PAYSLIP_READY,
@@ -739,6 +749,8 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
     'The customer cancelled order {{orderNumber}} ({{total}}). Stock is released; no need to process it.',
   [NotificationEvent.COURIER_DELIVERY_ASSIGNED]:
     'New delivery for you: order {{orderNumber}}. Open the app for the address and details.',
+  [NotificationEvent.COURIER_SHIFT_AUTO_CLOSED]:
+    'Your shift was still open, so the system closed it automatically. Remember to hand in your cash in the Deposit menu.',
   [NotificationEvent.SHIFT_REMINDER]:
     'Hi {{name}}, your shift starts at {{time}}. Remember to check in.',
   [NotificationEvent.PAYSLIP_READY]:
