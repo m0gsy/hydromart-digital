@@ -321,6 +321,9 @@ export class InMemoryDeliveryRepository implements DeliveryRepository {
   }
   /** Order ids a settlement already lists; tests set it (the fake has no settlement table). */
   settledOrderIds = new Set<string>();
+  async courierDepositStatus(orderId: string) {
+    return this.settledOrderIds.has(orderId) ? ('DEPOSITED' as const) : ('NONE' as const);
+  }
   async undepositedCodInWindow(depotId: string, from: Date, to: Date) {
     const rows = this.rows.filter(
       (r) =>

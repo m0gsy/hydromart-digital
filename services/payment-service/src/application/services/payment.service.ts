@@ -27,6 +27,8 @@ import {
   PaymentNotRefundableError,
   RefundNotPendingError,
   RefundSelfApprovalError,
+  CourierDepositUnreadableError,
+  RefundAwaitingCourierDepositError,
   RefundOnCancelledOrderError,
   RefundOrderUnreadableError,
 } from '../../domain/errors';
@@ -64,6 +66,7 @@ import { OrderCoordinationPort,
 } from '../ports/order-coordination.port';
 import { CASHIER_SHIFT_PORT, CashierShiftPort } from '../ports/cashier-shift.port';
 import { PAYMENT_TOKENS } from '../tokens';
+import { CourierDepositPort } from '../ports/courier-deposit.port';
 import { RefundAlertPort } from '../ports/refund-alert.port';
 
 /**
@@ -251,6 +254,10 @@ export class PaymentService {
     @Optional()
     @Inject(PAYMENT_TOKENS.RefundAlert)
     private readonly refundAlert?: RefundAlertPort,
+    // D1 follow-up. Optional: unwired = no deposit check, as before.
+    @Optional()
+    @Inject(PAYMENT_TOKENS.CourierDeposit)
+    private readonly courierDeposit?: CourierDepositPort,
   ) {}
 
   /**
@@ -1430,8 +1437,22 @@ export class PaymentService {
     ) {
       throw new RefundSelfApprovalError();
     }
+    // D1 follow-up: cash the courier still holds stays PAID so the deposit asks for it. Approving
+    // moves it to REFUNDED and the ask disappears, so wait until a deposit lists the order.
+    // Fails CLOSED. The superuser may override for a courier who never deposits (audited).
+    let beforeDeposit = false;
+    if (this.courierDeposit && payment.method === PaymentMethod.CASH && !payment.depotId) {
+      const status = await this.courierDeposit.statusFor(payment.orderId).catch((error: unknown) => {
+        this.logger.warn(`courier deposit lookup failed: ${(error as Error).message}`);
+        throw new CourierDepositUnreadableError();
+      });
+      if (status === 'AWAITING_DEPOSIT') {
+        if (!opts.isSuperAdmin) throw new RefundAwaitingCourierDepositError();
+        beforeDeposit = true;
+      }
+    }
     try {
-      return await this.executeRefund(
+      const refunded = await this.executeRefund(
         payment,
         changedBy,
         payment.refundReason,
@@ -1439,6 +1460,12 @@ export class PaymentService {
         // What the queue row recorded: the part that was asked for, or the whole payment.
         payment.refundedAmount ?? payment.amount,
       );
+      if (beforeDeposit) {
+        await this.audit(changedBy, 'payment.refund.approved_before_deposit', payment, {
+          amountIdr: payment.refundedAmount ?? payment.amount,
+        });
+      }
+      return refunded;
     } catch (error) {
       // The claim failed because a reject (or another approve) settled the request first:
       // from this caller's side the request is simply no longer pending.

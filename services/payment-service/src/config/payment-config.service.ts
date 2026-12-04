@@ -59,6 +59,9 @@ export class PaymentConfigService {
   get orderServiceUrl(): string {
     return this.config.get<string>('ORDER_SERVICE_URL', '').replace(/\/+$/, '');
   }
+  get deliveryServiceUrl(): string {
+    return this.config.get<string>('DELIVERY_SERVICE_URL', '').replace(/\/+$/, '');
+  }
   /**
    * Movable public holidays as ISO dates (`2027-03-10,2027-03-11`), skipped when counting
    * the refund promise. Fixed-date holidays are built in; this is what ops updates yearly

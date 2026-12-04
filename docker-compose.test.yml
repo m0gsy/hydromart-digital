@@ -182,6 +182,7 @@ services:
       PAYMENT_GATEWAY_API_KEY: itest-stub-key
       PAYMENT_WEBHOOK_SECRET: itest-webhook-secret-min-16-chars
       ORDER_SERVICE_URL: http://order:3004
+      DELIVERY_SERVICE_URL: http://delivery:3006
       ADMIN_SERVICE_URL: http://admin:3017
       # K2.1b: payment-proof storage. Required to boot under NODE_ENV=production, which is
       # what this stack runs for parity — the same reason auth, customer, product, delivery

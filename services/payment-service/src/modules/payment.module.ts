@@ -23,6 +23,7 @@ import { TaxSettingsPrismaRepository } from '../infrastructure/prisma/tax-settin
 import { PaymentGatewayHttpAdapter } from '../infrastructure/http/payment-gateway.http.adapter';
 import { OrderCoordinationHttpAdapter } from '../infrastructure/http/order-coordination.http.adapter';
 import { CashierShiftHttpAdapter } from '../infrastructure/http/cashier-shift.http.adapter';
+import { CourierDepositHttpAdapter } from '../infrastructure/http/courier-deposit.http.adapter';
 import { CASHIER_SHIFT_PORT } from '../application/ports/cashier-shift.port';
 import { PaymentController } from './payment.controller';
 import { TaxController } from './tax.controller';
@@ -56,6 +57,7 @@ const providers: Provider[] = [
   },
   // C2: which drawer a counter payment lands in, asked with the cashier's own token.
   { provide: CASHIER_SHIFT_PORT, useClass: CashierShiftHttpAdapter },
+  { provide: PAYMENT_TOKENS.CourierDeposit, useClass: CourierDepositHttpAdapter },
   { provide: PAYMENT_TOKENS.RefundAlert, useClass: RefundAlertHttpAdapter },
   { provide: PAYMENT_TOKENS.PendingApprovalsReader, useClass: PendingApprovalsPrismaReader },
   { provide: APP_GUARD, useClass: JwtAuthGuard },

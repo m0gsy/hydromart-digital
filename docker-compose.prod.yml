@@ -346,6 +346,8 @@ services:
       PAYMENT_GATEWAY_API_KEY: ${PAYMENT_GATEWAY_API_KEY:-}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET (min 16 chars)}
       ORDER_SERVICE_URL: http://order:3004
+      # D1 follow-up: HQ may not approve a courier-held-cash refund before the deposit lists the order.
+      DELIVERY_SERVICE_URL: http://delivery:3006
       # Feature-flag read (payments.cash_on_delivery). Fail-open: blank/unreachable = enabled.
       ADMIN_SERVICE_URL: http://admin:3017
       # Flow 6b: a refund queued for HQ is sent to the accounts that decide it (via crm).

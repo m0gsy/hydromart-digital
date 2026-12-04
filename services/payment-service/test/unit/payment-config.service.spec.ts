@@ -124,6 +124,7 @@ describe('envValidationSchema — SEC-1 coordination keys', () => {
     NODE_ENV: 'production',
     AUTH_SERVICE_URL: 'http://auth:3001',
     DEPOT_SERVICE_URL: 'http://depot:3007',
+    DELIVERY_SERVICE_URL: 'http://delivery:3006',
     // K2.1b: a production boot must name a real public origin for payment proofs — a
     // localhost value would bake an unreachable URL into the one record a payment dispute
     // is settled from, which is why the schema refuses it rather than defaulting.
