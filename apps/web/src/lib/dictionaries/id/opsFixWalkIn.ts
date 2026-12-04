@@ -38,6 +38,7 @@ export const walkIn = {
   saleVoided: 'Penjualan {order} dibatalkan.',
   reload: 'Muat ulang',
   priceUnreadable: 'Harga khusus depot tidak terbaca — total memakai harga dasar katalog.',
+  promoUnavailable: 'Promo tidak terbaca — harga tanpa promo',
   subtotal: 'Subtotal',
   discount: 'Diskon',
   agenPrice: 'Harga agen',

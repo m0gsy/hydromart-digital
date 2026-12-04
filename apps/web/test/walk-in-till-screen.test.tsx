@@ -61,6 +61,7 @@ const PRODUCT = {
 };
 
 let quoteTotal = 20000;
+let quoteExtra: Record<string, unknown> = {};
 let recent: Array<Record<string, unknown>> = [];
 let paymentCalls: string[] = [];
 let saleBodies: Array<Record<string, unknown>> = [];
@@ -82,6 +83,7 @@ const ORDER = (total: number) => ({
 beforeEach(() => {
   localStorage.clear();
   quoteTotal = 20000;
+  quoteExtra = {};
   recent = [];
   paymentCalls = [];
   saleBodies = [];
@@ -97,6 +99,7 @@ beforeEach(() => {
         totalIdr: quoteTotal,
         agen: false,
         catalogFallback: null,
+        ...quoteExtra,
       };
     }
     if (p.endsWith('/orders/walk-in')) {
@@ -175,6 +178,28 @@ describe('W1 · the payment method is never assumed', () => {
       'false',
     );
     expect(screen.getByTestId('counter-mode-pickup').getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('promo could not be read', () => {
+  const line = 'Promo tidak terbaca — harga tanpa promo';
+
+  it('says so once, in a status line, and still lets Bayar through', async () => {
+    quoteExtra = { promoUnavailable: true };
+    render(<WalkInPage />, { wrapper });
+    await ringOne();
+    await chooseTerms({ method: 'Tunai' });
+    await userEvent.type(screen.getByLabelText(/uang tunai diterima/i), '20000');
+    expect(await screen.findByText(line)).toBeTruthy();
+    await waitFor(() => expect(payButton().disabled).toBe(false));
+  });
+
+  it.each([{}, { promoUnavailable: false }])('shows nothing for %j', async (extra) => {
+    quoteExtra = extra;
+    render(<WalkInPage />, { wrapper });
+    await ringOne();
+    await settled();
+    expect(screen.queryByText(line)).toBeNull();
   });
 });
 

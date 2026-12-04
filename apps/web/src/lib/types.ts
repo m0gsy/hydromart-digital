@@ -3705,6 +3705,8 @@ export interface CounterQuote {
   catalogFallback: string | null;
   /** C11: the ongkir already inside totalIdr, 0 for a pick-up. Its own line at the till. */
   shippingIdr: number;
+  /** promo-service could not be read: priced without promos. Absent from an older server. */
+  promoUnavailable?: boolean;
 }
 
 /**

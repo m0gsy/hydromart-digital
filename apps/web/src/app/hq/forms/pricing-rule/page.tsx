@@ -126,6 +126,7 @@ export default function HqPricingRuleFormPage() {
       />
 
       <Card className="flex flex-col gap-4 p-5">
+        <p className="text-[12.5px] text-muted">{t('hq.forms.pricingRule.promoNote')}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('hq.forms.pricingRule.product')} htmlFor="pr-product">
             <select

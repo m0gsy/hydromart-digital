@@ -182,6 +182,8 @@ describe('hq/promo-rules editor', () => {
     expect(screen.getByRole('heading', { name: T.editorNew })).toBeTruthy();
     for (const d of DAYS) expect(screen.getByRole('checkbox', { name: d })).toBeTruthy();
     expect(DAYS).toHaveLength(7);
+    // the cheaper of price and promo wins, never combined
+    expect(screen.getByText(T.priceNote)).toBeTruthy();
     // a new rule has no "active" toggle
     expect(screen.queryByRole('checkbox', { name: T.fields.active })).toBeNull();
   });

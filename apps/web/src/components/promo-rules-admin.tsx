@@ -111,6 +111,7 @@ function RuleEditor({
   return (
     <Card className="flex flex-col gap-4 p-5">
       <h2 className="text-lg font-bold">{rule ? T('editorEdit') : T('editorNew')}</h2>
+      <p className="text-[12.5px] text-muted">{T('priceNote')}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={T('fields.name')}>
           <Input value={form.name} onChange={set('name')} />
