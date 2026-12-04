@@ -301,7 +301,7 @@ export class GallonReturnService {
     reason: string | null,
     actorId: string,
   ): Promise<void> {
-    await this.approvals.create(
+    await this.approvals.createOnce(
       {
         depotId,
         type: ApprovalType.DEPOSIT_REFUND,

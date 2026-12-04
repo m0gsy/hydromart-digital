@@ -695,6 +695,8 @@ model Approval {
   decidedAt         DateTime?
   createdAt         DateTime       @default(now())
 
+  // Raw SQL only (Prisma cannot express a partial WHERE): approvals_once_per_event, a partial unique on
+  // (depotId, type, subjectRef) for GALLON_VARIANCE / DEPOSIT_REFUND, see migration 20261204120000.
   // Newest-first queue reads by (depotId, status, createdAt).
   @@index([depotId, status, createdAt])
   @@map("approvals")
