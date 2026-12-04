@@ -275,6 +275,17 @@ export class CartLineDto {
   @Max(INT4_MAX)
   unitPrice!: number;
 
+  @ApiPropertyOptional({
+    example: 7500,
+    description: 'Price after the depot dynamic rule; absent = unitPrice. Promos beat it or lose.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(INT4_MAX)
+  currentPrice?: number;
+
   @ApiPropertyOptional({ description: 'A wholesale-band line: no promo applies, but it counts to the subtotal.' })
   @IsOptional()
   @IsBoolean()

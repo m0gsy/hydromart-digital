@@ -525,3 +525,61 @@ describe('BUNDLE_GIFT', () => {
     expect(evaluateGifts([bogo()], [line({ quantity: 4 })], ctx())).toEqual([]);
   });
 });
+
+describe('dynamic price (currentPrice) competes as one more offer: cheapest wins, nothing combined', () => {
+  const pct = (percentOff: number) => ({ ...specialPrice(), id: 'rule-pct', kind: 'PERCENTAGE_OFF' as const, specialPrice: null, percentOff });
+
+  it('absent currentPrice is identical to currentPrice === unitPrice', () => {
+    const rules = [specialPrice({ specialPrice: 7000 }), pct(10), bogo()];
+    for (const quantity of [1, 2, 5]) {
+      const a = evaluateLine(rules, line({ quantity }), ctx());
+      const b = evaluateLine(rules, line({ quantity, currentPrice: 8000 }), ctx());
+      expect(b).toEqual(a);
+    }
+  });
+
+  it('percent promo is computed from the normal price: 8000, dynamic 7500, 10% -> 7200', () => {
+    const r = evaluateLine([pct(10)], line({ currentPrice: 7500 }), ctx());
+    expect(r).toMatchObject({ unitPriceAfter: 7200, appliedRuleIds: ['rule-pct'] });
+  });
+
+  it('dynamic 6500 beats special 7000: dynamic price, promo not recorded', () => {
+    const r = evaluateLine([specialPrice({ specialPrice: 7000 })], line({ currentPrice: 6500 }), ctx());
+    expect(r).toMatchObject({ unitPriceAfter: 6500, appliedRuleIds: [], lineTotal: 6500 });
+  });
+
+  it('a tie is no benefit: dynamic 7000 vs special 7000 -> 7000, no promo', () => {
+    const r = evaluateLine([specialPrice({ specialPrice: 7000 })], line({ currentPrice: 7000 }), ctx());
+    expect(r).toMatchObject({ unitPriceAfter: 7000, appliedRuleIds: [] });
+  });
+
+  it('dynamic surcharge 9000 vs special 8500 -> 8500 promo', () => {
+    const r = evaluateLine([specialPrice({ specialPrice: 8500 })], line({ currentPrice: 9000 }), ctx());
+    expect(r).toMatchObject({ unitPriceAfter: 8500, appliedRuleIds: ['rule-special'] });
+  });
+
+  it('a percent offer above the dynamic price loses (10% of 8000 = 7200 > 7000)', () => {
+    const r = evaluateLine([pct(10)], line({ currentPrice: 7000 }), ctx());
+    expect(r).toMatchObject({ unitPriceAfter: 7000, appliedRuleIds: [] });
+  });
+
+  it('buy 1 get 1 stays alongside the dynamic price, free units valued at it', () => {
+    const r = evaluateLine([bogo()], line({ quantity: 1, currentPrice: 7000 }), ctx());
+    expect(r).toMatchObject({ unitPriceAfter: 7000, freeQty: 1, appliedRuleIds: ['rule-bogo'], lineTotal: 7000 });
+  });
+
+  it('skipPromo returns the current price', () => {
+    const r = evaluateLine([specialPrice()], line({ quantity: 2, currentPrice: 7500, skipPromo: true }), ctx());
+    expect(r).toMatchObject({ unitPriceAfter: 7500, appliedRuleIds: [], lineTotal: 15000 });
+  });
+
+  it('property: the result is never above the current price', () => {
+    const rules = [specialPrice({ specialPrice: 7000 }), pct(10), pct(30)];
+    for (const unitPrice of [1, 20, 8000, 12345]) {
+      for (const currentPrice of [1, 500, 6500, 7000, 8000, 9000, 20000]) {
+        const r = evaluateLine(rules, line({ unitPrice, currentPrice }), ctx());
+        expect(r.unitPriceAfter).toBeLessThanOrEqual(currentPrice);
+      }
+    }
+  });
+});

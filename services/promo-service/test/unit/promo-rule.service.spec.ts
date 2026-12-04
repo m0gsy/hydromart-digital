@@ -977,6 +977,18 @@ describe('PromoRuleService', () => {
       expect(r.orderDiscount.amount).toBe(5000); // 100000 reached only because the line was NOT halved
     });
 
+    it('judges ORDER_DISCOUNT on the subtotal at the dynamic price, and a price offer must beat it', async () => {
+      await service.create(
+        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 90000, discountAmount: 5000, daysOfWeek: [] }),
+      );
+      // Normal 2 x 50000 would clear 90000, but at the dynamic 40000 the subtotal is 80000.
+      const r = await quote({
+        lines: [{ productId: 'p1', categoryId: null, quantity: 2, unitPrice: 50000, currentPrice: 40000 }],
+      });
+      expect(r.lines[0]).toMatchObject({ unitPriceAfter: 40000, lineTotal: 80000 });
+      expect(r.orderDiscount.amount).toBe(0);
+    });
+
     it('honours firstOrder for a first-order-only rule', async () => {
       await service.create(baseInput({ firstOrderOnly: true, daysOfWeek: [] }));
       expect((await quote()).lines[0].unitPriceAfter).toBe(50000);

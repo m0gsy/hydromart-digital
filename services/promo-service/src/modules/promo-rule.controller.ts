@@ -50,6 +50,7 @@ const toQuoteLines = (dto: AutoApplyQuoteDto) =>
     categoryId: l.categoryId ?? null,
     quantity: l.quantity,
     unitPrice: l.unitPrice,
+    ...(l.currentPrice !== undefined && { currentPrice: l.currentPrice }),
     skipPromo: l.skipPromo === true,
   }));
 
