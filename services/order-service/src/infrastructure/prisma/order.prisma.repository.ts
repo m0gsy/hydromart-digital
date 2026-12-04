@@ -627,6 +627,25 @@ export class OrderPrismaRepository implements OrderRepository {
     return agg._sum.total ? Math.round(agg._sum.total.toNumber()) : 0;
   }
 
+  async completedEarlier(
+    depotId: string,
+    from: Date,
+    before: Date,
+    exceptOrderId: string,
+  ): Promise<boolean> {
+    const hit = await this.prisma.order.findFirst({
+      where: {
+        depotId,
+        status: 'COMPLETED',
+        total: { gt: 0 },
+        statusChangedAt: { gte: from, lt: before },
+        id: { not: exceptOrderId },
+      },
+      select: { id: true },
+    });
+    return hit !== null;
+  }
+
   async depotDailyGallons(
     depotId: string,
     from: Date,

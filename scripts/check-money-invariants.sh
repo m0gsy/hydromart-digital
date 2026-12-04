@@ -17,6 +17,12 @@
 #   C  delivery FAILED, collected CASH refunded by the cancel   P1 partner bill VOID but paid
 #   H1 loan request APPROVED without a loan           H2 same employee + principal loans within 24 h
 #
+# C is the D1 rule exactly: courier-held cash (CASH, PAID, no depotId) that went REFUNDED with no
+# HQ decision (refundApproval NONE) and no courier saying he handed it back. Since D1 the cancel
+# parks that refund in the HQ queue, and HQ approving it after the deposit (APPROVED) is the flow
+# working, not breaking. A counter-paid sale (depotId set) was never in a courier's hands.
+# The alert names the orders in the window, so it can be acted on from the message alone.
+#
 # Output: one line per class (the cron appends it to /var/log/hydromart-ops-checks.log), with the
 # ALL-TIME count, so history stays visible. ALERT_WEBHOOK_URL gets a message only for rows made in
 # the last WINDOW_HOURS (48), so resolved history does not page every morning.
@@ -67,43 +73,45 @@ fi
 
 # Cross-database: export the other services' rows, load them into TEMP tables of the order DB.
 docker exec "$CONTAINER" rm -f /tmp/mi_pay.csv /tmp/mi_dlv.csv </dev/null >/dev/null 2>&1
-pg hydromart_payment -c "\copy (select \"orderId\", method, status, amount, coalesce(\"refundedAmount\",0), coalesce(\"refundReason\",''), (\"paidAt\" is not null), \"updatedAt\" from payments where status in ('PAID','REFUNDED')) to '/tmp/mi_pay.csv' csv" </dev/null >/dev/null ||
+pg hydromart_payment -c "\copy (select \"orderId\", method, status, amount, coalesce(\"refundedAmount\",0), coalesce(\"refundReason\",''), (\"paidAt\" is not null), \"updatedAt\", (\"depotId\" is not null), \"refundApproval\" from payments where status in ('PAID','REFUNDED')) to '/tmp/mi_pay.csv' csv" </dev/null >/dev/null ||
   fail "payment export failed"
 pg hydromart_delivery -c "\copy (select \"orderId\", status, \"updatedAt\" from deliveries) to '/tmp/mi_dlv.csv' csv" </dev/null >/dev/null ||
   fail "delivery export failed"
 
 # One row per class, always (VALUES left-joined to the counts): a MISSING row means the query
 # failed, a zero row means it measured nothing wrong.
-# class|count all-time|rupiah all-time|count in window|rupiah in window
+# class|count all-time|rupiah all-time|count in window|rupiah in window|order numbers in window
 ROWS="$(pg hydromart_order <<SQL
-create temp table pay(order_id uuid, method text, status text, amount numeric, refunded numeric, reason text, paid bool, upd timestamp);
+create temp table pay(order_id uuid, method text, status text, amount numeric, refunded numeric, reason text, paid bool, upd timestamp, counter bool, approval text);
 \copy pay from '/tmp/mi_pay.csv' csv
 create temp table dlv(order_id uuid, status text, upd timestamp);
 \copy dlv from '/tmp/mi_dlv.csv' csv
-select c.cls, count(x.cls), coalesce(sum(x.idr),0)::bigint, count(x.cls) filter (where x.recent), coalesce(sum(x.idr) filter (where x.recent),0)::bigint
+select c.cls, count(x.cls), coalesce(sum(x.idr),0)::bigint, count(x.cls) filter (where x.recent), coalesce(sum(x.idr) filter (where x.recent),0)::bigint,
+       coalesce(string_agg(x.ref, ' ' order by x.ref) filter (where x.recent), '')
 from (values ('A1'),('A2'),('A3'),('B1'),('B2'),('B3'),('C')) c(cls)
 left join (
-  select 'A1' cls, p.amount idr, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W} recent
+  select 'A1' cls, p.amount idr, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W} recent, o."orderNumber" ref
     from orders o join pay p on p.order_id = o.id where o.status in ('CANCELLED','VOIDED') and p.status = 'PAID'
   union all
-  select 'A2', p.refunded, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W}
+  select 'A2', p.refunded, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W}, o."orderNumber"
     from orders o join pay p on p.order_id = o.id where o.status in ('DELIVERED','COMPLETED') and p.status = 'REFUNDED' and p.refunded >= p.amount
   union all
-  select 'A3', p.refunded, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W}
+  select 'A3', p.refunded, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W}, o."orderNumber"
     from orders o join pay p on p.order_id = o.id where o.status in ('CREATED','CONFIRMED','PREPARING','DRIVER_ASSIGNED','PICKED_UP','ON_DELIVERY') and p.status = 'REFUNDED'
   union all
-  select 'B1', 0, greatest(o."updatedAt", d.upd) > (now() at time zone 'utc') - ${W}
+  select 'B1', 0, greatest(o."updatedAt", d.upd) > (now() at time zone 'utc') - ${W}, o."orderNumber"
     from dlv d join orders o on o.id = d.order_id where d.status = 'FAILED' and o.status <> 'CANCELLED'
   union all
-  select 'B2', 0, greatest(o."updatedAt", d.upd) > (now() at time zone 'utc') - ${W}
+  select 'B2', 0, greatest(o."updatedAt", d.upd) > (now() at time zone 'utc') - ${W}, o."orderNumber"
     from dlv d join orders o on o.id = d.order_id where d.status = 'RESCHEDULED' and o.status not in ('PREPARING','CANCELLED')
   union all
-  select 'B3', 0, greatest(o."updatedAt", d.upd) > (now() at time zone 'utc') - ${W}
+  select 'B3', 0, greatest(o."updatedAt", d.upd) > (now() at time zone 'utc') - ${W}, o."orderNumber"
     from dlv d join orders o on o.id = d.order_id where d.status = 'DELIVERED' and o.status = 'CANCELLED'
   union all
-  select 'C', p.refunded, greatest(o."updatedAt", d.upd, p.upd) > (now() at time zone 'utc') - ${W}
+  select 'C', p.refunded, greatest(o."updatedAt", d.upd, p.upd) > (now() at time zone 'utc') - ${W}, o."orderNumber"
     from dlv d join pay p on p.order_id = d.order_id join orders o on o.id = d.order_id
-   where d.status = 'FAILED' and p.method = 'CASH' and p.status = 'REFUNDED' and p.paid and p.reason not like 'Kurir mengembalikan tunai%'
+   where d.status = 'FAILED' and p.method = 'CASH' and p.status = 'REFUNDED' and p.paid
+     and not p.counter and p.approval = 'NONE' and p.reason not like 'Kurir mengembalikan tunai%'
 ) x on x.cls = c.cls group by c.cls order by c.cls;
 SQL
 )" || {
@@ -139,10 +147,12 @@ done <<<"$LABELS"
 MSG=""
 while IFS='|' read -r cls label; do
   line="$(printf '%s\n' "$ROWS" | grep "^${cls}|" | head -1)"
-  IFS='|' read -r _ n idr nw idrw <<<"$line"
-  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') money-invariants $cls all=${n} rp=${idr} last${WINDOW_HOURS}h=${nw} rp=${idrw} :: $label"
+  IFS='|' read -r _ n idr nw idrw refs <<<"$line"
+  # The first five order numbers: enough to open them in HQ, short enough for one chat line.
+  refs="$(printf '%s' "${refs:-}" | cut -d' ' -f1-5)"
+  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') money-invariants $cls all=${n} rp=${idr} last${WINDOW_HOURS}h=${nw} rp=${idrw}${refs:+ orders=${refs}} :: $label"
   if [ "${nw:-0}" -gt 0 ]; then
-    MSG="${MSG}${cls} ${label}: ${nw} baris, Rp ${idrw}. "
+    MSG="${MSG}${cls} ${label}: ${nw} baris, Rp ${idrw}${refs:+ (${refs})}. "
   fi
 done <<<"$LABELS"
 

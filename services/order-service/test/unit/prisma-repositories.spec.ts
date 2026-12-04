@@ -711,6 +711,25 @@ describe('OrderPrismaRepository', () => {
     await expect(repo.findByCashierIdempotencyKey('c-1', 'key-2')).resolves.toBeNull();
   });
 
+  it('asks whether another paid order of the depot completed earlier in the window', async () => {
+    const from = new Date('2026-12-03T17:00:00Z');
+    const before = new Date('2026-12-04T02:27:00Z');
+    order.findFirst.mockResolvedValue({ id: 'ord-0' });
+    await expect(repo.completedEarlier('depot-1', from, before, 'ord-1')).resolves.toBe(true);
+    expect(order.findFirst).toHaveBeenCalledWith({
+      where: {
+        depotId: 'depot-1',
+        status: 'COMPLETED',
+        total: { gt: 0 },
+        statusChangedAt: { gte: from, lt: before },
+        id: { not: 'ord-1' },
+      },
+      select: { id: true },
+    });
+    order.findFirst.mockResolvedValue(null);
+    await expect(repo.completedEarlier('depot-1', from, before, 'ord-1')).resolves.toBe(false);
+  });
+
   // #34
   it('answers the public tracking read from its own narrow select, no PII fields in it', async () => {
     order.findUnique.mockResolvedValue({

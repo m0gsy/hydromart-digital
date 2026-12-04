@@ -2610,11 +2610,19 @@ export class OrderService {
      * order it sent 30 identical messages in two days (1-2 Dec, BKS-JATIWARINGIN), the
      * depot id was a UUID the redactor blanks, and nothing said where the rate is set: a
      * page nobody can act on, burying the one real 503 between them.
+     *
+     * "Once" is asked of the database, not of this process: only the depot's FIRST completed
+     * order of the WIB day alerts. A per-process map forgot on every restart, and every deploy
+     * restarts this service: 4 Dec it paged 08:33 and again 09:27 WIB, the 08:56 deploy between.
      */
     if (ownership.ownershipType === 'WARALABA' && posted && posted.commissionPct === 0) {
-      const day = localDayKey(new Date());
-      if (this.zeroCommissionAlerted.get(order.depotId) === day) return;
-      this.zeroCommissionAlerted.set(order.depotId, day);
+      const tz = this.config.businessTimeZone;
+      const dayStart = dayStartUtc(localDayKey(completedAt, tz), tz);
+      // Fails open: an unanswered "already alerted?" pages twice rather than re-push the revenue.
+      const alertedToday = await this.orders
+        .completedEarlier(order.depotId, dayStart, completedAt, order.id)
+        .catch(() => false);
+      if (alertedToday) return;
       const depotName =
         (await this.depotDirectory.listContacts().catch(() => null))?.find((d) => d.id === order.depotId)
           ?.name ?? order.depotId;
@@ -2630,9 +2638,6 @@ export class OrderService {
       });
     }
   }
-
-  /** depotId -> WIB day the 0% commission alert last fired (per process; a restart may repeat it once). */
-  private readonly zeroCommissionAlerted = new Map<string, string>();
 
   /**
    * Everything a completed order sets in motion. Every step is fail-open (a downstream

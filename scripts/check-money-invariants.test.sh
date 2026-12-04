@@ -41,6 +41,9 @@ code "$WORK/probe.sh" | grep -inE "$WRITES" >/dev/null && ok "the grep catches a
 for c in A1 A2 A3 B1 B2 B3 C P1 H1 H2; do
   grep -qE "select '$c'" "$TARGET" && ok "class $c has its own query branch" || bad "class $c has no query branch in the SQL"
 done
+# C is the D1 rule: an HQ-approved refund after the deposit, or a counter-paid sale, is not courier cash refunded by the cancel
+{ grep -q 'not p.counter' "$TARGET" && grep -q "p.approval = 'NONE'" "$TARGET"; } &&
+  ok "C leaves out counter-paid sales and refunds HQ decided" || bad "C would page on the D1 flow working (HQ approval) or on counter cash"
 # the window follows the event time, and psql stops on the first error
 grep -q 'updatedAt' "$TARGET" && grep -q 'ON_ERROR_STOP=1' "$TARGET" && ok "event-time window and ON_ERROR_STOP" || bad "updatedAt or ON_ERROR_STOP missing"
 
@@ -88,6 +91,11 @@ out="$(FAKE_ORDER='A1|3|150000|0|0' run)"; rc=$?
 out="$(FAKE_ORDER='C|2|90000|1|40000' run)"; rc=$?
 { [ "$rc" = 0 ] && grep -q '"content"' "$WORK/curl.log" && grep -q 'C Pengiriman gagal' "$WORK/curl.log" && grep -q 'Rp 40000' "$WORK/curl.log"; } &&
   ok "an order-side row in the window: alert with class, count and rupiah, exit 0" || bad "window row: rc=$rc"
+
+: > "$WORK/curl.log"
+out="$(FAKE_ORDER='C|4|36000|1|9000|HM-20261203-1000066' run)"; rc=$?
+{ [ "$rc" = 0 ] && grep -q 'Rp 9000 (HM-20261203-1000066)' "$WORK/curl.log" && printf '%s' "$out" | grep 'orders=HM-20261203-1000066' >/dev/null; } &&
+  ok "the alert and the log name the orders in the window" || bad "order numbers: rc=$rc alert=$(cat "$WORK/curl.log")"
 
 : > "$WORK/curl.log"
 out="$(FAKE_P1='P1|1|500000|1|500000' run)"; rc=$?
