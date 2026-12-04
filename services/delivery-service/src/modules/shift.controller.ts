@@ -1,9 +1,20 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, HttpCode, HttpStatus, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, reportScopeIds } from '@hydromart/platform';
+import {
+  AuthenticatedUser,
+  Can,
+  CurrentUser,
+  InternalAuthGuard,
+  Public,
+  reportScopeIds,
+} from '@hydromart/platform';
 
-import { DispatchShiftView, ShiftService } from '../application/services/shift.service';
+import {
+  CloseForgottenResult,
+  DispatchShiftView,
+  ShiftService,
+} from '../application/services/shift.service';
 import { ListShiftsQueryDto } from './dto/shift.dto';
 import { DispatchShiftResponseDto } from './dto/responses.generated.dto';
 
@@ -32,5 +43,24 @@ export class ShiftController {
       from: query.from ? new Date(query.from) : undefined,
       to: query.to ? new Date(query.to) : undefined,
     });
+  }
+
+  /** The nightly closer; the class-level `tracking` capability is bypassed by `@Public()` like the other internal routes. */
+  @ApiOkResponse({
+    description:
+      '`{ ok, open, closed, skippedActive, notified, failed }`; `ok` is false only when every open shift failed',
+  })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('internal/close-forgotten')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Close every courier shift nobody closed (internal, scheduler 23:55 WIB)',
+    description:
+      'A shift whose courier still holds deliveries on the road is left open and closes at their next check-in.',
+  })
+  closeForgotten(): Promise<CloseForgottenResult> {
+    return this.shifts.closeForgotten();
   }
 }
