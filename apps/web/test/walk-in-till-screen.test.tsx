@@ -76,6 +76,7 @@ const ORDER = (total: number) => ({
   status: 'COMPLETED',
   createdAt: '2026-12-03T09:00:00.000Z',
   items: [{ productId: 'p-air', unitPrice: 20000, quantity: 1 }],
+  cashierId: 's1',
 });
 
 beforeEach(() => {
