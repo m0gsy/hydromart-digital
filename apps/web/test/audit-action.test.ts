@@ -14,6 +14,10 @@ describe('actionLabel', () => {
     expect(actionLabel('settings.changed', t)).toBe('Pengaturan diubah');
     expect(actionLabel('feature-flags.express-fee.changed', t)).toBe('Feature flag · Biaya ekspres diubah');
   });
+  it('reads the price and promo rule codes', () => {
+    expect(actionLabel('depot.pricing_rule.created', t)).toBe('Depot · Aturan harga dinamis dibuat');
+    expect(actionLabel('promo.rule.updated', t)).toBe('Promo · Aturan diubah');
+  });
   it('still reads an unknown token, and never returns an empty string for a code', () => {
     expect(actionLabel('PAYROLL_UNAPPROVE', t)).toBe('PAYROLL UNAPPROVE');
     expect(actionLabel('', t)).toBe('');

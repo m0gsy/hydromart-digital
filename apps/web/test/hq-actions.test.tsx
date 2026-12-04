@@ -65,7 +65,48 @@ describe('hq/audit export', () => {
     expect(downloadXlsx).toHaveBeenCalledTimes(1);
     const [fileName, , body] = downloadXlsx.mock.calls[0] ?? [];
     expect(String(fileName)).toMatch(/\.xlsx$/);
-    expect(body).toEqual([['Sari', 'SUPER_ADMIN', 'depot-1', 'depot.update', ENTRY.createdAt]]);
+    expect(body).toEqual([['Sari', 'SUPER_ADMIN', 'depot-1', 'depot.update', '', ENTRY.createdAt]]);
+  });
+
+  // The prod 4 Dec row: a promo switched on. The screen read "Promo · rule diubah · PB" and no more.
+  const PROMO = {
+    ...ENTRY,
+    id: 'a-2',
+    target: 'Jatiwaringin · PB',
+    action: 'promo.rule.updated',
+    metadata: {
+      before: { name: 'PB', active: false },
+      after: { name: 'PB', active: true },
+      ruleId: 'r1',
+      depotId: 'd1',
+    },
+  };
+
+  it('shows what a promo change was, in its own column', async () => {
+    get.mockResolvedValue({ items: [PROMO], total: 1, page: 1, limit: 100 });
+    renderPage(<HqAuditPage />);
+
+    expect(await screen.findByRole('columnheader', { name: 'Perubahan' })).toBeTruthy();
+    expect(screen.getByText('Status: Nonaktif → Aktif')).toBeTruthy();
+    expect(screen.getByText('Promo · Aturan diubah')).toBeTruthy();
+  });
+
+  it('carries the column into the export, lines joined by "; "', async () => {
+    const two = {
+      ...PROMO,
+      metadata: { before: { name: 'PB', active: false }, after: { name: 'PB2', active: true } },
+    };
+    get.mockResolvedValue({ items: [two], total: 1, page: 1, limit: 100 });
+    const user = userEvent.setup();
+    renderPage(<HqAuditPage />);
+
+    await user.click(await screen.findByRole('button', { name: /Ekspor|Export/i }));
+
+    const [, headers, body] = downloadXlsx.mock.calls[0] ?? [];
+    expect(headers).toEqual(['Pelaku', 'Peran', 'Objek', 'Aksi', 'Perubahan', 'Waktu']);
+    expect(body).toEqual([
+      ['Sari', 'SUPER_ADMIN', 'Jatiwaringin · PB', 'promo.rule.updated', 'Nama: PB → PB2; Status: Nonaktif → Aktif', ENTRY.createdAt],
+    ]);
   });
 
   // An export of nothing is a file the reader has to open to discover is empty.

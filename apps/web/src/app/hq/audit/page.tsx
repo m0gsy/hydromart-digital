@@ -12,6 +12,7 @@ import type { CsvCell } from '@/lib/csv';
 import { endpoints } from '@/lib/endpoints';
 import { agoLabel } from '@/lib/hq/stubs';
 import { actionLabel } from '@/lib/audit-action';
+import { auditChanges } from '@/lib/audit-changes';
 import { useT } from '@/lib/locale-context';
 import { fetchAllPages, TooManyPagesError } from '@/lib/fetch-all-pages';
 import { usePagedList } from '@/lib/use-paged-list';
@@ -91,6 +92,7 @@ export default function HqAuditPage() {
       t('hq.audit.role'),
       t('hq.audit.target'),
       t('hq.audit.action'),
+      t('hq.audit.changes'),
       t('hq.audit.time'),
     ];
     // The raw timestamp, not the "3 jam lalu" the table shows: a relative label is read
@@ -100,6 +102,7 @@ export default function HqAuditPage() {
       r.actorRole ?? '',
       r.target ?? '',
       r.action,
+      auditChanges(r.action, r.metadata, t).join('; '),
       r.createdAt,
     ]);
     try {
@@ -192,13 +195,14 @@ export default function HqAuditPage() {
         </Card>
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full min-w-[640px] border-collapse text-sm">
+          <table className="w-full min-w-[820px] border-collapse text-sm">
             <thead>
               <tr className="border-b border-app text-left text-xs font-medium uppercase tracking-wide text-muted">
                 <th className="px-4 py-2.5">{t('hq.audit.actor')}</th>
                 <th className="px-4 py-2.5">{t('hq.audit.role')}</th>
                 <th className="px-4 py-2.5">{t('hq.audit.target')}</th>
                 <th className="px-4 py-2.5">{t('hq.audit.action')}</th>
+                <th className="px-4 py-2.5">{t('hq.audit.changes')}</th>
                 <th className="px-4 py-2.5 text-right">{t('hq.audit.time')}</th>
               </tr>
             </thead>
@@ -212,6 +216,16 @@ export default function HqAuditPage() {
                   <td className="px-4 py-2.5">{r.target ?? '—'}</td>
                   <td className="px-4 py-2.5" title={r.action}>
                     {actionLabel(r.action, t)}
+                  </td>
+                  <td className="px-4 py-2.5 text-xs">
+                    {(() => {
+                      const lines = auditChanges(r.action, r.metadata, t);
+                      return lines.length === 0
+                        ? '—'
+                        : lines.map((l) => (
+                            <div key={l}>{l}</div>
+                          ));
+                    })()}
                   </td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-muted">
                     {agoLabel(minutesAgo(r.createdAt), t)}

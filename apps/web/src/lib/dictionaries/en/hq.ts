@@ -1696,6 +1696,7 @@ export const hq = {
     role: 'Role',
     target: 'Target',
     action: 'Action',
+    changes: 'Changes',
     time: 'Time',
     exportError: 'Could not build the export file.',
     empty: 'No activity yet.',
