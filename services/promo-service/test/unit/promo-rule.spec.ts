@@ -531,10 +531,12 @@ describe('dynamic price (currentPrice) competes as one more offer: cheapest wins
 
   it('absent currentPrice is identical to currentPrice === unitPrice', () => {
     const rules = [specialPrice({ specialPrice: 7000 }), pct(10), bogo()];
-    for (const quantity of [1, 2, 5]) {
-      const a = evaluateLine(rules, line({ quantity }), ctx());
-      const b = evaluateLine(rules, line({ quantity, currentPrice: 8000 }), ctx());
-      expect(b).toEqual(a);
+    for (const unitPrice of [1, 6000, 8000]) {
+      for (const quantity of [1, 2, 5]) {
+        const a = evaluateLine(rules, line({ quantity, unitPrice }), ctx());
+        const b = evaluateLine(rules, line({ quantity, unitPrice, currentPrice: unitPrice }), ctx());
+        expect(b).toEqual(a);
+      }
     }
   });
 
