@@ -653,6 +653,17 @@ export interface OrderRepository {
   /** Sum of fulfilled (DELIVERED/COMPLETED) order totals for a depot in [from, to). IDR. */
   sumDepotSales(depotId: string, from: Date, to: Date): Promise<number>;
   /**
+   * Whether another paid order of the depot reached COMPLETED in [from, before). The 0%
+   * commission alert asks this to fire once per depot per day: the answer lives in the
+   * database, so a restart (every deploy) cannot forget that today's alert already went.
+   */
+  completedEarlier(
+    depotId: string,
+    from: Date,
+    before: Date,
+    exceptOrderId: string,
+  ): Promise<boolean>;
+  /**
    * Gallons a depot delivered per LOCAL day in [from, to), bucketed in `tz`.
    *
    * One aggregate query, not `ordersForDepot`: a month of rows is exactly the shape that

@@ -5178,31 +5178,34 @@ describe('OrderService franchise revenue on completion', () => {
     if (withOwner) depots.owners.set(depot.id, 'owner-9');
     if (ownershipType) depots.ownershipTypes.set(depot.id, ownershipType);
     const cartService = buildCartService(cart, catalog);
-    const service = new OrderService(
-      orders,
-      cart,
-      catalog,
-      depots,
-      new FakeDepotPricing(),
-      new FakeLoyaltyCoordination(),
-      new FakeReferralCoordination(),
-      new FakeMembership(),
-      new FakeResellerDiscount(),
-      new FakeCustomerDirectory(),
-      new FakeNotification(),
-      new FakePromo(),
-      new FakePromoAutoApply(),
-      new FakeInventory(),
-      cartService,
-      buildTestConfig(),
-      new FakeRecommendationCoordination(),
-      new FakeForecastCoordination(),
-      revenue,
-      new FakeGallonIssue(),
-      new FakeCashierShift(),
-      new FakePaymentReversal(),
-      buildOutbox(orders),
-    );
+    // A second call is the same service after a restart: same database, nothing in memory.
+    const restart = () =>
+      new OrderService(
+        orders,
+        cart,
+        catalog,
+        depots,
+        new FakeDepotPricing(),
+        new FakeLoyaltyCoordination(),
+        new FakeReferralCoordination(),
+        new FakeMembership(),
+        new FakeResellerDiscount(),
+        new FakeCustomerDirectory(),
+        new FakeNotification(),
+        new FakePromo(),
+        new FakePromoAutoApply(),
+        new FakeInventory(),
+        cartService,
+        buildTestConfig(),
+        new FakeRecommendationCoordination(),
+        new FakeForecastCoordination(),
+        revenue,
+        new FakeGallonIssue(),
+        new FakeCashierShift(),
+        new FakePaymentReversal(),
+        buildOutbox(orders),
+      );
+    const service = restart();
     const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });
     await cartService.setItem('cust-rev', product.id, 3, false);
     const order = await service.checkout('cust-rev', { deliveryAddress: routedAddress });
@@ -5210,7 +5213,7 @@ describe('OrderService franchise revenue on completion', () => {
       await cartService.setItem('cust-rev', product.id, 1, false);
       return service.checkout('cust-rev', { deliveryAddress: routedAddress });
     };
-    return { service, order, revenue, depots, another };
+    return { service, order, revenue, depots, another, orders, restart };
   }
 
   afterEach(() => jest.restoreAllMocks());
@@ -5300,6 +5303,41 @@ describe('OrderService franchise revenue on completion', () => {
     const said = String((alerted.mock.calls[0]![0] as { exception: Error }).exception.message);
     expect(said).toContain('Depot Jatiwaringin');
     expect(said).toContain('/hq/forms/commission');
+    alerted.mockRestore();
+  });
+
+  /*
+   * 4 Dec: paged 08:33 and again 09:27 WIB for the same depot, the 08:56 deploy between. The
+   * once-a-day memory lived in the process, and every deploy restarts it.
+   */
+  it('stays once per depot per day across a restart', async () => {
+    const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+    const { service, order, revenue, another, orders, restart } = await build(true, 'WARALABA');
+    revenue.nextResult = { commissionPct: 0 };
+
+    await complete(service, order.id);
+    const second = await another();
+    await complete(restart(), second.id);
+
+    expect(revenue.posted).toHaveLength(2);
+    // The fake clock ticks a second per write; should it cross WIB midnight between the two,
+    // the second order is a new day's first and alerting again is the rule.
+    const day = (id: string) =>
+      alerter.localDayKey(orders.rows.find((r) => r.id === id)!.statusChangedAt);
+    expect(alerted).toHaveBeenCalledTimes(day(order.id) === day(second.id) ? 1 : 2);
+    alerted.mockRestore();
+  });
+
+  it('still alerts, and books the revenue once, when the once-a-day question goes unanswered', async () => {
+    const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+    const { service, order, revenue, orders } = await build(true, 'WARALABA');
+    revenue.nextResult = { commissionPct: 0 };
+    jest.spyOn(orders, 'completedEarlier').mockRejectedValue(new Error('db down'));
+
+    await complete(service, order.id);
+
+    expect(revenue.posted).toHaveLength(1);
+    expect(alerted).toHaveBeenCalledTimes(1);
     alerted.mockRestore();
   });
 

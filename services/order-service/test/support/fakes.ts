@@ -410,6 +410,22 @@ export class InMemoryOrderRepository implements OrderRepository {
       .filter((r) => r.createdAt >= from && r.createdAt < to)
       .reduce((t, r) => t + Math.round(r.total), 0);
   }
+  async completedEarlier(
+    depotId: string,
+    from: Date,
+    before: Date,
+    exceptOrderId: string,
+  ): Promise<boolean> {
+    return this.rows.some(
+      (r) =>
+        r.depotId === depotId &&
+        r.status === OrderStatus.COMPLETED &&
+        r.total > 0 &&
+        r.statusChangedAt >= from &&
+        r.statusChangedAt < before &&
+        r.id !== exceptOrderId,
+    );
+  }
   async depotDailyGallons(
     depotId: string,
     from: Date,
