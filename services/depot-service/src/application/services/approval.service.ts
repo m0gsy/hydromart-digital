@@ -175,8 +175,9 @@ export class ApprovalService {
    * retried (a replayed ledger write): the retry finishes the approval the first call died
    * before raising, and never doubles one it did raise.
    */
-  // ponytail: read-then-create with no unique, so two concurrent FIRST calls can double an
-  // approval; upgrade path = partial unique on (depotId, type, subjectRef) or create under the row lock.
+  // ponytail: the read is the fast path; the race is closed by the partial unique index
+  // approvals_once_per_event (GALLON_VARIANCE / DEPOSIT_REFUND), whose violation means "already there".
+  // Where that index was skipped (dirty data at migrate time) the old read-then-create window remains.
   async createOnce(input: CreateApprovalInput, submittedBy: string): Promise<Approval | null> {
     if (
       input.subjectRef &&
@@ -184,7 +185,15 @@ export class ApprovalService {
     ) {
       return null;
     }
-    return this.create(input, submittedBy);
+    try {
+      return await this.create(input, submittedBy);
+    } catch (error) {
+      if ((error as { code?: string })?.code !== 'P2002') throw error;
+      this.logger.log(
+        `Approval ${input.type} for ${input.subjectRef ?? '-'} already raised by a concurrent call; not doubled`,
+      );
+      return null;
+    }
   }
 
   async list(depotId: string, status?: ApprovalStatus): Promise<Approval[]> {

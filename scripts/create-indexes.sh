@@ -22,6 +22,10 @@
 # support_tickets_customerId_idempotencyKey_key (admin-service, 2026-11-08) is built by its own migration, not here: the
 # idempotencyKey column is created by that very migration and every value is NULL, so the build is instant.
 #
+# approvals_once_per_event (depot-service, 2026-12-04) is deliberately NOT in the table below: its migration builds the
+# partial unique index only when no duplicate gallon approvals exist and otherwise skips it with a NOTICE, so dirty data can
+# never abort `prisma migrate deploy`. The table is tiny (8 rows), so the build is instant.
+#
 # gallon_returns_depotId_idempotencyKey_key (depot-service, 2026-11-08) is built by its own migration, not here: the
 # idempotencyKey column is created by that very migration and every value is NULL, so the build is instant.
 #

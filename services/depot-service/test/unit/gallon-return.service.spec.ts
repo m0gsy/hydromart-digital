@@ -798,6 +798,25 @@ describe('GallonReturnService', () => {
     });
   });
 
+  it('queues the unidentified refund through createOnce, so a replay cannot double it (CA-4-47)', async () => {
+    const once = jest.spyOn(approvals, 'createOnce');
+    const rec = await service.recordFromCourier(
+      depotId,
+      { orderId: '00000000-0000-4000-8000-00000000c449', quantity: 2 },
+      'courier-1',
+    );
+    expect(once).toHaveBeenCalledWith(
+      expect.objectContaining({ type: ApprovalType.DEPOSIT_REFUND, subjectRef: rec.id }),
+      'courier-1',
+    );
+    // The same subject again is swallowed, which is what the unique index does under a race.
+    await approvals.createOnce(
+      { depotId, type: ApprovalType.DEPOSIT_REFUND, title: 'x', subjectRef: rec.id, amountIdr: 1 },
+      'courier-1',
+    );
+    expect(approvals.ofType(ApprovalType.DEPOSIT_REFUND)).toHaveLength(1);
+  });
+
   /* The identified twin of the test above: same depot, same quantity — the ONE difference
    * is that these gallons have an owner, and that is what makes the refund payable. */
   it('pays the same return when it carries a customer (CA-4-47)', async () => {

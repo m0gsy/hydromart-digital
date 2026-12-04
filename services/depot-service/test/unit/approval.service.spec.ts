@@ -65,6 +65,29 @@ describe('ApprovalService', () => {
     expect(await service.createOnce({ ...input, subjectRef: undefined }, SUBMITTER)).not.toBeNull();
   });
 
+  describe('createOnce under a concurrent replay (approvals_once_per_event)', () => {
+    const gallon = () => ({
+      depotId,
+      type: ApprovalType.GALLON_VARIANCE,
+      title: 'Selisih galon',
+      amountIdr: 100,
+      subjectRef: 'issue-1',
+    });
+
+    it('returns null, not an error, when the create loses the race to the unique index', async () => {
+      jest.spyOn(repo, 'create').mockRejectedValueOnce(Object.assign(new Error('unique'), { code: 'P2002' }));
+      await expect(service.createOnce(gallon(), SUBMITTER)).resolves.toBeNull();
+      expect(repo.rows).toHaveLength(0);
+    });
+
+    it('re-throws every other create error', async () => {
+      jest.spyOn(repo, 'create').mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'P2003' }));
+      await expect(service.createOnce(gallon(), SUBMITTER)).rejects.toThrow('boom');
+      jest.spyOn(repo, 'create').mockRejectedValueOnce('plain');
+      await expect(service.createOnce(gallon(), SUBMITTER)).rejects.toBe('plain');
+    });
+  });
+
   /*
    * DEP-05 (owner decision 2026-11-09). An approval is decided AFTER the fact: the opname has
    * already moved the stock. Rejecting used to change a status and nothing else. A type may now
