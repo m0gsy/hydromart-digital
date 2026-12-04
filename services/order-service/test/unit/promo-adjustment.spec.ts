@@ -284,3 +284,34 @@ describe('summarizeAppliedPromos', () => {
     expect(out).toEqual([]);
   });
 });
+
+describe('applyPromoQuote clamp (cheapest wins)', () => {
+  const quoteFor = (unitPriceAfter: number, appliedRuleIds: string[], freeQty = 0): AutoApplyQuoteResult => ({
+    lines: [{ productId: 'p1', appliedRuleIds, unitPriceAfter, freeQty, lineTotal: unitPriceAfter * 2 }],
+    shippingAppliedRuleId: null,
+    shippingFeeOverride: null,
+  });
+
+  it('never bills above the dynamic price and drops the attribution (Galaxy: 7.000 vs promo 7.500)', () => {
+    const r = applyPromoQuote([item({ unitPrice: 7000, lineTotal: 14000 })], quoteFor(7500, ['r1']));
+    expect(r.items[0].unitPrice).toBe(7000);
+    expect(r.items[0].lineTotal).toBe(14000);
+    expect(r.subtotal).toBe(14000);
+    expect(r.appliedLines[0]).toMatchObject({ unitPrice: 7000, unitPriceAfter: 7000, appliedRuleIds: [] });
+  });
+
+  it('keeps the attribution when the promo really is cheaper', () => {
+    const r = applyPromoQuote([item({ unitPrice: 7000 })], quoteFor(6000, ['r1']));
+    expect(r.items[0].unitPrice).toBe(6000);
+    expect(r.appliedLines[0].appliedRuleIds).toEqual(['r1']);
+  });
+
+  it('keeps the BOGO attribution when free units exist even if the price is clamped', () => {
+    const r = applyPromoQuote([item({ unitPrice: 7000 })], quoteFor(8000, ['bogo'], 1));
+    expect(r.items.map((i) => [i.unitPrice, i.quantity])).toEqual([
+      [7000, 2],
+      [0, 1],
+    ]);
+    expect(r.appliedLines[0]).toMatchObject({ appliedRuleIds: ['bogo'], unitPriceAfter: 7000, freeQty: 1 });
+  });
+});

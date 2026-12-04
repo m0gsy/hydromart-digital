@@ -6,7 +6,7 @@ import { money } from '@hydromart/platform';
 
 import { CreateOrderItemData } from '../application/ports/order.repository';
 import { VoucherLine } from '../application/ports/promo.port';
-import { AutoApplyAppliedLine, AutoApplyQuoteResult } from '../application/ports/promo-auto-apply.port';
+import { AutoApplyAppliedLine, AutoApplyCartLine, AutoApplyQuoteResult } from '../application/ports/promo-auto-apply.port';
 
 /**
  * The post-promo basket as a voucher sees it. Built from the FINAL items (free BOGO rows
@@ -21,6 +21,27 @@ export function voucherLinesFor(
     categoryId: categoryIdByProductId.get(i.productId) ?? null,
     lineTotal: i.lineTotal,
   }));
+}
+
+/**
+ * One cart line for the promo quote, shared by checkout, counter and cart preview. `unitPrice`
+ * is the NORMAL price and `currentPrice` the depot's dynamic one, sent only when they differ
+ * so a depot with no dynamic rule sends exactly the body it always did.
+ */
+export function promoQuoteLine(
+  item: { productId: string; quantity: number; unitPrice: number },
+  normalUnitPrice: number,
+  categoryId: string | null,
+  skipPromo: boolean,
+): AutoApplyCartLine {
+  return {
+    productId: item.productId,
+    categoryId,
+    quantity: item.quantity,
+    unitPrice: normalUnitPrice,
+    ...(item.unitPrice !== normalUnitPrice ? { currentPrice: item.unitPrice } : {}),
+    skipPromo,
+  };
 }
 
 export function applyPromoQuote(
@@ -45,12 +66,17 @@ export function applyPromoQuote(
   // entry the Map happened to keep last, cross-applying one line's promo match to the other.
   const appliedLines: AutoApplyAppliedLine[] = items.map((original, i) => {
     const line = skipProductIds.has(original.productId) ? undefined : quote.lines[i];
+    const worse = line !== undefined && line.unitPriceAfter > original.unitPrice && line.freeQty === 0;
     return {
       productId: original.productId,
       unitPrice: original.unitPrice,
       quantity: original.quantity,
-      appliedRuleIds: line?.appliedRuleIds ?? [],
-      unitPriceAfter: line?.unitPriceAfter ?? original.unitPrice,
+      // ponytail: two guards, one story. An old promo-service rejects `currentPrice` with 400
+      // (forbidNonWhitelisted), so `promoQuoteLine` omits it when it equals the normal price and a
+      // depot without a dynamic rule keeps working. This min() clamp guards a mis-pricing
+      // promo-service that answers above the dynamic price; with PR-A live it never fires.
+      appliedRuleIds: worse ? [] : (line?.appliedRuleIds ?? []),
+      unitPriceAfter: line ? Math.min(line.unitPriceAfter, original.unitPrice) : original.unitPrice,
       freeQty: line?.freeQty ?? 0,
     };
   });
@@ -61,10 +87,11 @@ export function applyPromoQuote(
       result.push(original);
       return;
     }
+    const applied = Math.min(line.unitPriceAfter, original.unitPrice);
     result.push({
       ...original,
-      unitPrice: line.unitPriceAfter,
-      lineTotal: money(line.unitPriceAfter * original.quantity),
+      unitPrice: applied,
+      lineTotal: money(applied * original.quantity),
     });
     if (line.freeQty > 0) {
       // A separate row, not a split within the same row — `CreateOrderItemData` carries one

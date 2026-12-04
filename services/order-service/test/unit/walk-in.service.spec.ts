@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import * as alerter from '@hydromart/platform';
 import { AuthenticatedUser } from '@hydromart/platform';
 
 import { OrderService } from '../../src/application/services/order.service';
@@ -1536,6 +1537,75 @@ describe('OrderService.walkInSale', () => {
 
     const notes = orders.notes.filter((n) => n.id === order.id).map((n) => n.note);
     expect(notes).toContain('Harga dasar katalog dipakai: depot tidak terjangkau saat checkout');
+  });
+
+  it('counter with no dynamic rule sends the plain line: no currentPrice key, unitPrice as today', async () => {
+    const product = catalog.seed({ id: randomUUID(), basePrice: 8000 });
+
+    await service.walkInSale(operator, { depotId: DEPOT, lines: [{ productId: product.id, quantity: 1 }] });
+
+    const line = promoAutoApply.quoteCalls[0].lines[0];
+    expect(line.unitPrice).toBe(8000);
+    expect('currentPrice' in line).toBe(false);
+  });
+
+  it('sends the promo the normal AND the dynamic price at the counter', async () => {
+    const product = catalog.seed({ id: randomUUID(), basePrice: 8000 });
+    pricing.setRule(DEPOT, product.id, 'ABSOLUTE', 7000);
+
+    const order = await service.walkInSale(operator, {
+      depotId: DEPOT,
+      lines: [{ productId: product.id, quantity: 1 }],
+    });
+
+    expect(order.items[0].unitPrice).toBe(7000);
+    expect(promoAutoApply.quoteCalls[0].lines[0]).toMatchObject({ unitPrice: 8000, currentPrice: 7000 });
+  });
+
+  it('records the counter apply line at the DYNAMIC price, never the normal price (no promo, then a 7.200 promo)', async () => {
+    const product = catalog.seed({ id: randomUUID(), basePrice: 8000 });
+    pricing.setRule(DEPOT, product.id, 'FIXED', -500);
+    const sale = { depotId: DEPOT, lines: [{ productId: product.id, quantity: 1 }] };
+
+    await service.walkInSale(operator, sale);
+    expect(promoAutoApply.applyCalls[0].lines[0]).toMatchObject({
+      unitPrice: 7500,
+      unitPriceAfter: 7500,
+      appliedRuleIds: [],
+    });
+
+    promoAutoApply.quoteResult = {
+      lines: [{ productId: product.id, appliedRuleIds: ['r1'], unitPriceAfter: 7200, freeQty: 0, lineTotal: 7200 }],
+      shippingAppliedRuleId: null,
+      shippingFeeOverride: null,
+    };
+    await service.walkInSale(operator, sale);
+    expect(promoAutoApply.applyCalls[1].lines[0]).toMatchObject({
+      unitPrice: 7500,
+      unitPriceAfter: 7200,
+      appliedRuleIds: ['r1'],
+    });
+  });
+
+  it('notes and alerts a counter sale made without promo because promo-service was unreadable, and the quote says so', async () => {
+    const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+    promoAutoApply.quoteResult = { ...promoAutoApply.quoteResult, unavailable: true };
+
+    const order = await sell(1);
+
+    expect(orders.notes.filter((n) => n.id === order.id).map((n) => n.note)).toContain(
+      'Promo otomatis tidak terbaca saat transaksi: harga tanpa promo',
+    );
+    expect(alerted).toHaveBeenCalledTimes(1);
+    const product = catalog.seed({ id: randomUUID(), basePrice: 8000 });
+    const quote = await service.quoteCounterBasket(
+      null,
+      DEPOT,
+      [{ productId: product.id, quantity: 1 }],
+      null,
+    );
+    expect(quote.promoUnavailable).toBe(true);
+    alerted.mockRestore();
   });
 
   it('completes the sale immediately with no delivery fee', async () => {

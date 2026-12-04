@@ -1,4 +1,10 @@
-import { applyAdjustment, galonQuantity, percentDiscount } from '../../src/domain/pricing';
+import {
+  PriceAdjustment,
+  applyAdjustment,
+  galonQuantity,
+  percentDiscount,
+  priceLines,
+} from '../../src/domain/pricing';
 
 describe('applyAdjustment', () => {
   it('returns the base unchanged when there is no adjustment', () => {
@@ -15,6 +21,16 @@ describe('applyAdjustment', () => {
 
   it('applies a fixed delta', () => {
     expect(applyAdjustment(20000, { adjustType: 'FIXED', value: -2000 })).toBe(18000);
+  });
+
+  it('ABSOLUTE is the price itself, whatever the base was', () => {
+    expect(applyAdjustment(8000, { adjustType: 'ABSOLUTE', value: 7000 })).toBe(7000);
+    expect(applyAdjustment(8000, { adjustType: 'ABSOLUTE', value: -5 })).toBe(0);
+  });
+
+  it('leaves the base alone for a type it does not know', () => {
+    const odd = { adjustType: 'SURPRISE', value: 99 } as unknown as PriceAdjustment;
+    expect(applyAdjustment(8000, odd)).toBe(8000);
   });
 
   it('clamps to zero (never negative)', () => {
@@ -99,5 +115,53 @@ describe('percentDiscount', () => {
   });
   it('never goes negative', () => {
     expect(percentDiscount(20000, -5)).toBe(0);
+  });
+});
+
+describe('priceLines normalUnitPrices', () => {
+  const product = (id: string, basePrice: number) => ({
+    id,
+    name: id,
+    sku: id,
+    unit: 'galon',
+    volumeMl: 19000,
+    isGallon: true,
+    basePrice,
+  });
+  const products = new Map([
+    ['a', product('a', 8000)],
+    ['b', product('b', 8000)],
+    ['c', product('c', 8000)],
+  ]);
+
+  it('is positional: tier price, own shelf price, or catalogue price before any rule', () => {
+    const prices = new Map([
+      ['a', { sellPrice: 7500, adjustType: 'FIXED' as const, value: -1000 }],
+      ['b', { tierPrice: 6000, adjustType: 'ABSOLUTE' as const, value: 5000 }],
+    ]);
+    const out = priceLines(
+      [
+        { productId: 'a', quantity: 1 },
+        { productId: 'b', quantity: 1 },
+        { productId: 'c', quantity: 1 },
+      ],
+      products,
+      prices,
+    );
+    expect(out.items.map((i) => i.unitPrice)).toEqual([6500, 6000, 8000]);
+    expect(out.normalUnitPrices).toEqual([7500, 6000, 8000]);
+    // persisted items carry no extra field
+    expect(Object.keys(out.items[0])).not.toContain('normalUnitPrice');
+  });
+
+  it('bills an ABSOLUTE rule as the value, not base + value', () => {
+    const out = priceLines(
+      [{ productId: 'a', quantity: 2 }],
+      products,
+      new Map([['a', { adjustType: 'ABSOLUTE' as const, value: 7000 }]]),
+    );
+    expect(out.items[0].unitPrice).toBe(7000);
+    expect(out.subtotal).toBe(14000);
+    expect(out.normalUnitPrices).toEqual([8000]);
   });
 });

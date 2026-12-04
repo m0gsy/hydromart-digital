@@ -12,7 +12,10 @@ export interface AutoApplyCartLine {
   productId: string;
   categoryId: string | null;
   quantity: number;
+  /** The normal price (before the depot's dynamic rule). */
   unitPrice: number;
+  /** The price after the depot's dynamic rule; absent = same as `unitPrice`. */
+  currentPrice?: number;
   /** A wholesale-band line: no promo touches it, but it counts to the order subtotal. */
   skipPromo?: boolean;
 }
@@ -46,6 +49,8 @@ export interface AutoApplyQuoteResult {
   gifts?: AutoApplyGift[];
   /** Display name of every rule that won something, by rule id. Absent on an older promo-service. */
   ruleNames?: Record<string, string>;
+  /** True when promo-service could not be read, so the quote is the neutral "no promo" one. */
+  unavailable?: boolean;
 }
 
 /** One cart line as it was ORIGINALLY priced, plus what a prior `quote()` call decided for it. */
