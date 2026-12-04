@@ -17,6 +17,10 @@ export interface VoucherLine {
   productId: string;
   categoryId: string | null;
   lineTotal: number;
+  /** Units on this row. A BOGO free row carries its free quantity. FREE_UNIT vouchers price from it. */
+  quantity: number;
+  /** The priced unit AFTER auto-promos. A BOGO free row is 0 and FREE_UNIT ignores it. */
+  unitPrice: number;
 }
 
 export interface PromoPort {

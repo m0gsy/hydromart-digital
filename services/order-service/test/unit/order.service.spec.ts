@@ -4206,8 +4206,8 @@ describe('OrderService', () => {
     await service.checkout(customer, { deliveryAddress: address, voucherCode: 'GALON10' });
 
     const expected = [
-      { productId: p.id, categoryId: 'cat-air', lineTotal: 32000 },
-      { productId: p.id, categoryId: 'cat-air', lineTotal: 0 },
+      { productId: p.id, categoryId: 'cat-air', lineTotal: 32000, quantity: 4, unitPrice: 8000 },
+      { productId: p.id, categoryId: 'cat-air', lineTotal: 0, quantity: 1, unitPrice: 0 },
     ];
     expect(promo.quoteCalls[0].lines).toEqual(expected);
     expect(promo.redeemCalls[0].lines).toEqual(expected);

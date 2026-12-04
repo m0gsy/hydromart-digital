@@ -2100,7 +2100,9 @@ describe('OrderService.walkInSale', () => {
         voucherCode: 'GALON10',
       });
 
-      const expected = [{ productId: product.id, categoryId: 'cat-air', lineTotal: 40000 }];
+      const expected = [
+        { productId: product.id, categoryId: 'cat-air', lineTotal: 40000, quantity: 2, unitPrice: 20000 },
+      ];
       expect(promo.quoteForCalls[0].lines).toEqual(expected);
       expect(promo.redeemCalls[0].lines).toEqual(expected);
     });

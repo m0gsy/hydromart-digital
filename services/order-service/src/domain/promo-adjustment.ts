@@ -13,13 +13,15 @@ import { AutoApplyAppliedLine, AutoApplyCartLine, AutoApplyQuoteResult } from '.
  * included, at 0), so a scoped voucher is priced on what the customer is actually billed.
  */
 export function voucherLinesFor(
-  items: readonly { productId: string; lineTotal: number }[],
+  items: readonly { productId: string; lineTotal: number; quantity: number; unitPrice: number }[],
   categoryIdByProductId: ReadonlyMap<string, string | null>,
 ): VoucherLine[] {
   return items.map((i) => ({
     productId: i.productId,
     categoryId: categoryIdByProductId.get(i.productId) ?? null,
     lineTotal: i.lineTotal,
+    quantity: i.quantity,
+    unitPrice: i.unitPrice,
   }));
 }
 
