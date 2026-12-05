@@ -23,7 +23,11 @@ export class AppGallonBuyersPrismaRepository implements AppGallonBuyersRepositor
   constructor(private readonly prisma: PrismaService) {}
 
   async find(q: AppGallonBuyersQuery): Promise<AppGallonBuyers> {
-    const depot = q.depotId ? Prisma.sql`AND o."depotId" = ${q.depotId}::uuid` : Prisma.empty;
+    // A 0 would make the HAVING true for every app buyer: everyone would get a free gallon.
+    if (!Number.isInteger(q.minGallons) || q.minGallons < 1) {
+      throw new Error(`app-gallon-buyers: minGallons must be an integer >= 1, got ${q.minGallons}`);
+    }
+    const depot = q.depotId != null ? Prisma.sql`AND o."depotId" = ${q.depotId}::uuid` : Prisma.empty;
     const rows = await this.prisma.$queryRaw<{ customerId: string }[]>(Prisma.sql`
       SELECT o."customerId"
       FROM "orders" o
@@ -32,8 +36,8 @@ export class AppGallonBuyersPrismaRepository implements AppGallonBuyersRepositor
         AND o."isWalkIn" = false
         AND o."voidedAt" IS NULL
         AND (o."refundedAmount" IS NULL OR o."refundedAmount" = 0)
-        AND o."createdAt" >= ${q.since}
-        AND o."createdAt" <= ${q.until}
+        AND o."createdAt" >= (${q.since.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+        AND o."createdAt" <= (${q.until.toISOString()}::timestamptz AT TIME ZONE 'UTC')
         ${depot}
         AND i."isGallon" = true
         AND i."unitPrice" > 0

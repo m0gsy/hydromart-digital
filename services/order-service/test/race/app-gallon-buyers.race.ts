@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { ANONYMOUS_CUSTOMER_ID } from '../../src/domain/anonymous';
 import { AppGallonBuyersPrismaRepository } from '../../src/infrastructure/prisma/app-gallon-buyers.prisma.repository';
+import { PrismaClient } from '../../prisma/generated/client';
 import { describeRace, freshPrisma } from './db';
 
 /*
@@ -9,6 +10,7 @@ import { describeRace, freshPrisma } from './db';
  * raw SQL is proven, because the unit spec only reads the statement text.
  */
 describeRace('app gallon buyers against a real database', () => {
+  let schemaName: string;
   let drop: () => Promise<void>;
   let prisma: Awaited<ReturnType<typeof freshPrisma>>['prisma'];
   let repo: AppGallonBuyersPrismaRepository;
@@ -22,6 +24,7 @@ describeRace('app gallon buyers against a real database', () => {
     const db = await freshPrisma();
     drop = db.drop;
     prisma = db.prisma;
+    schemaName = db.schema;
     repo = new AppGallonBuyersPrismaRepository(prisma as never);
   });
   afterAll(async () => drop?.());
@@ -136,6 +139,50 @@ describeRace('app gallon buyers against a real database', () => {
     await place(atUntil, [{ qty: 5 }], { createdAt: until });
     const out = await buyers();
     expect(out).toEqual(expect.arrayContaining([zeroRefund, atSince, atUntil]));
+  });
+
+  it('a mixed customer: 3 paid gallons plus a voided 5 is not returned at 5', async () => {
+    const c = randomUUID();
+    await place(c, [{ qty: 3 }]);
+    await place(c, [{ qty: 5 }], { voidedAt: new Date('2026-12-11T00:00:00Z') });
+    expect(await buyers(5)).not.toContain(c);
+  });
+
+  it('sums across orders and ignores a non-COMPLETED one: 2 + 2 (+3 DELIVERED) is returned at 4, not at 5', async () => {
+    const c = randomUUID();
+    await place(c, [{ qty: 2 }]);
+    await place(c, [{ qty: 2 }]);
+    await place(c, [{ qty: 3 }], { status: 'DELIVERED' });
+    expect(await buyers(4)).toContain(c);
+    expect(await buyers(5)).not.toContain(c);
+  });
+
+  it('the window does not move with the session TimeZone (1 ms either side of each edge)', async () => {
+    // A second client on the same schema, one connection, session zone Asia/Jakarta (+7).
+    const base = process.env.RACE_DATABASE_URL!;
+    const url = `${base}${base.includes('?') ? '&' : '?'}schema=${schemaName}&connection_limit=1`;
+    const jkt = new PrismaClient({ datasources: { db: { url } } });
+    try {
+      await jkt.$executeRawUnsafe(`SET TIME ZONE 'Asia/Jakarta'`);
+      const shown = await jkt.$queryRawUnsafe<{ TimeZone: string }[]>('SHOW TIME ZONE');
+      expect(shown[0].TimeZone).toBe('Asia/Jakarta');
+      const atSince = randomUUID();
+      const atUntil = randomUUID();
+      const beforeSince = randomUUID();
+      const afterUntil = randomUUID();
+      await place(atSince, [{ qty: 5 }], { createdAt: since });
+      await place(atUntil, [{ qty: 5 }], { createdAt: until });
+      await place(beforeSince, [{ qty: 5 }], { createdAt: new Date(since.getTime() - 1) });
+      await place(afterUntil, [{ qty: 5 }], { createdAt: new Date(until.getTime() + 1) });
+      const out = (
+        await new AppGallonBuyersPrismaRepository(jkt as never).find({ since, until, depotId: depot, minGallons: 5 })
+      ).customerIds;
+      expect(out).toEqual(expect.arrayContaining([atSince, atUntil]));
+      expect(out).not.toContain(beforeSince);
+      expect(out).not.toContain(afterUntil);
+    } finally {
+      await jkt.$disconnect();
+    }
   });
 
   it('never returns the anonymous customer, and a null depot reads every depot', async () => {

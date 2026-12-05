@@ -20,7 +20,7 @@ export function describeRace(name: string, fn: () => void): void {
   (RACE_URL ? describe : describe.skip)(name, fn);
 }
 
-export async function freshPrisma(): Promise<{ prisma: PrismaClient; drop: () => Promise<void> }> {
+export async function freshPrisma(): Promise<{ prisma: PrismaClient; schema: string; drop: () => Promise<void> }> {
   const schema = `race_${randomBytes(4).toString('hex')}`;
   const url = `${RACE_URL}${RACE_URL!.includes('?') ? '&' : '?'}schema=${schema}`;
   execSync('npx prisma migrate deploy', {
@@ -32,6 +32,7 @@ export async function freshPrisma(): Promise<{ prisma: PrismaClient; drop: () =>
   await prisma.$connect();
   return {
     prisma,
+    schema,
     drop: async () => {
       await prisma.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);
       await prisma.$disconnect();

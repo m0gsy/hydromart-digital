@@ -34,8 +34,8 @@ describe('AppGallonBuyersPrismaRepository (galon ke-6)', () => {
       'o."isWalkIn" = false',
       'o."voidedAt" IS NULL',
       '(o."refundedAmount" IS NULL OR o."refundedAmount" = 0)',
-      'o."createdAt" >= $',
-      'o."createdAt" <= $',
+      'o."createdAt" >= ($',
+      'o."createdAt" <= ($',
       'o."depotId" = $',
       'i."isGallon" = true',
       'i."unitPrice" > 0',
@@ -45,7 +45,7 @@ describe('AppGallonBuyersPrismaRepository (galon ke-6)', () => {
     ]) {
       expect(sql).toContain(part);
     }
-    expect(values).toEqual(expect.arrayContaining([SINCE, UNTIL, DEPOT, ANONYMOUS_CUSTOMER_ID, 5]));
+    expect(values).toEqual(expect.arrayContaining([SINCE.toISOString(), UNTIL.toISOString(), DEPOT, ANONYMOUS_CUSTOMER_ID, 5]));
   });
 
   it.each([
@@ -53,8 +53,8 @@ describe('AppGallonBuyersPrismaRepository (galon ke-6)', () => {
     ['counter sales', 'o."isWalkIn" = false'],
     ['voided orders', 'o."voidedAt" IS NULL'],
     ['refunded orders (null and 0 allowed)', '(o."refundedAmount" IS NULL OR o."refundedAmount" = 0)'],
-    ['orders before since (inclusive)', 'o."createdAt" >= $'],
-    ['orders after until (inclusive)', 'o."createdAt" <= $'],
+    ['orders before since (inclusive)', 'o."createdAt" >= ($'],
+    ['orders after until (inclusive)', 'o."createdAt" <= ($'],
     ['other depots', 'o."depotId" = $'],
     ['non-gallon items', 'i."isGallon" = true'],
     ['free (BOGO/gift) rows', 'i."unitPrice" > 0'],
@@ -70,9 +70,37 @@ describe('AppGallonBuyersPrismaRepository (galon ke-6)', () => {
     const { $queryRaw, repo } = build([]);
     await repo.find({ since: SINCE, until: UNTIL, depotId: DEPOT, minGallons: 5 });
     const { sql, values } = stmt($queryRaw);
-    expect(values.slice(0, 5)).toEqual([SINCE, UNTIL, DEPOT, ANONYMOUS_CUSTOMER_ID, 5]);
+    expect(values.slice(0, 5)).toEqual([SINCE.toISOString(), UNTIL.toISOString(), DEPOT, ANONYMOUS_CUSTOMER_ID, 5]);
     expect(sql).not.toContain(DEPOT);
     expect(sql).not.toContain(ANONYMOUS_CUSTOMER_ID);
+  });
+
+  it('binds the window as UTC timestamptz so the session TimeZone cannot shift it', async () => {
+    const { $queryRaw, repo } = build([]);
+    await repo.find({ since: SINCE, until: UNTIL, depotId: null, minGallons: 5 });
+    const { sql } = stmt($queryRaw);
+    expect(sql).toContain(`o."createdAt" >= ($1::timestamptz AT TIME ZONE 'UTC')`);
+    expect(sql).toContain(`o."createdAt" <= ($2::timestamptz AT TIME ZONE 'UTC')`);
+  });
+
+  it('an empty-string depot still produces the depot clause (fails closed, never network-wide)', async () => {
+    const { $queryRaw, repo } = build([]);
+    await repo.find({ since: SINCE, until: UNTIL, depotId: '', minGallons: 5 });
+    expect(stmt($queryRaw).sql).toContain('o."depotId" = $');
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])('refuses minGallons %p and never queries', async (min) => {
+    const { $queryRaw, repo } = build([]);
+    await expect(repo.find({ since: SINCE, until: UNTIL, depotId: null, minGallons: min })).rejects.toThrow(
+      /minGallons/,
+    );
+    expect($queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('accepts minGallons 1', async () => {
+    const { $queryRaw, repo } = build([]);
+    await repo.find({ since: SINCE, until: UNTIL, depotId: null, minGallons: 1 });
+    expect($queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the depot filter out when no depot is named (a network-wide voucher)', async () => {
