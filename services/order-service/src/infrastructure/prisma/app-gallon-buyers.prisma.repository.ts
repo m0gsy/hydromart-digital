@@ -20,9 +20,13 @@ import { PrismaService } from './prisma.service';
 export class AppGallonBuyersPrismaRepository implements AppGallonBuyersRepository {
   private readonly logger = new Logger(AppGallonBuyersPrismaRepository.name);
 
+  /** The module constant stays the one source of the value; a test subclass lowers it. */
+  protected readonly cap: number = APP_GALLON_BUYERS_CAP;
+
   constructor(private readonly prisma: PrismaService) {}
 
   async find(q: AppGallonBuyersQuery): Promise<AppGallonBuyers> {
+    if (q.depotId === '') throw new Error('depotId must be a uuid or absent');
     // A 0 would make the HAVING true for every app buyer: everyone would get a free gallon.
     if (!Number.isInteger(q.minGallons) || q.minGallons < 1) {
       throw new Error(`app-gallon-buyers: minGallons must be an integer >= 1, got ${q.minGallons}`);
@@ -45,14 +49,14 @@ export class AppGallonBuyersPrismaRepository implements AppGallonBuyersRepositor
       GROUP BY o."customerId"
       HAVING SUM(i.quantity) >= ${q.minGallons}
       ORDER BY o."customerId"
-      LIMIT ${APP_GALLON_BUYERS_CAP + 1}
+      LIMIT ${this.cap + 1}
     `);
-    const truncated = rows.length > APP_GALLON_BUYERS_CAP;
+    const truncated = rows.length > this.cap;
     if (truncated) {
       this.logger.warn(
-        `app-gallon-buyers hit the ${APP_GALLON_BUYERS_CAP}-id cap (since ${q.since.toISOString()}, min ${q.minGallons}); the rest follow on later sweeps`,
+        `app-gallon-buyers hit the ${this.cap}-id cap (since ${q.since.toISOString()}, min ${q.minGallons}); the rest follow on later sweeps`,
       );
     }
-    return { customerIds: rows.slice(0, APP_GALLON_BUYERS_CAP).map((r) => r.customerId), truncated };
+    return { customerIds: rows.slice(0, this.cap).map((r) => r.customerId), truncated };
   }
 }

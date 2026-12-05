@@ -83,10 +83,12 @@ describe('AppGallonBuyersPrismaRepository (galon ke-6)', () => {
     expect(sql).toContain(`o."createdAt" <= ($2::timestamptz AT TIME ZONE 'UTC')`);
   });
 
-  it('an empty-string depot still produces the depot clause (fails closed, never network-wide)', async () => {
+  it('an empty-string depot throws early and never queries (never read as network-wide)', async () => {
     const { $queryRaw, repo } = build([]);
-    await repo.find({ since: SINCE, until: UNTIL, depotId: '', minGallons: 5 });
-    expect(stmt($queryRaw).sql).toContain('o."depotId" = $');
+    await expect(repo.find({ since: SINCE, until: UNTIL, depotId: '', minGallons: 5 })).rejects.toThrow(
+      'depotId must be a uuid or absent',
+    );
+    expect($queryRaw).not.toHaveBeenCalled();
   });
 
   it.each([0, -1, 1.5, Number.NaN])('refuses minGallons %p and never queries', async (min) => {

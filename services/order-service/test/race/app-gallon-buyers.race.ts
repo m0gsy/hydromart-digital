@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { ANONYMOUS_CUSTOMER_ID } from '../../src/domain/anonymous';
 import { AppGallonBuyersPrismaRepository } from '../../src/infrastructure/prisma/app-gallon-buyers.prisma.repository';
 import { PrismaClient } from '../../prisma/generated/client';
-import { describeRace, freshPrisma } from './db';
+import { describeRace, freshPrisma, RACE_URL } from './db';
 
 /*
  * Galon ke-6 (spec "Definition: qualifying gallons") against a real Postgres: the one place the
@@ -29,7 +29,11 @@ describeRace('app gallon buyers against a real database', () => {
   });
   afterAll(async () => drop?.());
 
-  interface Item { qty: number; price?: number; gallon?: boolean }
+  interface Item {
+    qty: number;
+    price?: number;
+    gallon?: boolean;
+  }
   interface Opt {
     depotId?: string;
     status?: string;
@@ -159,7 +163,7 @@ describeRace('app gallon buyers against a real database', () => {
 
   it('the window does not move with the session TimeZone (1 ms either side of each edge)', async () => {
     // A second client on the same schema, one connection, session zone Asia/Jakarta (+7).
-    const base = process.env.RACE_DATABASE_URL!;
+    const base = RACE_URL!;
     const url = `${base}${base.includes('?') ? '&' : '?'}schema=${schemaName}&connection_limit=1`;
     const jkt = new PrismaClient({ datasources: { db: { url } } });
     try {
@@ -175,7 +179,12 @@ describeRace('app gallon buyers against a real database', () => {
       await place(beforeSince, [{ qty: 5 }], { createdAt: new Date(since.getTime() - 1) });
       await place(afterUntil, [{ qty: 5 }], { createdAt: new Date(until.getTime() + 1) });
       const out = (
-        await new AppGallonBuyersPrismaRepository(jkt as never).find({ since, until, depotId: depot, minGallons: 5 })
+        await new AppGallonBuyersPrismaRepository(jkt as never).find({
+          since,
+          until,
+          depotId: depot,
+          minGallons: 5,
+        })
       ).customerIds;
       expect(out).toEqual(expect.arrayContaining([atSince, atUntil]));
       expect(out).not.toContain(beforeSince);
@@ -183,6 +192,25 @@ describeRace('app gallon buyers against a real database', () => {
     } finally {
       await jkt.$disconnect();
     }
+  });
+
+  it('stops at the cap with the lowest ids, truncated true; the uncapped class returns all three', async () => {
+    class TwoCap extends AppGallonBuyersPrismaRepository {
+      protected readonly cap: number = 2;
+    }
+    const capDepot = randomUUID();
+    const ids = [
+      'aaaaaaaa-0000-4000-8000-000000000003',
+      'aaaaaaaa-0000-4000-8000-000000000001',
+      'aaaaaaaa-0000-4000-8000-000000000002',
+    ];
+    for (const id of ids) await place(id, [{ qty: 5 }], { depotId: capDepot });
+    const q = { since, until, depotId: capDepot, minGallons: 5 };
+    expect(await new TwoCap(prisma as never).find(q)).toEqual({
+      customerIds: [...ids].sort().slice(0, 2),
+      truncated: true,
+    });
+    expect(await repo.find(q)).toEqual({ customerIds: [...ids].sort(), truncated: false });
   });
 
   it('never returns the anonymous customer, and a null depot reads every depot', async () => {
