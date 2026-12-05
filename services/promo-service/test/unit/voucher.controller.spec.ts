@@ -139,7 +139,7 @@ describe('VoucherController', () => {
       },
     ]);
     const result = await controller.myVouchers(user);
-    expect(vouchers.myVouchers).toHaveBeenCalledWith('user-1');
+    expect(vouchers.myVouchers).toHaveBeenCalledWith('user-1', true);
     expect(result).toEqual([
       {
         code: 'HEMAT',
@@ -187,6 +187,7 @@ describe('VoucherController', () => {
       0,
       undefined,
       undefined,
+      'COUNTER',
     );
   });
 
@@ -204,6 +205,7 @@ describe('VoucherController', () => {
       5000,
       undefined,
       undefined,
+      'COUNTER',
     );
   });
 
@@ -231,6 +233,7 @@ describe('VoucherController', () => {
       5000,
       undefined,
       undefined,
+      undefined,
     );
   });
 
@@ -247,6 +250,7 @@ describe('VoucherController', () => {
       'o1',
       100000,
       0,
+      undefined,
       undefined,
       undefined,
     );
@@ -279,6 +283,7 @@ describe('VoucherController', () => {
       0,
       'd-1',
       undefined,
+      undefined,
     );
   });
 
@@ -304,7 +309,7 @@ describe('VoucherController', () => {
       subtotal: 50000,
       lines,
     } as never);
-    expect(vouchers.quote).toHaveBeenLastCalledWith('HEMAT', 'b-1', 50000, 0, undefined, mapped);
+    expect(vouchers.quote).toHaveBeenLastCalledWith('HEMAT', 'b-1', 50000, 0, undefined, mapped, 'COUNTER');
 
     await controller.redeem({
       code: 'HEMAT',
@@ -321,6 +326,7 @@ describe('VoucherController', () => {
       0,
       undefined,
       mapped,
+      undefined,
     );
   });
 
@@ -340,6 +346,7 @@ describe('VoucherController', () => {
       active: true,
     } as unknown as CreateVoucherDto);
     expect(vouchers.create).toHaveBeenCalledWith({
+      grantAfterAppGallons: null,
       code: 'HEMAT',
       description: 'desc',
       discountType: 'PERCENT',
@@ -364,6 +371,7 @@ describe('VoucherController', () => {
       active: false,
     } as unknown as CreateVoucherDto);
     expect(vouchers.create).toHaveBeenCalledWith({
+      grantAfterAppGallons: null,
       code: 'BARE',
       description: null,
       discountType: 'FIXED',

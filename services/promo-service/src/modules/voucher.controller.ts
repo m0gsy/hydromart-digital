@@ -43,6 +43,7 @@ import {
   GrantVoucherDto,
   InternalQuoteVoucherDto,
   MyVoucherDto,
+  MyVouchersQueryDto,
   PublicVoucherPreviewDto,
   QuoteVoucherDto,
   RedeemVoucherDto,
@@ -51,10 +52,11 @@ import {
   UpdateVoucherDto,
   VoucherLineDto,
 } from './dto/voucher.dto';
-import { VoucherLine } from '../domain/voucher';
+import { VoucherLine, supportsFreeUnit } from '../domain/voucher';
 import {
   BurnSummary3ResponseDto,
   Grant3ResponseDto,
+  MilestoneGrantsResponseDto,
   NotifyExpiringVouchersResponseDto,
   PagedVoucherResponseDto,
   QuoteResponseDto,
@@ -70,6 +72,8 @@ const toLines = (lines?: VoucherLineDto[]): VoucherLine[] | undefined =>
     productId: l.productId,
     categoryId: l.categoryId ?? null,
     lineTotal: l.lineTotal,
+    quantity: l.quantity,
+    unitPrice: l.unitPrice,
   }));
 
 @ApiTags('Vouchers')
@@ -115,8 +119,13 @@ export class VoucherController {
   @Roles(Role.CUSTOMER)
   @Get('me')
   @ApiOperation({ summary: "The current customer's voucher wallet (spec 4a)" })
-  async myVouchers(@CurrentUser() user: AuthenticatedUser): Promise<MyVoucherDto[]> {
-    const wallet = await this.vouchers.myVouchers(user.sub);
+  async myVouchers(
+    @CurrentUser() user: AuthenticatedUser,
+    // Clients opt in to FREE_UNIT with ?supports=FREE_UNIT. A client that does not send it (old app
+    // builds, which would show "Diskon 1%") never sees one. Unknown tokens are ignored.
+    @Query() query?: MyVouchersQueryDto,
+  ): Promise<MyVoucherDto[]> {
+    const wallet = await this.vouchers.myVouchers(user.sub, !supportsFreeUnit(query?.supports));
     return wallet.map((w) => MyVoucherDto.from(w));
   }
 
@@ -175,6 +184,7 @@ export class VoucherController {
       dto.shippingFee ?? 0,
       dto.depotId,
       toLines(dto.lines),
+      'COUNTER', // the till's door; an app-only voucher is refused here
     );
   }
 
@@ -199,6 +209,7 @@ export class VoucherController {
       dto.shippingFee ?? 0,
       dto.depotId,
       toLines(dto.lines),
+      dto.channel,
     );
   }
 
@@ -260,6 +271,8 @@ export class VoucherController {
       audience: dto.audience,
       productId: dto.productId,
       categoryId: dto.categoryId,
+      appOnly: dto.appOnly,
+      grantAfterAppGallons: dto.grantAfterAppGallons ?? null,
     });
   }
 
@@ -286,6 +299,19 @@ export class VoucherController {
   @ApiOperation({ summary: 'Remind holders of vouchers about to lapse (internal service auth)' })
   notifyExpiring(): Promise<{ notified: number; skipped: number; failed: number; ok: boolean }> {
     return this.vouchers.notifyExpiring(new Date());
+  }
+
+  // Galon ke-6: scheduler tick (PR-2 adds the crontab line). Grants each milestone voucher to the
+  // customers order-service says reached its app-gallon threshold. Idempotent.
+  @ApiOkResponse({ type: MilestoneGrantsResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('internal/milestone-grants')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Grant milestone vouchers to customers who reached the app-gallon threshold (internal service auth)' })
+  milestoneGrants(): Promise<{ vouchers: number; candidates: number; granted: number }> {
+    return this.vouchers.grantMilestones(new Date());
   }
 
   @ApiOkResponse({ type: Grant3ResponseDto })
@@ -335,6 +361,8 @@ export class VoucherController {
       budgetCap: dto.budgetCap,
       productId: dto.productId,
       categoryId: dto.categoryId,
+      appOnly: dto.appOnly,
+      grantAfterAppGallons: dto.grantAfterAppGallons,
       active: dto.active,
     };
     return this.vouchers.update(id, patch, dto.seenUpdatedAt);
