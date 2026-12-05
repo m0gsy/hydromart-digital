@@ -54,7 +54,7 @@ export class AppGallonBuyersPrismaRepository implements AppGallonBuyersRepositor
     const truncated = rows.length > this.cap;
     if (truncated) {
       this.logger.warn(
-        `app-gallon-buyers hit the ${this.cap}-id cap (since ${q.since.toISOString()}, min ${q.minGallons}); the rest follow on later sweeps`,
+        `app-gallon-buyers hit the ${this.cap}-id cap (since ${q.since.toISOString()}, min ${q.minGallons}); ids past the cap are NOT granted (every sweep gets the same first ${this.cap}) and promo's sweep reports FAILED until the cap is raised`,
       );
     }
     return { customerIds: rows.slice(0, this.cap).map((r) => r.customerId), truncated };
