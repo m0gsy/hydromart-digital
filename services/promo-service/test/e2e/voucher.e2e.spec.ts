@@ -204,6 +204,9 @@ describe('Voucher HTTP flows (e2e)', () => {
   });
 
   describe('galon ke-6 milestone sweep', () => {
+    // The redeem DTO requires UUID ids, so the grant holder is a UUID rather than 'c1'.
+    const GALLON = randomUUID();
+    const HOLDER = randomUUID();
     const sweep = () => request(server()).post('/api/v1/vouchers/internal/milestone-grants');
 
     it('is guarded by the internal key and wired: 401 without it, an empty sweep with it', async () => {
@@ -221,14 +224,14 @@ describe('Voucher HTTP flows (e2e)', () => {
           code: 'GALON6',
           discountType: 'FREE_UNIT',
           value: 1,
-          productId: randomUUID(),
+          productId: GALLON,
           audience: 'GRANTED',
           appOnly: true,
           grantAfterAppGallons: 5,
           validFrom: '2020-01-01T00:00:00.000Z',
         })
         .expect(201);
-      buyers.customerIds = ['c1'];
+      buyers.customerIds = [HOLDER];
       buyers.truncated = false;
 
       const first = await sweep().set(internal(INTERNAL_KEY)).expect(200);
@@ -238,15 +241,18 @@ describe('Voucher HTTP flows (e2e)', () => {
     });
 
     it('a truncated buyers list fails the sweep with a 500 so the cron reports FAILED', async () => {
-      buyers.customerIds = ['c1'];
+      buyers.customerIds = [HOLDER];
       buyers.truncated = true;
       const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-      // A plain Error is not a DomainError, so AllExceptionsFilter answers INTERNAL_ERROR / 500.
-      const res = await sweep().set(internal(INTERNAL_KEY)).expect(500);
-      expect(res.body.code).toBe('INTERNAL_ERROR');
-      expect(logged).toHaveBeenCalled(); // the filter logged it; silenced to keep output clean
-      logged.mockRestore();
-      buyers.truncated = false;
+      try {
+        // A plain Error is not a DomainError, so AllExceptionsFilter answers INTERNAL_ERROR / 500.
+        const res = await sweep().set(internal(INTERNAL_KEY)).expect(500);
+        expect(res.body.code).toBe('INTERNAL_ERROR');
+        expect(logged).toHaveBeenCalled(); // the filter logged it; silenced to keep output clean
+      } finally {
+        logged.mockRestore();
+        buyers.truncated = false;
+      }
     });
 
     it('refuses the app-only voucher at the till: 422 VOUCHER_APP_ONLY', async () => {
@@ -255,13 +261,31 @@ describe('Voucher HTTP flows (e2e)', () => {
         .set(internal(INTERNAL_KEY))
         .send({
           code: 'GALON6',
-          customerId: randomUUID(),
+          customerId: HOLDER,
           orderId: randomUUID(),
           subtotal: 60000,
           channel: 'COUNTER',
         })
         .expect(422);
       expect(res.body.code).toBe('VOUCHER_APP_ONLY');
+    });
+
+    it('spends the voucher in the app: exactly one unit (8000), not the shipping, not the line', async () => {
+      const res = await request(server())
+        .post('/api/v1/vouchers/redeem')
+        .set(internal(INTERNAL_KEY))
+        .send({
+          code: 'GALON6',
+          customerId: HOLDER,
+          orderId: randomUUID(),
+          subtotal: 24000,
+          shippingFee: 5000,
+          channel: 'APP',
+          lines: [{ productId: GALLON, categoryId: null, lineTotal: 24000, quantity: 3, unitPrice: 8000 }],
+        });
+      // Also proves the refused COUNTER attempt above consumed nothing.
+      expect(res.status).toBe(200);
+      expect(res.body.discountApplied).toBe(8000);
     });
   });
 });
