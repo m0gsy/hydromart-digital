@@ -61,7 +61,14 @@ export function describeVoucher(v: {
   minSpend: number;
   maxDiscount: number | null;
 }): string {
-  const head = v.discountType === 'PERCENTAGE' ? `diskon ${v.value} persen` : v.discountType === 'FIXED' ? `potongan ${rupiah(v.value)}` : 'gratis ongkir';
+  const head =
+    v.discountType === 'PERCENTAGE'
+      ? `diskon ${v.value} persen`
+      : v.discountType === 'FIXED'
+        ? `potongan ${rupiah(v.value)}`
+        : v.discountType === 'FREE_UNIT'
+          ? `gratis ${v.value} galon`
+          : 'gratis ongkir';
   const cap = v.discountType === 'PERCENTAGE' && v.maxDiscount ? ` maksimal ${rupiah(v.maxDiscount)}` : '';
   const min = v.minSpend > 0 ? ` untuk belanja mulai ${rupiah(v.minSpend)}` : '';
   return head + cap + min;
