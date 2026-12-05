@@ -57,6 +57,15 @@ describe('VoucherController · galon ke-6', () => {
     );
   });
 
+  it('update passes a numeric threshold with appOnly true', async () => {
+    await controller.update('v1', { appOnly: true, grantAfterAppGallons: 5 } as unknown as UpdateVoucherDto);
+    expect(vouchers.update).toHaveBeenCalledWith(
+      'v1',
+      expect.objectContaining({ appOnly: true, grantAfterAppGallons: 5 }),
+      undefined,
+    );
+  });
+
   it('milestone-grants runs the sweep with the current time and returns its counts', async () => {
     await expect(controller.milestoneGrants()).resolves.toEqual({ vouchers: 1, candidates: 3, granted: 2 });
     expect(vouchers.grantMilestones).toHaveBeenCalledWith(expect.any(Date));

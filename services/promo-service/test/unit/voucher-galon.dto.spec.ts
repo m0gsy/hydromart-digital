@@ -2,7 +2,15 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { CreateVoucherDto, MyVouchersQueryDto, RedeemVoucherDto, VoucherLineDto } from '../../src/modules/dto/voucher.dto';
+import {
+  CreateVoucherDto,
+  InternalQuoteVoucherDto,
+  MyVouchersQueryDto,
+  QuoteVoucherDto,
+  RedeemVoucherDto,
+  UpdateVoucherDto,
+  VoucherLineDto,
+} from '../../src/modules/dto/voucher.dto';
 
 const PIPE = { whitelist: true, forbidNonWhitelisted: true } as const;
 const UUID = '0a1b2c3d-1111-4222-8333-444455556666';
@@ -54,5 +62,30 @@ describe('CreateVoucherDto · galon ke-6 fields', () => {
     expect(await problems(CreateVoucherDto, { ...base, grantAfterAppGallons: 0 })).toEqual(['grantAfterAppGallons']);
     expect(await problems(CreateVoucherDto, { ...base, grantAfterAppGallons: 1001 })).toEqual(['grantAfterAppGallons']);
     expect(await problems(CreateVoucherDto, { ...base, appOnly: 'yes' })).toEqual(['appOnly']);
+  });
+});
+
+describe('deploy order: the old order-service body still validates', () => {
+  const oldLines = [{ productId: UUID, categoryId: null, lineTotal: 16000 }];
+  it('redeem and both quotes accept lines without quantity/unitPrice and no channel', async () => {
+    expect(
+      await problems(RedeemVoucherDto, { code: 'G', customerId: UUID, orderId: UUID, subtotal: 16000, lines: oldLines }),
+    ).toEqual([]);
+    expect(await problems(QuoteVoucherDto, { code: 'G', subtotal: 16000, lines: oldLines })).toEqual([]);
+    expect(
+      await problems(InternalQuoteVoucherDto, { code: 'G', customerId: UUID, subtotal: 16000, lines: oldLines }),
+    ).toEqual([]);
+  });
+  it('a line with quantity 0 is rejected', async () => {
+    expect(
+      await problems(QuoteVoucherDto, { code: 'G', subtotal: 16000, lines: [{ ...oldLines[0], quantity: 0 }] }),
+    ).toEqual(['lines']);
+  });
+});
+
+describe('UpdateVoucherDto · galon ke-6 fields', () => {
+  it('accepts appOnly and a threshold, refuses a threshold of 0', async () => {
+    expect(await problems(UpdateVoucherDto, { appOnly: true, grantAfterAppGallons: 5 })).toEqual([]);
+    expect(await problems(UpdateVoucherDto, { grantAfterAppGallons: 0 })).toEqual(['grantAfterAppGallons']);
   });
 });
