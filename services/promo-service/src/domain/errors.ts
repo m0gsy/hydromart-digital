@@ -58,6 +58,30 @@ export class VoucherNotApplicableError extends DomainError {
 }
 
 /**
+ * Galon ke-6 (D7): the voucher is for orders placed through the app. Refused at the till's quote
+ * (`quote/internal`) and, as a backstop, inside redeem when the caller says it is a counter sale.
+ */
+export class VoucherAppOnlyError extends DomainError {
+  readonly code = 'VOUCHER_APP_ONLY';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor() {
+    super('Voucher ini hanya untuk pesanan lewat aplikasi');
+  }
+}
+
+/**
+ * The order-service buyers list hit its cap (10000), so some qualifying customers were not seen.
+ * Deliberately NOT a DomainError: it must surface as a 5xx so the cron sweep reports FAILED and
+ * alerts, instead of silently starving the tail of the list.
+ */
+export class MilestoneCandidatesTruncatedError extends Error {
+  constructor(readonly voucherCode: string) {
+    super(`Milestone voucher ${voucherCode}: buyers list was truncated, some customers were not checked`);
+    this.name = 'MilestoneCandidatesTruncatedError';
+  }
+}
+
+/**
  * Item 5 (B): a scoped voucher was quoted with no line items. The caller cannot say which part
  * of the basket qualifies, so the safe answer is no discount rather than the whole order's.
  */
