@@ -43,8 +43,12 @@ import { AUTH_TOKENS } from '../tokens';
  *
  * 2026-11-24 (D8): the privacy policy now says BiznetGio NEO also holds the database backup
  * copies, encrypted before they leave the server with a key NEO does not hold.
+ *
+ * 2026-12-05: the privacy policy now names its controller, PT Indowater Air Minum (the brand
+ * owner, which registers the customer app as its electronic system), and a postal address for
+ * requests.
  */
-export const CONSENT_DOCUMENT_VERSION = '2026-11-24';
+export const CONSENT_DOCUMENT_VERSION = '2026-12-05';
 
 export interface ConsentStateEntry {
   purpose: ConsentPurpose;
