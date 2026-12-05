@@ -174,10 +174,13 @@ export class VoucherService {
             firstGrantError ??= messageOf(e);
           }
         }
+        // Report both signals: a failed grant must not hide a truncated list, or the reverse.
+        const problems: string[] = [];
         if (failedGrants > 0) {
-          throw new Error(`${voucher.code}: ${failedGrants} grant(s) failed, first: ${firstGrantError}`);
+          problems.push(`${voucher.code}: ${failedGrants} grant(s) failed, first: ${firstGrantError}`);
         }
-        if (truncated) throw new MilestoneCandidatesTruncatedError(voucher.code);
+        if (truncated) problems.push(new MilestoneCandidatesTruncatedError(voucher.code).message);
+        if (problems.length > 0) throw new Error(problems.join('; '));
       } catch (e) {
         failures.push(messageOf(e));
       }

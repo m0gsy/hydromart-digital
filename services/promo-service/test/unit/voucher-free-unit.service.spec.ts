@@ -120,6 +120,11 @@ describe('VoucherService · FREE_UNIT, app-only and the milestone sweep', () => 
       );
     });
 
+    it('accepts the edges: threshold 1000 and 99 free units', async () => {
+      await expect(service.create(freeUnit({ code: 'EDGE1000', grantAfterAppGallons: 1000 }))).resolves.toBeDefined();
+      await expect(service.create(freeUnit({ code: 'EDGE0099', value: 99 }))).resolves.toBeDefined();
+    });
+
     it('refuses a fractional free-unit count on create and update', async () => {
       await expect(service.create(freeUnit({ value: 1.5 }))).rejects.toThrow(/1 sampai 99/);
       const v = await service.create(freeUnit({ code: 'EDGE0002' }));
@@ -294,6 +299,21 @@ describe('VoucherService · FREE_UNIT, app-only and the milestone sweep', () => 
         return realGrant(v, c);
       });
       await expect(service.grantMilestones(NOW)).rejects.toThrow(/GALON6JTW: 1 grant\(s\) failed, first: db down for c2/);
+      expect(repo.grants.map((g) => g.customerId)).toEqual(['c1', 'c3']);
+    });
+
+    it('reports both a failed grant and a truncated list, and still grants the rest', async () => {
+      await service.create(freeUnit({ validFrom: new Date('2026-12-04T17:00:00.000Z') }));
+      buyers.ids = ['c1', 'c2', 'c3'];
+      buyers.truncated = true;
+      const realGrant = repo.grantVoucher.bind(repo);
+      jest.spyOn(repo, 'grantVoucher').mockImplementation(async (v, c) => {
+        if (c === 'c2') throw new Error('db down for c2');
+        return realGrant(v, c);
+      });
+      const run = service.grantMilestones(NOW);
+      await expect(run).rejects.toThrow(/GALON6JTW: 1 grant\(s\) failed, first: db down for c2/);
+      await expect(run).rejects.toThrow(/truncated/);
       expect(repo.grants.map((g) => g.customerId)).toEqual(['c1', 'c3']);
     });
 
