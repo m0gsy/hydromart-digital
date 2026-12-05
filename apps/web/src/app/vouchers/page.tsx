@@ -118,7 +118,12 @@ function VouchersInner() {
           {data.map((v) => {
             const muted = VOUCHER_MUTED[v.status];
             const fixed = v.discountType === 'FIXED';
-            const discount = fixed ? formatIDR(v.value) : t('profile.rewards.wallet.pct', { pct: v.value });
+            const discount =
+              v.discountType === 'FREE_UNIT'
+                ? t('profile.rewards.wallet.freeUnit', { n: v.value })
+                : fixed
+                  ? formatIDR(v.value)
+                  : t('profile.rewards.wallet.pct', { pct: v.value });
             return (
               <div
                 key={v.code}

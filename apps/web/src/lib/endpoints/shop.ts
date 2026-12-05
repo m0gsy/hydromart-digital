@@ -291,8 +291,8 @@ export const shop = {
 
   vouchers: {
     quote: '/vouchers/api/v1/vouchers/quote',
-    // The current customer's voucher wallet (active vouchers + per-customer status).
-    me: '/vouchers/api/v1/vouchers/me',
+    // The current customer's voucher wallet (active vouchers + per-customer status). The flag opts this client in to FREE_UNIT vouchers; a client without it never sees one (old app builds render it as 'Diskon 1%').
+    me: '/vouchers/api/v1/vouchers/me?supports=FREE_UNIT',
     // The cashier's one-tap list: an identified buyer's GRANTED vouchers usable at this depot.
     counter: (customerId: string, depotId: string) =>
       `/vouchers/api/v1/vouchers/counter?customerId=${encodeURIComponent(customerId)}&depotId=${encodeURIComponent(depotId)}`,

@@ -267,14 +267,14 @@ describe('voucherLinesFor (item 5 B)', () => {
       },
     });
     expect(lines).toEqual([
-      { productId: 'p1', categoryId: 'c1', lineTotal: 32000 },
-      { productId: 'p2', categoryId: null, lineTotal: 5000 },
+      { productId: 'p1', categoryId: 'c1', lineTotal: 32000, quantity: 4, unitPrice: 8000 },
+      { productId: 'p2', categoryId: null, lineTotal: 5000, quantity: 1, unitPrice: 20000 },
     ]);
   });
 
   it('is just the line totals when there is no promo', () => {
     expect(voucherLinesFor({ items: [item('p1', 2, 40000, 'c1')] })).toEqual([
-      { productId: 'p1', categoryId: 'c1', lineTotal: 40000 },
+      { productId: 'p1', categoryId: 'c1', lineTotal: 40000, quantity: 2, unitPrice: 20000 },
     ]);
   });
 });

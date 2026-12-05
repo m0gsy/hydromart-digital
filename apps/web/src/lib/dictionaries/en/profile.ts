@@ -24,6 +24,7 @@ export const profile: typeof base = {
       history: 'Points history',
       empty: 'No vouchers yet. Earn points and level up to unlock them.',
       pct: '{pct}% off',
+      freeUnit: 'Free {n} gallon(s)',
       minSpend: 'Min. spend {amount}',
       scopedProduct: 'Only for {name}',
       scopedCategory: 'Only for the {name} category',
