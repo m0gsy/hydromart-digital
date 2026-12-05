@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { InternalAuthGuard } from '@hydromart/platform';
+import { InternalAuthGuard, IS_PUBLIC_KEY } from '@hydromart/platform';
 
 import { AppGallonBuyersRepository } from '../../src/application/ports/app-gallon-buyers.repository';
 import { AppGallonBuyersController } from '../../src/modules/app-gallon-buyers.controller';
@@ -40,7 +40,7 @@ describe('AppGallonBuyersController (galon ke-6)', () => {
 
   it('is internal-key only: public to the JWT guard, guarded by InternalAuthGuard', () => {
     const handler = AppGallonBuyersController.prototype.find;
-    expect(Reflect.getMetadata('isPublic', handler)).toBe(true);
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBe(true);
     expect(Reflect.getMetadata('__guards__', handler)).toContain(InternalAuthGuard);
   });
 
@@ -56,5 +56,22 @@ describe('AppGallonBuyersController (galon ke-6)', () => {
     expect(await errors({ minGallons: '1001' })).toBeGreaterThan(0);
     expect(await errors({ minGallons: '2.5' })).toBeGreaterThan(0);
     expect(await errors({ minGallons: undefined })).toBeGreaterThan(0);
+  });
+
+  it('accepts the inclusive boundaries', async () => {
+    expect(await errors({ minGallons: '1' })).toBe(0);
+    expect(await errors({ minGallons: '1000' })).toBe(0);
+    expect(await errors({ until: SINCE })).toBe(0);
+  });
+
+  it('fails closed on an instant without an explicit zone', async () => {
+    for (const bad of ['2026-12-05', '2026-12-05T00:00:00']) {
+      expect(await errors({ since: bad })).toBeGreaterThan(0);
+      expect(await errors({ until: bad })).toBeGreaterThan(0);
+    }
+    for (const ok of [SINCE, '2026-12-05T00:00:00+07:00']) {
+      expect(await errors({ since: ok, until: '2026-12-31T00:00:00Z' })).toBe(0);
+    }
+    expect(await errors({ until: '2026-12-20T00:00:00+07:00' })).toBe(0);
   });
 });
