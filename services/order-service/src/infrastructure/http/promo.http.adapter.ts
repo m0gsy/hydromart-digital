@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { OrderConfigService } from '../../config/order-config.service';
 import { VoucherRejectedError } from '../../domain/errors';
-import { PromoPort, VoucherLine } from '../../application/ports/promo.port';
+import { PromoPort, VoucherChannel, VoucherLine } from '../../application/ports/promo.port';
 
 /**
  * Talks to the promo-service. `quote` fails CLOSED (rejects checkout if the voucher
@@ -118,6 +118,7 @@ export class PromoHttpAdapter implements PromoPort {
     _authorization: string,
     depotId?: string | null,
     lines?: VoucherLine[],
+    channel?: VoucherChannel,
   ): Promise<void> {
     const { internalServiceKey } = this.config;
     if (!internalServiceKey) {
@@ -131,7 +132,7 @@ export class PromoHttpAdapter implements PromoPort {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-internal-key': internalServiceKey },
-        body: JSON.stringify({ code, customerId, orderId, subtotal, shippingFee, depotId, lines }),
+        body: JSON.stringify({ code, customerId, orderId, subtotal, shippingFee, depotId, lines, channel }),
         signal: controller.signal,
       });
       if (!res.ok) {

@@ -23,6 +23,9 @@ export interface VoucherLine {
   unitPrice: number;
 }
 
+/** Where a redeem comes from. promo-service refuses an `appOnly` voucher on the COUNTER (D7). */
+export type VoucherChannel = 'APP' | 'COUNTER';
+
 export interface PromoPort {
   quote(
     code: string,
@@ -72,6 +75,8 @@ export interface PromoPort {
     depotId?: string | null,
     /** Item 5 (B): the SAME lines the quote saw, so redeem burns the figure the quote showed. */
     lines?: VoucherLine[],
+    /** Galon ke-6: the path that spent it. The app checkout sends APP, the till COUNTER. */
+    channel?: VoucherChannel,
   ): Promise<void>;
 
   /**

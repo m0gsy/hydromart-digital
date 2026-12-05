@@ -4211,6 +4211,8 @@ describe('OrderService', () => {
     ];
     expect(promo.quoteCalls[0].lines).toEqual(expected);
     expect(promo.redeemCalls[0].lines).toEqual(expected);
+    expect(promo.redeemCalls[0].channel).toBe('APP');
+    expect(promo.redeemCalls[0].channel).not.toBe('COUNTER');
   });
 
   it('item 5 B: a SPECIAL_PRICE-lowered, non-free line sends its post-promo unitPrice and quantity to quote and redeem', async () => {

@@ -2105,6 +2105,8 @@ describe('OrderService.walkInSale', () => {
       ];
       expect(promo.quoteForCalls[0].lines).toEqual(expected);
       expect(promo.redeemCalls[0].lines).toEqual(expected);
+      expect(promo.redeemCalls[0].channel).toBe('COUNTER');
+      expect(promo.redeemCalls[0].channel).not.toBe('APP');
     });
 
     it('item 5 B: a special-price-lowered, non-free line sends its post-promo unitPrice and quantity to quoteFor and redeem', async () => {

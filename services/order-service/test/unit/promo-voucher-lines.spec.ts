@@ -40,6 +40,17 @@ describe('voucher lines (item 5 B, galon ke-6: qty + unit price)', () => {
     expect(sent()).toMatchObject({ orderId: 'o', depotId: 'd1', lines: LINES });
   });
 
+  it('redeem puts the channel on the wire, and omits it when the caller names none', async () => {
+    await new PromoHttpAdapter(config).redeem('X', 'c', 'o', 1, 0, '', 'd1', LINES, 'COUNTER');
+    expect(sent().channel).toBe('COUNTER');
+    fetchMock.mockClear();
+    await new PromoHttpAdapter(config).redeem('X', 'c', 'o', 1, 0, '', 'd1', LINES, 'APP');
+    expect(sent().channel).toBe('APP');
+    fetchMock.mockClear();
+    await new PromoHttpAdapter(config).redeem('X', 'c', 'o', 1, 0, '', 'd1', LINES);
+    expect(sent()).not.toHaveProperty('channel');
+  });
+
   it('voucherLinesFor builds one line per FINAL item with its quantity and post-promo unit price; free rows are 0; uncategorised is null', () => {
     const lines = voucherLinesFor(
       [
