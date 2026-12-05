@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { TOKEN_AUDIENCE, TOKEN_ISSUER } from '@hydromart/platform';
 
-import { INestApplication, VersioningType } from '@nestjs/common';
+import { INestApplication, Logger, VersioningType } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -16,6 +16,9 @@ import { InMemoryPromotionRepository, InMemoryVoucherRepository } from '../suppo
 
 const SECRET = 'test-access-secret-that-is-long-enough-01';
 const INTERNAL_KEY = 'test-internal-service-key-0123456789';
+
+// What the stubbed order-service buyers port answers; each test sets it.
+const buyers: { customerIds: string[]; truncated: boolean } = { customerIds: [], truncated: false };
 
 describe('Voucher HTTP flows (e2e)', () => {
   let app: INestApplication;
@@ -52,6 +55,8 @@ describe('Voucher HTTP flows (e2e)', () => {
       .useValue(prismaStub)
       .overrideProvider(PROMO_TOKENS.VoucherRepository)
       .useValue(new InMemoryVoucherRepository())
+      .overrideProvider(PROMO_TOKENS.AppGallonBuyers)
+      .useValue({ find: async () => ({ ...buyers }) })
       .overrideProvider(PROMO_TOKENS.PromotionRepository)
       .useValue(new InMemoryPromotionRepository())
       .compile();
@@ -195,6 +200,116 @@ describe('Voucher HTTP flows (e2e)', () => {
       totalUses: 0,
       grossAffectedOrderValueIdr: 0,
       orderValueSource: 'not_applicable',
+    });
+  });
+
+  describe('galon ke-6 milestone sweep', () => {
+    // The redeem DTO requires UUID ids, so the grant holder is a UUID rather than 'c1'.
+    const GALLON = randomUUID();
+    const HOLDER = randomUUID();
+    const sweep = () => request(server()).post('/api/v1/vouchers/internal/milestone-grants');
+
+    it('is guarded by the internal key and wired: 401 without it, an empty sweep with it', async () => {
+      await sweep().expect(401);
+      await sweep().set(internal('wrong-key')).expect(401);
+      const res = await sweep().set(internal(INTERNAL_KEY)).expect(200);
+      expect(res.body).toEqual({ vouchers: 0, candidates: 0, granted: 0 });
+    });
+
+    it('grants a milestone voucher once through HTTP, a second sweep grants nothing', async () => {
+      await request(server())
+        .post('/api/v1/vouchers')
+        .set(auth(marketingToken))
+        .send({
+          code: 'GALON6',
+          discountType: 'FREE_UNIT',
+          value: 1,
+          productId: GALLON,
+          audience: 'GRANTED',
+          appOnly: true,
+          grantAfterAppGallons: 5,
+          validFrom: '2020-01-01T00:00:00.000Z',
+        })
+        .expect(201);
+      buyers.customerIds = [HOLDER];
+      buyers.truncated = false;
+
+      const first = await sweep().set(internal(INTERNAL_KEY)).expect(200);
+      expect(first.body).toEqual({ vouchers: 1, candidates: 1, granted: 1 });
+      const second = await sweep().set(internal(INTERNAL_KEY)).expect(200);
+      expect(second.body).toEqual({ vouchers: 1, candidates: 1, granted: 0 });
+    });
+
+    it('a truncated buyers list fails the sweep with a 500 so the cron reports FAILED', async () => {
+      buyers.customerIds = [HOLDER];
+      buyers.truncated = true;
+      const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      try {
+        // A plain Error is not a DomainError, so AllExceptionsFilter answers INTERNAL_ERROR / 500.
+        const res = await sweep().set(internal(INTERNAL_KEY)).expect(500);
+        expect(res.body.code).toBe('INTERNAL_ERROR');
+        expect(logged).toHaveBeenCalled(); // the filter logged it; silenced to keep output clean
+      } finally {
+        logged.mockRestore();
+        buyers.truncated = false;
+      }
+    });
+
+    it('refuses the app-only voucher at the till: 422 VOUCHER_APP_ONLY', async () => {
+      const res = await request(server())
+        .post('/api/v1/vouchers/redeem')
+        .set(internal(INTERNAL_KEY))
+        .send({
+          code: 'GALON6',
+          customerId: HOLDER,
+          orderId: randomUUID(),
+          subtotal: 60000,
+          channel: 'COUNTER',
+        })
+        .expect(422);
+      expect(res.body.code).toBe('VOUCHER_APP_ONLY');
+    });
+
+    it('spends the voucher in the app: exactly one unit (8000), not the shipping, not the line', async () => {
+      const res = await request(server())
+        .post('/api/v1/vouchers/redeem')
+        .set(internal(INTERNAL_KEY))
+        .send({
+          code: 'GALON6',
+          customerId: HOLDER,
+          orderId: randomUUID(),
+          subtotal: 24000,
+          shippingFee: 5000,
+          channel: 'APP',
+          lines: [{ productId: GALLON, categoryId: null, lineTotal: 24000, quantity: 3, unitPrice: 8000 }],
+        });
+      // Also proves the refused COUNTER attempt above consumed nothing.
+      expect(res.status).toBe(200);
+      expect(res.body.discountApplied).toBe(8000);
+    });
+
+    describe('GET /vouchers/me query handling', () => {
+      const wallet = (qs: string) => {
+        const token = app
+          .get(JwtService)
+          .sign(
+            { sub: HOLDER, role: Role.CUSTOMER, phone: '+62' },
+            { secret: app.get(ConfigService).getOrThrow<string>('JWT_ACCESS_SECRET'), issuer: TOKEN_ISSUER, audience: TOKEN_AUDIENCE },
+          );
+        return request(server()).get(`/api/v1/vouchers/me${qs}`).set(auth(token));
+      };
+      const codes = (body: Array<{ code: string }>) => body.map((v) => v.code);
+
+      it('hides FREE_UNIT with no param, and ignores an unknown param (no 400)', async () => {
+        expect(codes((await wallet('').expect(200)).body)).not.toContain('GALON6');
+        expect(codes((await wallet('?foo=1').expect(200)).body)).not.toContain('GALON6');
+      });
+
+      it('shows FREE_UNIT for supports=FREE_UNIT, even beside an unknown param or a repeated supports', async () => {
+        expect(codes((await wallet('?supports=FREE_UNIT').expect(200)).body)).toContain('GALON6');
+        expect(codes((await wallet('?supports=FREE_UNIT&foo=1').expect(200)).body)).toContain('GALON6');
+        expect(codes((await wallet('?supports=X&supports=FREE_UNIT').expect(200)).body)).toContain('GALON6');
+      });
     });
   });
 });

@@ -271,6 +271,13 @@ describe("the identified buyer's own vouchers, one tap", () => {
     expect(voucherPaths[0]).toContain('depotId=depot-1');
   });
 
+  it('words a free-unit voucher as "Gratis N galon" on the till chip', async () => {
+    granted = [voucher({ code: 'GALON1', discountType: 'FREE_UNIT', value: 1, minSpend: 0 })];
+    await openTill();
+    await identifyBuyer();
+    expect(await screen.findByRole('button', { name: /GALON1 · Gratis 1 galon/ })).toBeTruthy();
+  });
+
   it('fills the voucher box on a tap, prices with it, and clears on a second tap', async () => {
     granted = [voucher()];
     await openTill();

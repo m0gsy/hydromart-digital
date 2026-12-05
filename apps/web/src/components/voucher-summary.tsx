@@ -34,14 +34,16 @@ export function VoucherSummary({
 }) {
   const { t } = useT();
   const L = (k: string, vars?: Record<string, string | number>) => t(`hq.vouchers.list.${k}`, vars);
-  const F = (k: string) => t(`hq.forms.voucher.${k}`);
+  const F = (k: string, vars?: Record<string, string | number>) => t(`hq.forms.voucher.${k}`, vars);
   const state = voucherState(v);
   const discount =
-    v.discountType === 'FREE_SHIPPING'
-      ? F('freeShip')
-      : v.discountType === 'PERCENTAGE'
-        ? `${v.value}%${v.maxDiscount ? ` · ${F('maxDiscount')} ${formatIDR(v.maxDiscount)}` : ''}`
-        : formatIDR(v.value);
+    v.discountType === 'FREE_UNIT'
+      ? F('freeUnitSummary', { n: v.value })
+      : v.discountType === 'FREE_SHIPPING'
+        ? F('freeShip')
+        : v.discountType === 'PERCENTAGE'
+          ? `${v.value}%${v.maxDiscount ? ` · ${F('maxDiscount')} ${formatIDR(v.maxDiscount)}` : ''}`
+          : formatIDR(v.value);
   const when =
     v.validFrom && v.validUntil
       ? L('validRange', { from: formatDate(v.validFrom), to: formatDate(v.validUntil) })
@@ -60,6 +62,7 @@ export function VoucherSummary({
         <Badge tone="neutral">{L(v.audience === 'GRANTED' ? 'granted' : 'public')}</Badge>
         <Badge tone="neutral">{v.depotId ? depotName(v.depotId) : L('allDepots')}</Badge>
         {(v.productId || v.categoryId) && <Badge tone="neutral">{F('scopedBadge')}</Badge>}
+        {v.appOnly && <Badge tone="neutral">{F('appOnlyBadge')}</Badge>}
       </p>
       {v.description && <p className="truncate text-sm text-muted">{v.description}</p>}
       <p className="text-sm">

@@ -212,3 +212,18 @@ describe('an agen price cancels the voucher preview (CA-3-13)', () => {
     expect(screen.queryByText(/HEMAT5K/)).toBeNull();
   });
 });
+
+describe('a FREE_UNIT quote (galon ke-6)', () => {
+  it('shows the free gallon as a rupiah goods discount and sends unit price on the voucher lines', async () => {
+    const user = userEvent.setup();
+    post.mockResolvedValue({ code: 'HEMAT5K', discount: 7_000, discountType: 'FREE_UNIT' });
+    await draw();
+    await applyVoucher(user);
+
+    const row = (await screen.findByText('Voucher HEMAT5K')).parentElement!;
+    expect(row.textContent).toMatch(/−\s*Rp\s*7\.000/);
+    expect(quoteCalls()[0]![1]).toMatchObject({
+      lines: [{ productId: 'p1', quantity: 1, unitPrice: 20_000 }],
+    });
+  });
+});

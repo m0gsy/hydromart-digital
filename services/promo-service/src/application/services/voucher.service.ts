@@ -3,10 +3,13 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   DuplicateVoucherCodeError,
   InvalidVoucherValueError,
+  MilestoneCandidatesTruncatedError,
+  VoucherAppOnlyError,
   VoucherNotFoundError,
 } from '../../domain/errors';
 import {
   DiscountType,
+  VoucherChannel,
   VoucherLine,
   VoucherStatus,
   classifyVoucherStatus,
@@ -15,6 +18,7 @@ import {
   validateVoucher,
 } from '../../domain/voucher';
 import { Page, buildPage } from '../pagination';
+import { AppGallonBuyersPort } from '../ports/app-gallon-buyers.port';
 import { CustomerLookupPort } from '../ports/customer-lookup.port';
 import { NotificationPort } from '../ports/notification.port';
 import { PromoRuleRepository } from '../ports/promo-rule.repository';
@@ -27,6 +31,8 @@ import {
 } from '../ports/voucher.repository';
 import { PROMO_TOKENS } from '../tokens';
 import { BUSINESS_TIME_ZONE, assertFresh, localDayKey } from '@hydromart/platform';
+
+const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export interface QuoteResult {
   code: string;
@@ -96,6 +102,11 @@ export class VoucherService {
     @Optional()
     @Inject(PROMO_TOKENS.PromoRuleRepository)
     private readonly rules?: PromoRuleRepository,
+    // Galon ke-6. Optional like `rules`, so existing construction sites keep working; absent,
+    // `grantMilestones` refuses to run instead of silently reporting "0 granted".
+    @Optional()
+    @Inject(PROMO_TOKENS.AppGallonBuyers)
+    private readonly buyers?: AppGallonBuyersPort,
   ) {}
 
   /**
@@ -124,6 +135,60 @@ export class VoucherService {
       }
     }
     return { voucher, granted };
+  }
+
+  /**
+   * Galon ke-6: grant each milestone voucher to every customer order-service says reached its
+   * threshold. `grant` is unique per (voucher, customer) and notifies on the first grant only, so
+   * running this every 15 minutes is safe and the first run backfills from validFrom.
+   * Failures never hide: one voucher's failure (buyers source down, or the list truncated at its cap)
+   * does not stop the others, and after the loop the sweep throws the first error plus a count, so
+   * the cron reports FAILED and alerts. A truncated list is granted in full FIRST, then fails.
+   * A voucher past validUntil is not swept, because its grant could not be spent.
+   */
+  async grantMilestones(now: Date): Promise<{ vouchers: number; candidates: number; granted: number }> {
+    if (!this.buyers) throw new Error('App gallon buyers source is not configured');
+    const vouchers = await this.repo.findMilestoneVouchers(now);
+    let candidates = 0;
+    let granted = 0;
+    const failures: string[] = [];
+    for (const voucher of vouchers) {
+      try {
+        const { customerIds, truncated } = await this.buyers.find({
+          since: voucher.validFrom as Date,
+          until: voucher.validUntil ?? now,
+          depotId: voucher.depotId,
+          minGallons: voucher.grantAfterAppGallons as number,
+        });
+        candidates += customerIds.length;
+        // ponytail: every sweep re-runs grant() once per candidate (findById + an insert attempt);
+        // fine up to the 10000 cap inside the scheduler's 600 s timeout. Upgrade path: skip
+        // already-granted ids in one query.
+        let failedGrants = 0;
+        let firstGrantError: string | undefined;
+        for (const customerId of customerIds) {
+          try {
+            if ((await this.grant(voucher.id, customerId)).granted) granted += 1;
+          } catch (e) {
+            failedGrants += 1;
+            firstGrantError ??= messageOf(e);
+          }
+        }
+        // Report both signals: a failed grant must not hide a truncated list, or the reverse.
+        const problems: string[] = [];
+        if (failedGrants > 0) {
+          problems.push(`${voucher.code}: ${failedGrants} grant(s) failed, first: ${firstGrantError}`);
+        }
+        if (truncated) problems.push(new MilestoneCandidatesTruncatedError(voucher.code).message);
+        if (problems.length > 0) throw new Error(problems.join('; '));
+      } catch (e) {
+        failures.push(messageOf(e));
+      }
+    }
+    if (failures.length > 0) {
+      throw new Error(`${failures[0]} (${failures.length} of ${vouchers.length} milestone vouchers failed)`);
+    }
+    return { vouchers: vouchers.length, candidates, granted };
   }
 
   /**
@@ -172,14 +237,26 @@ export class VoucherService {
    * through — checked none of them. A voucher created at a legal 20% could be PATCHed to
    * 500% afterwards, which is the same defect CA-2-65 closed on the other door.
    */
-  private assertMoneySane(discountType: DiscountType | undefined, value: number | undefined): void {
+  private assertMoneySane(
+    discountType: DiscountType | undefined,
+    value: number | undefined,
+    maxDiscount?: number | null,
+  ): void {
     if (discountType === undefined || value === undefined) return;
-    // FREE_SHIPPING waives the delivery fee and needs no `value`; percent/fixed do.
+    // FREE_SHIPPING waives the delivery fee and needs no `value`; percent/fixed/free-unit do.
     if (discountType !== DiscountType.FREE_SHIPPING && value <= 0) {
       throw new InvalidVoucherValueError();
     }
     if (discountType === DiscountType.PERCENTAGE && value > 100) {
       throw new InvalidVoucherValueError(`A percentage voucher cannot exceed 100% — got ${value}.`);
+    }
+    if (discountType === DiscountType.FREE_UNIT) {
+      if (!Number.isInteger(value) || value > 99) {
+        throw new InvalidVoucherValueError(`Jumlah gratis harus 1 sampai 99 — got ${value}.`);
+      }
+      if (maxDiscount != null) {
+        throw new InvalidVoucherValueError('Voucher gratis galon tidak memakai maks diskon.');
+      }
     }
   }
 
@@ -199,6 +276,37 @@ export class VoucherService {
     if ((productId || categoryId) && discountType === DiscountType.FREE_SHIPPING) {
       throw new InvalidVoucherValueError('Voucher gratis ongkir tidak bisa dibatasi ke produk.');
     }
+    if (discountType === DiscountType.FREE_UNIT && !productId && !categoryId) {
+      throw new InvalidVoucherValueError('Voucher gratis galon harus dibatasi ke satu produk atau kategori.');
+    }
+  }
+
+  /** Auto-grant needs somebody to grant to (GRANTED) and a start to count from (D3). */
+  private assertAutoGrantSane(
+    grantAfter: number | null | undefined,
+    audience: string | undefined,
+    validFrom: Date | null | undefined,
+    perCustomerLimit: number,
+  ): void {
+    if (grantAfter == null) return;
+    if (!Number.isInteger(grantAfter) || grantAfter < 1 || grantAfter > 1000) {
+      throw new InvalidVoucherValueError('Ambang galon harus bilangan bulat 1 sampai 1000.');
+    }
+    if (audience !== 'GRANTED') {
+      throw new InvalidVoucherValueError('Pemberian otomatis hanya untuk voucher khusus pelanggan.');
+    }
+    if (!validFrom) {
+      throw new InvalidVoucherValueError('Pemberian otomatis butuh tanggal mulai berlaku.');
+    }
+    // D1: the grant is once per customer, so the voucher it hands out is spendable once too.
+    if (perCustomerLimit !== 1) {
+      throw new InvalidVoucherValueError('Voucher hadiah otomatis hanya boleh dipakai 1 kali per pelanggan.');
+    }
+  }
+
+  /** D7: an app-only voucher is never spent at the till. An absent channel is a legacy caller. */
+  private assertChannel(voucher: Pick<VoucherRecord, 'appOnly'>, channel?: VoucherChannel): void {
+    if (voucher.appOnly && channel === 'COUNTER') throw new VoucherAppOnlyError();
   }
 
   /** Create a voucher (admin). Code is stored UPPERCASE and must be unique. */
@@ -210,8 +318,9 @@ export class VoucherService {
      * Rp 50.000 fixed voucher. PRM-6 moved it into `assertMoneySane`, which the PATCH door
      * runs too.
      */
-    this.assertMoneySane(input.discountType, input.value);
+    this.assertMoneySane(input.discountType, input.value, input.maxDiscount);
     this.assertScopeSane(input.discountType, input.productId, input.categoryId);
+    this.assertAutoGrantSane(input.grantAfterAppGallons, input.audience, input.validFrom, input.perCustomerLimit ?? 1);
     if (await this.repo.findByCode(code)) throw new DuplicateVoucherCodeError(code);
     return this.repo.create({ ...input, code });
   }
@@ -231,11 +340,21 @@ export class VoucherService {
     assertFresh(current.updatedAt, seenUpdatedAt);
     // PRM-6: the same money rules `create` enforces. A patch that changes only the value
     // is judged against the type the voucher already has.
-    this.assertMoneySane(patch.discountType ?? current.discountType, patch.value ?? current.value);
+    this.assertMoneySane(
+      patch.discountType ?? current.discountType,
+      patch.value ?? current.value,
+      patch.maxDiscount === undefined ? current.maxDiscount : patch.maxDiscount,
+    );
     this.assertScopeSane(
       patch.discountType ?? current.discountType,
       patch.productId === undefined ? current.productId : patch.productId,
       patch.categoryId === undefined ? current.categoryId : patch.categoryId,
+    );
+    this.assertAutoGrantSane(
+      patch.grantAfterAppGallons === undefined ? current.grantAfterAppGallons : patch.grantAfterAppGallons,
+      patch.audience ?? current.audience,
+      patch.validFrom === undefined ? current.validFrom : patch.validFrom,
+      patch.perCustomerLimit ?? current.perCustomerLimit,
     );
     return this.repo.update(id, patch, current.updatedAt);
   }
@@ -365,8 +484,10 @@ export class VoucherService {
     shippingFee = 0,
     depotId?: string | null,
     lines?: readonly VoucherLine[],
+    channel?: VoucherChannel,
   ): Promise<QuoteResult> {
     const voucher = await this.getByCode(code);
+    this.assertChannel(voucher, channel);
     // PRM-4: a GRANTED voucher is only spendable by the people it was given to.
     const granted = await this.repo.hasGrant(voucher.id, customerId);
     const customerRedemptionCount = await this.repo.countRedemptions(voucher.id, customerId);
@@ -377,6 +498,7 @@ export class VoucherService {
       voucher,
       eligibleSubtotal(voucher, subtotal, lines),
       shippingFee,
+      lines,
     );
     validateVoucher(
       voucher,
@@ -427,6 +549,7 @@ export class VoucherService {
     shippingFee = 0,
     depotId?: string | null,
     lines?: readonly VoucherLine[],
+    channel?: VoucherChannel,
   ): Promise<RedeemResult> {
     const existing = await this.repo.findRedemptionByOrder(orderId);
     if (existing) {
@@ -444,10 +567,12 @@ export class VoucherService {
     const redemption = await this.repo.redeemAtomic(
       { voucherId: voucher.id, voucherCode: voucher.code, customerId, orderId },
       ({ usedCount, customerRedemptions, burned }) => {
+        this.assertChannel(voucher, channel);
         const discount = computeDiscount(
           voucher,
           eligibleSubtotal(voucher, subtotal, lines),
           shippingFee,
+          lines,
         );
         // Throws on a cap violation, which rolls the transaction back — so a voucher that
         // ran out between quote and redeem burns nothing.
@@ -471,16 +596,18 @@ export class VoucherService {
    * The customer's voucher wallet (spec 4a): every active voucher with a
    * per-customer status (available / used / expired / upcoming / sold-out).
    */
-  async myVouchers(customerId: string): Promise<WalletVoucher[]> {
+  async myVouchers(customerId: string, hideFreeUnit = false): Promise<WalletVoucher[]> {
     const now = new Date();
     // PRM-4: the repository returns only what this customer may spend — every PUBLIC code
     // plus the GRANTED ones addressed to them. The rule lives in the query rather than in
     // this mapper, because a filter in the reader is the kind that gets missed.
     const rows = await this.repo.listForCustomer(customerId);
-    return rows.map(({ voucher, customerRedemptions }) => ({
-      voucher,
-      status: classifyVoucherStatus(voucher, now, customerRedemptions),
-    }));
+    return rows
+      .filter(({ voucher }) => !(hideFreeUnit && voucher.discountType === DiscountType.FREE_UNIT))
+      .map(({ voucher, customerRedemptions }) => ({
+        voucher,
+        status: classifyVoucherStatus(voucher, now, customerRedemptions),
+      }));
   }
 
   /**
@@ -494,7 +621,7 @@ export class VoucherService {
     return rows
       .filter(
         ({ voucher, granted }) =>
-          granted && (voucher.depotId == null || voucher.depotId === depotId),
+          granted && !voucher.appOnly && (voucher.depotId == null || voucher.depotId === depotId),
       )
       .map(({ voucher, customerRedemptions }) => ({
         voucher,

@@ -33,6 +33,9 @@ export interface VoucherForm {
   validUntil: string;
   /** '' = every depot, which only head office may choose. */
   depotId: string;
+  appOnly: boolean;
+  /** Blank = never auto-granted. Only used when audience is GRANTED. */
+  grantAfterAppGallons: string;
   active: boolean;
 }
 
@@ -52,6 +55,8 @@ export const emptyVoucherForm = (depotId = ''): VoucherForm => ({
   validFrom: '',
   validUntil: '',
   depotId,
+  appOnly: false,
+  grantAfterAppGallons: '',
   active: true,
 });
 
@@ -76,6 +81,8 @@ export function voucherFormFrom(v: Voucher): VoucherForm {
     validFrom: day(v.validFrom),
     validUntil: day(v.validUntil),
     depotId: v.depotId ?? '',
+    appOnly: v.appOnly === true,
+    grantAfterAppGallons: num(v.grantAfterAppGallons),
     active: v.active,
   };
 }
@@ -99,6 +106,17 @@ export function voucherFormProblem(
     if (!f.value.trim() || !(value > 0)) return 'needValue';
     if (f.discountType === 'PERCENTAGE' && value > 100) return 'percentTooHigh';
     if (f.productId && f.categoryId) return 'scopeBoth';
+    if (f.discountType === 'FREE_UNIT') {
+      if (!Number.isInteger(value) || value > 99) return 'freeUnitRange';
+      if (!f.productId && !f.categoryId) return 'needScope';
+    }
+  }
+  if (f.audience === 'GRANTED' && f.grantAfterAppGallons.trim() !== '') {
+    const n = Number(f.grantAfterAppGallons);
+    if (!Number.isInteger(n) || n < 1 || n > 1000) return 'grantRange';
+    if (!f.validFrom) return 'needStart';
+    // D1: one free gallon per customer, so the voucher is spendable once (an empty box saves as 1).
+    if ((f.perCustomerLimit.trim() === '' ? 1 : Number(f.perCustomerLimit)) !== 1) return 'grantOncePerCustomer';
   }
   if (f.validFrom && f.validUntil && f.validUntil < f.validFrom) return 'endBeforeStart';
   if (depotRequired && !f.depotId) return 'needDepot';
@@ -126,6 +144,9 @@ export function voucherFormToPayload(f: VoucherForm, mode: 'create' | 'edit'): V
     productId: goods ? f.productId || null : null,
     categoryId: goods ? f.categoryId || null : null,
     depotId: f.depotId || null,
+    appOnly: f.appOnly,
+    // Only a GRANTED voucher can be auto-granted; flipping the audience back clears the threshold.
+    grantAfterAppGallons: f.audience === 'GRANTED' ? (int(f.grantAfterAppGallons) ?? null) : null,
     active: f.active,
   };
   if (mode === 'create') payload.code = f.code.trim().toUpperCase();

@@ -24,6 +24,7 @@ const KINDS: { type: DiscountType; key: string }[] = [
   { type: 'PERCENTAGE', key: 'percent' },
   { type: 'FIXED', key: 'nominal' },
   { type: 'FREE_SHIPPING', key: 'freeShip' },
+  { type: 'FREE_UNIT', key: 'freeUnit' },
 ];
 
 const AUDIENCES: { value: VoucherAudience; key: string }[] = [
@@ -145,7 +146,7 @@ export function VoucherForm({
 
       <div>
         <p className="mb-1.5 text-sm font-medium">{T('type')}</p>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {KINDS.map((k) => (
             <RadioCard key={k.type} selected={form.discountType === k.type} onSelect={() => set('discountType')(k.type)}>
               <span className="font-semibold">{T(k.key)}</span>
@@ -156,13 +157,23 @@ export function VoucherForm({
 
       {goods && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={T('value')} htmlFor="vf-value" hint={form.discountType === 'PERCENTAGE' ? '1–100' : T('valueRupiahHint')}>
+          <Field
+            label={form.discountType === 'FREE_UNIT' ? T('freeUnitValue') : T('value')}
+            htmlFor="vf-value"
+            hint={
+              form.discountType === 'PERCENTAGE'
+                ? '1–100'
+                : form.discountType === 'FREE_UNIT'
+                  ? T('freeUnitHint')
+                  : T('valueRupiahHint')
+            }
+          >
             <Input
               id="vf-value"
               type="number"
               value={form.value}
               onChange={text('value')}
-              placeholder={form.discountType === 'PERCENTAGE' ? '10' : '5000'}
+              placeholder={form.discountType === 'PERCENTAGE' ? '10' : form.discountType === 'FREE_UNIT' ? '1' : '5000'}
             />
           </Field>
           {form.discountType === 'PERCENTAGE' && (
@@ -199,6 +210,24 @@ export function VoucherForm({
           <Input id="vf-until" type="date" value={form.validUntil} onChange={text('validUntil')} />
         </Field>
       </div>
+
+      <div className="text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={form.appOnly} onChange={(e) => set('appOnly')(e.target.checked)} />
+          {T('appOnly')}
+        </label>
+        <p className="mt-0.5 text-xs text-muted">{T('appOnlyHint')}</p>
+      </div>
+      <Field label={T('grantAfter')} htmlFor="vf-grant" hint={T('grantAfterHint')}>
+        <Input
+          id="vf-grant"
+          type="number"
+          value={form.grantAfterAppGallons}
+          onChange={text('grantAfterAppGallons')}
+          disabled={form.audience !== 'GRANTED'}
+          placeholder="5"
+        />
+      </Field>
 
       {voucher && (
         <label className="flex items-center gap-2 text-sm">

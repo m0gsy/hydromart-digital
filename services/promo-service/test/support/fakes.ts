@@ -104,6 +104,8 @@ export class InMemoryVoucherRepository implements VoucherRepository {
       budgetCap: data.budgetCap ?? null,
       // PRM-4: omitted means PUBLIC, which is what every voucher used to be.
       audience: data.audience ?? 'PUBLIC',
+      appOnly: data.appOnly ?? false,
+      grantAfterAppGallons: data.grantAfterAppGallons ?? null,
       usedCount: 0,
       active: data.active ?? true,
       createdAt: now,
@@ -146,7 +148,7 @@ export class InMemoryVoucherRepository implements VoucherRepository {
     return { items: all.slice(start, start + limit).map((v) => ({ ...v })), total: all.length };
   }
 
-  /** What edemptionsInWindow answers; tests set it. */
+  /** What redemptionsInWindow answers; tests set it. */
   windowRedemptions: RedemptionInWindow[] = [];
   async redemptionsInWindow(_from: Date, _to: Date, limit: number): Promise<RedemptionInWindow[]> {
     return this.windowRedemptions.slice(0, limit);
@@ -360,6 +362,20 @@ export class InMemoryVoucherRepository implements VoucherRepository {
     }
     this.grants.push({ voucherId, customerId });
     return true;
+  }
+
+  async findMilestoneVouchers(now: Date): Promise<VoucherRecord[]> {
+    return this.vouchers
+      .filter(
+        (v) =>
+          v.active &&
+          v.audience === 'GRANTED' &&
+          v.grantAfterAppGallons !== null &&
+          v.validFrom !== null &&
+          v.validFrom.getTime() <= now.getTime() &&
+          (v.validUntil === null || v.validUntil.getTime() >= now.getTime()),
+      )
+      .map((v) => ({ ...v }));
   }
 }
 

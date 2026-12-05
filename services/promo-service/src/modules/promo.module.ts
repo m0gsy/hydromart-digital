@@ -22,6 +22,7 @@ import { CustomerLookupHttpAdapter } from '../infrastructure/http/customer-looku
 import { NotificationHttpAdapter } from '../infrastructure/http/notification.http.adapter';
 import { DepotNameHttpAdapter } from '../infrastructure/http/depot-name.http.adapter';
 import { HeldDepotsHttpAdapter } from '../infrastructure/http/held-depots.http.adapter';
+import { AppGallonBuyersHttpAdapter } from '../infrastructure/http/app-gallon-buyers.http.adapter';
 import { OrderValueHttpAdapter } from '../infrastructure/http/order-value.http.adapter';
 import { LocalDiskStorageAdapter } from '../infrastructure/storage/local-disk-storage.adapter';
 import { S3StorageAdapter } from '../infrastructure/storage/s3-storage.adapter';
@@ -43,6 +44,7 @@ export const providers: Provider[] = [
   { provide: PROMO_TOKENS.CustomerLookup, useClass: CustomerLookupHttpAdapter },
   { provide: PROMO_TOKENS.Notification, useClass: NotificationHttpAdapter },
   { provide: PROMO_TOKENS.OrderValues, useClass: OrderValueHttpAdapter },
+  { provide: PROMO_TOKENS.AppGallonBuyers, useClass: AppGallonBuyersHttpAdapter },
   { provide: PROMO_TOKENS.HeldDepots, useClass: HeldDepotsHttpAdapter },
   { provide: PROMO_TOKENS.DepotName, useClass: DepotNameHttpAdapter },
   {

@@ -1637,11 +1637,13 @@ function WalkIn({ depotId }: { depotId: string }) {
                       {offeredVouchers.map((v) => {
                         const picked = voucher === v.code;
                         const worth =
-                          v.discountType === 'FREE_SHIPPING'
-                            ? t('opsFix.walkIn.grantedVoucherFreeShipping')
-                            : v.discountType === 'PERCENTAGE'
-                              ? t('opsFix.walkIn.grantedVoucherPercent', { pct: v.value })
-                              : formatIDR(v.value);
+                          v.discountType === 'FREE_UNIT'
+                            ? t('opsFix.walkIn.grantedVoucherFreeUnit', { n: v.value })
+                            : v.discountType === 'FREE_SHIPPING'
+                              ? t('opsFix.walkIn.grantedVoucherFreeShipping')
+                              : v.discountType === 'PERCENTAGE'
+                                ? t('opsFix.walkIn.grantedVoucherPercent', { pct: v.value })
+                                : formatIDR(v.value);
                         return (
                           <Button
                             key={v.code}

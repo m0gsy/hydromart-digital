@@ -22,6 +22,7 @@ export const profile = {
       history: 'Riwayat poin',
       empty: 'Belum ada voucher. Kumpulkan poin dan naik tier untuk dapat voucher.',
       pct: 'Diskon {pct}%',
+      freeUnit: 'Gratis {n} galon',
       minSpend: 'Min. belanja {amount}',
       scopedProduct: 'Khusus {name}',
       scopedCategory: 'Khusus kategori {name}',

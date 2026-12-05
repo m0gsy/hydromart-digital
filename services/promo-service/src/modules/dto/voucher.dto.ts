@@ -143,6 +143,21 @@ export class CreateVoucherDto {
   @IsUUID()
   categoryId?: string | null;
 
+  /** Galon ke-6 (D7): spendable on app orders only. */
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  appOnly?: boolean;
+
+  /** Auto-grant after this many qualifying app gallons (1..1000). null = never. Needs audience GRANTED and a validFrom. */
+  @ApiPropertyOptional({ nullable: true, minimum: 1, maximum: 1000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  grantAfterAppGallons?: number | null;
+
   /**
    * Where the code may be spent. Null/omitted = every depot, which only a network-wide role
    * may create: a depot-scoped author (MANAGER) must name a depot in their own scope.
@@ -186,6 +201,22 @@ export class VoucherLineDto {
   @Min(0)
   @Max(INT4_MAX)
   lineTotal!: number;
+
+  @ApiPropertyOptional({ example: 2, description: 'FREE_UNIT: units on the line.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(INT4_MAX)
+  quantity?: number;
+
+  @ApiPropertyOptional({ example: 8000, description: 'FREE_UNIT: the priced unit after automatic promos (a free BOGO row is 0).' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(INT4_MAX)
+  unitPrice?: number;
 }
 
 export class QuoteVoucherDto {
@@ -307,6 +338,12 @@ export class RedeemVoucherDto {
   @ValidateNested({ each: true })
   @Type(() => VoucherLineDto)
   lines?: VoucherLineDto[];
+
+  /** Galon ke-6: who is redeeming. Absent = a legacy caller (the till is already gated by quote/internal). */
+  @ApiPropertyOptional({ enum: ['APP', 'COUNTER'] })
+  @IsOptional()
+  @IsIn(['APP', 'COUNTER'])
+  channel?: 'APP' | 'COUNTER';
 }
 
 /* ---------- Responses ---------- */

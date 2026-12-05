@@ -24,6 +24,10 @@ describe('describeVoucher', () => {
       'gratis ongkir untuk belanja mulai Rp20.000',
     );
   });
+
+  it('words a FREE_UNIT voucher as free units, not as free delivery', () => {
+    expect(describeVoucher({ discountType: 'FREE_UNIT', value: 1, minSpend: 0, maxDiscount: null })).toBe('gratis 1 galon');
+  });
 });
 
 describe('marketingFrequencyOk', () => {

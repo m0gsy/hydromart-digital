@@ -69,7 +69,7 @@ export class VoucherResponseDto {
   code!: string;
   @ApiProperty({ type: String, nullable: true })
   description!: string | null;
-  @ApiProperty({ enum: ['PERCENTAGE', 'FIXED', 'FREE_SHIPPING'] })
+  @ApiProperty({ enum: ['PERCENTAGE', 'FIXED', 'FREE_SHIPPING', 'FREE_UNIT'] })
   discountType!: string;
   @ApiProperty({ type: Number })
   value!: number;
@@ -91,6 +91,10 @@ export class VoucherResponseDto {
   productId!: string | null;
   @ApiProperty({ type: String, nullable: true })
   categoryId!: string | null;
+  @ApiProperty({ type: Boolean })
+  appOnly!: boolean;
+  @ApiProperty({ type: Number, nullable: true })
+  grantAfterAppGallons!: number | null;
   @ApiProperty({ type: Number })
   usedCount!: number;
   @ApiProperty({ type: Boolean })
@@ -302,4 +306,13 @@ export class NotifyExpiringVouchersResponseDto {
   failed!: number;
   @ApiProperty({ type: Boolean, description: 'false when the round failed at something and reminded nobody.' })
   ok!: boolean;
+}
+
+export class MilestoneGrantsResponseDto {
+  @ApiProperty({ type: Number, description: 'Milestone vouchers checked on this tick.' })
+  vouchers!: number;
+  @ApiProperty({ type: Number, description: 'Customers order-service reported as qualifying.' })
+  candidates!: number;
+  @ApiProperty({ type: Number, description: 'Grants newly made (a repeat grant is not counted).' })
+  granted!: number;
 }

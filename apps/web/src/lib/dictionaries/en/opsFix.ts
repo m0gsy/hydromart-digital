@@ -518,6 +518,7 @@ export const opsFix = {
     grantedVouchers: 'Pick one of the buyer’s vouchers',
     grantedVoucherPercent: '{pct}%',
     grantedVoucherFreeShipping: 'Free delivery',
+    grantedVoucherFreeUnit: 'Free {n} gallon(s)',
     grantedVoucherMin: 'min. {min}',
     quoteUnavailable: 'The server has not priced this yet. Try again in a moment.',
     stockShort:

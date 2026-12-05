@@ -98,6 +98,7 @@ export const walkIn = {
   grantedVouchers: 'Pilih voucher pembeli',
   grantedVoucherPercent: '{pct}%',
   grantedVoucherFreeShipping: 'Gratis ongkir',
+  grantedVoucherFreeUnit: 'Gratis {n} galon',
   grantedVoucherMin: 'min. {min}',
   quoteUnavailable: 'Harga belum bisa dihitung server. Coba lagi sebentar.',
   stockShort:

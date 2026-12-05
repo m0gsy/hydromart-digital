@@ -652,7 +652,7 @@ export interface VoucherQuote {
    * the checkout summary folded a delivery waiver into the goods discount and capped it at the
    * subtotal. It discounts the ongkir instead — see the split in app/checkout/page.tsx.
    */
-  discountType: 'PERCENTAGE' | 'FIXED' | 'FREE_SHIPPING';
+  discountType: DiscountType;
   discount: number;
   valid: true;
 }
@@ -784,7 +784,8 @@ export interface RedemptionListItem {
   createdAt: string;
 }
 
-export type DiscountType = 'PERCENTAGE' | 'FIXED' | 'FREE_SHIPPING';
+/** FREE_UNIT: value = number of free units (whole, 1..99); a product or category scope is required. */
+export type DiscountType = 'PERCENTAGE' | 'FIXED' | 'FREE_SHIPPING' | 'FREE_UNIT';
 
 /** An admin voucher record (vouchers GET /vouchers; admin list includes inactive). */
 export interface Voucher {
@@ -807,6 +808,10 @@ export interface Voucher {
   audience?: 'PUBLIC' | 'GRANTED';
   /** Total discount the code may give before it stops; null = no limit. */
   budgetCap?: number | null;
+  /** Galon ke-6: only app orders may spend it. */
+  appOnly?: boolean;
+  /** Auto-grant after this many qualifying app gallons; null = never. */
+  grantAfterAppGallons?: number | null;
   usedCount: number;
   active: boolean;
   createdAt: string;
@@ -833,6 +838,8 @@ export interface VoucherPayload {
   /** Where it may be spent; null = every depot. A depot-scoped author must name one of theirs. */
   depotId?: string | null;
   audience?: 'PUBLIC' | 'GRANTED';
+  appOnly?: boolean;
+  grantAfterAppGallons?: number | null;
 }
 
 export type VoucherStatus = 'AVAILABLE' | 'USED' | 'EXPIRED' | 'UPCOMING' | 'SOLD_OUT';
@@ -841,7 +848,7 @@ export type VoucherStatus = 'AVAILABLE' | 'USED' | 'EXPIRED' | 'UPCOMING' | 'SOL
 export interface MyVoucher {
   code: string;
   description: string | null;
-  discountType: 'PERCENTAGE' | 'FIXED' | 'FREE_SHIPPING';
+  discountType: DiscountType;
   value: number;
   minSpend: number;
   maxDiscount: number | null;

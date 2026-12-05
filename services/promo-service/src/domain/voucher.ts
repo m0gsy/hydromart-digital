@@ -12,6 +12,7 @@ import {
   VoucherExpiredError,
   VoucherInactiveError,
   VoucherLinesRequiredError,
+  VoucherNeedsAppUpdateError,
   VoucherNotApplicableError,
   VoucherNotStartedError,
   VoucherNotYoursError,
@@ -23,6 +24,8 @@ export enum DiscountType {
   PERCENTAGE = 'PERCENTAGE',
   FIXED = 'FIXED',
   FREE_SHIPPING = 'FREE_SHIPPING',
+  /** Galon ke-6: `value` units of the scoped product are free (cheapest units first). */
+  FREE_UNIT = 'FREE_UNIT',
 }
 
 /** The subset of a voucher the pure domain rules need. */
@@ -51,6 +54,10 @@ export interface VoucherLine {
   productId: string;
   categoryId: string | null;
   lineTotal: number;
+  /** FREE_UNIT only: units on the line. Absent from callers that predate FREE_UNIT. */
+  quantity?: number;
+  /** FREE_UNIT only: the priced unit AFTER automatic promos (a BOGO free row is 0). */
+  unitPrice?: number;
 }
 
 /**
@@ -78,13 +85,56 @@ export function eligibleSubtotal(
 }
 
 /**
+ * Rupiah worth of the `value` cheapest paid units among the lines this voucher covers.
+ *
+ * Fail closed: a matching line without `quantity` or `unitPrice` is a caller from before FREE_UNIT
+ * existed, and guessing would hand out a wrong gallon. Zero-priced rows (BOGO, gifts) are
+ * skipped, so a free gallon never stacks a second free gallon. Walks the price-sorted lines
+ * instead of expanding to units, so a large quantity costs nothing.
+ */
+export function freeUnitDiscount(
+  v: Pick<VoucherRules, 'productId' | 'categoryId' | 'value'>,
+  lines?: readonly VoucherLine[],
+): number {
+  if (!v.productId && !v.categoryId) throw new VoucherNotApplicableError();
+  if (!Number.isInteger(v.value) || v.value < 1) throw new VoucherNotApplicableError();
+  if (!lines) throw new VoucherLinesRequiredError();
+  const matching = lines.filter((l) =>
+    v.productId ? l.productId === v.productId : l.categoryId === v.categoryId,
+  );
+  // The product IS in the cart: an old client just does not send quantity/unitPrice. Say so.
+  if (matching.some((l) => !Number.isInteger(l.quantity) || !Number.isInteger(l.unitPrice))) {
+    throw new VoucherNeedsAppUpdateError();
+  }
+  const priced = matching
+    .map((l) => ({ qty: l.quantity as number, price: l.unitPrice as number }))
+    .filter((l) => l.price > 0 && l.qty > 0)
+    .sort((a, b) => a.price - b.price);
+  let left = v.value;
+  let total = 0;
+  for (const { qty, price } of priced) {
+    const take = Math.min(left, qty);
+    total += take * price;
+    left -= take;
+    if (left === 0) break;
+  }
+  return total;
+}
+
+/**
  * Discount (rupiah) this voucher grants. PERCENTAGE takes `value`% of the
  * subtotal, rounded half-up by `money()`, capped by `maxDiscount` when set, never above the subtotal.
  * FIXED takes `value` rupiah off the subtotal. FREE_SHIPPING waives the delivery
  * fee (capped by `maxDiscount` when set) — it does not touch the subtotal, so the
- * caller must supply `shippingFee`. Never negative.
+ * caller must supply `shippingFee`. FREE_UNIT takes the cheapest `value` paid units off the covered
+ * lines (see freeUnitDiscount), capped at the subtotal. Never negative.
  */
-export function computeDiscount(v: VoucherRules, subtotal: number, shippingFee = 0): number {
+export function computeDiscount(
+  v: VoucherRules,
+  subtotal: number,
+  shippingFee = 0,
+  lines?: readonly VoucherLine[],
+): number {
   let raw: number;
   switch (v.discountType) {
     case DiscountType.PERCENTAGE:
@@ -108,6 +158,9 @@ export function computeDiscount(v: VoucherRules, subtotal: number, shippingFee =
       break;
     case DiscountType.FREE_SHIPPING:
       raw = Math.min(shippingFee, v.maxDiscount ?? Infinity);
+      break;
+    case DiscountType.FREE_UNIT:
+      raw = Math.min(freeUnitDiscount(v, lines), subtotal);
       break;
     default: // FIXED
       raw = Math.min(v.value, subtotal);
@@ -184,4 +237,23 @@ export function validateVoucher(
   if (v.budgetCap !== null && burnedWithThis > v.budgetCap) {
     throw new VoucherBudgetExhaustedError();
   }
+}
+
+/** Who is asking: the app (checkout, subscriptions) or the till. An absent channel is a legacy caller. */
+export type VoucherChannel = 'APP' | 'COUNTER';
+
+/** The capability token a client sends in `?supports=` to say it can render a FREE_UNIT voucher. */
+export const CAPABILITY_FREE_UNIT = 'FREE_UNIT';
+
+/**
+ * True when the comma-separated `supports` list names FREE_UNIT. Unknown tokens are ignored. A client
+ * that does not send it (every app build from before FREE_UNIT, which would show "Diskon 1%") is
+ * treated as not supporting it, whatever its build number.
+ */
+export function supportsFreeUnit(supports: string | string[] | undefined): boolean {
+  // A repeated `?supports=a&supports=b` arrives as an array; anything that is not a string is ignored.
+  return [supports ?? '']
+    .flat()
+    .filter((s): s is string => typeof s === 'string')
+    .some((s) => s.split(',').some((token) => token.trim() === CAPABILITY_FREE_UNIT));
 }
