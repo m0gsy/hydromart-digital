@@ -63,6 +63,9 @@ import { AiEngagementService } from '../application/services/ai-engagement.servi
 import { AI_ENGAGEMENT_REPOSITORY } from '../application/ports/ai-engagement.repository';
 import { AiEngagementPrismaRepository } from '../infrastructure/prisma/ai-engagement.prisma.repository';
 import { AiEngagementController } from './ai-engagement.controller';
+import { APP_GALLON_BUYERS_REPOSITORY } from '../application/ports/app-gallon-buyers.repository';
+import { AppGallonBuyersPrismaRepository } from '../infrastructure/prisma/app-gallon-buyers.prisma.repository';
+import { AppGallonBuyersController } from './app-gallon-buyers.controller';
 import { ReportController } from './report.controller';
 import { SubscriptionController } from './subscription.controller';
 import { SettingsController } from './settings.controller';
@@ -98,6 +101,7 @@ const providers: Provider[] = [
   ReportService,
   AiEngagementService,
   { provide: AI_ENGAGEMENT_REPOSITORY, useClass: AiEngagementPrismaRepository },
+  { provide: APP_GALLON_BUYERS_REPOSITORY, useClass: AppGallonBuyersPrismaRepository },
   SubscriptionService,
   SettingsService,
   SalesImportService,
@@ -162,6 +166,7 @@ const providers: Provider[] = [
     MeterController,
     ReportController,
     AiEngagementController,
+    AppGallonBuyersController,
     SubscriptionController,
     SettingsController,
     SalesImportController,

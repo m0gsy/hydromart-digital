@@ -155,6 +155,11 @@
 # Wallet vouchers that lapse in about three days. Hourly: each voucher is in exactly one tick's
 # one-hour window, so it is mentioned once (no marker column; see VoucherService.notifyExpiring).
 50 * * * * sh /scripts/sweep.sh vouchers/internal/notify-expiring promo:3010
+# Galon ke-6 gratis: every voucher with `grantAfterAppGallons` asks order-service who has bought that
+# many paid gallons through app orders since its validFrom, and wallet-grants it to each (once per
+# customer: the grant is unique on voucher + customer, and only a first grant notifies). A second run
+# grants nothing new, and an order-service outage reads FAILED and the next tick retries.
+*/15 * * * * sh /scripts/sweep.sh vouchers/internal/milestone-grants promo:3010
 
 # Gallon-return reminders: ask every customer still holding a depot's gallons past that
 # depot's loan limit to bring them back, at most once per the depot's own reminder interval

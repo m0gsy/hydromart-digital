@@ -4206,9 +4206,28 @@ describe('OrderService', () => {
     await service.checkout(customer, { deliveryAddress: address, voucherCode: 'GALON10' });
 
     const expected = [
-      { productId: p.id, categoryId: 'cat-air', lineTotal: 32000 },
-      { productId: p.id, categoryId: 'cat-air', lineTotal: 0 },
+      { productId: p.id, categoryId: 'cat-air', lineTotal: 32000, quantity: 4, unitPrice: 8000 },
+      { productId: p.id, categoryId: 'cat-air', lineTotal: 0, quantity: 1, unitPrice: 0 },
     ];
+    expect(promo.quoteCalls[0].lines).toEqual(expected);
+    expect(promo.redeemCalls[0].lines).toEqual(expected);
+    expect(promo.redeemCalls[0].channel).toBe('APP');
+    expect(promo.redeemCalls[0].channel).not.toBe('COUNTER');
+  });
+
+  it('item 5 B: a SPECIAL_PRICE-lowered, non-free line sends its post-promo unitPrice and quantity to quote and redeem', async () => {
+    const p = catalog.seed({ id: randomUUID(), basePrice: 7500, categoryId: 'cat-air' });
+    await cartService.setItem(customer, p.id, 4, false);
+    promoAutoApply.quoteResult = {
+      lines: [{ productId: p.id, appliedRuleIds: ['special-1'], unitPriceAfter: 7000, freeQty: 0, lineTotal: 28000 }],
+      shippingAppliedRuleId: null,
+      shippingFeeOverride: null,
+    };
+    promo.quoteDiscount = 2800;
+
+    await service.checkout(customer, { deliveryAddress: address, voucherCode: 'GALON10' });
+
+    const expected = [{ productId: p.id, categoryId: 'cat-air', lineTotal: 28000, quantity: 4, unitPrice: 7000 }];
     expect(promo.quoteCalls[0].lines).toEqual(expected);
     expect(promo.redeemCalls[0].lines).toEqual(expected);
   });

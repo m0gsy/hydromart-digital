@@ -92,7 +92,7 @@ import {
 } from '../../src/application/ports/reseller-discount.port';
 import { CustomerDirectoryPort } from '../../src/application/ports/customer-directory.port';
 import { NotificationPort } from '../../src/application/ports/notification.port';
-import { PromoPort, VoucherLine } from '../../src/application/ports/promo.port';
+import { PromoPort, VoucherChannel, VoucherLine } from '../../src/application/ports/promo.port';
 import {
   AutoApplyApplyInput,
   AutoApplyCartLine,
@@ -1836,6 +1836,7 @@ export class FakePromo implements PromoPort {
     subtotal: number;
     shippingFee: number;
     lines?: VoucherLine[];
+    channel?: VoucherChannel;
   }[] = [];
   /** C4: orders whose voucher was handed back on a void. */
   releaseCalls: string[] = [];
@@ -1881,8 +1882,9 @@ export class FakePromo implements PromoPort {
     _authorization: string,
     _depotId?: string | null,
     lines?: VoucherLine[],
+    channel?: VoucherChannel,
   ): Promise<void> {
-    this.redeemCalls.push({ code, orderId, subtotal, shippingFee, lines });
+    this.redeemCalls.push({ code, orderId, subtotal, shippingFee, lines, channel });
   }
 }
 

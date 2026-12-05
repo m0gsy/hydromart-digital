@@ -17,7 +17,14 @@ export interface VoucherLine {
   productId: string;
   categoryId: string | null;
   lineTotal: number;
+  /** Units on this row. A BOGO free row carries its free quantity. FREE_UNIT vouchers price from it. */
+  quantity: number;
+  /** The priced unit AFTER auto-promos. A BOGO free row is 0 and FREE_UNIT ignores it. */
+  unitPrice: number;
 }
+
+/** Where a redeem comes from. promo-service refuses an `appOnly` voucher on the COUNTER (D7). */
+export type VoucherChannel = 'APP' | 'COUNTER';
 
 export interface PromoPort {
   quote(
@@ -68,6 +75,8 @@ export interface PromoPort {
     depotId?: string | null,
     /** Item 5 (B): the SAME lines the quote saw, so redeem burns the figure the quote showed. */
     lines?: VoucherLine[],
+    /** Galon ke-6: the path that spent it. The app checkout sends APP, the till COUNTER. */
+    channel?: VoucherChannel,
   ): Promise<void>;
 
   /**

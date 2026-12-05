@@ -2100,7 +2100,37 @@ describe('OrderService.walkInSale', () => {
         voucherCode: 'GALON10',
       });
 
-      const expected = [{ productId: product.id, categoryId: 'cat-air', lineTotal: 40000 }];
+      const expected = [
+        { productId: product.id, categoryId: 'cat-air', lineTotal: 40000, quantity: 2, unitPrice: 20000 },
+      ];
+      expect(promo.quoteForCalls[0].lines).toEqual(expected);
+      expect(promo.redeemCalls[0].lines).toEqual(expected);
+      expect(promo.redeemCalls[0].channel).toBe('COUNTER');
+      expect(promo.redeemCalls[0].channel).not.toBe('APP');
+    });
+
+    it('item 5 B: a special-price-lowered, non-free line sends its post-promo unitPrice and quantity to quoteFor and redeem', async () => {
+      const product = catalog.seed({ id: randomUUID(), basePrice: 7500, categoryId: 'cat-air' });
+      promoAutoApply.quoteResult = {
+        lines: [
+          { productId: product.id, appliedRuleIds: ['special-1'], unitPriceAfter: 7000, freeQty: 0, lineTotal: 28000 },
+        ],
+        shippingAppliedRuleId: null,
+        shippingFeeOverride: null,
+      };
+      promo.quoteDiscount = 2800;
+
+      await service.walkInSale(operator, {
+        depotId: DEPOT,
+        lines: [{ productId: product.id, quantity: 4 }],
+        customerId: randomUUID(),
+        customerPhone: '0812',
+        voucherCode: 'GALON10',
+      });
+
+      const expected = [
+        { productId: product.id, categoryId: 'cat-air', lineTotal: 28000, quantity: 4, unitPrice: 7000 },
+      ];
       expect(promo.quoteForCalls[0].lines).toEqual(expected);
       expect(promo.redeemCalls[0].lines).toEqual(expected);
     });

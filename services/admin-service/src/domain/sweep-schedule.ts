@@ -101,6 +101,7 @@ export const SWEEP_SCHEDULE: ScheduledSweep[] = [
   { job: 'employees/internal/faces/maintain', everyMinutes: 1440, label: 'Perawatan data wajah (HR–NEO)' },
   { job: 'orders/reminders/review', everyMinutes: 10, label: 'Permintaan ulasan' },
   { job: 'vouchers/internal/notify-expiring', everyMinutes: 60, label: 'Voucher segera berakhir' },
+  { job: 'vouchers/internal/milestone-grants', everyMinutes: 15, label: 'Voucher hadiah galon' },
   {
     job: 'loyalty/internal/expire',
     everyMinutes: 1440,

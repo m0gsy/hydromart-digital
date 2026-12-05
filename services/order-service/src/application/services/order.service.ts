@@ -877,6 +877,7 @@ export class OrderService {
               authorization,
               depot.id,
               voucherLines,
+              'APP',
             )
         : undefined,
     );
@@ -1442,6 +1443,7 @@ export class OrderService {
               authorization,
               input.depotId,
               voucherLines,
+              'COUNTER',
             )
         : undefined,
     );
