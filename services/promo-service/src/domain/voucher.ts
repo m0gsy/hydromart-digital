@@ -12,6 +12,7 @@ import {
   VoucherExpiredError,
   VoucherInactiveError,
   VoucherLinesRequiredError,
+  VoucherNeedsAppUpdateError,
   VoucherNotApplicableError,
   VoucherNotStartedError,
   VoucherNotYoursError,
@@ -101,8 +102,9 @@ export function freeUnitDiscount(
   const matching = lines.filter((l) =>
     v.productId ? l.productId === v.productId : l.categoryId === v.categoryId,
   );
+  // The product IS in the cart: an old client just does not send quantity/unitPrice. Say so.
   if (matching.some((l) => !Number.isInteger(l.quantity) || !Number.isInteger(l.unitPrice))) {
-    throw new VoucherNotApplicableError();
+    throw new VoucherNeedsAppUpdateError();
   }
   const priced = matching
     .map((l) => ({ qty: l.quantity as number, price: l.unitPrice as number }))
@@ -248,6 +250,10 @@ export const CAPABILITY_FREE_UNIT = 'FREE_UNIT';
  * that does not send it (every app build from before FREE_UNIT, which would show "Diskon 1%") is
  * treated as not supporting it, whatever its build number.
  */
-export function supportsFreeUnit(supports: string | undefined): boolean {
-  return (supports ?? '').split(',').some((token) => token.trim() === CAPABILITY_FREE_UNIT);
+export function supportsFreeUnit(supports: string | string[] | undefined): boolean {
+  // A repeated `?supports=a&supports=b` arrives as an array; anything that is not a string is ignored.
+  return [supports ?? '']
+    .flat()
+    .filter((s): s is string => typeof s === 'string')
+    .some((s) => s.split(',').some((token) => token.trim() === CAPABILITY_FREE_UNIT));
 }

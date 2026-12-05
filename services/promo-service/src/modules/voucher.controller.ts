@@ -13,7 +13,7 @@ import {
   UseGuards,
   BadRequestException,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiQuery, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
 import {
   Can,
@@ -43,7 +43,6 @@ import {
   GrantVoucherDto,
   InternalQuoteVoucherDto,
   MyVoucherDto,
-  MyVouchersQueryDto,
   PublicVoucherPreviewDto,
   QuoteVoucherDto,
   RedeemVoucherDto,
@@ -119,13 +118,22 @@ export class VoucherController {
   @Roles(Role.CUSTOMER)
   @Get('me')
   @ApiOperation({ summary: "The current customer's voucher wallet (spec 4a)" })
+  @ApiQuery({
+    name: 'supports',
+    required: false,
+    type: String,
+    example: 'FREE_UNIT',
+    description:
+      'Comma-separated client capabilities. FREE_UNIT vouchers are returned only when this includes FREE_UNIT; unknown tokens are ignored.',
+  })
   async myVouchers(
     @CurrentUser() user: AuthenticatedUser,
     // Clients opt in to FREE_UNIT with ?supports=FREE_UNIT. A client that does not send it (old app
-    // builds, which would show "Diskon 1%") never sees one. Unknown tokens are ignored.
-    @Query() query?: MyVouchersQueryDto,
+    // builds, which would show "Diskon 1%") never sees one. Unknown tokens are ignored. Only this one
+    // key is read (a DTO would 400 on `?foo=1` or a repeated `supports`; before it the route took none).
+    @Query('supports') supports?: string | string[],
   ): Promise<MyVoucherDto[]> {
-    const wallet = await this.vouchers.myVouchers(user.sub, !supportsFreeUnit(query?.supports));
+    const wallet = await this.vouchers.myVouchers(user.sub, !supportsFreeUnit(supports));
     return wallet.map((w) => MyVoucherDto.from(w));
   }
 

@@ -1054,6 +1054,7 @@ export const hq = {
       freeUnitRange: 'Free units must be a whole number from 1 to 99.',
       grantRange: 'Gallons for the automatic grant must be 1 to 1000.',
       needStart: 'The automatic grant needs a "Valid from" date.',
+      grantOncePerCustomer: 'An automatic-grant voucher can only be used once per customer.',
     },
     commission: {
       title: 'Commission scheme',

@@ -2,6 +2,7 @@ import {
   MilestoneCandidatesTruncatedError,
   VoucherAppOnlyError,
   VoucherLinesRequiredError,
+  VoucherNeedsAppUpdateError,
   VoucherNotApplicableError,
 } from '../../src/domain/errors';
 import {
@@ -88,11 +89,16 @@ describe('computeDiscount · FREE_UNIT', () => {
 
   it('fails closed when a matching line has no quantity or no unit price', () => {
     expect(() => price(rules(), [line({ productId: GALON, lineTotal: 8000, unitPrice: 8000 })])).toThrow(
-      VoucherNotApplicableError,
+      VoucherNeedsAppUpdateError,
     );
     expect(() => price(rules(), [line({ productId: GALON, lineTotal: 8000, quantity: 1 })])).toThrow(
-      VoucherNotApplicableError,
+      VoucherNeedsAppUpdateError,
     );
+    expect(new VoucherNeedsAppUpdateError()).toMatchObject({
+      code: 'VOUCHER_NEEDS_APP_UPDATE',
+      status: 422,
+      message: 'Voucher ini butuh aplikasi versi terbaru. Perbarui aplikasi lalu coba lagi.',
+    });
   });
 
   it('never exceeds the eligible subtotal it is handed', () => {
@@ -104,10 +110,10 @@ describe('computeDiscount · FREE_UNIT', () => {
   it('fails closed on a fractional unit price or quantity (no fractional rupiah)', () => {
     expect(() =>
       price(rules(), [line({ productId: GALON, lineTotal: 7999, quantity: 1, unitPrice: 7999.5 })]),
-    ).toThrow(VoucherNotApplicableError);
+    ).toThrow(VoucherNeedsAppUpdateError);
     expect(() =>
       price(rules(), [line({ productId: GALON, lineTotal: 8000, quantity: 1.5, unitPrice: 8000 })]),
-    ).toThrow(VoucherNotApplicableError);
+    ).toThrow(VoucherNeedsAppUpdateError);
   });
 
   it('fails closed when value is not an integer >= 1', () => {
@@ -152,6 +158,15 @@ describe('supportsFreeUnit (client capability flag)', () => {
     expect(supportsFreeUnit('FOO,BAR')).toBe(false);
     expect(supportsFreeUnit('free_unit')).toBe(false);
     expect(supportsFreeUnit('FREE_UNITS')).toBe(false);
+  });
+
+  it('reads a repeated param (an array): each element split on commas, non-strings ignored', () => {
+    expect(supportsFreeUnit(['X', 'FREE_UNIT'])).toBe(true);
+    expect(supportsFreeUnit(['X', 'A,FREE_UNIT'])).toBe(true);
+    expect(supportsFreeUnit(['X', 'Y'])).toBe(false);
+    expect(supportsFreeUnit([])).toBe(false);
+    expect(supportsFreeUnit([7 as unknown as string, 'FREE_UNIT'])).toBe(true);
+    expect(supportsFreeUnit([7 as unknown as string])).toBe(false);
   });
 });
 

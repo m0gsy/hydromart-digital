@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   InvalidVoucherValueError,
   VoucherAppOnlyError,
-  VoucherNotApplicableError,
+  VoucherNeedsAppUpdateError,
 } from '../../src/domain/errors';
 import { DiscountType } from '../../src/domain/voucher';
 import {
@@ -112,6 +112,37 @@ describe('VoucherService · FREE_UNIT, app-only and the milestone sweep', () => 
   });
 
   describe('rules at create and update, edges', () => {
+    describe('a milestone voucher is spendable once per customer (D1)', () => {
+      it('refuses a limit of 2 on create, accepts 1 and an omitted limit', async () => {
+        await expect(service.create(freeUnit({ perCustomerLimit: 2 }))).rejects.toThrow(/hanya boleh dipakai 1 kali/);
+        await expect(service.create(freeUnit({ code: 'ONCE0001', perCustomerLimit: 1 }))).resolves.toBeDefined();
+        const noLimit: Partial<CreateVoucherData> = freeUnit({ code: 'ONCE0002' });
+        delete noLimit.perCustomerLimit;
+        await expect(service.create(noLimit as CreateVoucherData)).resolves.toBeDefined();
+      });
+
+      it('refuses patching the limit to 2, and refuses a stored limit of 3 once a threshold is set', async () => {
+        const v = await service.create(freeUnit({ code: 'ONCE0003' }));
+        await expect(service.update(v.id, { perCustomerLimit: 2 }, v.updatedAt.toISOString())).rejects.toThrow(
+          /hanya boleh dipakai 1 kali/,
+        );
+        const plain = await service.create(freeUnit({ code: 'ONCE0004', grantAfterAppGallons: null, perCustomerLimit: 3 }));
+        await expect(
+          service.update(plain.id, { grantAfterAppGallons: 5 }, plain.updatedAt.toISOString()),
+        ).rejects.toThrow(/hanya boleh dipakai 1 kali/);
+      });
+
+      it('lets an unrelated patch on a valid milestone voucher through, and a plain voucher keep limit 5', async () => {
+        const v = await service.create(freeUnit({ code: 'ONCE0005' }));
+        await expect(
+          service.update(v.id, { description: 'baru' }, v.updatedAt.toISOString()),
+        ).resolves.toBeDefined();
+        await expect(
+          service.create(freeUnit({ code: 'ONCE0006', grantAfterAppGallons: null, perCustomerLimit: 5 })),
+        ).resolves.toBeDefined();
+      });
+    });
+
     it.each([0, -1, 1.5, 1001])('refuses an auto-grant threshold of %p on create and update', async (n) => {
       await expect(service.create(freeUnit({ grantAfterAppGallons: n }))).rejects.toThrow(/bilangan bulat 1 sampai 1000/);
       const v = await service.create(freeUnit({ code: 'EDGE0001' }));
@@ -159,7 +190,7 @@ describe('VoucherService · FREE_UNIT, app-only and the milestone sweep', () => 
         service.quote('GALON6JTW', 'cust-1', 16000, 0, DEPOT, [
           { productId: GALON, categoryId: null, lineTotal: 16000 },
         ]),
-      ).rejects.toBeInstanceOf(VoucherNotApplicableError);
+      ).rejects.toBeInstanceOf(VoucherNeedsAppUpdateError);
     });
 
     it('refuses the till on quote, and allows the app and an absent channel', async () => {

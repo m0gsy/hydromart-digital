@@ -94,6 +94,19 @@ export class VoucherLinesRequiredError extends DomainError {
 }
 
 /**
+ * A matching cart line without an integer quantity or unit price: an old app build or a stale web
+ * tab that does not send them. The product IS in the cart, so "not applicable" would be false; fail
+ * closed (no discount, nothing redeemed) and tell the customer to update.
+ */
+export class VoucherNeedsAppUpdateError extends DomainError {
+  readonly code = 'VOUCHER_NEEDS_APP_UPDATE';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor() {
+    super('Voucher ini butuh aplikasi versi terbaru. Perbarui aplikasi lalu coba lagi.');
+  }
+}
+
+/**
  * PRM-4: the code is real, but it was given to somebody else.
  *
  * A voucher granted to one customer used to be spendable by every customer who learned the

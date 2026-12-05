@@ -115,6 +115,8 @@ export function voucherFormProblem(
     const n = Number(f.grantAfterAppGallons);
     if (!Number.isInteger(n) || n < 1 || n > 1000) return 'grantRange';
     if (!f.validFrom) return 'needStart';
+    // D1: one free gallon per customer, so the voucher is spendable once (an empty box saves as 1).
+    if ((f.perCustomerLimit.trim() === '' ? 1 : Number(f.perCustomerLimit)) !== 1) return 'grantOncePerCustomer';
   }
   if (f.validFrom && f.validUntil && f.validUntil < f.validFrom) return 'endBeforeStart';
   if (depotRequired && !f.depotId) return 'needDepot';

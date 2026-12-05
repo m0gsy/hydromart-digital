@@ -148,8 +148,7 @@ export class InMemoryVoucherRepository implements VoucherRepository {
     return { items: all.slice(start, start + limit).map((v) => ({ ...v })), total: all.length };
   }
 
-  /** What 
-edemptionsInWindow answers; tests set it. */
+  /** What redemptionsInWindow answers; tests set it. */
   windowRedemptions: RedemptionInWindow[] = [];
   async redemptionsInWindow(_from: Date, _to: Date, limit: number): Promise<RedemptionInWindow[]> {
     return this.windowRedemptions.slice(0, limit);

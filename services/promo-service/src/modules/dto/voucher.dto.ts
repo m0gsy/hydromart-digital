@@ -475,16 +475,3 @@ export class ReleaseResponseDto {
   })
   discountReturned!: number;
 }
-
-/** Query of `GET /vouchers/me`: what the calling client can render. */
-export class MyVouchersQueryDto {
-  @ApiPropertyOptional({
-    example: 'FREE_UNIT',
-    description:
-      'Comma-separated client capabilities. FREE_UNIT vouchers are returned only when this includes FREE_UNIT; unknown tokens are ignored.',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(64)
-  supports?: string;
-}

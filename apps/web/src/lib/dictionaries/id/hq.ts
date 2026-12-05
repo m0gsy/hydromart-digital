@@ -1059,6 +1059,7 @@ export const hq = {
       freeUnitRange: 'Jumlah gratis harus bilangan bulat 1 sampai 99.',
       grantRange: 'Jumlah galon untuk pemberian otomatis harus 1 sampai 1000.',
       needStart: 'Pemberian otomatis butuh tanggal "Berlaku mulai".',
+      grantOncePerCustomer: 'Voucher hadiah otomatis hanya boleh dipakai 1 kali per pelanggan.',
     },
     commission: {
       title: 'Skema komisi',

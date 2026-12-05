@@ -30,6 +30,13 @@ describe('voucherFormProblem · FREE_UNIT and auto-grant', () => {
     expect(voucherFormProblem({ ...ok, grantAfterAppGallons: '1001' }, 'create', false)).toBe('grantRange');
     expect(voucherFormProblem({ ...ok, grantAfterAppGallons: '5', validFrom: '' }, 'create', false)).toBe('needStart');
   });
+  it('lets a milestone voucher be spent once per customer only', () => {
+    const g = { ...ok, grantAfterAppGallons: '5' };
+    expect(voucherFormProblem({ ...g, perCustomerLimit: '2' }, 'create', false)).toBe('grantOncePerCustomer');
+    expect(voucherFormProblem({ ...g, perCustomerLimit: '1' }, 'create', false)).toBeNull();
+    expect(voucherFormProblem({ ...g, perCustomerLimit: '' }, 'create', false)).toBeNull();
+    expect(voucherFormProblem({ ...ok, perCustomerLimit: '5' }, 'create', false)).toBeNull();
+  });
   it('ignores a leftover threshold when the audience is public', () => {
     expect(voucherFormProblem({ ...ok, audience: 'PUBLIC', grantAfterAppGallons: '5', validFrom: '' }, 'create', false)).toBeNull();
   });

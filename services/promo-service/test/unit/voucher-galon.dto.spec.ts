@@ -5,7 +5,6 @@ import { validate } from 'class-validator';
 import {
   CreateVoucherDto,
   InternalQuoteVoucherDto,
-  MyVouchersQueryDto,
   QuoteVoucherDto,
   RedeemVoucherDto,
   UpdateVoucherDto,
@@ -37,17 +36,6 @@ describe('RedeemVoucherDto.channel', () => {
     expect(await problems(RedeemVoucherDto, { ...base, channel: 'COUNTER' })).toEqual([]);
     expect(await problems(RedeemVoucherDto, base)).toEqual([]);
     expect(await problems(RedeemVoucherDto, { ...base, channel: 'WEB' })).toEqual(['channel']);
-  });
-});
-
-describe('MyVouchersQueryDto.supports', () => {
-  it('is optional, takes a comma list with unknown tokens, and refuses more than 64 characters', async () => {
-    expect(await problems(MyVouchersQueryDto, {})).toEqual([]);
-    expect(await problems(MyVouchersQueryDto, { supports: 'FREE_UNIT' })).toEqual([]);
-    expect(await problems(MyVouchersQueryDto, { supports: 'FOO,FREE_UNIT,BAR' })).toEqual([]);
-    expect(await problems(MyVouchersQueryDto, { supports: 'A'.repeat(64) })).toEqual([]);
-    expect(await problems(MyVouchersQueryDto, { supports: 'A'.repeat(65) })).toEqual(['supports']);
-    expect(await problems(MyVouchersQueryDto, { supports: 7 })).toEqual(['supports']);
   });
 });
 

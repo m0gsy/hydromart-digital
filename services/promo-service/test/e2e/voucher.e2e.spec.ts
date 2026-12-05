@@ -287,5 +287,29 @@ describe('Voucher HTTP flows (e2e)', () => {
       expect(res.status).toBe(200);
       expect(res.body.discountApplied).toBe(8000);
     });
+
+    describe('GET /vouchers/me query handling', () => {
+      const wallet = (qs: string) => {
+        const token = app
+          .get(JwtService)
+          .sign(
+            { sub: HOLDER, role: Role.CUSTOMER, phone: '+62' },
+            { secret: app.get(ConfigService).getOrThrow<string>('JWT_ACCESS_SECRET'), issuer: TOKEN_ISSUER, audience: TOKEN_AUDIENCE },
+          );
+        return request(server()).get(`/api/v1/vouchers/me${qs}`).set(auth(token));
+      };
+      const codes = (body: Array<{ code: string }>) => body.map((v) => v.code);
+
+      it('hides FREE_UNIT with no param, and ignores an unknown param (no 400)', async () => {
+        expect(codes((await wallet('').expect(200)).body)).not.toContain('GALON6');
+        expect(codes((await wallet('?foo=1').expect(200)).body)).not.toContain('GALON6');
+      });
+
+      it('shows FREE_UNIT for supports=FREE_UNIT, even beside an unknown param or a repeated supports', async () => {
+        expect(codes((await wallet('?supports=FREE_UNIT').expect(200)).body)).toContain('GALON6');
+        expect(codes((await wallet('?supports=FREE_UNIT&foo=1').expect(200)).body)).toContain('GALON6');
+        expect(codes((await wallet('?supports=X&supports=FREE_UNIT').expect(200)).body)).toContain('GALON6');
+      });
+    });
   });
 });

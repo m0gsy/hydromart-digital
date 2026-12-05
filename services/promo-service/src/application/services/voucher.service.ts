@@ -286,6 +286,7 @@ export class VoucherService {
     grantAfter: number | null | undefined,
     audience: string | undefined,
     validFrom: Date | null | undefined,
+    perCustomerLimit: number,
   ): void {
     if (grantAfter == null) return;
     if (!Number.isInteger(grantAfter) || grantAfter < 1 || grantAfter > 1000) {
@@ -296,6 +297,10 @@ export class VoucherService {
     }
     if (!validFrom) {
       throw new InvalidVoucherValueError('Pemberian otomatis butuh tanggal mulai berlaku.');
+    }
+    // D1: the grant is once per customer, so the voucher it hands out is spendable once too.
+    if (perCustomerLimit !== 1) {
+      throw new InvalidVoucherValueError('Voucher hadiah otomatis hanya boleh dipakai 1 kali per pelanggan.');
     }
   }
 
@@ -315,7 +320,7 @@ export class VoucherService {
      */
     this.assertMoneySane(input.discountType, input.value, input.maxDiscount);
     this.assertScopeSane(input.discountType, input.productId, input.categoryId);
-    this.assertAutoGrantSane(input.grantAfterAppGallons, input.audience, input.validFrom);
+    this.assertAutoGrantSane(input.grantAfterAppGallons, input.audience, input.validFrom, input.perCustomerLimit ?? 1);
     if (await this.repo.findByCode(code)) throw new DuplicateVoucherCodeError(code);
     return this.repo.create({ ...input, code });
   }
@@ -349,6 +354,7 @@ export class VoucherService {
       patch.grantAfterAppGallons === undefined ? current.grantAfterAppGallons : patch.grantAfterAppGallons,
       patch.audience ?? current.audience,
       patch.validFrom === undefined ? current.validFrom : patch.validFrom,
+      patch.perCustomerLimit ?? current.perCustomerLimit,
     );
     return this.repo.update(id, patch, current.updatedAt);
   }

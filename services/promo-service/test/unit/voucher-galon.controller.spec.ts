@@ -72,13 +72,13 @@ describe('VoucherController · galon ke-6', () => {
   });
 
   it('the wallet shows FREE_UNIT only to a client that sends supports=FREE_UNIT', async () => {
-    await controller.myVouchers(user, { supports: 'FREE_UNIT' });
+    await controller.myVouchers(user, 'FREE_UNIT');
     expect(vouchers.myVouchers).toHaveBeenLastCalledWith('cust-1', false);
-    await controller.myVouchers(user, { supports: 'FOO,FREE_UNIT' });
+    await controller.myVouchers(user, 'FOO,FREE_UNIT');
     expect(vouchers.myVouchers).toHaveBeenLastCalledWith('cust-1', false);
-    await controller.myVouchers(user, { supports: 'FOO' });
+    await controller.myVouchers(user, 'FOO');
     expect(vouchers.myVouchers).toHaveBeenLastCalledWith('cust-1', true);
-    await controller.myVouchers(user, {});
+    await controller.myVouchers(user, undefined);
     expect(vouchers.myVouchers).toHaveBeenLastCalledWith('cust-1', true);
     await controller.myVouchers(user, undefined);
     expect(vouchers.myVouchers).toHaveBeenLastCalledWith('cust-1', true);
