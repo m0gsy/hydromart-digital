@@ -2,9 +2,9 @@ import { privacy as base } from '../id/privacy';
 
 // English — mirrors the shape of id/privacy.ts (the source of truth for keys).
 export const privacy: typeof base = {
-  effective: 'Effective 24 November 2026',
+  effective: 'Effective 5 December 2026',
   intro:
-    'Hydromart respects your privacy. This policy explains what personal data we collect, why, how long we keep it, and your rights under Indonesia’s Law No. 27 of 2022 on Personal Data Protection (UU PDP).',
+    'Hydromart respects your privacy. The Hydromart app and website are run by PT Indowater Air Minum, the owner of the Hydromart brand, as the controller of your personal data. This policy explains what personal data we collect, why, how long we keep it, and your rights under Indonesia’s Law No. 27 of 2022 on Personal Data Protection (UU PDP).',
   sections: [
     {
       heading: 'Promos and offers',
@@ -44,7 +44,7 @@ export const privacy: typeof base = {
     },
     {
       heading: 'Contact',
-      body: 'Questions or requests about personal data: privacy@hydromart-digital.com.',
+      body: 'Questions or requests about personal data: privacy@hydromart-digital.com, or by post to PT Indowater Air Minum, Jl. Nusa Indah Raya Blok U No. 57, Taman Galaksi, Bekasi.',
     },
   ],
 };

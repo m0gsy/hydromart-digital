@@ -6,9 +6,9 @@
 // mengaku pelanggan menyetujui teks yang tidak pernah mereka lihat. Itu persis cacat yang
 // terjadi sampai 29 Agustus 2026 (versi tertulis '1.0', dokumennya belum ada).
 export const privacy = {
-  effective: 'Berlaku sejak 24 November 2026',
+  effective: 'Berlaku sejak 5 Desember 2026',
   intro:
-    'Hydromart menghormati privasimu. Kebijakan ini menjelaskan data pribadi apa yang kami kumpulkan, untuk apa, berapa lama kami simpan, dan hak-hakmu berdasarkan UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).',
+    'Hydromart menghormati privasimu. Aplikasi dan situs Hydromart dikelola oleh PT Indowater Air Minum, pemilik merek Hydromart, sebagai pengendali data pribadimu. Kebijakan ini menjelaskan data pribadi apa yang kami kumpulkan, untuk apa, berapa lama kami simpan, dan hak-hakmu berdasarkan UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).',
   sections: [
     {
       heading: 'Info promo dan penawaran',
@@ -54,7 +54,7 @@ export const privacy = {
     },
     {
       heading: 'Kontak',
-      body: 'Pertanyaan atau permintaan terkait data pribadi: privacy@hydromart-digital.com.',
+      body: 'Pertanyaan atau permintaan terkait data pribadi: privacy@hydromart-digital.com, atau lewat surat ke PT Indowater Air Minum, Jl. Nusa Indah Raya Blok U No. 57, Taman Galaksi, Bekasi.',
     },
   ],
 };
