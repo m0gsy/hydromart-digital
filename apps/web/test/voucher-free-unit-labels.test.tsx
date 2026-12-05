@@ -9,15 +9,19 @@ vi.mock('@/lib/api', () => ({
 }));
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ customer: { id: 'c-1', role: 'CUSTOMER' }, ready: true }) }));
 vi.mock('@/components/require-auth', () => ({ RequireAuth: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+Element.prototype.scrollIntoView = vi.fn();
+vi.mock('@/lib/location-context', () => ({ useLocation: () => ({ location: null, ready: true }) }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/vouchers',
   useSearchParams: () => new URLSearchParams(),
 }));
 
+import { ToastProvider } from '@/components/toast';
 import { LocaleProvider } from '@/lib/locale-context';
 import { VoucherSummary } from '@/components/voucher-summary';
 import VouchersPage from '@/app/vouchers/page';
+import RewardsPage from '@/app/rewards/page';
 import type { Voucher } from '@/lib/types';
 
 describe('FREE_UNIT is worded as "Gratis N galon", not as a percentage', () => {
@@ -29,6 +33,18 @@ describe('FREE_UNIT is worded as "Gratis N galon", not as a percentage', () => {
     render(<LocaleProvider><VouchersPage /></LocaleProvider>);
     expect(await screen.findByText('Gratis 1 galon')).toBeTruthy();
     expect(get.mock.calls.some(([path]) => String(path).includes('/vouchers/me?supports=FREE_UNIT'))).toBe(true);
+    expect(screen.queryByText(/Diskon 1%/)).toBeNull();
+  });
+
+  it('in the rewards page', async () => {
+    get.mockImplementation((path: string) =>
+      String(path).includes('/vouchers/me')
+        ? Promise.resolve([{ code: 'GALON6JTW', discountType: 'FREE_UNIT', value: 1, minSpend: 0, maxDiscount: null,
+            description: 'Hadiah belanja', validUntil: null, status: 'AVAILABLE' }])
+        : new Promise(() => {}), // every other section stays loading
+    );
+    render(<LocaleProvider><ToastProvider><RewardsPage /></ToastProvider></LocaleProvider>);
+    expect(await screen.findByText('Gratis 1 galon')).toBeTruthy();
     expect(screen.queryByText(/Diskon 1%/)).toBeNull();
   });
 

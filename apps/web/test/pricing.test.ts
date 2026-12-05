@@ -272,6 +272,25 @@ describe('voucherLinesFor (item 5 B)', () => {
     ]);
   });
 
+  it('keeps a BOGO line as one paid row: full cart quantity at unitPriceAfter, no zero-price row', () => {
+    // Mirrors order-service applyPromoQuote's paid row (full original.quantity, unitPrice = applied);
+    // its separate free row at 0 is filtered out by promo-service (price > 0) so it is not sent.
+    const lines = voucherLinesFor({
+      items: [item('p1', 2, 15000, 'c1')],
+      promo: {
+        subtotal: 7500,
+        savings: 7500,
+        lines: [{ productId: 'p1', unitPriceAfter: 7500, freeQty: 1 }],
+        shippingFeeOverride: null,
+      },
+    });
+    expect(lines).toEqual([
+      { productId: 'p1', categoryId: 'c1', lineTotal: 15000, quantity: 2, unitPrice: 7500 },
+    ]);
+    expect(lines.filter((l) => l.productId === 'p1')).toHaveLength(1);
+    expect(lines.every((l) => l.unitPrice > 0)).toBe(true);
+  });
+
   it('is just the line totals when there is no promo', () => {
     expect(voucherLinesFor({ items: [item('p1', 2, 40000, 'c1')] })).toEqual([
       { productId: 'p1', categoryId: 'c1', lineTotal: 40000, quantity: 2, unitPrice: 20000 },
