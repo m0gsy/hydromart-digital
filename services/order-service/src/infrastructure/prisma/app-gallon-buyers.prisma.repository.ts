@@ -1,0 +1,54 @@
+import { Injectable, Logger } from '@nestjs/common';
+
+import { Prisma } from '../../../prisma/generated/client';
+import {
+  APP_GALLON_BUYERS_CAP,
+  AppGallonBuyers,
+  AppGallonBuyersQuery,
+  AppGallonBuyersRepository,
+} from '../../application/ports/app-gallon-buyers.repository';
+import { ANONYMOUS_CUSTOMER_ID } from '../../domain/anonymous';
+import { PrismaService } from './prisma.service';
+
+/**
+ * Galon ke-6 (spec "Definition: qualifying gallons"). Raw SQL because Prisma's groupBy cannot
+ * HAVING over a SUM of a joined table. App orders only (isWalkIn = false, which includes
+ * subscription deliveries); paid gallon rows only (unitPrice > 0 leaves out BOGO and gift rows);
+ * orders that still stand (COMPLETED, not voided, not refunded).
+ */
+@Injectable()
+export class AppGallonBuyersPrismaRepository implements AppGallonBuyersRepository {
+  private readonly logger = new Logger(AppGallonBuyersPrismaRepository.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async find(q: AppGallonBuyersQuery): Promise<AppGallonBuyers> {
+    const depot = q.depotId ? Prisma.sql`AND o."depotId" = ${q.depotId}::uuid` : Prisma.empty;
+    const rows = await this.prisma.$queryRaw<{ customerId: string }[]>(Prisma.sql`
+      SELECT o."customerId"
+      FROM "orders" o
+      JOIN "order_items" i ON i."orderId" = o.id
+      WHERE o.status = 'COMPLETED'
+        AND o."isWalkIn" = false
+        AND o."voidedAt" IS NULL
+        AND (o."refundedAmount" IS NULL OR o."refundedAmount" = 0)
+        AND o."createdAt" >= ${q.since}
+        AND o."createdAt" <= ${q.until}
+        ${depot}
+        AND i."isGallon" = true
+        AND i."unitPrice" > 0
+        AND o."customerId" <> ${ANONYMOUS_CUSTOMER_ID}::uuid
+      GROUP BY o."customerId"
+      HAVING SUM(i.quantity) >= ${q.minGallons}
+      ORDER BY o."customerId"
+      LIMIT ${APP_GALLON_BUYERS_CAP + 1}
+    `);
+    const truncated = rows.length > APP_GALLON_BUYERS_CAP;
+    if (truncated) {
+      this.logger.warn(
+        `app-gallon-buyers hit the ${APP_GALLON_BUYERS_CAP}-id cap (since ${q.since.toISOString()}, min ${q.minGallons}); the rest follow on later sweeps`,
+      );
+    }
+    return { customerIds: rows.slice(0, APP_GALLON_BUYERS_CAP).map((r) => r.customerId), truncated };
+  }
+}
