@@ -39,6 +39,8 @@ interface VoucherRow {
   categoryId: string | null;
   /** PRM-4: 'PUBLIC' or 'GRANTED'; every row written before this column is PUBLIC. */
   audience: string;
+  appOnly: boolean;
+  grantAfterAppGallons: number | null;
   usedCount: number;
   active: boolean;
   createdAt: Date;
@@ -489,5 +491,20 @@ export class VoucherPrismaRepository implements VoucherRepository {
       skipDuplicates: true,
     });
     return count === 1;
+  }
+
+  async findMilestoneVouchers(now: Date): Promise<VoucherRecord[]> {
+    const rows = await this.prisma.voucher.findMany({
+      where: {
+        active: true,
+        audience: 'GRANTED',
+        grantAfterAppGallons: { not: null },
+        // A null validFrom never matches `lte`, which is the intent: the window start is the count start (D3).
+        validFrom: { lte: now },
+        OR: [{ validUntil: null }, { validUntil: { gte: now } }],
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => this.toVoucher(r));
   }
 }

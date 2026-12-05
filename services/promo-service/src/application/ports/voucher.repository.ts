@@ -20,6 +20,10 @@ export interface VoucherRecord {
   categoryId: string | null;
   /** PRM-4: 'PUBLIC' (any code-holder) or 'GRANTED' (only the customers it was given to). */
   audience: string;
+  /** Galon ke-6 (D7): spendable on app orders only; the till neither lists nor accepts it. */
+  appOnly: boolean;
+  /** Auto-grant once the customer has this many qualifying app gallons; null = never. */
+  grantAfterAppGallons: number | null;
   usedCount: number;
   active: boolean;
   createdAt: Date;
@@ -68,6 +72,8 @@ export interface CreateVoucherData {
   categoryId?: string | null;
   /** PRM-4: who may spend it. Omitted = PUBLIC, which is what every voucher used to be. */
   audience?: VoucherAudience;
+  appOnly?: boolean;
+  grantAfterAppGallons?: number | null;
 }
 
 /** Partial patch for an existing voucher; omitted keys are left unchanged. */
@@ -81,6 +87,8 @@ export interface VoucherListFilter {
 export interface UpdateVoucherData {
   /** PUBLIC = any buyer who has the code; GRANTED = only the customers it is given to. */
   audience?: VoucherAudience;
+  appOnly?: boolean;
+  grantAfterAppGallons?: number | null;
   /** Moving a voucher between depots, or to the whole network (null). */
   depotId?: string | null;
   description?: string | null;
@@ -249,4 +257,9 @@ export interface VoucherRepository {
   claimExpiryNotice(voucherId: string, customerId: string): Promise<boolean>;
   /** PRM-4: whether this customer holds a grant for this voucher. */
   hasGrant(voucherId: string, customerId: string): Promise<boolean>;
+  /**
+   * Vouchers the milestone sweep works on: active, GRANTED, with a threshold, already started and
+   * not ended at `now`. The service reads the threshold and window off each one.
+   */
+  findMilestoneVouchers(now: Date): Promise<VoucherRecord[]>;
 }
