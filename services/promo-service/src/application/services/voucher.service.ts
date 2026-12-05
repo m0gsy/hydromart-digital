@@ -32,6 +32,8 @@ import {
 import { PROMO_TOKENS } from '../tokens';
 import { BUSINESS_TIME_ZONE, assertFresh, localDayKey } from '@hydromart/platform';
 
+const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
 export interface QuoteResult {
   code: string;
   discountType: DiscountType;
@@ -142,6 +144,7 @@ export class VoucherService {
    * Failures never hide: one voucher's failure (buyers source down, or the list truncated at its cap)
    * does not stop the others, and after the loop the sweep throws the first error plus a count, so
    * the cron reports FAILED and alerts. A truncated list is granted in full FIRST, then fails.
+   * A voucher past validUntil is not swept, because its grant could not be spent.
    */
   async grantMilestones(now: Date): Promise<{ vouchers: number; candidates: number; granted: number }> {
     if (!this.buyers) throw new Error('App gallon buyers source is not configured');
@@ -158,12 +161,25 @@ export class VoucherService {
           minGallons: voucher.grantAfterAppGallons as number,
         });
         candidates += customerIds.length;
+        // ponytail: every sweep re-runs grant() once per candidate (findById + an insert attempt);
+        // fine up to the 10000 cap inside the scheduler's 600 s timeout. Upgrade path: skip
+        // already-granted ids in one query.
+        let failedGrants = 0;
+        let firstGrantError: string | undefined;
         for (const customerId of customerIds) {
-          if ((await this.grant(voucher.id, customerId)).granted) granted += 1;
+          try {
+            if ((await this.grant(voucher.id, customerId)).granted) granted += 1;
+          } catch (e) {
+            failedGrants += 1;
+            firstGrantError ??= messageOf(e);
+          }
+        }
+        if (failedGrants > 0) {
+          throw new Error(`${voucher.code}: ${failedGrants} grant(s) failed, first: ${firstGrantError}`);
         }
         if (truncated) throw new MilestoneCandidatesTruncatedError(voucher.code);
       } catch (e) {
-        failures.push((e as Error).message);
+        failures.push(messageOf(e));
       }
     }
     if (failures.length > 0) {
@@ -232,7 +248,7 @@ export class VoucherService {
       throw new InvalidVoucherValueError(`A percentage voucher cannot exceed 100% — got ${value}.`);
     }
     if (discountType === DiscountType.FREE_UNIT) {
-      if (value > 99) {
+      if (!Number.isInteger(value) || value > 99) {
         throw new InvalidVoucherValueError(`Jumlah gratis harus 1 sampai 99 — got ${value}.`);
       }
       if (maxDiscount != null) {
@@ -269,6 +285,9 @@ export class VoucherService {
     validFrom: Date | null | undefined,
   ): void {
     if (grantAfter == null) return;
+    if (!Number.isInteger(grantAfter) || grantAfter < 1 || grantAfter > 1000) {
+      throw new InvalidVoucherValueError('Ambang galon harus bilangan bulat 1 sampai 1000.');
+    }
     if (audience !== 'GRANTED') {
       throw new InvalidVoucherValueError('Pemberian otomatis hanya untuk voucher khusus pelanggan.');
     }

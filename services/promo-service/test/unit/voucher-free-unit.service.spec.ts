@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 
 import {
   InvalidVoucherValueError,
-  MilestoneCandidatesTruncatedError,
   VoucherAppOnlyError,
   VoucherNotApplicableError,
 } from '../../src/domain/errors';
@@ -112,6 +111,30 @@ describe('VoucherService · FREE_UNIT, app-only and the milestone sweep', () => 
     });
   });
 
+  describe('rules at create and update, edges', () => {
+    it.each([0, -1, 1.5, 1001])('refuses an auto-grant threshold of %p on create and update', async (n) => {
+      await expect(service.create(freeUnit({ grantAfterAppGallons: n }))).rejects.toThrow(/bilangan bulat 1 sampai 1000/);
+      const v = await service.create(freeUnit({ code: 'EDGE0001' }));
+      await expect(service.update(v.id, { grantAfterAppGallons: n }, v.updatedAt.toISOString())).rejects.toThrow(
+        /bilangan bulat 1 sampai 1000/,
+      );
+    });
+
+    it('refuses a fractional free-unit count on create and update', async () => {
+      await expect(service.create(freeUnit({ value: 1.5 }))).rejects.toThrow(/1 sampai 99/);
+      const v = await service.create(freeUnit({ code: 'EDGE0002' }));
+      await expect(service.update(v.id, { value: 1.5 }, v.updatedAt.toISOString())).rejects.toThrow(/1 sampai 99/);
+    });
+
+    it('judges update against the stored voucher: no start date, no scope, value 100', async () => {
+      const v = await service.create(freeUnit({ code: 'EDGE0003' }));
+      const seen = v.updatedAt.toISOString();
+      await expect(service.update(v.id, { validFrom: null }, seen)).rejects.toThrow(/tanggal mulai/);
+      await expect(service.update(v.id, { productId: null }, seen)).rejects.toThrow(/satu produk atau kategori/);
+      await expect(service.update(v.id, { value: 100 }, seen)).rejects.toThrow(/1 sampai 99/);
+    });
+  });
+
   describe('quote and redeem', () => {
     let id: string;
     beforeEach(async () => {
@@ -140,6 +163,12 @@ describe('VoucherService · FREE_UNIT, app-only and the milestone sweep', () => 
       );
       await expect(service.quote('GALON6JTW', 'cust-1', 16000, 0, DEPOT, LINES, 'APP')).resolves.toBeDefined();
       await expect(service.quote('GALON6JTW', 'cust-1', 16000, 0, DEPOT, LINES)).resolves.toBeDefined();
+    });
+
+    it('lets the till quote a voucher that is not app-only', async () => {
+      const open = await service.create(freeUnit({ code: 'GALON9JTW', appOnly: false }));
+      await service.grant(open.id, 'cust-1');
+      await expect(service.quote('GALON9JTW', 'cust-1', 16000, 0, DEPOT, LINES, 'COUNTER')).resolves.toBeDefined();
     });
 
     it('refuses channel COUNTER on redeem and burns nothing', async () => {
@@ -245,7 +274,7 @@ describe('VoucherService · FREE_UNIT, app-only and the milestone sweep', () => 
       expect(repo.grants.map((g) => g.customerId)).toEqual(['c1']);
     });
 
-    it('counts every failed voucher, and a truncated one among them names its code', async () => {
+    it('counts every failed voucher and keeps the first error', async () => {
       const start = new Date('2026-12-04T17:00:00.000Z');
       await service.create(freeUnit({ code: 'GALON6JTW', validFrom: start }));
       await service.create(freeUnit({ code: 'GALON7JTW', validFrom: start }));
@@ -254,7 +283,18 @@ describe('VoucherService · FREE_UNIT, app-only and the milestone sweep', () => 
       const run = service.grantMilestones(NOW);
       await expect(run).rejects.toThrow(/2 of 2 milestone vouchers failed/);
       await expect(run).rejects.toThrow('buyers call 0 failed');
-      expect(new MilestoneCandidatesTruncatedError('GALON7JTW').message).toContain('GALON7JTW');
+    });
+
+    it('keeps granting after one customer fails, then throws naming the voucher and the count', async () => {
+      await service.create(freeUnit({ validFrom: new Date('2026-12-04T17:00:00.000Z') }));
+      buyers.ids = ['c1', 'c2', 'c3'];
+      const realGrant = repo.grantVoucher.bind(repo);
+      jest.spyOn(repo, 'grantVoucher').mockImplementation(async (v, c) => {
+        if (c === 'c2') throw new Error('db down for c2');
+        return realGrant(v, c);
+      });
+      await expect(service.grantMilestones(NOW)).rejects.toThrow(/GALON6JTW: 1 grant\(s\) failed, first: db down for c2/);
+      expect(repo.grants.map((g) => g.customerId)).toEqual(['c1', 'c3']);
     });
 
     it('fails loudly when no buyers source is wired', async () => {
