@@ -65,3 +65,55 @@ describe('voucherFormFrom · galon ke-6', () => {
     expect(voucherFormFrom(v)).toMatchObject({ appOnly: false, grantAfterAppGallons: '' });
   });
 });
+
+describe('galon ke-6 · form edges', () => {
+  it('rejects a fractional threshold', () => {
+    expect(voucherFormProblem({ ...ok, grantAfterAppGallons: '2.5' }, 'create', false)).toBe('grantRange');
+  });
+
+  it('switching away from FREE_UNIT drops the free-unit rules and keeps the user choices', () => {
+    const pct = { ...ok, discountType: 'PERCENTAGE' as const, value: '10', maxDiscount: '5000', appOnly: true, grantAfterAppGallons: '5' };
+    expect(voucherFormProblem(pct, 'create', false)).toBeNull();
+    expect(voucherFormProblem({ ...pct, productId: '' }, 'create', false)).toBeNull();
+    expect(voucherFormProblem({ ...pct, value: '1.5' }, 'create', false)).toBeNull();
+    const p = voucherFormToPayload(pct, 'create');
+    expect(p).toMatchObject({ discountType: 'PERCENTAGE', value: 10, maxDiscount: 5000, appOnly: true, grantAfterAppGallons: 5 });
+
+    const fixed = { ...pct, discountType: 'FIXED' as const, value: '2000' };
+    expect(voucherFormProblem(fixed, 'create', false)).toBeNull();
+    expect(voucherFormToPayload(fixed, 'create')).toMatchObject({ discountType: 'FIXED', value: 2000, maxDiscount: null, appOnly: true, grantAfterAppGallons: 5 });
+
+    const pub = { ...pct, audience: 'PUBLIC' as const };
+    expect(voucherFormToPayload(pub, 'edit')).toMatchObject({ appOnly: true, grantAfterAppGallons: null });
+  });
+
+  it('an old PERCENTAGE voucher round-trips with appOnly false and no threshold, rest unchanged', () => {
+    const old = {
+      id: 'v0', code: 'OLDPCT10', description: 'Diskon 10%', discountType: 'PERCENTAGE', value: 10, minSpend: 20000,
+      maxDiscount: 5000, validFrom: '2025-12-31T17:00:00.000Z', validUntil: '2026-06-30T16:59:59.999Z', usageLimit: 100,
+      perCustomerLimit: 2, usedCount: 3, active: true, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      audience: 'PUBLIC', productId: null, categoryId: 'c-9', budgetCap: 500000, depotId: 'd-1',
+    } as Voucher;
+    expect('appOnly' in old).toBe(false);
+    expect('grantAfterAppGallons' in old).toBe(false);
+    expect(voucherFormToPayload(voucherFormFrom(old), 'edit')).toEqual({
+      description: 'Diskon 10%',
+      audience: 'PUBLIC',
+      discountType: 'PERCENTAGE',
+      value: 10,
+      minSpend: 20000,
+      maxDiscount: 5000,
+      validFrom: '2025-12-31T17:00:00.000Z',
+      validUntil: '2026-06-30T16:59:59.999Z',
+      usageLimit: 100,
+      perCustomerLimit: 2,
+      budgetCap: 500000,
+      productId: null,
+      categoryId: 'c-9',
+      depotId: 'd-1',
+      appOnly: false,
+      grantAfterAppGallons: null,
+      active: true,
+    });
+  });
+});

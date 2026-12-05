@@ -784,6 +784,7 @@ export interface RedemptionListItem {
   createdAt: string;
 }
 
+/** FREE_UNIT: value = number of free units (whole, 1..99); a product or category scope is required. */
 export type DiscountType = 'PERCENTAGE' | 'FIXED' | 'FREE_SHIPPING' | 'FREE_UNIT';
 
 /** An admin voucher record (vouchers GET /vouchers; admin list includes inactive). */
