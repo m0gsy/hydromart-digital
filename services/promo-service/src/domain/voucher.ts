@@ -96,11 +96,12 @@ export function freeUnitDiscount(
   lines?: readonly VoucherLine[],
 ): number {
   if (!v.productId && !v.categoryId) throw new VoucherNotApplicableError();
+  if (!Number.isInteger(v.value) || v.value < 1) throw new VoucherNotApplicableError();
   if (!lines) throw new VoucherLinesRequiredError();
   const matching = lines.filter((l) =>
     v.productId ? l.productId === v.productId : l.categoryId === v.categoryId,
   );
-  if (matching.some((l) => l.quantity === undefined || l.unitPrice === undefined)) {
+  if (matching.some((l) => !Number.isInteger(l.quantity) || !Number.isInteger(l.unitPrice))) {
     throw new VoucherNotApplicableError();
   }
   const priced = matching

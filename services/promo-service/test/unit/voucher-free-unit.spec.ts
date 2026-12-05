@@ -101,6 +101,36 @@ describe('computeDiscount · FREE_UNIT', () => {
     ).toBe(5000);
   });
 
+  it('fails closed on a fractional unit price or quantity (no fractional rupiah)', () => {
+    expect(() =>
+      price(rules(), [line({ productId: GALON, lineTotal: 7999, quantity: 1, unitPrice: 7999.5 })]),
+    ).toThrow(VoucherNotApplicableError);
+    expect(() =>
+      price(rules(), [line({ productId: GALON, lineTotal: 8000, quantity: 1.5, unitPrice: 8000 })]),
+    ).toThrow(VoucherNotApplicableError);
+  });
+
+  it('fails closed when value is not an integer >= 1', () => {
+    for (const value of [0, -1, 1.5]) {
+      expect(() => price(rules({ value }), two)).toThrow(VoucherNotApplicableError);
+    }
+  });
+
+  it('caps at the order subtotal through the quote path', () => {
+    const lines = [line({ productId: GALON, lineTotal: 14000, quantity: 2, unitPrice: 7000 })];
+    const v = rules();
+    const quote = (orderSubtotal: number): number =>
+      computeDiscount(v, eligibleSubtotal(v, orderSubtotal, lines), 0, lines);
+    expect(quote(12000)).toBe(7000);
+    expect(quote(5000)).toBe(5000);
+  });
+
+  it('returns 0 when every matching line is zero-priced (quote refuses earlier in eligibleSubtotal)', () => {
+    const lines = [line({ productId: GALON, lineTotal: 0, quantity: 1, unitPrice: 0 })];
+    expect(computeDiscount(rules(), 8000, 0, lines)).toBe(0);
+    expect(() => price(rules(), lines)).toThrow(VoucherNotApplicableError);
+  });
+
   it('refuses an unscoped FREE_UNIT voucher and a call without lines', () => {
     expect(() => computeDiscount(rules({ productId: null, categoryId: null }), 8000, 0, two)).toThrow(
       VoucherNotApplicableError,
@@ -130,6 +160,8 @@ describe('MilestoneCandidatesTruncatedError', () => {
     const e = new MilestoneCandidatesTruncatedError('GALON6JTW');
     expect(e).toBeInstanceOf(Error);
     expect(e.message).toContain('GALON6JTW');
+    expect(e.voucherCode).toBe('GALON6JTW');
+    expect(e.name).toBe('MilestoneCandidatesTruncatedError');
   });
 });
 
