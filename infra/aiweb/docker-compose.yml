@@ -88,7 +88,7 @@ services:
   # One shot, before every app start: `prisma migrate deploy` as ai_owner, the role that owns
   # database ai. A profile keeps it out of `up`; scripts/aiweb-deploy.sh runs it with `run --rm`.
   migrate:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:50a4320404d135624fcdc6137f1e19f0d08817641b2065ebbca8f8e7ad87d628
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:663c97e9a8a41be9f1d2076b1439f03bf6e286c0ddec38c8719dbc2df167a6ce
     profiles: ["migrate"]
     logging: *logging
     mem_limit: 512m
@@ -103,7 +103,7 @@ services:
       db: { condition: service_healthy }
 
   aiweb:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:9f54fd7bbbf140bb5078d6e6ce24533b02a2c0db9c0a8a6b7ed5fc1511a24b09
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:7bc2b9eea9fe5a79983969944bbb1c32facad3aba3fad2ab7e6c9bf310ecc14b
     restart: unless-stopped
     logging: *logging
     mem_limit: 512m
@@ -246,7 +246,7 @@ services:
   # ai_site, which reads two views and counts hits (infra/aiweb/app-role.sql), and holds no LEAD_FORM_*, n8n, LLM,
   # hydromart or machine secret. Caddy reaches it as site:3000 over edge once its site file exists (go-live).
   site:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:9f54fd7bbbf140bb5078d6e6ce24533b02a2c0db9c0a8a6b7ed5fc1511a24b09
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:7bc2b9eea9fe5a79983969944bbb1c32facad3aba3fad2ab7e6c9bf310ecc14b
     profiles: ["site"]
     restart: unless-stopped
     logging: *logging
@@ -284,7 +284,7 @@ services:
   # only its database, its encryption key and the editor's address. Every hardening setting is
   # the image's: check-aiweb-compose.mjs refuses any other environment key here.
   n8n:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:ba51c06be6a9906075e328d4f88495be1af4c6da72e9a9b8ed6b12e2836f8e4a
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:34856d7593af19821a88943d8bdd02b15fcfe452823833c03c49384bb7cec2a3
     restart: unless-stopped
     logging: *logging
     mem_limit: 1g
@@ -329,7 +329,7 @@ services:
   # n8n/bin/setup.mjs puts what git holds into n8n's database, the credentials from the three
   # N8N_SETUP_* values below, then the workflows, published. A profile keeps it out of `up`.
   n8n-setup:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:ba51c06be6a9906075e328d4f88495be1af4c6da72e9a9b8ed6b12e2836f8e4a
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:34856d7593af19821a88943d8bdd02b15fcfe452823833c03c49384bb7cec2a3
     profiles: ["n8n-setup"]
     logging: *logging
     mem_limit: 1g
