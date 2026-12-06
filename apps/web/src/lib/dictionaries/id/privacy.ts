@@ -54,7 +54,7 @@ export const privacy = {
     },
     {
       heading: 'Kontak',
-      body: 'Pertanyaan atau permintaan terkait data pribadi: privacy@hydromart-digital.com, atau lewat surat ke PT Indowater Air Minum, Jl. Nusa Indah Raya Blok U No. 57, Taman Galaksi, Bekasi.',
+      body: 'Pertanyaan atau permintaan terkait data pribadi: privacy@hydromart-digital.com, atau lewat surat ke PT Indowater Air Minum, Jl. KH Noer Ali No. 1B, Jakasampurna, Bekasi Barat, Bekasi 17145.',
     },
   ],
 };
