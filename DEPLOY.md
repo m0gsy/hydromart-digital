@@ -369,6 +369,10 @@ bash scripts/aiweb-n8n-check.sh         # n8n's drift, its machine secret's day,
 dca logs -f n8n                         # n8n's own log (a failed run is kept ~72 h, readable in the editor)
 ```
 
+`--probe` reads `.env` through Compose: when a key the file requires (`:?`, such as
+`AIWEB_RENDER_TOKEN`) is missing, every Compose call fails and the probe says "no aiweb container is
+running". `dca config -q` names the key; a deploy makes it.
+
 #### n8n (AI-5)
 
 hydromart's events go to the AI web first (`POST /api/ingress/hd`, signed, recorded in its
@@ -777,8 +781,11 @@ voice defaults to Zan and the model to `eleven_v4` (`AIWEB_VIDEO_VOICE_ID` and
 `AIWEB_VIDEO_TTS_MODEL` override them).
 
 **Switching it off:** `AIWEB_VIDEO_ENABLED=` (blank, line kept) through the same two steps; the
-worker stays up, idle. A new key goes the same way. Reverting H2 removes the worker on the next
-deploy (`--remove-orphans`); the `aivideo` volume stays until `docker volume rm hydromart-ai_aivideo`.
+worker stays up, idle. A new key goes the same way. The watchdog starts a stopped worker again, as
+it does the app. Reverting the whole H2 PR (the compose file and the scripts together: the deploy
+holds `--scale render`, which Compose refuses for a service the file no longer has) removes the
+worker on the next deploy (`--remove-orphans`); the `aivideo` volume stays until
+`docker volume rm hydromart-ai_aivideo`.
 
 #### The host's ssh, closed to the AI web
 

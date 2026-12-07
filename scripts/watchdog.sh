@@ -61,7 +61,7 @@ health_watch() {
 }
 
 # HD-9b — the AI web (infra/aiweb/docker-compose.yml), the second project on this box: its
-# long-running services, `db`, `aiweb` and (AI-5) `n8n`, and never `migrate` or `n8n-setup` (one-shot
+# long-running services, `db`, `aiweb`, (AI-18e) `render` and (AI-5) `n8n`, and never `migrate` or `n8n-setup` (one-shot
 # jobs that are SUPPOSED to be exited). n8n switched off (its kill switch) has no container at all,
 # which is left to deploy like any other missing one.
 #
@@ -88,7 +88,7 @@ aiweb_watch() {
     line="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{index .Config.Labels "com.docker.compose.oneoff"}}' "$id" 2>/dev/null || true)"
     read -r svc state health oneoff <<<"$line"
     [ "$oneoff" = True ] && continue
-    case "$svc" in db | aiweb | n8n) ;; *) continue ;; esac
+    case "$svc" in db | aiweb | render | n8n) ;; *) continue ;; esac
     all="$all $svc"
     case "$state:$health" in
       exited:* | created:*) stopped="$stopped $svc:$id" ;;
@@ -104,8 +104,9 @@ aiweb_watch() {
         ;;
     esac
   done
-  # The database first, so the app and n8n, which depend on it, start against a running one.
-  for svc in db aiweb n8n; do
+  # The database first, so the app and n8n, which depend on it, start against a running one; the
+  # render worker after the app, whose pages it opens.
+  for svc in db aiweb render n8n; do
     for entry in $stopped; do
       [ "${entry%%:*}" = "$svc" ] || continue
       if docker start "${entry#*:}" >/dev/null 2>&1; then

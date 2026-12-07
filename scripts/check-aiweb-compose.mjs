@@ -107,6 +107,13 @@ for (const [path, value] of strings(doc, '')) {
   if (value.includes('AIWEB_N8N_MACHINE') && !path.startsWith('services.n8n-setup.environment.')) {
     bad(`${path} reads AIWEB_N8N_MACHINE_*: n8n's machine account goes to services.n8n-setup alone, never to the AI web`);
   }
+  // AI-18: the owner's ElevenLabs key reaches the app alone; the render token, the app and its worker alone.
+  if (value.includes('AIWEB_ELEVENLABS_API_KEY') && path !== 'services.aiweb.environment.ELEVENLABS_API_KEY') {
+    bad(`${path} reads AIWEB_ELEVENLABS_API_KEY: only services.aiweb.environment.ELEVENLABS_API_KEY may`);
+  }
+  if (value.includes('AIWEB_RENDER_TOKEN') && !/^services[.](aiweb|render)[.]environment[.]RENDER_TOKEN$/.test(path)) {
+    bad(`${path} reads AIWEB_RENDER_TOKEN: only services.aiweb.environment.RENDER_TOKEN and services.render.environment.RENDER_TOKEN may`);
+  }
 }
 
 // Networks: `edge` comes from outside (hydromart's Caddy creates it); every other network is
@@ -131,6 +138,9 @@ if (!Object.hasOwn(networks, 'egress')) bad("no `egress` network: n8n could not 
 const NET_SPEC = { edge: { external: true }, private: { internal: true }, egress: {} };
 for (const [key, spec] of Object.entries(NET_SPEC)) {
   if (Object.hasOwn(networks, key) && JSON.stringify(networks[key] ?? {}) !== JSON.stringify(spec)) bad(`networks.${key} must be exactly ${JSON.stringify(spec)}: no driver, driver_opts, ipam or name of its own`);
+}
+for (const key of Object.keys(networks)) {
+  if (!Object.hasOwn(NET_SPEC, key)) bad(`networks.${key}: not a network the AI web has (edge, private and egress are all it uses; another one could sit on the host's interface)`);
 }
 // The named volumes and the only services that mount them. A volume with a driver or driver_opts (type none, o bind,
 // device /) is a host folder under another name; pgdata anywhere but db is the database's files.
@@ -369,6 +379,7 @@ if (!render) {
   if (render.environment?.PAGE_ORIGIN !== 'http://aiweb:3000') bad("services.render.environment.PAGE_ORIGIN must be http://aiweb:3000 (the app on private, the only origin Chromium may load)");
   if (render.read_only !== true) bad('services.render must be read_only: true');
   if (render.restart !== 'unless-stopped') bad('services.render.restart must be unless-stopped');
+  if (render.profiles !== undefined || render.depends_on !== undefined) bad('services.render must set no profiles and no depends_on: it starts with every deploy, beside the app');
 }
 for (const svc of ['aiweb', 'render']) {
   const env = doc.services?.[svc]?.environment ?? {};
@@ -429,7 +440,9 @@ if (front) {
   // AI-18d/e: the render pages are the worker's alone, over private (token-only, no session), never through Caddy; the
   // clip upload reads 8 MiB chunks, nothing bigger past 9 MB.
   if (!flat.includes('handle /render* { respond 404 }')) bad(`${siteFile} must refuse /render* (handle /render* { respond 404 }): the render pages are the worker's alone`);
-  if (!flat.includes('request_body /api/video/* { max_size 9MB }')) bad(`${siteFile} must cap the clip upload (request_body /api/video/* { max_size 9MB })`);
+  if (!flat.includes('request_body /api/video/* { max_size 9MB }') || !flat.includes('request_body /api/video { max_size 9MB }')) {
+    bad(`${siteFile} must cap the clip upload (request_body /api/video/* { max_size 9MB } and request_body /api/video { max_size 9MB })`);
+  }
 }
 
 if (problems.size > 0) {

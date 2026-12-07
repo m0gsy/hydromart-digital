@@ -39,8 +39,11 @@ ai.hydromart-digital.com {
 		respond 404
 	}
 
-	# AI-18b: a clip arrives in 8 MiB chunks; nothing bigger is read past 9 MB.
+	# AI-18b: a clip arrives in 8 MiB chunks; nothing bigger is read past 9 MB (the bare path too, which has no route).
 	request_body /api/video/* {
+		max_size 9MB
+	}
+	request_body /api/video {
 		max_size 9MB
 	}
 

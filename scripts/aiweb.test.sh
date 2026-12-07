@@ -94,6 +94,7 @@ case "$1" in
       # The revision label CI writes on each hydromart-ai image: one commit, unless FAKE_REV_ODD names an image.
       *image.revision*)
         case "${*: -1}" in
+          *"${FAKE_REV_ABSENT:-@none@}"*) echo "Error: No such image: ${*: -1}" >&2; exit 1 ;;
           *"${FAKE_REV_ODD:-@none@}"*) echo "${FAKE_REV_ODD_VALUE-ffffffffffffffffffffffffffffffffffffffff}" ;;
           *) echo 0123456789abcdef0123456789abcdef01234567 ;;
         esac ;;
@@ -435,6 +436,15 @@ refuses privateopts 'doc.networks.private.driver_opts = { "com.docker.network.br
 refuses edgealias 'doc.services.aiweb.networks = { edge: { aliases: ["web"] }, private: {} }' 'services.aiweb.networks.edge must be exactly {}' "an alias on edge (a hydromart upstream's name in Caddy's DNS)"
 refuses fixedip 'doc.services.render.networks = { private: { ipv4_address: "172.20.0.50" } }' 'services.render.networks.private must be exactly {}' "the render worker on a fixed address"
 refuses nullenv 'doc.services.aiweb.environment.JWT_ACCESS_SECRET = null' 'JWT_ACCESS_SECRET has no value' "a key with no value (Compose fills it from .env)"
+# H2 security review: the two video secrets stay where they belong; no fourth network; the worker always starts.
+refuses elevenleak 'doc.services.migrate.environment = { LEAK: "${AIWEB_ELEVENLABS_API_KEY:-}" }' 'reads AIWEB_ELEVENLABS_API_KEY: only services.aiweb' \
+  "the owner's ElevenLabs key handed to the migration job"
+refuses tokenleak 'doc.services.db.environment.LEAK = "${AIWEB_RENDER_TOKEN:-}"' 'reads AIWEB_RENDER_TOKEN: only services.aiweb' \
+  "the render token handed to the database"
+refuses fourthnet 'doc.networks.x = { internal: true, driver: "macvlan", driver_opts: { parent: "eth0" } }; doc.services.db.networks.push("x")' \
+  'networks.x: not a network the AI web has' "a fourth network on the host's interface"
+refuses renderprofile 'doc.services.render.profiles = ["off"]' 'services.render must set no profiles and no depends_on' "a render worker no deploy starts"
+refuses renderdepends 'doc.services.render.depends_on = ["db"]' 'services.render must set no profiles and no depends_on' "a render worker tied to the database"
 # What YAML decodes before Compose interpolates, and a merge key: edits of the text, not of the parsed file.
 textmut() { # <name> <sed script on the compose file> <words the refusal must contain> <what it undoes>
   local out
@@ -489,6 +499,7 @@ sitemut() { # <name> <sed script on aiweb.caddy> <words the refusal must contain
 }
 sitemut norenderblock '/handle \/render\*/,/^\t}/d' 'must refuse /render*' "a site that forwards /render* to the app"
 sitemut videobody 's/max_size 9MB/max_size 900MB/' 'must cap the clip upload' "an uncapped clip upload"
+sitemut videobare '/request_body \/api\/video {/,/^\t}/d' 'must cap the clip upload' "an uncapped body on the bare /api/video"
 
 # AI-15 go-live: the public site's Caddy file (third argument) keeps /situs* and the internal routes away from the
 # public, proxies to site:3000 alone, and sends www to the apex.
@@ -1391,7 +1402,7 @@ kill_switch_events:INSERT,SELECT"
 RENDER_IMAGE="$(sed -n '/^  render:/,/^  n8n:/s/^    image: *//p' infra/aiweb/docker-compose.yml | head -1)"
 deploy
 [ "$RC" = 0 ] && said 'app, render worker and n8n: healthy' && said 'render: the AI web reaches render:3100 over private' &&
-  said 'images: the app, migration, n8n and render images are one hydromart-ai commit (0123456)' && ! said '/data/video' &&
+  said 'images: the app, migration, n8n and render images are one hydromart-ai commit (0123456)' && ! said 'belongs to uid' &&
   said 'video: VIDEO_ENABLED= VIDEO_RENDER_ENABLED= (blank is off); no ElevenLabs key' && ! said 'fake-render-token-never-printed' &&
   ok "a good box: the app reaches the worker, the volume is node's, the images are one commit, video said off, no secret printed" ||
   bad "render lines ($RC): $(grep -E 'render|images|video' "$W/out" | tr '\n' ' ')"
@@ -1422,6 +1433,9 @@ probe_fails "the render image of another commit" 'are not one commit, or one has
 probe_fails "an image without its revision label" 'are not one commit, or one has no revision label (4 image(s):' FAKE_REV_ODD="$RENDER_IMAGE" FAKE_REV_ODD_VALUE='<no value>'
 probe_fails "an image with an empty revision label" 'are not one commit, or one has no revision label (4 image(s):' FAKE_REV_ODD="$RENDER_IMAGE" FAKE_REV_ODD_VALUE=
 probe_fails "the render image missing from what compose names" 'are not one commit, or one has no revision label (3 image(s):' FAKE_CONFIG_DROP="$RENDER_IMAGE"
+deploy FAKE_REV_ABSENT="$RENDER_IMAGE"
+[ "$RC" = 1 ] && alerted 'or one has no revision label (4 image(s):' && grep -F 'or one has no revision label' "$W/out" | grep -qF ' ? ' &&
+  ok "probe: the render image not on the box (its label unread, said as ?)" || bad "an image not on the box ($RC): $(grep -F 'revision label' "$W/out")"
 probe_fails "the render pages answering through Caddy" '/render/* answered 200' FAKE_RENDER_CODE=200
 
 # ------------------------------------------------------------- 4. deploy.sh and deploy.yml
