@@ -27,7 +27,7 @@ ai.hydromart-digital.com {
 		respond 404
 	}
 
-	# AI-15: the public site (hydromart.id) is a second service; this staff host never serves it, whatever
+	# AI-15: the public site (depothydromart.id) is a second service; this staff host never serves it, whatever
 	# SITE_MODE says. check-aiweb-compose.mjs holds this block in place.
 	handle /situs* {
 		respond 404

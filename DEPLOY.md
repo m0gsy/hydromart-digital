@@ -651,14 +651,14 @@ only and in `CUSTOM_FORBIDDEN`: it exists for this account alone).
   scheduled reads are off there (infra/aiweb-staging/docker-compose.yml and
   scripts/aiweb-staging-secrets.sh are unchanged).
 
-#### Go-live of hydromart.id (AI-15, PR-S5(ii))
+#### Go-live of depothydromart.id (AI-15, PR-S5(ii))
 
 The public site is a second service of the AI web's own image, `site` in
-[`infra/aiweb/docker-compose.yml`](infra/aiweb/docker-compose.yml): `SITE_MODE=live`, `SITE_URL=https://hydromart.id`,
+[`infra/aiweb/docker-compose.yml`](infra/aiweb/docker-compose.yml): `SITE_MODE=live`, `SITE_URL=https://depothydromart.id`,
 `SITE_INDEXABLE` unset, connecting as `ai_site` (reads `site_live_pages` and `site_live_claims`, counts hits in
 `site_daily_hits`, nothing else; [`app-role.sql`](infra/aiweb/app-role.sql) puts exactly that back after every migration;
 its password is `AIWEB_DB_SITE_PASSWORD`, made by `scripts/aiweb-secrets.sh`). **Until go-live it is inert**: its
-`profiles: ["site"]` keeps `up` from starting it, there is no Caddy site file for `hydromart.id` and no DNS for it, and the
+`profiles: ["site"]` keeps `up` from starting it, there is no Caddy site file for `depothydromart.id`, and the
 staff host `ai.hydromart-digital.com` answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs` refuses the service
 without the profile, so going live is a deliberate PR. Preview needs none of this: staging runs `SITE_MODE=preview`.
 
@@ -673,34 +673,23 @@ screen-reader test). Then, in this order:
 
 1. **Secrets and pin.** On the box `.env` holds `AIWEB_DB_SITE_PASSWORD` (made by the next deploy when absent). Set
    `AIWEB_SITE_AI_ORIGIN=https://ai.hydromart-digital.com`, `AIWEB_SITE_CONTACT_EMAIL` and `AIWEB_SITE_PRIVACY_URL` with
-   `ENV_SET_BLOCK`, and add `https://hydromart.id` to `AIWEB_LEAD_FORM_ORIGINS` (G6). The `site` image is the `aiweb` image
+   `ENV_SET_BLOCK`, and add `https://depothydromart.id` to `AIWEB_LEAD_FORM_ORIGINS` (G6). The `site` image is the `aiweb` image
    (same digest): a release PR that moves one moves the other.
 2. **Go-live PR** (one PR, merged only after G1-G8): remove `profiles: ["site"]` from `site` and the matching profile rule
    from `check-aiweb-compose.mjs` (the check is the guard), and add
-   [`infra/caddy/sites/hydromart-id.caddy`](infra/caddy/sites/) for `hydromart.id` and `www.hydromart.id` (`www` redirects to
+   [`infra/caddy/sites/depothydromart-id.caddy`](infra/caddy/sites/) for `depothydromart.id` and `www.depothydromart.id` (`www` redirects to
    the apex): `import hsts`, no `log` directive, `/api/internal*` 404, `/situs*` 404 from outside, `/` and every other
    public path rewritten to `/situs/...` and proxied to `site:3000`, anything else 404. Commit the Caddy file ONLY now:
    before DNS exists Caddy would try to get a certificate for a domain that does not point at the box.
-3. **DNS (G5, owner).** The zone is at Jagoan Hosting (nameservers `*.jagoanhosting.com`), and today the apex serves an
-   old WordPress site and the domain's mail from `101.50.1.89`. Checked on 4 Dec 2026 from 8.8.8.8 and from the
-   authoritative `best.jagoanhosting.com`: `hydromart.id` MX is `0 hydromart.id` (TTL 3600); `mail.hydromart.id` is a CNAME
-   to `hydromart.id` (TTL 300), as is `www`; the apex A is `101.50.1.89` (TTL 300); SPF is
-   `v=spf1 ip4:101.50.1.89 +a +mx +include:spf.jagoanhosting.com -all`. Pointing the MX at `mail.hydromart.id` is not enough:
-   it is a CNAME to the apex, so when the apex A moves to the box the name would carry the mail along with it. The mail
-   host needs an A record of its own first. In this order:
-   1. A day ahead, lower the TTL of the MX record to 300 s (the apex A is already 300 s), so the next changes take
-      effect in minutes.
-   2. Replace the CNAME `mail.hydromart.id` with an A record `mail.hydromart.id -> 101.50.1.89` (TTL 300). Do it while the
-      MX still points at the apex, so inbound mail never depends on the new name. Check it from 8.8.8.8 and from
-      `best.jagoanhosting.com`.
-   3. Repoint the MX to `mail.hydromart.id` (TTL 300) and wait out the old record's TTL (3600 s). Keep the SPF record as
-      it is: its `ip4:101.50.1.89` keeps naming the mail host. In cPanel, Email Routing must be Local Mail Exchanger. Any
-      mail app or webmail that uses `hydromart.id` itself as its IMAP, SMTP or webmail host moves to `mail.hydromart.id` now.
-   4. Only then set A/AAAA for the apex and `www` to the box, as a DNS-only record like the other hosts, and check mail
-      to both addresses still arrives and can still be sent. Search Console verification by TXT or meta tag.
+3. **DNS (G5).** The domain is `depothydromart.id`, bought by the owner at Biznet Gio on 7 Dec 2026, its zone on Biznet
+   Gio NEO DNS (nameservers `satu.neodns.id` and `dua.neodns.id`). It replaced `hydromart.id`, which stays at Jagoan
+   Hosting for the old WordPress site and the `admin@`/`cs@hydromart.id` mail and is not touched by this go-live. The
+   apex has an A record to the box (`103.175.216.157`, set ahead of go-live on 7 Dec 2026: nothing answers for the name
+   until the Caddy file exists) and `www` is a CNAME to the apex. The box has no IPv6, so no AAAA. Search Console
+   verification by TXT or meta tag.
 4. **Deploy twice** (deploy.sh runs one release late): the first reloads Caddy and gets the certificate once DNS answers,
    the second starts `site`. `aiweb-deploy.sh` accepts `site` on `edge` (with `aiweb` and Caddy) and probes the rest as
-   before. Check `https://hydromart.id/api/health`, `/situs` paths answering 404 on the staff host, and `site_daily_hits`
+   before. Check `https://depothydromart.id/api/health`, `/situs` paths answering 404 on the staff host, and `site_daily_hits`
    counting.
 5. **Indexing last.** `SITE_INDEXABLE=1` is a separate, later PR (it also teaches the check this one key) after G8 is
    signed and the page copy is final; until then `robots.txt` says `Disallow: /` and responses carry `noindex`.
