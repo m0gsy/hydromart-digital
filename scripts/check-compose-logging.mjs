@@ -20,8 +20,9 @@ const yaml = require('js-yaml');
 const problems = [];
 const daemon = JSON.parse(readFileSync('ops/docker-daemon.json', 'utf8'));
 const want = daemon['log-opts'];
-// HD-9: the AI web's project runs on the same box and fills the same disk.
-const FILES = ['docker-compose.prod.yml', 'infra/aiweb/docker-compose.yml'];
+// HD-9: the AI web's project runs on the same box and fills the same disk; so does its staging copy, whose logging
+// must also stay json-file (another driver ships the logs from the host, past staging's isolation).
+const FILES = ['docker-compose.prod.yml', 'infra/aiweb/docker-compose.yml', 'infra/aiweb-staging/docker-compose.yml'];
 
 // js-yaml 5 leaves `<<` as a literal key; Compose resolves it, so resolve it the same way
 // (one level: the service's own keys win over the anchor's).

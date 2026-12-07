@@ -306,18 +306,21 @@ prod_jwks_kids() { # the production API's key ids, from the host: staging's must
 }
 
 probe() {
-  local app mock n8n id line who nets binds n allowed caddy ai_nets='' code out rc base kids mock_kids bad_env
+  local app mock n8n render proxy id line who nets binds n allowed caddy ai_nets='' code out rc base kids mock_kids bad_env uid refs revs prod attempt
   PROBLEMS=''
   app="$($COMPOSE ps -q staging-aiweb 2>/dev/null | head -1 || true)"
   mock="$($COMPOSE ps -q hydromart-mock 2>/dev/null | head -1 || true)"
   n8n="$($COMPOSE ps -q n8n 2>/dev/null | head -1 || true)"
-  for who in app mock n8n; do
+  render="$($COMPOSE ps -q staging-render 2>/dev/null | head -1 || true)"
+  proxy="$($COMPOSE ps -q tts-proxy 2>/dev/null | head -1 || true)"
+  for who in app mock n8n render proxy; do
     [ -n "${!who}" ] || note "probe: no $who container is running"
   done
-  [ -n "$app" ] && [ -n "$mock" ] && [ -n "$n8n" ] || return 1
+  [ -n "$app" ] && [ -n "$mock" ] && [ -n "$n8n" ] && [ -n "$render" ] && [ -n "$proxy" ] || return 1
 
   # 1. What each container is attached to and publishes: the app and the mock on edge-staging and
-  # private, n8n on private and tunnel, the rest on private only; nothing publishes but n8n's editor.
+  # private, n8n on private and tunnel, tts-proxy on private and egress-tts, the rest (the render worker
+  # too) on private only; nothing publishes but n8n's editor.
   for id in $(docker ps -aq --filter "label=com.docker.compose.project=$STAGING_PROJECT"); do
     line="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}|{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}|{{range $k, $v := .HostConfig.PortBindings}}{{$k}}->{{range $v}}{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$id")"
     IFS='|' read -r who nets binds <<<"$line"
@@ -325,6 +328,7 @@ probe() {
     case "$who" in
       staging-aiweb | hydromart-mock) allowed=" edge-staging ${STAGING_PROJECT}_private " ;;
       n8n) allowed=" ${STAGING_PROJECT}_private ${STAGING_PROJECT}_tunnel " ;;
+      tts-proxy) allowed=" ${STAGING_PROJECT}_private ${STAGING_PROJECT}_egress-tts " ;;
       *) allowed=" ${STAGING_PROJECT}_private " ;;
     esac
     for n in $nets; do
@@ -342,6 +346,7 @@ probe() {
   only_members edge-staging staging "$HYDROMART_PROJECT/caddy" "$STAGING_PROJECT/staging-aiweb" "$STAGING_PROJECT/hydromart-mock"
   only_members edge staging "$HYDROMART_PROJECT/caddy" "$AI_PROJECT/aiweb" "$AI_PROJECT/site"
   only_members "${STAGING_PROJECT}_tunnel" n8n "$STAGING_PROJECT/n8n"
+  only_members "${STAGING_PROJECT}_egress-tts" tts-proxy "$STAGING_PROJECT/tts-proxy"
 
   # 3. From INSIDE each container: no hydromart or production AI web address answers (Caddy's
   # address on edge-staging is the front door: its 80 and 443 only), no host ssh through any
@@ -353,8 +358,10 @@ probe() {
   PLAN="$base"$'container 1.1.1.1:443 internet\n'
   reach_from "$app" "the staging app" probe
   reach_from "$mock" "the fake hydromart" "probe(mock)"
+  reach_from "$render" "the render worker" "probe(render)"
   PLAN="$base"
   reach_from "$n8n" "staging's n8n" "probe(n8n)"
+  reach_from "$proxy" "tts-proxy" "probe(tts-proxy)"
 
   # 4. The one way in: Caddy, over edge-staging.
   caddy="$(hydromart_container caddy)"
@@ -385,7 +392,7 @@ probe() {
   else
     note "sign-in: the staging app cannot fetch $AI_WEB_URL/auth/api/v1/auth/jwks (Caddy's alias on edge-staging, the mock)"
   fi
-  bad_env="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$app" "$mock" "$n8n" 2>/dev/null |
+  bad_env="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$app" "$mock" "$n8n" "$render" "$proxy" 2>/dev/null |
     grep 'hydromart-digital\.com' | grep -vc 'staging-ai\.hydromart-digital\.com' || true)"
   if [ "${bad_env:-0}" != 0 ]; then
     note "isolation: $bad_env environment value(s) of staging's containers name a hydromart-digital.com host other than the staging site"
@@ -404,6 +411,45 @@ probe() {
     note "n8n: drift check exit $rc (1 drift or a production host left in the workflows, 2 could not check): $(tr '\n' ' ' <<<"$out" | cut -c1-300)"
   fi
 
+  # 6b. The render worker (AI-18e): the app reaches it over private; the video volume is node's (uid 1000) in both,
+  # as the images made it; and the four hydromart-ai images are one commit (their revision labels: a digest alone
+  # does not say which commit it was built from).
+  docker exec "$app" wget -q -O /dev/null http://staging-render:3100/health >/dev/null 2>&1 &&
+    say "render: the app reaches staging-render:3100 over private" ||
+    note "render: the app cannot reach the render worker (http://staging-render:3100/health)"
+  for who in app render; do
+    uid="$(docker exec "${!who}" stat -c %u /data/video 2>/dev/null || true)"
+    [ "$uid" = 1000 ] || note "render: /data/video in the $who container belongs to uid '${uid:-?}', not 1000 (node): the volume was not made by the release's images"
+  done
+  refs="$({ $COMPOSE --profile migrate --profile n8n-setup config --images 2>/dev/null || true; } | { grep '^ghcr\.io/m0gsy/hydromart-ai@' || true; } | sort -u)"
+  revs="$(while read -r ref; do
+    [ -n "$ref" ] || continue
+    docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref" 2>/dev/null || echo '?'
+  done <<<"$refs" | sort -u)"
+  if [ "$(grep -c . <<<"$refs")" = 4 ] && [ "$(wc -l <<<"$revs")" = 1 ] && [[ "$revs" =~ ^[0-9a-f]{40}$ ]]; then
+    say "images: the app, migration, n8n and render images are one hydromart-ai commit (${revs:0:7})"
+  else
+    note "images: the 4 hydromart-ai images (app, migration, n8n, render) are not one commit, or one has no revision label ($(grep -c . <<<"$refs") image(s): $(tr '\n' ' ' <<<"$revs"))"
+  fi
+
+  # 6c. The narration's one door out: through tts-proxy the app gets an answer from api.elevenlabs.io (any status), and
+  # is refused production's host and a bare address (step 3 proved it has no other way out). A miss is tried once more,
+  # five seconds on: one slow answer from ElevenLabs is not a broken door.
+  prod="$(sed -n 's/^ *AI_WEB_URL: *//p' infra/aiweb/docker-compose.yml | head -1 | tr -d "\"' \r" || true)"
+  for attempt in 1 2; do
+    out="$(docker exec "$app" node -e '
+      const t = (u) => fetch(u, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(15000) }).then(() => "answered", () => "refused");
+      Promise.all([t("https://api.elevenlabs.io/"), t(process.argv[1]), t("https://1.1.1.1/")]).then(([e, o, i]) => console.log(`eleven=${e} other=${o} ip=${i}`));
+    ' "${prod:-https://ai.hydromart-digital.com}" 2>/dev/null || true)"
+    [ "$out" = 'eleven=answered other=refused ip=refused' ] && break
+    [ "$attempt" = 2 ] || sleep 5
+  done
+  if [ "$out" = 'eleven=answered other=refused ip=refused' ]; then
+    say "tts-proxy: the app reaches api.elevenlabs.io through it, and nothing else"
+  else
+    note "tts-proxy: through it the app got '${out:-no answer}' (must be: eleven=answered other=refused ip=refused)"
+  fi
+
   # 7. As a browser sees it: the login wall holds, the internal routes are hidden.
   if [ "${STAGING_URL_CHECK:-1}" = 1 ]; then
     code="$(site_code /api/health)"
@@ -417,6 +463,9 @@ probe() {
         note "public: the password was answered ${code:-000} on /api/health (must be 200: DNS, certificate, login or app)"
       # The sign-in and the new screens, only when the password opens the site at all.
       [ "$code" != 200 ] || screens_probe "$staging_pw"
+      # The render pages are the worker's alone: 404 through Caddy even with the password.
+      code="$(site_code /render/00000000-0000-4000-8000-000000000000/1 "$staging_pw")"
+      [ "$code" = 404 ] || note "public: /render/* answered ${code:-000} with the password (must be 404: the worker's pages only)"
     fi
     code="$(site_code /api/internal/n8n/failure)"
     [ "$code" = 404 ] || note "public: /api/internal/n8n/failure answered ${code:-000} without credentials (must be 404)"
@@ -450,7 +499,7 @@ deploy() {
     fail "scripts/aiweb-staging-secrets.sh refused or could not run: a staging key equals a production key, or one is malformed (run it by hand to read which; it prints key names only). Staging is not started"
   for key in STAGING_POSTGRES_PASSWORD STAGING_DB_OWNER_PASSWORD STAGING_DB_APP_PASSWORD STAGING_N8N_DB_PASSWORD \
     STAGING_N8N_ENCRYPTION_KEY STAGING_N8N_TOKEN STAGING_HD_EVENT_SECRET STAGING_N8N_MACHINE_ID \
-    STAGING_N8N_MACHINE_SECRET STAGING_MOCK_SIGNING_KEY; do
+    STAGING_N8N_MACHINE_SECRET STAGING_MOCK_SIGNING_KEY STAGING_RENDER_TOKEN; do
     has_value "$key" || missing+=" $key"
   done
   [ -z "$missing" ] ||
@@ -469,7 +518,7 @@ deploy() {
   # 2. The networks, before any container starts on one, so the firewall can close them first. The
   # running containers are held as they are (none made, none recreated: a container made and never
   # started is one nothing starts).
-  for key in staging-aiweb hydromart-mock n8n; do
+  for key in staging-aiweb hydromart-mock n8n staging-render tts-proxy; do
     ids="$(docker ps -aq --filter "label=com.docker.compose.project=$STAGING_PROJECT" --filter "label=com.docker.compose.service=$key")" ||
       fail "could not count $key's containers, so nothing was made or started"
     hold+=" --scale $key=$(wc -w <<<"$ids")"
@@ -517,16 +566,16 @@ deploy() {
   # 7. The services.
   # shellcheck disable=SC2086 # $scale is empty
   if ! $COMPOSE up -d --remove-orphans --wait --wait-timeout 180 $scale; then
-    $COMPOSE logs --tail 20 staging-aiweb hydromart-mock n8n 2>&1 | sed 's/^/   /' || true
-    fail "the staging app, the fake hydromart or n8n did not become healthy"
+    $COMPOSE logs --tail 20 staging-aiweb hydromart-mock n8n staging-render tts-proxy 2>&1 | sed 's/^/   /' || true
+    fail "the staging app, the fake hydromart, n8n, the render worker or tts-proxy did not become healthy"
   fi
-  say "app, fake hydromart and n8n: healthy"
+  say "app, fake hydromart, n8n, render worker and tts-proxy: healthy"
 
   # 8. The login (the site answers through Caddy only now), then the probe.
   ensure_login
   probe || fail "probe: ${PROBLEMS%; }"
   alert_clear aiweb-staging
-  say "staging OK: release $RELEASE serves $AI_WEB_URL behind its login, and cannot reach hydromart, production's AI web, the internet or the host's ssh"
+  say "staging OK: release $RELEASE serves $AI_WEB_URL behind its login, and cannot reach hydromart, production's AI web, the internet (api.elevenlabs.io alone, through tts-proxy) or the host's ssh"
 }
 
 case "${1:-}" in
@@ -537,7 +586,7 @@ case "${1:-}" in
     ;;
   --reset)
     [ "${RESET_CONFIRM:-}" = staging ] || fail "staging-reset needs the Deploy workflow's confirm input to be exactly: staging"
-    say "reset: removing the staging containers and their volumes (database, n8n)"
+    say "reset: removing the staging containers and their volumes (database, n8n, video files)"
     $COMPOSE --profile migrate --profile n8n-setup down -v --remove-orphans || fail "could not take the staging stack down"
     deploy
     ;;
