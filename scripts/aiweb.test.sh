@@ -419,8 +419,10 @@ pubsite pubinternal '/handle \/api\/internal/,/^\t}/d' 'must refuse /api/interna
 pubsite pubapp 's/site:3000/aiweb:3000/' 'must proxy to site:3000 and nothing else' "a public site that proxies to the staff app"
 pubsite pubwww 's/redir https:\/\/depothydromart.id{uri} permanent/redir https:\/\/example.com{uri} permanent/' 'must redirect www.depothydromart.id' "a www host that redirects elsewhere"
 pubsite publog 's/^\timport hsts$/\timport hsts\n\tlog/' 'must not write an access log' "a public site with an access log"
-pubsite pubwide 's#@public path /tentang#@public path /* /tentang#' 'must list the public paths' "a public path list that lets any path through"
-pubsite pubcatchall 's#rewrite \* /situs/tidak-ditemukan#rewrite * /situs{path}#' 'must rewrite a request path only' "a catch-all that rewrites the request path"
+pubsite pubwide 's#public ^/(tentang#public ^/(.*|tentang#' 'must name the public paths' "a public path list that lets any path through"
+pubsite pubrawpath 's#rewrite \* /situs/{re.public.1}#rewrite * /situs{path}#' 'must never pass the request path on' "a public rewrite that passes the request's own path (and its /../) to the app"
+pubsite pubroot 's#rewrite \* /situs$#rewrite * /situs/kelola#' 'must send "/" to /situs' "a front page sent somewhere other than /situs"
+pubsite pubcatchall 's#rewrite \* /situs/tidak-ditemukan#rewrite * /situs{path}#' 'must never pass the request path on' "a catch-all that rewrites the request path"
 
 # --------------------------------------------------------------------- 2. the key maker
 echo "key maker (aiweb-secrets.sh):"

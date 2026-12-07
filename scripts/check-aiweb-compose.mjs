@@ -248,8 +248,9 @@ if (!siteSvc) {
 
   // Its Caddy file serves SITE_URL's host, sends www there, and holds the public to the site's own pages (`site` runs
   // the whole app image, so the file is its wall): the app's internal routes and its /situs prefix 404 before the
-  // proxy; a request path is rewritten only inside `handle @public`, whose list names fixed paths and the three asset
-  // folders; everything else goes to one fixed /situs page; the one upstream is site:3000; no access log.
+  // proxy; "/" goes to /situs; the pages and asset files in the pinned list (matched on the cleaned path) go to the
+  // /situs address built from that match, never from the request's own path ({path}), which may hold "/../"; everything
+  // else goes to one fixed /situs page; the one upstream is site:3000; no access log. A new page changes both files.
   const pub = readFileSync(publicSiteFile, 'utf8').replace(/#[^\n]*/g, '');
   const pubFlat = ` ${pub.replace(/\s+/g, ' ')}`;
   const siteHost = /^https:\/\/([a-z0-9.-]+)$/.exec(String(env.SITE_URL))?.[1] ?? 'SITE_URL';
@@ -261,11 +262,13 @@ if (!siteSvc) {
     bad(`${publicSiteFile} must refuse /api/internal/* to the public (handle /api/internal/* { respond 404 } and handle /api/internal { respond 404 })`);
   }
   if (!pubFlat.includes(' handle /situs* { respond 404 }')) bad(`${publicSiteFile} must refuse /situs* (handle /situs* { respond 404 }): the public reaches the pages without it`);
-  const publicList = /@public path ([^\n{]+)/.exec(pub)?.[1].trim().split(/\s+/) ?? [];
-  const listOk = (p) => /^\/[a-z_][a-z0-9_.-]*$/.test(p) || ['/skrip/*', '/font/*', '/brand/*'].includes(p);
-  if (publicList.length === 0 || !publicList.every(listOk)) bad(`${publicSiteFile} must list the public paths in \`@public path ...\`: fixed paths and /skrip/*, /font/*, /brand/* only, found: ${publicList.join(' ') || 'none'}`);
-  if (!pubFlat.includes(' handle @public { rewrite * /situs{path} reverse_proxy site:3000 }') || (pub.match(/\{path\}|\{uri\}/g) ?? []).length !== 2) {
-    bad(`${publicSiteFile} must rewrite a request path only in \`handle @public { rewrite * /situs{path} ... }\` (and keep {uri} for the www redirect alone)`);
+  const pages = '^/(tentang|peluang|faq|konsultasi|kelola|depot|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[^/]+)$';
+  if (!pubFlat.includes(` @public path_regexp public ${pages} handle @public { rewrite * /situs/{re.public.1} reverse_proxy site:3000 }`)) {
+    bad(`${publicSiteFile} must name the public paths as \`@public path_regexp public ${pages}\` and send them on with \`rewrite * /situs/{re.public.1}\``);
+  }
+  if (!pubFlat.includes(' handle / { rewrite * /situs reverse_proxy site:3000 }')) bad(`${publicSiteFile} must send "/" to /situs (handle / { rewrite * /situs reverse_proxy site:3000 })`);
+  if (pub.includes('{path}') || (pub.match(/\{uri\}/g) ?? []).length !== 1) {
+    bad(`${publicSiteFile} must never pass the request path on ({path}), and must keep {uri} for the www redirect alone`);
   }
   if (!/ handle \{ rewrite \* \/situs\/[a-z-]+ reverse_proxy site:3000 \}/.test(pubFlat)) bad(`${publicSiteFile} must send everything else to one fixed /situs page (handle { rewrite * /situs/<page> reverse_proxy site:3000 })`);
   const upstreams = [...pub.matchAll(/reverse_proxy\s+(\S+)/g)].map((m) => m[1]);

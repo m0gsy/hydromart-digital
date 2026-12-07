@@ -663,8 +663,9 @@ no profile, so `up` starts it; Caddy serves `depothydromart.id` from
 image, so that file is its wall: only the site's own public paths pass, mapped onto the app's `/situs` routes (`/` to
 `/situs`, the seven pages such as `/peluang` to `/situs/peluang`, `/skrip/*`, `/font/*`, `/brand/*`, `/_hit`,
 `/robots.txt`, `/sitemap.xml`), `/api/health` passes as it is, and everything else (`/situs*` and `/api/internal*`
-included) gets the site's own 404 page from a fixed address. Caddy matches on the cleaned path, so a `/../` cannot reach a
-path the list does not name, and it sends no redirect but `www` to the apex. The staff host `ai.hydromart-digital.com`
+included) gets the site's own 404 page from a fixed address. Every address sent to the app is fixed or built from the
+list's match on the cleaned path, never from the request's own path, so a `/../` cannot reach a path the list does not
+name; no redirect is sent but `www` to the apex. The staff host `ai.hydromart-digital.com`
 still answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs` holds the Caddy file's blocks in place (its third
 argument). The pages' WhatsApp buttons read `AIWEB_LEAD_FORM_WA_NUMBER`,
 the one form setting the `site` service gets. Preview needs none of this: staging runs `SITE_MODE=preview`. The steps
