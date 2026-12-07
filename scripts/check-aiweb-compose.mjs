@@ -22,6 +22,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { posix } from 'node:path';
 
 const yaml = createRequire(import.meta.url)('js-yaml');
 
@@ -31,9 +32,16 @@ const [
   publicSiteFile = 'infra/caddy/sites/depothydromart-id.caddy',
 ] = process.argv.slice(2);
 const text = readFileSync(file, 'utf8');
-const doc = yaml.load(text) ?? {};
-const problems = [];
-const bad = (message) => problems.push(message);
+let doc;
+try {
+  doc = yaml.load(text) ?? {};
+} catch (error) {
+  // An unknown tag lands here: js-yaml 5 knows no !!binary or !custom, which Compose reads as text, past every rule.
+  console.error(`${file}: ${error.reason ?? error.message}: these rules read plain YAML only`);
+  process.exit(1);
+}
+const problems = new Set();
+const bad = (message) => problems.add(message);
 
 // Its own project. Same name as hydromart's and every hydromart deploy (`up --remove-orphans`)
 // would delete these containers as orphans; and docker-gc reads this name to keep its images.
@@ -48,8 +56,33 @@ if (typeof doc.name !== 'string' || !/^[a-z0-9][a-z0-9_-]*$/.test(doc.name) || d
 // 27 Nov 2026): HERMES_ANTHROPIC_API_KEY, the pay-per-use key, as the app's
 // LLM_ANTHROPIC_API_KEY_PAYG and nowhere else, in the optional form only.
 const OUTSIDE = new Set(['ALERT_WEBHOOK_URL', 'HERMES_ANTHROPIC_API_KEY']);
-for (const m of text.replace(/\$\$/g, '').matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)) {
-  if (!m[1].startsWith('AIWEB_') && !OUTSIDE.has(m[1])) bad(`reads \${${m[1]}} from .env; only AIWEB_* keys may reach the AI web`);
+// H2, the staging checker's rules (check-aiweb-staging-compose.mjs) for what Compose reads and these would not see: the
+// rule above read again in every key and value as YAML decodes it ("\x24{JWT_ACCESS_SECRET}" and a "$\" line break are
+// ${JWT_ACCESS_SECRET} to Compose); no merge key (js-yaml 5 keeps `<<` as a plain key where Compose merges it in, so
+// whatever it adds would pass unseen); plain YAML only; nothing at the top level that brings in other files.
+const decoded = [];
+const walked = new WeakSet();
+const walk = (node, at) => {
+  if (typeof node === 'string') return void decoded.push(node);
+  if (node === null || typeof node === 'number' || typeof node === 'boolean' || walked.has(node)) return;
+  if (!Array.isArray(node) && Object.getPrototypeOf(node) !== Object.prototype) {
+    return void bad(`${at || 'the top level'}: a ${node.constructor?.name ?? typeof node} value: these rules read plain YAML only`);
+  }
+  walked.add(node);
+  for (const [key, value] of Object.entries(node)) {
+    if (key === '<<') bad(`${at || 'the top level'}: a merge key (<<) is not allowed: Compose merges it, js-yaml 5 does not, so these rules would not see what it adds`);
+    if (!Array.isArray(node)) decoded.push(key);
+    walk(value, at ? `${at}.${key}` : key);
+  }
+};
+walk(doc, '');
+for (const s of [text, ...decoded]) {
+  for (const m of s.replace(/\$\$/g, '').matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)) {
+    if (!m[1].startsWith('AIWEB_') && !OUTSIDE.has(m[1])) bad(`reads \${${m[1]}} from .env; only AIWEB_* keys may reach the AI web`);
+  }
+}
+for (const key of Object.keys(doc)) {
+  if (!['name', 'services', 'networks', 'volumes'].includes(key) && !key.startsWith('x-')) bad(`${key}: not a top-level key the AI web has (include, secrets and configs bring in other files, host files among them)`);
 }
 
 const strings = (value, path) =>
@@ -94,6 +127,30 @@ for (const [key, net] of Object.entries(networks)) {
 }
 if (!networks.edge) bad('no `edge` network: Caddy could not reach the app');
 if (!Object.hasOwn(networks, 'egress')) bad("no `egress` network: n8n could not reach hydromart's public API");
+// And nothing else on any of them: a driver (macvlan sits on the host's interface), driver_opts or ipam of its own.
+const NET_SPEC = { edge: { external: true }, private: { internal: true }, egress: {} };
+for (const [key, spec] of Object.entries(NET_SPEC)) {
+  if (Object.hasOwn(networks, key) && JSON.stringify(networks[key] ?? {}) !== JSON.stringify(spec)) bad(`networks.${key} must be exactly ${JSON.stringify(spec)}: no driver, driver_opts, ipam or name of its own`);
+}
+// The named volumes and the only services that mount them. A volume with a driver or driver_opts (type none, o bind,
+// device /) is a host folder under another name; pgdata anywhere but db is the database's files.
+const VOLUME_USERS = { pgdata: ['db'], aivideo: ['aiweb', 'render'] };
+for (const [vol, spec] of Object.entries(doc.volumes ?? {})) {
+  if (!VOLUME_USERS[vol]) bad(`volumes.${vol}: not a volume the AI web has`);
+  if (spec !== null && JSON.stringify(spec) !== '{}') bad(`volumes.${vol} must be this project's own plain named volume (no driver, driver_opts, name or external: it could be a host folder)`);
+}
+// Every key a service may set; anything else (extends, sysctls, ulimits, user, dns, ...) changes what runs or where,
+// and is refused until this list names it with a reason. Scratch in memory, exactly: no exec mount, no other size.
+const SERVICE_KEYS = ['image', 'restart', 'logging', 'mem_limit', 'cpus', 'cap_drop', 'security_opt', 'read_only', 'tmpfs', 'entrypoint', 'environment', 'volumes', 'networks', 'depends_on', 'healthcheck', 'profiles'];
+// n8n keeps its encryption key in memory, in its image's home: a path inside the container. Joined, not quoted whole,
+// which check-hardcoded-paths.mjs refuses as a laptop's /home/<name>.
+const N8N_KEYS = `${posix.join('/home', 'node', '.n8n')}:uid=1000,gid=1000,mode=0700,size=128m`;
+const TMPFS = {
+  site: ['/tmp:size=64m'],
+  render: ['/tmp:size=256m'],
+  n8n: [N8N_KEYS],
+  'n8n-setup': [N8N_KEYS, '/tmp:size=64m'],
+};
 
 const FORBIDDEN = ['ports', 'network_mode', 'pid', 'ipc', 'privileged', 'cap_add', 'devices', 'userns_mode', 'volumes_from', 'env_file', 'build', 'extra_hosts', 'links', 'external_links'];
 const dbUser = (svc) => /^postgres(?:ql)?:\/\/([^:@/]+)[:@]/.exec(String(svc?.environment?.DATABASE_URL ?? ''))?.[1];
@@ -112,6 +169,21 @@ for (const [name, svc] of services) {
     if (svc?.[key] !== undefined) bad(`${where} sets \`${key}\`, which reaches past this project's two networks or past the pinned image`);
   }
   if (Array.isArray(svc?.environment)) bad(`${where}.environment must be a map, so each value can be checked`);
+  for (const [key, value] of Object.entries(svc?.environment ?? {})) {
+    if (value === null) bad(`${where}.environment.${key} has no value: Compose would take it from the deploy's environment and .env, where hydromart's secrets are`);
+  }
+  for (const key of Object.keys(svc ?? {})) if (!SERVICE_KEYS.includes(key) && !FORBIDDEN.includes(key)) bad(`${where} sets \`${key}\`: not a key the AI web's services use`);
+  if (name !== 'db') {
+    if (JSON.stringify(svc?.cap_drop) !== '["ALL"]') bad(`${where}.cap_drop must be [ALL]`);
+    if (JSON.stringify(svc?.security_opt) !== '["no-new-privileges:true"]') bad(`${where}.security_opt must be exactly ["no-new-privileges:true"] (a seccomp, apparmor or label option loosens the container)`);
+  } else if (svc?.security_opt !== undefined || svc?.cap_drop !== undefined) bad('services.db sets security_opt or cap_drop: Postgres runs with the image\'s defaults');
+  if (JSON.stringify(svc?.tmpfs ?? null) !== JSON.stringify(TMPFS[name] ?? null)) bad(`${where}.tmpfs must be exactly ${JSON.stringify(TMPFS[name] ?? null)} (no exec mount, no other size or path)`);
+  // No alias, fixed address or priority on any network: an alias on edge could take a hydromart upstream's name in
+  // Caddy's DNS, one on private the database's.
+  const nets = Array.isArray(svc?.networks) ? Object.fromEntries(svc.networks.map((n) => [n, null])) : (svc?.networks ?? {});
+  for (const [net, opts] of Object.entries(nets)) {
+    if (opts !== null && JSON.stringify(opts) !== '{}') bad(`${where}.networks.${net} must be exactly {}: no alias, address or priority`);
+  }
   // Named volumes only: a bind mount hands the container a piece of the host (docker.sock, .env).
   for (const volume of svc?.volumes ?? []) {
     const source = typeof volume === 'string' ? volume.split(':')[0] : volume?.source;
@@ -119,6 +191,7 @@ for (const [name, svc] of services) {
     if (type !== 'volume' || !Object.hasOwn(doc.volumes ?? {}, source)) {
       bad(`${where} mounts "${source}": only this file's named volumes may be mounted`);
     }
+    if (VOLUME_USERS[source] && !VOLUME_USERS[source].includes(name)) bad(`${where} mounts the ${source} volume, which is ${VOLUME_USERS[source].join(' and ')}'s alone`);
   }
   // Listed explicitly: a service with no `networks:` lands on the project's default network,
   // which is not internal.
@@ -278,6 +351,40 @@ if (!siteSvc) {
 }
 if (onEgress.join(',') !== 'n8n') bad(`only n8n may join egress, the one network with a way off the box, found: ${onEgress.join(', ') || 'none'}`);
 
+// AI-18e (H2): the render worker and the video volume, as on staging. The worker runs hydromart-ai's render image (its
+// digest is not the app's: the probe compares the images' revision labels on the box), holds one secret and two
+// settings, writes only /data/video and /tmp, joins private alone, and is reached only by the app. "Buat video" ships
+// off: its switches and the ElevenLabs key are blank unless the owner sets them in .env.
+const APP_REPO = /^ghcr\.io\/m0gsy\/hydromart-ai@sha256:[0-9a-f]{64}$/;
+const render = doc.services?.render;
+if (!render) {
+  bad('no render service: "Buat video" renders on the box (AI-18e)');
+} else {
+  if (!APP_REPO.test(String(render.image ?? ''))) bad('services.render.image must be ghcr.io/m0gsy/hydromart-ai pinned by digest (its -render image)');
+  if (render.image === doc.services?.aiweb?.image) bad("services.render.image is the app's digest: it must be the -render image of the same commit");
+  if ((joinedBy.render ?? []).join(',') !== 'private') bad('services.render must join private, and nothing else: it has no way off the box');
+  if (JSON.stringify(Object.keys(render.environment ?? {}).sort()) !== '["PAGE_ORIGIN","RENDER_TOKEN","VIDEO_DATA_DIR"]') {
+    bad(`services.render.environment must hold exactly RENDER_TOKEN, PAGE_ORIGIN and VIDEO_DATA_DIR (it holds ${Object.keys(render.environment ?? {}).join(', ') || 'nothing'}): no database credential, no vendor key`);
+  }
+  if (render.environment?.PAGE_ORIGIN !== 'http://aiweb:3000') bad("services.render.environment.PAGE_ORIGIN must be http://aiweb:3000 (the app on private, the only origin Chromium may load)");
+  if (render.read_only !== true) bad('services.render must be read_only: true');
+  if (render.restart !== 'unless-stopped') bad('services.render.restart must be unless-stopped');
+}
+for (const svc of ['aiweb', 'render']) {
+  const env = doc.services?.[svc]?.environment ?? {};
+  if (env.RENDER_TOKEN !== '${AIWEB_RENDER_TOKEN:?set by scripts/aiweb-secrets.sh}') bad(`services.${svc}.environment.RENDER_TOKEN must be \${AIWEB_RENDER_TOKEN:?set by scripts/aiweb-secrets.sh}`);
+  if (env.VIDEO_DATA_DIR !== '/data/video') bad(`services.${svc}.environment.VIDEO_DATA_DIR must be /data/video`);
+}
+if (appEnv.RENDER_URL !== 'http://render:3100') bad('services.aiweb.environment.RENDER_URL must be http://render:3100');
+for (const key of ['VIDEO_ENABLED', 'VIDEO_RENDER_ENABLED', 'ELEVENLABS_API_KEY']) {
+  if (appEnv[key] !== '${AIWEB_' + key + ':-}') bad(`services.aiweb.environment.${key} must be \${AIWEB_${key}:-}: blank unless the owner sets it, so the release ships off`);
+}
+for (const [name, svc] of services) {
+  const mounts = (svc?.volumes ?? []).filter((v) => (typeof v === 'string' ? v.split(':')[0] : v?.source) === 'aivideo' || (typeof v === 'string' ? v.split(':')[1] : v?.target) === '/data/video');
+  const want = ['aiweb', 'render'].includes(name) ? ['aivideo:/data/video'] : [];
+  if (JSON.stringify(mounts) !== JSON.stringify(want)) bad(`services.${name} mounts ${JSON.stringify(mounts)} for the videos: only aiweb and render mount aivideo, at /data/video`);
+}
+
 // One service faces Caddy, and it connects as a role of its own: never the role the migration
 // job uses (the owner) and never the superuser, either of which gets past row level security.
 // AI-15: the one exception is the `site` (above), which connects as ai_site.
@@ -319,9 +426,13 @@ if (front) {
   if (!flat.includes('handle /situs* { respond 404 }')) {
     bad(`${siteFile} must refuse /situs* on the staff host (handle /situs* { respond 404 })`);
   }
+  // AI-18d/e: the render pages are the worker's alone, over private (token-only, no session), never through Caddy; the
+  // clip upload reads 8 MiB chunks, nothing bigger past 9 MB.
+  if (!flat.includes('handle /render* { respond 404 }')) bad(`${siteFile} must refuse /render* (handle /render* { respond 404 }): the render pages are the worker's alone`);
+  if (!flat.includes('request_body /api/video/* { max_size 9MB }')) bad(`${siteFile} must cap the clip upload (request_body /api/video/* { max_size 9MB })`);
 }
 
-if (problems.length > 0) {
+if (problems.size > 0) {
   console.error(`${file} breaks the AI web's isolation:\n`);
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);

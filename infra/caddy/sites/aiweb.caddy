@@ -33,6 +33,17 @@ ai.hydromart-digital.com {
 		respond 404
 	}
 
+	# AI-18d/e: the render pages are token-only and for the render worker alone, which opens them over the private
+	# network (http://aiweb:3000). Through Caddy they do not exist. check-aiweb-compose.mjs holds this block in place.
+	handle /render* {
+		respond 404
+	}
+
+	# AI-18b: a clip arrives in 8 MiB chunks; nothing bigger is read past 9 MB.
+	request_body /api/video/* {
+		max_size 9MB
+	}
+
 	# AI-5: hydromart's signed events (POST /api/ingress/hd) are a few hundred bytes each; nothing
 	# bigger is read past 64 KB.
 	request_body /api/ingress/* {

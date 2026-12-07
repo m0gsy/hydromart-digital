@@ -314,18 +314,19 @@ answers 404 for `/api/internal/*` (n8n's alarm route is the app's alone).
   read-only count): over sealed secrets a new key would be data loss, so it writes nothing,
   alerts, and the old key comes back from the `.env` backup. The second pulls any missing image
   by digest (logged in with the Deploy job's own token, logged out at once), makes every network
-  the release uses without starting anything (`up --no-start --no-recreate`, the app and n8n held
-  at the containers they have), closes the host's ssh to those networks
+  the release uses without starting anything (`up --no-start --no-recreate`, the app, the render
+  worker and n8n held at the containers they have), closes the host's ssh to those networks
   ([below](#the-hosts-ssh-closed-to-the-ai-web)) before any container of the project starts on
   them, starts the
   database, applies [`infra/aiweb/roles.sql`](infra/aiweb/roles.sql) (`ai_owner` owns database
   `ai` and migrates; `ai_app` exists; `n8n` owns database `n8n`; each role may connect to its own
   database only), migrates as `ai_owner` (15 minutes at most), removes n8n and runs `n8n-setup`
   (5 minutes at most), only then gives `ai_app` its password
-  ([`infra/aiweb/app-role.sql`](infra/aiweb/app-role.sql), row privileges only), starts the app
-  and n8n until both are healthy, and probes. The probe tries every address of every running
-  hydromart container on every TCP port it exposes, from inside the app's container and again
-  from inside n8n's: only no answer at all (a timeout) or no route counts as isolated, while a
+  ([`infra/aiweb/app-role.sql`](infra/aiweb/app-role.sql), row privileges only), starts the app,
+  the render worker and n8n until all are healthy, and probes. The probe tries every address of
+  every running hydromart container on every TCP port it exposes, from inside the app's container
+  and again from inside n8n's and the render worker's (which must not reach the internet either:
+  see ["Buat video"](#buat-video-on-production-ai-18-h2)): only no answer at all (a timeout) or no route counts as isolated, while a
   connection or a refusal is a breach, and each one's own database must open or the probe counts
   itself blind. It also checks that only Caddy and `aiweb` sit on `edge` and only n8n on its
   `egress` network, that nothing publishes a host port but n8n's editor on `127.0.0.1:5678`, that
@@ -340,9 +341,10 @@ answers 404 for `/api/internal/*` (n8n's alarm route is the app's alone).
   (again when the reason or the release changes, else weekly) and leaves the AI web as it was:
   a refused pull or a failed migration does not touch the running app, nor the password it
   connects with. deploy.sh stops the step after 30 minutes.
-- **A release is a PR** that changes the three `ghcr.io/m0gsy/hydromart-ai@sha256:` digests in
-  the compose file: the app, `migrate`, and n8n (one digest on both `n8n` and `n8n-setup`);
-  hydromart-ai's CI prints all three for every commit on its main. To go back, revert that PR; a
+- **A release is a PR** that changes the four `ghcr.io/m0gsy/hydromart-ai@sha256:` digests in
+  the compose file: the app (on `aiweb` and `site`), `migrate`, n8n (one digest on both `n8n`
+  and `n8n-setup`) and the render worker; hydromart-ai's CI prints them for every commit on its
+  main, and the probe fails a release whose four images are not one commit. To go back, revert that PR; a
   migration it applied stays applied, so every AI web migration must be expand/contract: the
   release before it must still run on the new schema. n8n's workflows go back with it: its
   setup publishes the reverted image's copy of git.
@@ -748,6 +750,35 @@ here, never values. Webhooks are registered at Meta for the host `https://ai.hyd
   during a rotation. The app's `SITE_URL` is fixed to `https://depothydromart.id` in production compose.
 - **The privacy URL.** `AIWEB_SITE_PRIVACY_URL` defaults to `https://ai.hydromart-digital.com/kebijakan-privasi`; set it
   only to move the policy elsewhere (the staging default is the same path on `staging-ai.hydromart-digital.com`).
+
+#### "Buat video" on production (AI-18, H2)
+
+Shipped off. The render worker `render` (hydromart-ai's `-render` image: Chromium and ffmpeg) runs
+on `private` only, read-only, with no way out, and holds one secret, `AIWEB_RENDER_TOKEN` (made by
+the key maker on the first deploy). It opens the app's `/render` pages at `http://aiweb:3000`. Caddy
+answers `/render*` with 404 and reads no `/api/video/*` body past 9 MB (a clip arrives in 8 MiB
+chunks). The clips, narration and MP4s are on the `aivideo` volume (`/data/video`, the app and the
+worker only, not backed up; the daily purge and the 20 GB quota are the app's). The app reaches
+ElevenLabs itself over `edge`: production has no proxy. The worker may use up to 1.5 GB while it
+renders and little when idle.
+
+The probe also checks that the worker sits on `private` alone and reaches neither hydromart, the
+host's ssh nor the internet; that the app reaches `render:3100`; that `/data/video` belongs to uid
+1000 in both; that the four hydromart-ai images are one commit (their revision labels); and that
+the public URL answers `/render/*` with 404. It prints both switches and whether the ElevenLabs key
+is set, never the key.
+
+**Switching it on waits for a second person at HQ.** The STPW claim (`perusahaan.stpw`) and every
+video must be approved by someone other than its maker; one person signing in twice does not count.
+Only after that gate: the owner types `AIWEB_VIDEO_ENABLED=true`, `AIWEB_VIDEO_RENDER_ENABLED=true`
+and `AIWEB_ELEVENLABS_API_KEY=<the owner's production key>` into the `ENV_SET_BLOCK` secret, then
+runs Deploy `env-set` (no services) and `deploy`; the AI web step recreates the app with them. The
+voice defaults to Zan and the model to `eleven_v4` (`AIWEB_VIDEO_VOICE_ID` and
+`AIWEB_VIDEO_TTS_MODEL` override them).
+
+**Switching it off:** `AIWEB_VIDEO_ENABLED=` (blank, line kept) through the same two steps; the
+worker stays up, idle. A new key goes the same way. Reverting H2 removes the worker on the next
+deploy (`--remove-orphans`); the `aivideo` volume stays until `docker volume rm hydromart-ai_aivideo`.
 
 #### The host's ssh, closed to the AI web
 
