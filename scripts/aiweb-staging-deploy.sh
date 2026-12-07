@@ -340,7 +340,7 @@ probe() {
   # 2. Who else is on the networks that touch Caddy or leave the box: whoever is there, staging can
   # reach (or be reached by). `edge` must hold no staging container at all.
   only_members edge-staging staging "$HYDROMART_PROJECT/caddy" "$STAGING_PROJECT/staging-aiweb" "$STAGING_PROJECT/hydromart-mock"
-  only_members edge staging "$HYDROMART_PROJECT/caddy" "$AI_PROJECT/aiweb"
+  only_members edge staging "$HYDROMART_PROJECT/caddy" "$AI_PROJECT/aiweb" "$AI_PROJECT/site"
   only_members "${STAGING_PROJECT}_tunnel" n8n "$STAGING_PROJECT/n8n"
 
   # 3. From INSIDE each container: no hydromart or production AI web address answers (Caddy's
