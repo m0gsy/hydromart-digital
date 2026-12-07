@@ -161,11 +161,11 @@ services:
       GBP_ACCOUNT_ID: ${STAGING_GBP_ACCOUNT_ID:-}
       ADS_ENABLED: ${STAGING_ADS_ENABLED:-}
       # More switches, all blank = off (nothing turns on until the owner sets them with ENV_SET_BLOCK, then deploy).
-      # Sales sequences (SA-5) and meeting booking (SA-6): SALES_BOOKING_SECRET signs the booking link, made by scripts/aiweb-secrets.sh.
+      # Sales sequences (SA-5) and meeting booking (SA-6): SALES_BOOKING_SECRET signs the booking link; to test it here, set a synthetic 64-hex value by hand (never production's).
       SALES_SEQUENCES_ENABLED: ${STAGING_SALES_SEQUENCES_ENABLED:-}
       SALES_BOOKING_ENABLED: ${STAGING_SALES_BOOKING_ENABLED:-}
       SALES_BOOKING_SECRET: ${STAGING_SALES_BOOKING_SECRET:-}
-      # Quotes (AI-24) and signed /dok links: DOC_LINK_SECRET is made by scripts/aiweb-secrets.sh, _NEXT is only set during a rotation.
+      # Quotes (AI-24) and signed /dok links: to test them here, set DOC_LINK_SECRET to a synthetic 64-hex value by hand (never production's); _NEXT is only set during a rotation.
       QUOTES_ENABLED: ${STAGING_QUOTES_ENABLED:-}
       DOC_LINKS_MODE: ${STAGING_DOC_LINKS_MODE:-}
       DOC_LINK_SECRET: ${STAGING_DOC_LINK_SECRET:-}
