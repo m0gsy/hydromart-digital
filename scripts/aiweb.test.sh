@@ -315,8 +315,8 @@ refuses project 'doc.name = "hydromart"' 'project of its own' "hydromart's own p
 refuses edgename 'doc.networks.edge = { external: true, name: "hydromart_default" }' 'networks.edge must be' "edge pointed at another network"
 refuses origin 'doc.services.aiweb.environment.AI_WEB_URL = "https://ai.example.com"' 'serves ai.hydromart-digital.com' "an AI_WEB_URL the Caddy site does not serve"
 
-# AI-15 (PR-S5): the public site is inert and holds nothing of the app's.
-refuses siteprofile 'delete doc.services.site.profiles' 'services.site must sit behind its own profile' "the site service without its profile (it would start on every up)"
+# AI-15 (PR-S5): the public site holds nothing of the app's secrets; of the form's settings only the WhatsApp number.
+refuses sitewa 'doc.services.site.environment.LEAD_FORM_WA_NUMBER = "${AIWEB_LEAD_FORM_SECRET:-}"' 'LEAD_FORM_WA_NUMBER must come from' "the site's WhatsApp number taken from another setting"
 refuses siteindex 'doc.services.site.environment.SITE_INDEXABLE = "1"' 'SITE_INDEXABLE is set at go-live' "the site indexable before go-live"
 refuses sitesecret 'doc.services.site.environment.LEAD_FORM_SECRET = "${AIWEB_LEAD_FORM_SECRET:-}"' 'services.site.environment sets LEAD_FORM_SECRET' "the form secret handed to the site"
 refuses siterole 'doc.services.site.environment.DATABASE_URL = doc.services.aiweb.environment.DATABASE_URL' 'must connect as ai_site' "the site connecting as the app's role"
@@ -398,6 +398,27 @@ else
 fi
 grep -qE '^\s*request_body /api/ingress/\* \{' infra/caddy/sites/aiweb.caddy && grep -qE '^\s*max_size 64KB$' infra/caddy/sites/aiweb.caddy &&
   ok "the site caps request bodies on /api/ingress/* at 64 KB" || bad "the ingress body cap is gone from the site"
+
+# AI-15 go-live: the public site's Caddy file (third argument) keeps /situs* and the internal routes away from the
+# public, proxies to site:3000 alone, and sends www to the apex.
+pubsite() { # <name> <sed script> <words the refusal must contain> <what it undoes>
+  local out
+  sed "$2" infra/caddy/sites/depothydromart-id.caddy > "$W/$1.caddy"
+  if cmp -s infra/caddy/sites/depothydromart-id.caddy "$W/$1.caddy"; then
+    bad "could not build the public site mutant $1"
+  elif out="$(node scripts/check-aiweb-compose.mjs infra/aiweb/docker-compose.yml infra/caddy/sites/aiweb.caddy "$W/$1.caddy" 2>&1)"; then
+    bad "accepts $4"
+  elif grep -qF "$3" <<<"$out"; then
+    ok "refuses $4"
+  else
+    bad "refuses $4, but not for that reason: $(tail -2 <<<"$out" | tr '\n' ' ')"
+  fi
+}
+pubsite pubsitus '/handle \/situs\*/,/^\t}/d' 'must refuse /situs*' "a public site that serves the /situs prefix"
+pubsite pubinternal '/handle \/api\/internal/,/^\t}/d' 'must refuse /api/internal/*' "a public site that forwards /api/internal/* to the app"
+pubsite pubapp 's/site:3000/aiweb:3000/' 'must proxy to site:3000 and nothing else' "a public site that proxies to the staff app"
+pubsite pubwww 's/redir https:\/\/depothydromart.id{uri} permanent/redir https:\/\/example.com{uri} permanent/' 'must redirect www.depothydromart.id' "a www host that redirects elsewhere"
+pubsite publog 's/^\timport hsts$/\timport hsts\n\tlog/' 'must not write an access log' "a public site with an access log"
 
 # --------------------------------------------------------------------- 2. the key maker
 echo "key maker (aiweb-secrets.sh):"

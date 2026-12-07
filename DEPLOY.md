@@ -657,10 +657,15 @@ The public site is a second service of the AI web's own image, `site` in
 [`infra/aiweb/docker-compose.yml`](infra/aiweb/docker-compose.yml): `SITE_MODE=live`, `SITE_URL=https://depothydromart.id`,
 `SITE_INDEXABLE` unset, connecting as `ai_site` (reads `site_live_pages` and `site_live_claims`, counts hits in
 `site_daily_hits`, nothing else; [`app-role.sql`](infra/aiweb/app-role.sql) puts exactly that back after every migration;
-its password is `AIWEB_DB_SITE_PASSWORD`, made by `scripts/aiweb-secrets.sh`). **Until go-live it is inert**: its
-`profiles: ["site"]` keeps `up` from starting it, there is no Caddy site file for `depothydromart.id`, and the
-staff host `ai.hydromart-digital.com` answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs` refuses the service
-without the profile, so going live is a deliberate PR. Preview needs none of this: staging runs `SITE_MODE=preview`.
+its password is `AIWEB_DB_SITE_PASSWORD`, made by `scripts/aiweb-secrets.sh`). **Live since the go-live PR (7 Dec 2026)**:
+no profile, so `up` starts it; Caddy serves `depothydromart.id` from
+[`infra/caddy/sites/depothydromart-id.caddy`](infra/caddy/sites/depothydromart-id.caddy), which maps the public paths
+onto the app's `/situs` routes (`/` to `/situs`, `/peluang` to `/situs/peluang`, and the same for `/skrip`, `/font`,
+`/brand`, `/_hit`, `/robots.txt`, `/sitemap.xml`), refuses `/situs*` and `/api/internal*`, and redirects a trailing slash
+and `www`. The staff host `ai.hydromart-digital.com` still answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs`
+holds the Caddy file's blocks in place (its third argument). The pages' WhatsApp buttons read `AIWEB_LEAD_FORM_WA_NUMBER`,
+the one form setting the `site` service gets. Preview needs none of this: staging runs `SITE_MODE=preview`. The steps
+below are how it went live; step 5 (indexing) and step 6 (back out) still apply.
 
 **Merging this PR:** the `db` service gains an environment key (`AIWEB_DB_SITE_PASSWORD`), so the first deploy after it
 recreates the AI web's database container: a short database restart (the app reconnects). Merge it after 21:00 WIB.
