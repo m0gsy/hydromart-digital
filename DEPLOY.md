@@ -681,12 +681,13 @@ screen-reader test). Then, in this order:
    the apex): `import hsts`, no `log` directive, `/api/internal*` 404, `/situs*` 404 from outside, `/` and every other
    public path rewritten to `/situs/...` and proxied to `site:3000`, anything else 404. Commit the Caddy file ONLY now:
    the apex already points at the box, so the file is what makes Caddy request a certificate and serve the site.
-3. **DNS (G5).** The domain is `depothydromart.id`, bought by the owner at Biznet Gio on 7 Dec 2026, its zone on Biznet
-   Gio NEO DNS (nameservers `satu.neodns.id` and `dua.neodns.id`). It replaced `hydromart.id`, which stays at Jagoan
-   Hosting for the old WordPress site and the `admin@`/`cs@hydromart.id` mail and is not touched by this go-live. The
-   apex has an A record to the box (`103.175.216.157`, set ahead of go-live on 7 Dec 2026: nothing answers for the name
-   until the Caddy file exists) and `www` is a CNAME to the apex. The box has no IPv6, so no AAAA. Search Console
-   verification by TXT or meta tag.
+3. **DNS (G5).** The domain is `depothydromart.id`, registered by the owner at Biznet Gio on 7 Dec 2026, with its zone
+   on Cloudflare in the same account as `hydromart-digital.com` (nameservers `arnold.ns.cloudflare.com` and
+   `luciana.ns.cloudflare.com`). It replaced `hydromart.id`, which stays at Jagoan Hosting for the old WordPress site and
+   the `admin@`/`cs@hydromart.id` mail and is not touched by this go-live. The zone holds an A record for the apex to the
+   box (`103.175.216.157`) and a CNAME `www` to the apex, both DNS only like the other hosts, set ahead of go-live on
+   7 Dec 2026: nothing answers for the name until the Caddy file exists. The box has no IPv6, so no AAAA. Search
+   Console verification by TXT or meta tag.
 4. **Deploy twice** (deploy.sh runs one release late): the first reloads Caddy and gets the certificate once DNS answers,
    the second starts `site`. `aiweb-deploy.sh` accepts `site` on `edge` (with `aiweb` and Caddy) and probes the rest as
    before. Check `https://depothydromart.id/api/health`, `/situs` paths answering 404 on the staff host, and `site_daily_hits`
