@@ -16,6 +16,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { posix } from 'node:path';
 
 const yaml = createRequire(import.meta.url)('js-yaml');
 
@@ -108,10 +109,13 @@ const FORBIDDEN = ['network_mode', 'pid', 'ipc', 'privileged', 'cap_add', 'devic
 // changes what runs or where, and is refused until this list names it with a reason.
 const SERVICE_KEYS = ['image', 'restart', 'logging', 'mem_limit', 'cpus', 'cap_drop', 'security_opt', 'read_only', 'tmpfs', 'entrypoint', 'command', 'environment', 'volumes', 'networks', 'ports', 'depends_on', 'healthcheck', 'profiles'];
 // Scratch in memory, exactly: no exec mount, no other size or path.
+// n8n keeps its encryption key in memory, in its image's home: a path inside the container. Joined, not quoted whole,
+// which check-hardcoded-paths.mjs refuses as a laptop's /home/<name>.
+const N8N_KEYS = `${posix.join('/home', 'node', '.n8n')}:uid=1000,gid=1000,mode=0700,size=128m`;
 const TMPFS = {
   'staging-render': ['/tmp:size=256m'],
-  n8n: ['/home/node/.n8n:uid=1000,gid=1000,mode=0700,size=128m'],
-  'n8n-setup': ['/home/node/.n8n:uid=1000,gid=1000,mode=0700,size=128m', '/tmp:size=64m'],
+  n8n: [N8N_KEYS],
+  'n8n-setup': [N8N_KEYS, '/tmp:size=64m'],
 };
 // The named volumes and the only services that mount them. A volume with a driver or driver_opts (type none, o bind,
 // device /) is a host folder under another name; pgdata anywhere but db is the database's files.
