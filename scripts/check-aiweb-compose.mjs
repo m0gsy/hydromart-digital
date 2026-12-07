@@ -262,7 +262,7 @@ if (!siteSvc) {
     bad(`${publicSiteFile} must refuse /api/internal/* to the public (handle /api/internal/* { respond 404 } and handle /api/internal { respond 404 })`);
   }
   if (!pubFlat.includes(' handle /situs* { respond 404 }')) bad(`${publicSiteFile} must refuse /situs* (handle /situs* { respond 404 }): the public reaches the pages without it`);
-  const pages = '^/(tentang|peluang|faq|konsultasi|kelola|depot|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[^/]+)$';
+  const pages = '^/(tentang|peluang|faq|konsultasi|kelola|depot|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[A-Za-z0-9._@-]+)$';
   if (!pubFlat.includes(` @public path_regexp public ${pages} handle @public { rewrite * /situs/{re.public.1} reverse_proxy site:3000 }`)) {
     bad(`${publicSiteFile} must name the public paths as \`@public path_regexp public ${pages}\` and send them on with \`rewrite * /situs/{re.public.1}\``);
   }

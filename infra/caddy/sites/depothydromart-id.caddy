@@ -45,7 +45,7 @@ depothydromart.id {
 	# Matched on the cleaned path (no "..", no "//"), and the rewrite takes the name from that match, never from the
 	# request: "/a/../../depot" becomes /situs/depot. With the request's own path the app would get
 	# /situs/a/../../depot and resolve it to its staff page /depot.
-	@public path_regexp public ^/(tentang|peluang|faq|konsultasi|kelola|depot|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[^/]+)$
+	@public path_regexp public ^/(tentang|peluang|faq|konsultasi|kelola|depot|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[A-Za-z0-9._@-]+)$
 	handle @public {
 		rewrite * /situs/{re.public.1}
 		reverse_proxy site:3000
