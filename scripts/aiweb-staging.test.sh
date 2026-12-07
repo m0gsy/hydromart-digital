@@ -155,7 +155,7 @@ case "$1" in
       *Containers*)
         case "$args" in
           *" edge-staging "*) echo "caddy1 app1 mock1 ${FAKE_ES_EXTRA:-}" ;;
-          *" edge "*) echo "caddy1 prodapp ${FAKE_EDGE_EXTRA:-}" ;;
+          *" edge "*) echo "caddy1 prodapp prodsite ${FAKE_EDGE_EXTRA:-}" ;;
           *_tunnel*) echo "n8n1 ${FAKE_TUNNEL_EXTRA:-}" ;;
         esac ;;
     esac ;;
@@ -165,7 +165,7 @@ case "$1" in
       *"project=$STAGE"*) [ -n "${FAKE_NO_STAGING:-}" ] || printf '%s\n' app1 mock1 db1 n8n1 ;;
       *service=caddy*) echo caddy1 ;;
       *Ports*) printf '%s\n' '0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, 443/udp, 2019/tcp' ${FAKE_HOST_PORTS:-} ;;
-      *project=hydromart-ai*) printf '%s\n' prodapp proddb ;;
+      *project=hydromart-ai*) printf '%s\n' prodapp prodsite proddb ;;
       *project=hydromart*) printf '%s\n' pg1 caddy1 ;;
     esac ;;
   inspect)
@@ -187,11 +187,12 @@ case "$1" in
           pg1) echo "/hydromart-postgres|hydromart_default=172.18.0.4 |5432/tcp " ;;
           caddy1) echo "/hydromart-caddy-1|edge=172.19.0.2 edge-staging=172.30.0.2 hydromart_default=172.18.0.30 |80/tcp 443/tcp 443/udp 2019/tcp " ;;
           prodapp) echo "/hydromart-ai-aiweb-1|edge=172.19.0.9 hydromart-ai_private=172.20.0.3 |3000/tcp " ;;
+          prodsite) echo "/hydromart-ai-site-1|edge=172.19.0.10 hydromart-ai_private=172.20.0.4 |3000/tcp " ;;
           proddb) echo "/hydromart-ai-db-1|hydromart-ai_private=172.20.0.2 |5432/tcp " ;;
         esac ;;
       *compose.project*)
         case "$target" in
-          caddy1) echo hydromart/caddy ;; prodapp) echo hydromart-ai/aiweb ;;
+          caddy1) echo hydromart/caddy ;; prodapp) echo hydromart-ai/aiweb ;; prodsite) echo hydromart-ai/site ;;
           app1) echo hydromart-ai-staging/staging-aiweb ;; mock1) echo hydromart-ai-staging/hydromart-mock ;; n8n1) echo hydromart-ai-staging/n8n ;;
           *) echo "${FAKE_WHO:-?}/?" ;;
         esac ;;
@@ -457,6 +458,8 @@ probe_case() { # <what> <expected text> <env assignments...>
 FRESH=1 deploy STAGING_AI_PASSWORD="$PW"
 probe_case "the app attached to edge" 'is attached to network edge' FAKE_EXTRA_NET=edge
 probe_case "a stranger on edge-staging" 'on the edge-staging network' FAKE_ES_EXTRA=intruder FAKE_WHO=other/svc
+probe_case "a stranger on production's edge" 'on the edge network' FAKE_EDGE_EXTRA=intruder FAKE_WHO=other/svc
+probe_case "the app reaching the production public site (172.20.0.4:3000)" 'reaches' FAKE_OUTCOMES='172.20.0.4:3000=open'
 probe_case "a port published beyond n8n's editor" 'publishes a host port' FAKE_BIND='3000/tcp->0.0.0.0:3000 '
 probe_case "n8n's editor on another port" 'publishes a host port' FAKE_N8N_BIND='5678/tcp->127.0.0.1:5678 '
 probe_case "the app reaching the production AI web (172.20.0.3:3000)" 'reaches' FAKE_OUTCOMES='172.20.0.3:3000=open'
