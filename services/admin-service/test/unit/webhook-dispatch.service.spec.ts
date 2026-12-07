@@ -281,8 +281,14 @@ describe('WebhookDispatchService', () => {
   it('schedules a retry with backoff when the endpoint rejects it', async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 500 });
     const { deliveries, endpoints, calls } = makeRepos([due({ attempts: 1 })]);
+    // The retry counts from the moment the send started (sweep start + elapsed, see the test above). The clock
+    // is frozen so the round takes no time: a busy runner once spent 1 ms on it and failed main CI (8 Dec 2026).
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
 
-    await expect(new WebhookDispatchService(deliveries, endpoints, publicLookup, send).process(NOW)).resolves.toEqual({
+    const out = await new WebhookDispatchService(deliveries, endpoints, publicLookup, send).process(NOW);
+    clock.mockRestore();
+
+    expect(out).toEqual({
       sent: 0,
       failed: 1,
       dead: 0,
