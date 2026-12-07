@@ -680,7 +680,7 @@ screen-reader test). Then, in this order:
    [`infra/caddy/sites/depothydromart-id.caddy`](infra/caddy/sites/) for `depothydromart.id` and `www.depothydromart.id` (`www` redirects to
    the apex): `import hsts`, no `log` directive, `/api/internal*` 404, `/situs*` 404 from outside, `/` and every other
    public path rewritten to `/situs/...` and proxied to `site:3000`, anything else 404. Commit the Caddy file ONLY now:
-   before DNS exists Caddy would try to get a certificate for a domain that does not point at the box.
+   the apex already points at the box, so the file is what makes Caddy request a certificate and serve the site.
 3. **DNS (G5).** The domain is `depothydromart.id`, bought by the owner at Biznet Gio on 7 Dec 2026, its zone on Biznet
    Gio NEO DNS (nameservers `satu.neodns.id` and `dua.neodns.id`). It replaced `hydromart.id`, which stays at Jagoan
    Hosting for the old WordPress site and the `admin@`/`cs@hydromart.id` mail and is not touched by this go-live. The
