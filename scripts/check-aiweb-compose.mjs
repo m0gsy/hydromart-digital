@@ -215,6 +215,7 @@ if ('SITE_MODE' in appEnv) bad('services.aiweb.environment.SITE_MODE must not be
 const SITE_ENV = {
   SITE_MODE: 'live',
   SITE_URL: 'https://depothydromart.id',
+  SITE_INDEXABLE: '1',
   SITE_AI_ORIGIN: { from: 'AIWEB_SITE_AI_ORIGIN' },
   SITE_CONTACT_EMAIL: { from: 'AIWEB_SITE_CONTACT_EMAIL' },
   SITE_PRIVACY_URL: { from: 'AIWEB_SITE_PRIVACY_URL' },
@@ -233,7 +234,7 @@ if (!siteSvc) {
   if ([...(joinedBy.site ?? [])].sort().join(',') !== 'edge,private') bad('services.site must join edge and private, and nothing else');
   const env = siteSvc.environment && !Array.isArray(siteSvc.environment) ? siteSvc.environment : {};
   for (const key of Object.keys(env)) {
-    if (key !== 'DATABASE_URL' && !Object.hasOwn(SITE_ENV, key)) bad(`services.site.environment sets ${key}: the site gets only DATABASE_URL, ${Object.keys(SITE_ENV).join(', ')} (SITE_INDEXABLE is set at go-live, never here)`);
+    if (key !== 'DATABASE_URL' && !Object.hasOwn(SITE_ENV, key)) bad(`services.site.environment sets ${key}: the site gets only DATABASE_URL, ${Object.keys(SITE_ENV).join(', ')}`);
   }
   for (const [key, want] of Object.entries(SITE_ENV)) {
     if (typeof want === 'string') {

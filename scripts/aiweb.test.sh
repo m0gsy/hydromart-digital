@@ -317,7 +317,7 @@ refuses origin 'doc.services.aiweb.environment.AI_WEB_URL = "https://ai.example.
 
 # AI-15 (PR-S5): the public site holds nothing of the app's secrets; of the form's settings only the WhatsApp number.
 refuses sitewa 'doc.services.site.environment.LEAD_FORM_WA_NUMBER = "${AIWEB_LEAD_FORM_SECRET:-}"' 'LEAD_FORM_WA_NUMBER must come from' "the site's WhatsApp number taken from another setting"
-refuses siteindex 'doc.services.site.environment.SITE_INDEXABLE = "1"' 'SITE_INDEXABLE is set at go-live' "the site indexable before go-live"
+refuses siteindex 'delete doc.services.site.environment.SITE_INDEXABLE' 'SITE_INDEXABLE must be 1' "the live site kept out of search engines"
 refuses sitesecret 'doc.services.site.environment.LEAD_FORM_SECRET = "${AIWEB_LEAD_FORM_SECRET:-}"' 'services.site.environment sets LEAD_FORM_SECRET' "the form secret handed to the site"
 refuses siterole 'doc.services.site.environment.DATABASE_URL = doc.services.aiweb.environment.DATABASE_URL' 'must connect as ai_site' "the site connecting as the app's role"
 refuses siteimage 'doc.services.site.image = "ghcr.io/m0gsy/hydromart-ai@sha256:" + "0".repeat(64)' 'must run the image aiweb runs' "the site on another image than the app"
