@@ -808,10 +808,12 @@ https://staging-ai.hydromart-digital.com, behind one login. Everything in it is 
 hydromart (`infra/aiweb-staging/mock/`) plays hydromart-digital's sign-in and API with invented
 people, n8n's workflows are pointed at it, and its database is its own. It has no production
 secret, no production data and no way to reach production, the production AI web, the internet
-or the host's ssh (the probe proves each after every deploy). It is its own compose project,
-`hydromart-ai-staging` (`infra/aiweb-staging/docker-compose.yml`): `db`, `staging-aiweb`,
-`hydromart-mock`, `n8n`, and the one-shots `migrate` and `n8n-setup`; about 1.4 GB at most (a gate
-holds the budget at 1.5 GB). Its data is not backed up and nothing pages anyone: `restart:
+or the host's ssh (the probe proves each after every deploy); its one door out is `tts-proxy`, which
+tunnels the narration to api.elevenlabs.io:443 and to nothing else (owner, 8 December 2026). It is
+its own compose project, `hydromart-ai-staging` (`infra/aiweb-staging/docker-compose.yml`): `db`,
+`staging-aiweb`, `hydromart-mock`, `n8n`, the render worker `staging-render`, `tts-proxy`, and the
+one-shots `migrate` and `n8n-setup`; their memory limits add up to about 2.4 GB (a gate holds the
+budget at 2.5 GB), 1 GB of it the render worker's, used only while it renders. Its data is not backed up and nothing pages anyone: `restart:
 unless-stopped` and the next deploy keep it up; a failed staging step raises one alert, "staging AI
 web ... NOT deployed", and never fails hydromart's deploy.
 
@@ -835,14 +837,15 @@ staging step. Delete the secret and deploy `staging-deploy` and staging is OFF: 
 removed (data kept), the login file is gone and the site is 401 for everyone: that is the way to give
 the memory back. Set it again and the same mode brings it up.
 
-**A new hydromart-ai release.** Change the three digests (app, migration job, n8n) in
-`infra/aiweb-staging/docker-compose.yml` in a PR; the deploy after its merge runs it on staging.
-Try it there. Then a second PR copies the same three digests into `infra/aiweb/docker-compose.yml`.
+**A new hydromart-ai release.** Change the four digests (app, migration job, n8n, render worker) in
+`infra/aiweb-staging/docker-compose.yml` in a PR; the deploy after its merge runs it on staging, and
+its probe checks that the four images carry one commit (their `org.opencontainers.image.revision`).
+Try it there. Then a second PR copies the same digests into `infra/aiweb/docker-compose.yml`.
 CI warns (never fails) when a production pin was never pinned on staging first
 (`scripts/check-aiweb-promotion.mjs`).
 
 **Reset.** Deploy workflow, mode `staging-reset`, `confirm` = `staging`: drops staging's containers
-and volumes (its database and n8n's) and deploys it again from nothing. The fake hydromart forgets
+and volumes (its database, n8n's and the video files) and deploys it again from nothing. The fake hydromart forgets
 its codes and counters at every restart by itself.
 
 **n8n's editor.** On the box's loopback only, port 5679 (production's is 5678):
@@ -856,9 +859,28 @@ alone. The keys are made by `scripts/aiweb-staging-secrets.sh` when their lines 
 `.env`, and it refuses (writing nothing) any staging value equal to a production AI web value, or
 the mock's signing key being the same key as production's `AI_TOKEN_SIGNING_KEY`.
 
-**Memory and a quiet failure.** Steady state is at most about 1.4 GB. While a deploy runs, the
-migration job runs beside the running app (and n8n's setup runs while n8n is removed), so the peak
-is about 1.8 GB; the box had about 12.5 GB available when this was measured (24 November 2026).
+**"Buat video" (AI-18b to AI-18f).** Off until the owner switches it on. The render worker
+(`staging-render`, hydromart-ai's `-render` image: Chromium and ffmpeg) sits on `private` only and holds
+one secret, `STAGING_RENDER_TOKEN` (made by the key maker, refused when it equals production's
+`AIWEB_RENDER_TOKEN`). It opens the app's `/render` pages at `http://aiweb:3000`, and Caddy answers
+`/render*` with 404. The clips, narration and MP4s are on the `aivideo-staging` volume (`/data/video`,
+the app and the worker only, not backed up; the daily purge and the 20 GB quota are the app's). To switch
+it on, put `STAGING_VIDEO_ENABLED=true`, `STAGING_VIDEO_RENDER_ENABLED=true` and
+`STAGING_ELEVENLABS_API_KEY=<the owner's STAGING key>` in the `ENV_SET_BLOCK` secret, then run Deploy
+`env-set` (no services) and `staging-deploy`. The key maker refuses a staging ElevenLabs key equal to
+production's `AIWEB_ELEVENLABS_API_KEY`. The voice defaults to Zan and the model to `eleven_v4`
+(`STAGING_VIDEO_VOICE_ID` and `STAGING_VIDEO_TTS_MODEL` override them on staging). The narration
+reaches ElevenLabs only through `tts-proxy` (`infra/aiweb-staging/tts-proxy/proxy.mjs`, alone on the
+`egress-tts` network). It refuses every other host or port, and logs each refusal as
+`tts-proxy: refused CONNECT "<target>"`. A staging call to any other https host fails there instead of
+on a missing route. It dials only a public address: a DNS answer inside the box is logged as
+`tts-proxy: api.elevenlabs.io did not answer (ENOTPUBLIC)`.
+
+**Memory and a quiet failure.** The memory limits add up to about 2.4 GB. At steady state much less is
+used: the render worker starts Chromium and ffmpeg only for a render. While a deploy
+runs, the migration job runs beside the running app (and n8n's setup runs while n8n is removed), so the
+peak is about 400 MB above that. The box had about 12.5 GB available when this was measured (24 November
+2026).
 Without a certificate or DNS for staging-ai yet, the probe says "the password was answered 000"
 (no answer): one alert, said again only when the text changes or after a week (`alert_once`).
 

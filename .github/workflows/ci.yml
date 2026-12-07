@@ -426,6 +426,11 @@ jobs:
       - name: Staging AI web fake hydromart self-check
         run: node scripts/aiweb-staging-mock.test.mjs
 
+      # AI-18e: the narration's one door out of staging (infra/aiweb-staging/tts-proxy/proxy.mjs) tunnels to
+      # api.elevenlabs.io:443 and refuses every other target; proved against a local echo server, stdlib only.
+      - name: Staging AI web tts-proxy self-check
+        run: node scripts/aiweb-staging-tts-proxy.test.mjs
+
       # env-doctor --fix rewrites the live .env, so every branch of it is pinned by tests:
       # what it joins, what it refuses, and that it never prints the key.
       - name: .env doctor self-check

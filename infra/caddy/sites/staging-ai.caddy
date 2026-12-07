@@ -35,8 +35,20 @@ staging-ai.hydromart-digital.com {
 		respond 404
 	}
 
+	# AI-18d/e: the render pages are token-only and for the render worker alone, which opens them over the private
+	# network (http://aiweb:3000). Through Caddy they do not exist, password or not. check-aiweb-staging-compose.mjs
+	# holds this block in place.
+	handle /render* {
+		respond 404
+	}
+
 	request_body /api/ingress/* {
 		max_size 64KB
+	}
+
+	# AI-18b: a clip arrives in 8 MiB chunks; nothing bigger is read past 9 MB.
+	request_body /api/video/* {
+		max_size 9MB
 	}
 
 	# The fake hydromart: its hand-over page and console (behind the wall), and the calls the

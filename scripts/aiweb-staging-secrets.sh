@@ -12,6 +12,10 @@
 #   STAGING_N8N_MACHINE_ID  (a UUID) and STAGING_N8N_MACHINE_SECRET: n8n's machine account, known
 #                           only to the fake hydromart (never rotated, never in MACHINE_ACCOUNTS)
 #   STAGING_MOCK_SIGNING_KEY the fake hydromart's token key (EC P-256, PKCS8 DER, base64)
+#   STAGING_RENDER_TOKEN    the token the staging app and its render worker share (AI-18e)
+#
+# Never made here: STAGING_ELEVENLABS_API_KEY, the owner's own staging key, typed by the owner into ENV_SET_BLOCK. It is
+# still compared below: equal to production's AIWEB_ELEVENLABS_API_KEY, staging is refused like any other shared key.
 #
 # Every value is new: made with openssl here, never copied from or derived from a production key.
 # And the refusal this script exists for: when ANY staging value (made now or already in .env,
@@ -60,7 +64,7 @@ declare -A NEW=()
 
 for key in STAGING_POSTGRES_PASSWORD STAGING_DB_OWNER_PASSWORD STAGING_DB_APP_PASSWORD \
   STAGING_N8N_DB_PASSWORD STAGING_N8N_ENCRYPTION_KEY STAGING_N8N_TOKEN STAGING_HD_EVENT_SECRET \
-  STAGING_N8N_MACHINE_SECRET; do
+  STAGING_N8N_MACHINE_SECRET STAGING_RENDER_TOKEN; do
   if absent "$key"; then
     NEW[$key]="$(openssl rand -hex 32)"
     add "$key" "${NEW[$key]}"
@@ -86,12 +90,12 @@ refusal=''
 if ! refusal="$(
   for k in STAGING_POSTGRES_PASSWORD STAGING_DB_OWNER_PASSWORD STAGING_DB_APP_PASSWORD \
     STAGING_N8N_DB_PASSWORD STAGING_N8N_ENCRYPTION_KEY STAGING_N8N_TOKEN STAGING_HD_EVENT_SECRET \
-    STAGING_N8N_MACHINE_SECRET STAGING_MOCK_SIGNING_KEY; do
+    STAGING_N8N_MACHINE_SECRET STAGING_MOCK_SIGNING_KEY STAGING_RENDER_TOKEN STAGING_ELEVENLABS_API_KEY; do
     if [ -n "${NEW[$k]+x}" ]; then export "SK_$k=${NEW[$k]}"; else export "SK_$k=$(value "$k")"; fi
   done
   for k in AIWEB_POSTGRES_PASSWORD AIWEB_DB_OWNER_PASSWORD AIWEB_DB_APP_PASSWORD AIWEB_N8N_DB_PASSWORD \
     AIWEB_N8N_ENCRYPTION_KEY AIWEB_N8N_TOKEN AIWEB_N8N_MACHINE_SECRET AIWEB_HD_EVENT_SECRET \
-    AIWEB_HD_EVENT_SECRET_NEXT AI_TOKEN_SIGNING_KEY; do
+    AIWEB_HD_EVENT_SECRET_NEXT AIWEB_RENDER_TOKEN AIWEB_ELEVENLABS_API_KEY AI_TOKEN_SIGNING_KEY; do
     export "PK_$k=$(value "$k")"
   done
   "$node_bin" -e '
