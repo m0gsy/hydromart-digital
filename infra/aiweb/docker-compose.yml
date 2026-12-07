@@ -241,11 +241,12 @@ services:
       start_interval: 2s
 
   # AI-15 (PR-S5): the public site depothydromart.id. The SAME image as `aiweb` (check-aiweb-compose.mjs refuses a
-  # different digest), started as SITE_MODE=live, which answers /situs/* and /api/health only. LIVE since the go-live
-  # PR (DEPLOY.md, "go-live of depothydromart.id"), which removed the profile that kept it out of `up`. It connects as
-  # ai_site, which reads two views and counts hits (infra/aiweb/app-role.sql), and holds no n8n, LLM, hydromart or
-  # machine secret; of the form's settings it gets only the public WhatsApp number. Caddy reaches it as site:3000 over
-  # edge (infra/caddy/sites/depothydromart-id.caddy). Back out: re-add `profiles: ["site"]` and delete that Caddy file.
+  # different digest), started as SITE_MODE=live, which switches on its /situs pages (the live versions). It is still the
+  # whole app, so its Caddy file (infra/caddy/sites/depothydromart-id.caddy) is its wall: only the site's public paths
+  # reach it, over edge as site:3000. LIVE since the go-live PR (DEPLOY.md, "go-live of depothydromart.id"), which
+  # removed the profile that kept it out of `up`. It connects as ai_site, which reads two views and counts hits
+  # (infra/aiweb/app-role.sql), and holds no n8n, LLM, hydromart or machine secret; of the form's settings it gets only
+  # the public WhatsApp number. Back out: revert the go-live PR (DEPLOY.md, step 6).
   site:
     image: ghcr.io/m0gsy/hydromart-ai@sha256:7bc2b9eea9fe5a79983969944bbb1c32facad3aba3fad2ab7e6c9bf310ecc14b
     restart: unless-stopped

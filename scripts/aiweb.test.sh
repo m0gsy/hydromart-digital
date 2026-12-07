@@ -419,6 +419,8 @@ pubsite pubinternal '/handle \/api\/internal/,/^\t}/d' 'must refuse /api/interna
 pubsite pubapp 's/site:3000/aiweb:3000/' 'must proxy to site:3000 and nothing else' "a public site that proxies to the staff app"
 pubsite pubwww 's/redir https:\/\/depothydromart.id{uri} permanent/redir https:\/\/example.com{uri} permanent/' 'must redirect www.depothydromart.id' "a www host that redirects elsewhere"
 pubsite publog 's/^\timport hsts$/\timport hsts\n\tlog/' 'must not write an access log' "a public site with an access log"
+pubsite pubwide 's#@public path /tentang#@public path /* /tentang#' 'must list the public paths' "a public path list that lets any path through"
+pubsite pubcatchall 's#rewrite \* /situs/tidak-ditemukan#rewrite * /situs{path}#' 'must rewrite a request path only' "a catch-all that rewrites the request path"
 
 # --------------------------------------------------------------------- 2. the key maker
 echo "key maker (aiweb-secrets.sh):"

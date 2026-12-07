@@ -659,11 +659,14 @@ The public site is a second service of the AI web's own image, `site` in
 `site_daily_hits`, nothing else; [`app-role.sql`](infra/aiweb/app-role.sql) puts exactly that back after every migration;
 its password is `AIWEB_DB_SITE_PASSWORD`, made by `scripts/aiweb-secrets.sh`). **Live since the go-live PR (7 Dec 2026)**:
 no profile, so `up` starts it; Caddy serves `depothydromart.id` from
-[`infra/caddy/sites/depothydromart-id.caddy`](infra/caddy/sites/depothydromart-id.caddy), which maps the public paths
-onto the app's `/situs` routes (`/` to `/situs`, `/peluang` to `/situs/peluang`, and the same for `/skrip`, `/font`,
-`/brand`, `/_hit`, `/robots.txt`, `/sitemap.xml`), refuses `/situs*` and `/api/internal*`, and redirects a trailing slash
-and `www`. The staff host `ai.hydromart-digital.com` still answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs`
-holds the Caddy file's blocks in place (its third argument). The pages' WhatsApp buttons read `AIWEB_LEAD_FORM_WA_NUMBER`,
+[`infra/caddy/sites/depothydromart-id.caddy`](infra/caddy/sites/depothydromart-id.caddy). `site` runs the whole app
+image, so that file is its wall: only the site's own public paths pass, mapped onto the app's `/situs` routes (`/` to
+`/situs`, the seven pages such as `/peluang` to `/situs/peluang`, `/skrip/*`, `/font/*`, `/brand/*`, `/_hit`,
+`/robots.txt`, `/sitemap.xml`), `/api/health` passes as it is, and everything else (`/situs*` and `/api/internal*`
+included) gets the site's own 404 page from a fixed address. Caddy matches on the cleaned path, so a `/../` cannot reach a
+path the list does not name, and it sends no redirect but `www` to the apex. The staff host `ai.hydromart-digital.com`
+still answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs` holds the Caddy file's blocks in place (its third
+argument). The pages' WhatsApp buttons read `AIWEB_LEAD_FORM_WA_NUMBER`,
 the one form setting the `site` service gets. Preview needs none of this: staging runs `SITE_MODE=preview`. The steps
 below are how it went live; step 5 (indexing) and step 6 (back out) still apply.
 
@@ -699,8 +702,10 @@ screen-reader test). Then, in this order:
    counting.
 5. **Indexing last.** `SITE_INDEXABLE=1` is a separate, later PR (it also teaches the check this one key) after G8 is
    signed and the page copy is final; until then `robots.txt` says `Disallow: /` and responses carry `noindex`.
-6. **Back out.** Re-add the profile (or `docker compose ... rm --stop --force site`) and delete the Caddy site file; the
-   staff host and its data are untouched. `scripts/backup-aiweb-db.sh --drill` already counts `site_pages` (6) and at
+6. **Back out.** Revert the go-live PR and deploy. The revert puts the profile back on `site` and removes the Caddy site
+   file together with the check's rules for it, so Caddy stops serving the name; a `site` container still running is out
+   of the public's reach until `docker compose ... rm --stop --force site` removes it. The staff host and its data are
+   untouched. `scripts/backup-aiweb-db.sh --drill` already counts `site_pages` (6) and at
    most one LIVE version per page after every restore.
 
 #### Switching on the AI web's external gates

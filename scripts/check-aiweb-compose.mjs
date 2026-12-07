@@ -246,8 +246,10 @@ if (!siteSvc) {
   else if (dbUser(siteSvc) !== 'ai_site') bad(`services.site must connect as ai_site (two views and the hit counts), not ${dbUser(siteSvc)}`);
   else if (!String(env.DATABASE_URL).includes('${AIWEB_DB_SITE_PASSWORD')) bad("services.site.environment.DATABASE_URL must carry ai_site's password from ${AIWEB_DB_SITE_PASSWORD}");
 
-  // Its Caddy file serves SITE_URL's host, sends www there, and holds the public to the site's own pages: the app's
-  // internal routes and its /situs prefix 404 before the proxy, the one upstream is site:3000, no access log.
+  // Its Caddy file serves SITE_URL's host, sends www there, and holds the public to the site's own pages (`site` runs
+  // the whole app image, so the file is its wall): the app's internal routes and its /situs prefix 404 before the
+  // proxy; a request path is rewritten only inside `handle @public`, whose list names fixed paths and the three asset
+  // folders; everything else goes to one fixed /situs page; the one upstream is site:3000; no access log.
   const pub = readFileSync(publicSiteFile, 'utf8').replace(/#[^\n]*/g, '');
   const pubFlat = ` ${pub.replace(/\s+/g, ' ')}`;
   const siteHost = /^https:\/\/([a-z0-9.-]+)$/.exec(String(env.SITE_URL))?.[1] ?? 'SITE_URL';
@@ -259,6 +261,13 @@ if (!siteSvc) {
     bad(`${publicSiteFile} must refuse /api/internal/* to the public (handle /api/internal/* { respond 404 } and handle /api/internal { respond 404 })`);
   }
   if (!pubFlat.includes(' handle /situs* { respond 404 }')) bad(`${publicSiteFile} must refuse /situs* (handle /situs* { respond 404 }): the public reaches the pages without it`);
+  const publicList = /@public path ([^\n{]+)/.exec(pub)?.[1].trim().split(/\s+/) ?? [];
+  const listOk = (p) => /^\/[a-z_][a-z0-9_.-]*$/.test(p) || ['/skrip/*', '/font/*', '/brand/*'].includes(p);
+  if (publicList.length === 0 || !publicList.every(listOk)) bad(`${publicSiteFile} must list the public paths in \`@public path ...\`: fixed paths and /skrip/*, /font/*, /brand/* only, found: ${publicList.join(' ') || 'none'}`);
+  if (!pubFlat.includes(' handle @public { rewrite * /situs{path} reverse_proxy site:3000 }') || (pub.match(/\{path\}|\{uri\}/g) ?? []).length !== 2) {
+    bad(`${publicSiteFile} must rewrite a request path only in \`handle @public { rewrite * /situs{path} ... }\` (and keep {uri} for the www redirect alone)`);
+  }
+  if (!/ handle \{ rewrite \* \/situs\/[a-z-]+ reverse_proxy site:3000 \}/.test(pubFlat)) bad(`${publicSiteFile} must send everything else to one fixed /situs page (handle { rewrite * /situs/<page> reverse_proxy site:3000 })`);
   const upstreams = [...pub.matchAll(/reverse_proxy\s+(\S+)/g)].map((m) => m[1]);
   if (upstreams.length === 0 || upstreams.some((u) => u !== 'site:3000')) bad(`${publicSiteFile} must proxy to site:3000 and nothing else, found: ${upstreams.join(', ') || 'none'}`);
   if (/(^|\s)log(\s|\{|$)/m.test(pub)) bad(`${publicSiteFile} must not write an access log (no \`log\` directive)`);
