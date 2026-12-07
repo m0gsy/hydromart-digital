@@ -22,6 +22,8 @@
 #                                opens none of what n8n sealed with the old one
 #   AIWEB_N8N_TOKEN              between the AI web and n8n, both ways
 #   AIWEB_LEAD_FORM_SECRET       AI-14: signs the public calon mitra form's token (hex, made once)
+#   AIWEB_SALES_BOOKING_SECRET   SA-6: signs the meeting booking link (hex, made once)
+#   AIWEB_DOC_LINK_SECRET        AI-24: signs the /dok document links (hex, made once; _NEXT is rotation only, never made here)
 #   AIWEB_N8N_MACHINE_ID         n8n's machine account at auth-service (a UUID, the token subject)
 #   AIWEB_N8N_MACHINE_SECRET     its secret, and AIWEB_N8N_MACHINE_NOT_AFTER the day it stops
 #   MACHINE_ACCOUNTS             auth-service: this script keeps n8n's entries in it, and only those
@@ -91,7 +93,8 @@ add() {
 }
 
 for key in AIWEB_POSTGRES_PASSWORD AIWEB_DB_OWNER_PASSWORD AIWEB_DB_APP_PASSWORD AIWEB_DB_SITE_PASSWORD \
-  AIWEB_N8N_DB_PASSWORD AIWEB_N8N_ENCRYPTION_KEY AIWEB_N8N_TOKEN AIWEB_LEAD_FORM_SECRET; do
+  AIWEB_N8N_DB_PASSWORD AIWEB_N8N_ENCRYPTION_KEY AIWEB_N8N_TOKEN AIWEB_LEAD_FORM_SECRET \
+  AIWEB_SALES_BOOKING_SECRET AIWEB_DOC_LINK_SECRET; do
   # Hex, so a password needs no escaping inside a DATABASE_URL.
   if absent "$key"; then add "$key" "$(openssl rand -hex 32)"; fi
 done

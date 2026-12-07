@@ -736,6 +736,13 @@ here, never values. Webhooks are registered at Meta for the host `https://ai.hyd
   and `agent:sales-asisten`, and the LLM key lines are the ones in "The AI web".
 - **Ads.** `AIWEB_ADS_ENABLED=true`. Nothing is sent to Meta: the person types an ad in by hand, and the LIVE mark still
   needs the recorded legal opinion and the verified Meta business account on `/iklan/gerbang`.
+- **Further switches (all blank = off).** Production and staging pass these too, and each stays blank until the owner turns
+  it on with `ENV_SET_BLOCK` + `env-set` + deploy: `AIWEB_SALES_SEQUENCES_ENABLED`, `AIWEB_SALES_BOOKING_ENABLED`,
+  `AIWEB_QUOTES_ENABLED`, `AIWEB_QUOTE_WA_ENABLED`, `AIWEB_DOC_LINKS_MODE`, `AIWEB_INVOICES_ENABLED`,
+  `AIWEB_INVOICE_REMINDERS_ENABLED`, `AIWEB_PARTNER_REMINDERS_ENABLED`, `AIWEB_ATTRIBUTION_ENABLED`, `AIWEB_VIDEO_ENABLED`,
+  `AIWEB_UPSELL_ENABLED` (staging: the same names with `STAGING_`). `AIWEB_SALES_BOOKING_SECRET` and `AIWEB_DOC_LINK_SECRET`
+  are made on the box by `scripts/aiweb-secrets.sh` when absent (never set by hand); `AIWEB_DOC_LINK_SECRET_NEXT` is set only
+  during a rotation. The app's `SITE_URL` is fixed to `https://depothydromart.id` in production compose.
 - **The privacy URL.** `AIWEB_SITE_PRIVACY_URL` defaults to `https://ai.hydromart-digital.com/kebijakan-privasi`; set it
   only to move the policy elsewhere (the staging default is the same path on `staging-ai.hydromart-digital.com`).
 
