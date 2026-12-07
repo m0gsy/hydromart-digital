@@ -196,7 +196,7 @@ probe() {
     IFS='|' read -r who nets binds <<<"$line"
     ai_nets+=" $nets"
     case "$who" in
-      aiweb | site) allowed=" edge ${AI_PROJECT}_private " ;; # AI-15: `site` runs only after go-live
+      aiweb | site) allowed=" edge ${AI_PROJECT}_private " ;; # AI-15: Caddy reaches `site` (depothydromart.id) over edge
       n8n) allowed=" ${AI_PROJECT}_private ${AI_PROJECT}_egress " ;;
       *) allowed=" ${AI_PROJECT}_private " ;;
     esac

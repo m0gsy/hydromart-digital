@@ -241,13 +241,14 @@ services:
       start_interval: 2s
 
   # AI-15 (PR-S5): the public site depothydromart.id. The SAME image as `aiweb` (check-aiweb-compose.mjs refuses a
-  # different digest), started as SITE_MODE=live, which answers /situs/* and /api/health only. INERT: a profile
-  # keeps it out of `up`, so nothing starts until go-live (DEPLOY.md, "go-live of depothydromart.id"). It connects as
-  # ai_site, which reads two views and counts hits (infra/aiweb/app-role.sql), and holds no LEAD_FORM_*, n8n, LLM,
-  # hydromart or machine secret. Caddy reaches it as site:3000 over edge once its site file exists (go-live).
+  # different digest), started as SITE_MODE=live, which switches on its /situs pages (the live versions). It is still the
+  # whole app, so its Caddy file (infra/caddy/sites/depothydromart-id.caddy) is its wall: only the site's public paths
+  # reach it, over edge as site:3000. LIVE since the go-live PR (DEPLOY.md, "go-live of depothydromart.id"), which
+  # removed the profile that kept it out of `up`. It connects as ai_site, which reads two views and counts hits
+  # (infra/aiweb/app-role.sql), and holds no n8n, LLM, hydromart or machine secret; of the form's settings it gets only
+  # the public WhatsApp number. Back out: revert the go-live PR (DEPLOY.md, step 6).
   site:
     image: ghcr.io/m0gsy/hydromart-ai@sha256:481204e5c64b63c888a9b41b7411035f2bc76c6db584eefeb4567cca1adc4352
-    profiles: ["site"]
     restart: unless-stopped
     logging: *logging
     mem_limit: 256m
@@ -264,6 +265,9 @@ services:
       # The AI web the page's script talks to (token route, form), the footer's contact and privacy page.
       SITE_AI_ORIGIN: ${AIWEB_SITE_AI_ORIGIN:-}
       SITE_CONTACT_EMAIL: ${AIWEB_SITE_CONTACT_EMAIL:-}
+      # Sales' public WhatsApp number for the pages' WhatsApp buttons (the app's thank-you button reads the same value);
+      # blank hides them.
+      LEAD_FORM_WA_NUMBER: ${AIWEB_LEAD_FORM_WA_NUMBER:-}
       SITE_PRIVACY_URL: ${AIWEB_SITE_PRIVACY_URL:-https://ai.hydromart-digital.com/kebijakan-privasi}
       TERMS_URL: ${AIWEB_TERMS_URL:-}
     networks:

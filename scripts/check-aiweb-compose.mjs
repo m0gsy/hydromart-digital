@@ -16,7 +16,7 @@
  * nothing but their database, their key and their own secrets (every n8n setting is its image's).
  * The Caddy site refuses the app's internal routes to the public.
  *
- *   node scripts/check-aiweb-compose.mjs [compose file] [caddy site file]
+ *   node scripts/check-aiweb-compose.mjs [compose file] [caddy site file] [public site caddy file]
  *
  * Exit 0 = every rule holds; 1 = it names each one that does not.
  */
@@ -25,8 +25,11 @@ import { createRequire } from 'node:module';
 
 const yaml = createRequire(import.meta.url)('js-yaml');
 
-const [file = 'infra/aiweb/docker-compose.yml', siteFile = 'infra/caddy/sites/aiweb.caddy'] =
-  process.argv.slice(2);
+const [
+  file = 'infra/aiweb/docker-compose.yml',
+  siteFile = 'infra/caddy/sites/aiweb.caddy',
+  publicSiteFile = 'infra/caddy/sites/depothydromart-id.caddy',
+] = process.argv.slice(2);
 const text = readFileSync(file, 'utf8');
 const doc = yaml.load(text) ?? {};
 const problems = [];
@@ -206,9 +209,9 @@ for (const key of ['LEGAL_ENTITY_ID', 'SECRET', 'WA_NUMBER', 'ORIGINS']) {
 // AI-15: the public site stays a 404 in production until its own PR, so SITE_MODE is never set here.
 if ('SITE_MODE' in appEnv) bad('services.aiweb.environment.SITE_MODE must not be set: the site is staging preview only');
 
-// AI-15 (PR-S5): the public site, a second service of the app's own image. Inert (a profile keeps `up` from
-// starting it) until go-live, which removes the profile in a PR that changes this check on purpose. It joins edge
-// (Caddy reaches site:3000) and private, connects as ai_site, and is handed nothing of the app's secrets.
+// AI-15 (PR-S5): the public site, a second service of the app's own image, live since the go-live PR removed the
+// profile that kept `up` from starting it. It joins edge (Caddy reaches site:3000) and private, connects as ai_site,
+// and is handed nothing of the app's secrets: of the form's settings only the public WhatsApp number.
 const SITE_ENV = {
   SITE_MODE: 'live',
   SITE_URL: 'https://depothydromart.id',
@@ -216,14 +219,12 @@ const SITE_ENV = {
   SITE_CONTACT_EMAIL: { from: 'AIWEB_SITE_CONTACT_EMAIL' },
   SITE_PRIVACY_URL: { from: 'AIWEB_SITE_PRIVACY_URL' },
   TERMS_URL: { from: 'AIWEB_TERMS_URL' },
+  LEAD_FORM_WA_NUMBER: { from: 'AIWEB_LEAD_FORM_WA_NUMBER' },
 };
 const siteSvc = doc.services?.site;
 if (!siteSvc) {
   bad('no site service: depothydromart.id is served by a second service of the app image (AI-15)');
 } else {
-  if (JSON.stringify(siteSvc.profiles) !== '["site"]') {
-    bad('services.site must sit behind its own profile ["site"], so `up` never starts it before go-live');
-  }
   if (siteSvc.read_only !== true) bad('services.site must be read_only: true');
   if (JSON.stringify(siteSvc.cap_drop) !== '["ALL"]') bad('services.site must `cap_drop: [ALL]`');
   if (!(siteSvc.security_opt ?? []).includes('no-new-privileges:true')) bad('services.site must set security_opt no-new-privileges:true');
@@ -244,15 +245,44 @@ if (!siteSvc) {
   if (!Object.hasOwn(env, 'DATABASE_URL')) bad('services.site.environment.DATABASE_URL is missing');
   else if (dbUser(siteSvc) !== 'ai_site') bad(`services.site must connect as ai_site (two views and the hit counts), not ${dbUser(siteSvc)}`);
   else if (!String(env.DATABASE_URL).includes('${AIWEB_DB_SITE_PASSWORD')) bad("services.site.environment.DATABASE_URL must carry ai_site's password from ${AIWEB_DB_SITE_PASSWORD}");
+
+  // Its Caddy file serves SITE_URL's host, sends www there, and holds the public to the site's own pages (`site` runs
+  // the whole app image, so the file is its wall): the app's internal routes and its /situs prefix 404 before the
+  // proxy; "/" goes to /situs; the pages and asset files in the pinned list (matched on the cleaned path) go to the
+  // /situs address built from that match, never from the request's own path ({path}), which may hold "/../"; everything
+  // else goes to one fixed /situs page; the one upstream is site:3000; no access log. A new page changes both files.
+  const pub = readFileSync(publicSiteFile, 'utf8').replace(/#[^\n]*/g, '');
+  const pubFlat = ` ${pub.replace(/\s+/g, ' ')}`;
+  const siteHost = /^https:\/\/([a-z0-9.-]+)$/.exec(String(env.SITE_URL))?.[1] ?? 'SITE_URL';
+  if (!pubFlat.includes(` ${siteHost} { import hsts `)) bad(`${publicSiteFile} must serve ${siteHost} (SITE_URL), its block opening with \`import hsts\``);
+  if (!pubFlat.includes(` www.${siteHost} { import hsts redir https://${siteHost}{uri} permanent }`)) {
+    bad(`${publicSiteFile} must redirect www.${siteHost} to https://${siteHost}{uri}, with HSTS`);
+  }
+  if (!pubFlat.includes(' handle /api/internal/* { respond 404 }') || !pubFlat.includes(' handle /api/internal { respond 404 }')) {
+    bad(`${publicSiteFile} must refuse /api/internal/* to the public (handle /api/internal/* { respond 404 } and handle /api/internal { respond 404 })`);
+  }
+  if (!pubFlat.includes(' handle /situs* { respond 404 }')) bad(`${publicSiteFile} must refuse /situs* (handle /situs* { respond 404 }): the public reaches the pages without it`);
+  const pages = '^/(tentang|peluang|faq|konsultasi|kelola|depot|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[A-Za-z0-9._@-]+)$';
+  if (!pubFlat.includes(` @public path_regexp public ${pages} handle @public { rewrite * /situs/{re.public.1} reverse_proxy site:3000 }`)) {
+    bad(`${publicSiteFile} must name the public paths as \`@public path_regexp public ${pages}\` and send them on with \`rewrite * /situs/{re.public.1}\``);
+  }
+  if (!pubFlat.includes(' handle / { rewrite * /situs reverse_proxy site:3000 }')) bad(`${publicSiteFile} must send "/" to /situs (handle / { rewrite * /situs reverse_proxy site:3000 })`);
+  if (pub.includes('{path}') || (pub.match(/\{uri\}/g) ?? []).length !== 1) {
+    bad(`${publicSiteFile} must never pass the request path on ({path}), and must keep {uri} for the www redirect alone`);
+  }
+  if (!/ handle \{ rewrite \* \/situs\/[a-z-]+ reverse_proxy site:3000 \}/.test(pubFlat)) bad(`${publicSiteFile} must send everything else to one fixed /situs page (handle { rewrite * /situs/<page> reverse_proxy site:3000 })`);
+  const upstreams = [...pub.matchAll(/reverse_proxy\s+(\S+)/g)].map((m) => m[1]);
+  if (upstreams.length === 0 || upstreams.some((u) => u !== 'site:3000')) bad(`${publicSiteFile} must proxy to site:3000 and nothing else, found: ${upstreams.join(', ') || 'none'}`);
+  if (/(^|\s)log(\s|\{|$)/m.test(pub)) bad(`${publicSiteFile} must not write an access log (no \`log\` directive)`);
 }
 if (onEgress.join(',') !== 'n8n') bad(`only n8n may join egress, the one network with a way off the box, found: ${onEgress.join(', ') || 'none'}`);
 
 // One service faces Caddy, and it connects as a role of its own: never the role the migration
 // job uses (the owner) and never the superuser, either of which gets past row level security.
-// AI-15: the one exception is the inert `site` (above).
+// AI-15: the one exception is the `site` (above), which connects as ai_site.
 const edgeFronts = onEdge.filter((n) => n !== 'site');
 const [front] = edgeFronts;
-if (edgeFronts.length !== 1) bad(`exactly one service may join edge (Caddy's side), the inert site aside, found: ${edgeFronts.join(', ') || 'none'}`);
+if (edgeFronts.length !== 1) bad(`exactly one service may join edge (Caddy's side), the site aside, found: ${edgeFronts.join(', ') || 'none'}`);
 if (front) {
   const svc = doc.services[front];
   const user = dbUser(svc);
@@ -297,6 +327,6 @@ if (problems.length > 0) {
 }
 console.log(
   `AI web compose OK: project ${doc.name}, ${services.length} digest-pinned services, ` +
-    `${front} on edge (and the inert site), n8n alone on egress, no host port but n8n's editor on 127.0.0.1, ` +
+    `${front} on edge (and the site, ${publicSiteFile}), n8n alone on egress, no host port but n8n's editor on 127.0.0.1, ` +
     'only AIWEB_* from .env (and ALERT_WEBHOOK_URL + HERMES_ANTHROPIC_API_KEY for the app).',
 );
