@@ -211,7 +211,7 @@ if ('SITE_MODE' in appEnv) bad('services.aiweb.environment.SITE_MODE must not be
 // (Caddy reaches site:3000) and private, connects as ai_site, and is handed nothing of the app's secrets.
 const SITE_ENV = {
   SITE_MODE: 'live',
-  SITE_URL: 'https://hydromart.id',
+  SITE_URL: 'https://depothydromart.id',
   SITE_AI_ORIGIN: { from: 'AIWEB_SITE_AI_ORIGIN' },
   SITE_CONTACT_EMAIL: { from: 'AIWEB_SITE_CONTACT_EMAIL' },
   SITE_PRIVACY_URL: { from: 'AIWEB_SITE_PRIVACY_URL' },
@@ -219,7 +219,7 @@ const SITE_ENV = {
 };
 const siteSvc = doc.services?.site;
 if (!siteSvc) {
-  bad('no site service: hydromart.id is served by a second service of the app image (AI-15)');
+  bad('no site service: depothydromart.id is served by a second service of the app image (AI-15)');
 } else {
   if (JSON.stringify(siteSvc.profiles) !== '["site"]') {
     bad('services.site must sit behind its own profile ["site"], so `up` never starts it before go-live');
