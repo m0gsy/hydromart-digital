@@ -221,6 +221,27 @@ services:
       GBP_REFRESH_TOKEN: ${AIWEB_GBP_REFRESH_TOKEN:-}
       GBP_ACCOUNT_ID: ${AIWEB_GBP_ACCOUNT_ID:-}
       ADS_ENABLED: ${AIWEB_ADS_ENABLED:-}
+      # More switches, all blank = off (nothing turns on until the owner sets them with ENV_SET_BLOCK, then deploy).
+      # Sales sequences (SA-5) and meeting booking (SA-6): SALES_BOOKING_SECRET signs the booking link, made by scripts/aiweb-secrets.sh.
+      SALES_SEQUENCES_ENABLED: ${AIWEB_SALES_SEQUENCES_ENABLED:-}
+      SALES_BOOKING_ENABLED: ${AIWEB_SALES_BOOKING_ENABLED:-}
+      SALES_BOOKING_SECRET: ${AIWEB_SALES_BOOKING_SECRET:-}
+      # Quotes (AI-24) and signed /dok links: DOC_LINK_SECRET is made by scripts/aiweb-secrets.sh, _NEXT is only set during a rotation.
+      QUOTES_ENABLED: ${AIWEB_QUOTES_ENABLED:-}
+      DOC_LINKS_MODE: ${AIWEB_DOC_LINKS_MODE:-}
+      DOC_LINK_SECRET: ${AIWEB_DOC_LINK_SECRET:-}
+      DOC_LINK_SECRET_NEXT: ${AIWEB_DOC_LINK_SECRET_NEXT:-}
+      QUOTE_WA_ENABLED: ${AIWEB_QUOTE_WA_ENABLED:-}
+      # Official invoices and reminders (AI-25).
+      INVOICES_ENABLED: ${AIWEB_INVOICES_ENABLED:-}
+      INVOICE_REMINDERS_ENABLED: ${AIWEB_INVOICE_REMINDERS_ENABLED:-}
+      PARTNER_REMINDERS_ENABLED: ${AIWEB_PARTNER_REMINDERS_ENABLED:-}
+      # Lead attribution (AI-17), video (AI-18), upsell (AI-28).
+      ATTRIBUTION_ENABLED: ${AIWEB_ATTRIBUTION_ENABLED:-}
+      VIDEO_ENABLED: ${AIWEB_VIDEO_ENABLED:-}
+      UPSELL_ENABLED: ${AIWEB_UPSELL_ENABLED:-}
+      # The public site's address: the assist drafts' link allow-list and the app's own siteUrl().
+      SITE_URL: https://depothydromart.id
       SITE_AI_ORIGIN: ${AIWEB_SITE_AI_ORIGIN:-}
       SITE_CONTACT_EMAIL: ${AIWEB_SITE_CONTACT_EMAIL:-}
       SITE_PRIVACY_URL: ${AIWEB_SITE_PRIVACY_URL:-https://ai.hydromart-digital.com/kebijakan-privasi}
