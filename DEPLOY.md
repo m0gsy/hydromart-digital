@@ -701,8 +701,11 @@ screen-reader test). Then, in this order:
    the second starts `site`. `aiweb-deploy.sh` accepts `site` on `edge` (with `aiweb` and Caddy) and probes the rest as
    before. Check `https://depothydromart.id/api/health`, `/situs` paths answering 404 on the staff host, and `site_daily_hits`
    counting.
-5. **Indexing last.** `SITE_INDEXABLE=1` is a separate, later PR (it also teaches the check this one key) after G8 is
-   signed and the page copy is final; until then `robots.txt` says `Disallow: /` and responses carry `noindex`.
+5. **Indexing last.** `SITE_INDEXABLE=1` came in its own PR, which also taught the check this one key. It landed after the
+   seven pages were checked at 390 and 1280 px; by the owner's decision of 7 Dec 2026 it did not wait for G8. Since then
+   `robots.txt` lets search engines in and names `/sitemap.xml`, and pages carry no `noindex`. Submit the sitemap in Search
+   Console once it is deployed. To take the site out of search again, drop the key from the compose and the check, then
+   deploy.
 6. **Back out.** Revert the go-live PR and deploy. The revert puts the profile back on `site` and removes the Caddy site
    file together with the check's rules for it, so Caddy stops serving the name; a `site` container still running is out
    of the public's reach until `docker compose ... rm --stop --force site` removes it. The staff host and its data are

@@ -262,6 +262,9 @@ services:
       DATABASE_URL: postgresql://ai_site:${AIWEB_DB_SITE_PASSWORD:?set by scripts/aiweb-secrets.sh}@db:5432/ai
       SITE_MODE: live
       SITE_URL: https://depothydromart.id
+      # Search engines are let in: robots.txt allows and names the sitemap, and pages lose their noindex (owner, 7 Dec
+      # 2026, after the seven pages were checked on phone and desktop).
+      SITE_INDEXABLE: "1"
       # The AI web the page's script talks to (token route, form), the footer's contact and privacy page.
       SITE_AI_ORIGIN: ${AIWEB_SITE_AI_ORIGIN:-}
       SITE_CONTACT_EMAIL: ${AIWEB_SITE_CONTACT_EMAIL:-}
