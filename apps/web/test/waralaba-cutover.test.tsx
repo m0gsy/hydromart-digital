@@ -50,16 +50,17 @@ describe('/waralaba cutover', () => {
     restore();
   });
 
-  it('keeps the in-app form when no URL is set', async () => {
+  it('shows a short notice, no form, when no URL is set', async () => {
     h.get.mockResolvedValue({ url: null });
     render(<FranchiseApplicationPage />, { wrapper: LocaleProvider });
-    expect(await screen.findByRole('checkbox')).toBeTruthy();
-    expect(screen.queryByText(franchise.movedNotice)).toBeNull();
+    expect(await screen.findByText(franchise.unavailableNotice)).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('keeps the in-app form when the lookup fails', async () => {
+  it('shows the same notice when the lookup fails', async () => {
     h.get.mockRejectedValue(new Error('offline'));
     render(<FranchiseApplicationPage />, { wrapper: LocaleProvider });
-    expect(await screen.findByRole('checkbox')).toBeTruthy();
+    expect(await screen.findByText(franchise.unavailableNotice)).toBeTruthy();
   });
 });

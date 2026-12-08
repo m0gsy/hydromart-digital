@@ -100,13 +100,6 @@ export const DECISION_QUEUES: DecisionQueue[] = [
     href: '/hq/payments',
     decides: (role) => can('hqPayout', role) || can('hqPayoutApprove', role),
   },
-  // Undecided spans three stages and the list filters one: no total to read.
-  {
-    key: 'franchiseApplications',
-    label: 'hq.nav.applications',
-    href: '/hq/applications',
-    decides: (role) => can('franchiseApplications', role),
-  },
   // A bare list, no total.
   {
     key: 'dataRequests',

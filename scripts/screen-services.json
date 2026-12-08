@@ -576,13 +576,6 @@
   "/hq/api-keys": [
     "auth"
   ],
-  "/hq/applications": [
-    "auth",
-    "depots"
-  ],
-  "/hq/applications/detail": [
-    "auth"
-  ],
   "/hq/audit": [
     "auth"
   ],

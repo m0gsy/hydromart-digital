@@ -1680,53 +1680,6 @@ export interface PayoutSummary {
   recentWithdrawals: Withdrawal[];
 }
 
-// HQ franchise-application approvals (depot-service, design 5a/5b).
-export type FranchiseAppStage = 'PENDING' | 'DOC_VERIFICATION' | 'SURVEY' | 'APPROVED' | 'REJECTED';
-export type ChecklistItemStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
-export type ChecklistItem = 'ktpNpwp' | 'locationProof' | 'capitalDeposit' | 'fieldSurvey';
-export type ApplicationChecklist = Record<ChecklistItem, ChecklistItemStatus>;
-
-export interface FranchiseApplication {
-  id: string;
-  applicantName: string;
-  applicantPhone: string;
-  proposedCode: string;
-  proposedName: string;
-  city: string;
-  province: string;
-  lat: number;
-  lng: number;
-  investmentAmount: number;
-  projectedMonthlyRevenue: number;
-  checklist: ApplicationChecklist;
-  stage: FranchiseAppStage;
-  /** The reason HQ gave when deciding; null when none was given. */
-  decisionReason?: string | null;
-  /** HD-8: campaign codes of the first and the latest coded link; null when none (or older). */
-  firstSource?: string | null;
-  lastSource?: string | null;
-  /** HD-8: the Kebijakan Privasi version the consent box agreed to; null before HD-8. */
-  privacyConsentVersion?: string | null;
-  submittedAt: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-// Onboard-form prefill returned by POST /franchise-applications/:id/approve.
-export interface ProposedDepot {
-  code: string;
-  name: string;
-  ownershipType: 'WARALABA';
-  city: string;
-  province: string;
-  lat: number;
-  lng: number;
-}
-export interface ApproveApplicationResult {
-  application: FranchiseApplication;
-  proposedDepot: ProposedDepot;
-}
-
 // HQ commission scheme per depot (payout-service, design 21c).
 export interface CommissionScheme {
   id: string;

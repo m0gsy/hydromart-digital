@@ -155,7 +155,7 @@ describe('each adapter reads its own answer', () => {
 
   it('a list with no total offers no count', async () => {
     const { DECISION_QUEUES } = await import('@/lib/decision-queues');
-    for (const key of ['payouts', 'franchiseApplications', 'dataRequests'])
+    for (const key of ['payouts', 'dataRequests'])
       expect(DECISION_QUEUES.find((q) => q.key === key)!.count).toBeUndefined();
   });
 });
@@ -170,7 +170,7 @@ describe('which queues a role is shown', () => {
   it('the super admin sees the head-office queues on the web, not in the Ops APK', async () => {
     let { queuesFor } = await import('@/lib/decision-queues');
     expect(queuesFor('SUPER_ADMIN').map((q) => q.key)).toEqual(
-      expect.arrayContaining(['payouts', 'franchiseApplications', 'dataRequests']),
+      expect.arrayContaining(['payouts', 'dataRequests']),
     );
     vi.stubEnv('NEXT_PUBLIC_MOBILE_PRUNED', '/hq/*,/hr,/hr/employees/*,/hr/payroll/*');
     vi.stubEnv('NEXT_PUBLIC_MOBILE_SEGMENTS', 'dashboard,driver,hr,m,resellers,login,products');
