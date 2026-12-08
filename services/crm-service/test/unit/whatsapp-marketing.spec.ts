@@ -102,6 +102,8 @@ describe('marketing consent text and template', () => {
   it('the template body has one placeholder per parameter, and the sender finds it by name', () => {
     const spec = WA_MARKETING_SPECS.voucher;
     expect(spec.body.match(/\{\{\d\}\}/g)).toHaveLength(spec.params.length);
+    // Meta's edge rule applies to marketing templates too (see wa-domain.spec.ts)
+    expect(spec.body).not.toMatch(/\n|^[\s.,!?]*\{\{|\}\}[\s.,!?]*$/);
     expect(waSpecByName('hm_promo_voucher')).toEqual(spec);
     expect(waSpecByName('hm_order_confirmed')?.params).toEqual(['name', 'orderNumber']);
     expect(waSpecByName('nope')).toBeUndefined();

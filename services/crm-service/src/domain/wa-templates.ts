@@ -46,7 +46,7 @@ export const WA_TEMPLATE_SPECS = {
     name: 'hm_order_delivered',
     language: 'id',
     category: 'UTILITY',
-    body: 'Pesanan {{1}} sudah sampai. Selamat menikmati air bersih dari Hydromart, {{2}}!',
+    body: 'Pesanan {{1}} sudah sampai. Selamat menikmati air bersih dari Hydromart, {{2}}! Terima kasih sudah memesan.',
     params: ['orderNumber', 'name'],
   },
   [NotificationEvent.ORDER_CANCELLED]: {
