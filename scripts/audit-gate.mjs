@@ -112,6 +112,22 @@ const ALLOWLIST = {
   // exists.
   'GHSA-fc5q-39xc-vjpf':
     'picomatch extglob ReDoS — no fix published; gateway passes no glob pathFilter (string "/" via indexOf), web copy is build-time only',
+  // ── 2026-12-08 ────────────────────────────────────────────────────────────
+  // Accepted by the product owner (lwahyualdi) on 2026-12-08, after the advisory turned main
+  // red (CI 47954803899; it was published at 22:12 UTC on 7 Dec, after main's last green run).
+  // unzipper (GHSA-2756-j7rr-9464, zip slip: Extract and Open's directory extract check the
+  // target with a string prefix, so `../dest-evil/x` escapes `dest`, "<=0.12.3"). Chain:
+  // exceljs@4.4.0 -> unzipper@0.10.14 (exceljs asks for ^0.10.11, and 0.10.x has no fix).
+  // The fix cannot be taken without breaking a build: 0.12.4+ has `require('@aws-sdk/client-s3')`
+  // in lib/Open/index.js, which webpack must resolve, so `next build` of apps/web fails
+  // ("Module not found", PR #1256's first commit). Not reachable: exceljs calls unzipper only
+  // in its streaming WorkbookReader, through `Parse({ forceStream: true })`, never Extract or
+  // Open; nothing here uses WorkbookReader, and our one xlsx read (apps/web/src/lib/xlsx.ts,
+  // `workbook.xlsx.load`) goes through JSZip. Upgrade path: delete this entry once exceljs
+  // depends on unzipper >= 0.12.4, or take the override with an `@aws-sdk/client-s3: false`
+  // webpack alias in apps/web/next.config.mjs.
+  'GHSA-2756-j7rr-9464':
+    'unzipper zip slip in Extract/Open — exceljs only Parses (WorkbookReader, unused here); fixed 0.12.x breaks next build (requires @aws-sdk/client-s3)',
 };
 
 function audit() {
