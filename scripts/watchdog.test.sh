@@ -253,6 +253,16 @@ run
 grep -q 'AI web containers healthy again: n8n' "$SENT" && [ ! -e "$ALERT_MEMORY_DIR/aiweb-watch-n8n" ] &&
   ok "n8n healthy again: said once, and forgotten" || bad "n8n recovery: $(cat "$SENT" 2>/dev/null)"
 
+# AI-18e: the render worker is the fourth long-running service: started again when it stopped, after the app.
+rm -f "$SENT" "$WATCHDOG_AIWEB_STATE"
+rm -rf "$ALERT_MEMORY_DIR"
+ai 'r1 render exited none False' 'a1 aiweb created none False' 'd1 db running healthy False'
+run
+[ "$(grep '^start' "$DOCKER_LOG" | tr '\n' ' ')" = "start a1 start r1 " ] && ok "an exited render worker is started again, after the app" ||
+  bad "render start: $(grep '^start' "$DOCKER_LOG" | tr '\n' ' ')"
+grep -q 'started stopped AI web containers again: aiweb render' "$SENT" && ok "  ...and says so once" ||
+  bad "no message for the render restart: $(cat "$SENT" 2>/dev/null)"
+
 # No AI web on this box: nothing to do and nothing said.
 rm -f "$SENT"
 ai
