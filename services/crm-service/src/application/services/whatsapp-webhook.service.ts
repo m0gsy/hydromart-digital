@@ -26,6 +26,9 @@ const obj = (x: unknown): Obj => (x !== null && typeof x === 'object' && !Array.
 const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 const str = (x: unknown): string => (typeof x === 'string' ? x : '');
 
+/** Shared inbox: how long a send of ours may wait for its wamid to be stored before a status for it counts as the AI web's. */
+const IN_FLIGHT_MS = 10 * 60 * 1000;
+
 const STATUS = { sent: 'SENT', delivered: 'DELIVERED', read: 'READ', failed: 'FAILED' } as const;
 const TEMPLATE_STATUS: Record<string, string> = {
   APPROVED: 'APPROVED',
@@ -141,6 +144,7 @@ export class WhatsappWebhookService {
       this.logger.warn('WhatsApp status without a usable id or state ignored');
       return;
     }
+    const recipient = normalizeWaPhone(str(item.recipient_id)) || null;
     const errors = arr(item.errors).map(obj);
     const status = errors.length > 0 ? 'FAILED' : reported;
     const seconds = Number(item.timestamp);
@@ -155,8 +159,9 @@ export class WhatsappWebhookService {
       // The report beat our own markSent (the wamid is not stored yet): roll the dedupe key back and let
       // Meta's retry apply it, instead of losing it.
       if (!applied) {
-        // Shared inbox: the AI web sent it, so HD will never store it. Acknowledge instead of a retry loop.
-        if (this.config.whatsapp.sharedInbox) return;
+        // Shared inbox: normally the AI web sent it, so HD will never store it: acknowledge instead of a retry loop.
+        // But one of our own sends may still be waiting for markSent: then throw, so Meta retries (as with the flag off).
+        if (this.config.whatsapp.sharedInbox && !(await t.messages.hasUnstoredSend(recipient, new Date(Date.now() - IN_FLIGHT_MS)))) return;
         throw new Error('status for a message not stored yet');
       }
       // Meta did not bill it, or it failed: the upper-bound reservation goes back, once per message.

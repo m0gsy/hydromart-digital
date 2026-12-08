@@ -72,6 +72,53 @@ describe.each([
   });
 });
 
+describe('shared inbox, a status racing our own markSent', () => {
+  const build = (shared: boolean) => {
+    const consent = new FakeConsent();
+    const messages = new FakeMessages();
+    const caps = new FakeCaps();
+    const templates = new FakeTemplates();
+    const config = waConfig(shared ? { ...WA_ENV, WA_SHARED_INBOX: 'true' } : WA_ENV);
+    const tx = new FakeTx(consent, messages, caps);
+    const consentService = new WhatsappConsentService(config, consent, tx, new FakeActivity(), new FakeDirectory());
+    const whatsapp = new WhatsappService(config, consent, messages, caps, templates, new FakeSender(), consentService, { get: () => ({ notify: jest.fn() }) } as unknown as ModuleRef);
+    return { messages, webhook: new WhatsappWebhookService(config, consentService, whatsapp, tx, templates) };
+  };
+  const status = (recipient?: string) => payload({ statuses: [{ id: 'wamid.race', status: 'delivered', timestamp: '1795000000', recipient_id: recipient }] });
+  const queue = (messages: FakeMessages, ageMs = 60_000) =>
+    messages.insertIfNew({ notificationId: null, dedupeKey: 'k1', customerId: 'c', phone: PHONE, waNumber: '1', category: 'UTILITY', templateName: 't', language: 'id', vars: {}, status: 'QUEUED', skipReason: null, monthKey: '2026-11' }).then(() => {
+      messages.rows[0].createdAt = new Date(Date.now() - ageMs);
+    });
+
+  it('shared + our send in flight for that recipient: still throws so Meta retries, and the key rolls back', async () => {
+    const { messages, webhook } = build(true);
+    await queue(messages);
+    await expect(webhook.handle(status(PHONE))).rejects.toThrow('not stored yet');
+    expect(messages.inbound.has('wamid.race:delivered')).toBe(false);
+  });
+
+  it('shared + no recipient_id: any in-flight send counts', async () => {
+    const { messages, webhook } = build(true);
+    await queue(messages);
+    await expect(webhook.handle(status())).rejects.toThrow('not stored yet');
+  });
+
+  it('shared + nothing in flight, another recipient, or a send older than 10 minutes: ignored', async () => {
+    const none = build(true);
+    await expect(none.webhook.handle(status(PHONE))).resolves.toBeUndefined();
+    const other = build(true);
+    await queue(other.messages);
+    await expect(other.webhook.handle(status('6281999999999'))).resolves.toBeUndefined();
+    const old = build(true);
+    await queue(old.messages, 11 * 60_000);
+    await expect(old.webhook.handle(status(PHONE))).resolves.toBeUndefined();
+  });
+
+  it('flag off: throws as today even with nothing in flight', async () => {
+    await expect(build(false).webhook.handle(status(PHONE))).rejects.toThrow('not stored yet');
+  });
+});
+
 describe('shared inbox, controller and signature', () => {
   it('answers 200 for a status of an unknown wamid when shared', async () => {
     const handle = jest.fn().mockResolvedValue(undefined);
