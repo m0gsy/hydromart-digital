@@ -1,55 +1,11 @@
-// Franchise partnership application (design 5a). Public form, no sign-in.
+// Franchise partnership application: the form now lives on the HYDROMART AI web; this page is a pointer.
 export const franchise = {
-  // H3: the row label on /account — the only way into this form from a phone.
+  // H3: the row label on /account — the only way into this page from a phone.
   navLabel: 'Become a franchise partner',
   title: 'Become a franchise partner',
-  intro:
-    'Tell us about the depot you have in mind. We review every application and reply on the number you give us.',
-  applicant: 'Applicant',
-  applicantName: 'Full name',
-  applicantPhone: 'WhatsApp number',
-  phoneHint: 'For example: 081234567890',
-  depot: 'Proposed depot',
-  proposedCode: 'Proposed depot code',
-  codeHint: 'City short code + number, e.g. BDG-02',
-  proposedName: 'Depot name',
-  city: 'City',
-  province: 'Province',
-  location: 'Location pin',
-  locationHint:
-    'Best filled from the proposed site itself. You can also type the coordinates if you know them.',
-  useMyLocation: 'Use my location',
-  locating: 'Getting your location…',
-  locationDenied: 'Could not read your location. Enter the coordinates manually or try again.',
-  lat: 'Latitude',
-  lng: 'Longitude',
-  money: 'Financials',
-  investmentAmount: 'Approximate capital (IDR)',
-  projectedMonthlyRevenue: 'Your monthly revenue estimate (IDR)',
-  consentPre: 'I agree that the data I enter in this form is processed under the Hydromart ',
-  consentPrivacy: 'Privacy Policy',
-  consentPost: '. Rejected applications are deleted at most 24 months after the decision.',
-  needConsent: 'You have to tick the data-processing consent before sending.',
-  submit: 'Send application',
-  needName: 'Applicant name is required.',
-  needPhone: 'That phone number does not look right. For example: 081234567890.',
-  needCode: 'A proposed depot code is required.',
-  needDepotName: 'Depot name is required.',
-  needCity: 'City is required.',
-  needProvince: 'Province is required.',
-  badCity: "City may only contain letters, spaces and . , ' ( ) -; put a space after a full stop",
-  badProvince: "Province may only contain letters, spaces and . , ' ( ) -; put a space after a full stop",
-  needLocation: 'A location pin is required.',
-  needMoney: 'Capital and revenue estimate must be 0 or more.',
-  submitError: 'The application could not be sent. Please try again shortly.',
-  sentTitle: 'Application sent',
-  sentBody:
-    'Thank you. Our partnership team will review it and reply on WhatsApp. Keep the receipt number below.',
-  sentReceipt: 'Receipt number',
-  sentCode: 'Proposed depot code',
-  sentAt: 'Sent at',
-  sentAnother: 'Send another application',
-  // HD-22: shown instead of the form while the AI web form is the way in.
+  // Shown with a button to the AI web form.
   movedNotice: 'Partner applications now go through the HYDROMART AI form.',
   openForm: 'Open the form',
+  // Shown when the server has no form address to give.
+  unavailableNotice: 'Partner registration is being moved. Please try again later.',
 };

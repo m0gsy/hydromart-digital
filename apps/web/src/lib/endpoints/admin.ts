@@ -178,25 +178,10 @@ export const admin = {
     wizard: '/admin/api/v1/onboarding',
   },
 
-  // HQ franchise-application approvals queue (depot-service, HEAD_OFFICE/SUPER_ADMIN),
-  // plus the one public route: a prospective partner submitting an application.
+  // The one public franchise-application route left: where the partner form lives (the AI web).
   franchiseApps: {
-    // Public (no token) and throttled to 3/hour per IP by depot-service.
-    submit: '/depots/api/v1/franchise-applications',
     // HD-22: public; { url: string | null } = the AI web partner form when the cutover is on.
     leadForm: '/depots/api/v1/franchise-applications/lead-form',
-    list: (q: { page?: number; limit?: number; stage?: string } = {}) => {
-      const p = new URLSearchParams();
-      if (q.page) p.set('page', String(q.page));
-      if (q.limit) p.set('limit', String(q.limit));
-      if (q.stage) p.set('stage', q.stage);
-      const qs = p.toString();
-      return `/depots/api/v1/franchise-applications${qs ? `?${qs}` : ''}`;
-    },
-    detail: (id: string) => `/depots/api/v1/franchise-applications/${id}`,
-    // PATCH stage/checklist.
-    approve: (id: string) => `/depots/api/v1/franchise-applications/${id}/approve`,
-    reject: (id: string) => `/depots/api/v1/franchise-applications/${id}/reject`,
   },
 
   // HQ console. The network overview reuses the real executive dashboard endpoint;

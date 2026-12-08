@@ -62,7 +62,6 @@ import { LocaleProvider } from '@/lib/locale-context';
 import { ToastProvider } from '@/components/toast';
 import { fetchAllDepots } from '@/lib/all-depots';
 import { usePagedList } from '@/lib/use-paged-list';
-import HqApplicationsPage from '@/app/hq/applications/page';
 import HqAuditPage from '@/app/hq/audit/page';
 import HqReportsExportPage from '@/app/hq/reports/export/page';
 import HqReconciliationPage from '@/app/hq/reconciliation/page';
@@ -234,36 +233,6 @@ describe('CA-1-16 — the leave approvals queue', () => {
     await userEvent.click(screen.getByText('Muat lebih banyak'));
     await screen.findByText('Pemohon 20');
     expect(screen.getByText('Menampilkan 40 dari 45')).toBeTruthy();
-  });
-});
-
-describe('CA-2-27 — the franchise application queue buries the newest applicant', () => {
-  const app = (i: number) => ({
-    id: `a${i}`,
-    applicantName: `Pemohon ${i}`,
-    applicantPhone: '+628123456789',
-    proposedName: `Depot ${i}`,
-    city: 'Bandung',
-    stage: 'PENDING',
-    submittedAt: '2026-08-01T00:00:00.000Z',
-  });
-
-  it('shows no pending count until the whole queue is loaded, then the right one', async () => {
-    get.mockImplementation(pagedServer(140, app));
-    ui(<HqApplicationsPage />);
-
-    await screen.findByText('Pemohon 0');
-    // The badge used to read "100 menunggu" whatever the real backlog was, because it
-    // counted the slice. A count of part of a queue is not a smaller number, it is a wrong
-    // one, so while pages are missing there is no number at all.
-    expect(screen.getByText('Menampilkan 100 dari 140')).toBeTruthy();
-    expect(screen.queryByText(/menunggu/i)).toBeNull();
-
-    await userEvent.click(screen.getByText('Muat lebih banyak'));
-    // Application 139 — the newest, and the one an oldest-first queue of 100 could never
-    // reach however long anybody scrolled.
-    await screen.findByText('Pemohon 139');
-    expect(await screen.findByText(/140 menunggu/)).toBeTruthy();
   });
 });
 

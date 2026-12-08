@@ -12,8 +12,8 @@ import { useAsync } from './use-async';
  * were the list. The audit found them one at a time, which is the wrong unit: the defect is
  * not "the leave queue asks for 20", it is that a truncated list and a short list render
  * identically, so nobody can tell them apart from the screen. A queue sorted oldest-first
- * (the franchise applications, `hq/applications`) turns that into buried work: past 100
- * applications a new applicant is not late in the list, they are absent from it.
+ * turns that into buried work: past 100 rows a new item is not late in the list, it is absent
+ * from it.
  *
  * `fetchAllPages` is the answer when a screen needs the WHOLE list — a total it is about to
  * compute, or a file it is about to write. This hook is the answer for the other half: a
