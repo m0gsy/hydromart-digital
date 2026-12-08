@@ -83,11 +83,13 @@ export class WhatsappWebhookService {
       return;
     }
     const text = message.type === 'text' ? str(obj(message.text).body) : '';
+    const keyword = parseKeyword(text);
     const reply = await this.tx.transaction(async (t) =>
-      (await t.messages.recordInbound(wamid, 'MESSAGE')) ? this.decide(t, phone, wamid, parseKeyword(text)) : null,
+      (await t.messages.recordInbound(wamid, 'MESSAGE')) ? this.decide(t, phone, wamid, keyword) : null,
     );
     // Outside the transaction: a reply Meta refuses must not undo the consent that was just recorded.
-    if (reply) await this.whatsapp.sendService(phone, reply, wamid);
+    // Shared inbox: the AI web owns the conversation; only the DAFTAR confirmation (HD owns the code) is ours.
+    if (reply && (!this.config.whatsapp.sharedInbox || keyword.kind === 'REGISTER')) await this.whatsapp.sendService(phone, reply, wamid);
   }
 
   /** What the message does to the ledger, and what to answer (null = nothing). */
@@ -152,7 +154,11 @@ export class WhatsappWebhookService {
       const applied = await t.messages.applyStatus(wamid, status, at, error);
       // The report beat our own markSent (the wamid is not stored yet): roll the dedupe key back and let
       // Meta's retry apply it, instead of losing it.
-      if (!applied) throw new Error('status for a message not stored yet');
+      if (!applied) {
+        // Shared inbox: the AI web sent it, so HD will never store it. Acknowledge instead of a retry loop.
+        if (this.config.whatsapp.sharedInbox) return;
+        throw new Error('status for a message not stored yet');
+      }
       // Meta did not bill it, or it failed: the upper-bound reservation goes back, once per message.
       const give = obj(item.pricing).billable === false || (status === 'FAILED' && applied.changed);
       if (give && (await t.messages.recordInbound(`${wamid}:release`, 'RELEASE'))) {
