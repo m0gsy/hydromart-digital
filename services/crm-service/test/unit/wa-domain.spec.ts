@@ -335,7 +335,7 @@ describe('WhatsApp env: all blank is off', () => {
   };
 
   it('nothing set: not enabled, not ready, nothing reported missing', () => {
-    expect(cfg({}).whatsapp).toMatchObject({ enabled: false, ready: false, missing: [], peerMaxAgeSeconds: 180 });
+    expect(cfg({}).whatsapp).toMatchObject({ enabled: false, ready: false, missing: [], peerMaxAgeSeconds: 180, sharedInbox: false });
     expect(cfg({ ...FULL, WA_ENABLED: 'false' }).whatsapp).toMatchObject({ enabled: false, ready: false });
   });
 

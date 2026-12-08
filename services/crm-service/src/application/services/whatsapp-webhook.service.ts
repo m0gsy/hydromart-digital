@@ -26,6 +26,9 @@ const obj = (x: unknown): Obj => (x !== null && typeof x === 'object' && !Array.
 const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 const str = (x: unknown): string => (typeof x === 'string' ? x : '');
 
+/** Shared inbox: how long a send of ours may wait for its wamid to be stored before a status for it counts as the AI web's. */
+const IN_FLIGHT_MS = 10 * 60 * 1000;
+
 const STATUS = { sent: 'SENT', delivered: 'DELIVERED', read: 'READ', failed: 'FAILED' } as const;
 const TEMPLATE_STATUS: Record<string, string> = {
   APPROVED: 'APPROVED',
@@ -83,11 +86,13 @@ export class WhatsappWebhookService {
       return;
     }
     const text = message.type === 'text' ? str(obj(message.text).body) : '';
+    const keyword = parseKeyword(text);
     const reply = await this.tx.transaction(async (t) =>
-      (await t.messages.recordInbound(wamid, 'MESSAGE')) ? this.decide(t, phone, wamid, parseKeyword(text)) : null,
+      (await t.messages.recordInbound(wamid, 'MESSAGE')) ? this.decide(t, phone, wamid, keyword) : null,
     );
     // Outside the transaction: a reply Meta refuses must not undo the consent that was just recorded.
-    if (reply) await this.whatsapp.sendService(phone, reply, wamid);
+    // Shared inbox: the AI web owns the conversation; only the DAFTAR confirmation (HD owns the code) is ours.
+    if (reply && (!this.config.whatsapp.sharedInbox || keyword.kind === 'REGISTER')) await this.whatsapp.sendService(phone, reply, wamid);
   }
 
   /** What the message does to the ledger, and what to answer (null = nothing). */
@@ -139,6 +144,7 @@ export class WhatsappWebhookService {
       this.logger.warn('WhatsApp status without a usable id or state ignored');
       return;
     }
+    const recipient = normalizeWaPhone(str(item.recipient_id)) || null;
     const errors = arr(item.errors).map(obj);
     const status = errors.length > 0 ? 'FAILED' : reported;
     const seconds = Number(item.timestamp);
@@ -152,7 +158,12 @@ export class WhatsappWebhookService {
       const applied = await t.messages.applyStatus(wamid, status, at, error);
       // The report beat our own markSent (the wamid is not stored yet): roll the dedupe key back and let
       // Meta's retry apply it, instead of losing it.
-      if (!applied) throw new Error('status for a message not stored yet');
+      if (!applied) {
+        // Shared inbox: normally the AI web sent it, so HD will never store it: acknowledge instead of a retry loop.
+        // But one of our own sends may still be waiting for markSent: then throw, so Meta retries (as with the flag off).
+        if (this.config.whatsapp.sharedInbox && !(await t.messages.hasUnstoredSend(recipient, new Date(Date.now() - IN_FLIGHT_MS)))) return;
+        throw new Error('status for a message not stored yet');
+      }
       // Meta did not bill it, or it failed: the upper-bound reservation goes back, once per message.
       const give = obj(item.pricing).billable === false || (status === 'FAILED' && applied.changed);
       if (give && (await t.messages.recordInbound(`${wamid}:release`, 'RELEASE'))) {

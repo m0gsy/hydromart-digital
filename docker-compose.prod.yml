@@ -639,6 +639,7 @@ services:
       WA_LEGAL_ENTITY_NAME: ${WA_LEGAL_ENTITY_NAME:-}
       WA_PEER_MAX_AGE_SECONDS: ${WA_PEER_MAX_AGE_SECONDS:-}
       WA_MARKETING_ENABLED: ${WA_MARKETING_ENABLED:-}
+      WA_SHARED_INBOX: ${WA_SHARED_INBOX:-}
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:3012/api/v1/health"]
       interval: 30s

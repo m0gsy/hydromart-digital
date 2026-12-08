@@ -202,6 +202,9 @@ export class FakeMessages implements WaMessageRepository {
     if (ok) r.status = status;
     return { record: r, changed: ok };
   }
+  async hasUnstoredSend(phone: string | null, since: Date): Promise<boolean> {
+    return this.rows.some((r) => r.status === 'QUEUED' && !r.metaMessageId && r.createdAt >= since && (!phone || r.phone === phone));
+  }
   async lastServiceReplyAt(phone: string): Promise<Date | null> {
     const hit = this.rows.filter((r) => r.phone === phone && r.category === 'SERVICE');
     return hit.length ? hit[hit.length - 1].createdAt : null;
