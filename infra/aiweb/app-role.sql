@@ -18,8 +18,10 @@ ALTER ROLE ai_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLIC
 
 -- AI-15 (PR-S5): ai_site's grants, put back on every deploy after the migration (the views are its only reads).
 -- Everything is taken away first, so a broader grant that crept in is undone; then exactly: SELECT on the two
--- views the site reads, SELECT/INSERT/UPDATE on the hit counts, EXECUTE on the claims view's legal-state helper
--- (SECURITY DEFINER, hydromart-ai #103: the view calls it as the reader). Each only if it exists (a release before S1).
+-- views the site reads, SELECT/INSERT/UPDATE on the hit counts, EXECUTE on the claims view's two SECURITY DEFINER
+-- helpers, the legal state (hydromart-ai #103) and the owner's site risk (#114): the view calls them as the reader, so
+-- without the grant every page that reads a claim answers "permission denied". Each only if it exists (a release before
+-- S1, #103 or #114).
 \connect ai
 DO $$
 BEGIN
@@ -37,5 +39,8 @@ BEGIN
   END IF;
   IF to_regprocedure('public.site_claim_legal_state(uuid, text)') IS NOT NULL THEN
     GRANT EXECUTE ON FUNCTION public.site_claim_legal_state(uuid, text) TO ai_site;
+  END IF;
+  IF to_regprocedure('public.site_claim_site_cleared(uuid, text)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION public.site_claim_site_cleared(uuid, text) TO ai_site;
   END IF;
 END $$;
