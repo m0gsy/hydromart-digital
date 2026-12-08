@@ -1,7 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
 import { json, urlencoded } from 'express';
 
-/** AREA-T candidate files: ~530 B per real row, up to ~1.7 KB at the DTO caps, 500 rows max. */
+/**
+ * POST b2b-prospects/import on B2bProspectController, behind the 'api' prefix and URI version 1.
+ * AREA-T candidate files run ~530 B per real row, 500 rows max: 1 MB covers an all-ASCII
+ * file at the DTO caps (~1.55 KB a row). A maxed-out non-ASCII file can exceed it and gets
+ * 413 rather than a validation message; no real file comes close.
+ */
 export const IMPORT_ROUTE = '/api/v1/b2b-prospects/import';
 export const IMPORT_BODY_LIMIT = 1024 * 1024;
 
