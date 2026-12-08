@@ -66,8 +66,7 @@ export default function HqOverviewPage() {
   const depotList = useAsync<Page<DepotAdmin>>(() =>
     api.getCached(endpoints.depots.manage({ limit: 100 }), true),
   );
-  // Two KPI tiles fed by their own endpoints (not on the exec dashboard):
-  // new customer signups in-range, and the pending franchise-application queue.
+  // A KPI tile fed by its own endpoint (not on the exec dashboard): new customer signups in-range.
   /*
    * `staffAdmin` is HEAD_OFFICE + SUPER_ADMIN, so a DIREKTUR reaching /hq got a 403 here and
    * the tile said "gagal dimuat" — nothing failed; they are simply not allowed the figure.
