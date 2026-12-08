@@ -20,9 +20,15 @@ import {
 
 import { AppModule } from './app.module';
 import { CustomerConfigService } from './config/customer-config.service';
+import { configureBodyLimits } from './http/body-limits';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    bodyParser: false,
+  });
+  // Own the parsers: the import route needs a bigger JSON limit than Nest's 100 KB default.
+  configureBodyLimits(app);
   const logger = app.get(Logger);
   app.useLogger(logger);
 
