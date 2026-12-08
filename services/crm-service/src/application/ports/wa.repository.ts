@@ -163,7 +163,7 @@ export interface WaMessageRepository {
     error: { code: string | null; text: string } | null,
   ): Promise<{ record: WaMessageRecord; changed: boolean } | null>;
   /**
-   * Shared inbox: is one of OUR sends still waiting for its wamid to be stored (QUEUED, no wamid, created since `since`)?
+   * Shared inbox: is one of OUR sends still waiting for its wamid to be stored (QUEUED, no wamid, created or re-claimed by a retry sweep since `since`)?
    * `phone` null = any recipient. A status for an unknown wamid is then probably ours, racing markSent.
    */
   hasUnstoredSend(phone: string | null, since: Date): Promise<boolean>;

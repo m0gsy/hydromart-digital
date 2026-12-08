@@ -3,6 +3,7 @@ import { ModuleRef } from '@nestjs/core';
 import { WhatsappConsentService } from '../../src/application/services/whatsapp-consent.service';
 import { WhatsappWebhookService } from '../../src/application/services/whatsapp-webhook.service';
 import { WhatsappService } from '../../src/application/services/whatsapp.service';
+import { envValidationSchema } from '../../src/config/env.validation';
 import { verifyMetaSignature } from '../../src/domain/wa-signature';
 import { WhatsappWebhookController } from '../../src/modules/whatsapp-webhook.controller';
 import { FakeCaps, FakeConsent, FakeMessages, FakeSender, FakeActivity, FakeDirectory, FakeTemplates, FakeTx, WA_ENV, waConfig } from '../support/wa-fakes';
@@ -132,4 +133,14 @@ describe('shared inbox, controller and signature', () => {
     expect(verifyMetaSignature('shared-app-secret-00000000000000000000', body, header)).toBe(true);
     expect(verifyMetaSignature('other-secret', body, header)).toBe(false);
   });
+});
+
+describe('WA_SHARED_INBOX validation', () => {
+  // Other keys may be missing here; only this key's own verdict matters.
+  const check = (v: string) =>
+    (envValidationSchema.validate({ WA_SHARED_INBOX: v }, { abortEarly: false, allowUnknown: true }).error?.details ?? []).find(
+      (d) => d.path[0] === 'WA_SHARED_INBOX',
+    );
+  it.each(['', 'true', 'false', 'TRUE', ' true '])('accepts %p', (v) => expect(check(v)).toBeUndefined());
+  it.each(['1', 'yes', 'on', 'tru'])('refuses %p instead of silently meaning off', (v) => expect(check(v)).toBeDefined());
 });

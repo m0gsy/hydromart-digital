@@ -62,12 +62,21 @@ describe('WaMessagePrismaRepository (sender release)', () => {
     });
   });
 
-  it('hasUnstoredSend asks for a QUEUED row without a wamid since a date, for one phone or any', async () => {
+  it('hasUnstoredSend asks for a QUEUED row without a wamid made or re-claimed since a date, for one phone or any', async () => {
     waMessage.findFirst.mockResolvedValueOnce({ id: 'm1' }).mockResolvedValueOnce(null);
     await expect(repo.hasUnstoredSend('6281', at)).resolves.toBe(true);
     await expect(repo.hasUnstoredSend(null, at)).resolves.toBe(false);
-    expect(waMessage.findFirst.mock.calls[0][0].where).toEqual({ status: 'QUEUED', metaMessageId: null, createdAt: { gte: at }, phone: '6281' });
-    expect(waMessage.findFirst.mock.calls[1][0].where).toEqual({ status: 'QUEUED', metaMessageId: null, createdAt: { gte: at } });
+    expect(waMessage.findFirst.mock.calls[0][0].where).toEqual({
+      status: 'QUEUED',
+      metaMessageId: null,
+      OR: [{ createdAt: { gte: at } }, { claimedAt: { gte: at } }],
+      phone: '6281',
+    });
+    expect(waMessage.findFirst.mock.calls[1][0].where).toEqual({
+      status: 'QUEUED',
+      metaMessageId: null,
+      OR: [{ createdAt: { gte: at } }, { claimedAt: { gte: at } }],
+    });
   });
 
   it('finds the last free-text reply, ignoring refused ones', async () => {

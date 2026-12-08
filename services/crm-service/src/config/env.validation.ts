@@ -64,7 +64,8 @@ export const envValidationSchema = Joi.object({
   // HD-24: WhatsApp promo, on top of WA_ENABLED. Blank = off.
   WA_MARKETING_ENABLED: Joi.string().allow('').default(''),
   // Shared number with the AI web number 2: the AI web owns the conversation. Blank = off.
-  WA_SHARED_INBOX: Joi.string().allow('').default(''),
+  // Only blank/true/false: a typo such as '1' must not silently mean off (auto-replies on the shared number).
+  WA_SHARED_INBOX: Joi.string().trim().valid('', 'true', 'false').insensitive().default(''),
   // Q-6: also from x-shared. The depot-scope resolver fails CLOSED on it, so an
   // unset value does not degrade tenant isolation — it refuses every scoped request.
   DEPOT_SERVICE_URL: Joi.string()
