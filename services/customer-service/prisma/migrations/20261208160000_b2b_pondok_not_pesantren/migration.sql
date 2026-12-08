@@ -3,8 +3,8 @@
 -- Pondok Kelapa). The 8 Dec import filed 191 banks, minimarts, dealers and the like as PESANTREN.
 -- The tool is fixed (hydromart-ai #113); the owner chose to delete these rows and re-import the
 -- rebuilt files, which bring back the ones that are real prospects with the right category.
--- Only rows nobody has worked are deleted: still NEW, unassigned, not converted, not suppressed,
--- no visit. A row someone already touched stays, for a human to look at.
+-- Only rows nobody has worked are deleted: still NEW, unassigned, not converted, not suppressed, no note,
+-- no lost reason, no visit. A row someone already touched stays, for a human to look at.
 DELETE FROM "b2b_prospects" p
 USING (VALUES
   ('04c134ef-f1d4-4da5-8efb-ede0b30fec95'),
@@ -205,4 +205,6 @@ WHERE p."id" = t.id::uuid
   AND p."assignedToId" IS NULL
   AND p."customerId" IS NULL
   AND p."suppressedAt" IS NULL
+  AND p."note" IS NULL
+  AND p."lostReason" IS NULL
   AND NOT EXISTS (SELECT 1 FROM "b2b_prospect_visits" v WHERE v."prospectId" = p."id");
