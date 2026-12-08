@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { PLACE_NAME_PATTERN } from '../../src/modules/dto/notification.dto';
 
 /*
- * The place-name allowlist lives in five places that cannot share code (services build apart,
- * the web is a separate app, the contracts are JSON). A copy that drifts silently reopens the
+ * The place-name allowlist lives in four places that cannot share code (services build apart,
+ * the contracts are JSON). The web form was the fifth until /waralaba moved to the AI web. A copy that drifts silently reopens the
  * phishing vector, so each one is read as text and held to crm's.
  */
 const ROOT = join(__dirname, '../../../..');
@@ -24,7 +24,6 @@ describe('PLACE_NAME_PATTERN twins', () => {
 
   it.each([
     'services/depot-service/src/modules/dto/franchise-application.dto.ts',
-    'apps/web/src/app/waralaba/page.tsx',
   ])('%s carries the same regex', (path) => {
     const twin = tsPattern(path);
     expect(twin.source).toBe(PLACE_NAME_PATTERN.source);
