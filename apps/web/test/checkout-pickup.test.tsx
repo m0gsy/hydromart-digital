@@ -137,6 +137,8 @@ const checkoutCalls = () =>
 const paymentCalls = () => post.mock.calls.filter(([u]) => String(u).includes('/payments'));
 
 beforeEach(() => {
+  // The remembered payment method lives here; a test must not inherit the last one's.
+  window.localStorage.clear();
   post.mockReset().mockImplementation(async (url: string) =>
     String(url).includes('/orders/checkout') ? { id: 'o-1', total: 20_000 } : {},
   );
@@ -172,7 +174,7 @@ describe('placing a pick-up order', () => {
 
     expect(await screen.findAllByText(/Depot pengambilan/)).not.toHaveLength(0);
     expect(screen.queryAllByText(/Alamat pengiriman/)).toHaveLength(0);
-    expect(screen.queryAllByText(/Jadwal pengantaran|Waktu pengantaran/i)).toHaveLength(0);
+    expect(screen.queryAllByText(/Waktu pengiriman/)).toHaveLength(0);
     // 20.000 of water and nothing else: the 5.000 per gallon of the delivery is gone.
     expect((await screen.findAllByText(/Tanpa ongkir/)).length).toBeGreaterThan(0);
     expect(screen.queryAllByText(/25\.000/)).toHaveLength(0);
@@ -310,5 +312,152 @@ describe('going back to a delivery', () => {
     expect(body).not.toHaveProperty('pickup');
     // The first key would have handed back the pick-up order instead of placing this delivery.
     expect(headers['Idempotency-Key']).not.toBe(pickupKey);
+  });
+});
+
+describe('what the screen costs a customer who never uses pick-up', () => {
+  it('asks for no depot directory at all when nobody offers pick-up, and reads nearby once', async () => {
+    serve([depotRow('d-1', 'Depot Satu', { acceptsPickup: false })]);
+    await draw();
+    await screen.findAllByText(/Depot Satu/);
+    const reads = get.mock.calls.map(([p]) => String(p));
+    // The pin of the saved address answers the question: no plain-directory read, and the nearby
+    // read is the one delivery already made.
+    expect(reads.filter((p) => p.includes('/depots/api/v1/depots?'))).toHaveLength(0);
+    expect(reads.filter((p) => p.includes('/depots/nearby'))).toHaveLength(1);
+  });
+});
+
+describe('a customer with no saved address and no chosen location', () => {
+  const pinless = () =>
+    serve(
+      [],
+      (p) => {
+        if (p.includes('/addresses')) return [];
+        if (p.includes('/depots/api/v1/depots?')) {
+          return {
+            items: [
+              depotRow('d-9', 'Depot Sembilan', { distanceKm: undefined, withinService: undefined }),
+              depotRow('d-1', 'Depot Satu', { distanceKm: undefined, withinService: undefined }),
+            ],
+          };
+        }
+        return undefined;
+      },
+    );
+
+  it('reads the whole directory, and is asked to choose rather than handed whichever sorts first', async () => {
+    const user = userEvent.setup();
+    pinless();
+    await draw();
+    await chooseMode(user, /Ambil sendiri/);
+
+    // The sheet opens by itself: with no point to measure from there is no "nearest".
+    expect((await screen.findAllByText(/Pilih depot pengambilan/)).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Depot Sembilan')).toBeTruthy();
+    expect(screen.queryAllByText(/Ambil di Depot/)).toHaveLength(0);
+    for (const b of submitButtons()) expect(b).toBeDisabled();
+    expect(get.mock.calls.some(([p]) => String(p).includes('limit=100'))).toBe(true);
+
+    await user.click(screen.getByText('Depot Satu'));
+    await user.click(await screen.findByRole('button', { name: /Selesai|Done/ }));
+    await user.click(submitButtons()[0]!);
+    await waitFor(() => expect(checkoutCalls()).toHaveLength(1));
+    expect(checkoutCalls()[0]![1].pickup.depotId).toBe('d-1');
+  });
+});
+
+describe('an order that already exists for this attempt', () => {
+  it('keeps its key when the customer changes their mind after the payment failed to start', async () => {
+    const user = userEvent.setup();
+    serve([depotRow('d-1', 'Depot Satu')]);
+    post.mockReset().mockImplementation(async (url: string) => {
+      if (String(url).includes('/orders/checkout')) return { id: 'o-1', total: 20_000 };
+      throw new Error('payment gateway down');
+    });
+    await draw();
+    await chooseMode(user, /Ambil sendiri/);
+    await screen.findAllByText(/Ambil di Depot Satu/);
+    await user.click(screen.getAllByText(/Metode pembayaran/i)[0]!);
+    await user.click((await screen.findAllByText(/Transfer/))[0]!);
+    await user.click(screen.getByRole('button', { name: /Selesai|Done/ }));
+    await user.click(submitButtons()[0]!);
+    await waitFor(() => expect(paymentCalls()).toHaveLength(1));
+    const firstKey = checkoutCalls()[0]![3]['Idempotency-Key'];
+
+    // Flipping back would rotate the key, and the next press would meet an empty cart instead of
+    // the order it just placed. The control does nothing; pressing again returns THAT order.
+    await chooseMode(user, /Diantar/);
+    expect(screen.queryAllByText(/Alamat pengiriman/)).toHaveLength(0);
+    await user.click(submitButtons()[0]!);
+    await waitFor(() => expect(checkoutCalls()).toHaveLength(2));
+    expect(checkoutCalls()[1]![3]['Idempotency-Key']).toBe(firstKey);
+    expect(checkoutCalls()[1]![1]).toHaveProperty('pickup');
+  });
+
+  it('rotates the key when a customer who has placed nothing picks another depot', async () => {
+    const user = userEvent.setup();
+    serve([depotRow('d-1', 'Depot Satu'), depotRow('d-2', 'Depot Dua', { distanceKm: 3 })]);
+    post.mockReset().mockRejectedValueOnce(new Error('boom')).mockResolvedValue({ id: 'o-2', total: 20_000 });
+    await draw();
+    await chooseMode(user, /Ambil sendiri/);
+    await screen.findAllByText(/Ambil di Depot Satu/);
+    await user.click(submitButtons()[0]!);
+    await waitFor(() => expect(checkoutCalls()).toHaveLength(1));
+    const firstKey = checkoutCalls()[0]![3]['Idempotency-Key'];
+
+    await user.click(screen.getAllByText(/Depot pengambilan/)[0]!);
+    await user.click(await screen.findByText('Depot Dua'));
+    // Changing depot re-reads the cart, which shows the skeleton for a moment; the sheet is back after.
+    await user.click(await screen.findByRole('button', { name: /Selesai|Done/ }));
+    await user.click(submitButtons()[0]!);
+    await waitFor(() => expect(checkoutCalls()).toHaveLength(2));
+    expect(checkoutCalls()[1]![1].pickup.depotId).toBe('d-2');
+    expect(checkoutCalls()[1]![3]['Idempotency-Key']).not.toBe(firstKey);
+  });
+});
+
+describe('vouchers and depots that cannot take a pick-up', () => {
+  it('does not carry a free-shipping voucher across the flip even when the delivery fee was Rp0', async () => {
+    const user = userEvent.setup();
+    // Fee 0: price, subtotal and depot are identical in both modes, so only the mode can re-ask.
+    serve([depotRow('d-1', 'Depot Satu', { deliveryFee: 0 })]);
+    post.mockImplementation(async (url: string) => {
+      if (String(url).includes('quote')) return { code: 'ONGKIR', discount: 0, discountType: 'FREE_SHIPPING' };
+      return String(url).includes('/orders/checkout') ? { id: 'o-1', total: 20_000 } : {};
+    });
+    await draw();
+    await user.click(screen.getAllByText(/^Voucher$/)[0]!);
+    await user.type(await screen.findByPlaceholderText(/HEMAT10/), 'ongkir');
+    await user.click(screen.getByRole('button', { name: /Terapkan/ }));
+    await screen.findAllByText(/ONGKIR/);
+    await user.click(screen.getByRole('button', { name: /Selesai|Done/ }));
+
+    await chooseMode(user, /Ambil sendiri/);
+    await screen.findAllByText(/Ambil di Depot Satu/);
+    await user.click(submitButtons()[0]!);
+    await waitFor(() => expect(checkoutCalls()).toHaveLength(1));
+    expect(checkoutCalls()[0]![1].voucherCode).toBeUndefined();
+  });
+
+  it('will not place an order at a depot on a quality hold', async () => {
+    const user = userEvent.setup();
+    serve([depotRow('d-1', 'Depot Satu', { qualityHold: { active: true, since: '2026-12-10' } })]);
+    await draw();
+    await chooseMode(user, /Ambil sendiri/);
+    await screen.findAllByText(/Ambil di Depot Satu/);
+    for (const b of submitButtons()) expect(b).toBeDisabled();
+    expect(checkoutCalls()).toHaveLength(0);
+  });
+
+  it('remembers a counter payment as nothing, so the next delivery does not default to cash on delivery', async () => {
+    const user = userEvent.setup();
+    serve([depotRow('d-1', 'Depot Satu')]);
+    await draw();
+    await chooseMode(user, /Ambil sendiri/);
+    await screen.findAllByText(/Ambil di Depot Satu/);
+    await user.click(submitButtons()[0]!);
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(window.localStorage.getItem('hm.checkout.lastMethod.c-1')).toBeNull();
   });
 });

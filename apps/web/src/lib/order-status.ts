@@ -13,13 +13,6 @@ export const ORDER_FLOW: OrderStatus[] = [
   'COMPLETED',
 ];
 
-/**
- * The road an "ambil sendiri" order walks: accepted, then handed over at the counter. It never
- * has a courier, so it never enters PREPARING or any status a courier writes (mirrors
- * order-service `PICKUP_TRANSITIONS`; COMPLETED is reached through the handover button alone).
- */
-export const PICKUP_FLOW: OrderStatus[] = ['CREATED', 'CONFIRMED', 'COMPLETED'];
-
 /** Whether the customer collects this order at the depot. A server that predates the flag reads as a delivery. */
 export function isPickupOrder(order: { isPickup?: boolean }): boolean {
   return order.isPickup === true;
@@ -35,16 +28,14 @@ export function statusLabel(status: OrderStatus): string {
 }
 
 /**
- * The status word the CUSTOMER reads for this order. A pick-up has its own ("Siap diambil",
- * not "Dikonfirmasi"): the delivery words describe a courier that is never coming.
+ * The dictionary key of the status word the CUSTOMER reads for this order. A pick-up has its own
+ * ("Siap diambil", not "Dikonfirmasi"): the delivery words describe a courier that is never coming.
+ * A status a pick-up does not have (it cannot be in one, but the order may be an old counter row)
+ * keeps the ordinary word rather than showing a raw key.
  */
-export function orderStatusLabel(order: { status: OrderStatus; isPickup?: boolean }): string {
-  return translate(orderStatusKey(order));
-}
-
-/** The dictionary key behind `orderStatusLabel`, for a component that reads words through `useT()`. */
+const PICKUP_WORDS = new Set<OrderStatus>(['CREATED', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'VOIDED']);
 export function orderStatusKey(order: { status: OrderStatus; isPickup?: boolean }): string {
-  return `${isPickupOrder(order) ? 'pickup.status' : 'order.status'}.${order.status}`;
+  return `${isPickupOrder(order) && PICKUP_WORDS.has(order.status) ? 'pickup.status' : 'order.status'}.${order.status}`;
 }
 
 /** Progress through the fulfilment flow as a 0..1 fraction. */

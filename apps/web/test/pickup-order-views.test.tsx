@@ -23,7 +23,11 @@ vi.mock('@/lib/cart-context', () => ({
 vi.mock('@/components/require-auth', () => ({
   RequireAuth: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
-vi.mock('@/lib/use-query-param', () => ({ useQueryParam: () => 'o-1' }));
+// `placed=1` is how checkout hands the customer to this screen; every other key is the order id.
+const { placedFlag } = vi.hoisted(() => ({ placedFlag: { on: false } }));
+vi.mock('@/lib/use-query-param', () => ({
+  useQueryParam: (key: string) => (key === 'placed' ? (placedFlag.on ? '1' : null) : 'o-1'),
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/orders/detail',
@@ -32,7 +36,7 @@ vi.mock('next/navigation', () => ({
 
 import { LocaleProvider } from '@/lib/locale-context';
 import { ToastProvider } from '@/components/toast';
-import { PickupProgress, StatusBadge } from '@/components/order-views';
+import { OrderTimeline, PickupProgress, StatusBadge } from '@/components/order-views';
 import OrderDetailPage from '@/app/orders/detail/page';
 
 const ALWAYS_OPEN = Object.fromEntries(
@@ -105,6 +109,7 @@ const renderPage = () =>
   );
 
 beforeEach(() => {
+  placedFlag.on = false;
   getCached.mockReset().mockResolvedValue({ CASH: true, TRANSFER: true, QRIS: true, EWALLET: false, VA: false });
   post.mockReset();
 });
@@ -179,7 +184,7 @@ describe('the order screen for a pick-up', () => {
     expect(screen.queryByText(/Perkiraan tiba|Estimasi/i)).toBeNull();
     expect(screen.queryByText(/Ongkir/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /ubah alamat|change address/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /ubah jadwal|reschedule/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Jadwalkan ulang|reschedule/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /bagikan|share/i })).toBeNull();
   });
 
@@ -213,5 +218,75 @@ describe('the order screen for a pick-up', () => {
     expect(await screen.findByText('Alamat pengiriman')).toBeInTheDocument();
     expect(screen.queryByText('Ambil di')).toBeNull();
     expect(screen.getByText('Dikonfirmasi')).toBeInTheDocument();
+  });
+});
+
+describe('right after checkout', () => {
+  it('tells a pick-up customer what happens next, with no delivery estimate', async () => {
+    placedFlag.on = true;
+    serve('CREATED');
+    renderPage();
+    expect(await screen.findByText(/Pesananmu sudah masuk ke depot/)).toBeInTheDocument();
+    expect(screen.getByText(/dibatalkan otomatis/)).toBeInTheDocument();
+    expect(screen.queryByText(/Estimasi tiba/)).toBeNull();
+  });
+
+  it('still shows a delivery its estimate', async () => {
+    placedFlag.on = true;
+    serve('CREATED', { isPickup: false, addressLine: 'Jl. Mawar 1', city: 'Jakarta' });
+    renderPage();
+    expect(await screen.findByText(/Estimasi tiba/)).toBeInTheDocument();
+  });
+});
+
+describe('how long it is held', () => {
+  it('counts the hold from the moment the depot accepted it', async () => {
+    serve('CONFIRMED', { statusChangedAt: '2026-12-11T04:00:00.000Z' });
+    renderPage();
+    // 24 hours after 04:00 UTC on the 11th is the 12th.
+    expect(await screen.findByText(/Ambil sebelum .*12/)).toBeInTheDocument();
+  });
+
+  it('says how long it will be held while the depot has not accepted it yet', async () => {
+    serve('CREATED');
+    renderPage();
+    expect(await screen.findByText(/ditahan 24 jam sejak depot menerimanya/)).toBeInTheDocument();
+  });
+});
+
+describe('the timeline', () => {
+  const history = [
+    { status: 'CREATED', changedBy: null, note: null, createdAt: '2026-12-11T03:00:00.000Z' },
+    { status: 'CONFIRMED', changedBy: 'staff', note: null, createdAt: '2026-12-11T03:10:00.000Z' },
+  ] as never;
+
+  it('uses the pick-up words for a pick-up and the ordinary ones for a delivery', () => {
+    const { unmount } = render(
+      <LocaleProvider>
+        <OrderTimeline history={history} isPickup />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText('Siap diambil')).toBeInTheDocument();
+    unmount();
+    render(
+      <LocaleProvider>
+        <OrderTimeline history={history} />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText('Dikonfirmasi')).toBeInTheDocument();
+  });
+});
+
+describe('paying a delivery when cash on delivery is switched off', () => {
+  it('pays by the first method on offer, not by a cash the server would refuse', async () => {
+    getCached.mockReset().mockResolvedValue({ CASH: false, TRANSFER: true, QRIS: true, EWALLET: false, VA: false });
+    serve('CREATED', { isPickup: false, addressLine: 'Jl. Mawar 1', city: 'Jakarta', deliveryFee: 5000, total: 25000 });
+    post.mockResolvedValue({});
+    renderPage();
+    await screen.findByText('Alamat pengiriman');
+    const pay = (await screen.findAllByRole('button', { name: /^Bayar sekarang$/ }))[0]!;
+    pay.click();
+    await vi.waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0]![1]).toMatchObject({ orderId: 'o-1', method: 'TRANSFER' });
   });
 });

@@ -24,9 +24,12 @@ const PANEL = 'surface rounded-[22px] border border-app';
 export function PickupDepotCard({
   order,
   payAtCounter,
+  fallbackName,
   className = '',
 }: {
   order: Order;
+  /** The depot's name from a read the page already holds, for when this card's own read fails. */
+  fallbackName?: string;
   /** No payment exists yet: the customer pays when they collect. */
   payAtCounter: boolean;
   className?: string;
@@ -72,7 +75,7 @@ export function PickupDepotCard({
     <div className={`${PANEL} flex flex-col gap-2 p-[22px] text-sm ${className}`}>
       <h2 className="text-base font-extrabold">{t('pickup.order.pickAt')}</h2>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm font-bold">{depot?.name ?? t('pickup.order.badge')}</p>
+        <p className="text-sm font-bold">{depot?.name ?? fallbackName ?? t('pickup.order.badge')}</p>
         {state && (
           <Chip tone={state === 'buka' ? 'success' : state === 'istirahat' ? 'amber' : 'outline'}>
             {t(DEPOT_OPEN_LABEL[state])}

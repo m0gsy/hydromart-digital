@@ -124,7 +124,7 @@ describe('no pin, no order', () => {
     const depotReads = get.mock.calls
       .map(([p]) => String(p))
       .filter((p) => p.includes('/depots/api/v1/depots'));
-    expect(depotReads.every((p) => p.includes('limit=50'))).toBe(true);
+    expect(depotReads.every((p) => p.includes('limit=100'))).toBe(true);
     expect(depotReads.some((p) => p.includes('/nearby'))).toBe(false);
   });
 

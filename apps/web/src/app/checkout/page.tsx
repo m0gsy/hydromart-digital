@@ -177,7 +177,7 @@ function CheckoutInner() {
   // that depot (A2), so asking for it before the depot is resolved asks the wrong question.
   // Saved address book. Fail-soft: if this can't load, the customer just types a fresh
   // address (as before) — never blocks checkout, so the load error is intentionally ignored.
-  const { data: savedAddresses } = useAsync<Address[]>(() =>
+  const { data: savedAddresses, loading: addressesLoading } = useAsync<Address[]>(() =>
     api.get(endpoints.addresses.list, true),
   );
   // Voucher wallet — powers the min-spend progress bar (gap 13n) and the "usable now"
@@ -234,6 +234,12 @@ function CheckoutInner() {
   const [submitting, setSubmitting] = useState(false);
   /** Idempotency key for the current purchase attempt; cleared once an order is placed. */
   const attemptKey = useRef('');
+  /**
+   * An order exists for this attempt (the POST answered) even if what followed failed. While it is
+   * set the attempt key is the only handle on that order: changing mode or depot would rotate it
+   * and the next press would meet an empty cart instead of the order it just placed.
+   */
+  const placedOrder = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [sheet, setSheet] = useState<SheetKey | null>(null);
@@ -343,13 +349,18 @@ function CheckoutInner() {
     name: customer?.fullName ?? '',
     phone: customer?.phone ?? '',
   });
+  // A customer with a saved address is about to get its pin from the preselect effect below. Ask for
+  // the fallback list only once that has settled, or the request goes out and its answer is thrown
+  // away: a wasted authenticated read on every checkout, for customers who never use pick-up.
+  const waitingForAddress =
+    !!addressesLoading || (selection === null && (savedAddresses?.length ?? 0) > 0);
   const {
     data: fallbackList,
     loading: fallbackLoading,
     error: fallbackError,
     reload: reloadFallback,
   } = useAsync<PickupChoice[]>(async () => {
-    if (!pinMissing) return []; // the pin's own nearby read, above, is the list
+    if (!pinMissing || waitingForAddress) return []; // the pin's own nearby read, above, is the list
     const origin = getLocation();
     if (origin) {
       return api.get<NearbyDepot[]>(
@@ -357,26 +368,15 @@ function CheckoutInner() {
         true,
       );
     }
-    return (await api.get<Page<Depot>>(endpoints.depots.browse({ limit: 50 }), true)).items;
-  }, [pinMissing]);
+    // 100 is the most the route returns a page; the network is a few dozen depots.
+    return (await api.get<Page<Depot>>(endpoints.depots.browse({ limit: 100 }), true)).items;
+  }, [pinMissing, waitingForAddress]);
   const pickupList: PickupChoice[] | null | undefined = pinMissing ? fallbackList : nearbyDepots;
-  const pickupLoading = pinMissing ? fallbackLoading : nearbyLoading;
+  const pickupLoading = pinMissing ? fallbackLoading || waitingForAddress : nearbyLoading;
   const pickupError = pinMissing ? fallbackError : nearbyError;
   const reloadPickup = pinMissing ? reloadFallback : reloadNearby;
   const pickupChoices = (pickupList ?? []).filter((d) => d.acceptsPickup === true);
   const pickupDepot = pickupMode ? (pickupChoices.find((d) => d.id === pickupDepotId) ?? null) : null;
-  // Entering pick-up with nothing chosen picks the nearest depot that is open now: one tap less,
-  // and the sheet is still there to change it.
-  useEffect(() => {
-    if (!pickupMode || pickupDepotId || pickupChoices.length === 0) return;
-    const first =
-      pickupChoices.find((d) => depotOpenState(d.operatingHours, d.holidays) === 'buka') ??
-      pickupChoices[0];
-    if (first) setPickupDepotId(first.id);
-    // `pickupChoices` is rebuilt every render; its length is what matters here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pickupMode, pickupDepotId, pickupChoices.length]);
-
   // The depot that will fulfil this order: for a delivery, the first nearby one that serves the
   // pin; for a pick-up, the one the customer chose. Everything the summary quotes — ongkir,
   // membership rate — is that depot's, so it is resolved once here.
@@ -595,13 +595,7 @@ function CheckoutInner() {
   useEffect(() => {
     if (!delivery.expressEnabled) setExpress(false);
   }, [delivery.expressEnabled]);
-  // A pick-up has no express and no slot: whatever was picked for a delivery is dropped, not sent.
-  useEffect(() => {
-    if (pickupMode) {
-      setExpress(false);
-      setSlotTime(null);
-    }
-  }, [pickupMode]);
+
 
   // Non-blocking: the membership discount is a bonus preview. If loyalty is down
   // the customer still checks out (order-service applies the tier discount itself,
@@ -633,16 +627,29 @@ function CheckoutInner() {
   }
 
   function chooseMode(next: 'delivery' | 'pickup') {
-    if (next === mode) return;
+    // Not while a request is in flight, and not once an order exists for this attempt: the key is
+    // the only handle on that order (see `placedOrder`).
+    if (next === mode || submitting || placedOrder.current) return;
     // A different kind of order is a new attempt: a retry key kept from the other mode would hand
     // back the first order instead of placing this one.
     attemptKey.current = '';
     setSubmitError(null);
     setSheet(null);
     setMode(next);
+    if (next === 'pickup' && !pickupDepotId) {
+      // The nearest depot that is open now, when this list knows distances: one tap less. A plain
+      // directory has no "nearest", so the customer is asked instead of handed whichever depot
+      // sorts first.
+      const near = pickupChoices.filter((d) => d.distanceKm != null);
+      const first =
+        near.find((d) => depotOpenState(d.operatingHours, d.holidays) === 'buka') ?? near[0];
+      if (first) setPickupDepotId(first.id);
+      else setSheet('pickup');
+    }
   }
 
   function choosePickupDepot(id: string) {
+    if (submitting || placedOrder.current) return;
     attemptKey.current = '';
     setSubmitError(null);
     setPickupDepotId(id);
@@ -765,7 +772,7 @@ function CheckoutInner() {
    */
   const priceKey =
     cart && cart.depotId === (depot?.id ?? null)
-      ? `${depot?.id ?? ''}|${goodsSubtotal}|${shippingFeeEstimate}`
+      ? `${mode}|${depot?.id ?? ''}|${goodsSubtotal}|${shippingFeeEstimate}`
       : '';
   const quotedAgainst = useRef<string>('');
   useEffect(() => {
@@ -782,7 +789,9 @@ function CheckoutInner() {
    * before the switch survived it, and the preview went on subtracting a discount the
    * order dropped. The quote stops counting the moment the agen price applies.
    */
-  const activeQuote = isReseller ? null : quote;
+  // A free-shipping quote has nothing to waive on a pick-up; the server refuses the order that carries it.
+  const activeQuote =
+    isReseller || (pickupMode && quote?.discountType === 'FREE_SHIPPING') ? null : quote;
 
   async function placeOrder(e: React.FormEvent) {
     e.preventDefault();
@@ -868,6 +877,7 @@ function CheckoutInner() {
         true,
         { 'Idempotency-Key': attemptKey.current },
       );
+      placedOrder.current = true;
       /*
        * O2. Saving the address the customer just typed.
        *
@@ -976,7 +986,9 @@ function CheckoutInner() {
        * already been bought. The window is now empty.
        */
       attemptKey.current = '';
-      if (customer) rememberMethod(customer.id, method);
+      placedOrder.current = false;
+      // Cash at the counter is not cash on delivery: remembering it would default the next delivery to COD.
+      if (customer && !(pickupMode && method === 'CASH')) rememberMethod(customer.id, method);
       // placed=1 triggers the one-time success banner on the order page (spec 5b).
       router.replace(`/orders/detail?id=${order.id}&placed=1`);
     } catch (err) {
@@ -1022,7 +1034,9 @@ function CheckoutInner() {
   // because the membership-rate lookup needs it too.
   const deliveryFee = shippingFeeEstimate;
   // ponytail: express surcharge is display-only until a depot express-pricing API exists.
-  const expressFee = express ? delivery.expressFee : 0;
+  // No express on a pick-up. What was picked for a delivery is kept (and never sent) in case the
+  // customer flips back, so the total is what has to stay clear of it.
+  const expressFee = !pickupMode && express ? delivery.expressFee : 0;
 
   // A voucher discounts EITHER the goods or the delivery fee, never both — the same split
   // order.service.ts makes, capped against the bill component it belongs to. Folding a
@@ -1445,7 +1459,7 @@ function CheckoutInner() {
             onChange={(e) => setCollector((c) => ({ ...c, phone: e.target.value }))}
           />
         </Field>
-        <p className="text-xs text-muted">{t('pickup.checkout.anyoneCanCollect')}</p>
+        <p className="text-xs text-muted">{t('pickup.checkout.collectHint')}</p>
       </div>
     </div>
   );
@@ -1854,7 +1868,9 @@ function CheckoutInner() {
               </span>
               <Money amount={depositEstimate} className="font-bold" />
             </div>
-            <p className="text-xs text-muted">{t('customerFix.deposit.note')}</p>
+            <p className="text-xs text-muted">
+              {t(pickupMode ? 'pickup.checkout.depositNote' : 'customerFix.deposit.note')}
+            </p>
           </div>
         )}
         {/*

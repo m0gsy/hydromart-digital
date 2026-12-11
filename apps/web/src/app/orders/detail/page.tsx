@@ -557,6 +557,7 @@ function OrderDetailInner({ id }: { id: string }) {
             {pickup ? (
               <PickupDepotCard
                 order={order}
+                fallbackName={depot?.name}
                 payAtCounter={!payment}
                 className={payment ? '' : 'sm:col-span-2'}
               />
@@ -707,11 +708,21 @@ function OrderDetailInner({ id }: { id: string }) {
             <div className={`${PANEL} flex flex-col gap-3 p-[22px]`}>
               <div>
                 <h2 className="text-base font-extrabold">
-                  {payment ? t('order.detail.payRetry') : t('order.detail.payTitle')}
+                  {payment
+                    ? t('order.detail.payRetry')
+                    : pickup
+                      ? t('pickup.order.payAheadTitle')
+                      : t('order.detail.payTitle')}
                 </h2>
                 <p className="text-sm text-muted">
-                  {t('order.detail.choosePayment')}{' '}
-                  <Money amount={order.total} className="font-bold text-[color:var(--text)]" />.
+                  {pickup && !payment ? (
+                    t('pickup.checkout.payAheadHint')
+                  ) : (
+                    <>
+                      {t('order.detail.choosePayment')}{' '}
+                      <Money amount={order.total} className="font-bold text-[color:var(--text)]" />.
+                    </>
+                  )}
                 </p>
               </div>
               <div className="flex flex-col gap-2">
@@ -741,7 +752,9 @@ function OrderDetailInner({ id }: { id: string }) {
               <Button
                 onClick={pay}
                 loading={action === 'pay'}
-                className="hidden rounded-full lg:inline-flex"
+                // The sticky bar carries "bayar" below `lg:` for a delivery; a pick-up's bar says
+                // "pesan lagi" (paying ahead is optional), so its button must be on screen everywhere.
+                className={pickup ? 'rounded-full' : 'hidden rounded-full lg:inline-flex'}
               >
                 {t('order.detail.payNow')}
               </Button>
