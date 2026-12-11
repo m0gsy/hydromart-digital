@@ -1,7 +1,9 @@
 import { BadRequestException, Logger } from '@nestjs/common';
 
 import { coerce, SettingRow, SettingsCache, SettingType, SettingsSource } from './settings';
+import { AuthenticatedUser } from '../http/authenticated-user';
 import { recordAuditEvent } from '../nest/audit-trail';
+import { scopedDepotSet } from '../nest/depot-scope';
 
 /** One tunable a service exposes on its settings screen. */
 export interface SettingDef {
@@ -30,6 +32,35 @@ export interface SettingDef {
 
 /** Per key, the depots that replaced the network value (the GLOBAL view of `schema`). */
 export type SettingOverrides = Record<string, Array<{ depotId: string; value: string }>>;
+
+/**
+ * The GLOBAL view of `schema` (no depot named) lists, per key, EVERY depot that replaced the
+ * network value and what it runs on: the platform fee agreed with each depot, its discounts, its
+ * fees. That is what a head-office screen wants and what a depot-scoped reader must not get: the
+ * route names no depot, so DepotScopeGuard has nothing to compare, and `settingsRead` reaches a
+ * MANAGER and a franchise owner. An owner reading another franchisee's agreed fee is the case that
+ * matters.
+ *
+ * A caller with no depot scope (head office and the like) gets the answer unchanged; a scoped one
+ * gets only the rows of its own depots, none when it has no depot. It narrows rather than refuses:
+ * the network defaults it also reads are `settingsRead`'s to show, and only the per-depot rows
+ * belong to somebody else.
+ */
+export function narrowSettingsSchema<T extends { defs: SettingDef[]; overrides?: SettingOverrides }>(
+  user: AuthenticatedUser | undefined,
+  schema: T,
+): T {
+  if (!schema.overrides) return schema;
+  const scope = scopedDepotSet(user);
+  if (!scope) return schema;
+  const mine = new Set(scope);
+  const overrides: SettingOverrides = {};
+  for (const [key, rows] of Object.entries(schema.overrides)) {
+    const own = rows.filter((row) => mine.has(row.depotId));
+    if (own.length > 0) overrides[key] = own;
+  }
+  return { ...schema, overrides };
+}
 
 export interface SettingsSliceRepository extends SettingsSource {
   upsert(row: SettingRow & { updatedBy: string }): Promise<void>;

@@ -18,7 +18,61 @@ const ADDED: Record<string, string[]> = {
   // Owner decision 2026-11-20: the sales-history import gets a door for every holder of
   // salesImportAdmin (managers and franchise owners had none; head office had only an export-screen button).
   DIREKTUR: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits', 'prospects /dashboard/prospects'],
-  FRANCHISE_OWNER: ['salesImport /dashboard/sales-import'],
+  // ...and the owner now RUNS the depots they own (owner decision 2026-12-11: "franchise bisa juga
+  // urus depotnya sendiri"): the depot floor, not the manager's price/depot/approval/purchasing
+  // rows. Their reach is the depots their owner row names, so every row below is fenced to those.
+  FRANCHISE_OWNER: [
+    'salesImport /dashboard/sales-import',
+    'audit /dashboard/audit',
+    'broadcast /dashboard/broadcast',
+    'cashbook /dashboard/cashbook',
+    'commission /dashboard/commission',
+    'crm /dashboard/crm',
+    'customers /dashboard/customers',
+    'disputes /dashboard/disputes',
+    'handover /dashboard/handover',
+    'huddle /dashboard/huddle',
+    'incidents /dashboard/incidents',
+    'inventory /dashboard/inventory',
+    'maintenance /dashboard/maintenance',
+    'meter /dashboard/meter',
+    'monthlyReview /dashboard/monthly-review',
+    'orders /dashboard/orders',
+    'paymentRecon /dashboard/payment-recon',
+    'reports /dashboard/reports',
+    'settlements /dashboard/settlements',
+    'shift /dashboard/shift',
+    'tracking /dashboard/tracking',
+    'walkIn /dashboard/walk-in',
+    // ...and, by the owner's choice ("operasional + manajer + SDM depot"), the manager's decisions
+    // over their own depots and the people in them. Not the catalogue editor (catalogWrite), not
+    // the manager-console pages (role-checked: wastage, ratings, loyalty, referral, compare).
+    'approvalsQueue /dashboard/approvals',
+    'churn /dashboard/churn',
+    'depots /dashboard/depots',
+    'expenseClaims /dashboard/expense-claims',
+    'held /dashboard/held',
+    'hrLeave /hr/leave',
+    'hrLoans /hr/loans',
+    'notifications /dashboard/notifications',
+    'payments /dashboard/payments',
+    'pricing /dashboard/pricing',
+    'promoRules /dashboard/promo-rules',
+    'prospects /dashboard/prospects',
+    'purchaseOrders /dashboard/purchase-orders',
+    'quality /dashboard/quality',
+    'recommendations /dashboard/recommendations',
+    'redemptions /dashboard/redemptions',
+    'resellers /resellers',
+    'settings /dashboard/settings',
+    'subscriptions /dashboard/subscriptions',
+    'suppliers /dashboard/suppliers',
+    'targets /dashboard/targets',
+    'teamPerformance /dashboard/team-performance',
+    'visits /dashboard/visits',
+    'vouchers /dashboard/vouchers',
+    'wholesale /dashboard/wholesale',
+  ],
   HEAD_OFFICE: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits', 'quality /dashboard/quality', 'held /dashboard/held', 'prospects /dashboard/prospects'],
   MANAGER: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits'],
   SUPER_ADMIN: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits', 'quality /dashboard/quality', 'held /dashboard/held', 'prospects /dashboard/prospects'],
@@ -107,7 +161,9 @@ describe('ops menu after the move to lib/ops-nav', () => {
     const expected = Object.fromEntries(
       Object.entries(expectedOf(baseline.ops)).map(([role, screens]) => [
         role,
-        screensOf(baseline.web)[role]?.includes(leave) ? [...screens, leave].sort() : screens,
+        expectedOf(baseline.web)[role]?.includes(leave) && !screens.includes(leave)
+          ? [...screens, leave].sort()
+          : screens,
       ]),
     );
     expect(screensOf(await menus())).toEqual(expected);

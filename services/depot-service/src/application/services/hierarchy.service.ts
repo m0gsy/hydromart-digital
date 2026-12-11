@@ -41,8 +41,12 @@ export class HierarchyService {
    * console where every screen was empty. Walking the team covers any chain shape.
    */
   private async derive(staffId: string, role: string): Promise<string[]> {
-    // FRANCHISE_OWNER and everyone else resolve elsewhere (ownership, or unscoped); a custom
-    // RESOLVED role has no place in the chain and sees its direct grants only.
+    // A franchise owner sits beside the chain: their depots are the ones whose owner row names
+    // them, never a team to walk. (Only the owner role counts ownership, so a staff id that
+    // happens to match an owner row inherits nothing.)
+    if (role === Role.FRANCHISE_OWNER) return this.repo.depotsOwnedBy(staffId);
+    // Everyone else outside the chain is unscoped; a custom RESOLVED role has no place in it
+    // and sees its direct grants only.
     if (!HierarchyService.CHAIN_ROLES.has(role)) return [];
     const team = new Set([staffId]);
     let level = [staffId];

@@ -93,6 +93,12 @@ export interface InitiatePaymentInput {
    * by that route; a customer body cannot reach it (the DTO has no such field).
    */
   staffFor?: boolean;
+  /**
+   * The staff member ringing it up, set with `staffFor` and only by the staff route. `paymentSettle`
+   * is a capability, not a right over every order: the order has to belong to a depot this caller
+   * may act on. Left unset (an internal caller) the check does not apply.
+   */
+  staffActor?: AuthenticatedUser;
   /** Depot whose drawer takes the money. Counter sales only. */
   depotId?: string | null;
   /**
@@ -300,6 +306,14 @@ export class PaymentService {
     if (order && !input.staffFor && order.customerId !== customerId) {
       throw new PaymentOrderNotYoursError();
     }
+    /*
+     * ...and for the staff route it is the ORDER's depot that has to be the caller's, not the depot
+     * named in the body (that one is only the till). Without this a cashier, or a franchise owner,
+     * could open a PENDING cash payment on another depot's order: it blocks the real buyer
+     * (PaymentAlreadyExistsError) and cash is not on the expiry sweep. An unrouted order has no
+     * depot, so a depot-scoped caller has no claim on it.
+     */
+    if (order && input.staffFor) assertDepotAccess(input.staffActor, order.depotId);
     if (order) {
       /*
        * Refuse an order that is already over. Deliberately a deny-list, not "only CREATED

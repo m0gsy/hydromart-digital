@@ -81,6 +81,7 @@ describe('canReadRoster mirrors the server capability', () => {
     'HEAD_OFFICE',
     'DIREKTUR',
     'FINANCE',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ])(
     '%s may read the courier list',
@@ -91,7 +92,6 @@ describe('canReadRoster mirrors the server capability', () => {
     'STAFF_DEPOT',
     'HR',
     'MARKETING',
-    'FRANCHISE_OWNER',
     'CUSTOMER',
     undefined,
     null,

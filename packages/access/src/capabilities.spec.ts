@@ -174,9 +174,9 @@ describe('CAPABILITIES', () => {
 
   // AREA-1: B2B prospect caps. Sales Depot is a custom role granted Work only.
   it('gives the B2B prospect caps their holders; only reassign is forbidden to custom roles', () => {
-    expect(CAPABILITIES.b2bProspectRead).toEqual(['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN']);
-    expect(CAPABILITIES.b2bProspectWork).toEqual(['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'SUPER_ADMIN']);
-    expect(CAPABILITIES.b2bProspectManage).toEqual(['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'SUPER_ADMIN']);
+    expect(CAPABILITIES.b2bProspectRead).toEqual(['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN']);
+    expect(CAPABILITIES.b2bProspectWork).toEqual(['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'FRANCHISE_OWNER', 'SUPER_ADMIN']);
+    expect(CAPABILITIES.b2bProspectManage).toEqual(['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'FRANCHISE_OWNER', 'SUPER_ADMIN']);
     expect(CAPABILITIES.b2bProspectImport).toEqual(['MARKETING', 'HEAD_OFFICE', 'SUPER_ADMIN']);
     expect(CAPABILITIES.b2bProspectExport).toEqual(['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN']);
     expect(CAPABILITIES.b2bProspectReassign).toEqual(['HEAD_OFFICE', 'SUPER_ADMIN']);
@@ -217,6 +217,7 @@ describe('CAPABILITIES', () => {
       'MANAGER',
       'HEAD_OFFICE',
       'DIREKTUR',
+      'FRANCHISE_OWNER',
       'SUPER_ADMIN',
     ]);
     expect(CAPABILITIES.visitFollowUp).toEqual([
@@ -224,6 +225,7 @@ describe('CAPABILITIES', () => {
       'ASSISTANT_SUPERVISOR',
       'SUPERVISOR',
       'MANAGER',
+      'FRANCHISE_OWNER',
       'SUPER_ADMIN',
     ]);
     expect(can('visitRead', 'STAFF_DEPOT')).toBe(false);
@@ -315,7 +317,7 @@ describe('CAPABILITIES', () => {
     expect(CUSTOM_FORBIDDEN).toContain('depotQualityHoldEnd');
     expect(CUSTOM_FORBIDDEN).not.toContain('depotQualityHoldStart');
     // the held-orders list is its own right, grantable, and not the court that ends a hold
-    expect(CAPABILITIES.qualityHoldOrders).toEqual(['KEPALA_DEPOT', 'HEAD_OFFICE', 'SUPER_ADMIN']);
+    expect(CAPABILITIES.qualityHoldOrders).toEqual(['KEPALA_DEPOT', 'HEAD_OFFICE', 'FRANCHISE_OWNER', 'SUPER_ADMIN']);
     expect(can('qualityHoldOrders', 'MANAGER')).toBe(false);
     expect(CUSTOM_FORBIDDEN).not.toContain('qualityHoldOrders');
   });
@@ -500,6 +502,20 @@ describe('canGrantRole', () => {
     }
   });
 
+  /*
+   * Owner decision 2026-12-11. A franchise owner runs the depots they own and decides leave and
+   * kasbon there. Head office both invites accounts and (depotLifecycle) names the owner of a depot,
+   * so it could invite itself, attach itself to a depot and hold those powers. The depot's real owner
+   * is untouched by this: they are invited once, by the superuser.
+   */
+  it('keeps new franchise-owner accounts to a superuser', () => {
+    expect(canGrantRole('HEAD_OFFICE', 'FRANCHISE_OWNER')).toBe(false);
+    expect(canGrantRole('DIREKTUR', 'FRANCHISE_OWNER')).toBe(false);
+    expect(canGrantRole(undefined, 'FRANCHISE_OWNER')).toBe(false);
+    expect(canGrantRole('SUPER_ADMIN', 'FRANCHISE_OWNER')).toBe(true);
+    expect(grantorsFor('FRANCHISE_OWNER')).toEqual(['SUPER_ADMIN']);
+  });
+
   // A promotion up the supervision chain is ordinary HR work (see HR_MANAGED_ROLES).
   it('lets HR promote to MANAGER and nothing above it', () => {
     expect(canGrantRole('HR', 'MANAGER')).toBe(true);
@@ -554,6 +570,233 @@ describe('canGrantRole', () => {
     expect(grantorsFor('MANAGER')).toEqual(['SUPER_ADMIN', 'HR']);
     expect(grantorsFor('FINANCE')).toEqual(['SUPER_ADMIN']);
     expect(grantorsFor('STAFF_DEPOT')).toEqual(['SUPER_ADMIN']);
+  });
+});
+
+/*
+ * A franchise owner runs the depots THEY OWN: orders, stock, the counter, couriers, their
+ * customers, the day's close; the manager's decisions over that depot (its terms, the approval
+ * queue, purchasing, vouchers); and the people there (leave, kasbon, the roster). Before this the
+ * role held only money and read powers, so an owner signed in to a console with nothing to
+ * operate - and, being network-wide to the depot scope, could not have been handed any depot
+ * power without it reaching every other franchise's depot. The scope half lives in
+ * @hydromart/platform (`DEPOT_SCOPED_ROLES`) and depot-service (`HierarchyService`); this is the
+ * matrix half. Owner decision 2026-12-11: "operasional + manajer + SDM depot".
+ */
+describe('FRANCHISE_OWNER runs their own depot', () => {
+  const FLOOR: Capability[] = [
+    'orderQueue',
+    'orderManageRead',
+    'orderFulfilment',
+    'walkInSale',
+    'cashierShift',
+    'paymentSettle',
+    'paymentRead',
+    'depotFinance',
+    'inventoryRead',
+    'inventoryWrite',
+    'meterRead',
+    'meterWrite',
+    'returnsWrite',
+    'tracking',
+    'trackingRead',
+    'driverRoster',
+    'driverRosterRead',
+    'courierSettle',
+    'depotBroadcast',
+    'depotBroadcastRead',
+    'depotCrm',
+    'depotCrmWrite',
+    'depotHuddle',
+    'depotHandover',
+    'depotMaintenance',
+    'incidents',
+    'depotDisputes',
+    'auditRead',
+    'dailyClose',
+    'orderReportsDepot',
+    'depotOperationalReport',
+    'deliveryReports',
+    'rewardHandover',
+    'waOptInIssue',
+    'depotCampaign',
+    'churn',
+    'opsNotif',
+    'depotQualityHoldStart',
+    'depotCompliance',
+    'qualityHoldOrders',
+    'b2bProspectRead',
+    'b2bProspectWork',
+    'b2bProspectManage',
+    'visitRead',
+    'visitFollowUp',
+  ];
+  const MANAGER_DECISIONS: Capability[] = [
+    'depotAdmin',
+    'settingsRead',
+    'approvals',
+    'procurement',
+    'depotTargets',
+    'depotWholesale',
+    'depotSubscriptions',
+    'voucherRead',
+    'voucherWrite',
+    'promoRuleRead',
+    'promoRuleWrite',
+    'resellerView',
+    'resellerAdmin',
+    'expenseApprove',
+  ];
+  const PEOPLE: Capability[] = [
+    'hrView',
+    'leaveApprove',
+    'kasbonApprove',
+    'staffDirectory',
+  ];
+
+  it('holds the depot floor, the manager decisions and the people of its own depots', () => {
+    for (const cap of [...FLOOR, ...MANAGER_DECISIONS, ...PEOPLE]) {
+      expect({ cap, held: can(cap, 'FRANCHISE_OWNER') }).toEqual({ cap, held: true });
+    }
+  });
+
+  it('keeps what it already held', () => {
+    for (const cap of [
+      'franchise',
+      'payout',
+      'returnsRead',
+      'forecast',
+      'hrViewOwn',
+      'payrollRead',
+    ] as const) {
+      expect(can(cap, 'FRANCHISE_OWNER')).toBe(true);
+    }
+  });
+
+  /*
+   * What stays out, and why each is out rather than merely not yet asked for:
+   * - network-wide (`dashboard`, `orderReports`, `loyalty*`, `catalogWrite`, `pendingApprovals`,
+   *   `aiRead`): they read or write what belongs to every franchise, or to head office;
+   * - who owns a depot, what it costs and where its approval bar sits (`depotLifecycle`,
+   *   `depotCostAdmin`, `approvalThresholdWrite`, `depotQualityHoldEnd`): the owner is a party to
+   *   them, not the judge;
+   * - accounts and the supervision map (`staffAdmin`, `staffDelete`, `hierarchyAdmin`): their
+   *   routes act on an account BY ID with no depot fence, so held by an owner they would disable or
+   *   move any franchise's staff. Inviting staff needs its own depot-fenced route first;
+   * - money out and pay (`hqPayout*`, `refundIssue`, `refundQueue`, `hrPayroll`, `hrAdmin`);
+   * - lookups of a customer by id or phone with no depot fence (`customerNameLookup`,
+   *   `customerPhoneLookup`);
+   * - borrowing an employee (`employeeAssignRequest`): the request names the person by their
+   *   sequential employee code, so it would let an owner probe the whole network's staff, and it moves
+   *   someone between legal entities, which is HR's decision and not the owner's.
+   */
+  it('does not take what is network-wide, ownership, accounts, or money out', () => {
+    for (const cap of [
+      'dashboard',
+      'orderReports',
+      'dashboardFinance',
+      'orderReportsFinance',
+      'loyaltyAdjust',
+      'loyaltyRead',
+      'catalogWrite',
+      'pendingApprovals',
+      'aiRead',
+      'depotLifecycle',
+      'depotCostAdmin',
+      'approvalThresholdWrite',
+      'depotQualityHoldEnd',
+      'priceOverrideDecide',
+      'staffAdmin',
+      'staffDelete',
+      'hierarchyAdmin',
+      'accessMatrixWrite',
+      'hqPayout',
+      'hqPayoutApprove',
+      'refundIssue',
+      'refundQueue',
+      'hrPayroll',
+      'hrAdmin',
+      'employeeAssign',
+      'employeeAssignRequest',
+      'customerNameLookup',
+      'customerPhoneLookup',
+      'b2bProspectExport',
+      'b2bProspectImport',
+      'b2bProspectReassign',
+      'visitConduct',
+      'courierDeposit',
+      'courierPayout',
+      'courierReturn',
+    ] as const) {
+      expect({ cap, held: can(cap, 'FRANCHISE_OWNER') }).toEqual({ cap, held: false });
+    }
+  });
+
+  /*
+   * XCUT-4. `canGrantRole` keeps head office away from every role holding a money capability it
+   * lacks, and FRANCHISE_OWNER is now such a role (RESTRICTED_GRANTS): the superuser alone invites an
+   * owner. This holds the other half, that the owner itself holds no money capability head office
+   * lacks, so a future loosening of the grant cannot hand one over unnoticed.
+   */
+  it('holds none of the money capabilities head office lacks', () => {
+    for (const cap of [
+      'hqPayout',
+      'commissionRuns',
+      'refundIssue',
+      'refundQueue',
+      'hrPayroll',
+    ] as const) {
+      if (can(cap, 'HEAD_OFFICE')) continue;
+      expect({ cap, held: can(cap, 'FRANCHISE_OWNER') }).toEqual({ cap, held: false });
+    }
+  });
+
+  /*
+   * What the superuser hands over with an owner invite, written down: the capabilities an owner
+   * holds that head office does NOT, each one only at the depots the owner owns. Pinned so that
+   * adding to the owner is a decision somebody reads here and not a line that slips into a diff.
+   */
+  it('pins what an owner holds that head office does not', () => {
+    const reach = (Object.keys(CAPABILITIES) as Capability[])
+      .filter((cap) => can(cap, 'FRANCHISE_OWNER') && !can(cap, 'HEAD_OFFICE'))
+      .sort();
+    expect(reach).toEqual(
+      [
+        'approvals',
+        'cashierShift',
+        'courierSettle',
+        'depotAdmin',
+        'depotBroadcast',
+        'depotBroadcastRead',
+        'depotCampaign',
+        'depotFinance',
+        'depotHandover',
+        'depotHuddle',
+        'depotMaintenance',
+        'depotSubscriptions',
+        'depotWholesale',
+        'expenseApprove',
+        'franchise',
+        'hrViewOwn',
+        'incidents',
+        'inventoryWrite',
+        'kasbonApprove',
+        'leaveApprove',
+        'meterWrite',
+        'orderFulfilment',
+        'paymentSettle',
+        'payout',
+        'procurement',
+        'promoRuleWrite',
+        'returnsWrite',
+        'rewardHandover',
+        'tracking',
+        'visitFollowUp',
+        'voucherWrite',
+        'waOptInIssue',
+        'walkInSale',
+      ].sort(),
+    );
   });
 });
 

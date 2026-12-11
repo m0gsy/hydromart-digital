@@ -382,7 +382,8 @@ function ProductsManageBody() {
 function Gate() {
   const { t } = useT();
   const { customer } = useAuth();
-  if (!can('depotAdmin', customer?.role)) {
+  // Same pair as the rail row (`lib/ops-nav.ts`): the saves here are `catalogWrite` on the server.
+  if (!can('depotAdmin', customer?.role) || !can('catalogWrite', customer?.role)) {
     return (
       <CenterState title={t('dashC.productsManage.gateTitle')} icon={<Lock size={40} weight="fill" />}>
         {t('dashC.productsManage.gateBody')}

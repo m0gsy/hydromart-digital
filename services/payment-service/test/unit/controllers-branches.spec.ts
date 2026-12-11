@@ -98,20 +98,23 @@ describe('PaymentController', () => {
 
   it('staff initiate bills the buyer in the body, not the cashier holding the token', async () => {
     const dto = { orderId: 'o1', method: 'CASH', amount: 45000, customerId: 'buyer-9' };
-    expect(await controller.initiateForCustomer(dto as never, 'Bearer cashier-token')).toBe(
-      'RESULT',
-    );
+    expect(
+      await controller.initiateForCustomer(dto as never, 'Bearer cashier-token', user as never),
+    ).toBe('RESULT');
     // atCounter marks it a counter sale, which changes the CASH instruction copy.
     // C2: the cashier's own bearer rides along so the service can ask depot-service which
     // drawer THEY have open. It is not a body field on purpose — a body that could name the
     // shift could name somebody else's till.
     // PAY-4: and `staffFor` says the ownership check does not apply here — the cashier is
     // not the buyer, and their right to ring this up is `paymentSettle` on the route.
+    // And `staffActor` is the caller, so the service can hold the ORDER to their depot: the
+    // capability alone says nothing about whose order it is.
     expect(svc.initiate).toHaveBeenCalledWith('buyer-9', {
       ...dto,
       atCounter: true,
       staffFor: true,
       authorization: 'Bearer cashier-token',
+      staffActor: user,
     });
   });
 

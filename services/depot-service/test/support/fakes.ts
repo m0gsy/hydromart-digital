@@ -84,6 +84,11 @@ export class InMemoryHierarchyRepository implements HierarchyRepository {
   assistantOfDepot = new Map<string, string>(); // depotId -> assistantId
   superiors = new Map<string, string>(); // staffId -> superiorId
   direct = new Map<string, string[]>(); // staffId -> depotIds
+  owned = new Map<string, string[]>(); // ownerId -> depotIds the owner row names them for
+
+  depotsOwnedBy(ownerId: string): Promise<string[]> {
+    return Promise.resolve(this.owned.get(ownerId) ?? []);
+  }
 
   depotsForAssistant(staffId: string): Promise<string[]> {
     return this.depotsForAssistants([staffId]);

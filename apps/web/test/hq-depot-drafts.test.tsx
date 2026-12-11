@@ -95,7 +95,8 @@ function serve(d: Record<string, unknown> = draft(), lookup: Record<string, unkn
 
 beforeEach(() => {
   sessionStorage.clear();
-  auth.role = 'HEAD_OFFICE';
+  // The superuser alone invites an owner account (RESTRICTED_GRANTS); head office is exercised below.
+  auth.role = 'SUPER_ADMIN';
   formProps.current = null;
 });
 afterEach(() => vi.clearAllMocks());
@@ -309,6 +310,33 @@ describe('/hq/depot-drafts/detail', () => {
       render(<HqDepotDraftDetailPage />);
       await click();
       await waitFor(() => expect(toast).toHaveBeenCalledWith('hq.depotDrafts.detail.inviteError', 'error'));
+      expect(post).not.toHaveBeenCalled();
+    });
+  });
+
+  // Owner decision 2026-12-11: an owner holds a manager's decisions at their depots, so head office,
+  // which could invite itself and attach itself to a depot, no longer invites owners. It still ACTIVATES:
+  // an owner the superuser has already invited is reused, and a missing one is named, not 403'd.
+  describe('head office activates a draft but does not invite a new owner', () => {
+    it('no owner account yet: says only the superuser invites one, and sends nothing', async () => {
+      auth.role = 'HEAD_OFFICE';
+      serve();
+      render(<HqDepotDraftDetailPage />);
+      await userEvent.click(await screen.findByText('hq.depotDrafts.detail.activate'));
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith('hq.depotDrafts.detail.ownerInviteSuperuserOnly', 'error'),
+      );
+      expect(post).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('depot-form')).toBeNull();
+    });
+
+    it('an owner the superuser already invited: reused, the form opens', async () => {
+      auth.role = 'HEAD_OFFICE';
+      serve(draft(), { id: 'owner-5', role: 'FRANCHISE_OWNER', status: 'ACTIVE' });
+      render(<HqDepotDraftDetailPage />);
+      await userEvent.click(await screen.findByText('hq.depotDrafts.detail.activate'));
+      await waitFor(() => expect(screen.getByTestId('depot-form')).toBeTruthy());
+      expect(formProps.current?.initial).toMatchObject({ owners: [{ ownerId: 'owner-5' }] });
       expect(post).not.toHaveBeenCalled();
     });
   });

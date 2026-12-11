@@ -17,12 +17,14 @@ export const DEPOT_LOCKED_ROLES: ReadonlySet<Role> = new Set([Role.STAFF_DEPOT, 
 /**
  * Roles whose depots are a RESOLVED SET rather than a single token claim: the supervision
  * chain: an assistant supervisor covers many depots, a supervisor covers their assistants',
- * a manager covers their supervisors'.
+ * a manager covers their supervisors' — and a franchise owner covers the depots they OWN.
  *
- * FRANCHISE_OWNER is deliberately NOT here. An owner's depots come from Depot.ownerId,
- * checked by assertDepotOwnership against the row itself — stronger than set membership.
- * Resolving them here too would add a second, weaker path and a failure mode they do not
- * need.
+ * FRANCHISE_OWNER is here because an owner runs their own depots (orders, stock, couriers,
+ * the till), not only reads their money. Left out, they were network-wide to every scope
+ * check, so handing them any depot capability would have opened every other franchise's depot.
+ * depot-service resolves their set from Depot.ownerId; `assertDepotOwnership` stays on the
+ * routes that already carry it, as a check against the row itself that does not depend on a
+ * cached set.
  *
  * A set is too large and too mutable to live in a JWT, so DepotScopeGuard resolves it per
  * request from depot-service and caches it briefly. MANAGER moves here from the locked set
@@ -33,6 +35,7 @@ export const DEPOT_SCOPED_ROLES: ReadonlySet<Role> = new Set([
   Role.ASSISTANT_SUPERVISOR,
   Role.SUPERVISOR,
   Role.MANAGER,
+  Role.FRANCHISE_OWNER,
 ]);
 
 /**
@@ -83,7 +86,23 @@ function allowedDepots(
   if (user.depotIds) {
     return user.depotIds;
   }
+  // An owner's token depot is no claim on a depot (see DepotScopeGuard): without the resolved
+  // set they have none, so a hand-built caller fails closed instead of inheriting a placement.
+  if (user.role === Role.FRANCHISE_OWNER) {
+    return [];
+  }
   return user.depotId ? [user.depotId] : [];
+}
+
+/**
+ * The depots a scoped caller may touch, or `undefined` for an unscoped one, WITHOUT refusing an
+ * empty set. For reads that narrow what they show (a settings view that lists every depot's own
+ * value) instead of denying outright: a caller with no depot simply sees none of those rows.
+ */
+export function scopedDepotSet(
+  user: Pick<AuthenticatedUser, 'role' | 'depotId' | 'depotIds'> | undefined,
+): readonly string[] | undefined {
+  return user ? allowedDepots(user) : undefined;
 }
 
 /**

@@ -1,5 +1,12 @@
 import { SettingsCache, SettingRow } from './settings';
-import { SettingDef, SettingsSliceRepository, SettingsSliceService } from './settings-slice';
+
+import { Role } from '../domain/role.enum';
+import {
+  SettingDef,
+  SettingsSliceRepository,
+  SettingsSliceService,
+  narrowSettingsSchema,
+} from './settings-slice';
 
 const DEFS: SettingDef[] = [
   { key: 'radiusKm', label: 'Radius', type: 'number', envDefault: 5, min: 1, max: 50 },
@@ -434,5 +441,53 @@ describe('SettingsSliceService audit trail (CA-2-67)', () => {
     ] as const)('refuses %s', (_n, input, msg) => {
       expect(() => make().validate({ ...input })).toThrow(msg);
     });
+  });
+});
+
+// The GLOBAL view lists every depot that replaced a network value, with the value it runs on: the
+// fee agreed with each one. A depot-scoped reader (a manager, a franchise owner) must only see
+// its own rows, because the route names no depot for DepotScopeGuard to compare.
+describe('narrowSettingsSchema', () => {
+  const A = '11111111-1111-1111-1111-111111111111';
+  const B = '22222222-2222-2222-2222-222222222222';
+  const schema = {
+    defs: DEFS,
+    effective: { fee: 5000 },
+    overrides: {
+      fee: [
+        { depotId: A, value: '4000' },
+        { depotId: B, value: '9000' },
+      ],
+      radiusKm: [{ depotId: B, value: '9' }],
+    },
+  };
+
+  it('leaves a network-wide caller the whole answer', () => {
+    const hq = { sub: 'h', role: Role.HEAD_OFFICE } as never;
+    expect(narrowSettingsSchema(hq, schema)).toBe(schema);
+  });
+
+  it('cuts a scoped caller to its own depots, and drops a key it has no row for', () => {
+    const owner = { sub: 'o', role: Role.FRANCHISE_OWNER, depotIds: [A] } as never;
+    const out = narrowSettingsSchema(owner, schema);
+    expect(out.overrides).toEqual({ fee: [{ depotId: A, value: '4000' }] });
+    expect(JSON.stringify(out)).not.toContain('9000');
+    // The rest of the answer is untouched, and the input is not mutated.
+    expect(out.defs).toBe(DEFS);
+    expect(out.effective).toEqual({ fee: 5000 });
+    expect(schema.overrides.fee).toHaveLength(2);
+  });
+
+  it('passes a depot-level answer (no overrides) straight through', () => {
+    const owner = { sub: 'o', role: Role.FRANCHISE_OWNER, depotIds: [A] } as never;
+    const one = { defs: DEFS, effective: { fee: 4000 } };
+    expect(narrowSettingsSchema(owner, one)).toBe(one);
+  });
+
+  it('shows a scoped caller with no depot none of the per-depot rows, never the network', () => {
+    const nobody = { sub: 'o', role: Role.FRANCHISE_OWNER, depotIds: [] } as never;
+    const out = narrowSettingsSchema(nobody, schema);
+    expect(out.overrides).toEqual({});
+    expect(out.effective).toEqual({ fee: 5000 });
   });
 });

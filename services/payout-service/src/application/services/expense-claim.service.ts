@@ -203,8 +203,12 @@ export class ExpenseClaimService {
   ): Promise<ExpenseClaimRecord> {
     const claim = await this.loadPending(id, reviewer);
     // PYO-5: one depot manager approved any amount. Above the network ceiling the claim is
-    // FINANCE's (or a super admin's) to decide; rejecting stays open to the manager.
-    if (reviewer?.role === 'MANAGER') {
+    // FINANCE's (or a super admin's) to decide; rejecting stays open to the depot-level reviewer.
+    //
+    // Every reviewer but those two is held to it, not just the literal MANAGER: a franchise owner
+    // holds `expenseApprove` for the depots they own and is exactly as depot-level as a manager, and
+    // a custom role granted the capability would otherwise be uncapped by omission.
+    if (reviewer && reviewer.role !== 'FINANCE' && reviewer.role !== 'SUPER_ADMIN') {
       const limit = this.config.expenseManagerApproveMaxIdr;
       if (claim.amount > limit) throw new ExpenseApprovalAboveLimitError(limit);
     }

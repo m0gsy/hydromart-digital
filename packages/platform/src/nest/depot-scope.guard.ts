@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 
+import { Role } from '../domain/role.enum';
 import { AuthenticatedUser } from '../http/authenticated-user';
 import { IS_PUBLIC_KEY } from './decorators';
 import { isDepotLocked, isDepotResolved, isDepotScoped } from './depot-scope';
@@ -59,7 +60,12 @@ export class DepotScopeGuard implements CanActivate {
       // tenant isolation (it denies, never grants); a wildcard would not be. Only a
       // caller with no depot of their own gets the 503, because for them there is
       // nothing left to serve.
-      const own = user.depotId ? [user.depotId] : [];
+      //
+      // Not for a franchise owner: their depots are the ones whose owner row names them, and nothing
+      // else. An owner account can still carry a token depot (an invite form that offers a depot
+      // picker, a staff member promoted to owner who kept their placement), and counting it would
+      // hand them full owner authority at a depot they do not own, with no owner row to audit.
+      const own = user.depotId && user.role !== Role.FRANCHISE_OWNER ? [user.depotId] : [];
       let resolved: string[] = [];
       try {
         resolved = (await resolveDepotScope(user.sub, user.role)) ?? [];

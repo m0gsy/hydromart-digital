@@ -15,8 +15,10 @@ import {
   isConsolePath,
   isDepotManager,
   isDepotOperator,
+  isDepotResolvedRole,
   isHq,
   isStaff,
+  voucherNeedsDepot,
 } from '@/lib/roles';
 
 // The capability MAP is tested in @hydromart/access. These lock the web-only gates
@@ -66,6 +68,34 @@ describe('capability wrappers delegate to the shared map', () => {
   it('canManagePricing maps to depotAdmin (manager/super-admin)', () => {
     expect(canManagePricing('MANAGER')).toBe(true);
     expect(canManagePricing('KEPALA_DEPOT')).toBe(false);
+  });
+});
+
+// A franchise owner runs the depots they own, so the console treats them like a manager for REACH
+// (a set of depots, named per request) while their LANDING stays their own overview: giving them
+// `dashboard` to open the executive page would send them to a network screen they have no scope for.
+describe('franchise owner is a depot-scoped operator', () => {
+  it('is a resolved-scope role, like the supervision chain', () => {
+    expect(isDepotResolvedRole('FRANCHISE_OWNER')).toBe(true);
+    expect(isDepotResolvedRole('HEAD_OFFICE')).toBe(false);
+  });
+
+  it('keeps landing on its own overview, not the executive or manager page', () => {
+    expect(canViewDashboard('FRANCHISE_OWNER')).toBe(false);
+    expect(dashboardLandingView('FRANCHISE_OWNER')).toBe('franchise');
+  });
+
+  it('must name a depot for a new voucher, like any depot-scoped author', () => {
+    expect(voucherNeedsDepot('FRANCHISE_OWNER')).toBe(true);
+    expect(voucherNeedsDepot('HEAD_OFFICE')).toBe(false);
+  });
+
+  it('follows the scope the server reports for the signed-in owner', () => {
+    loadSessionCapabilities('FRANCHISE_OWNER', ['orderQueue'], 'RESOLVED');
+    expect(isDepotResolvedRole('FRANCHISE_OWNER')).toBe(true);
+    loadSessionCapabilities('FRANCHISE_OWNER', ['orderQueue'], 'GLOBAL');
+    expect(isDepotResolvedRole('FRANCHISE_OWNER')).toBe(false);
+    loadSessionCapabilities(null, null);
   });
 });
 
@@ -208,13 +238,15 @@ describe('canManageRoster', () => {
   it('lets the roles that actually hold driverRoster edit the roster', () => {
     expect(canManageRoster('KEPALA_DEPOT')).toBe(true);
     expect(canManageRoster('MANAGER')).toBe(true);
+    // A franchise owner schedules the couriers of the depots they own (fenced server-side to those).
+    expect(canManageRoster('FRANCHISE_OWNER')).toBe(true);
     expect(canManageRoster('SUPER_ADMIN')).toBe(true);
   });
 
   it('refuses depot staff, who can read the grid but not write it', () => {
     expect(canManageRoster('STAFF_DEPOT')).toBe(false);
     // the roster read is guarded by driverRoster too, so these roles must not be offered the screen
-    for (const r of ['SUPERVISOR', 'ASSISTANT_SUPERVISOR', 'FINANCE', 'MARKETING', 'FRANCHISE_OWNER']) {
+    for (const r of ['SUPERVISOR', 'ASSISTANT_SUPERVISOR', 'FINANCE', 'MARKETING']) {
       expect(canManageRoster(r)).toBe(false);
     }
     expect(canManageRoster('CUSTOMER')).toBe(false);

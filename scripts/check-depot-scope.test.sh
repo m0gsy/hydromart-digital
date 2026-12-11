@@ -42,10 +42,12 @@ cp scripts/check-depot-scope.mjs "$WORK/scripts/"
 echo '{ "count": 0, "routes": [] }' > "$WORK/scripts/depot-scope-baseline.json"
 
 # `thingWrite` reaches MANAGER, which is depot-scoped. `hqOnly` does not reach any.
+# `ownerOnly` reaches only a FRANCHISE_OWNER, who is depot-scoped too (they run the depots they own).
 cat > "$WORK/packages/access/src/index.ts" <<'TS'
 export const CAPABILITIES = {
   thingWrite: ['MANAGER', 'SUPER_ADMIN'],
   hqOnly: ['HEAD_OFFICE', 'SUPER_ADMIN'],
+  ownerOnly: ['FRANCHISE_OWNER', 'SUPER_ADMIN'],
 } as const;
 TS
 
@@ -201,6 +203,57 @@ if [ "$RC" = "0" ]; then
   ok "a route no depot-scoped role can reach is not this gate's business"
 else
   bad "an HQ-only route was reported (rc=$RC): $OUT"
+fi
+
+# --- case 5b: a neighbour's capability is not borrowed ------------------------
+# partner-bills `GET :id` (head office and finance) sits nine lines under `GET mine` (the franchise
+# owner's own bills). A fixed window read the NEIGHBOUR's `@Can`, so the head-office route was
+# reported as one a franchise owner can open.
+write_controller <<'TS'
+@Controller({ path: 'things', version: '1' })
+export class ThingController {
+  @ApiOkResponse({ type: Dto })
+  @Can('ownerOnly')
+  @Get('mine')
+  @ApiOperation({ summary: 'The things sent to the calling owner' })
+  mine(@CurrentUser() user: AuthenticatedUser): Promise<Thing[]> {
+    return this.things.forOwner(user.sub);
+  }
+
+  @ApiOkResponse({ type: Dto })
+  @Can('hqOnly')
+  @Get(':id')
+  @ApiOperation({ summary: 'One thing (head office)' })
+  get(@Param('id') id: string): Promise<Thing> {
+    return this.things.unguarded(id);
+  }
+}
+TS
+OUT="$(run)"; RC=$?
+if [ "$RC" = "0" ]; then
+  ok "a handler is judged by its own capability, not its neighbour's"
+else
+  bad "a head-office route was read with the neighbouring handler's capability (rc=$RC): $OUT"
+fi
+
+# --- case 5c: a franchise owner counts as depot-scoped -------------------------
+write_controller <<'TS'
+@Controller({ path: 'things', version: '1' })
+export class ThingController {
+  @ApiOkResponse({ type: Dto })
+  @Can('ownerOnly')
+  @Get(':id')
+  @ApiOperation({ summary: 'One thing (owner)' })
+  get(@Param('id') id: string): Promise<Thing> {
+    return this.things.unguarded(id);
+  }
+}
+TS
+OUT="$(run)"; RC=$?
+if [ "$RC" = "1" ] && echo "$OUT" | grep -q "Get :id"; then
+  ok "a by-id route only a franchise owner can reach is caught like any scoped role's"
+else
+  bad "an owner-only unguarded by-id route was not reported (rc=$RC): $OUT"
 fi
 
 # --- case 6: the ratchet lets a KNOWN route through, and only that one -------

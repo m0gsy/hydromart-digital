@@ -449,11 +449,29 @@ describe('SettingsController (guards + delegation)', () => {
   const ctrl = new SettingsController(settings as never);
   beforeEach(() => jest.clearAllMocks());
 
-  it('schema() defaults an absent depotId to null', () => {
-    ctrl.schema();
+  it('schema() defaults an absent depotId to null', async () => {
+    const hq = { sub: 'h', role: 'HEAD_OFFICE' } as never;
+    await ctrl.schema(undefined, hq);
     expect(settings.schema).toHaveBeenCalledWith(null);
-    ctrl.schema('d1');
+    await ctrl.schema('d1', hq);
     expect(settings.schema).toHaveBeenCalledWith('d1');
+  });
+
+  it('schema() cuts the network view to the depots of a depot-scoped reader', async () => {
+    settings.schema.mockResolvedValueOnce({
+      defs: [],
+      effective: {},
+      overrides: {
+        silverDiscountPct: [
+          { depotId: 'd-own', value: '3' },
+          { depotId: 'd-other', value: '7' },
+        ],
+      },
+    } as never);
+    const owner = { sub: 'o', role: 'FRANCHISE_OWNER', depotIds: ['d-own'] } as never;
+    const out = await ctrl.schema(undefined, owner);
+    expect(out).toMatchObject({ overrides: { silverDiscountPct: [{ depotId: 'd-own', value: '3' }] } });
+    expect(JSON.stringify(out)).not.toContain('d-other');
   });
 
   it('put() rejects a GLOBAL change from a non-super-admin', async () => {

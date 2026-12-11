@@ -63,7 +63,7 @@ function ForecastBody() {
 
   // On-hand stock per product → days-to-stockout at the forecast avg/day.
   //
-  // Skipped for a role that may read the forecast but not the stock (the Franchise Owner): the
+  // Skipped for a role that may read the forecast but not the stock (a custom planner role): the
   // read is refused with 403, which painted an error banner on a screen that was working. Their
   // runway column simply stays empty — a missing permission is not a dead inventory service.
   const { customer } = useAuth();
