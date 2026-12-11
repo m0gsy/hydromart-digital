@@ -266,7 +266,14 @@ export function depotDailyPdf(
         .map((r) => [
           r.orderNumber,
           clock(r.createdAt, input.timeZone),
-          clip(r.isWalkIn ? `${r.recipientName} (konter)` : r.recipientName, 22),
+          clip(
+            r.isWalkIn
+              ? `${r.recipientName} (konter)`
+              : r.isPickup
+                ? `${r.recipientName} (ambil)`
+                : r.recipientName,
+            22,
+          ),
           clip(r.driverName ?? '-', 18),
           String(r.gallons),
           r.cancelled ? 'Batal' : rupiah(r.totalIdr),

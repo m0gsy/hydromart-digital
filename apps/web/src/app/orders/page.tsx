@@ -107,7 +107,7 @@ function OrdersInner() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{order.orderNumber}</span>
-                    <StatusBadge status={order.status} />
+                    <StatusBadge status={order.status} isPickup={order.isPickup} />
                   </div>
                   <p className="text-xs text-muted">{formatDateTime(order.createdAt)}</p>
                   <p className="text-xs text-muted">

@@ -216,4 +216,12 @@ export class DepotConfigService implements OnModuleInit {
   approvalAutoPassIdr(depotId: string | null = null): number {
     return this.tunable('approvalAutoPassIdr', this.num('APPROVAL_AUTO_PASS_IDR'), depotId);
   }
+  /**
+   * Customer self-pickup through the app ("ambil sendiri"). Off until head office (network row)
+   * or the depot itself (its own row, which wins) turns it on. The default is the constant 0:
+   * there is deliberately no env variable behind it.
+   */
+  pickupEnabled(depotId: string | null = null): boolean {
+    return this.tunable('pickupEnabled', 0, depotId) === 1;
+  }
 }

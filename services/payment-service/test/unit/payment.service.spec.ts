@@ -11,6 +11,7 @@ import {
   InvalidRefundAmountError,
   PartialRefundOnCancelledOrderError,
   PaymentNotRefundableError,
+  PickupCashAtCounterError,
   RefundNotPendingError,
   RefundSelfApprovalError,
   RefundOnCancelledOrderError,
@@ -336,6 +337,125 @@ describe('PaymentService', () => {
       await expect(open('depot-b', undefined)).resolves.toMatchObject({
         status: PaymentStatus.PENDING,
       });
+    });
+  });
+
+  /*
+   * Self-pickup ("ambil sendiri"): the customer collects the order at the depot. They either pay
+   * in advance by transfer or QRIS from the app, or pay at the depot counter — and cash is only
+   * ever taken by staff across that counter, through the staff route. A PENDING cash payment the
+   * customer opened would sit on the order and, since an order carries one active payment, lock
+   * the counter's own payment out. So the customer route refuses it.
+   */
+  describe('a pickup order', () => {
+    beforeEach(() => {
+      orders.orderTotal = 45000;
+      orders.orderIsPickup = true;
+    });
+
+    it('refuses cash opened by the customer, with its own code, and writes no payment', async () => {
+      await expect(initiate(PaymentMethod.CASH)).rejects.toBeInstanceOf(PickupCashAtCounterError);
+      await expect(initiate(PaymentMethod.CASH)).rejects.toMatchObject({
+        code: 'PAYMENT_PICKUP_CASH_AT_COUNTER',
+        status: 409,
+        message: 'Tunai untuk ambil sendiri dibayar di kasir depot.',
+      });
+      expect(repo.rows).toHaveLength(0);
+    });
+
+    it('still takes a transfer or a QRIS from the customer, to be confirmed by staff', async () => {
+      for (const method of [PaymentMethod.TRANSFER, PaymentMethod.QRIS]) {
+        expect(await initiate(method)).toMatchObject({ method, status: PaymentStatus.PENDING });
+      }
+      expect(repo.rows).toHaveLength(2);
+    });
+
+    it('still lets the counter ring up cash for the buyer through the staff route', async () => {
+      orders.orderCustomerId = randomUUID();
+      const payment = await service.initiate(orders.orderCustomerId, {
+        orderId: randomUUID(),
+        method: PaymentMethod.CASH,
+        amount: 45000,
+        staffFor: true,
+        atCounter: true,
+      });
+      expect(payment).toMatchObject({ method: PaymentMethod.CASH, status: PaymentStatus.PENDING });
+      expect(repo.rows).toHaveLength(1);
+    });
+
+    it("books the counter's cash against the ORDER's depot, whatever the client sent", async () => {
+      const depotId = randomUUID();
+      orders.orderCustomerId = randomUUID();
+      orders.orderDepotId = depotId;
+      // A till that forgot the field...
+      const without = await service.initiate(orders.orderCustomerId, {
+        orderId: randomUUID(),
+        method: PaymentMethod.CASH,
+        amount: 45000,
+        staffFor: true,
+        atCounter: true,
+      });
+      expect(without.depotId).toBe(depotId);
+      // ...and one that named another depot: the goods and the cash are at this order's counter.
+      orders.orderIsPickup = true;
+      const other = await service.initiate(orders.orderCustomerId, {
+        orderId: randomUUID(),
+        method: PaymentMethod.CASH,
+        amount: 45000,
+        staffFor: true,
+        atCounter: true,
+        depotId: randomUUID(),
+      });
+      expect(other.depotId).toBe(depotId);
+    });
+
+    it('leaves a counter sale that is not a pick-up booked against the depot the till named', async () => {
+      orders.orderIsPickup = false;
+      orders.orderCustomerId = randomUUID();
+      orders.orderDepotId = randomUUID();
+      const till = randomUUID();
+      const sale = await service.initiate(orders.orderCustomerId, {
+        orderId: randomUUID(),
+        method: PaymentMethod.CASH,
+        amount: 45000,
+        staffFor: true,
+        atCounter: true,
+        depotId: till,
+      });
+      expect(sale.depotId).toBe(till);
+    });
+
+    // The check sits after "whose order is it" and "is it already over", and before the amount
+    // check: a stranger is not told this is a pickup order, and nobody is told the total.
+    it('answers not-yours, then over, then cash-at-the-counter, then the amount', async () => {
+      const orderId = randomUUID();
+      orders.orderCustomerId = randomUUID();
+      await expect(initiate(PaymentMethod.CASH, 45000, orderId)).rejects.toThrow(/tidak ditemukan/);
+
+      orders.orderCustomerId = customer;
+      orders.orderStatuses.set(orderId, 'CANCELLED');
+      await expect(initiate(PaymentMethod.CASH, 45000, orderId)).rejects.toThrow(/dibatalkan/);
+
+      orders.orderStatuses.clear();
+      await expect(initiate(PaymentMethod.CASH, 1000, orderId)).rejects.toBeInstanceOf(
+        PickupCashAtCounterError,
+      );
+      expect(repo.rows).toHaveLength(0);
+    });
+
+    // Not a pickup order = nothing changes: cash on delivery is still opened by the customer.
+    it('leaves an ordinary delivery order paying cash on delivery as before', async () => {
+      orders.orderIsPickup = false;
+      expect(await initiate(PaymentMethod.CASH)).toMatchObject({
+        method: PaymentMethod.CASH,
+        status: PaymentStatus.PENDING,
+      });
+    });
+
+    // Coordination switched off (dev): there is no answer to read, so there is nothing to refuse on.
+    it('cannot tell a pickup order apart while order coordination is off', async () => {
+      orders.orderTotal = null;
+      expect(await initiate(PaymentMethod.CASH)).toMatchObject({ status: PaymentStatus.PENDING });
     });
   });
 

@@ -17,9 +17,12 @@ export class OrderCoordinationHttpAdapter implements OrderCoordinationPort {
 
   constructor(private readonly config: PaymentConfigService) {}
 
-  async getOrderForPayment(
-    orderId: string,
-  ): Promise<{ total: number; customerId: string | null; depotId: string | null } | null> {
+  async getOrderForPayment(orderId: string): Promise<{
+    total: number;
+    customerId: string | null;
+    depotId: string | null;
+    isPickup: boolean;
+  } | null> {
     const { orderServiceUrl, internalServiceKey } = this.config;
     if (!orderServiceUrl || !internalServiceKey) {
       return null; // coordination disabled in this environment → skip validation
@@ -38,6 +41,7 @@ export class OrderCoordinationHttpAdapter implements OrderCoordinationPort {
         total?: number;
         customerId?: string | null;
         depotId?: string | null;
+        isPickup?: boolean;
       };
       if (typeof body.total !== 'number') {
         throw new Error('order-service returned no total');
@@ -48,6 +52,8 @@ export class OrderCoordinationHttpAdapter implements OrderCoordinationPort {
         total: body.total,
         customerId: body.customerId ?? null,
         depotId: body.depotId ?? null,
+        // Only a literal true: an order-service that does not send the field has no pickup.
+        isPickup: body.isPickup === true,
       };
     } finally {
       clearTimeout(timer);

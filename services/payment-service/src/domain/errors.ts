@@ -188,6 +188,20 @@ export class PaymentOrderNotYoursError extends DomainError {
   }
 }
 
+/**
+ * A customer tried to open a CASH payment on a self-pickup order. Cash for a pickup is taken
+ * across the depot counter by staff (`POST /payments/staff`); a pending cash payment opened
+ * from the app would only sit on the order and, since an order carries one active payment,
+ * lock the counter's own payment out.
+ */
+export class PickupCashAtCounterError extends DomainError {
+  readonly code = 'PAYMENT_PICKUP_CASH_AT_COUNTER';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('Tunai untuk ambil sendiri dibayar di kasir depot.');
+  }
+}
+
 /** Webhook signature did not verify. */
 export class InvalidWebhookSignatureError extends DomainError {
   readonly code = 'PAYMENT_INVALID_SIGNATURE';

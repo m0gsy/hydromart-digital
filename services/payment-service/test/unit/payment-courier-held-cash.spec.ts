@@ -76,6 +76,76 @@ describe('PaymentService.requestRefundForOrder — courier-held cash', () => {
     expect(row(id).refundApproval).not.toBe(RefundApproval.PENDING);
   });
 
+  /*
+   * "Ambil sendiri", paid, then cancelled by the 24-hour sweep. Such an order was either never
+   * collected or collected and never handed over in the console; an automatic refund would tell
+   * the customer their money is coming back for water they took.
+   */
+  describe('a pick-up that the 24-hour sweep cancelled', () => {
+    beforeEach(() => {
+      orders.orderTotal = 45000;
+      orders.orderIsPickup = true;
+      orders.orderCustomerId = customer;
+    });
+
+    it.each([PaymentMethod.TRANSFER, PaymentMethod.QRIS])(
+      'parks a PAID %s for HQ instead of refunding it, and the customer is not told it is back',
+      async (method) => {
+        const { orderId, id } = await paid(method);
+        await service.requestRefundForOrder(orderId, 'Auto-cancelled', 'order-service');
+        expect(row(id).status).toBe(PaymentStatus.PAID);
+        expect(row(id).refundApproval).toBe(RefundApproval.PENDING);
+        expect(row(id).refundReason).toMatch(/ambil sendiri tidak diambil tepat waktu/);
+        expect(row(id).refundReason).toMatch(/Auto-cancelled/);
+        expect(orders.refunded).toHaveLength(0);
+      },
+    );
+
+    it('parks it for a counter-paid cash payment too: the depot has the money in its drawer', async () => {
+      // Rung up by staff at the counter (a customer cannot open cash on a pick-up).
+      const orderId = randomUUID();
+      const p = await service.initiate(customer, {
+        orderId,
+        method: PaymentMethod.CASH,
+        amount: 45000,
+        staffFor: true,
+        atCounter: true,
+        depotId: randomUUID(),
+      });
+      await service.confirm(p.id, 'kasir', 45000);
+      await service.requestRefundForOrder(orderId, 'Auto-cancelled', 'order-service');
+      expect(row(p.id).status).toBe(PaymentStatus.PAID);
+      expect(row(p.id).refundApproval).toBe(RefundApproval.PENDING);
+    });
+
+    it('takes the ordinary cancellation when nothing was paid', async () => {
+      const orderId = randomUUID();
+      const p = await service.initiate(customer, { orderId, method: PaymentMethod.TRANSFER, amount: 45000 });
+      await service.requestRefundForOrder(orderId, 'Auto-cancelled', 'order-service');
+      expect(row(p.id).status).not.toBe(PaymentStatus.PAID);
+      expect(row(p.id).refundApproval).not.toBe(RefundApproval.PENDING);
+    });
+
+    it('does not guess when order-service cannot say: the outbox row retries', async () => {
+      const { orderId, id } = await paid(PaymentMethod.TRANSFER);
+      jest.spyOn(orders, 'getOrderForPayment').mockRejectedValueOnce(new Error('order-service down'));
+      await expect(service.requestRefundForOrder(orderId, 'Auto-cancelled', 'order-service')).rejects.toThrow(
+        /order-service down/,
+      );
+      expect(row(id).status).toBe(PaymentStatus.PAID);
+      expect(row(id).refundApproval).not.toBe(RefundApproval.PENDING);
+    });
+  });
+
+  it('a delivery paid by transfer is still reversed on the spot (not a pick-up)', async () => {
+    orders.orderTotal = 45000;
+    orders.orderIsPickup = false;
+    orders.orderCustomerId = customer;
+    const { orderId, id } = await paid(PaymentMethod.TRANSFER);
+    await service.requestRefundForOrder(orderId, 'Gagal', 'order-service');
+    expect(row(id).status).toBe(PaymentStatus.REFUNDED);
+  });
+
   it('a CASH payment never collected (PENDING) is failed, nothing is parked', async () => {
     const orderId = randomUUID();
     const p = await service.initiate(customer, { orderId, method: PaymentMethod.CASH, amount: 45000 });

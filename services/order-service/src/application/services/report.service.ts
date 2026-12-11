@@ -253,6 +253,8 @@ export interface DepotDailyRow {
   discountIdr: number;
   totalIdr: number;
   isWalkIn: boolean;
+  /** Collected at the depot ("ambil sendiri" or a counter pick-up): no courier, no delivery fee. */
+  isPickup: boolean;
 }
 
 /** Depot Operator "Laporan harian" composite (design cell 2d). */
@@ -631,6 +633,8 @@ export class ReportService {
       raw.window.byStatus.filter((r) => r.status === status).reduce((n, r) => n + r.count, 0);
     const inFlight = (status: string): number =>
       raw.live.byStatus.filter((r) => r.status === status).reduce((n, r) => n + r.count, 0);
+    const inFlightPickup = (status: string): number =>
+      raw.live.pickupByStatus.filter((r) => r.status === status).reduce((n, r) => n + r.count, 0);
 
     const windowByStatus = Object.fromEntries(
       Object.values(OrderStatus).map((s) => [s, inWindow(s)]),
@@ -662,7 +666,9 @@ export class ReportService {
       },
       live: {
         inProgress: IN_FLIGHT_STATUSES.reduce((n, s) => n + inFlight(s), 0),
-        unrouted: UNROUTED_STATUSES.reduce((n, s) => n + inFlight(s), 0),
+        // "Accepted, no courier yet": an "ambil sendiri" order sits in CONFIRMED until the customer
+        // arrives and no courier is coming for it, so it is not waiting to be routed.
+        unrouted: UNROUTED_STATUSES.reduce((n, s) => n + inFlight(s) - inFlightPickup(s), 0),
         byStatus: liveByStatus,
       },
     };
@@ -1038,7 +1044,7 @@ export class ReportService {
         o.orderNumber,
         o.createdAt.toISOString(),
         o.status,
-        o.isWalkIn ? 'Kasir' : 'Antar',
+        o.isWalkIn ? 'Kasir' : o.isPickup ? 'Ambil' : 'Antar',
         depot(o.depotId),
         o.customerId === ANONYMOUS_CUSTOMER_ID ? 'Walk-in' : o.customerId,
         o.driverName,
@@ -1123,8 +1129,10 @@ export class ReportService {
 
     // Courier COD is asked for over the day's DELIVERY orders only. A counter sale's
     // payment is booked against the depot, and `depotCash` already counts it — asking for
-    // both would put the same rupiah in two columns of the same report.
-    const deliveryOrders = rows.filter((r) => r.isWalkIn !== true);
+    // both would put the same rupiah in two columns of the same report. An "ambil sendiri"
+    // order is paid at the same counter (POST /payments/staff books it against the depot), so
+    // it is not a delivery either.
+    const deliveryOrders = rows.filter((r) => r.isWalkIn !== true && r.isPickup !== true);
     const [cashRows, drawer, returns, cashiers, refillSplit, firstBuyers] = await Promise.all([
       deliveryOrders.length > 0 && this.paymentCash
         ? this.paymentCash.cashByOrder(deliveryOrders.map((r) => r.id))
@@ -1150,7 +1158,9 @@ export class ReportService {
       gallonsDamaged: returns ? returns.damaged : null,
       codCollectedIdr: cashRows ? cashRows.reduce((s, c) => s + c.amountIdr, 0) : null,
       cashInDrawerIdr: drawer,
-      failedDeliveries: rows.filter((r) => r.status === OrderStatus.CANCELLED).length,
+      // A pick-up nobody came for is not a delivery that failed.
+      failedDeliveries: rows.filter((r) => r.status === OrderStatus.CANCELLED && r.isPickup !== true)
+        .length,
       perCourier: ReportService.perCourier(rows, cashBy),
       byHour: this.hourBuckets(live),
       perCashier: cashiers.map((c) => ({
@@ -1258,6 +1268,7 @@ export class ReportService {
         discountIdr: Math.round(r.discount),
         totalIdr: Math.round(r.total),
         isWalkIn: r.isWalkIn === true,
+        isPickup: r.isPickup === true,
       }));
   }
 

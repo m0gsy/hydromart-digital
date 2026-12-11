@@ -464,6 +464,8 @@ export class FakeOrderCoordination implements OrderCoordinationPort {
   /** PAY-4: whose order it is. Defaults to the customer every test pays as. */
   orderCustomerId: string | null = null;
   orderDepotId: string | null = null;
+  /** Self-pickup ("ambil sendiri"): the order is collected at the depot, not delivered. */
+  orderIsPickup = false;
   async getOrderTotal(): Promise<number | null> {
     return this.orderTotal;
   }
@@ -471,10 +473,16 @@ export class FakeOrderCoordination implements OrderCoordinationPort {
     total: number;
     customerId: string | null;
     depotId: string | null;
+    isPickup: boolean;
   } | null> {
     return this.orderTotal === null
       ? null
-      : { total: this.orderTotal, customerId: this.orderCustomerId, depotId: this.orderDepotId };
+      : {
+          total: this.orderTotal,
+          customerId: this.orderCustomerId,
+          depotId: this.orderDepotId,
+          isPickup: this.orderIsPickup,
+        };
   }
   async confirmPaid(orderId: string): Promise<void> {
     this.confirmedOrderIds.push(orderId);

@@ -577,6 +577,27 @@ describe('OrderService.walkInSale', () => {
       expect(order.deliveryFee).toBe(0);
     });
 
+    // The empties rule used to read "walk-in AND first status COMPLETED"; it reads isPickup now,
+    // so the two ways to collect at the depot (this and an app "ambil sendiri") are one rule.
+    it('marks a counter pick-up as a pick-up, and a counter delivery as not', async () => {
+      const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+
+      const collected = await service.walkInSale(operator, {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+      });
+      const delivered = await service.walkInSale(operator, {
+        depotId: DEPOT,
+        lines: [{ productId: p.id, quantity: 1 }],
+        deliveryAddress: ADDRESS,
+      });
+
+      expect(collected.isPickup).toBe(true);
+      expect(delivered.isPickup).toBe(false);
+      // Both were rung up at the counter either way.
+      expect(collected.isWalkIn && delivered.isWalkIn).toBe(true);
+    });
+
     it('charges ongkir, and it is NOT a product line', async () => {
       const p = catalog.seed({
         id: randomUUID(),

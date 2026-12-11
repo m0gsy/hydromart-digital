@@ -290,6 +290,7 @@ export class InMemoryOrderRepository implements OrderRepository {
       taxAmount: rest.taxAmount ?? 0,
       taxPercent: rest.taxPercent ?? null,
       isWalkIn: rest.isWalkIn ?? false,
+      isPickup: rest.isPickup ?? false,
       voidedAt: null,
       voidReason: null,
       subscriptionId: rest.subscriptionId ?? null,
@@ -548,6 +549,7 @@ export class InMemoryOrderRepository implements OrderRepository {
     estimatedArrivalAt?: Date | null,
     outbox: OutboxWrite[] = [],
     driverId?: string | null,
+    emptiesReturned?: number | null,
   ): Promise<OrderRecord> {
     // The compare-and-set the real repository does in its WHERE (H-4): a caller writing
     // from a status the order has already left claims nothing.
@@ -561,6 +563,10 @@ export class InMemoryOrderRepository implements OrderRepository {
     if (driverId != null) row.driverId = driverId;
     if (driverPhone != null) row.driverPhone = driverPhone;
     if (estimatedArrivalAt != null) row.estimatedArrivalAt = estimatedArrivalAt;
+    // Not on `OrderRecord` (see emptiesReturnedFor), so it rides on the row the way create() leaves it.
+    if (emptiesReturned != null) {
+      (row as OrderRecord & { emptiesReturned?: number | null }).emptiesReturned = emptiesReturned;
+    }
     row.updatedAt = nextDate();
     row.statusChangedAt = row.updatedAt;
     row.history.push({ status, changedBy, note, createdAt: row.updatedAt });
@@ -621,8 +627,10 @@ export class InMemoryOrderRepository implements OrderRepository {
       OrderStatus.ON_DELIVERY,
     ]);
     const live = new Map<string, number>();
+    const livePickup = new Map<string, number>();
     for (const r of this.rows.filter((x) => inScope(x) && inFlight.has(x.status))) {
       live.set(r.status, (live.get(r.status) ?? 0) + 1);
+      if (r.isPickup) livePickup.set(r.status, (livePickup.get(r.status) ?? 0) + 1);
     }
     return {
       window: {
@@ -633,7 +641,10 @@ export class InMemoryOrderRepository implements OrderRepository {
         },
         refunds: { orders: 0, amount: 0 },
       },
-      live: { byStatus: [...live].map(([status, count]) => ({ status, count })) },
+      live: {
+        byStatus: [...live].map(([status, count]) => ({ status, count })),
+        pickupByStatus: [...livePickup].map(([status, count]) => ({ status, count })),
+      },
     };
   }
 
@@ -690,6 +701,7 @@ export class InMemoryOrderRepository implements OrderRepository {
         status: r.status,
         total: r.total,
         isWalkIn: r.isWalkIn,
+        isPickup: r.isPickup,
         depotId: r.depotId,
         updatedAt: r.updatedAt,
       }));
@@ -1098,6 +1110,7 @@ export class InMemoryOrderRepository implements OrderRepository {
         customerId: r.customerId,
         driverName: r.driverName,
         isWalkIn: r.isWalkIn === true,
+        isPickup: r.isPickup === true,
         subtotal: r.subtotal,
         discount: r.discount,
         deliveryFee: r.deliveryFee,

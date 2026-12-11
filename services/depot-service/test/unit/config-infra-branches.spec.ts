@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { ServiceUnavailableException } from '@nestjs/common';
+import { SettingRow, SettingsCache } from '@hydromart/platform';
 
 import {
   InvalidPricingWindowError,
@@ -76,6 +77,42 @@ describe('DepotConfigService', () => {
     expect(svc.gallonDepositIdr('depot-1')).toBe(20000);
     expect(svc.approvalAutoPassIdr()).toBe(100000);
     expect(svc.approvalAutoPassIdr('depot-1')).toBe(100000);
+  });
+
+  // Self-pickup switch: a constant 0 default (there is no env variable behind it), then the
+  // network row, then the depot's own row — the real cache resolves the order, not a stub.
+  it('pickupEnabled: off by default, the network row turns it on, a depot row beats the network row', async () => {
+    const rows: SettingRow[] = [];
+    const cache = new SettingsCache({ loadAll: async () => [...rows] });
+    const real = new DepotConfigService(config as never, cache);
+    const row = (scope: 'GLOBAL' | 'DEPOT', depotId: string | null, value: string): SettingRow => ({
+      scope,
+      depotId,
+      key: 'pickupEnabled',
+      value,
+    });
+
+    await cache.refresh();
+    expect(real.pickupEnabled()).toBe(false);
+    expect(real.pickupEnabled('depot-1')).toBe(false);
+
+    rows.push(row('GLOBAL', null, '1'));
+    await cache.refresh();
+    expect(real.pickupEnabled()).toBe(true);
+    expect(real.pickupEnabled('depot-1')).toBe(true);
+
+    // A depot that opted out stays out while the network is on, and one that opted in stays in.
+    rows.push(row('DEPOT', 'depot-2', '0'));
+    await cache.refresh();
+    expect(real.pickupEnabled('depot-1')).toBe(true);
+    expect(real.pickupEnabled('depot-2')).toBe(false);
+
+    rows.length = 0;
+    rows.push(row('GLOBAL', null, '0'), row('DEPOT', 'depot-3', '1'));
+    await cache.refresh();
+    expect(real.pickupEnabled('depot-3')).toBe(true);
+    expect(real.pickupEnabled('depot-1')).toBe(false);
+    expect(real.pickupEnabled()).toBe(false);
   });
 
   it('strips a trailing slash from the audit-trail base URL', () => {

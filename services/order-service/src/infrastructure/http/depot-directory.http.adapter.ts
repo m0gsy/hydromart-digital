@@ -24,6 +24,7 @@ interface DepotResponse {
   holidays?: unknown;
   serviceArea?: unknown;
   qualityHold?: { active?: boolean } | null;
+  acceptsPickup?: boolean;
 }
 interface DepotPage {
   items: DepotResponse[];
@@ -104,6 +105,8 @@ export class DepotDirectoryHttpAdapter implements DepotDirectoryPort {
             : {},
         holidays: Array.isArray(d.holidays) ? (d.holidays as Holiday[]) : [],
         onHold: d.qualityHold?.active === true,
+        // Strictly `true`: anything else (absent, null, a string) is "not offered".
+        acceptsPickup: d.acceptsPickup === true,
       }));
     } catch (error) {
       this.logger.warn(

@@ -1,0 +1,66 @@
+// "Ambil sendiri" (self pick-up) — an app order the customer collects at a depot instead of having
+// it delivered. Mirrors ../id/pickup.ts key for key.
+export const pickup = {
+  status: {
+    CREATED: 'Waiting for the depot to accept',
+    CONFIRMED: 'Ready for pick-up',
+    COMPLETED: 'Picked up',
+    CANCELLED: 'Cancelled',
+    VOIDED: 'Cancelled at the till',
+  },
+  mode: {
+    title: 'How you get your order',
+    delivery: 'Delivery',
+    deliveryHint: 'A courier brings it to your address',
+    pickup: 'Pick up',
+    pickupHint: 'Collect at the depot, no delivery fee',
+  },
+  checkout: {
+    depotRow: 'Pick-up depot',
+    depotPick: 'Choose a depot',
+    sheetTitle: 'Choose where to pick up',
+    sheetHint: 'Only depots that offer pick-up are listed. You can order while the depot is open.',
+    noDepots: 'No depot offers pick-up yet.',
+    loadError: 'Could not load the depots.',
+    away: '{km} km',
+    collectorTitle: 'Who is collecting',
+    collectorName: 'Name of the person collecting',
+    collectorPhone: 'Their phone number',
+    collectorRequired: 'Enter the name and phone number of whoever collects.',
+    payCounter: 'Pay at the counter when you collect',
+    payCounterHint: 'Cash, QRIS or transfer at the depot.',
+    payAheadHint: 'Pay now in the app; the depot checks your proof.',
+    noShipping: 'No delivery fee',
+    at: 'Pick up at {name}',
+    holdNote: 'Once the depot accepts, your order is held for {hours} hours. After that it is cancelled automatically.',
+    closedNow: '{name} is closed. You can place a pick-up order while the depot is open.',
+    freeShipping: 'Free-shipping vouchers only apply to delivered orders.',
+    chooseDepot: 'Choose a pick-up depot first.',
+    collectHint: 'Give the order number at the counter when you collect.',
+    depositNote:
+      'A deposit the depot records when the gallons are handed over and returns when you bring them back. Not included in the total you pay.',
+  },
+  order: {
+    badge: 'Pick-up',
+    pickAt: 'Pick up at',
+    directions: 'Open in maps',
+    callDepot: 'Call the depot',
+    holdUntil: 'Collect before {time}',
+    holdAfter: 'Your order is held for {hours} hours after the depot accepts it.',
+    bringNumber: 'Give order number {order} at the counter.',
+    payAtCounter: 'You pay at the counter when you collect.',
+    progress: {
+      placed: 'Placed',
+      ready: 'Ready for pick-up',
+      done: 'Picked up',
+    },
+    banner: {
+      CREATED: 'The depot is checking your order',
+      CONFIRMED: 'Your order is ready at the depot',
+      COMPLETED: 'You picked up this order',
+    },
+    payAheadTitle: 'Want to pay now? You can also pay at the counter',
+    successBody:
+      'Your order is with the depot. Once the depot accepts it, come and give your order number. If the depot has not accepted it within about an hour, it is cancelled automatically.',
+  },
+};

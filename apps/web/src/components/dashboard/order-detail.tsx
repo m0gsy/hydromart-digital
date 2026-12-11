@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useT } from '@/lib/locale-context';
 
 import { useConfirm } from '@/components/confirm';
+import { PickupHandover } from '@/components/dashboard/pickup-handover';
 import { EntityLink } from '@/components/entity-link';
 import { ExternalLink } from '@/components/external-link';
 import { RemoteImage } from '@/components/remote-image';
@@ -13,7 +14,7 @@ import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { entityHref } from '@/lib/entity-href';
 import { formatAddress, formatDateTime, mediaUrl, parseIdr } from '@/lib/format';
-import { nextStatus, staffCanAdvance, statusLabel, tone } from '@/lib/order-status';
+import { isPickupOrder, nextStatus, staffCanAdvance, statusLabel, tone } from '@/lib/order-status';
 import { printReceipt } from '@/lib/receipt';
 import { thermalErrorKey } from '@/lib/receipt-thermal';
 import { useDepot } from '@/lib/depot-context';
@@ -397,11 +398,14 @@ export function OrderDetail({
   const { customer } = useAuth();
   const [advancing, setAdvancing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // "Ambil sendiri": the customer collects it, so no courier, no delivery window, and the only
+  // step by hand is "terima" — the handover below is what completes it.
+  const pickup = isPickupOrder(order);
   const next = nextStatus(order.status);
-  const canAdvance = staffCanAdvance(order.status, order.staffCanComplete) && next;
+  const canAdvance = staffCanAdvance(order.status, order.staffCanComplete, pickup) && next;
   // Picking a courier needs the roster; a role that may open the order without it has nothing
   // to pick from, and the dropdown used to fail with a 403 it could never recover from.
-  const canAssign = order.status === 'PREPARING' && canReadRoster(customer?.role);
+  const canAssign = !pickup && order.status === 'PREPARING' && canReadRoster(customer?.role);
   // The team screen reports on the console's own depot: an order from another depot (under
   // "Semua depot") would open a card that says the courier delivered nothing this month.
   const { scopedId } = useDepot();
@@ -445,6 +449,8 @@ export function OrderDetail({
           <div className="flex items-center gap-2">
             {/* A zero-fee, already-COMPLETED order is a counter sale, not a broken delivery. */}
             {order.isWalkIn && <Badge tone="neutral">{t('hrFix.orderDetail.walkIn')}</Badge>}
+            {/* A counter pick-up is already a walk-in; this is the app order collected at the depot. */}
+            {pickup && !order.isWalkIn && <Badge tone="neutral">{t('pickupOps.badge')}</Badge>}
             <Badge tone={TONE_BADGE[tone(order.status)]}>{statusLabel(order.status)}</Badge>
           </div>
         </div>
@@ -473,12 +479,12 @@ export function OrderDetail({
             it, and it reached nobody: not this sheet, not the courier payload. The depot
             scheduling the run was blind to a choice the customer had already been promised.
           */}
-          {order.deliveryWindow && (
+          {!pickup && order.deliveryWindow && (
             <p className="mt-1 font-medium text-brand-700">
               {t('hrFix.orderDetail.window')}: {order.deliveryWindow}
             </p>
           )}
-          {order.driverName && (
+          {!pickup && order.driverName && (
             <p className="mt-1 font-medium">
               <EntityLink href={entityHref('courier', courierId, 'dashboard', customer?.role)}>
                 {t('hrFix.orderDetail.courier', { name: order.driverName })}
@@ -542,6 +548,9 @@ export function OrderDetail({
         </div>
 
         <PaymentSettle order={order} />
+
+        {/* Keyed on the order so a different order never inherits this one's half-typed handover. */}
+        {pickup && <PickupHandover key={order.id} order={order} onChanged={onChanged} onDone={done} />}
 
         {order.status === 'CANCELLED' && (
           // ponytail: a real per-refund status timeline (9a) needs a staff-readable

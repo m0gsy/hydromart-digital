@@ -60,6 +60,59 @@ export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
   return TRANSITIONS[from].includes(to);
 }
 
+/**
+ * "Ambil sendiri": an app order the customer collects at the depot. It never has a courier,
+ * so it skips PREPARING and every status a courier writes. COMPLETED is not an edge here on
+ * purpose, for the same reason VOIDED is not one above: the only road to it is the counter
+ * handover, which records the empties handed back and runs behind an open cashier shift. A
+ * bare staff status step would complete the order without either.
+ */
+const PICKUP_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  [OrderStatus.CREATED]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
+  [OrderStatus.CONFIRMED]: [OrderStatus.CANCELLED],
+  [OrderStatus.PREPARING]: [],
+  [OrderStatus.DRIVER_ASSIGNED]: [],
+  [OrderStatus.PICKED_UP]: [],
+  [OrderStatus.ON_DELIVERY]: [],
+  [OrderStatus.DELIVERED]: [],
+  [OrderStatus.COMPLETED]: [],
+  [OrderStatus.CANCELLED]: [],
+  [OrderStatus.VOIDED]: [],
+};
+
+/**
+ * `canTransition` for an order that may be a pick-up. Every status write that can reach a
+ * pick-up order asks THIS, so the two graphs cannot be mixed up by a caller that forgot.
+ */
+export function canTransitionFor(isPickup: boolean, from: OrderStatus, to: OrderStatus): boolean {
+  return (isPickup ? PICKUP_TRANSITIONS : TRANSITIONS)[from].includes(to);
+}
+
+/**
+ * The statuses only a courier delivery has, plus COMPLETED (a pick-up reaches that through the
+ * handover alone). A staff step to one of these on a LIVE pick-up is answered "no courier, use
+ * Serahkan"; any other refused step (accepting an order already accepted, say) is just an invalid
+ * transition and gets the ordinary answer.
+ */
+export const PICKUP_NO_COURIER_TARGETS: ReadonlySet<OrderStatus> = new Set([
+  OrderStatus.PREPARING,
+  OrderStatus.DRIVER_ASSIGNED,
+  OrderStatus.PICKED_UP,
+  OrderStatus.ON_DELIVERY,
+  OrderStatus.DELIVERED,
+  OrderStatus.COMPLETED,
+]);
+
+/**
+ * Where a pick-up order may be handed over from. CREATED is legal because a customer who pays
+ * at the counter is standing there before anybody pressed "Terima"; CONFIRMED is the order a
+ * transfer or QRIS payment already accepted.
+ */
+export const PICKUP_HANDOVER_FROM: readonly OrderStatus[] = [
+  OrderStatus.CREATED,
+  OrderStatus.CONFIRMED,
+];
+
 export function nextStatuses(from: OrderStatus): readonly OrderStatus[] {
   return TRANSITIONS[from];
 }

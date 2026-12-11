@@ -22,6 +22,8 @@ import { hq } from './id/hq';
 import type { insight } from './id/insight';
 import { franchise } from './id/franchise';
 import { customerFix } from './id/customerFix';
+import { pickup } from './id/pickup';
+import { pickupOps } from './id/pickupOps';
 import { courierFix } from './id/courierFix';
 import { hqFix } from './id/hqFix';
 import { opsFix } from './id/opsFix';
@@ -269,6 +271,8 @@ export const id = {
   deleteAccount: { navLabel: 'Hapus Akun' },
   franchise,
   customerFix,
+  pickup,
+  pickupOps,
   courierFix,
   hqFix,
   opsFix,

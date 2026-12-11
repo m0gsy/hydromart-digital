@@ -27,6 +27,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { endpoints } from '@/lib/endpoints';
 import { droppedFree, freeShortfall } from '@/lib/counter-free';
+import { settleCounterPayment } from '@/lib/counter-settle';
 import { computeEffective } from '@/lib/pricing';
 import { buildReceiptModel, printReceipt } from '@/lib/receipt';
 import { useDepotContact } from '@/lib/use-depot-contact';
@@ -664,58 +665,8 @@ function WalkIn({ depotId }: { depotId: string }) {
     TRANSFER: !!bankAccount,
   };
 
-  /**
-   * K3.2: record the money for a sale that is already booked. Safe to call twice.
-   *
-   * Mutates `u.paymentId` as it learns it, so a throw still leaves the caller holding
-   * whatever the failed attempt got as far as — that is what lets the retry skip a leg it
-   * has already completed.
-   *
-   * Two ways initiate can be a no-op on retry, and they need different handling: it may
-   * have answered (we kept the id), or it may have landed with its answer lost on the wire
-   * (the server refuses the second one with PAYMENT_ALREADY_EXISTS, and the row it refuses
-   * for is exactly the row to confirm). Confirming the existing row is what stops a retry
-   * from booking the same money twice.
-   */
-  async function settle(u: Unpaid): Promise<void> {
-    if (!u.paymentId) {
-      try {
-        const payment = await api.post<{ id: string }>(
-          endpoints.payments.initiateStaff,
-          {
-            orderId: u.order.id,
-            method: u.method,
-            amount: u.order.total,
-            customerId: u.order.customerId,
-            // Names the drawer this money lands in. Without it the payment is depot-less and
-            // the cashier's shift close would count this sale as never having happened.
-            depotId,
-          },
-          true,
-        );
-        u.paymentId = payment.id;
-      } catch (e) {
-        if (!(e instanceof ApiError && e.code === 'PAYMENT_ALREADY_EXISTS')) throw e;
-        const existing = await api.get<Page<Payment>>(
-          endpoints.payments.forOrderStaff(u.order.id),
-          true,
-        );
-        const pending = existing.items.find((p) => p.status === 'PENDING');
-        // No pending row behind the refusal means the payment is already PAID — someone
-        // else settled it. Rethrowing here would tell the cashier to keep trying; the
-        // caller treats a clean return as settled, which is what actually happened.
-        if (!pending) return;
-        u.paymentId = pending.id;
-      }
-    }
-    // Only a cash payment has change to work out. Sending cashReceived on a QRIS or
-    // transfer would record a handover that never happened.
-    await api.post(
-      endpoints.payments.confirm(u.paymentId),
-      u.method === 'CASH' ? { cashReceived: u.cashReceived } : undefined,
-      true,
-    );
-  }
+  // K3.2: recording the money for a booked sale is `settleCounterPayment` (lib/counter-settle),
+  // shared with the order sheet's "ambil sendiri" handover. Safe to call twice.
 
   /** The cashier pressing "coba lagi" on a sale whose money is still in their hand. */
   async function retrySettle() {
@@ -725,7 +676,7 @@ function WalkIn({ depotId }: { depotId: string }) {
     // reusing the same object identity.
     const attempt: Unpaid = { ...unpaid };
     try {
-      await settle(attempt);
+      await settleCounterPayment(attempt, depotId);
       keepUnpaid(null);
       toast(t('hrFix.walkIn.paymentSettled', { order: attempt.order.orderNumber }));
     } catch (e) {
@@ -995,7 +946,7 @@ function WalkIn({ depotId }: { depotId: string }) {
         paymentId: null,
       };
       try {
-        await settle(attempt);
+        await settleCounterPayment(attempt, depotId);
         toast(t('opsFix.walkIn.saleSaved', { order: order.orderNumber }));
       } catch {
         keepUnpaid(attempt);

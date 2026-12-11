@@ -12,6 +12,8 @@ export interface OrderTableRow {
   customerId: string;
   driverName: string | null;
   isWalkIn: boolean;
+  /** The customer collects it at the depot — no courier, no delivery fee. */
+  isPickup: boolean;
   subtotal: number;
   discount: number;
   deliveryFee: number;
@@ -101,6 +103,12 @@ export interface OrderRecord extends DeliveryAddressSnapshot {
   taxPercent: number | null;
   /** Cash sale recorded at the depot counter (no courier, no delivery fee). */
   isWalkIn: boolean;
+  /**
+   * The customer collects the goods at the depot ("ambil sendiri"): a counter pick-up (born
+   * COMPLETED) or an app order placed as pick-up. It never has a courier, and it walks
+   * `canTransitionFor`'s shorter graph. Separate from `isWalkIn`, which says who rang it up.
+   */
+  isPickup: boolean;
   /**
    * C6: when the counter sale was reversed, and why.
    *
@@ -192,6 +200,8 @@ export interface CreateOrderData extends DeliveryAddressSnapshot {
   status?: OrderStatus;
   /** Cash sale recorded at the depot counter — no cart, no courier, no delivery. */
   isWalkIn?: boolean;
+  /** The customer collects it at the depot. See `OrderRecord.isPickup`. */
+  isPickup?: boolean;
   /**
    * Who rang up a counter sale. Written only by the walk-in path; a delivery order has no
    * cashier and leaves both null. Deliberately NOT on `OrderRecord`: it is read by exactly one
@@ -422,7 +432,14 @@ export interface StatusSummaryRaw {
     refunds: { orders: number; amount: number };
   };
   /** In-flight orders by status, whatever day they were placed: the window does not apply. */
-  live: { byStatus: { status: string; count: number }[] };
+  live: {
+    byStatus: { status: string; count: number }[];
+    /**
+     * The in-flight orders among them that the customer collects at the depot, by status. They
+     * have no courier and never will, so the "no courier assigned yet" figure must not count them.
+     */
+    pickupByStatus: { status: string; count: number }[];
+  };
 }
 
 /**
@@ -444,6 +461,7 @@ export interface RecentActivityRow {
   status: string;
   total: number;
   isWalkIn: boolean;
+  isPickup: boolean;
   depotId: string | null;
   updatedAt: Date;
 }
@@ -778,6 +796,12 @@ export interface OrderRepository {
     outbox?: OutboxWrite[],
     /** Courier identity, written with the name at DRIVER_ASSIGNED (HD-6 A5). */
     driverId?: string | null,
+    /**
+     * The empties the customer handed back, written with the handover that completes a
+     * pick-up order — in the SAME compare-and-set as the status, so a double tap cannot
+     * leave a count without the completion it belongs to.
+     */
+    emptiesReturned?: number | null,
   ): Promise<OrderRecord>;
   /**
    * Append a history row WITHOUT moving the order.

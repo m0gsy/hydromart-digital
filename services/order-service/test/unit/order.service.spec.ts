@@ -4050,6 +4050,8 @@ describe('OrderService', () => {
         expressFee: 5000,
         expressEtaMinMinutes: 30,
         expressEtaMaxMinutes: 60,
+        // The same stalledHours the sweep reads, so the screen can say how long a pick-up is held.
+        pickupHoldHours: 24,
         closedDates: [],
       });
     });

@@ -116,6 +116,16 @@ export class DepotController {
     @Optional() private readonly hierarchy?: HierarchyService,
   ) {}
 
+  /**
+   * `acceptsPickup` is a per-depot setting, so it is set here, where the config is, and not in
+   * `PublicDepotView.from` — a single-parameter projection that `Array.map` is handed. Keyed by
+   * the view's own `id`, so it fits every projection (plain, with area, nearby). No config wired
+   * (a hand-built controller) reads as off.
+   */
+  private withPickup<T extends PublicDepotView>(view: T): T {
+    return { ...view, acceptsPickup: this.config?.pickupEnabled(view.id) ?? false };
+  }
+
   // Anonymous browse: the trimmed projection only. Serving the whole DepotRecord here
   // published every depot's bank account to the open internet — see PublicDepotView.
   @ApiOkResponse({ type: PagedPublicDepotResponseDto })
@@ -126,7 +136,7 @@ export class DepotController {
     const page = await this.depots.browse(query, true);
     // Separate function, not a flag: see PublicDepotView.from.
     const project = query.includeArea ? publicDepotWithArea : PublicDepotView.from;
-    return { ...page, items: page.items.map((d) => project(d)) };
+    return { ...page, items: page.items.map((d) => this.withPickup(project(d))) };
   }
 
   // Static `nearby` segment declared before `:id` so it is not swallowed by the param route.
@@ -136,7 +146,7 @@ export class DepotController {
   @ApiOperation({ summary: 'Find active depots near a coordinate (nearest first)' })
   async nearby(@Query() query: NearbyDepotsQueryDto): Promise<NearbyDepotView[]> {
     const found = await this.depots.findNearby(query.lat, query.lng, query.limit ?? 10);
-    return found.map(NearbyDepotView.fromNearby);
+    return found.map((d) => this.withPickup(NearbyDepotView.fromNearby(d)));
   }
 
   // Service-to-service: forecast-service resolves which depots a franchise owner owns so it
@@ -331,14 +341,14 @@ export class DepotController {
   @ApiOperation({ summary: 'Depots the calling account may act on (its own scope)' })
   async scope(@CurrentUser() user: AuthenticatedUser): Promise<PublicDepotView[]> {
     if (user.role === Role.FRANCHISE_OWNER) {
-      return (await this.depots.listMine(user.sub)).map(PublicDepotView.from);
+      return (await this.depots.listMine(user.sub)).map((d) => this.withPickup(PublicDepotView.from(d)));
     }
     const allowed = depotScopeIds(user);
     // `undefined` = unscoped caller: the whole active network, the answer browse gave.
     const depots = allowed
       ? await this.depots.listByIds([...allowed])
       : await this.depots.listAllActive();
-    return depots.map(PublicDepotView.from);
+    return depots.map((d) => this.withPickup(PublicDepotView.from(d)));
   }
 
   // Franchise owner's own depots (active + inactive). Declared before `:id` so the
@@ -429,7 +439,9 @@ export class DepotController {
     @Query() query: IncludeAreaQueryDto,
   ): Promise<PublicDepotView> {
     const depot = await this.depots.get(id, true);
-    return query.includeArea ? publicDepotWithArea(depot) : PublicDepotView.from(depot);
+    return this.withPickup(
+      query.includeArea ? publicDepotWithArea(depot) : PublicDepotView.from(depot),
+    );
   }
 
   @ApiOkResponse({ type: DepotResponseDto })

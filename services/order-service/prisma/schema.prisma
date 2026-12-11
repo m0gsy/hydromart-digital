@@ -98,6 +98,11 @@ model Order {
   /// Reporting needs it — otherwise a zero-fee order looks like a broken delivery order.
   isWalkIn       Boolean @default(false)
 
+  /// The customer collects the goods at the depot: a counter pick-up (born COMPLETED) or an
+  /// app order placed as "ambil sendiri" (CREATED -> CONFIRMED -> handed over at the counter).
+  /// No courier, no delivery fee. Separate from `isWalkIn`, which says who rang the sale up.
+  isPickup       Boolean @default(false)
+
   /// Who rang up a counter sale: the staff member's auth subject and the label the shift screen
   /// already shows for them (phone or subject — the token carries no display name). Null on every
   /// delivery order and on every counter sale written before this column existed.

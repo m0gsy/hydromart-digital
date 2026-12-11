@@ -8,6 +8,7 @@ import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useAsync } from '@/lib/use-async';
 import { useT } from '@/lib/locale-context';
+import { orderStatusKey } from '@/lib/order-status';
 import { Money } from '@/components/ui';
 import type { Order, OrderStatus, Page } from '@/lib/types';
 
@@ -47,7 +48,7 @@ export function ActiveOrderCard() {
         {t('home.activeOrder.status', { orderNumber: active.orderNumber })}
       </span>
       <span className="text-[13.5px] text-muted">
-        {t(`order.status.${active.status}`)} · {active.items.length} {t('home.activeOrder.item')} ·{' '}
+        {t(orderStatusKey(active))} · {active.items.length} {t('home.activeOrder.item')} ·{' '}
         <Money amount={active.total} />
       </span>
       <span className="ml-auto flex items-center gap-1.5 text-sm font-bold text-brand-600">

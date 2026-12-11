@@ -7,6 +7,7 @@ import {
   Package,
   Phone,
   Receipt,
+  Storefront,
   Truck,
   type Icon,
 } from '@phosphor-icons/react';
@@ -15,7 +16,7 @@ import { ExternalLink } from '@/components/external-link';
 import { Badge } from '@/components/ui';
 import { formatDateTime } from '@/lib/format';
 import { useT } from '@/lib/locale-context';
-import { ORDER_FLOW, tone } from '@/lib/order-status';
+import { ORDER_FLOW, orderStatusKey, tone } from '@/lib/order-status';
 import type { OrderStatus, OrderStatusEvent } from '@/lib/types';
 
 const TONE_TO_BADGE = {
@@ -24,10 +25,13 @@ const TONE_TO_BADGE = {
   cancelled: 'danger',
 } as const;
 
-/** Compact status badge — consumed by the orders LIST (keep name + props stable). */
-export function StatusBadge({ status }: { status: OrderStatus }) {
+/**
+ * Compact status badge — consumed by the orders LIST (keep name + props stable). `isPickup` is the
+ * only addition: an "ambil sendiri" order has its own words (a courier is never coming for it).
+ */
+export function StatusBadge({ status, isPickup }: { status: OrderStatus; isPickup?: boolean }) {
   const { t } = useT();
-  return <Badge tone={TONE_TO_BADGE[tone(status)]}>{t(`order.status.${status}`)}</Badge>;
+  return <Badge tone={TONE_TO_BADGE[tone(status)]}>{t(orderStatusKey({ status, isPickup }))}</Badge>;
 }
 
 /* ---------- Node progress tracker ---------- */
@@ -45,6 +49,95 @@ const MILESTONES: { labelKey: string; status: OrderStatus; icon: Icon }[] = [
 /** Stepped node tracker through the fulfilment flow, with a status band. */
 // Arrival clock time (id-ID) for the customer-facing ETA on the courier card.
 const ETA_TIME = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+/** The row of nodes: done ones tick, the current one is dark, the rest are outlined. */
+function Tracker({
+  milestones,
+  activePos,
+  completed,
+}: {
+  milestones: { labelKey: string; status: OrderStatus; icon: Icon }[];
+  activePos: number;
+  completed: boolean;
+}) {
+  const { t } = useT();
+  return (
+    <div className="flex items-start">
+      {milestones.map((m, i) => {
+        const isDone = completed || i < activePos;
+        const isCurrent = !completed && i === activePos;
+        // Connector above node i is teal once the previous node is done.
+        const prevDone = completed || i - 1 < activePos;
+        const Ico = isDone ? Check : m.icon;
+        return (
+          <div key={m.status} className="relative flex flex-1 flex-col items-center gap-2">
+            {i > 0 && (
+              <span
+                className={`absolute left-[-50%] right-1/2 top-[19px] h-[2px] ${
+                  prevDone ? 'bg-brand-600' : 'bg-[color:var(--border)]'
+                }`}
+              />
+            )}
+            <span
+              className={`relative flex h-11 w-11 items-center justify-center rounded-full ${
+                isDone
+                  ? 'bg-brand-600 text-on-brand'
+                  : isCurrent
+                    ? 'bg-[color:var(--text)] text-[color:var(--surface)]'
+                    : 'surface border-[1.5px] border-[color:var(--border)] text-muted'
+              }`}
+            >
+              <Ico size={18} weight={isDone || isCurrent ? 'fill' : 'regular'} />
+            </span>
+            <span
+              className={`px-0.5 text-center text-[11px] leading-tight sm:text-[12.5px] ${
+                isDone || isCurrent ? 'font-bold' : 'text-muted'
+              }`}
+            >
+              {t(m.labelKey)}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "Ambil sendiri": placed, ready at the depot, picked up. No courier, no road in between. */
+const PICKUP_MILESTONES: { labelKey: string; status: OrderStatus; icon: Icon }[] = [
+  { labelKey: 'pickup.order.progress.placed', status: 'CREATED', icon: Receipt },
+  { labelKey: 'pickup.order.progress.ready', status: 'CONFIRMED', icon: Storefront },
+  { labelKey: 'pickup.order.progress.done', status: 'COMPLETED', icon: HandDeposit },
+];
+
+export function PickupProgress({ status }: { status: OrderStatus }) {
+  const { t } = useT();
+  // Cancelled and voided keep the one red band every order uses, whatever its kind.
+  if (status === 'CANCELLED' || status === 'VOIDED') {
+    return (
+      <div className="flex items-center gap-2.5 rounded-2xl bg-[color:var(--danger-bg)] px-[18px] py-[14px]">
+        <span className="h-2.5 w-2.5 rounded-full bg-[color:var(--danger)]" />
+        <span className="text-sm font-bold text-[color:var(--danger)]">
+          {t(`order.banner.${status}`)}
+        </span>
+      </div>
+    );
+  }
+  const completed = status === 'COMPLETED';
+  const activePos = Math.max(
+    0,
+    PICKUP_MILESTONES.findIndex((m) => m.status === status),
+  );
+  return (
+    <div>
+      <Tracker milestones={PICKUP_MILESTONES} activePos={activePos} completed={completed} />
+      <div className="mt-[22px] flex items-center gap-3 rounded-2xl bg-[#f2fafb] px-[18px] py-[14px] dark:bg-brand-50">
+        <Storefront size={20} weight="fill" className="shrink-0 text-brand-600" />
+        <span className="text-sm font-bold">{t(`pickup.order.banner.${status}`)}</span>
+      </div>
+    </div>
+  );
+}
 
 export function OrderProgress({
   status,
@@ -89,44 +182,7 @@ export function OrderProgress({
 
   return (
     <div>
-      <div className="flex items-start">
-        {MILESTONES.map((m, i) => {
-          const isDone = completed || i < activePos;
-          const isCurrent = !completed && i === activePos;
-          // Connector above node i is teal once the previous node is done.
-          const prevDone = completed || i - 1 < activePos;
-          const Ico = isDone ? Check : m.icon;
-          return (
-            <div key={m.status} className="relative flex flex-1 flex-col items-center gap-2">
-              {i > 0 && (
-                <span
-                  className={`absolute left-[-50%] right-1/2 top-[19px] h-[2px] ${
-                    prevDone ? 'bg-brand-600' : 'bg-[color:var(--border)]'
-                  }`}
-                />
-              )}
-              <span
-                className={`relative flex h-11 w-11 items-center justify-center rounded-full ${
-                  isDone
-                    ? 'bg-brand-600 text-on-brand'
-                    : isCurrent
-                      ? 'bg-[color:var(--text)] text-[color:var(--surface)]'
-                      : 'surface border-[1.5px] border-[color:var(--border)] text-muted'
-                }`}
-              >
-                <Ico size={18} weight={isDone || isCurrent ? 'fill' : 'regular'} />
-              </span>
-              <span
-                className={`px-0.5 text-center text-[11px] leading-tight sm:text-[12.5px] ${
-                  isDone || isCurrent ? 'font-bold' : 'text-muted'
-                }`}
-              >
-                {t(m.labelKey)}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+      <Tracker milestones={MILESTONES} activePos={activePos} completed={completed} />
 
       {/* Courier / status band. driverName + driverPhone ride on the order payload once a
           courier is assigned (order-service snapshots them from dispatch) — surface a courier
@@ -177,7 +233,13 @@ export function OrderProgress({
 /* ---------- Status history ---------- */
 
 /** Vertical, append-only status history in the 2e dot-and-line style. */
-export function OrderTimeline({ history }: { history: OrderStatusEvent[] }) {
+export function OrderTimeline({
+  history,
+  isPickup,
+}: {
+  history: OrderStatusEvent[];
+  isPickup?: boolean;
+}) {
   const { t } = useT();
   const events = [...history].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
@@ -201,7 +263,7 @@ export function OrderTimeline({ history }: { history: OrderStatusEvent[] }) {
           </div>
           <div className="pb-4">
             <p className={`text-[13.5px] ${i === 0 ? 'font-bold' : 'font-semibold'}`}>
-              {t(`order.status.${event.status}`)}
+              {t(orderStatusKey({ status: event.status, isPickup }))}
             </p>
             <p className="mt-0.5 text-[12px] text-muted">{formatDateTime(event.createdAt)}</p>
             {/* CA-3-60: same as the ETA above — this note sits on `--surface`, which goes dark. */}

@@ -46,6 +46,7 @@ function makeService(): Mocked {
     counterShiftSummary: jest.fn().mockResolvedValue({ orderCount: 3, revenueIdr: 90000 }),
     identifyCounterBuyer: jest.fn().mockResolvedValue({ customerId: 'buyer-9' }),
     voidCounterSale: jest.fn().mockResolvedValue({ id: 'w1', status: 'VOIDED' }),
+    pickupHandover: jest.fn().mockResolvedValue({ id: 'p1', status: 'COMPLETED' }),
     expireAbandoned: jest.fn().mockResolvedValue({ cancelled: 3 }),
     listForCustomer: jest.fn().mockResolvedValue({ items: [], nextCursor: null }),
     countOpenForCustomer: jest.fn().mockResolvedValue(2),
@@ -141,6 +142,45 @@ describe('OrderController', () => {
     const dto = { deliveryAddress: address } as never;
     await controller.checkout(customer, dto, 'Bearer t', 'attempt-1');
     expect(service.checkout.mock.calls[0][1].idempotencyKey).toBe('attempt-1');
+  });
+
+  // "Ambil sendiri": exactly one of the two arrives, and the other is left absent, never null,
+  // so the service's "pickup xor address" check reads the same thing the client sent.
+  it('checkout: a pick-up carries who collects and from where, and no address', async () => {
+    const dto = {
+      pickup: { depotId: 'd1', recipientName: 'Budi', phone: '0811' },
+      voucherCode: 'HEMAT',
+    } as never;
+    await controller.checkout(customer, dto, 'Bearer t');
+    const payload = service.checkout.mock.calls[0][1];
+    expect(payload.pickup).toEqual({ depotId: 'd1', recipientName: 'Budi', phone: '0811' });
+    expect(payload.deliveryAddress).toBeUndefined();
+    expect(payload.voucherCode).toBe('HEMAT');
+  });
+
+  it('checkout: a delivery sends no pickup', async () => {
+    await controller.checkout(customer, { deliveryAddress: address } as never, 'Bearer t');
+    expect(service.checkout.mock.calls[0][1].pickup).toBeUndefined();
+  });
+
+  it('pickup-handover: hands the order over as the signed-in staff member, with the empties count', async () => {
+    const staff = { sub: 'op-1', role: 'KEPALA_DEPOT', depotId: 'd1' } as never;
+    await expect(
+      controller.pickupHandover(staff, 'ord-1', { emptiesReturned: 2 } as never, 'Bearer t'),
+    ).resolves.toEqual({ id: 'p1', status: 'COMPLETED' });
+    expect(service.pickupHandover).toHaveBeenCalledWith(staff, 'ord-1', { emptiesReturned: 2 }, 'Bearer t');
+  });
+
+  it('pickup-handover: an omitted count reaches the service as null, never undefined', async () => {
+    const staff = { sub: 'op-1', role: 'KEPALA_DEPOT', depotId: 'd1' } as never;
+    await controller.pickupHandover(staff, 'ord-1', {} as never);
+    expect(service.pickupHandover).toHaveBeenLastCalledWith(staff, 'ord-1', { emptiesReturned: null }, undefined);
+  });
+
+  it('pickup-handover: is the counter\'s own door — the same capability as ringing up a sale', () => {
+    const handler = OrderController.prototype.pickupHandover;
+    expect(Reflect.getMetadata(CAPABILITY_KEY, handler)).toBe('walkInSale');
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBeUndefined();
   });
 
   it('walk-in: forwards the Idempotency-Key header to the service', async () => {
@@ -825,6 +865,13 @@ describe('OrderController', () => {
       depotId: 'd1',
     });
     expect(service.getAny).toHaveBeenCalledWith('o1');
+  });
+
+  // payment-service refuses a customer-opened CASH payment on a pick-up and can only learn that
+  // from the order.
+  it('internalTotal: says whether the order is collected at the depot', async () => {
+    service.getAny.mockResolvedValueOnce({ id: 'o3', total: 60000, depotId: 'd1', isPickup: true });
+    await expect(controller.internalTotal('o3')).resolves.toMatchObject({ orderId: 'o3', isPickup: true });
   });
 
   /*

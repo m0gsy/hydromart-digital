@@ -138,10 +138,21 @@ describe('AiCustomerPrismaRepository row mapping', () => {
     await expect(repo.liveByStatus([D1])).resolves.toEqual([{ status: 'PREPARING', count: 3 }]);
     const where = groupBy.mock.calls[0][0].where;
     expect(where.depotId).toEqual({ in: [D1] });
+    // "Confirmed, no courier yet": an "ambil sendiri" order has no courier and never will.
+    expect(where).toMatchObject({ isWalkIn: false, isPickup: false });
     expect(where.status.in).not.toContain('DELIVERED');
     expect(where.status.in).not.toContain('CANCELLED');
     // a counter sale is never in flight: the live read is delivery orders only
     expect(where.isWalkIn).toBe(false);
+  });
+
+  it('counts "cancelled before departure" over deliveries only: a pick-up has no departure', async () => {
+    const q = jest.fn().mockResolvedValue([{ n: 1n }]);
+    const repo = make(q);
+    await repo.cancelledBeforeDeparture([span(D1)]);
+    const sql = (q.mock.calls[0][0] as { sql: string }).sql;
+    expect(sql).toContain('"isWalkIn" = false');
+    expect(sql).toContain('"isPickup" = false');
   });
 });
 

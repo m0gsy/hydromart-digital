@@ -25,6 +25,7 @@ import {
   InvalidRefundAmountError,
   PartialRefundOnCancelledOrderError,
   PaymentNotRefundableError,
+  PickupCashAtCounterError,
   RefundNotPendingError,
   RefundSelfApprovalError,
   CourierDepositUnreadableError,
@@ -327,6 +328,15 @@ export class PaymentService {
       );
       if (status === 'CANCELLED' || status === 'VOIDED') throw new OrderNotPayableError();
     }
+    /*
+     * Self-pickup: cash is only ever taken by staff across the depot counter (`staffFor`).
+     * A pending cash payment the customer opened here would sit on the order and lock that
+     * counter payment out — an order carries one active payment. Transfer and QRIS stay open
+     * to the customer: they pay in advance and staff confirm the proof.
+     */
+    if (order?.isPickup && !input.staffFor && input.method === PaymentMethod.CASH) {
+      throw new PickupCashAtCounterError();
+    }
     if (order && money(order.total) !== amount) {
       // Deliberately NOT told which number was expected: the caller supplied one and it is
       // wrong, and the right one is the order's business, not the error message's.
@@ -346,7 +356,9 @@ export class PaymentService {
       gatewayData: null,
       // Only a counter sale names a depot: that drawer is answerable for this cash at
       // shift close. A delivery order's payment belongs to the order's depot, not a till.
-      depotId: input.depotId ?? null,
+      // A pick-up rung up by staff is paid at ITS depot's counter whatever the client sent, so the
+      // cash cannot fall out of the drawer (and the daily report's COD column) by an omitted field.
+      depotId: order?.isPickup && input.staffFor ? (order.depotId ?? input.depotId ?? null) : (input.depotId ?? null),
       // C2: and WHICH drawer. `sumDepotCash` used to sum a depot over a time window with no
       // cashier dimension, so two shifts open at once each claimed the whole window.
       cashierShiftId: await this.resolveShift(input),
@@ -1387,7 +1399,33 @@ export class PaymentService {
       const held = `Uang tunai masih dipegang kurir — setujui setelah kurir menyetor (${number ?? orderId.slice(0, 8)}). ${reason}`;
       return this.refund(active.id, changedBy, held, undefined, undefined, true);
     }
+    /*
+     * "Ambil sendiri", paid, and now cancelled by the 24-hour sweep. Such an order is either
+     * truly uncollected — or was collected and simply never handed over in the console. An
+     * automatic refund would tell the customer their money is coming back for water they took, and
+     * mark a payment the depot really received as returned. So it waits in the HQ queue, where
+     * somebody who can ask the depot decides. A pick-up with nothing PAID has nothing to decide
+     * and takes the ordinary cancellation below.
+     *
+     * The order is asked only after the cheap checks above fail to match, and a failed read throws
+     * (the caller is an outbox row that retries) rather than guessing in favour of a refund.
+     */
+    if (active?.status === PaymentStatus.PAID && (await this.isPickupOrder(orderId))) {
+      return this.refund(
+        active.id,
+        changedBy,
+        `Pesanan ambil sendiri tidak diambil tepat waktu: setujui bila pelanggan memang tidak mengambil, tolak bila barang sudah diserahkan. ${reason}`,
+        undefined,
+        undefined,
+        true,
+      );
+    }
     return this.cancelForOrder(orderId, reason, changedBy);
+  }
+
+  /** Whether order-service says this order is collected at the depot. Throws if it cannot say. */
+  private async isPickupOrder(orderId: string): Promise<boolean> {
+    return (await this.orderCoordination.getOrderForPayment(orderId))?.isPickup === true;
   }
 
   /**

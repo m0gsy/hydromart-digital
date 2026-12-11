@@ -235,6 +235,30 @@ describe('DepotDirectoryHttpAdapter', () => {
     expect(out!.map((d) => d.onHold)).toEqual([true, false, false]);
   });
 
+  it('carries acceptsPickup only when depot-service says exactly true; anything else is not offered', async () => {
+    const base = { lat: 1, lng: 2, serviceRadiusKm: 5, deliveryFee: 0 };
+    fetchMock.mockResolvedValue(
+      res({
+        body: {
+          items: [
+            { id: 'yes', ...base, acceptsPickup: true },
+            { id: 'no', ...base, acceptsPickup: false },
+            // An older depot-service does not send it at all, and a sloppy one may send a string.
+            { id: 'absent', ...base },
+            { id: 'text', ...base, acceptsPickup: 'true' },
+          ],
+        },
+      }),
+    );
+    const out = await new DepotDirectoryHttpAdapter(makeConfig()).listActiveDepots();
+    expect(out!.map((d) => [d.id, d.acceptsPickup])).toEqual([
+      ['yes', true],
+      ['no', false],
+      ['absent', false],
+      ['text', false],
+    ]);
+  });
+
   it('maps active depots on happy path', async () => {
     fetchMock.mockResolvedValue(
       res({

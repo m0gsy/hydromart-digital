@@ -1228,6 +1228,25 @@ describe('OrderPrismaRepository', () => {
     });
   });
 
+  it('writes the empties handed back in the same update as the status, and 0 is an answer', async () => {
+    order.update.mockResolvedValue({ ...orderRow(), status: 'COMPLETED' });
+    await repo.applyStatus('ord-1', OrderStatus.CONFIRMED, OrderStatus.COMPLETED, 'op', null, undefined, undefined, undefined, [], undefined, 2);
+    expect(order.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ emptiesReturned: 2 }) }),
+    );
+    await repo.applyStatus('ord-1', OrderStatus.CONFIRMED, OrderStatus.COMPLETED, 'op', null, undefined, undefined, undefined, [], undefined, 0);
+    expect(order.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ emptiesReturned: 0 }) }),
+    );
+  });
+
+  it('leaves the empties column alone when the transition names none', async () => {
+    order.update.mockResolvedValue({ ...orderRow(), status: 'CONFIRMED' });
+    await repo.applyStatus('ord-1', OrderStatus.CREATED, OrderStatus.CONFIRMED, 'staff', null);
+    const data = (order.update.mock.calls.at(-1)![0] as { data: Record<string, unknown> }).data;
+    expect(data).not.toHaveProperty('emptiesReturned');
+  });
+
   it('sets the driver name when provided', async () => {
     order.update.mockResolvedValue({
       ...orderRow(),
@@ -1449,8 +1468,36 @@ describe('OrderPrismaRepository', () => {
           channel: { walkIn: 3, app: 5 },
           refunds: { orders: 2, amount: 30000 },
         },
-        live: { byStatus: [{ status: 'CONFIRMED', count: 2 }] },
+        live: { byStatus: [{ status: 'CONFIRMED', count: 2 }], pickupByStatus: [] },
       });
+    });
+
+    it('collapses the live read back to one row per status and reports the pick-ups on their own', async () => {
+      order.groupBy.mockImplementation(
+        async (args: { by: string[]; where: { status?: unknown } }) => {
+          if (args.by[0] === 'isWalkIn') return [];
+          // The live read groups by status AND isPickup: a CONFIRMED status comes back twice.
+          return args.where.status && 'in' in (args.where.status as object)
+            ? [
+                { status: 'CONFIRMED', isPickup: false, _count: { _all: 2 } },
+                { status: 'CONFIRMED', isPickup: true, _count: { _all: 3 } },
+                { status: 'CREATED', isPickup: true, _count: { _all: 1 } },
+              ]
+            : [];
+        },
+      );
+      order.aggregate.mockResolvedValue({ _count: { _all: 0 }, _sum: { refundedAmount: null } });
+      const out = await repo.statusSummary({ from, to });
+      expect(out.live.byStatus).toEqual([
+        { status: 'CONFIRMED', count: 5 },
+        { status: 'CREATED', count: 1 },
+      ]);
+      expect(out.live.pickupByStatus).toEqual([
+        { status: 'CONFIRMED', count: 3 },
+        { status: 'CREATED', count: 1 },
+      ]);
+      const live = groupByCalls().find((c) => 'in' in ((c.where.status as object) ?? {}))!;
+      expect(live.by).toEqual(['status', 'isPickup']);
     });
 
     it('treats a missing sum as zero', async () => {
@@ -1599,6 +1646,7 @@ describe('OrderPrismaRepository', () => {
           status: 'CONFIRMED',
           total: dec(50000),
           isWalkIn: true,
+          isPickup: false,
           depotId: 'depot-a',
           updatedAt: new Date('2026-10-15T05:00:00.000Z'),
         },
@@ -1611,12 +1659,21 @@ describe('OrderPrismaRepository', () => {
         take: number;
       };
       expect(Object.keys(args.select).sort()).toEqual(
-        ['depotId', 'id', 'isWalkIn', 'orderNumber', 'status', 'total', 'updatedAt'].sort(),
+        [
+          'depotId',
+          'id',
+          'isPickup',
+          'isWalkIn',
+          'orderNumber',
+          'status',
+          'total',
+          'updatedAt',
+        ].sort(),
       );
       expect(args.orderBy).toEqual([{ updatedAt: 'desc' }, { id: 'desc' }]);
       expect(args.where).toEqual({ depotId: { in: ['depot-a'] } });
       expect(args.take).toBe(20);
-      expect(out[0]).toMatchObject({ id: 'o-1', total: 50000, isWalkIn: true });
+      expect(out[0]).toMatchObject({ id: 'o-1', total: 50000, isWalkIn: true, isPickup: false });
     });
 
     it('is unfiltered with no scope, and empty for an empty scope', async () => {

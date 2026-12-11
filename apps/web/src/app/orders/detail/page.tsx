@@ -17,7 +17,8 @@ import {
 
 import { ExternalLink } from '@/components/external-link';
 import { RemoteImage } from '@/components/remote-image';
-import { OrderProgress, OrderTimeline } from '@/components/order-views';
+import { OrderProgress, OrderTimeline, PickupProgress } from '@/components/order-views';
+import { PickupDepotCard } from '@/components/order/pickup-depot-card';
 import { RescheduleSheet } from '@/components/order/reschedule-sheet';
 import { ChangeAddressSheet } from '@/components/order/change-address-sheet';
 import { Sheet } from '@/components/overlay';
@@ -43,6 +44,8 @@ import {
   isAddressChangeable,
   isCancellable,
   isDepotOnlyCancel,
+  isPickupOrder,
+  orderStatusKey,
   tone,
 } from '@/lib/order-status';
 import { needsPayment, offeredMethods } from '@/lib/payments';
@@ -297,7 +300,7 @@ function OrderDetailInner({ id }: { id: string }) {
     try {
       await api.post(
         endpoints.payments.initiate,
-        { orderId: id, method: payMethod, amount: order.total },
+        { orderId: id, method: chosenMethod ?? payMethod, amount: order.total },
         true,
       );
       reloadPayments();
@@ -346,6 +349,17 @@ function OrderDetailInner({ id }: { id: string }) {
 
   const payment = payments?.items[0];
   const toneKey = tone(order.status);
+  // "Ambil sendiri": collected at the depot. No courier, no address, no slot, no tracking link,
+  // and cash means the counter, so the delivery-shaped parts of this screen give way below.
+  const pickup = isPickupOrder(order);
+  // A pick-up can still be paid ahead, but never in cash through the app: cash is the counter's.
+  const payMethods = offeredMethods(methodsAvailable ?? null, depot).filter(
+    (m) => !pickup || m.value === 'TRANSFER' || m.value === 'QRIS',
+  );
+  const chosenMethod = payMethods.some((m) => m.value === payMethod) ? payMethod : payMethods[0]?.value;
+  // A delivery that owes a payment nags for it; a pick-up with none yet is normally paid at the
+  // counter, so the form only appears when there is a way to pay ahead, and never in the sticky bar.
+  const owesPayment = needsPayment(order, payment) && payMethods.length > 0;
 
   return (
     <div className="mx-auto flex w-full max-w-[1216px] flex-col gap-4">
@@ -357,12 +371,15 @@ function OrderDetailInner({ id }: { id: string }) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-base font-extrabold">{t('order.detail.successTitle')}</p>
-            <p className="mt-0.5 text-[13px] text-muted">{t('order.detail.successBody')}</p>
+            <p className="mt-0.5 text-[13px] text-muted">
+              {pickup ? t('pickup.order.successBody') : t('order.detail.successBody')}
+            </p>
           </div>
           {/* A9. This was `hidden sm:block`, so on a phone the ETA vanished entirely — the
               one number the customer opened this screen for, missing on the device they
               opened it on. It is not hidden now: it wraps onto its own full-width line
               below `sm:` and keeps its place at the right of the banner above it. */}
+          {!pickup && (
           <div className="w-full shrink-0 text-left sm:w-auto sm:text-right">
             <p className="text-[11px] font-bold text-muted">{t('order.detail.eta')}</p>
             {/* Real ETA once the courier starts the run (order.estimatedArrivalAt, set by
@@ -373,6 +390,7 @@ function OrderDetailInner({ id }: { id: string }) {
                 : t('order.detail.etaValue')}
             </p>
           </div>
+          )}
         </div>
       )}
 
@@ -408,11 +426,11 @@ function OrderDetailInner({ id }: { id: string }) {
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-[18px] py-[9px] text-[13.5px] font-extrabold text-brand-800">
             <span className={`h-2 w-2 rounded-full ${DOT[toneKey]}`} />
-            {t(`order.status.${order.status}`)}
+            {t(orderStatusKey(order))}
           </span>
           {/* #34: a stranger holding this link sees status + ETA only — order-service's own
               narrow public projection, never this order's name/phone/address. */}
-          {order.trackingToken && (
+          {order.trackingToken && !pickup && (
             <Button
               variant="ghost"
               onClick={() => copy(`${window.location.origin}/track?token=${order.trackingToken}`)}
@@ -425,12 +443,16 @@ function OrderDetailInner({ id }: { id: string }) {
 
       {/* progress stepper */}
       <div className={`${PANEL} px-4 py-5 sm:px-[30px] sm:py-[26px]`}>
-        <OrderProgress
-          status={order.status}
-          driverName={order.driverName}
-          driverPhone={order.driverPhone}
-          eta={order.estimatedArrivalAt}
-        />
+        {pickup ? (
+          <PickupProgress status={order.status} />
+        ) : (
+          <OrderProgress
+            status={order.status}
+            driverName={order.driverName}
+            driverPhone={order.driverPhone}
+            eta={order.estimatedArrivalAt}
+          />
+        )}
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -463,10 +485,12 @@ function OrderDetailInner({ id }: { id: string }) {
                 <span className="text-muted">{t('order.detail.subtotal')}</span>
                 <Money amount={order.subtotal} className="font-bold" />
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted">{t('order.detail.delivery')}</span>
-                <Money amount={order.deliveryFee} className="font-bold" />
-              </div>
+              {!pickup && (
+                <div className="flex justify-between">
+                  <span className="text-muted">{t('order.detail.delivery')}</span>
+                  <Money amount={order.deliveryFee} className="font-bold" />
+                </div>
+              )}
               {order.discount > 0 && (
                 <div className="flex justify-between">
                   <span className="text-muted">{t('order.detail.discount')}</span>
@@ -529,7 +553,15 @@ function OrderDetailInner({ id }: { id: string }) {
               </div>
             )}
 
-            {/* delivery-to */}
+            {/* delivery-to — or, for a pick-up, where to collect it */}
+            {pickup ? (
+              <PickupDepotCard
+                order={order}
+                fallbackName={depot?.name}
+                payAtCounter={!payment}
+                className={payment ? '' : 'sm:col-span-2'}
+              />
+            ) : (
             <div
               className={`${PANEL} flex flex-col gap-1.5 p-[22px] text-sm ${payment ? '' : 'sm:col-span-2'}`}
             >
@@ -557,6 +589,7 @@ function OrderDetailInner({ id }: { id: string }) {
                 </button>
               )}
             </div>
+            )}
           </div>
 
           {/* Direct-to-depot payment instructions: bank transfer / static QRIS, shown
@@ -671,31 +704,41 @@ function OrderDetailInner({ id }: { id: string }) {
 
           {/* pay form — kept so a still-unpaid order can be settled (spec omits it,
               but dropping it would regress the payment flow). */}
-          {needsPayment(order, payment) && (
+          {owesPayment && (
             <div className={`${PANEL} flex flex-col gap-3 p-[22px]`}>
               <div>
                 <h2 className="text-base font-extrabold">
-                  {payment ? t('order.detail.payRetry') : t('order.detail.payTitle')}
+                  {payment
+                    ? t('order.detail.payRetry')
+                    : pickup
+                      ? t('pickup.order.payAheadTitle')
+                      : t('order.detail.payTitle')}
                 </h2>
                 <p className="text-sm text-muted">
-                  {t('order.detail.choosePayment')}{' '}
-                  <Money amount={order.total} className="font-bold text-[color:var(--text)]" />.
+                  {pickup && !payment ? (
+                    t('pickup.checkout.payAheadHint')
+                  ) : (
+                    <>
+                      {t('order.detail.choosePayment')}{' '}
+                      <Money amount={order.total} className="font-bold text-[color:var(--text)]" />.
+                    </>
+                  )}
                 </p>
               </div>
               <div className="flex flex-col gap-2">
-                {offeredMethods(methodsAvailable ?? null, depot).map((m) => (
+                {payMethods.map((m) => (
                   <RadioCard
                     key={m.value}
-                    selected={payMethod === m.value}
+                    selected={chosenMethod === m.value}
                     onSelect={() => setPayMethod(m.value)}
                     className="gap-3 p-3.5"
                   >
                     <span
                       className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                        payMethod === m.value ? 'border-brand-600' : 'border-app'
+                        chosenMethod === m.value ? 'border-brand-600' : 'border-app'
                       }`}
                     >
-                      {payMethod === m.value && (
+                      {chosenMethod === m.value && (
                         <span className="h-2 w-2 rounded-full bg-brand-600" />
                       )}
                     </span>
@@ -709,7 +752,9 @@ function OrderDetailInner({ id }: { id: string }) {
               <Button
                 onClick={pay}
                 loading={action === 'pay'}
-                className="hidden rounded-full lg:inline-flex"
+                // The sticky bar carries "bayar" below `lg:` for a delivery; a pick-up's bar says
+                // "pesan lagi" (paying ahead is optional), so its button must be on screen everywhere.
+                className={pickup ? 'rounded-full' : 'hidden rounded-full lg:inline-flex'}
               >
                 {t('order.detail.payNow')}
               </Button>
@@ -743,7 +788,7 @@ function OrderDetailInner({ id }: { id: string }) {
                 {t('review.rateCta')}
               </LinkButton>
             )}
-            {isCancellable(order.status) && !dispatched && !isExpressWindow(order.deliveryWindow) && (
+            {!pickup && isCancellable(order.status) && !dispatched && !isExpressWindow(order.deliveryWindow) && (
               <Button
                 variant="secondary"
                 onClick={() => setRescheduleOpen(true)}
@@ -797,7 +842,7 @@ function OrderDetailInner({ id }: { id: string }) {
         {/* RIGHT — timeline */}
         <div className={`${PANEL} flex flex-col gap-3.5 p-[22px]`}>
           <h2 className="text-base font-extrabold">{t('order.detail.history')}</h2>
-          <OrderTimeline history={order.history} />
+          <OrderTimeline history={order.history} isPickup={pickup} />
         </div>
       </div>
 
@@ -807,7 +852,7 @@ function OrderDetailInner({ id }: { id: string }) {
           a breakpoint div, `sticky` resolves against a box exactly as tall as the bar.
           `unstickAt="lg"` matches where the inline copies above come back. */}
       <StickyActionBar className="lg:hidden" unstickAt="lg">
-        {needsPayment(order, payment) ? (
+        {owesPayment && !pickup ? (
           <Button
             onClick={pay}
             loading={action === 'pay'}

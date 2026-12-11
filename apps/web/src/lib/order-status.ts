@@ -13,6 +13,11 @@ export const ORDER_FLOW: OrderStatus[] = [
   'COMPLETED',
 ];
 
+/** Whether the customer collects this order at the depot. A server that predates the flag reads as a delivery. */
+export function isPickupOrder(order: { isPickup?: boolean }): boolean {
+  return order.isPickup === true;
+}
+
 /**
  * The status words live in the dictionaries (`order.status.*`) so a translator sees them. This
  * module is not a component and cannot hold a hook, so it reads the same dictionary through
@@ -20,6 +25,17 @@ export const ORDER_FLOW: OrderStatus[] = [
  */
 export function statusLabel(status: OrderStatus): string {
   return translate(`order.status.${status}`);
+}
+
+/**
+ * The dictionary key of the status word the CUSTOMER reads for this order. A pick-up has its own
+ * ("Siap diambil", not "Dikonfirmasi"): the delivery words describe a courier that is never coming.
+ * A status a pick-up does not have (it cannot be in one, but the order may be an old counter row)
+ * keeps the ordinary word rather than showing a raw key.
+ */
+const PICKUP_WORDS = new Set<OrderStatus>(['CREATED', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'VOIDED']);
+export function orderStatusKey(order: { status: OrderStatus; isPickup?: boolean }): string {
+  return `${isPickupOrder(order) && PICKUP_WORDS.has(order.status) ? 'pickup.status' : 'order.status'}.${order.status}`;
 }
 
 /** Progress through the fulfilment flow as a 0..1 fraction. */
@@ -88,7 +104,14 @@ export function nextStatus(status: OrderStatus): OrderStatus | null {
  * because it depends on a per-depot setting an operator can change without a deploy. The
  * screen reflects the rule; it does not keep a second copy of it.
  */
-export function staffCanAdvance(status: OrderStatus, staffCanComplete = false): boolean {
+export function staffCanAdvance(
+  status: OrderStatus,
+  staffCanComplete = false,
+  isPickup = false,
+): boolean {
+  // A pick-up is accepted by hand and then HANDED OVER, which is its own button: a plain status
+  // step to PREPARING (or COMPLETED) is refused by the server because no courier is coming.
+  if (isPickup) return status === 'CREATED';
   if (status === 'DELIVERED') return staffCanComplete;
   return status === 'CREATED' || status === 'CONFIRMED';
 }

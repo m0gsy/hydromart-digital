@@ -129,6 +129,7 @@ interface OrderRow {
   taxAmount: Decimalish;
   taxPercent: Decimalish | null;
   isWalkIn: boolean;
+  isPickup: boolean;
   voidedAt: Date | null;
   voidReason: string | null;
   cashierId?: string | null;
@@ -252,6 +253,7 @@ export class OrderPrismaRepository implements OrderRepository {
       taxAmount: row.taxAmount.toNumber(),
       taxPercent: row.taxPercent ? row.taxPercent.toNumber() : null,
       isWalkIn: row.isWalkIn,
+      isPickup: row.isPickup,
       voidedAt: row.voidedAt,
       voidReason: row.voidReason,
       cashierId: row.cashierId ?? null,
@@ -825,6 +827,7 @@ export class OrderPrismaRepository implements OrderRepository {
     estimatedArrivalAt?: Date | null,
     outbox: OutboxWrite[] = [],
     driverId?: string | null,
+    emptiesReturned?: number | null,
   ): Promise<OrderRecord> {
     // `status: from` in the WHERE is the guard (H-4). No match means the order moved
     // under us; P2025 becomes StaleOrderStatusError so the loser is told, not ignored.
@@ -851,6 +854,8 @@ export class OrderPrismaRepository implements OrderRepository {
             ...(driverId != null ? { driverId } : {}),
             ...(driverPhone != null ? { driverPhone } : {}),
             ...(estimatedArrivalAt != null ? { estimatedArrivalAt } : {}),
+            // 0 is an answer ("brought none"), so this is `!= null`, not truthiness.
+            ...(emptiesReturned != null ? { emptiesReturned } : {}),
             history: { create: { id: transitionId, status, changedBy, note } },
           },
           include: INCLUDE,
@@ -1040,11 +1045,14 @@ export class OrderPrismaRepository implements OrderRepository {
       }),
       // What is in flight right now, whatever day it was placed: the window does not apply.
       this.prisma.order.groupBy({
-        by: ['status'],
+        by: ['status', 'isPickup'],
         where: { status: { in: IN_FLIGHT }, ...depot },
         _count: { _all: true },
       }),
     ]);
+    // Collapsed back to one row per status, with the pick-ups also reported on their own.
+    const liveByStatus = new Map<string, number>();
+    for (const r of live) liveByStatus.set(r.status, (liveByStatus.get(r.status) ?? 0) + r._count._all);
     return {
       window: {
         byStatus: byStatus.map((r) => ({
@@ -1061,7 +1069,12 @@ export class OrderPrismaRepository implements OrderRepository {
           amount: refunds._sum.refundedAmount ? refunds._sum.refundedAmount.toNumber() : 0,
         },
       },
-      live: { byStatus: live.map((r) => ({ status: r.status, count: r._count._all })) },
+      live: {
+        byStatus: [...liveByStatus].map(([status, count]) => ({ status, count })),
+        pickupByStatus: live
+          .filter((r) => r.isPickup)
+          .map((r) => ({ status: r.status, count: r._count._all })),
+      },
     };
   }
 
@@ -1133,6 +1146,7 @@ export class OrderPrismaRepository implements OrderRepository {
         status: true,
         total: true,
         isWalkIn: true,
+        isPickup: true,
         depotId: true,
         updatedAt: true,
       },
@@ -1146,6 +1160,7 @@ export class OrderPrismaRepository implements OrderRepository {
       status: r.status,
       total: r.total.toNumber(),
       isWalkIn: r.isWalkIn,
+      isPickup: r.isPickup,
       depotId: r.depotId,
       updatedAt: r.updatedAt,
     }));
@@ -1841,6 +1856,7 @@ export class OrderPrismaRepository implements OrderRepository {
         customerId: true,
         driverName: true,
         isWalkIn: true,
+        isPickup: true,
         subtotal: true,
         discount: true,
         deliveryFee: true,
