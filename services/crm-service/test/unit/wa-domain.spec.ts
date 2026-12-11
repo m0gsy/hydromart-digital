@@ -305,9 +305,10 @@ describe('WA_TEMPLATE_SPECS / WA_UTILITY_EVENTS', () => {
     const omitted = event === 'DELIVERY_RESCHEDULED' ? ['note'] : [];
     expect([...new Set(tokens)].filter((t) => !omitted.includes(t)).sort()).toEqual([...spec.params].sort());
     expect([...spec.body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1]))).toEqual(spec.params.map((_, i) => i + 1));
-    // what Meta Manager accepts: lowercase underscore name, one line, does not start or end on a parameter
+    // what Meta Manager accepts: lowercase underscore name, one line, does not start or end on a parameter.
+    // Meta ignores punctuation at the edges: "..., {{2}}!" still counts as ending on a parameter.
     expect(spec.name).toMatch(/^[a-z_]+$/);
-    expect(spec.body).not.toMatch(/\n|^\{\{|\}\}$/);
+    expect(spec.body).not.toMatch(/\n|^[\s.,!?]*\{\{|\}\}[\s.,!?]*$/);
     expect([spec.language, spec.category]).toEqual(['id', 'UTILITY']);
   });
 
@@ -335,7 +336,7 @@ describe('WhatsApp env: all blank is off', () => {
   };
 
   it('nothing set: not enabled, not ready, nothing reported missing', () => {
-    expect(cfg({}).whatsapp).toMatchObject({ enabled: false, ready: false, missing: [], peerMaxAgeSeconds: 180 });
+    expect(cfg({}).whatsapp).toMatchObject({ enabled: false, ready: false, missing: [], peerMaxAgeSeconds: 180, sharedInbox: false });
     expect(cfg({ ...FULL, WA_ENABLED: 'false' }).whatsapp).toMatchObject({ enabled: false, ready: false });
   });
 

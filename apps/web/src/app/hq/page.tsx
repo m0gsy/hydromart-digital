@@ -18,7 +18,6 @@ import { useAsync } from '@/lib/use-async';
 import type {
   DepotAdmin,
   ExecutiveDashboard,
-  FranchiseApplication,
   NetworkDashboard,
   Page,
 } from '@/lib/types';
@@ -67,8 +66,7 @@ export default function HqOverviewPage() {
   const depotList = useAsync<Page<DepotAdmin>>(() =>
     api.getCached(endpoints.depots.manage({ limit: 100 }), true),
   );
-  // Two KPI tiles fed by their own endpoints (not on the exec dashboard):
-  // new customer signups in-range, and the pending franchise-application queue.
+  // A KPI tile fed by its own endpoint (not on the exec dashboard): new customer signups in-range.
   /*
    * `staffAdmin` is HEAD_OFFICE + SUPER_ADMIN, so a DIREKTUR reaching /hq got a 403 here and
    * the tile said "gagal dimuat" — nothing failed; they are simply not allowed the figure.
@@ -82,9 +80,6 @@ export default function HqOverviewPage() {
         ? api.get<{ count: number }>(endpoints.hq.newCustomers(range), true)
         : Promise.resolve({ count: -1 }),
     [mayReadSignups, range],
-  );
-  const pendingApps = useAsync<Page<FranchiseApplication>>(() =>
-    api.get(endpoints.franchiseApps.list({ limit: 100 }), true),
   );
 
   const depots = depotList.data?.items ?? [];
@@ -104,10 +99,6 @@ export default function HqOverviewPage() {
   // reports slaRate null for that (never 0), and "0%" would read as a failing network rather than a quiet one.
   const slaPct =
     deliverySla?.slaRate != null ? Math.round(deliverySla.slaRate * 100) : null;
-  // Pending franchise applications = non-terminal stages (mirrors /hq/applications).
-  const pendingCount = pendingApps.data
-    ? pendingApps.data.items.filter((a) => a.stage !== 'APPROVED' && a.stage !== 'REJECTED').length
-    : null;
 
   const unavailable = Object.entries(sources)
     .filter(([, v]) => v === 'unavailable')
@@ -158,7 +149,7 @@ export default function HqOverviewPage() {
       </div>
 
       {/* KPI band — shared across all views */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Stat
           label={t('hq.overview.kpi.revenue')}
           value={`Rp ${totalRevenue.toLocaleString('id-ID')}`}
@@ -200,17 +191,6 @@ export default function HqOverviewPage() {
                 : newCustomers.error
                   ? t('common.loadFailed')
                   : t('hq.overview.kpiHint.soon')
-          }
-        />
-        <Stat
-          label={t('hq.overview.kpi.pendingApproval')}
-          value={pendingCount != null ? String(pendingCount) : t('hq.common.dash')}
-          hint={
-            pendingCount != null
-              ? t('hq.overview.kpiHint.pendingApproval')
-              : pendingApps.error
-                ? t('common.loadFailed')
-                : t('hq.overview.kpiHint.soon')
           }
         />
       </div>

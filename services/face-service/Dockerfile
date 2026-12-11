@@ -55,10 +55,17 @@ RUN npm prune --omit=dev \
 FROM node:22.23.4-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-# CVE-2026-85091 (zlib gz_vacate, HIGH): this tag still ships zlib1g 1:1.2.13.dfsg-1 and Debian's fix
-# (1:1.2.13.dfsg-1+deb12u1, bookworm-security) is not in it yet, so the image we ship takes that one
-# package from Debian. Drop this line, and its .trivyignore entry, once the tag carries the fix.
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade zlib1g \
+# Debian security fixes this tag (debian 12.15, last rebuilt 2026-11-05) does not carry yet, so the
+# image we ship takes just these packages from bookworm-security. Each one goes away, with its
+# .trivyignore entry, once the tag carries the fix:
+#   CVE-2026-85091 (zlib gz_vacate, HIGH): zlib1g 1:1.2.13.dfsg-1+deb12u1.
+#   CVE-2026-53613 (util-linux mount TOCTOU, HIGH): the util-linux packages, 2.38.1-5+deb12u4.
+#   CVE-2026-136270 (glibc AT_SECURE OUTPUT_CHARSET, HIGH): libc6 and libc-bin, 2.36-9+deb12u15.
+# --only-upgrade never installs anything new: a name that is not in the image is skipped.
+RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade \
+    zlib1g \
+    bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra \
+    libc6 libc-bin \
   && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 COPY --from=builder --chown=app:app /app/node_modules ./node_modules

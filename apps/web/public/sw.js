@@ -132,7 +132,6 @@ const DYNAMIC_PARENTS = [
   '/driver/deliveries',
   '/dashboard/visits',
   '/hq/partner-bills',
-  '/hq/applications',
   '/hq/depot-drafts',
   '/hr/me/payroll',
   '/hr/employees',

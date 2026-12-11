@@ -1,0 +1,62 @@
+# AI-15 go-live (PR-S5(ii)): the public site depothydromart.id. It is the `site` service of the AI web's compose project
+# (infra/aiweb/docker-compose.yml), SITE_MODE=live, connecting as ai_site (two views and the hit counts). Caddy reaches it
+# as site:3000 over `edge`, like aiweb.caddy reaches aiweb:3000. DNS is Cloudflare DNS-only (apex A to the box, www a
+# CNAME to the apex), so Caddy gets and renews both certificates itself. scripts/check-aiweb-compose.mjs holds the blocks
+# below in place.
+#
+# `site` runs the whole app image, so this file is its wall: only the site's own public paths pass, mapped onto the app's
+# /situs routes (the live pages link to them without the prefix): "/" is /situs, "/peluang" is /situs/peluang, and so
+# are the seven pages, /skrip/<file>, /font/<file>, /brand/<file>, /_hit, /robots.txt and /sitemap.xml; /api/health
+# passes as it is. Everything else, /situs itself and the app's internal routes included, gets the site's own 404 page
+# from a fixed address. Every address sent to the app is fixed or built from the list's match on the cleaned path, never
+# from the request's own path, so a "/../" in a request cannot reach a path the list does not name. No redirect is sent
+# from here (no trailing-slash fix: the pages link without one), and there is no `log` directive, like the other sites:
+# no access log.
+
+www.depothydromart.id {
+	import hsts
+	redir https://depothydromart.id{uri} permanent
+}
+
+depothydromart.id {
+	import hsts
+
+	# The only POST here is the hit beacon (a few bytes); the Konsultasi form posts to the AI web, not to this host.
+	request_body {
+		max_size 16KB
+	}
+
+	# Named for the reader and the check; the list below would 404 them anyway.
+	handle /api/internal {
+		respond 404
+	}
+	handle /api/internal/* {
+		respond 404
+	}
+	handle /situs* {
+		respond 404
+	}
+
+	handle / {
+		rewrite * /situs
+		reverse_proxy site:3000
+	}
+
+	# Matched on the cleaned path (no "..", no "//"), and the rewrite takes the name from that match, never from the
+	# request: "/a/../../depot" becomes /situs/depot. With the request's own path the app would get
+	# /situs/a/../../depot and resolve it to its staff page /depot.
+	@public path_regexp public ^/(tentang|peluang|faq|konsultasi|kelola|depot|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[A-Za-z0-9._@-]+)$
+	handle @public {
+		rewrite * /situs/{re.public.1}
+		reverse_proxy site:3000
+	}
+
+	handle /api/health {
+		reverse_proxy site:3000
+	}
+
+	handle {
+		rewrite * /situs/tidak-ditemukan
+		reverse_proxy site:3000
+	}
+}

@@ -83,6 +83,20 @@ export class WaMessagePrismaRepository implements WaMessageRepository {
     return { record: this.toRecord(row), changed: count === 1 };
   }
 
+  async hasUnstoredSend(phone: string | null, since: Date): Promise<boolean> {
+    const row = await this.prisma.waMessage.findFirst({
+      // A retry sweep re-claims an old row: its send attempt is as recent as claimedAt, not createdAt.
+      where: {
+        status: 'QUEUED',
+        metaMessageId: null,
+        OR: [{ createdAt: { gte: since } }, { claimedAt: { gte: since } }],
+        ...(phone ? { phone } : {}),
+      },
+      select: { id: true },
+    });
+    return row !== null;
+  }
+
   async lastServiceReplyAt(phone: string): Promise<Date | null> {
     const row = await this.prisma.waMessage.findFirst({
       where: { phone, category: 'SERVICE', status: { in: ['QUEUED', 'SENT', 'DELIVERED', 'READ'] } },

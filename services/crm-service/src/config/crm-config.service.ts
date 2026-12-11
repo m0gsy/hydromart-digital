@@ -139,6 +139,7 @@ export class CrmConfigService {
     number1E164: string;
     legalEntityName: string;
     peerMaxAgeSeconds: number;
+    sharedInbox: boolean;
   } {
     const str = (key: string): string => this.config.get<string>(key, '').trim();
     const enabled = str('WA_ENABLED').toLowerCase() === 'true';
@@ -168,6 +169,7 @@ export class CrmConfigService {
       graphVersion: str('WA_GRAPH_VERSION'),
       number1E164: str('WA_NUMBER_1_E164'),
       legalEntityName: str('WA_LEGAL_ENTITY_NAME'),
+      sharedInbox: str('WA_SHARED_INBOX').toLowerCase() === 'true',
       peerMaxAgeSeconds: Number.isFinite(peerMaxAge) && peerMaxAge > 0 ? peerMaxAge : 180,
     };
   }

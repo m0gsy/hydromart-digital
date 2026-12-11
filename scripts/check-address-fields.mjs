@@ -8,9 +8,9 @@
  * type checker cannot help here: a form field is a string in JSX, and dropping a column the
  * server no longer requires breaks nothing at compile time.
  *
- * A DEPOT has a province and keeps it. So does a franchise application: both describe a
- * physical business location on a map, not a place a courier is driving to tonight. The
- * allowlist below is those screens, each named with why.
+ * A DEPOT has a province and keeps it: it describes a physical business location on a map,
+ * not a place a courier is driving to tonight. The allowlist below is those screens, each
+ * named with why.
  *
  * Displaying one is fine and deliberately not flagged — historical orders still carry the
  * value that was captured with them, and they should keep printing it.
@@ -22,8 +22,6 @@ const ROOT = 'apps/web/src';
 
 /** Screens whose province belongs to a BUSINESS ADDRESS, not a delivery address. */
 const ALLOWED = new Map([
-  ['apps/web/src/app/waralaba/page.tsx', 'franchise application — the proposed depot location'],
-  ['apps/web/src/app/hq/applications/detail/page.tsx', 'reads back a franchise application'],
   ['apps/web/src/app/dashboard/depots/page.tsx', "a depot's own registered address"],
   ['apps/web/src/components/hq/depot-form.tsx', "a depot's own registered address"],
   ['apps/web/src/lib/depots.ts', 'depot form helpers'],

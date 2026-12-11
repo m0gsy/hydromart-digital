@@ -28,7 +28,7 @@ import {
   SOURCE_CODE_PATTERN,
 } from '../../domain/franchise-application';
 
-// Twin of PLACE_NAME_PATTERN in crm-service notification.dto.ts and the web form: a place name
+// Twin of PLACE_NAME_PATTERN in crm-service notification.dto.ts: a place name
 // never carries a link, because it goes into an email sent from our own address.
 export const PLACE_NAME_PATTERN = /^(?=.*\p{L})(?!.*\.[\p{L}\p{M}]{2})[\p{L}\p{M} .,'’()-]+$/u;
 

@@ -170,13 +170,15 @@ hydromart_container() {
 . scripts/lib/aiweb-probe.sh
 
 probe() {
-  local app n8n id line who nets binds n allowed caddy code jwks grants t out rc ai_nets=''
+  local app n8n render id line who nets binds n allowed caddy code jwks grants t out rc base uid refs revs video app_env ai_nets=''
   PROBLEMS=''
   app="$($AIWEB_COMPOSE ps -q aiweb 2>/dev/null | head -1 || true)"
   if [ -z "$app" ]; then
     note "probe: no aiweb container is running"
     return 1
   fi
+  render="$($AIWEB_COMPOSE ps -q render 2>/dev/null | head -1 || true)"
+  [ -n "$render" ] || note "probe: no render container is running"
   n8n="$($AIWEB_COMPOSE ps -q n8n 2>/dev/null | head -1 || true)"
   if n8n_off; then
     if [ -n "$n8n" ]; then
@@ -190,13 +192,14 @@ probe() {
 
   # 1. What each AI web container is attached to and publishes. `aiweb` may sit on edge and its
   # private network, n8n on the private network and its egress network, anything else of this
-  # project on the private network only. None publishes but n8n's editor, on loopback.
+  # project (the database, the render worker) on the private network only. None publishes but
+  # n8n's editor, on loopback.
   for id in $(docker ps -aq --filter "label=com.docker.compose.project=$AI_PROJECT"); do
     line="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}|{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}|{{range $k, $v := .HostConfig.PortBindings}}{{range $v}}{{.HostIp}}:{{.HostPort}}->{{$k}} {{end}}{{end}}' "$id")"
     IFS='|' read -r who nets binds <<<"$line"
     ai_nets+=" $nets"
     case "$who" in
-      aiweb | site) allowed=" edge ${AI_PROJECT}_private " ;; # AI-15: `site` runs only after go-live
+      aiweb | site) allowed=" edge ${AI_PROJECT}_private " ;; # AI-15: Caddy reaches `site` (depothydromart.id) over edge
       n8n) allowed=" ${AI_PROJECT}_private ${AI_PROJECT}_egress " ;;
       *) allowed=" ${AI_PROJECT}_private " ;;
     esac
@@ -222,6 +225,13 @@ probe() {
   build_plan $(printf '%s\n' $ai_nets | sort -u)
   reach_from "$app" "the AI web" probe
   if [ -n "$n8n" ]; then reach_from "$n8n" n8n "probe(n8n)"; fi
+  # The render worker (AI-18e) has no way out at all: the internet is one more address it must not reach.
+  if [ -n "$render" ]; then
+    base="$PLAN"
+    PLAN="$base"$'container 1.1.1.1:443 internet\n'
+    reach_from "$render" "the render worker" "probe(render)"
+    PLAN="$base"
+  fi
 
   # 4. The one way in: Caddy, over edge.
   caddy="$(hydromart_container caddy)"
@@ -242,6 +252,9 @@ probe() {
     done
     if [ "$code" = 200 ]; then
       say "public: $AI_WEB_URL/api/health answers 200"
+      # The render pages are the worker's alone (AI-18d/e): Caddy answers 404 and never forwards them.
+      code="$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$AI_WEB_URL/render/00000000-0000-4000-8000-000000000000/1" || true)"
+      [ "$code" = 404 ] || note "public: $AI_WEB_URL/render/* answered ${code:-000} (must be 404: the render worker's pages only)"
     else
       note "public: $AI_WEB_URL/api/health answered ${code:-000} (DNS, certificate, the Caddy site or the app)"
     fi
@@ -281,6 +294,40 @@ probe() {
     fi
   fi
 
+  # 7b. The render worker (AI-18e): the app reaches it over private; the video volume is node's (uid 1000) in both,
+  # as the images made it; and the four hydromart-ai images are one commit (their revision labels: a digest alone
+  # does not say which commit it was built from). "Buat video" is said on or off; the ElevenLabs key only set or not.
+  if [ -n "$render" ]; then
+    if docker exec "$app" wget -q -O /dev/null http://render:3100/health >/dev/null 2>&1; then
+      say "render: the AI web reaches render:3100 over private"
+    else
+      note "render: the AI web cannot reach the render worker (http://render:3100/health)"
+    fi
+    for who in app render; do
+      uid="$(docker exec "${!who}" stat -c %u /data/video 2>/dev/null || true)"
+      [ "$uid" = 1000 ] || note "render: /data/video in the $who container belongs to uid '${uid:-?}', not 1000 (node): the volume was not made by the release's images"
+    done
+  fi
+  refs="$({ $AIWEB_COMPOSE --profile migrate --profile n8n-setup config --images 2>/dev/null || true; } | { grep '^ghcr\.io/m0gsy/hydromart-ai@' || true; } | sort -u)"
+  revs="$(while read -r ref; do
+    [ -n "$ref" ] || continue
+    docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref" 2>/dev/null || echo '?'
+  done <<<"$refs" | sort -u)"
+  if [ "$(grep -c . <<<"$refs")" = 4 ] && [ "$(wc -l <<<"$revs")" = 1 ] && [[ "$revs" =~ ^[0-9a-f]{40}$ ]]; then
+    say "images: the app, migration, n8n and render images are one hydromart-ai commit (${revs:0:7})"
+  else
+    note "images: the 4 hydromart-ai images (app, migration, n8n, render) are not one commit, or one has no revision label ($(grep -c . <<<"$refs") image(s): $(tr '\n' ' ' <<<"$revs"))"
+  fi
+  # Read once and grepped here, never printed: the app's environment holds its secrets.
+  app_env="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$app" 2>/dev/null || true)"
+  video="$({ grep -E '^(VIDEO_ENABLED|VIDEO_RENDER_ENABLED)=' <<<"$app_env" || true; } | sort | tr '\n' ' ')"
+  video="${video% }"
+  if grep -qE '^ELEVENLABS_API_KEY=.' <<<"$app_env"; then
+    say "video: ${video:-no switch read} (blank is off); the ElevenLabs key is set"
+  else
+    say "video: ${video:-no switch read} (blank is off); no ElevenLabs key"
+  fi
+
   # 8. hydromart-ai README: the migrations take UPDATE, DELETE and TRUNCATE on the two record
   # tables back from every role but the owner, DELETE and TRUNCATE on hd_events (its dedupe
   # ledger, kept for good), and everything on _prisma_migrations. A later broad GRANT would undo
@@ -313,7 +360,7 @@ probe() {
 deploy() {
   local key missing='' ref images=() absent=() rc scale='' ids hold
   for key in AIWEB_POSTGRES_PASSWORD AIWEB_DB_OWNER_PASSWORD AIWEB_DB_APP_PASSWORD AIWEB_DB_SITE_PASSWORD \
-    AIWEB_N8N_DB_PASSWORD AIWEB_N8N_ENCRYPTION_KEY AIWEB_N8N_TOKEN AIWEB_N8N_MACHINE_ID; do
+    AIWEB_N8N_DB_PASSWORD AIWEB_N8N_ENCRYPTION_KEY AIWEB_N8N_TOKEN AIWEB_N8N_MACHINE_ID AIWEB_RENDER_TOKEN; do
     has_value "$key" || missing+=" $key"
   done
   # Blank is a decision (n8n's kill switch); absent is a key aiweb-secrets.sh did not make.
@@ -334,17 +381,20 @@ deploy() {
   # 2. Every network the release uses, before any container of it starts on one, so 3 can close
   # them first. `up --no-start` makes the networks (and db's container, when it has none; 4 starts
   # it) and starts nothing; migrate and n8n-setup sit behind their profiles and are not made.
-  # --no-recreate and the scales hold the app and n8n at the containers they have: a running one
-  # is left exactly as it is, and none is made, because a container made and never started is one
-  # the watchdog starts should a later step fail. n8n switched off is held at none: removed here,
-  # as 8 would. (Measured on compose v5.3.1: egress is made with n8n held at none.)
+  # --no-recreate and the scales hold the app, the render worker and n8n at the containers they
+  # have: a running one is left exactly as it is, and none is made, because a container made and
+  # never started is one the watchdog starts should a later step fail. n8n switched off is held at
+  # none: removed here, as 8 would. (Measured on compose v5.3.1: egress is made with n8n held at none.)
   ids="$(docker ps -aq --filter "label=com.docker.compose.project=$AI_PROJECT" --filter label=com.docker.compose.service=aiweb)" ||
     fail "could not count the app's containers, so nothing was made or started"
   hold="--scale aiweb=$(wc -w <<<"$ids")"
+  ids="$(docker ps -aq --filter "label=com.docker.compose.project=$AI_PROJECT" --filter label=com.docker.compose.service=render)" ||
+    fail "could not count the render worker's containers, so nothing was made or started"
+  hold+=" --scale render=$(wc -w <<<"$ids")"
   ids="$(docker ps -aq --filter "label=com.docker.compose.project=$AI_PROJECT" --filter label=com.docker.compose.service=n8n)" ||
     fail "could not count n8n's containers, so nothing was made or started"
   if n8n_off; then hold+=" --scale n8n=0"; else hold+=" --scale n8n=$(wc -w <<<"$ids")"; fi
-  # shellcheck disable=SC2086 # $hold is two flags and their values
+  # shellcheck disable=SC2086 # $hold is three flags and their values
   $AIWEB_COMPOSE up --no-start --no-recreate $hold ||
     fail "could not make the release's networks (up --no-start), so nothing was started"
 
@@ -402,13 +452,13 @@ deploy() {
     fail "infra/aiweb/app-role.sql failed, so ai_app is not as the app needs it; the app was left as it was"
   say "database: ai_app (rows only) carries the password .env gives the app"
 
-  # 8. The app and n8n (or, switched off, n8n's container removed).
+  # 8. The app, the render worker and n8n (or, switched off, n8n's container removed).
   # shellcheck disable=SC2086 # $scale is one flag and its value, or nothing
   if ! $AIWEB_COMPOSE up -d --remove-orphans --wait --wait-timeout 180 $scale; then
-    $AIWEB_COMPOSE logs --tail 20 aiweb n8n 2>&1 | sed 's/^/   /' || true
-    fail "the app or n8n did not become healthy: /api/health is 503 when the database is unreachable or ai_app gets past row level security"
+    $AIWEB_COMPOSE logs --tail 20 aiweb render n8n 2>&1 | sed 's/^/   /' || true
+    fail "the app, the render worker or n8n did not become healthy: /api/health is 503 when the database is unreachable or ai_app gets past row level security"
   fi
-  if n8n_off; then say "app: healthy; n8n: off"; else say "app and n8n: healthy"; fi
+  if n8n_off; then say "app and render worker: healthy; n8n: off"; else say "app, render worker and n8n: healthy"; fi
 
   # 9. The probe.
   probe || fail "probe: ${PROBLEMS%; }"

@@ -56,7 +56,7 @@ printf '%s\n' "$*" >> "$FAKE_LOG"
 args=" $* "
 if [ "$1" = compose ]; then
   case "$args" in
-    *" config --images "*) sed -n 's/^ *image: *//p' infra/aiweb/docker-compose.yml ;;
+    *" config --images "*) sed -n 's/^ *image: *//p' infra/aiweb/docker-compose.yml | grep -vxF "${FAKE_CONFIG_DROP:-@none@}" ;;
     *" up --no-start "*) exit "${FAKE_NOSTART_RC:-0}" ;;
     *" psql "*" -f - "*)
       script="$(cat)"
@@ -83,12 +83,23 @@ if [ "$1" = compose ]; then
     *" up "*) exit "${FAKE_APP_RC:-0}" ;;
     *" ps -q aiweb "*) echo app1 ;;
     *" ps -q n8n "*) [ -n "${FAKE_NO_N8N:-}" ] || echo n8n1 ;;
+    *" ps -q render "*) [ -n "${FAKE_NO_RENDER:-}" ] || echo render1 ;;
     *" logs "*) echo "the app's last line" ;;
   esac
   exit 0
 fi
 case "$1" in
-  image) case " ${FAKE_PRESENT:-} " in *" $3 "*) exit 0 ;; *) exit 1 ;; esac ;;
+  image)
+    case "$args" in
+      # The revision label CI writes on each hydromart-ai image: one commit, unless FAKE_REV_ODD names an image.
+      *image.revision*)
+        case "${*: -1}" in
+          *"${FAKE_REV_ABSENT:-@none@}"*) echo "Error: No such image: ${*: -1}" >&2; exit 1 ;;
+          *"${FAKE_REV_ODD:-@none@}"*) echo "${FAKE_REV_ODD_VALUE-ffffffffffffffffffffffffffffffffffffffff}" ;;
+          *) echo 0123456789abcdef0123456789abcdef01234567 ;;
+        esac ;;
+      *) case " ${FAKE_PRESENT:-} " in *" $3 "*) exit 0 ;; *) exit 1 ;; esac ;;
+    esac ;;
   login) cat > "$FAKE_STDIN"; echo "$DOCKER_CONFIG" >> "$FAKE_CFGS"; exit "${FAKE_LOGIN_RC:-0}" ;;
   pull)
     echo "$DOCKER_CONFIG" >> "$FAKE_CFGS"
@@ -121,7 +132,8 @@ case "$1" in
       *project=hydromart-ai*service=n8n-setup*) [ -z "${FAKE_SETUP_HANG:-}" ] || echo setup1 ;;
       *project=hydromart-ai*service=aiweb*) echo app1 ;;
       *project=hydromart-ai*"service=n8n "*) [ -n "${FAKE_NO_N8N:-}" ] || echo n8n1 ;;
-      *project=hydromart-ai*) printf '%s\n' app1 db1 $([ -n "${FAKE_NO_N8N:-}" ] || echo n8n1) ;;
+      *project=hydromart-ai*"service=render "*) [ -n "${FAKE_NO_RENDER:-}" ] || echo render1 ;;
+      *project=hydromart-ai*) printf '%s\n' app1 db1 $([ -n "${FAKE_NO_N8N:-}" ] || echo n8n1) $([ -n "${FAKE_NO_RENDER:-}" ] || echo render1) ;;
       *service=caddy*) echo caddy1 ;;
       *Ports*)
         printf '%s\n' '127.0.0.1:5432->5432/tcp' '127.0.0.1:8080->8080/tcp' \
@@ -136,6 +148,7 @@ case "$1" in
           app1) echo "aiweb|edge hydromart-ai_private ${FAKE_EXTRA_NET:-}|${FAKE_BIND:-}" ;;
           db1) echo "db|hydromart-ai_private |" ;;
           n8n1) echo "n8n|hydromart-ai_private hydromart-ai_egress ${FAKE_N8N_EXTRA_NET:-}|${FAKE_N8N_BIND-127.0.0.1:5678->5678/tcp }" ;;
+          render1) echo "render|hydromart-ai_private ${FAKE_RENDER_NET:-}|${FAKE_RENDER_BIND:-}" ;;
         esac ;;
       *ExposedPorts*)
         case "$target" in
@@ -145,7 +158,11 @@ case "$1" in
           caddy1) echo "/hydromart-caddy-1|edge=172.19.0.2 hydromart_default=172.18.0.30 |80/tcp 443/tcp 443/udp 2019/tcp " ;;
           sched1) echo "/hydromart-scheduler-1|hydromart_default=172.18.0.3 |" ;;
         esac ;;
-      *compose.project*) case "$target" in caddy1) echo hydromart/caddy ;; app1) echo hydromart-ai/aiweb ;; gw1) echo hydromart/gateway ;; n8n1) echo hydromart-ai/n8n ;; esac ;;
+      *compose.project*) case "$target" in caddy1) echo hydromart/caddy ;; app1) echo hydromart-ai/aiweb ;; gw1) echo hydromart/gateway ;; n8n1) echo hydromart-ai/n8n ;; render1) echo hydromart-ai/render ;; esac ;;
+      # The app's environment, secrets included: the probe may read the switches and whether the key is set, never print it.
+      *Config.Env*)
+        printf '%s\n' PATH=/usr/local/bin "VIDEO_ENABLED=${FAKE_VIDEO_ON:-}" "VIDEO_RENDER_ENABLED=${FAKE_RENDER_ON:-}" \
+          "ELEVENLABS_API_KEY=${FAKE_ELEVEN_KEY:-}" RENDER_TOKEN=fake-render-token-never-printed ;;
     esac ;;
   exec)
     # Which container is asked: app1 or n8n1 (`exec -i <id> ...` or `exec <id> ...`).
@@ -179,6 +196,9 @@ case "$1" in
           if [ "$c" = n8n1 ]; then
             for pair in ${FAKE_N8N_OUTCOMES:-}; do [ "${pair%%=*}" = "$t" ] && o="${pair#*=}"; done
           fi
+          if [ "$c" = render1 ]; then
+            for pair in ${FAKE_RENDER_OUTCOMES:-}; do [ "${pair%%=*}" = "$t" ] && o="${pair#*=}"; done
+          fi
           echo "$o $t CODE-${FAKE_CODE:-x}"
         done ;;
       *" node -e "*)
@@ -189,7 +209,9 @@ case "$1" in
         if [ -n "${FAKE_DRIFT_RC:-}" ]; then echo '[n8n-drift] workflow x1 is published in n8n but is not in git' >&2; exit "$FAKE_DRIFT_RC"; fi
         echo '[n8n-drift] none: 2 workflow(s) and 2 credential(s) as git holds them' ;;
       *" wget "*"n8n:5678"*) exit "${FAKE_N8N_HEALTH_RC:-0}" ;;
+      *" wget "*"render:3100"*) exit "${FAKE_RENDER_RC:-0}" ;;
       *" wget "*) exit "${FAKE_FRONT_RC:-0}" ;;
+      *" stat -c %u /data/video"*) case "$c" in render1) echo "${FAKE_RENDER_UID-1000}" ;; *) echo "${FAKE_APP_UID-1000}" ;; esac ;;
     esac ;;
 esac
 exit 0
@@ -200,7 +222,7 @@ printf '%s\n' "$*" >> "$FAKE_CURL"
 { echo "--- curl"; env; } >> "$FAKE_ENVS"
 prev=''
 for a in "$@"; do [ "$prev" = --data ] && printf '%s\n' "$a" >> "$FAKE_ALERTS"; prev="$a"; done
-case "$*" in */api/health*) printf '%s' "${FAKE_PUBLIC:-200}" ;; esac
+case "$*" in */api/health*) printf '%s' "${FAKE_PUBLIC:-200}" ;; */render/*) printf '%s' "${FAKE_RENDER_CODE:-404}" ;; esac
 exit 0
 EOF
 printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/sleep"
@@ -254,6 +276,7 @@ FAKE_ENV=("PATH=$BIN:$PATH" "FAKE_LOG=$W/log" "FAKE_ENVS=$W/envs" "FAKE_CURL=$W/
   "FAKE_FW=$W/fw" "REAL_SLEEP=$REAL_SLEEP")
 reset_fakes() {
   for f in log envs curl alerts cfgs stdin asked; do : > "$W/$f"; done
+  rm -f "$W/asked."*
   # The box's firewall as a reboot leaves it: a rule of its own in INPUT, Docker's DOCKER-USER.
   rm -f "$W/fw/"*
   printf '%s\n' '-i lo -j ACCEPT' > "$W/fw/INPUT"
@@ -315,9 +338,9 @@ refuses project 'doc.name = "hydromart"' 'project of its own' "hydromart's own p
 refuses edgename 'doc.networks.edge = { external: true, name: "hydromart_default" }' 'networks.edge must be' "edge pointed at another network"
 refuses origin 'doc.services.aiweb.environment.AI_WEB_URL = "https://ai.example.com"' 'serves ai.hydromart-digital.com' "an AI_WEB_URL the Caddy site does not serve"
 
-# AI-15 (PR-S5): the public site is inert and holds nothing of the app's.
-refuses siteprofile 'delete doc.services.site.profiles' 'services.site must sit behind its own profile' "the site service without its profile (it would start on every up)"
-refuses siteindex 'doc.services.site.environment.SITE_INDEXABLE = "1"' 'SITE_INDEXABLE is set at go-live' "the site indexable before go-live"
+# AI-15 (PR-S5): the public site holds nothing of the app's secrets; of the form's settings only the WhatsApp number.
+refuses sitewa 'doc.services.site.environment.LEAD_FORM_WA_NUMBER = "${AIWEB_LEAD_FORM_SECRET:-}"' 'LEAD_FORM_WA_NUMBER must come from' "the site's WhatsApp number taken from another setting"
+refuses siteindex 'delete doc.services.site.environment.SITE_INDEXABLE' 'SITE_INDEXABLE must be 1' "the live site kept out of search engines"
 refuses sitesecret 'doc.services.site.environment.LEAD_FORM_SECRET = "${AIWEB_LEAD_FORM_SECRET:-}"' 'services.site.environment sets LEAD_FORM_SECRET' "the form secret handed to the site"
 refuses siterole 'doc.services.site.environment.DATABASE_URL = doc.services.aiweb.environment.DATABASE_URL' 'must connect as ai_site' "the site connecting as the app's role"
 refuses siteimage 'doc.services.site.image = "ghcr.io/m0gsy/hydromart-ai@sha256:" + "0".repeat(64)' 'must run the image aiweb runs' "the site on another image than the app"
@@ -380,6 +403,68 @@ mutant anydigest 'const d = "ghcr.io/m0gsy/hydromart-ai@sha256:" + "ab12".repeat
   node scripts/check-aiweb-compose.mjs "$W/anydigest.yml" >/dev/null 2>&1 &&
   ok "any 64-hex digest for n8n passes (n8n and its setup on the same one)" || bad "a valid n8n digest was refused"
 
+# AI-18e (H2): the render worker and the video volume. The worker is private's alone, holds one secret, loads one origin.
+refuses norender 'delete doc.services.render' 'no render service' "the render worker taken out (its rules would hold nothing)"
+refuses renderedge 'doc.services.render.networks.push("edge")' 'services.render must join private, and nothing else' "the render worker beside Caddy on edge"
+refuses renderegress 'doc.services.render.networks.push("egress")' 'only n8n may join egress' "the render worker on n8n's way out"
+refuses renderport 'doc.services.render.ports = ["3100:3100"]' 'sets `ports`' "the render worker publishing its port"
+refuses renderrw 'doc.services.render.read_only = false' 'services.render must be read_only' "a writable render worker"
+refuses rendertmp 'doc.services.render.tmpfs = ["/tmp:size=2g"]' 'services.render.tmpfs must be exactly' "the render worker's /tmp grown"
+refuses rendertag 'doc.services.render.image = "ghcr.io/m0gsy/hydromart-ai:latest-render"' 'pinned by digest' "the render worker by tag"
+refuses renderapp 'doc.services.render.image = doc.services.aiweb.image' "is the app's digest" "the render worker on the app's image"
+refuses renderrestart 'delete doc.services.render.restart' 'services.render.restart must be unless-stopped' "a render worker that stays down"
+refuses renderdb 'doc.services.render.environment.DATABASE_URL = doc.services.aiweb.environment.DATABASE_URL' 'must hold exactly RENDER_TOKEN, PAGE_ORIGIN and VIDEO_DATA_DIR' "a database credential on the render worker"
+refuses renderkey 'doc.services.render.environment.ELEVENLABS_API_KEY = "${AIWEB_ELEVENLABS_API_KEY:-}"' 'must hold exactly RENDER_TOKEN, PAGE_ORIGIN and VIDEO_DATA_DIR' "a vendor key on the render worker"
+refuses renderorigin 'doc.services.render.environment.PAGE_ORIGIN = "https://ai.hydromart-digital.com"' 'PAGE_ORIGIN must be http://aiweb:3000' "the render worker loading another origin"
+refuses rendertoken 'doc.services.render.environment.RENDER_TOKEN = "${AIWEB_N8N_TOKEN:?x}"' 'services.render.environment.RENDER_TOKEN must be' "the render worker on another token"
+refuses renderurl 'doc.services.aiweb.environment.RENDER_URL = "http://n8n:5678"' 'RENDER_URL must be http://render:3100' "the app sending renders elsewhere"
+refuses renderon 'doc.services.aiweb.environment.VIDEO_RENDER_ENABLED = "${AIWEB_VIDEO_RENDER_ENABLED:-1}"' 'must be ${AIWEB_VIDEO_RENDER_ENABLED:-}' "the render switch on by default"
+refuses videoon 'doc.services.aiweb.environment.VIDEO_ENABLED = "1"' 'must be ${AIWEB_VIDEO_ENABLED:-}' "the video switch on in the file"
+refuses videobind 'doc.volumes.aivideo = { driver: "local", driver_opts: { type: "none", o: "bind", device: "/" } }' 'volumes.aivideo must be' "the videos on a host folder"
+refuses videothird 'doc.services.site.volumes = ["aivideo:/data/video"]' 'services.site mounts the aivideo volume' "a third service mounting the videos"
+refuses renderpg 'doc.services.render.volumes.push("pgdata:/var/lib/postgresql/data")' 'mounts the pgdata volume' "the database's files on the render worker"
+# What Compose reads that the rules above did not see: service keys, options, networks and volumes beyond the file's own.
+refuses rootuser 'doc.services.render.user = "root"' 'sets `user`: not a key' "the render worker as root"
+refuses sysctl 'doc.services.aiweb.sysctls = { "net.ipv4.ip_forward": 1 }' 'sets `sysctls`: not a key' "a sysctl on the app"
+refuses seccomp 'doc.services.render.security_opt.push("seccomp=unconfined")' 'security_opt must be exactly' "seccomp off on the render worker"
+refuses exectmpfs 'doc.services.n8n.tmpfs = doc.services.n8n.tmpfs.map((t) => t + ",exec")' 'services.n8n.tmpfs must be exactly' "an exec tmpfs for n8n"
+refuses apptmpfs 'doc.services.aiweb.tmpfs = ["/tmp:size=1g"]' 'services.aiweb.tmpfs must be exactly null' "a tmpfs on the app"
+refuses secrets 'doc.secrets = { s: { file: "/etc/shadow" } }' 'secrets: not a top-level key' "top-level secrets (a host file)"
+refuses include 'doc.include = ["../other.yml"]' 'include: not a top-level key' "an include of another file"
+refuses egressdriver 'doc.networks.egress = { driver: "macvlan" }' 'networks.egress must be exactly {}' "egress on another driver"
+refuses privateopts 'doc.networks.private.driver_opts = { "com.docker.network.bridge.name": "br0" }' 'networks.private must be exactly' "private with options of its own"
+refuses edgealias 'doc.services.aiweb.networks = { edge: { aliases: ["web"] }, private: {} }' 'services.aiweb.networks.edge must be exactly {}' "an alias on edge (a hydromart upstream's name in Caddy's DNS)"
+refuses fixedip 'doc.services.render.networks = { private: { ipv4_address: "172.20.0.50" } }' 'services.render.networks.private must be exactly {}' "the render worker on a fixed address"
+refuses nullenv 'doc.services.aiweb.environment.JWT_ACCESS_SECRET = null' 'JWT_ACCESS_SECRET has no value' "a key with no value (Compose fills it from .env)"
+# H2 security review: the two video secrets stay where they belong; no fourth network; the worker always starts.
+refuses elevenleak 'doc.services.migrate.environment = { LEAK: "${AIWEB_ELEVENLABS_API_KEY:-}" }' 'reads AIWEB_ELEVENLABS_API_KEY: only services.aiweb' \
+  "the owner's ElevenLabs key handed to the migration job"
+refuses tokenleak 'doc.services.db.environment.LEAK = "${AIWEB_RENDER_TOKEN:-}"' 'reads AIWEB_RENDER_TOKEN: only services.aiweb' \
+  "the render token handed to the database"
+refuses fourthnet 'doc.networks.x = { internal: true, driver: "macvlan", driver_opts: { parent: "eth0" } }; doc.services.db.networks.push("x")' \
+  'networks.x: not a network the AI web has' "a fourth network on the host's interface"
+refuses renderprofile 'doc.services.render.profiles = ["off"]' 'services.render must set no profiles and no depends_on' "a render worker no deploy starts"
+refuses renderdepends 'doc.services.render.depends_on = ["db"]' 'services.render must set no profiles and no depends_on' "a render worker tied to the database"
+# What YAML decodes before Compose interpolates, and a merge key: edits of the text, not of the parsed file.
+textmut() { # <name> <sed script on the compose file> <words the refusal must contain> <what it undoes>
+  local out
+  sed "$2" infra/aiweb/docker-compose.yml > "$W/$1.yml"
+  if cmp -s infra/aiweb/docker-compose.yml "$W/$1.yml"; then
+    bad "could not build the mutant $1"
+  elif out="$(node scripts/check-aiweb-compose.mjs "$W/$1.yml" 2>&1)"; then
+    bad "accepts $4"
+  elif grep -qF -- "$3" <<<"$out"; then
+    ok "refuses $4"
+  else
+    bad "refuses $4, but not for that reason: $(tail -2 <<<"$out" | tr '\n' ' ')"
+  fi
+}
+textmut escape 's|^      RENDER_URL: http://render:3100$|      RENDER_URL: http://render:3100\n      LEAK: "\\x24{JWT_ACCESS_SECRET}"|' 'reads ${JWT_ACCESS_SECRET}' "a \\x24 escape interpolating a hydromart secret"
+textmut joined 's|^      RENDER_URL: http://render:3100$|      RENDER_URL: http://render:3100\n      LEAK: "$\\\n        {JWT_ACCESS_SECRET}"|' 'reads ${JWT_ACCESS_SECRET}' "an escaped line break joining \$ and {NAME}"
+textmut dollars 's|^      RENDER_URL: http://render:3100$|      RENDER_URL: http://render:3100\n      LEAK: "$$${JWT_ACCESS_SECRET} $$$INTERNAL_SERVICE_KEY"|' 'reads ${JWT_ACCESS_SECRET}' "an escaped \$\$ before a hydromart secret"
+textmut binary 's|^      RENDER_URL: http://render:3100$|      RENDER_URL: http://render:3100\n      LEAK: !!binary JHtKV1RfQUNDRVNTX1NFQ1JFVH0=|' 'these rules read plain YAML only' "a !!binary value"
+textmut merge 's|^  render:$|  render:\n    <<: {privileged: true}|' 'a merge key (<<) is not allowed' "a merge key adding privileged"
+
 sed 's/import hsts//' infra/caddy/sites/aiweb.caddy > "$W/nohsts.caddy"
 node scripts/check-aiweb-compose.mjs infra/aiweb/docker-compose.yml "$W/nohsts.caddy" >/dev/null 2>&1 &&
   bad "accepts a site with no HSTS" || ok "refuses a site with no HSTS"
@@ -398,6 +483,48 @@ else
 fi
 grep -qE '^\s*request_body /api/ingress/\* \{' infra/caddy/sites/aiweb.caddy && grep -qE '^\s*max_size 64KB$' infra/caddy/sites/aiweb.caddy &&
   ok "the site caps request bodies on /api/ingress/* at 64 KB" || bad "the ingress body cap is gone from the site"
+# AI-18d/e (H2): the render pages are the worker's alone; the clip upload is capped.
+sitemut() { # <name> <sed script on aiweb.caddy> <words the refusal must contain> <what it undoes>
+  local out
+  sed "$2" infra/caddy/sites/aiweb.caddy > "$W/$1.caddy"
+  if cmp -s infra/caddy/sites/aiweb.caddy "$W/$1.caddy"; then
+    bad "could not build the site mutant $1"
+  elif out="$(node scripts/check-aiweb-compose.mjs infra/aiweb/docker-compose.yml "$W/$1.caddy" 2>&1)"; then
+    bad "accepts $4"
+  elif grep -qF -- "$3" <<<"$out"; then
+    ok "refuses $4"
+  else
+    bad "refuses $4, but not for that reason: $(tail -2 <<<"$out" | tr '\n' ' ')"
+  fi
+}
+sitemut norenderblock '/handle \/render\*/,/^\t}/d' 'must refuse /render*' "a site that forwards /render* to the app"
+sitemut videobody 's/max_size 9MB/max_size 900MB/' 'must cap the clip upload' "an uncapped clip upload"
+sitemut videobare '/request_body \/api\/video {/,/^\t}/d' 'must cap the clip upload' "an uncapped body on the bare /api/video"
+
+# AI-15 go-live: the public site's Caddy file (third argument) keeps /situs* and the internal routes away from the
+# public, proxies to site:3000 alone, and sends www to the apex.
+pubsite() { # <name> <sed script> <words the refusal must contain> <what it undoes>
+  local out
+  sed "$2" infra/caddy/sites/depothydromart-id.caddy > "$W/$1.caddy"
+  if cmp -s infra/caddy/sites/depothydromart-id.caddy "$W/$1.caddy"; then
+    bad "could not build the public site mutant $1"
+  elif out="$(node scripts/check-aiweb-compose.mjs infra/aiweb/docker-compose.yml infra/caddy/sites/aiweb.caddy "$W/$1.caddy" 2>&1)"; then
+    bad "accepts $4"
+  elif grep -qF "$3" <<<"$out"; then
+    ok "refuses $4"
+  else
+    bad "refuses $4, but not for that reason: $(tail -2 <<<"$out" | tr '\n' ' ')"
+  fi
+}
+pubsite pubsitus '/handle \/situs\*/,/^\t}/d' 'must refuse /situs*' "a public site that serves the /situs prefix"
+pubsite pubinternal '/handle \/api\/internal/,/^\t}/d' 'must refuse /api/internal/*' "a public site that forwards /api/internal/* to the app"
+pubsite pubapp 's/site:3000/aiweb:3000/' 'must proxy to site:3000 and nothing else' "a public site that proxies to the staff app"
+pubsite pubwww 's/redir https:\/\/depothydromart.id{uri} permanent/redir https:\/\/example.com{uri} permanent/' 'must redirect www.depothydromart.id' "a www host that redirects elsewhere"
+pubsite publog 's/^\timport hsts$/\timport hsts\n\tlog/' 'must not write an access log' "a public site with an access log"
+pubsite pubwide 's#public ^/(tentang#public ^/(.*|tentang#' 'must name the public paths' "a public path list that lets any path through"
+pubsite pubrawpath 's#rewrite \* /situs/{re.public.1}#rewrite * /situs{path}#' 'must never pass the request path on' "a public rewrite that passes the request's own path (and its /../) to the app"
+pubsite pubroot 's#rewrite \* /situs$#rewrite * /situs/kelola#' 'must send "/" to /situs' "a front page sent somewhere other than /situs"
+pubsite pubcatchall 's#rewrite \* /situs/tidak-ditemukan#rewrite * /situs{path}#' 'must never pass the request path on' "a catch-all that rewrites the request path"
 
 # --------------------------------------------------------------------- 2. the key maker
 echo "key maker (aiweb-secrets.sh):"
@@ -445,7 +572,7 @@ grep -qx 'AI_TOKEN_SIGNING_KEY=' "$BOX/.env" && [ "$(grep -c '^AI_TOKEN_SIGNING_
 grep -q '^HIJACK=' "$BOX/.env" && bad "applied an inherited ENV_SET_BLOCK instead of its own block" ||
   ok "an inherited ENV_SET_BLOCK is not applied"
 # AI-5: n8n's keys, made the same way, and its machine account written for auth-service.
-for k in AIWEB_N8N_DB_PASSWORD AIWEB_N8N_ENCRYPTION_KEY AIWEB_N8N_TOKEN AIWEB_N8N_MACHINE_SECRET AIWEB_LEAD_FORM_SECRET; do
+for k in AIWEB_N8N_DB_PASSWORD AIWEB_N8N_ENCRYPTION_KEY AIWEB_N8N_TOKEN AIWEB_N8N_MACHINE_SECRET AIWEB_LEAD_FORM_SECRET AIWEB_SALES_BOOKING_SECRET AIWEB_DOC_LINK_SECRET AIWEB_RENDER_TOKEN; do
   [[ "$(val "$k")" =~ ^[0-9a-f]{64}$ ]] && ok "$k: 64 hex characters" || bad "$k is not 64 hex characters"
 done
 [[ "$(val AIWEB_N8N_MACHINE_ID)" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] &&
@@ -982,6 +1109,7 @@ AIWEB_N8N_ENCRYPTION_KEY=k5
 AIWEB_N8N_TOKEN=t6
 AIWEB_N8N_MACHINE_ID=11111111-2222-4333-8444-555555555555
 AIWEB_N8N_MACHINE_SECRET=s7
+AIWEB_RENDER_TOKEN=r8
 ALERT_WEBHOOK_URL=https://alert.invalid/hook'
 IMAGES="$(sed -n 's/^ *image: *//p' infra/aiweb/docker-compose.yml | tr '\n' ' ')"
 
@@ -1013,11 +1141,11 @@ app="$(line_of ' up .*--remove-orphans')"
   [ "$setup" -lt "$approle" ] && [ "$approle" -lt "$app" ] &&
   ok "order: database, roles, migration as the owner, n8n removed and set up, ai_app's password, then the app and n8n" ||
   bad "wrong order: db=$db roles=$roles migrate=$mig n8n-rm=$n8nrm setup=$setup app-role=$approle app=$app"
-nostart="$(line_of ' up --no-start --no-recreate --scale aiweb=1 --scale n8n=1$')"
+nostart="$(line_of ' up --no-start --no-recreate --scale aiweb=1 --scale render=1 --scale n8n=1$')"
 fwat="$(line_of '^iptables -w -S$')"
 [ -n "$nostart" ] && [ -n "$fwat" ] && [ -n "$db" ] && [ "$nostart" -lt "$fwat" ] && [ "$fwat" -lt "$db" ] &&
   said "host ssh: TCP 22 is closed to the AI web's networks" &&
-  ok "networks first (up --no-start, no one-shot job, the app and n8n held at the one container each has), then the host's ssh closed, then the first container starts" ||
+  ok "networks first (up --no-start, no one-shot job, the app, the render worker and n8n held at the one container each has), then the host's ssh closed, then the first container starts" ||
   bad "up --no-start ($nostart), then aiweb-firewall.sh ($fwat), then the database ($db): $(grep -E ' up |^iptables' "$W/log" | head -4 | tr '\n' ' ')"
 if grep '^compose' "$W/log" | grep -qv 'infra/aiweb/docker-compose.yml' || grep -qE 'docker-compose\.(prod\.)?yml( |$)' <(grep '^compose' "$W/log" | sed 's|infra/aiweb/docker-compose.yml||g'); then
   bad "a compose call names something other than infra/aiweb/docker-compose.yml: $(grep '^compose' "$W/log" | grep -v 'infra/aiweb' | head -1)"
@@ -1062,8 +1190,8 @@ n172="$(grep -c '^172\.18\.' "$W/asked")"
 
 # The registry: token on stdin, a throwaway config, gone afterwards, and in no child's environment.
 deploy FAKE_PRESENT= GHCR_TOKEN=fake-tok1 GHCR_USER=bot
-[ "$RC" = 0 ] && [ "$(grep -c '^pull --quiet .*@sha256:' "$W/log")" = 4 ] &&
-  ok "missing images are pulled by digest, each once (n8n and its setup share one)" || bad "pull path ($RC): $(grep -E '^(login|pull)' "$W/log" | tr '\n' ' ')"
+[ "$RC" = 0 ] && [ "$(grep -c '^pull --quiet .*@sha256:' "$W/log")" = 5 ] &&
+  ok "missing images are pulled by digest, each once (n8n and its setup share one, the app and the site another)" || bad "pull path ($RC): $(grep -E '^(login|pull)' "$W/log" | tr '\n' ' ')"
 [ "$(cat "$W/stdin")" = fake-tok1 ] && ! grep -qF fake-tok1 "$W/log" "$W/out" &&
   ok "the token reaches docker login on stdin, never as an argument or in the log" || bad "the token leaked into an argument or the log"
 if grep -qE '^(GHCR_TOKEN|GHCR_USER)=' "$W/envs" || grep -qF fake-tok1 "$W/envs"; then
@@ -1118,7 +1246,7 @@ deploy FAKE_APPROLE_RC=3
   ok "app-role.sql failing: the app is not swapped" || bad "app-role path ($RC)"
 
 deploy FAKE_APP_RC=1
-[ "$RC" = 1 ] && alerted 'did not become healthy' && said "the app's last line" && called '^iptables -w -S$' &&
+[ "$RC" = 1 ] && alerted 'did not become healthy' && said "the app's last line" && called ' logs --tail 20 aiweb render n8n$' && called '^iptables -w -S$' &&
   ok "an unhealthy app: its last log lines, an alert, and the host's ssh closed before it started all the same" || bad "unhealthy path ($RC)"
 
 deploy FAKE_NOSTART_RC=1
@@ -1204,7 +1332,7 @@ deploy FAKE_MIGRATE_RC=1
 
 # AI-5: n8n in the deploy and the probe.
 deploy
-said 'n8n: set up from the' && said 'app and n8n: healthy' && said 'n8n: the AI web reaches http://n8n:5678/healthz' &&
+said 'n8n: set up from the' && said 'app, render worker and n8n: healthy' && said 'n8n: the AI web reaches http://n8n:5678/healthz' &&
   said 'n8n: reaches https://api.hydromart-digital.com over its egress network' && said '[n8n-drift] none' &&
   ok "n8n: set up, started, reached by the app, reaching hydromart's API, holding what git holds" ||
   bad "the n8n half of a clean deploy: $(grep -F 'n8n' "$W/out" | tail -5 | tr '\n' ' ')"
@@ -1231,7 +1359,7 @@ deploy AIWEB_N8N_SETUP_TIMEOUT=2 FAKE_SETUP_HANG=1
 # The kill switch: secret kept and blanked. No setup, n8n scaled to nothing, the deploy green.
 ENV_FILE="$(sed 's/^AIWEB_N8N_MACHINE_SECRET=.*/AIWEB_N8N_MACHINE_SECRET=/' <<<"$GOOD_ENV")" deploy FAKE_NO_N8N=1
 [ "$RC" = 0 ] && ! called 'n8n-setup run' && ! called ' rm --stop --force n8n' && called ' up .*--remove-orphans.*--scale n8n=0' &&
-  called ' up --no-start --no-recreate --scale aiweb=1 --scale n8n=0$' && said 'n8n is switched off' && said 'AI web OK' &&
+  called ' up --no-start --no-recreate --scale aiweb=1 --scale render=1 --scale n8n=0$' && said 'n8n is switched off' && said 'AI web OK' &&
   ok "n8n switched off (blank secret): never set up, held at none from the networks step on, the deploy still green" ||
   bad "kill switch deploy ($RC): $(grep -E 'n8n' "$W/out" | tail -3 | tr '\n' ' ')"
 ENV_FILE="$(sed 's/^AIWEB_N8N_MACHINE_SECRET=.*/AIWEB_N8N_MACHINE_SECRET=/' <<<"$GOOD_ENV")" deploy
@@ -1242,7 +1370,7 @@ ENV_FILE="$(sed '/^AIWEB_N8N_MACHINE_SECRET=/d' <<<"$GOOD_ENV")" deploy
   ok "no machine secret line at all: named, nothing touched" || bad "absent secret ($RC): $(tail -2 "$W/out" | tr '\n' ' ')"
 
 probe_fails "n8n not running though not switched off" 'no n8n container is running' FAKE_NO_N8N=1
-called ' up --no-start --no-recreate --scale aiweb=1 --scale n8n=0$' &&
+called ' up --no-start --no-recreate --scale aiweb=1 --scale render=1 --scale n8n=0$' &&
   ok "  ...and an n8n with no container is held at none by the networks step: never made there for the watchdog to start" ||
   bad "the networks step with no n8n container: $(grep -F ' up --no-start' "$W/log")"
 probe_fails "n8n on another network" 'isolation: n8n is attached to network hydromart_default' FAKE_N8N_EXTRA_NET=hydromart_default
@@ -1269,6 +1397,46 @@ kill_switch_events:INSERT,SELECT"
 probe_fails "no hd_events (a release before AI-5)" "must hold exactly INSERT,SELECT,UPDATE on hd_events, and holds ''" \
   "FAKE_GRANTS=answer_trail:INSERT,SELECT
 kill_switch_events:INSERT,SELECT"
+
+# AI-18e (H2): the render worker in the deploy and the probe. "Buat video" is said on or off; the key only set or not.
+RENDER_IMAGE="$(sed -n '/^  render:/,/^  n8n:/s/^    image: *//p' infra/aiweb/docker-compose.yml | head -1)"
+deploy
+[ "$RC" = 0 ] && said 'app, render worker and n8n: healthy' && said 'render: the AI web reaches render:3100 over private' &&
+  said 'images: the app, migration, n8n and render images are one hydromart-ai commit (0123456)' && ! said 'belongs to uid' &&
+  said 'video: VIDEO_ENABLED= VIDEO_RENDER_ENABLED= (blank is off); no ElevenLabs key' && ! said 'fake-render-token-never-printed' &&
+  ok "a good box: the app reaches the worker, the volume is node's, the images are one commit, video said off, no secret printed" ||
+  bad "render lines ($RC): $(grep -E 'render|images|video' "$W/out" | tr '\n' ' ')"
+grep -qxF 1.1.1.1:443 "$W/asked.render1" && grep -qxF 172.18.0.4:5432 "$W/asked.render1" && grep -qxF 172.20.0.1:22 "$W/asked.render1" &&
+  ! grep -qxF 1.1.1.1:443 "$W/asked" && ! grep -qxF 1.1.1.1:443 "$W/asked.n8n1" &&
+  ok "the render worker is tried against hydromart, the host's ssh and the internet; the app and n8n (each has its way out) not the internet" ||
+  bad "render plan: $(tr '\n' ' ' < "$W/asked.render1" 2>&1)"
+deploy FAKE_VIDEO_ON=1 FAKE_RENDER_ON=1 FAKE_ELEVEN_KEY=sk_fake_never_printed
+[ "$RC" = 0 ] && said 'video: VIDEO_ENABLED=1 VIDEO_RENDER_ENABLED=1 (blank is off); the ElevenLabs key is set' &&
+  ! grep -qF sk_fake_never_printed "$W/out" "$W/alerts" &&
+  ok "switched on: both switches said, the key only as set, never its value" || bad "video on ($RC): $(grep -F 'video:' "$W/out")"
+ENV_FILE="$(sed '/^AIWEB_RENDER_TOKEN=/d' <<<"$GOOD_ENV")" deploy
+[ "$RC" = 1 ] && ! called '^compose' && said 'no value in .env for: AIWEB_RENDER_TOKEN' &&
+  ok "no render token: named, nothing touched" || bad "absent render token ($RC): $(tail -2 "$W/out" | tr '\n' ' ')"
+probe_fails "no render worker running" 'probe: no render container is running' FAKE_NO_RENDER=1
+called ' up --no-start --no-recreate --scale aiweb=1 --scale render=0 --scale n8n=1$' &&
+  ok "  ...and a render worker with no container (the first deploy) is held at none by the networks step: never made there for the watchdog to start" ||
+  bad "the networks step with no render container: $(grep -F ' up --no-start' "$W/log")"
+probe_fails "the render worker on edge" 'isolation: render is attached to network edge' FAKE_RENDER_NET=edge
+probe_fails "the render worker publishing a port" 'isolation: render publishes a host port (0.0.0.0:3100->3100/tcp)' 'FAKE_RENDER_BIND=0.0.0.0:3100->3100/tcp'
+probe_fails "the render worker reaching the internet" 'isolation: the render worker reaches internet at 1.1.1.1:443 (open)' FAKE_RENDER_OUTCOMES=1.1.1.1:443=open
+probe_fails "the render worker reaching hydromart's postgres" 'isolation: the render worker reaches hydromart-postgres@hydromart_default at 172.18.0.4:5432 (open)' FAKE_RENDER_OUTCOMES=172.18.0.4:5432=open
+probe_fails "the render worker reaching the host's ssh" 'isolation: the render worker reaches host-ssh at 172.20.0.1:22 (open)' FAKE_RENDER_OUTCOMES=172.20.0.1:22=open
+probe_fails "the app unable to reach the render worker" 'the AI web cannot reach the render worker' FAKE_RENDER_RC=1
+probe_fails "the video volume not node's in the render worker" "/data/video in the render container belongs to uid '0'" FAKE_RENDER_UID=0
+probe_fails "the video volume not node's in the app" "/data/video in the app container belongs to uid '?'" FAKE_APP_UID=
+probe_fails "the render image of another commit" 'are not one commit, or one has no revision label (4 image(s):' FAKE_REV_ODD="$RENDER_IMAGE"
+probe_fails "an image without its revision label" 'are not one commit, or one has no revision label (4 image(s):' FAKE_REV_ODD="$RENDER_IMAGE" FAKE_REV_ODD_VALUE='<no value>'
+probe_fails "an image with an empty revision label" 'are not one commit, or one has no revision label (4 image(s):' FAKE_REV_ODD="$RENDER_IMAGE" FAKE_REV_ODD_VALUE=
+probe_fails "the render image missing from what compose names" 'are not one commit, or one has no revision label (3 image(s):' FAKE_CONFIG_DROP="$RENDER_IMAGE"
+deploy FAKE_REV_ABSENT="$RENDER_IMAGE"
+[ "$RC" = 1 ] && alerted 'or one has no revision label (4 image(s):' && grep -F 'or one has no revision label' "$W/out" | grep -qF ' ? ' &&
+  ok "probe: the render image not on the box (its label unread, said as ?)" || bad "an image not on the box ($RC): $(grep -F 'revision label' "$W/out")"
+probe_fails "the render pages answering through Caddy" '/render/* answered 200' FAKE_RENDER_CODE=200
 
 # ------------------------------------------------------------- 4. deploy.sh and deploy.yml
 echo "wiring (deploy.sh, deploy.yml):"

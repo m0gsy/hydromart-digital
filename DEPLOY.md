@@ -314,18 +314,19 @@ answers 404 for `/api/internal/*` (n8n's alarm route is the app's alone).
   read-only count): over sealed secrets a new key would be data loss, so it writes nothing,
   alerts, and the old key comes back from the `.env` backup. The second pulls any missing image
   by digest (logged in with the Deploy job's own token, logged out at once), makes every network
-  the release uses without starting anything (`up --no-start --no-recreate`, the app and n8n held
-  at the containers they have), closes the host's ssh to those networks
+  the release uses without starting anything (`up --no-start --no-recreate`, the app, the render
+  worker and n8n held at the containers they have), closes the host's ssh to those networks
   ([below](#the-hosts-ssh-closed-to-the-ai-web)) before any container of the project starts on
   them, starts the
   database, applies [`infra/aiweb/roles.sql`](infra/aiweb/roles.sql) (`ai_owner` owns database
   `ai` and migrates; `ai_app` exists; `n8n` owns database `n8n`; each role may connect to its own
   database only), migrates as `ai_owner` (15 minutes at most), removes n8n and runs `n8n-setup`
   (5 minutes at most), only then gives `ai_app` its password
-  ([`infra/aiweb/app-role.sql`](infra/aiweb/app-role.sql), row privileges only), starts the app
-  and n8n until both are healthy, and probes. The probe tries every address of every running
-  hydromart container on every TCP port it exposes, from inside the app's container and again
-  from inside n8n's: only no answer at all (a timeout) or no route counts as isolated, while a
+  ([`infra/aiweb/app-role.sql`](infra/aiweb/app-role.sql), row privileges only), starts the app,
+  the render worker and n8n until all are healthy, and probes. The probe tries every address of
+  every running hydromart container on every TCP port it exposes, from inside the app's container
+  and again from inside n8n's and the render worker's (which must not reach the internet either:
+  see ["Buat video"](#buat-video-on-production-ai-18-h2)): only no answer at all (a timeout) or no route counts as isolated, while a
   connection or a refusal is a breach, and each one's own database must open or the probe counts
   itself blind. It also checks that only Caddy and `aiweb` sit on `edge` and only n8n on its
   `egress` network, that nothing publishes a host port but n8n's editor on `127.0.0.1:5678`, that
@@ -340,9 +341,10 @@ answers 404 for `/api/internal/*` (n8n's alarm route is the app's alone).
   (again when the reason or the release changes, else weekly) and leaves the AI web as it was:
   a refused pull or a failed migration does not touch the running app, nor the password it
   connects with. deploy.sh stops the step after 30 minutes.
-- **A release is a PR** that changes the three `ghcr.io/m0gsy/hydromart-ai@sha256:` digests in
-  the compose file: the app, `migrate`, and n8n (one digest on both `n8n` and `n8n-setup`);
-  hydromart-ai's CI prints all three for every commit on its main. To go back, revert that PR; a
+- **A release is a PR** that changes the four `ghcr.io/m0gsy/hydromart-ai@sha256:` digests in
+  the compose file: the app (on `aiweb` and `site`), `migrate`, n8n (one digest on both `n8n`
+  and `n8n-setup`) and the render worker; hydromart-ai's CI prints them for every commit on its
+  main, and the probe fails a release whose four images are not one commit. To go back, revert that PR; a
   migration it applied stays applied, so every AI web migration must be expand/contract: the
   release before it must still run on the new schema. n8n's workflows go back with it: its
   setup publishes the reverted image's copy of git.
@@ -366,6 +368,10 @@ bash scripts/backup-aiweb-db.sh --drill # restore the newest AI web dump into a 
 bash scripts/aiweb-n8n-check.sh         # n8n's drift, its machine secret's day, 2FA on every account (the 04:40 job)
 dca logs -f n8n                         # n8n's own log (a failed run is kept ~72 h, readable in the editor)
 ```
+
+`--probe` reads `.env` through Compose: when a key the file requires (`:?`, such as
+`AIWEB_RENDER_TOKEN`) is missing, every Compose call fails and the probe says "no aiweb container is
+running". `dca config -q` names the key; a deploy makes it.
 
 #### n8n (AI-5)
 
@@ -657,10 +663,19 @@ The public site is a second service of the AI web's own image, `site` in
 [`infra/aiweb/docker-compose.yml`](infra/aiweb/docker-compose.yml): `SITE_MODE=live`, `SITE_URL=https://depothydromart.id`,
 `SITE_INDEXABLE` unset, connecting as `ai_site` (reads `site_live_pages` and `site_live_claims`, counts hits in
 `site_daily_hits`, nothing else; [`app-role.sql`](infra/aiweb/app-role.sql) puts exactly that back after every migration;
-its password is `AIWEB_DB_SITE_PASSWORD`, made by `scripts/aiweb-secrets.sh`). **Until go-live it is inert**: its
-`profiles: ["site"]` keeps `up` from starting it, there is no Caddy site file for `depothydromart.id`, and the
-staff host `ai.hydromart-digital.com` answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs` refuses the service
-without the profile, so going live is a deliberate PR. Preview needs none of this: staging runs `SITE_MODE=preview`.
+its password is `AIWEB_DB_SITE_PASSWORD`, made by `scripts/aiweb-secrets.sh`). **Live since the go-live PR (7 Dec 2026)**:
+no profile, so `up` starts it; Caddy serves `depothydromart.id` from
+[`infra/caddy/sites/depothydromart-id.caddy`](infra/caddy/sites/depothydromart-id.caddy). `site` runs the whole app
+image, so that file is its wall: only the site's own public paths pass, mapped onto the app's `/situs` routes (`/` to
+`/situs`, the seven pages such as `/peluang` to `/situs/peluang`, `/skrip/*`, `/font/*`, `/brand/*`, `/_hit`,
+`/robots.txt`, `/sitemap.xml`), `/api/health` passes as it is, and everything else (`/situs*` and `/api/internal*`
+included) gets the site's own 404 page from a fixed address. Every address sent to the app is fixed or built from the
+list's match on the cleaned path, never from the request's own path, so a `/../` cannot reach a path the list does not
+name; no redirect is sent but `www` to the apex. The staff host `ai.hydromart-digital.com`
+still answers 404 for `/situs*`. `scripts/check-aiweb-compose.mjs` holds the Caddy file's blocks in place (its third
+argument). The pages' WhatsApp buttons read `AIWEB_LEAD_FORM_WA_NUMBER`,
+the one form setting the `site` service gets. Preview needs none of this: staging runs `SITE_MODE=preview`. The steps
+below are how it went live; step 5 (indexing) and step 6 (back out) still apply.
 
 **Merging this PR:** the `db` service gains an environment key (`AIWEB_DB_SITE_PASSWORD`), so the first deploy after it
 recreates the AI web's database container: a short database restart (the app reconnects). Merge it after 21:00 WIB.
@@ -692,10 +707,15 @@ screen-reader test). Then, in this order:
    the second starts `site`. `aiweb-deploy.sh` accepts `site` on `edge` (with `aiweb` and Caddy) and probes the rest as
    before. Check `https://depothydromart.id/api/health`, `/situs` paths answering 404 on the staff host, and `site_daily_hits`
    counting.
-5. **Indexing last.** `SITE_INDEXABLE=1` is a separate, later PR (it also teaches the check this one key) after G8 is
-   signed and the page copy is final; until then `robots.txt` says `Disallow: /` and responses carry `noindex`.
-6. **Back out.** Re-add the profile (or `docker compose ... rm --stop --force site`) and delete the Caddy site file; the
-   staff host and its data are untouched. `scripts/backup-aiweb-db.sh --drill` already counts `site_pages` (6) and at
+5. **Indexing last.** `SITE_INDEXABLE=1` came in its own PR, which also taught the check this one key. It landed after the
+   seven pages were checked at 390 and 1280 px; by the owner's decision of 7 Dec 2026 it did not wait for G8. Since then
+   `robots.txt` lets search engines in and names `/sitemap.xml`, and pages carry no `noindex`. Submit the sitemap in Search
+   Console once it is deployed. To take the site out of search again, drop the key from the compose and the check, then
+   deploy.
+6. **Back out.** Revert the go-live PR and deploy. The revert puts the profile back on `site` and removes the Caddy site
+   file together with the check's rules for it, so Caddy stops serving the name; a `site` container still running is out
+   of the public's reach until `docker compose ... rm --stop --force site` removes it. The staff host and its data are
+   untouched. `scripts/backup-aiweb-db.sh --drill` already counts `site_pages` (6) and at
    most one LIVE version per page after every restore.
 
 #### Switching on the AI web's external gates
@@ -725,8 +745,47 @@ here, never values. Webhooks are registered at Meta for the host `https://ai.hyd
   and `agent:sales-asisten`, and the LLM key lines are the ones in "The AI web".
 - **Ads.** `AIWEB_ADS_ENABLED=true`. Nothing is sent to Meta: the person types an ad in by hand, and the LIVE mark still
   needs the recorded legal opinion and the verified Meta business account on `/iklan/gerbang`.
+- **Further switches (all blank = off).** Production and staging pass these too, and each stays blank until the owner turns
+  it on with `ENV_SET_BLOCK` + `env-set` + deploy: `AIWEB_SALES_SEQUENCES_ENABLED`, `AIWEB_SALES_BOOKING_ENABLED`,
+  `AIWEB_QUOTES_ENABLED`, `AIWEB_QUOTE_WA_ENABLED`, `AIWEB_DOC_LINKS_MODE`, `AIWEB_INVOICES_ENABLED`,
+  `AIWEB_INVOICE_REMINDERS_ENABLED`, `AIWEB_PARTNER_REMINDERS_ENABLED`, `AIWEB_ATTRIBUTION_ENABLED`, `AIWEB_VIDEO_ENABLED`,
+  `AIWEB_UPSELL_ENABLED` (staging: the same names with `STAGING_`). `AIWEB_SALES_BOOKING_SECRET` and `AIWEB_DOC_LINK_SECRET`
+  are made on the box by `scripts/aiweb-secrets.sh` when absent (never set by hand); `AIWEB_DOC_LINK_SECRET_NEXT` is set only
+  during a rotation. The app's `SITE_URL` is fixed to `https://depothydromart.id` in production compose.
 - **The privacy URL.** `AIWEB_SITE_PRIVACY_URL` defaults to `https://ai.hydromart-digital.com/kebijakan-privasi`; set it
   only to move the policy elsewhere (the staging default is the same path on `staging-ai.hydromart-digital.com`).
+
+#### "Buat video" on production (AI-18, H2)
+
+Shipped off. The render worker `render` (hydromart-ai's `-render` image: Chromium and ffmpeg) runs
+on `private` only, read-only, with no way out, and holds one secret, `AIWEB_RENDER_TOKEN` (made by
+the key maker on the first deploy). It opens the app's `/render` pages at `http://aiweb:3000`. Caddy
+answers `/render*` with 404 and reads no `/api/video/*` body past 9 MB (a clip arrives in 8 MiB
+chunks). The clips, narration and MP4s are on the `aivideo` volume (`/data/video`, the app and the
+worker only, not backed up; the daily purge and the 20 GB quota are the app's). The app reaches
+ElevenLabs itself over `edge`: production has no proxy. The worker may use up to 1.5 GB while it
+renders and little when idle.
+
+The probe also checks that the worker sits on `private` alone and reaches neither hydromart, the
+host's ssh nor the internet; that the app reaches `render:3100`; that `/data/video` belongs to uid
+1000 in both; that the four hydromart-ai images are one commit (their revision labels); and that
+the public URL answers `/render/*` with 404. It prints both switches and whether the ElevenLabs key
+is set, never the key.
+
+**Switching it on waits for a second person at HQ.** The STPW claim (`perusahaan.stpw`) and every
+video must be approved by someone other than its maker; one person signing in twice does not count.
+Only after that gate: the owner types `AIWEB_VIDEO_ENABLED=true`, `AIWEB_VIDEO_RENDER_ENABLED=true`
+and `AIWEB_ELEVENLABS_API_KEY=<the owner's production key>` into the `ENV_SET_BLOCK` secret, then
+runs Deploy `env-set` (no services) and `deploy`; the AI web step recreates the app with them. The
+voice defaults to Zan and the model to `eleven_v4` (`AIWEB_VIDEO_VOICE_ID` and
+`AIWEB_VIDEO_TTS_MODEL` override them).
+
+**Switching it off:** `AIWEB_VIDEO_ENABLED=` (blank, line kept) through the same two steps; the
+worker stays up, idle. A new key goes the same way. The watchdog starts a stopped worker again, as
+it does the app. Reverting the whole H2 PR (the compose file and the scripts together: the deploy
+holds `--scale render`, which Compose refuses for a service the file no longer has) removes the
+worker on the next deploy (`--remove-orphans`); the `aivideo` volume stays until
+`docker volume rm hydromart-ai_aivideo`.
 
 #### The host's ssh, closed to the AI web
 
@@ -787,10 +846,12 @@ https://staging-ai.hydromart-digital.com, behind one login. Everything in it is 
 hydromart (`infra/aiweb-staging/mock/`) plays hydromart-digital's sign-in and API with invented
 people, n8n's workflows are pointed at it, and its database is its own. It has no production
 secret, no production data and no way to reach production, the production AI web, the internet
-or the host's ssh (the probe proves each after every deploy). It is its own compose project,
-`hydromart-ai-staging` (`infra/aiweb-staging/docker-compose.yml`): `db`, `staging-aiweb`,
-`hydromart-mock`, `n8n`, and the one-shots `migrate` and `n8n-setup`; about 1.4 GB at most (a gate
-holds the budget at 1.5 GB). Its data is not backed up and nothing pages anyone: `restart:
+or the host's ssh (the probe proves each after every deploy); its one door out is `tts-proxy`, which
+tunnels the narration to api.elevenlabs.io:443 and to nothing else (owner, 8 December 2026). It is
+its own compose project, `hydromart-ai-staging` (`infra/aiweb-staging/docker-compose.yml`): `db`,
+`staging-aiweb`, `hydromart-mock`, `n8n`, the render worker `staging-render`, `tts-proxy`, and the
+one-shots `migrate` and `n8n-setup`; their memory limits add up to about 2.4 GB (a gate holds the
+budget at 2.5 GB), 1 GB of it the render worker's, used only while it renders. Its data is not backed up and nothing pages anyone: `restart:
 unless-stopped` and the next deploy keep it up; a failed staging step raises one alert, "staging AI
 web ... NOT deployed", and never fails hydromart's deploy.
 
@@ -814,14 +875,15 @@ staging step. Delete the secret and deploy `staging-deploy` and staging is OFF: 
 removed (data kept), the login file is gone and the site is 401 for everyone: that is the way to give
 the memory back. Set it again and the same mode brings it up.
 
-**A new hydromart-ai release.** Change the three digests (app, migration job, n8n) in
-`infra/aiweb-staging/docker-compose.yml` in a PR; the deploy after its merge runs it on staging.
-Try it there. Then a second PR copies the same three digests into `infra/aiweb/docker-compose.yml`.
+**A new hydromart-ai release.** Change the four digests (app, migration job, n8n, render worker) in
+`infra/aiweb-staging/docker-compose.yml` in a PR; the deploy after its merge runs it on staging, and
+its probe checks that the four images carry one commit (their `org.opencontainers.image.revision`).
+Try it there. Then a second PR copies the same digests into `infra/aiweb/docker-compose.yml`.
 CI warns (never fails) when a production pin was never pinned on staging first
 (`scripts/check-aiweb-promotion.mjs`).
 
 **Reset.** Deploy workflow, mode `staging-reset`, `confirm` = `staging`: drops staging's containers
-and volumes (its database and n8n's) and deploys it again from nothing. The fake hydromart forgets
+and volumes (its database, n8n's and the video files) and deploys it again from nothing. The fake hydromart forgets
 its codes and counters at every restart by itself.
 
 **n8n's editor.** On the box's loopback only, port 5679 (production's is 5678):
@@ -835,9 +897,28 @@ alone. The keys are made by `scripts/aiweb-staging-secrets.sh` when their lines 
 `.env`, and it refuses (writing nothing) any staging value equal to a production AI web value, or
 the mock's signing key being the same key as production's `AI_TOKEN_SIGNING_KEY`.
 
-**Memory and a quiet failure.** Steady state is at most about 1.4 GB. While a deploy runs, the
-migration job runs beside the running app (and n8n's setup runs while n8n is removed), so the peak
-is about 1.8 GB; the box had about 12.5 GB available when this was measured (24 November 2026).
+**"Buat video" (AI-18b to AI-18f).** Off until the owner switches it on. The render worker
+(`staging-render`, hydromart-ai's `-render` image: Chromium and ffmpeg) sits on `private` only and holds
+one secret, `STAGING_RENDER_TOKEN` (made by the key maker, refused when it equals production's
+`AIWEB_RENDER_TOKEN`). It opens the app's `/render` pages at `http://aiweb:3000`, and Caddy answers
+`/render*` with 404. The clips, narration and MP4s are on the `aivideo-staging` volume (`/data/video`,
+the app and the worker only, not backed up; the daily purge and the 20 GB quota are the app's). To switch
+it on, put `STAGING_VIDEO_ENABLED=true`, `STAGING_VIDEO_RENDER_ENABLED=true` and
+`STAGING_ELEVENLABS_API_KEY=<the owner's STAGING key>` in the `ENV_SET_BLOCK` secret, then run Deploy
+`env-set` (no services) and `staging-deploy`. The key maker refuses a staging ElevenLabs key equal to
+production's `AIWEB_ELEVENLABS_API_KEY`. The voice defaults to Zan and the model to `eleven_v4`
+(`STAGING_VIDEO_VOICE_ID` and `STAGING_VIDEO_TTS_MODEL` override them on staging). The narration
+reaches ElevenLabs only through `tts-proxy` (`infra/aiweb-staging/tts-proxy/proxy.mjs`, alone on the
+`egress-tts` network). It refuses every other host or port, and logs each refusal as
+`tts-proxy: refused CONNECT "<target>"`. A staging call to any other https host fails there instead of
+on a missing route. It dials only a public address: a DNS answer inside the box is logged as
+`tts-proxy: api.elevenlabs.io did not answer (ENOTPUBLIC)`.
+
+**Memory and a quiet failure.** The memory limits add up to about 2.4 GB. At steady state much less is
+used: the render worker starts Chromium and ffmpeg only for a render. While a deploy
+runs, the migration job runs beside the running app (and n8n's setup runs while n8n is removed), so the
+peak is about 400 MB above that. The box had about 12.5 GB available when this was measured (24 November
+2026).
 Without a certificate or DNS for staging-ai yet, the probe says "the password was answered 000"
 (no answer): one alert, said again only when the text changes or after a week (`alert_once`).
 
