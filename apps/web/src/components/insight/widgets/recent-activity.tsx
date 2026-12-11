@@ -48,7 +48,11 @@ export function RecentActivityCard({ ctx }: { ctx: InsightCtx }) {
                   }`}
                 >
                   {t(`insight.activity.status.${x.status}`)} ·{' '}
-                  {x.isWalkIn ? t('insight.activity.counter') : t('insight.activity.app')}
+                  {x.isWalkIn
+                    ? t('insight.activity.counter')
+                    : x.isPickup
+                      ? t('pickupOps.channel')
+                      : t('insight.activity.app')}
                   {x.depotId && depotNames[x.depotId] ? ` · ${depotNames[x.depotId]}` : ''}
                 </p>
               </div>

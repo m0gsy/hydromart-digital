@@ -42,6 +42,8 @@ interface DailyExportRow {
   discountIdr: number;
   totalIdr: number;
   isWalkIn: boolean;
+  /** Collected at the depot. A server that predates the flag leaves it out, which reads as a delivery. */
+  isPickup?: boolean;
 }
 
 // A function of `t`, not a constant: these are the CSV column headers an operator opens
@@ -59,6 +61,7 @@ const dailyHeaders = (t: (k: string) => string) => [
   t('hrFix.depotReports.discount'),
   t('hrFix.depotReports.total'),
   t('hrFix.depotReports.counterSale'),
+  t('pickupOps.exportColumn'),
 ];
 
 const dailyRow = (r: DailyExportRow): CsvCell[] => [
@@ -74,6 +77,8 @@ const dailyRow = (r: DailyExportRow): CsvCell[] => [
   r.discountIdr,
   r.totalIdr,
   r.isWalkIn ? 'YA' : '',
+  // An app order collected at the depot. A counter pick-up is already marked above.
+  r.isPickup && !r.isWalkIn ? 'YA' : '',
 ];
 
 /**

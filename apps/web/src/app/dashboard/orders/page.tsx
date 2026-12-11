@@ -9,7 +9,7 @@ import { OrderDetail } from '@/components/dashboard/order-detail';
 import { Badge, Button, Card, CenterState, ErrorState, Input, ListFooter, Money, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
-import { statusLabel, tone } from '@/lib/order-status';
+import { isPickupOrder, statusLabel, tone } from '@/lib/order-status';
 import { can } from '@/lib/roles';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
@@ -71,6 +71,10 @@ function QueueRow({ order, selected, onSelect, onDetail }: {
         <div className="flex items-center gap-2">
           <span className="font-mono text-sm font-semibold tabular-nums">{order.orderNumber}</span>
           <Badge tone={TONE_BADGE[tone(order.status)]}>{statusLabel(order.status)}</Badge>
+          {/* The same small marker as the order sheet: this one is collected at the depot, no courier. */}
+          {isPickupOrder(order) && !order.isWalkIn && (
+            <Badge tone="neutral">{t('pickupOps.badge')}</Badge>
+          )}
         </div>
         <p className="text-xs text-[color:var(--text-muted)]">
           {[

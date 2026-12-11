@@ -461,6 +461,8 @@ export interface OrderItem {
   productName: string;
   sku: string;
   unit: string;
+  /** A refillable galon line: the count an "ambil sendiri" handover accepts empties against. */
+  isGallon?: boolean;
   unitPrice: number;
   quantity: number;
   lineTotal: number;
@@ -1246,6 +1248,8 @@ export interface RecentActivity {
     status: string;
     total: number;
     isWalkIn: boolean;
+    /** Collected at the depot ("ambil sendiri"). Absent on a server that predates the flag. */
+    isPickup?: boolean;
     depotId: string | null;
     updatedAt: string;
   }[];

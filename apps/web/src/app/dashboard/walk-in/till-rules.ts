@@ -1,5 +1,7 @@
-/** What a buyer can settle with at the counter. */
-export type CounterMethod = 'CASH' | 'QRIS' | 'TRANSFER';
+import type { CounterMethod } from '@/lib/counter-settle';
+
+/** What a buyer can settle with at the counter. Defined beside the settle call that takes it. */
+export type { CounterMethod };
 /** W6: how the goods leave. Neither is preselected: the cashier asks every buyer. */
 export type CounterMode = 'PICKUP' | 'DELIVER';
 
