@@ -38,8 +38,31 @@ const raw = (over: Partial<StatusSummaryRaw> = {}): StatusSummaryRaw => ({
       { status: 'PREPARING', count: 1 },
       { status: 'ON_DELIVERY', count: 4 },
     ],
+    pickupByStatus: [],
   },
   ...over,
+});
+
+describe('live.unrouted ignores orders the customer collects', () => {
+  it('does not count an accepted "ambil sendiri" order as waiting for a courier', async () => {
+    const value = raw({
+      live: {
+        byStatus: [
+          { status: 'CONFIRMED', count: 5 },
+          { status: 'PREPARING', count: 1 },
+          { status: 'ON_DELIVERY', count: 4 },
+        ],
+        // Three of the five CONFIRMED orders are pick-ups: nobody will ever be assigned to them.
+        pickupByStatus: [{ status: 'CONFIRMED', count: 3 }],
+      },
+    });
+    const { svc } = serviceWith(value);
+    const out = await svc.statusSummary({});
+    expect(out.live.unrouted).toBe(3); // 2 CONFIRMED delivery + 1 PREPARING
+    // ...but they are still in progress, which is what the same tile's total says.
+    expect(out.live.inProgress).toBe(10);
+    expect(out.live.byStatus.CONFIRMED).toBe(5);
+  });
 });
 
 const serviceWith = (value: StatusSummaryRaw) => {

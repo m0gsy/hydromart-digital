@@ -32,6 +32,12 @@ export interface DepotLocation {
    * Absent reads as "not on hold"; an UNREADABLE directory is a different thing and fails closed.
    */
   onHold?: boolean;
+  /**
+   * "Ambil sendiri": this depot takes pick-up orders from the app (its `pickupEnabled` setting).
+   * Absent reads as NOT offered — an older depot-service does not send it, and a pick-up
+   * promised by a counter nobody switched on is the worse failure.
+   */
+  acceptsPickup?: boolean;
 }
 
 /**

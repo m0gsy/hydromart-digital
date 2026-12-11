@@ -76,6 +76,17 @@ describe('ReportService.reportTable', () => {
     expect(c.slice(3, 8)).toEqual(['Kasir', null, 'Walk-in', null, 0]);
   });
 
+  it('ORDERS_DETAIL: an app order collected at the depot is "Ambil", a counter pick-up stays "Kasir"', async () => {
+    const repo = new InMemoryOrderRepository();
+    const pickup = await repo.create(data({ isPickup: true }));
+    const counterPickup = await repo.create(data({ isPickup: true, isWalkIn: true }));
+    const svc = new ReportService(repo, config);
+    const t = await svc.reportTable('ORDERS_DETAIL', {});
+    const channel = (orderNumber: string) => t.rows.find((r) => r[0] === orderNumber)![3];
+    expect(channel(pickup.orderNumber)).toBe('Ambil');
+    expect(channel(counterPickup.orderNumber)).toBe('Kasir');
+  });
+
   it('ORDERS_DETAIL: cash is null (not 0) when payment-service cannot answer, and falls back to the depot id', async () => {
     const repo = new InMemoryOrderRepository();
     await repo.create(data({}));

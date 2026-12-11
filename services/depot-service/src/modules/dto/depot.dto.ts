@@ -338,6 +338,11 @@ export class PublicDepotView {
    */
   @ApiProperty() acceptsTransfer!: boolean;
   @ApiProperty() acceptsQris!: boolean;
+  /**
+   * Whether a customer may order here and collect it at the depot ("ambil sendiri"). A per-depot
+   * setting, so `from` cannot know it and says false; the controller fills in the real answer.
+   */
+  @ApiProperty() acceptsPickup!: boolean;
   /** HD-14: a held depot takes no orders. Only the fact and the day it began: never why. */
   @ApiProperty({ example: { active: false, since: null } }) qualityHold!: { active: boolean; since: string | null };
   /**
@@ -376,6 +381,7 @@ export class PublicDepotView {
       // Trimmed: a field of spaces is not an account anyone can transfer to.
       acceptsTransfer: (d.paymentBankAccountNumber ?? '').trim().length > 0,
       acceptsQris: (d.paymentQrisImageUrl ?? '').trim().length > 0,
+      acceptsPickup: false,
       qualityHold: d.qualityHold ?? noHold,
     };
   }

@@ -137,6 +137,110 @@ export class ExpressUnavailableError extends DomainError {
 }
 
 /**
+ * "Ambil sendiri": the depot the customer picked does not take pick-up orders (the switch is
+ * off for it, it is not on the active list, or an older depot-service did not say). Refused
+ * outright: a pick-up is a promise that someone at THAT counter hands the goods over.
+ */
+export class PickupNotOfferedError extends DomainError {
+  readonly code = 'ORDER_PICKUP_NOT_OFFERED';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor() {
+    super('Depot ini belum melayani ambil sendiri lewat aplikasi. Pilih depot lain atau minta diantar.');
+  }
+}
+
+/**
+ * The depot is shut right now, so nobody is at the counter to hand the goods over. Owner
+ * decision 2026-12-11: a pick-up is ordered only while the depot is open, which also keeps a
+ * night-time order from being cancelled by the abandoned-order sweep before anyone saw it.
+ */
+export class PickupDepotClosedError extends DomainError {
+  readonly code = 'ORDER_PICKUP_DEPOT_CLOSED';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor() {
+    super('Depot ini sedang tutup, jadi belum bisa menerima pesanan ambil sendiri. Coba lagi saat depot buka.');
+  }
+}
+
+/** A checkout is EITHER a delivery (an address) OR a pick-up (a depot) — never both, never neither. */
+export class CheckoutModeError extends DomainError {
+  readonly code = 'ORDER_CHECKOUT_MODE';
+  readonly status = HTTP_STATUS.BAD_REQUEST;
+  constructor() {
+    super('Pilih salah satu: diantar ke alamat, atau ambil sendiri di depot.');
+  }
+}
+
+/** Express, a booked slot and a delivery window all describe a delivery; a pick-up has none. */
+export class PickupNoScheduleError extends DomainError {
+  readonly code = 'ORDER_PICKUP_NO_SCHEDULE';
+  readonly status = HTTP_STATUS.BAD_REQUEST;
+  constructor() {
+    super('Pesanan ambil sendiri tidak punya jadwal antar. Hapus pilihan antar sekarang atau jam antar.');
+  }
+}
+
+/**
+ * A free-shipping voucher has nothing to waive on a pick-up. Refused BEFORE it is redeemed:
+ * a quote of Rp0 would otherwise be accepted and then burn one of the customer's uses.
+ */
+export class FreeShippingNotForPickupError extends DomainError {
+  readonly code = 'ORDER_FREE_SHIPPING_NOT_FOR_PICKUP';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor() {
+    super('Voucher gratis ongkir hanya berlaku untuk pesanan yang diantar. Lepas voucher ini atau pilih diantar.');
+  }
+}
+
+/** The handover endpoint was pointed at an order that is not an "ambil sendiri" order. */
+export class NotAPickupOrderError extends DomainError {
+  readonly code = 'ORDER_NOT_A_PICKUP';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('Ini bukan pesanan ambil sendiri.');
+  }
+}
+
+/**
+ * A staff status step that only a courier delivery has (preparing, assigned, picked up, on the
+ * way, delivered) — or COMPLETED, which a pick-up reaches through the handover button alone.
+ * The text names the way out, because an Ops app older than the handover button shows this
+ * to a person standing at the counter.
+ */
+export class PickupNoCourierError extends DomainError {
+  readonly code = 'ORDER_PICKUP_NO_COURIER';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super(
+      'Pesanan ini diambil sendiri di depot, tanpa kurir. Selesaikan dengan tombol Serahkan ' +
+        '(perbarui aplikasi Ops bila tombolnya belum ada).',
+    );
+  }
+}
+
+/** A pick-up has no delivery address, no slot and no courier route to move, and its depot is the customer's choice. */
+export class PickupOrderFixedError extends DomainError {
+  readonly code = 'ORDER_PICKUP_FIXED';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('Pesanan ambil sendiri tidak punya alamat atau jadwal antar yang bisa diubah. Batalkan lalu pesan ulang bila perlu.');
+  }
+}
+
+/**
+ * At the handover the cashier must say how many empties the customer gave back, even if it is
+ * none (0 is an answer). Left blank, depot-service books every gallon as issued and never
+ * returned, which inflates what the customer is said to owe.
+ */
+export class EmptiesRequiredError extends DomainError {
+  readonly code = 'ORDER_EMPTIES_REQUIRED';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor() {
+    super('Isi jumlah galon kosong yang diterima, isi 0 bila pelanggan tidak membawa galon kosong.');
+  }
+}
+
+/**
  * The delivery address is outside every active depot's service area. Only thrown when the
  * depot directory was reachable and returned depots — an outage is DepotUnavailableError
  * (fail-closed: checkout, and since 2026-11-20 a subscription's create and move, refuse).

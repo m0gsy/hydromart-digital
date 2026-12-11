@@ -790,6 +790,8 @@ export class OrderResponseDto {
   taxPercent!: number | null;
   @ApiProperty({ type: Boolean })
   isWalkIn!: boolean;
+  @ApiProperty({ type: Boolean })
+  isPickup!: boolean;
   @ApiProperty({
     type: String,
     format: 'date-time',
@@ -1283,6 +1285,8 @@ export class RecentActivityItemResponseDto {
   total!: number;
   @ApiProperty({ type: Boolean })
   isWalkIn!: boolean;
+  @ApiProperty({ type: Boolean })
+  isPickup!: boolean;
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   depotId!: string | null;
   @ApiProperty({ type: String, format: 'date-time' })
@@ -1529,6 +1533,8 @@ export class InternalTotal2ResponseDto {
   orderId!: string;
   @ApiProperty({ type: Number })
   total!: number;
+  @ApiProperty({ type: Boolean })
+  isPickup!: boolean;
 }
 
 /** Mirrors the inline response shape this route already returns (audit D-6). */
@@ -1655,6 +1661,8 @@ export class DepotDailyRowResponseDto {
   totalIdr!: number;
   @ApiProperty({ type: Boolean })
   isWalkIn!: boolean;
+  @ApiProperty({ type: Boolean })
+  isPickup!: boolean;
 }
 
 /** Mirrors the inline response shape this route already returns (audit D-6). */

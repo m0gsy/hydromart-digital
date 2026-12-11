@@ -14,6 +14,7 @@ import {
   CreateSubscriptionDto,
   ListOrdersQueryDto,
   OrderValueBatchDto,
+  PickupHandoverDto,
   RescheduleOrderDto,
   SubscriptionReroutePreviewDto,
   TaxPreviewQueryDto,
@@ -429,5 +430,57 @@ describe('SubscriptionReroutePreviewDto (P3-3)', () => {
     expect(await errorsOf({ depotId: id, lat: 91 })).toEqual(['lat']);
     expect(await errorsOf({ depotId: id, serviceRadiusKm: -1 })).toEqual(['serviceRadiusKm']);
     expect(await errorsOf({ depotId: 'nope' })).toEqual(['depotId']);
+  });
+});
+
+// "Ambil sendiri": the address stops being required when `pickup` is sent, and nothing else is
+// loosened. Both-and-neither is the SERVICE's call (CheckoutModeError); the DTO only has to let
+// a pick-up through and still refuse a body that names neither.
+describe('CheckoutDto pickup', () => {
+  const depotId = '6f1c2b3a-1d2e-4f5a-8b9c-0d1e2f3a4b5c';
+  const pickup = { depotId, recipientName: 'Budi', phone: '081234567890' };
+  const delivery = { recipientName: 'A', phone: '+62811', addressLine: 'Jl 1', city: 'Jakarta' };
+  const errorsFor = async (body: Record<string, unknown>) =>
+    (await validate(plainToInstance(CheckoutDto, body))).map((e) => e.property);
+
+  it('takes a pick-up with no delivery address', async () => {
+    expect(await errorsFor({ pickup })).toEqual([]);
+  });
+
+  it('still takes a delivery with no pick-up', async () => {
+    expect(await errorsFor({ deliveryAddress: delivery })).toEqual([]);
+  });
+
+  it('refuses a body that names neither, on the address as before', async () => {
+    expect(await errorsFor({})).toContain('deliveryAddress');
+  });
+
+  it('leaves a body with both to the service, which refuses it as one checkout of two kinds', async () => {
+    expect(await errorsFor({ pickup, deliveryAddress: delivery })).toEqual([]);
+  });
+
+  it.each([
+    ['a depot id that is not a uuid', { ...pickup, depotId: 'depot-1' }],
+    ['no collector name', { ...pickup, recipientName: '' }],
+    ['no collector phone', { ...pickup, phone: '' }],
+    ['a collector name over 120 characters', { ...pickup, recipientName: 'x'.repeat(121) }],
+    ['a phone over 20 characters', { ...pickup, phone: '1'.repeat(21) }],
+  ])('refuses %s', async (_label, bad) => {
+    expect(await errorsFor({ pickup: bad })).toContain('pickup');
+  });
+});
+
+describe('PickupHandoverDto', () => {
+  const check = async (body: Record<string, unknown>) =>
+    (await validate(plainToInstance(PickupHandoverDto, body))).map((e) => e.property);
+
+  it('takes no body, a whole count, and 0 (an answer, not a blank)', async () => {
+    expect(await check({})).toEqual([]);
+    expect(await check({ emptiesReturned: 3 })).toEqual([]);
+    expect(await check({ emptiesReturned: 0 })).toEqual([]);
+  });
+
+  it.each([[-1], [1.5], [1001], ['2']])('refuses an empties count of %p', async (value) => {
+    expect(await check({ emptiesReturned: value })).toContain('emptiesReturned');
   });
 });

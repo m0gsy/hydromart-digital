@@ -480,6 +480,44 @@ describe('ReportService', () => {
       expect(budiFailed).toBeDefined();
     });
 
+    it('does not count an "ambil sendiri" order as courier COD or as a failed delivery', async () => {
+      const r = new InMemoryOrderRepository();
+      const depot = randomUUID();
+      const mk = async (status: OrderStatus, pickup: boolean) => {
+        const o = await r.create({
+          ...orderData({ depotId: depot, total: 40000 }),
+          items: gallon(2),
+          isPickup: pickup,
+        });
+        const row = r.rows.find((x) => x.id === o.id)!;
+        row.createdAt = new Date(`${day}T02:00:00.000Z`);
+        row.status = status;
+        return o;
+      };
+      const collected = await mk(OrderStatus.COMPLETED, true);
+      const noShow = await mk(OrderStatus.CANCELLED, true);
+      const failedDelivery = await mk(OrderStatus.CANCELLED, false);
+      const cash = {
+        cashByOrder: jest.fn<Promise<{ orderId: string; amountIdr: number }[]>, [string[]]>(
+          async () => [],
+        ),
+        depotCash: jest.fn(async () => 40000),
+      };
+      const svc = new ReportService(r, reportTestConfig(), undefined, undefined, cash as never);
+
+      const rep = await svc.depotDaily(depot, day);
+
+      // Its cash was rung up at the counter (POST /payments/staff books it against the depot),
+      // so asking payment-service for it per order as well would count the same rupiah twice.
+      const asked = cash.cashByOrder.mock.calls[0][0];
+      expect(asked).toContain(failedDelivery.id);
+      expect(asked).not.toContain(collected.id);
+      expect(asked).not.toContain(noShow.id);
+      // A pick-up nobody came for is not a delivery that failed; a cancelled delivery still is.
+      expect(rep.failedDeliveries).toBe(1);
+      expect(rep.cashInDrawerIdr).toBe(40000);
+    });
+
     it('keeps two couriers with the same name apart when the orders carry their ids', async () => {
       const r = new InMemoryOrderRepository();
       const depot = randomUUID();

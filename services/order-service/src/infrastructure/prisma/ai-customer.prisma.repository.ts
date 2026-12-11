@@ -292,6 +292,7 @@ export class AiCustomerPrismaRepository implements AiCustomerRepository {
         AND o."statusChangedAt" >= (sp."fromAt" AT TIME ZONE 'UTC')
         AND o."statusChangedAt" < (sp."toAt" AT TIME ZONE 'UTC')
       WHERE o."status" = ${DbOrderStatus.CANCELLED}::"OrderStatus" AND o."isWalkIn" = false
+        AND o."isPickup" = false
         AND NOT EXISTS (
           SELECT 1 FROM "order_status_history" h
           WHERE h."orderId" = o."id"
@@ -305,7 +306,8 @@ export class AiCustomerPrismaRepository implements AiCustomerRepository {
     if (depotIds.length === 0) return [];
     const rows = await this.prisma.order.groupBy({
       by: ['status'],
-      where: { status: { in: IN_FLIGHT }, depotId: { in: [...depotIds] }, isWalkIn: false },
+      // A pick-up has no courier: "confirmed, no courier yet" would count it for as long as the customer is on the way.
+      where: { status: { in: IN_FLIGHT }, depotId: { in: [...depotIds] }, isWalkIn: false, isPickup: false },
       _count: { _all: true },
     });
     return rows.map((r) => ({ status: r.status, count: r._count._all }));

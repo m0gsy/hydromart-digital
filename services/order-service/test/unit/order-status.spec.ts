@@ -1,6 +1,8 @@
 import {
   OrderStatus,
+  PICKUP_HANDOVER_FROM,
   canTransition,
+  canTransitionFor,
   isCancellable,
   isEditable,
   isVoidableOn,
@@ -158,5 +160,55 @@ describe('B6 — the transitions that speak, and the one that repeats itself', (
   it('leaves PREPARING and PICKED_UP silent, which they are right to be', () => {
     expect(notificationEventFor(OrderStatus.PREPARING)).toBeNull();
     expect(notificationEventFor(OrderStatus.PICKED_UP)).toBeNull();
+  });
+});
+
+/**
+ * "Ambil sendiri": an app order the customer collects at the depot. It never has a courier,
+ * so it never enters PREPARING or any status a courier writes — the only road to COMPLETED
+ * is the counter handover, which is not a staff status step.
+ */
+describe('pick-up orders walk their own, shorter graph', () => {
+  it('leaves a delivery order on the delivery graph', () => {
+    expect(canTransitionFor(false, OrderStatus.CONFIRMED, OrderStatus.PREPARING)).toBe(true);
+    expect(canTransitionFor(false, OrderStatus.PREPARING, OrderStatus.DRIVER_ASSIGNED)).toBe(true);
+  });
+
+  it('lets a pick-up order be accepted and cancelled', () => {
+    expect(canTransitionFor(true, OrderStatus.CREATED, OrderStatus.CONFIRMED)).toBe(true);
+    expect(canTransitionFor(true, OrderStatus.CREATED, OrderStatus.CANCELLED)).toBe(true);
+    expect(canTransitionFor(true, OrderStatus.CONFIRMED, OrderStatus.CANCELLED)).toBe(true);
+  });
+
+  it('never routes a pick-up order through PREPARING or a courier status', () => {
+    for (const to of [
+      OrderStatus.PREPARING,
+      OrderStatus.DRIVER_ASSIGNED,
+      OrderStatus.PICKED_UP,
+      OrderStatus.ON_DELIVERY,
+      OrderStatus.DELIVERED,
+    ]) {
+      expect(canTransitionFor(true, OrderStatus.CONFIRMED, to)).toBe(false);
+      expect(canTransitionFor(true, OrderStatus.CREATED, to)).toBe(false);
+    }
+  });
+
+  it('does not let a staff status step jump a pick-up order to COMPLETED', () => {
+    // COMPLETED is reached through the handover endpoint only: it carries the empties count
+    // and runs behind an open cashier shift, which a bare status PATCH would skip.
+    expect(canTransitionFor(true, OrderStatus.CREATED, OrderStatus.COMPLETED)).toBe(false);
+    expect(canTransitionFor(true, OrderStatus.CONFIRMED, OrderStatus.COMPLETED)).toBe(false);
+  });
+
+  it('keeps the terminal states terminal', () => {
+    for (const from of [OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.VOIDED]) {
+      expect(canTransitionFor(true, from, OrderStatus.CANCELLED)).toBe(false);
+    }
+  });
+
+  it('allows the handover from CREATED (paid at the counter) and CONFIRMED only', () => {
+    expect([...PICKUP_HANDOVER_FROM].sort()).toEqual(
+      [OrderStatus.CONFIRMED, OrderStatus.CREATED].sort(),
+    );
   });
 });

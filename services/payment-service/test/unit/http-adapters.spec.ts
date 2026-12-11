@@ -156,14 +156,34 @@ describe('OrderCoordinationHttpAdapter', () => {
       );
       await expect(
         new OrderCoordinationHttpAdapter(makeConfig()).getOrderForPayment('o1'),
-      ).resolves.toEqual({ total: 57000, customerId: 'cust-1', depotId: 'depot-1' });
+      ).resolves.toEqual({
+        total: 57000,
+        customerId: 'cust-1',
+        depotId: 'depot-1',
+        isPickup: false,
+      });
     });
 
     it('reads a counter sale with no account as an owner of null', async () => {
       fetchMock.mockResolvedValue(res({ body: { total: 20000 } }));
       await expect(
         new OrderCoordinationHttpAdapter(makeConfig()).getOrderForPayment('o1'),
-      ).resolves.toEqual({ total: 20000, customerId: null, depotId: null });
+      ).resolves.toEqual({ total: 20000, customerId: null, depotId: null, isPickup: false });
+    });
+
+    // Self-pickup ("ambil sendiri"): only a literal `true` makes it a pickup order. An
+    // order-service that does not send the field (an older build, mid-deploy) has no pickup.
+    it('reads isPickup as true only when order-service says exactly true', async () => {
+      const read = async (extra: Record<string, unknown>) => {
+        fetchMock.mockResolvedValue(res({ body: { total: 57000, ...extra } }));
+        const order = await new OrderCoordinationHttpAdapter(makeConfig()).getOrderForPayment('o1');
+        return order?.isPickup;
+      };
+      expect(await read({ isPickup: true })).toBe(true);
+      expect(await read({ isPickup: false })).toBe(false);
+      expect(await read({})).toBe(false);
+      expect(await read({ isPickup: 'true' })).toBe(false);
+      expect(await read({ isPickup: 1 })).toBe(false);
     });
 
     it('fails CLOSED on a non-2xx and on a body with no total', async () => {

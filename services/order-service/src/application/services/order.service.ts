@@ -48,10 +48,20 @@ import {
   VoidWindowClosedError,
   CounterSaleNotYoursError,
   CounterBelowMinimumError,
+  CheckoutModeError,
+  EmptiesRequiredError,
+  FreeShippingNotForPickupError,
+  NotAPickupOrderError,
+  PickupDepotClosedError,
+  PickupNoCourierError,
+  PickupNoScheduleError,
+  PickupNotOfferedError,
+  PickupOrderFixedError,
 } from '../../domain/errors';
 import {
   OrderStatus,
-  canTransition,
+  PICKUP_HANDOVER_FROM,
+  canTransitionFor,
   hasBeenDispatched,
   ADDRESS_CHANGEABLE_STATUSES,
   isCancellable,
@@ -194,8 +204,12 @@ export interface CounterBasketQuote {
   originalShippingFee: number;
 }
 
-/** What the receipt says about a counter sale the buyer took with them. */
-const COUNTER_PICKUP_ADDRESS = 'Ambil langsung di depot';
+/**
+ * What the receipt says about a sale the buyer collects at the depot: the counter pick-up and,
+ * since "ambil sendiri", an app order placed as pick-up. Migration 20261211200000 backfills
+ * `isPickup` from this very string, so it is not free to change.
+ */
+export const COUNTER_PICKUP_ADDRESS = 'Ambil langsung di depot';
 
 export interface WalkInSaleInput {
   depotId: string;
@@ -228,8 +242,20 @@ export interface WalkInSaleInput {
   counterNote?: string | null;
 }
 
+/** Who collects an "ambil sendiri" order, and where. */
+export interface PickupInput {
+  depotId: string;
+  recipientName: string;
+  phone: string;
+}
+
 export interface CheckoutInput {
-  deliveryAddress: DeliveryAddressSnapshot;
+  /**
+   * Exactly one of `deliveryAddress` (a delivery) and `pickup` (the customer collects it at
+   * a depot) — `checkout` refuses both and neither with `CheckoutModeError`.
+   */
+  deliveryAddress?: DeliveryAddressSnapshot;
+  pickup?: PickupInput;
   /** Optional voucher code to apply (validated against the promo-service). */
   voucherCode?: string | null;
   /** Optional customer-preferred delivery time-window (free-form label, not slot-checked). */
@@ -262,6 +288,11 @@ export interface DeliveryOptions {
   expressEtaMaxMinutes: number;
   /** Local days within the booking horizon on which the depot is shut. */
   closedDates: string[];
+  /**
+   * How long an accepted "ambil sendiri" order is held before the stalled-order sweep cancels it
+   * (the same `stalledHours` the sweep reads), so the screen can say "ambil sebelum ...".
+   */
+  pickupHoldHours: number;
 }
 
 export interface ListOrdersInput {
@@ -507,9 +538,10 @@ export class OrderService {
     const quantity = galonQuantity(order.items);
     if (!order.depotId || quantity <= 0) return;
     // HD-6 (#24-A): a refill at the counter takes the empty back as it hands the full one
-    // out. Only a PICK-UP does: its first status is COMPLETED. A delivery rung up at the till
-    // starts CONFIRMED, and its empties are collected by the courier at the door.
-    const pickup = order.isWalkIn && order.history[0]?.status === OrderStatus.COMPLETED;
+    // out. Only a PICK-UP does — a counter pick-up (born COMPLETED) or an app order handed over
+    // at the counter. A delivery, rung up at the till or placed in the app, has its empties
+    // collected by the courier at the door instead.
+    const pickup = order.isPickup;
     const empties = pickup ? await this.orders.emptiesReturnedFor(order.id) : null;
     await this.gallonIssue.orderDelivered({
       depotId: order.depotId,
@@ -562,6 +594,7 @@ export class OrderService {
       expressEtaMaxMinutes: express.etaMaxMinutes,
       // FR-036: the days a booking would be refused, so the screen stops offering them.
       closedDates: await this.closedDatesFor(depotId),
+      pickupHoldHours: this.config.stalledHours,
     };
   }
 
@@ -611,6 +644,17 @@ export class OrderService {
     input: CheckoutInput,
     authorization = '',
   ): Promise<OrderRecord> {
+    /*
+     * "Ambil sendiri" is a different kind of checkout, not a delivery with the fee waived: no
+     * address, no courier, no slot. Exactly one of the two is asked for, and a pick-up carries
+     * nothing that only a delivery has — express, a booked slot, a delivery window.
+     */
+    const pickup = input.pickup ?? null;
+    if (pickup && input.deliveryAddress) throw new CheckoutModeError();
+    if (pickup && (input.express || input.scheduledFor || input.deliveryWindow)) {
+      throw new PickupNoScheduleError();
+    }
+
     // B-13: the cheap half of idempotency — a retry that arrives after the first attempt
     // committed is answered from the table, before any pricing, reservation or voucher
     // burn happens. The unique index behind reserveThenCreate covers the other half, the
@@ -630,7 +674,18 @@ export class OrderService {
     // the delivery fee, and the minimum order amount. Resolution is fail-CLOSED — an
     // order that reaches no depot is an order nobody can see or fulfil, so checkout
     // rejects instead. The pin decides the depot; without one there is no order.
-    const depot = await this.resolveDepot(input.deliveryAddress);
+    // A pick-up has no pin to route by: the customer chose the depot, and it is checked below.
+    let depot: DepotLocation;
+    let snapshot: DeliveryAddressSnapshot;
+    if (pickup) {
+      depot = await this.resolvePickupDepot(pickup.depotId);
+      snapshot = OrderService.pickupSnapshot(pickup);
+    } else if (input.deliveryAddress) {
+      depot = await this.resolveDepot(input.deliveryAddress);
+      snapshot = input.deliveryAddress;
+    } else {
+      throw new CheckoutModeError();
+    }
     // HD-14: a depot on a quality hold takes no new order. The flag is read with the depot just
     // now, so there is no cache to outlive a hold.
     if (depot.onHold) throw new DepotOnHoldError();
@@ -689,7 +744,9 @@ export class OrderService {
     // Fix 6: the minimum-order check runs against the PRE-promo subtotal. A promo discount
     // must never cause a cart that looked valid on the cart screen (priced before any
     // promo ran) to get rejected at checkout.
-    if (depot.minOrderAmount !== null && pricedSubtotal < depot.minOrderAmount) {
+    // A pick-up is not a delivery, so the depot's delivery minimum does not apply to it — the
+    // same call the counter makes for a sale the buyer takes with them (priceCounterBasket).
+    if (!pickup && depot.minOrderAmount !== null && pricedSubtotal < depot.minOrderAmount) {
       throw new BelowMinimumOrderError(depot.minOrderAmount);
     }
     // Delivery is charged per galon (FR: Rp perUnitFee × galon count), not a flat
@@ -697,8 +754,10 @@ export class OrderService {
     // Item 5 fase 1: a SHIPPING_DISCOUNT promo replaces the depot's own per-galon fee —
     // capped at the depot's own fee (Fix 3): promo-service never learns the depot's actual
     // rate, so nothing else stops an override from RAISING the fee above it.
-    const perGalonFee =
-      autoPromoQuote.shippingFeeOverride != null
+    // Nobody delivers a pick-up, so there is no per-galon fee at all, whatever promo rule matched.
+    const perGalonFee = pickup
+      ? 0
+      : autoPromoQuote.shippingFeeOverride != null
         ? Math.min(autoPromoQuote.shippingFeeOverride, depot.deliveryFee)
         : depot.deliveryFee;
     const shippingFee = money(perGalonFee * galonQuantity(items));
@@ -805,6 +864,8 @@ export class OrderService {
       const quote = quoteSettled.value;
       if (quote) {
         if (quote.discountType === 'FREE_SHIPPING') {
+          // Nothing to waive on a pick-up, and the quote would pass at Rp0 and burn a use at redeem.
+          if (pickup) throw new FreeShippingNotForPickupError();
           voucherShippingDiscount = quote.discount;
         } else {
           voucherValueDiscount = quote.discount;
@@ -854,7 +915,8 @@ export class OrderService {
         taxAmount,
         taxPercent,
         idempotencyKey,
-        ...input.deliveryAddress,
+        isPickup: pickup !== null,
+        ...snapshot,
         items,
       },
       promoGifts.items,
@@ -890,10 +952,12 @@ export class OrderService {
     await this.promoAutoApply.apply({
       orderId: order.id,
       lines: appliedLines,
-      shippingAppliedRuleId: autoPromoQuote.shippingAppliedRuleId,
-      shippingFeeOverride: autoPromoQuote.shippingFeeOverride,
-      originalShippingFee: depot.deliveryFee,
-      shippingUnits: galonQuantity(items),
+      // A pick-up never paid a shipping fee, so no shipping rule saved it anything: recording
+      // one would credit a promo with a discount on a charge that was never made.
+      shippingAppliedRuleId: pickup ? null : autoPromoQuote.shippingAppliedRuleId,
+      shippingFeeOverride: pickup ? null : autoPromoQuote.shippingFeeOverride,
+      originalShippingFee: pickup ? 0 : depot.deliveryFee,
+      shippingUnits: pickup ? 0 : galonQuantity(items),
       orderDiscountRuleId: promoOrderDiscount > 0 ? autoPromoQuote.orderDiscountRuleId : null,
       orderDiscountAmount: promoOrderDiscount,
       gifts: promoGifts.audit.filter((g) => keptGifts.some((k) => k.productId === g.productId)),
@@ -1385,6 +1449,7 @@ export class OrderService {
          */
         status: wantsDelivery ? OrderStatus.CONFIRMED : OrderStatus.COMPLETED,
         isWalkIn: true,
+        isPickup: !wantsDelivery,
         // Same label the shift screen prints for this person (cashier-shift.controller
         // opens the shift with `user.phone ?? user.sub`), so a cashier reads the same
         // everywhere the two reports name them.
@@ -2057,6 +2122,9 @@ export class OrderService {
      * without this a depot-locked operator could move another depot's order away from it.
      */
     assertDepotAccess(user, order.depotId);
+    // The customer chose this depot to collect from; moving the order would send them to a counter
+    // they did not pick. They cancel and order again instead.
+    if (order.isPickup) throw new PickupOrderFixedError();
     if (order.depotId === depotId) return order;
     if (!REROUTABLE_STATUSES.has(order.status)) {
       throw new OrderNotReroutableError(order.status);
@@ -2105,6 +2173,7 @@ export class OrderService {
     address: DeliveryAddressSnapshot,
   ): Promise<OrderRecord> {
     let order = await this.getForCustomer(customerId, orderId);
+    if (order.isPickup) throw new PickupOrderFixedError();
     if (!ADDRESS_CHANGEABLE_STATUSES.includes(order.status)) {
       throw new OrderAddressNotChangeableError('STATUS');
     }
@@ -2214,7 +2283,9 @@ export class OrderService {
       rating: input.rating,
       aspects: input.aspects,
       comment: input.comment?.trim() || null,
-      tipAmount: input.tipAmount ?? 0,
+      // The tip is for the courier. A pick-up had none, and a number recorded here would read as
+      // money the customer gave to somebody. The screen hides the field; this is the backstop.
+      tipAmount: order.isPickup ? 0 : (input.tipAmount ?? 0),
     });
   }
 
@@ -2388,6 +2459,7 @@ export class OrderService {
     if (order.isWalkIn || order.deliveryWindow === EXPRESS_WINDOW) {
       throw new OrderNotReschedulableError('EXPRESS');
     }
+    if (order.isPickup) throw new PickupOrderFixedError();
     if (!isCancellable(order.status) || hasBeenDispatched(order.history)) {
       throw new OrderNotReschedulableError('STATUS');
     }
@@ -2513,7 +2585,11 @@ export class OrderService {
             order,
             OrderStatus.CANCELLED,
             changedBy,
-            sweep.note,
+            // A pick-up that nobody collected is the customer's no-show, not a depot that
+            // stalled; the timeline says which, because staff and customer both read it.
+            order.isPickup && sweep.stalled
+              ? 'Auto-cancelled: the pick-up was not collected in time.'
+              : sweep.note,
             authorization,
             undefined,
             undefined,
@@ -2536,7 +2612,10 @@ export class OrderService {
         await this.outboxService.processForOrder(cancelled.id, authorization);
         await this.releaseStock(cancelled, authorization);
         cancelledCount += 1;
-        if (sweep.stalled) {
+        // Counted as a stalled depot only when a depot stalled. A pick-up nobody came for sat in
+        // CONFIRMED because the CUSTOMER did not show, and an alert saying "the depot accepted
+        // the order and then stopped working it" would be false and teach people to ignore it.
+        if (sweep.stalled && !order.isPickup) {
           stalledCount += 1;
           if (order.depotId) stalledDepots.add(order.depotId);
         }
@@ -3379,6 +3458,7 @@ export class OrderService {
       estimatedArrivalAt?: Date | null,
       outbox?: OutboxWrite[],
       driverId?: string | null,
+      emptiesReturned?: number | null,
     ]
   ): Promise<OrderRecord> {
     const updated = await this.orders.applyStatus(
@@ -3429,8 +3509,13 @@ export class OrderService {
     holdRefund = false,
   ): Promise<OrderRecord> {
     const order = await this.getAny(orderId);
-    if (!canTransition(order.status, to)) {
-      throw new InvalidStatusTransitionError(order.status, to);
+    if (!canTransitionFor(order.isPickup, order.status, to)) {
+      // A live pick-up has no courier, so a courier step (or COMPLETED, which only the handover
+      // reaches) gets the answer that names the way out. One that is already over keeps the
+      // ordinary invalid-transition answer.
+      throw order.isPickup && PICKUP_HANDOVER_FROM.includes(order.status)
+        ? new PickupNoCourierError()
+        : new InvalidStatusTransitionError(order.status, to);
     }
     // HD-14: no courier is assigned to, and none takes out, an order of a held depot. Cancelling,
     // preparing and everything after the order is out for delivery stay open.
@@ -3469,6 +3554,66 @@ export class OrderService {
     if (to === OrderStatus.CANCELLED) {
       await this.releaseStock(updated, authorization);
     }
+    return updated;
+  }
+
+  /**
+   * The counter hands an "ambil sendiri" order to the customer — the only road to COMPLETED for a
+   * pick-up, deliberately not a staff status step (`canTransitionFor` has no such edge).
+   *
+   * What a plain status PATCH would skip, and this does not:
+   *  - the empties: how many galon kosong the customer gave back, written in the SAME
+   *    compare-and-set as the status, so depot-service books the return with the issue;
+   *  - the drawer: cash may change hands at the counter right now, and it has to land in a
+   *    shift somebody opened in their own name (the same rule as a counter sale).
+   *
+   * The completion fan-out is the one every finished order runs (points, referral, stock,
+   * franchise revenue, gallon book), so a pick-up earns exactly what a delivery earns.
+   *
+   * Payment is NOT checked here: a customer who pays at the counter is handed the goods first and
+   * rung up after, as a counter sale is. The console refuses to offer the button while a
+   * transfer or QRIS is still waiting to be confirmed.
+   */
+  async pickupHandover(
+    user: AuthenticatedUser,
+    orderId: string,
+    input: { emptiesReturned?: number | null },
+    authorization = '',
+  ): Promise<OrderRecord> {
+    const order = await this.getAny(orderId);
+    if (!order.isPickup) throw new NotAPickupOrderError();
+    assertDepotAccess(user, order.depotId);
+    if (!PICKUP_HANDOVER_FROM.includes(order.status)) {
+      throw new InvalidStatusTransitionError(order.status, OrderStatus.COMPLETED);
+    }
+    if (order.depotId && !(await this.cashierShift.hasOpenShift(order.depotId, authorization))) {
+      throw new NoOpenShiftError();
+    }
+    // The count is wanted whenever gallons were sold, even if it is 0: left blank, depot-service
+    // books every gallon as issued and never returned, and the customer is said to owe them.
+    const gallons = galonQuantity(order.items);
+    let empties: number | null = null;
+    if (gallons > 0) {
+      if (input.emptiesReturned == null) throw new EmptiesRequiredError();
+      if (input.emptiesReturned > gallons) {
+        throw new EmptiesReturnedExceedGallonsError(input.emptiesReturned, gallons);
+      }
+      empties = input.emptiesReturned;
+    }
+    const updated = await this.applyStatusNotifying(
+      order,
+      OrderStatus.COMPLETED,
+      user.sub,
+      'Diserahkan di depot',
+      authorization,
+      undefined,
+      undefined,
+      undefined,
+      OrderService.completionOutbox(order),
+      undefined,
+      empties,
+    );
+    await this.runCompletion(updated, authorization);
     return updated;
   }
 
@@ -3665,6 +3810,40 @@ export class OrderService {
    *   - no coordinates           → PinRequiredError (owner decision 2026-11-20)
    *   - directory down / no depots → DepotUnavailableError (retry later)
    */
+  /**
+   * The depot a customer chose to collect from — never routed by distance, the customer picks it.
+   * Fail-closed like `resolveDepot`: an unreachable directory is DepotUnavailableError, and the
+   * depot has to be on the active list, offer pick-up, not be on a quality hold, and be OPEN now
+   * (owner decision 2026-12-11: nobody is at a shut counter to hand the goods over, and a night
+   * order would only be cancelled by the abandoned-order sweep before anyone saw it).
+   */
+  private async resolvePickupDepot(depotId: string): Promise<DepotLocation> {
+    const depots = await this.depotDirectory.listActiveDepots();
+    if (depots === null || depots.length === 0) throw new DepotUnavailableError();
+    const depot = depots.find((d) => d.id === depotId);
+    if (!depot || depot.acceptsPickup !== true) throw new PickupNotOfferedError();
+    if (depot.onHold) throw new DepotOnHoldError();
+    if (!isOpenAt(depot.operatingHours, depot.holidays, new Date(), this.config.businessTimeZone)) {
+      throw new PickupDepotClosedError();
+    }
+    return depot;
+  }
+
+  /** The address columns are NOT NULL and read by the receipt and the queue: say, honestly, "at the depot". */
+  private static pickupSnapshot(pickup: PickupInput): DeliveryAddressSnapshot {
+    return {
+      recipientName: pickup.recipientName,
+      phone: pickup.phone,
+      addressLine: COUNTER_PICKUP_ADDRESS,
+      city: '-',
+      province: '-',
+      postalCode: null,
+      latitude: null,
+      longitude: null,
+      notes: null,
+    };
+  }
+
   // Public since 2026-11-20: a subscription checks its address with the SAME rule the
   // sweep will route it by (subscription.service assertDeliverable).
   async resolveDepot(address: DeliveryAddressSnapshot): Promise<DepotLocation> {

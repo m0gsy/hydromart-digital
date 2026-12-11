@@ -78,6 +78,21 @@ export const SETTING_DEFS: SettingDef[] = [
     // Owner decision D7: head office and the superuser, nobody else — see the capability.
     requires: 'approvalThresholdWrite',
   },
+  /*
+   * Customer self-pickup ("ambil sendiri") through the app: may a customer order here and collect
+   * it at the depot instead of having it delivered. Born OFF — a depot opts in, because a pickup
+   * order has nobody delivering it, so the depot has to be ready to hand it over at the counter.
+   * order-service reads the answer off the public depot view as `acceptsPickup`.
+   * `SettingType` has no boolean, so 0/1 int — the same shape as the courier self-claim switch.
+   */
+  {
+    key: 'pickupEnabled',
+    label: 'Pelanggan boleh ambil sendiri (aplikasi)',
+    type: 'int',
+    min: 0,
+    max: 1,
+    envDefault: 0,
+  },
 ];
 
 // Null-prototype so keys like `constructor`/`toString` don't resolve to inherited

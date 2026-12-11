@@ -74,6 +74,7 @@ import {
   ListOrdersQueryDto,
   OrderValueBatchDto,
   OrderValueDto,
+  PickupHandoverDto,
   RatingBatchDto,
   UpdateOrderStatusDto,
   VoidSaleDto,
@@ -135,17 +136,28 @@ export class OrderController {
     return this.orders.checkout(
       user.sub,
       {
-        deliveryAddress: {
-          recipientName: dto.deliveryAddress.recipientName,
-          phone: dto.deliveryAddress.phone,
-          addressLine: dto.deliveryAddress.addressLine,
-          city: dto.deliveryAddress.city,
-          province: dto.deliveryAddress.province,
-          postalCode: dto.deliveryAddress.postalCode ?? null,
-          latitude: dto.deliveryAddress.latitude ?? null,
-          longitude: dto.deliveryAddress.longitude ?? null,
-          notes: dto.deliveryAddress.notes ?? null,
-        },
+        // Exactly one of the two arrives (the service refuses both and neither): a delivery is
+        // mapped field by field, a pick-up carries only who collects it and from which depot.
+        deliveryAddress: dto.deliveryAddress
+          ? {
+              recipientName: dto.deliveryAddress.recipientName,
+              phone: dto.deliveryAddress.phone,
+              addressLine: dto.deliveryAddress.addressLine,
+              city: dto.deliveryAddress.city,
+              province: dto.deliveryAddress.province,
+              postalCode: dto.deliveryAddress.postalCode ?? null,
+              latitude: dto.deliveryAddress.latitude ?? null,
+              longitude: dto.deliveryAddress.longitude ?? null,
+              notes: dto.deliveryAddress.notes ?? null,
+            }
+          : undefined,
+        pickup: dto.pickup
+          ? {
+              depotId: dto.pickup.depotId,
+              recipientName: dto.pickup.recipientName,
+              phone: dto.pickup.phone,
+            }
+          : undefined,
         voucherCode: dto.voucherCode ?? null,
         deliveryWindow: dto.deliveryWindow ?? null,
         scheduledFor: dto.scheduledFor ?? null,
@@ -355,6 +367,30 @@ export class OrderController {
     @Headers('authorization') authorization?: string,
   ): Promise<OrderRecord> {
     return this.orders.voidCounterSale(user, id, dto.reason, new Date(), authorization);
+  }
+
+  /**
+   * "Ambil sendiri": the counter hands the order to the customer. The one road to COMPLETED for a
+   * pick-up — a plain status PATCH has no such edge, because it would skip the empties count and
+   * the open-shift check. Same capability as the counter sale: it is the same hands.
+   */
+  @ApiOkResponse({ type: OrderResponseDto })
+  @Can('walkInSale')
+  @Post(':id/pickup-handover')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Hand an "ambil sendiri" order to the customer at the counter (completes it)' })
+  pickupHandover(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PickupHandoverDto,
+    @Headers('authorization') authorization?: string,
+  ): Promise<OrderRecord> {
+    return this.orders.pickupHandover(
+      user,
+      id,
+      { emptiesReturned: dto.emptiesReturned ?? null },
+      authorization,
+    );
   }
 
   /**
@@ -1052,6 +1088,7 @@ export class OrderController {
     total: number;
     customerId: string | null;
     depotId: string | null;
+    isPickup: boolean;
   }> {
     const order = await this.orders.getAny(id);
     /*
@@ -1068,6 +1105,9 @@ export class OrderController {
       total: order.total,
       customerId: order.customerId ?? null,
       depotId: order.depotId ?? null,
+      // payment-service refuses a customer-created CASH payment on a pick-up (cash is taken at
+      // the counter by staff) and has to ask the order, which is the one that knows.
+      isPickup: order.isPickup,
     };
   }
 

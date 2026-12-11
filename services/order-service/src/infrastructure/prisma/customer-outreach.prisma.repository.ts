@@ -91,6 +91,9 @@ export class CustomerOutreachPrismaRepository implements CustomerOutreachReposit
       where: {
         status: DbOrderStatus.CREATED,
         isWalkIn: false,
+        // An "ambil sendiri" order is normally paid at the counter, so "belum dibayar, dibatalkan
+        // otomatis" would warn about a payment nobody owes yet.
+        isPickup: false,
         // The sweep's own exemptions (subscription deliveries, orders booked for a later slot),
         // judged at the window's lower edge `after`: every order in the window is younger, so it
         // is cancelled at its window's end for certain, and "cancelled automatically" is true.

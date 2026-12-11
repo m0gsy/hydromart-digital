@@ -24,6 +24,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { INT4_MAX, IsNotBefore, decimalMax } from '@hydromart/platform';
@@ -94,15 +95,50 @@ export class DeliveryAddressDto {
   notes?: string;
 }
 
+/** Who collects an "ambil sendiri" order, and from which depot (the customer chooses it). */
+export class PickupDto {
+  @ApiProperty({ format: 'uuid', description: 'The depot the customer will collect from.' })
+  @IsUUID()
+  depotId!: string;
+
+  @ApiProperty({ example: 'Budi', description: 'Who will collect the order.' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  recipientName!: string;
+
+  @ApiProperty({ example: '081234567890' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  phone!: string;
+}
+
 export class CheckoutDto {
-  @ApiProperty({ type: DeliveryAddressDto })
+  @ApiPropertyOptional({
+    type: DeliveryAddressDto,
+    description: 'Where to deliver. Send this OR `pickup`, never both and never neither.',
+  })
   // @ValidateNested() says nothing about a field that is absent: without @IsDefined() a body
   // with no address validates clean and reaches the service as `undefined` — a 500 for a
-  // request that was only ever the wrong shape.
+  // request that was only ever the wrong shape. Required unless this is a pick-up; a body with
+  // both, or with neither, is refused by the service as ORDER_CHECKOUT_MODE.
+  @ValidateIf((o: CheckoutDto) => !o.pickup)
   @IsDefined()
   @ValidateNested()
   @Type(() => DeliveryAddressDto)
-  deliveryAddress!: DeliveryAddressDto;
+  deliveryAddress?: DeliveryAddressDto;
+
+  @ApiPropertyOptional({
+    type: PickupDto,
+    description:
+      '"Ambil sendiri": the customer collects the order at this depot. No address, no delivery fee, ' +
+      'no express or slot. The depot must offer pick-up and be open.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PickupDto)
+  pickup?: PickupDto;
 
   @ApiPropertyOptional({
     format: 'uuid',
@@ -1029,4 +1065,20 @@ export class PdpAnonymiseDto {
 export class InternalSubscriptionResponseDto extends SubscriptionResponseDto {
   @ApiProperty({ type: String, description: 'The depot whose area the plan pin is in.' })
   servingDepotId!: string;
+}
+
+/** The counter hands an "ambil sendiri" order over. */
+export class PickupHandoverDto {
+  @ApiPropertyOptional({
+    example: 2,
+    minimum: 0,
+    description:
+      'Empty galon the customer handed back. Required when the order has gallons (0 is an ' +
+      'answer); refused above the number of gallons sold.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  emptiesReturned?: number;
 }

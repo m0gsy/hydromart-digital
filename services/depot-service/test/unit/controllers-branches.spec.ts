@@ -11,8 +11,11 @@ import {
   IS_PUBLIC_KEY,
   ROLES_KEY,
   Role,
+  SettingsCache,
 } from '@hydromart/platform';
 
+import { DepotConfigService } from '../../src/config/depot-config.service';
+import { PublicDepotView } from '../../src/modules/dto/depot.dto';
 import { StockTransferController } from '../../src/modules/stock-transfer.controller';
 import { ApprovalController } from '../../src/modules/approval.controller';
 import { CashbookController } from '../../src/modules/cashbook.controller';
@@ -1341,6 +1344,101 @@ describe('DepotController', () => {
     const [near] = await c.nearby({ lat: 1, lng: 2 } as never);
     expect(near.acceptsTransfer).toBe(false);
     expect(near.acceptsQris).toBe(true);
+  });
+
+  /*
+   * Self-pickup ("ambil sendiri"). order-service reads `acceptsPickup` off the anonymous depot
+   * view (it pages through browse with includeArea=true) to decide whether an app order may skip
+   * the courier. The switch is a per-depot setting, so it is filled in HERE, where the config
+   * is — `PublicDepotView.from` stays the single-parameter function `Array.map` needs.
+   */
+  describe('acceptsPickup', () => {
+    const OTHER = '33333333-3333-4333-8333-333333333333';
+    const area = [[{ lat: 1, lng: 1 }]];
+    const rows = [
+      { id: DEPOT, name: 'D', serviceArea: area, operatingHours: {}, holidays: [] },
+      { id: OTHER, name: 'E', serviceArea: null, operatingHours: {}, holidays: [] },
+    ];
+    const withConfig = (pickupEnabled: (id: string) => boolean) =>
+      new DepotController(svc as never, storage as never, { pickupEnabled } as never);
+
+    beforeEach(() => {
+      svc.browse.mockResolvedValue({ items: rows, total: 2, page: 1, limit: 20, totalPages: 1 });
+      svc.get.mockImplementation(async (id: string) => rows.find((r) => r.id === id));
+      svc.findNearby.mockResolvedValue(rows.map((r) => ({ ...r, distanceKm: 1, withinService: true })));
+    });
+
+    it('is false on the projection itself, which keeps its single parameter', () => {
+      expect(PublicDepotView.from).toHaveLength(1);
+      expect(PublicDepotView.from(rows[0] as never).acceptsPickup).toBe(false);
+    });
+
+    it('is false on browse, nearby and detail while the switch is off or no config is wired', async () => {
+      for (const ctl of [c, withConfig(() => false)]) {
+        const page = await ctl.browse({ page: 1 } as never);
+        expect(page.items.map((i) => i.acceptsPickup)).toEqual([false, false]);
+        const near = await ctl.nearby({ lat: 1, lng: 2 } as never);
+        expect(near.map((i) => i.acceptsPickup)).toEqual([false, false]);
+        expect((await ctl.get(DEPOT, {})).acceptsPickup).toBe(false);
+      }
+    });
+
+    it('is true on browse, nearby and detail for exactly the depots whose switch is on', async () => {
+      const pickupEnabled = jest.fn((id: string) => id === DEPOT);
+      const ctl = withConfig(pickupEnabled);
+      const page = await ctl.browse({ page: 1 } as never);
+      expect(page.items.map((i) => i.acceptsPickup)).toEqual([true, false]);
+      const near = await ctl.nearby({ lat: 1, lng: 2 } as never);
+      expect(near.map((i) => i.acceptsPickup)).toEqual([true, false]);
+      expect((await ctl.get(DEPOT, {})).acceptsPickup).toBe(true);
+      expect((await ctl.get(OTHER, {})).acceptsPickup).toBe(false);
+      // Asked by each depot's own id — never by a list index.
+      expect(new Set(pickupEnabled.mock.calls.map(([id]) => id))).toEqual(new Set([DEPOT, OTHER]));
+    });
+
+    it('rides the includeArea variants too, which is the route order-service reads', async () => {
+      const ctl = withConfig((id) => id === DEPOT);
+      const page = await ctl.browse({ page: 1, includeArea: true } as never);
+      expect(page.items.map((i) => [i.acceptsPickup, i.serviceArea])).toEqual([
+        [true, area],
+        [false, null],
+      ]);
+      expect(await ctl.get(DEPOT, { includeArea: true })).toMatchObject({
+        acceptsPickup: true,
+        serviceArea: area,
+      });
+    });
+
+    // Not anonymous, but the same view type: a field it always answered false on would lie.
+    it('tells the staff depot switcher the same truth, for a franchise owner and for the rest', async () => {
+      const ctl = withConfig((id) => id === DEPOT);
+      svc.listMine.mockResolvedValue(rows);
+      svc.listAllActive.mockResolvedValue(rows);
+      const owner = await ctl.scope({ sub: 'own-1', role: 'FRANCHISE_OWNER', depotId: null } as never);
+      expect(owner.map((d) => d.acceptsPickup)).toEqual([true, false]);
+      const hq = await ctl.scope({ sub: 'hq', role: 'HEAD_OFFICE', depotId: null } as never);
+      expect(hq.map((d) => d.acceptsPickup)).toEqual([true, false]);
+    });
+
+    it('follows the real setting resolution: a depot override wins over the network value', async () => {
+      const cache = new SettingsCache({
+        loadAll: async () => [
+          { scope: 'GLOBAL', depotId: null, key: 'pickupEnabled', value: '1' },
+          { scope: 'DEPOT', depotId: OTHER, key: 'pickupEnabled', value: '0' },
+        ],
+      });
+      await cache.refresh();
+      const ctl = new DepotController(
+        svc as never,
+        storage as never,
+        new DepotConfigService({} as never, cache),
+      );
+      const page = await ctl.browse({ page: 1 } as never);
+      expect(page.items.map((i) => i.acceptsPickup)).toEqual([true, false]);
+      const near = await ctl.nearby({ lat: 1, lng: 2 } as never);
+      expect(near.map((i) => i.acceptsPickup)).toEqual([true, false]);
+      expect((await ctl.get(OTHER, {})).acceptsPickup).toBe(false);
+    });
   });
 
   it('publishes the drawn service area only when it is asked for', async () => {

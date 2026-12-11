@@ -83,6 +83,23 @@ describe('emitter and template agree on the tokens', () => {
     },
   );
 
+  // Self-pickup ("ambil sendiri"): the same request goes to a customer who collected the order at
+  // the depot, so it says the order is complete — not that it "arrived", which it never did.
+  it.each([
+    [
+      'id',
+      'Halo Budi, pesanan HM-1234 sudah selesai. Bagaimana kesannya? Beri penilaian sebentar — masukanmu membantu depot memperbaiki layanan ⭐',
+    ],
+    [
+      'en',
+      'Hi Budi, order HM-1234 is complete. How was it? Leave a quick rating — your feedback helps the depot improve ⭐',
+    ],
+  ] as const)('words the review request neutrally, for a pickup as well as a delivery (%s)', (locale, copy) => {
+    const message = render(NotificationEvent.REVIEW_REQUEST, { name: 'Budi', orderNumber: 'HM-1234' }, locale);
+    expect(message).toBe(copy);
+    expect(message).not.toMatch(/sudah sampai|has arrived/);
+  });
+
   it.each(['id', 'en'] as const)('fills every token of the tier-upgrade message order-service sends (%s)', (locale) => {
     const message = render(NotificationEvent.MEMBERSHIP_TIER_UPGRADED, { name: 'Budi', tier: 'Silver' }, locale);
     expect(message).toContain('Budi');

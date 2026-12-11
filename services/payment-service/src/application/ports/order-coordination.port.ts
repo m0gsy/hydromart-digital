@@ -37,10 +37,17 @@ export interface OrderCoordinationPort {
    * PAY-4: the order's total AND who it belongs to, for the ownership check `initiate`
    * could not make. Null with the same meaning as `getOrderTotal`: coordination is not
    * configured (dev), so the caller skips both checks rather than refusing every payment.
+   *
+   * `isPickup`: the customer collects it at the depot ("ambil sendiri") instead of having it
+   * delivered. False when order-service does not say, so an older order-service reads as "no
+   * pickup" and every payment is judged exactly as it was before the field existed.
    */
-  getOrderForPayment(
-    orderId: string,
-  ): Promise<{ total: number; customerId: string | null; depotId: string | null } | null>;
+  getOrderForPayment(orderId: string): Promise<{
+    total: number;
+    customerId: string | null;
+    depotId: string | null;
+    isPickup: boolean;
+  } | null>;
   /**
    * Records a settled refund amount on the order so order-service can report refunds
    * per depot (reconciliation 22a). Same fail-open contract as confirmPaid: the refund

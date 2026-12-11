@@ -25,6 +25,7 @@ import {
   InvalidRefundAmountError,
   PartialRefundOnCancelledOrderError,
   PaymentNotRefundableError,
+  PickupCashAtCounterError,
   RefundNotPendingError,
   RefundSelfApprovalError,
   CourierDepositUnreadableError,
@@ -326,6 +327,15 @@ export class PaymentService {
         input.orderId,
       );
       if (status === 'CANCELLED' || status === 'VOIDED') throw new OrderNotPayableError();
+    }
+    /*
+     * Self-pickup: cash is only ever taken by staff across the depot counter (`staffFor`).
+     * A pending cash payment the customer opened here would sit on the order and lock that
+     * counter payment out — an order carries one active payment. Transfer and QRIS stay open
+     * to the customer: they pay in advance and staff confirm the proof.
+     */
+    if (order?.isPickup && !input.staffFor && input.method === PaymentMethod.CASH) {
+      throw new PickupCashAtCounterError();
     }
     if (order && money(order.total) !== amount) {
       // Deliberately NOT told which number was expected: the caller supplied one and it is

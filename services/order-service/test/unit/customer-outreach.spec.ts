@@ -306,6 +306,8 @@ describe('CustomerOutreachPrismaRepository (HD-18)', () => {
     expect(findMany.mock.calls[0][0].where).toMatchObject({
       status: 'CREATED',
       isWalkIn: false,
+      // Paid at the counter, so "belum dibayar, dibatalkan otomatis" would warn about nothing owed.
+      isPickup: false,
       subscriptionId: null,
       statusChangedAt: { gt: after, lte: upTo },
     });

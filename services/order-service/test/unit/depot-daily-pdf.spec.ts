@@ -43,6 +43,7 @@ const row = (i: number, over: Partial<DepotDailyRow> = {}): DepotDailyRow => ({
   discountIdr: 0,
   totalIdr: 40000,
   isWalkIn: false,
+  isPickup: false,
   ...over,
 });
 
@@ -114,11 +115,14 @@ describe('depotDailyPdf', () => {
         row(1),
         row(2, { cancelled: true, status: 'CANCELLED', driverName: null }),
         row(3, { isWalkIn: true, recipientName: 'Umum' }),
+        row(4, { isPickup: true, recipientName: 'Budi' }),
       ]),
     );
     expect(cells).toEqual(expect.arrayContaining(['HM-1001', '10:05', 'Siti', 'Agus', 'Rp40.000']));
     expect(cells).toContain('Batal');
     expect(cells).toContain('Umum (konter)');
+    // An app order the customer collected has a courier column that says '-', so the name says why.
+    expect(cells).toContain('Budi (ambil)');
     expect(cells).toContain('-'); // no courier
   });
 
