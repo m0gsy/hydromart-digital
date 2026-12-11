@@ -166,6 +166,59 @@ describe('DepotScopeGuard', () => {
       expect((request.user as { depotIds: string[] }).depotIds).toEqual([DEPOT_A, DEPOT_B]);
     });
 
+    // A franchise owner runs their own depots, so they are fenced exactly like a manager: the
+    // set comes from depot-service (Depot.ownerId) and every other depot is refused. Before this
+    // an owner was network-wide, so granting one any depot capability would have opened the
+    // whole network to them.
+    it('fences a franchise owner to the depots they own', async () => {
+      configureDepotScope(async () => [DEPOT_A]);
+      await expect(
+        run({ role: Role.FRANCHISE_OWNER, sub: 'own-1' }, { query: { depotId: DEPOT_A } }),
+      ).resolves.toBe(true);
+      await expect(
+        run({ role: Role.FRANCHISE_OWNER, sub: 'own-1' }, { query: { depotId: DEPOT_B } }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    // An owner account can carry a token depot (an invite form with a depot picker, a staff member
+    // promoted to owner who kept their placement). For staff that depot is a claim; for an owner it
+    // must not be one, or the account gets full owner authority at a depot with no owner row.
+    it('does not count the depot an owner token happens to carry', async () => {
+      configureDepotScope(async () => [DEPOT_A]);
+      const owner = { role: Role.FRANCHISE_OWNER, sub: 'own-1', depotId: DEPOT_B };
+      await expect(run(owner, { query: { depotId: DEPOT_B } })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      const { context, reflector, request } = ctx({ ...owner });
+      await new DepotScopeGuard(reflector).canActivate(context);
+      expect((request.user as { depotIds: string[] }).depotIds).toEqual([DEPOT_A]);
+    });
+
+    it('503s an owner with a token depot when ownership cannot be read: no placement to fall back on', async () => {
+      configureDepotScope(async () => {
+        throw new Error('depot-service down');
+      });
+      await expect(
+        run(
+          { role: Role.FRANCHISE_OWNER, sub: 'own-1', depotId: DEPOT_B },
+          { query: { depotId: DEPOT_B } },
+        ),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    });
+
+    it('refuses a franchise owner who owns no depot yet, and 503s when ownership cannot be read', async () => {
+      configureDepotScope(async () => []);
+      await expect(
+        run({ role: Role.FRANCHISE_OWNER, sub: 'own-1' }, { query: { depotId: DEPOT_A } }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      configureDepotScope(async () => {
+        throw new Error('depot-service down');
+      });
+      await expect(
+        run({ role: Role.FRANCHISE_OWNER, sub: 'own-1' }, { query: { depotId: DEPOT_A } }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    });
+
     it('resolves once per request when the set is already present', async () => {
       const resolver = jest.fn().mockResolvedValue([DEPOT_A]);
       configureDepotScope(resolver);

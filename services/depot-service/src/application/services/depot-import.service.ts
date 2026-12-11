@@ -4,6 +4,7 @@ import {
   AuthenticatedUser,
   ImportRowOutcome,
   ImportSummary,
+  depotScopeIds,
   recordAuditEvent,
   recordAuditEventOrThrow,
   runImport,
@@ -141,14 +142,26 @@ export class DepotImportService {
    * from them re-imports as a no-op upsert. It carries bank accounts, so the audit entry is
    * written BEFORE anything leaves and a missing trail refuses the export.
    * Same ceiling as the import; `total` tells the screen when a network outgrew one file.
+   *
+   * Cut to the caller's own depots. The route names no depot, so DepotScopeGuard never saw it, and
+   * `depotAdmin` reaches a MANAGER and a franchise owner: each exported EVERY depot's bank account,
+   * account holder and QRIS. An owner reading another franchisee's payment details is the case that
+   * matters; `undefined` (a network-wide role) keeps the whole network, and a scoped caller with no
+   * depot is refused.
    */
   async export(
     user: AuthenticatedUser,
   ): Promise<{ rows: Record<string, unknown>[]; total: number }> {
     const items: DepotRecord[] = [];
     let total = 0;
+    const scope = depotScopeIds(user);
     for (let page = 1; items.length < DEPOT_EXPORT_MAX; page += 1) {
-      const res = await this.repo.search({ page, limit: 100, activeOnly: false });
+      const res = await this.repo.search({
+        page,
+        limit: 100,
+        activeOnly: false,
+        ...(scope ? { depotIds: scope } : {}),
+      });
       total = res.total;
       items.push(...res.items);
       if (res.items.length === 0 || items.length >= total) break;

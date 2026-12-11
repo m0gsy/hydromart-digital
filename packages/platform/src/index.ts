@@ -193,6 +193,7 @@ export {
 } from './config/settings';
 export {
   SettingsSliceService,
+  narrowSettingsSchema,
   type SettingDef,
   type SettingOverrides,
   type SettingsSliceRepository,

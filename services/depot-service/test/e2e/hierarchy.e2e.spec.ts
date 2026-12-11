@@ -141,6 +141,24 @@ describe('Staff hierarchy HTTP flows (e2e)', () => {
     expect(res.body.depotIds.sort()).toEqual([DEPOT_A, DEPOT_B].sort());
   });
 
+  // A franchise owner is scoped by the depots whose owner row names them: this is the answer
+  // every other service's DepotScopeGuard gets for an owner, so a wrong one is a wrong fence.
+  it('resolves a franchise owner to the depots they own, and the chain does not leak in', async () => {
+    const owner = randomUUID();
+    hierarchy.owned.set(owner, [DEPOT_B]);
+    const res = await request(server())
+      .get(`${base}/internal/scope/${owner}?role=${Role.FRANCHISE_OWNER}`)
+      .set(internal())
+      .expect(200);
+    expect(res.body).toEqual({ depotIds: [DEPOT_B] });
+    // Asked as a different role, the same id owns nothing: ownership counts for owners only.
+    const asSupervisor = await request(server())
+      .get(`${base}/internal/scope/${owner}?role=${Role.SUPERVISOR}`)
+      .set(internal())
+      .expect(200);
+    expect(asSupervisor.body).toEqual({ depotIds: [] });
+  });
+
   // Route order: `internal` is a static segment sitting where `:staffId` also matches.
   // If `:staffId` ever wins, this returns a describe() body (or 401) instead of a scope.
   it('serves internal/scope with the internal key and not a user token', async () => {

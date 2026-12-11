@@ -442,6 +442,37 @@ describe('DepotImportService', () => {
       expect(strip()).toBe(before);
     });
 
+    // `depotAdmin` reaches a MANAGER and a franchise owner, and the route names no depot, so the guard
+    // never saw it: each exported EVERY depot's bank account. An owner reading another franchisee's
+    // payment details is the case that matters.
+    it('exports only the depots a scoped caller may touch, and no other depot’s bank account', async () => {
+      process.env.AUTH_SERVICE_URL = 'http://auth:3001';
+      process.env.INTERNAL_SERVICE_KEY = 'k';
+      global.fetch = jest.fn().mockResolvedValue({ ok: true }) as never;
+      await service.import(
+        'create',
+        [
+          row({ code: 'A-01', paymentBankName: 'BCA', paymentBankAccountNumber: '1111111111' }),
+          row({ code: 'B-01', paymentBankName: 'BRI', paymentBankAccountNumber: '2222222222' }),
+        ],
+        ADMIN,
+      );
+      const a = repo.rows.find((r) => r.code === 'A-01')!;
+
+      const owner = { sub: 'o1', role: 'FRANCHISE_OWNER', depotIds: [a.id] } as unknown as AuthenticatedUser;
+      const mine = await service.export(owner);
+      expect(mine.rows.map((r) => r.code)).toEqual(['A-01']);
+      expect(mine.total).toBe(1);
+      expect(JSON.stringify(mine)).not.toContain('2222222222');
+
+      // A scoped caller with nothing assigned is refused, never answered with the network.
+      const nobody = { sub: 'o2', role: 'FRANCHISE_OWNER', depotIds: [] } as unknown as AuthenticatedUser;
+      await expect(service.export(nobody)).rejects.toBeInstanceOf(ForbiddenException);
+
+      // A network-wide role keeps the whole network.
+      expect((await service.export(HQ)).rows.map((r) => r.code)).toEqual(['A-01', 'B-01']);
+    });
+
     it('refuses to export without a trail, and stops at the 500-row import ceiling', async () => {
       await service.import('create', [row()], ADMIN);
       await expect(service.export(ADMIN)).rejects.toThrow('not configured');

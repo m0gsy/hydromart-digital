@@ -7,6 +7,7 @@ import type { PrismaService } from '../../src/infrastructure/prisma/prisma.servi
 
 describe('HierarchyPrismaRepository', () => {
   const depot = { findMany: jest.fn(), update: jest.fn() };
+  const depotOwner = { findMany: jest.fn() };
   const staffSupervision = {
     findMany: jest.fn(),
     findUnique: jest.fn(),
@@ -14,10 +15,28 @@ describe('HierarchyPrismaRepository', () => {
     deleteMany: jest.fn(),
   };
   const staffDepotAssignment = { findMany: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn() };
-  const prisma = { depot, staffSupervision, staffDepotAssignment } as unknown as PrismaService;
+  const prisma = {
+    depot,
+    depotOwner,
+    staffSupervision,
+    staffDepotAssignment,
+  } as unknown as PrismaService;
   const repo = new HierarchyPrismaRepository(prisma);
 
   beforeEach(() => jest.clearAllMocks());
+
+  // The same definition of "owns" as `findByOwner`: an owner row with no end date. A row an
+  // owner was moved off (effectiveTo set) must stop counting, or a former owner keeps the depot.
+  it('reads the depots an owner currently owns, and only those', async () => {
+    depotOwner.findMany.mockResolvedValue([{ depotId: 'dep-1' }, { depotId: 'dep-2' }]);
+
+    await expect(repo.depotsOwnedBy('own-1')).resolves.toEqual(['dep-1', 'dep-2']);
+    expect(depotOwner.findMany.mock.calls[0][0].where).toEqual({
+      ownerId: 'own-1',
+      effectiveTo: null,
+    });
+    expect(depotOwner.findMany.mock.calls[0][0].select).toEqual({ depotId: true });
+  });
 
   it('reads the depots an assistant supervises, one id or many', async () => {
     depot.findMany.mockResolvedValue([{ id: 'dep-1' }, { id: 'dep-2' }]);

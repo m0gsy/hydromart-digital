@@ -51,6 +51,9 @@ const SCOPED_ROLES = [
   'ASSISTANT_SUPERVISOR',
   'SUPERVISOR',
   'MANAGER',
+  // Runs the depots they own, resolved like a supervisor's set (DEPOT_SCOPED_ROLES). An external
+  // party: a by-id route they can reach without a depot assertion reads another franchise's row.
+  'FRANCHISE_OWNER',
 ];
 const GUARD = /assertDepotAccess|assertDepotOwnership|depotScopeIds|depotWhere|assertOrderDepotAccess/;
 
@@ -126,6 +129,33 @@ function handlerAt(lines, line) {
   return body;
 }
 
+/**
+ * The decorator stack of the handler whose route decorator sits at `line`: from the closing
+ * brace of the member above it to the method's own signature.
+ *
+ * This used to be a fixed window (ten lines up, five down), which reaches into the NEIGHBOURING
+ * handler. partner-bills `GET :id` (`@Can('partnerBillRead')`, finance and head office) was read
+ * as `@Can('payout')` because `GET mine` sits nine lines above it, so a route no franchise owner
+ * can call was reported as one they can. It only showed once an owner counted as depot-scoped.
+ */
+function decoratorsAt(lines, line) {
+  const SIGNATURE = /^ {2}(?:private |public |protected )?(?:async )?[A-Za-z_][A-Za-z0-9_]*\s*[(<]/;
+  const MEMBER_END = /^ {2}(?:\}|\) \{\})\s*;?\s*$/;
+  const CLASS_OPEN = /^(?:export\s+)?(?:abstract\s+)?class\b/;
+  let top = line;
+  while (
+    top > 0 &&
+    line - top < 60 &&
+    !MEMBER_END.test(lines[top - 1]) &&
+    !CLASS_OPEN.test(lines[top - 1])
+  ) {
+    top--;
+  }
+  let bottom = line;
+  while (bottom < lines.length - 1 && bottom < line + 40 && !SIGNATURE.test(lines[bottom])) bottom++;
+  return lines.slice(top, bottom + 1).join('\n');
+}
+
 const CAPS = capabilities();
 const serviceCache = new Map();
 function servicesOf(svcDir) {
@@ -175,7 +205,7 @@ for (const svc of readdirSync(servicesRoot)) {
         .filter((p) => p !== 'depotId' && p !== 'depotIds');
       if (!params.length) continue;
 
-      const decorators = lines.slice(Math.max(0, i - 10), i + 5).join('\n');
+      const decorators = decoratorsAt(lines, i);
       if (/@Public\(/.test(decorators) && /InternalAuthGuard/.test(decorators)) continue;
       const can = (decorators.match(/@Can\(\s*['"]([^'"]+)['"]/) || [])[1] ?? classCan;
       const reachable = can

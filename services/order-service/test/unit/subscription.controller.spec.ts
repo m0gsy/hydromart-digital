@@ -76,9 +76,18 @@ describe('SubscriptionController', () => {
       /hanya boleh mengakses depot/,
     );
     // Sees the depot, cannot change it: no probing where subscribers live.
-    const owner = { sub: 'o1', role: 'FRANCHISE_OWNER', depotIds: ['d1'] } as never;
-    expect(() => controller.reroutePreview(owner, { depotId: 'd1', serviceRadiusKm: 50 })).toThrow(
+    const head = { sub: 'k1', role: 'KEPALA_DEPOT', depotId: 'd1', depotIds: ['d1'] } as never;
+    expect(() => controller.reroutePreview(head, { depotId: 'd1', serviceRadiusKm: 50 })).toThrow(
       /pengelola depot/,
+    );
+    // A franchise owner edits the depots they own (`depotAdmin`), so they preview those, and only
+    // those: another franchise's depot is refused like any scoped manager's.
+    const owner = { sub: 'o1', role: 'FRANCHISE_OWNER', depotIds: ['d1'] } as never;
+    await expect(
+      controller.reroutePreview(owner, { depotId: 'd1', serviceRadiusKm: 3 }),
+    ).resolves.toMatchObject({ affected: 1 });
+    expect(() => controller.reroutePreview(owner, { depotId: 'd2', serviceRadiusKm: 3 })).toThrow(
+      /hanya boleh mengakses depot/,
     );
     await expect(
       controller.reroutePreview(manager, { depotId: 'd1', serviceRadiusKm: 3 }),

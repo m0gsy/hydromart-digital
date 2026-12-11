@@ -278,8 +278,22 @@ describe('who sees which tab', () => {
       'stock',
       'risk',
     ]);
+    // A franchise owner runs the depots they own and the people in them, so they read what a
+    // manager reads of those (the tab is the capability): `overview` through their depot targets
+    // alone, `people` through hrView. Not the network sales, finance or time views.
+    expect(ids('FRANCHISE_OWNER')).toEqual([
+      'overview',
+      'operations',
+      'customers',
+      'gallons',
+      'people',
+      'cash',
+      'couriers',
+      'meter',
+      'stock',
+      'risk',
+    ]);
     // Roles that read one thing get one tab, because the tab is the capability.
-    expect(ids('FRANCHISE_OWNER')).toEqual(['gallons']);
     expect(ids('STAFF_DEPOT')).toEqual(['meter']);
   });
 

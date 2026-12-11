@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { assertCapability, Can, AuthenticatedUser, CurrentUser } from '@hydromart/platform';
+import { assertCapability, Can, AuthenticatedUser, CurrentUser, narrowSettingsSchema } from '@hydromart/platform';
 
 import { SettingsService } from '../application/services/settings.service';
 import { PutSettingDto, ResetSettingDto } from './dto/settings.dto';
@@ -56,10 +56,13 @@ export class SettingsController {
   // roles its rail offers it to. Writes below keep `depotAdmin`.
   @Can('settingsRead')
   @ApiOperation({ summary: 'Setting defs + effective values for an optional depot' })
-  schema(
-    @Query('depotId') depotId?: string,
+  async schema(
+    @Query('depotId') depotId: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<{ defs: SettingDef[]; effective: Record<string, number | string> }> {
-    return this.settings.schema(depotId ?? null);
+    // With no depot named the view lists EVERY depot's own value of a key (the fee agreed with each).
+    // A depot-scoped reader (a manager, a franchise owner) gets only the rows of its own depots.
+    return narrowSettingsSchema(user, await this.settings.schema(depotId ?? null));
   }
 
   @ApiOkResponse({ description: 'No content.' })

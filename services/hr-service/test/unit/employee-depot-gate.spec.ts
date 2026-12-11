@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { ForbiddenException } from '@nestjs/common';
 import { AuthenticatedUser } from '@hydromart/platform';
 
 import { Employee, Prisma } from '../../prisma/generated/client';
@@ -120,6 +121,42 @@ describe('the single depot write gate', () => {
       authSubjectId: 'acct-2',
     });
     expect(repo.creates[0]).toMatchObject({ depotId: PEKAYON, homeDepotId: PEKAYON });
+  });
+});
+
+// Somebody lent to a depot shows that depot a blanked copy (it runs their days, not their file).
+// A franchise owner is an outside party and lending crosses legal entities, so they get no copy at
+// all: callers like pay lines, kasbon and documents ask getById purely as a gate, and the blanked
+// copy is the only thing standing between them and the person's pay and papers.
+describe('an employee lent in from another depot', () => {
+  const as = (role: string, depotIds: string[]) =>
+    ({ sub: 'u-1', role, phone: null, depotId: null, depotIds }) as unknown as AuthenticatedUser;
+
+  function lentIn() {
+    const { repo, svc } = make(GALAKSI);
+    // Home GALAKSI, working at PEKAYON this week.
+    Object.assign(repo.rows[0], { depotId: PEKAYON, homeDepotId: GALAKSI });
+    return svc;
+  }
+
+  it('shows the depot they are lent to a copy, and the depot they belong to the whole row', async () => {
+    const svc = lentIn();
+    await expect(svc.getById(as('MANAGER', [PEKAYON]), 'emp-1')).resolves.toMatchObject({ id: 'emp-1' });
+    await expect(svc.getById(as('MANAGER', [GALAKSI]), 'emp-1')).resolves.toMatchObject({ id: 'emp-1' });
+  });
+
+  it('gives a franchise owner of the depot they are lent to nothing', async () => {
+    await expect(lentIn().getById(as('FRANCHISE_OWNER', [PEKAYON]), 'emp-1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('still gives a franchise owner their own people, and refuses a depot that is not theirs', async () => {
+    const svc = lentIn();
+    await expect(svc.getById(as('FRANCHISE_OWNER', [GALAKSI]), 'emp-1')).resolves.toMatchObject({ id: 'emp-1' });
+    await expect(svc.getById(as('FRANCHISE_OWNER', ['33333333-3333-3333-3333-333333333333']), 'emp-1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });
 

@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { assertCapability, Can, AuthenticatedUser, CurrentUser, Role } from '@hydromart/platform';
+import { assertCapability, Can, AuthenticatedUser, CurrentUser, Role, narrowSettingsSchema } from '@hydromart/platform';
 
 import { SettingsService } from '../application/services/settings.service';
 import { DepotOwnershipPort } from '../application/ports/depot-ownership.port';
@@ -65,10 +65,13 @@ export class SettingsController {
   // Reading tunables is `settingsRead` in every other service; this one had been missed.
   @Can('settingsRead')
   @ApiOperation({ summary: 'Setting defs + effective values for an optional depot' })
-  schema(
-    @Query('depotId') depotId?: string,
+  async schema(
+    @Query('depotId') depotId: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<{ defs: SettingDef[]; effective: Record<string, number | string> }> {
-    return this.settings.schema(depotId ?? null);
+    // With no depot named the view lists EVERY depot's own value of a key (the fee agreed with each).
+    // A depot-scoped reader (a manager, a franchise owner) gets only the rows of its own depots.
+    return narrowSettingsSchema(user, await this.settings.schema(depotId ?? null));
   }
 
   @ApiOkResponse({ description: 'No content.' })

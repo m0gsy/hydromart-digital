@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -12,6 +13,7 @@ import { assertNotSelf } from './assert-not-self';
 import {
   AuthenticatedUser,
   ImportSummary,
+  Role,
   assertDepotAccess,
   depotScopeIds,
   localDayKey,
@@ -335,6 +337,13 @@ export class EmployeeService {
     // By-id endpoints carry no depotIds for the guard to see — enforce here (see DepotScopeGuard note).
     if (this.reaches(user, homeDepotOf(employee))) return employee;
     assertDepotAccess(user, employee.depotId); // neither depot: the usual Forbidden
+    // A franchise owner is an outside party and lending crosses legal entities: somebody lent IN
+    // from elsewhere is not theirs to open, even blanked. The blanked copy is also all that stops a
+    // gate-only caller (pay lines, kasbon, documents ask `getById` and discard the answer) from
+    // reading the person's pay and papers, and that protection is only as good as its callers.
+    if (user.role === Role.FRANCHISE_OWNER) {
+      throw new ForbiddenException('Karyawan ini terdaftar di depot lain; datanya bukan untuk pemilik depot ini.');
+    }
     return redactForLendingDepot(employee);
   }
 

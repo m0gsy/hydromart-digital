@@ -15,7 +15,8 @@
  * The depot chain runs STAFF_DEPOT -> KEPALA_DEPOT -> ASSISTANT_SUPERVISOR ->
  * SUPERVISOR -> MANAGER -> DIREKTUR. The first two are locked to one depot; the
  * three middle ones oversee a resolved SET of depots (see @hydromart/platform
- * depot-scope); DIREKTUR and the office roles are network-wide.
+ * depot-scope); DIREKTUR and the office roles are network-wide. FRANCHISE_OWNER sits
+ * beside the chain, not in it: its resolved set is the depots it owns.
  */
 export type Role =
   | 'CUSTOMER'
@@ -66,8 +67,9 @@ export const CAPABILITIES = {
    * Every staff role, on purpose: the answer only ever names the queues the caller's own role
    * decides, counted within their own depots, so a role that decides nothing reads an empty
    * list. A narrower door would have to be kept in step with the nine deciding capabilities a
-   * SUPER_ADMIN retunes at runtime. FRANCHISE_OWNER is out: an owner's depots are fenced by
-   * ownership, not by the depot scope these counts are held to.
+   * SUPER_ADMIN retunes at runtime. FRANCHISE_OWNER is out: an owner decides nothing in these
+   * queues and the Command Center is a staff tool, so the door stays shut rather than answering
+   * an empty list.
    */
   pendingApprovals: [
     'STAFF_DEPOT',
@@ -87,8 +89,8 @@ export const CAPABILITIES = {
    * answers. The same door as `pendingApprovals`, for the same reason: the answer is fenced by the
    * caller's OWN depot scope (a scoped role reads only its depots), then narrowed again by the
    * legal-entity matrix (HD-5, no grant = SUPER_ADMIN only), so a wide door does not widen what is
-   * read. FRANCHISE_OWNER is out: an owner's depots are fenced by ownership, which that scope does
-   * not see. NOT in CUSTOM_FORBIDDEN: it reads nothing past the depot scope and the matrix, which
+   * read. FRANCHISE_OWNER is out: the AI web is a staff tool and owners have no row in the
+   * legal-entity matrix. NOT in CUSTOM_FORBIDDEN: it reads nothing past the depot scope and the matrix, which
    * bind a custom role exactly as they bind a built-in one. No phone, name or address leaves it.
    */
   aiRead: [
@@ -113,6 +115,7 @@ export const CAPABILITIES = {
     'ASSISTANT_SUPERVISOR',
     'HEAD_OFFICE',
     'DIREKTUR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // order-service — READ the staff order list and one order (`GET orders/manage[/:id]`), and
@@ -129,14 +132,15 @@ export const CAPABILITIES = {
     'HEAD_OFFICE',
     'DIREKTUR',
     'FINANCE',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // order-service — record a cash sale at the depot counter. Deliberately narrower than
   // orderQueue: a courier and head office never stand at the till.
-  walkInSale: ['KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
+  walkInSale: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // depot-service — open and close a cashier's shift. Exactly the roles that may sell at
   // the counter: whoever takes the money is who counts the drawer for it.
-  cashierShift: ['KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
+  cashierShift: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // depot-service — inventory: READ is broader than WRITE (no HEAD_OFFICE on write).
   inventoryRead: [
     'KEPALA_DEPOT',
@@ -145,13 +149,14 @@ export const CAPABILITIES = {
     'ASSISTANT_SUPERVISOR',
     'HEAD_OFFICE',
     'DIREKTUR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
-  inventoryWrite: ['KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
+  inventoryWrite: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // order-service — daily water-meter reading. WRITE includes STAFF_DEPOT because the
   // person who reads the dial at opening and closing is the operator on shift, not the
   // depot head; inventoryWrite deliberately excludes them, so this cannot reuse it.
-  meterWrite: ['STAFF_DEPOT', 'KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
+  meterWrite: ['STAFF_DEPOT', 'KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   meterRead: [
     'STAFF_DEPOT',
     'KEPALA_DEPOT',
@@ -160,6 +165,7 @@ export const CAPABILITIES = {
     'ASSISTANT_SUPERVISOR',
     'HEAD_OFFICE',
     'DIREKTUR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // depot-service — retur galon + galon keluar: READ adds head-office + franchise oversight.
@@ -173,7 +179,7 @@ export const CAPABILITIES = {
     'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
-  returnsWrite: ['KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
+  returnsWrite: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // crm-service — broadcast campaigns: READ adds HEAD_OFFICE for oversight.
   campaignRead: ['MARKETING', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
   campaignWrite: ['MARKETING', 'SUPER_ADMIN'],
@@ -182,7 +188,7 @@ export const CAPABILITIES = {
   // manager message every customer of every depot. This one only reaches POST
   // /campaigns/depot, whose segment is pinned to a depotId the DepotScopeGuard has already
   // checked against the caller's own depots.
-  depotCampaign: ['KEPALA_DEPOT', 'MANAGER', 'MARKETING', 'SUPER_ADMIN'],
+  depotCampaign: ['KEPALA_DEPOT', 'MANAGER', 'MARKETING', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // promo-service — the promotions shown on the customer Home page. Declared here rather
   // than as a hand-written @Roles array on the controller (which is what it was until
   // 2026-08-14, the last one left): a console that reads one list of roles and a server
@@ -200,15 +206,15 @@ export const CAPABILITIES = {
   promotionRead: ['MARKETING', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
   promotionWrite: ['MARKETING', 'SUPER_ADMIN'],
   // promo-service — voucher admin.
-  voucherRead: ['MARKETING', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
-  voucherWrite: ['MARKETING', 'MANAGER', 'SUPER_ADMIN'],
+  voucherRead: ['MARKETING', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  voucherWrite: ['MARKETING', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // promo-service — auto-apply promo rules (item 5 fase 1). Same authoring roles as the
   // Promotion banner (KEPALA_DEPOT included: a depot manager creates their own depot-scoped
   // promo rules directly, unlike Voucher which goes through VoucherRequest approval).
-  promoRuleRead: ['KEPALA_DEPOT', 'MARKETING', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
-  promoRuleWrite: ['KEPALA_DEPOT', 'MARKETING', 'MANAGER', 'SUPER_ADMIN'],
+  promoRuleRead: ['KEPALA_DEPOT', 'MARKETING', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  promoRuleWrite: ['KEPALA_DEPOT', 'MARKETING', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // depot-service — editing a depot (not opening, closing or reopening it) + dynamic pricing.
-  depotAdmin: ['MANAGER', 'SUPER_ADMIN'],
+  depotAdmin: ['MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   /*
    * depot-service — OPEN a new depot, DEACTIVATE one and REOPEN it (`POST /depots`,
    * `DELETE /depots/:depotId`, `POST /depots/:depotId/reactivate`), and change who owns
@@ -259,7 +265,7 @@ export const CAPABILITIES = {
   staffDelete: ['SUPER_ADMIN'],
   // depot-service — declaring a depot's day counted. The depot's own leadership closes it,
   // because they are the ones who counted the drawer.
-  dailyClose: ['KEPALA_DEPOT', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
+  dailyClose: ['KEPALA_DEPOT', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // Reopening is head office only: a depot that can reopen its own books can rewrite a
   // total it already signed off.
   dailyCloseReopen: ['HEAD_OFFICE', 'SUPER_ADMIN'],
@@ -268,7 +274,7 @@ export const CAPABILITIES = {
   // this map is what every multi-depot scope resolves from.
   hierarchyAdmin: ['SUPER_ADMIN'],
   // auth-service — active-driver roster for dispatch (courier assignment).
-  driverRoster: ['KEPALA_DEPOT', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
+  driverRoster: ['KEPALA_DEPOT', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // auth-service — READ the courier list (`GET auth/drivers`) only. `driverRoster` is also
   // the roster WRITE gate (roles.ts `canManageRoster`), so FINANCE gets a separate read:
   // settlements and payment screens print a courier's name, not "#abc12345".
@@ -283,6 +289,7 @@ export const CAPABILITIES = {
     'HEAD_OFFICE',
     'DIREKTUR',
     'FINANCE',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // crm-service — operational notification feed.
@@ -297,13 +304,14 @@ export const CAPABILITIES = {
     'SUPERVISOR',
     'HEAD_OFFICE',
     'DIREKTUR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // delivery-service — dispatch (live tracking + courier assignment: create/release/cancel a
   // delivery). Depot-floor and oversight roles only — HEAD_OFFICE and DIREKTUR read the same
   // data through `trackingRead` below, not this one, so widening the roster's READ never
   // hands the network office the power to create or cancel a delivery.
-  tracking: ['KEPALA_DEPOT', 'MANAGER', 'SUPERVISOR', 'ASSISTANT_SUPERVISOR', 'SUPER_ADMIN'],
+  tracking: ['KEPALA_DEPOT', 'MANAGER', 'SUPERVISOR', 'ASSISTANT_SUPERVISOR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   /*
    * delivery-service — read-only half of `tracking`: the active-deliveries list and the
    * on-shift roster (`GET /deliveries`, `GET /shifts`), for `/hq/roster`.
@@ -322,6 +330,7 @@ export const CAPABILITIES = {
     'ASSISTANT_SUPERVISOR',
     'HEAD_OFFICE',
     'DIREKTUR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // forecast-service — planning queries.
@@ -336,10 +345,10 @@ export const CAPABILITIES = {
     'FRANCHISE_OWNER',
   ],
   // forecast-service — churn (marketing-led re-engagement).
-  churn: ['MARKETING', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
+  churn: ['MARKETING', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // payment-service — settle a payment (confirm cash/transfer/QRIS received). Mirrors
   // the settlement roles; STAFF_DEPOT can confirm cash-on-delivery, FINANCE for the office.
-  paymentSettle: ['KEPALA_DEPOT', 'MANAGER', 'STAFF_DEPOT', 'FINANCE', 'SUPER_ADMIN'],
+  paymentSettle: ['KEPALA_DEPOT', 'MANAGER', 'STAFF_DEPOT', 'FINANCE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   /*
    * J9 — payment-service — READ an order's payments. Reading is not settling, and gating
    * the read on `paymentSettle` handed SUPERVISOR and ASSISTANT_SUPERVISOR an order queue
@@ -364,6 +373,7 @@ export const CAPABILITIES = {
     'ASSISTANT_SUPERVISOR',
     'HEAD_OFFICE',
     'DIREKTUR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // payout-service — a courier reads their own earnings ledger and files their own
@@ -371,7 +381,7 @@ export const CAPABILITIES = {
   courierPayout: ['STAFF_DEPOT'],
   // delivery-service — the depot cashier verifies a courier's end-of-shift COD deposit
   // and decides whether a shortfall is charged to the courier.
-  courierSettle: ['KEPALA_DEPOT', 'MANAGER', 'FINANCE', 'SUPER_ADMIN'],
+  courierSettle: ['KEPALA_DEPOT', 'MANAGER', 'FINANCE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   /*
    * O7 — delivery-service, the OTHER side of the same money: who may DEPOSIT a shift's COD
    * cash. It was a hard `@Roles(STAFF_DEPOT)`, so unlike the verifying side above it could
@@ -384,15 +394,15 @@ export const CAPABILITIES = {
    */
   courierDeposit: ['STAFF_DEPOT'],
   // payout-service — decide a courier expense claim above the auto-approve threshold.
-  expenseApprove: ['MANAGER', 'FINANCE', 'SUPER_ADMIN'],
+  expenseApprove: ['MANAGER', 'FINANCE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // crm-service — depot -> courier in-app announcements (not customer campaigns).
-  depotBroadcast: ['KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
+  depotBroadcast: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // Reading that list is a wider circle than posting to it. The route is the courier's
   // inbox, so it was `@Roles(STAFF_DEPOT)` — which meant the depot operator could POST a
   // broadcast and then not see it, on the very screen they posted it from. Split rather
   // than widened: whoever may post may read, couriers keep their inbox, and nobody gains
   // the power to post by being able to read.
-  depotBroadcastRead: ['STAFF_DEPOT', 'KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
+  depotBroadcastRead: ['STAFF_DEPOT', 'KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // depot-service — a courier records empties taken back at the customer's door.
   // Narrower than returnsWrite: the refund amount is derived server-side from the
   // depot's deposit rate, never supplied by the courier.
@@ -409,14 +419,15 @@ export const CAPABILITIES = {
     'HEAD_OFFICE',
     'DIREKTUR',
     'HR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // Writing that directory (bulk import) stays with depot staff — HR only reads it.
-  depotCrmWrite: ['KEPALA_DEPOT', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
+  depotCrmWrite: ['KEPALA_DEPOT', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // customer-service — reseller/agen registry. Split read from write so the HR console
   // can show the roster without gaining the power to change discounts.
-  resellerView: ['MANAGER', 'SUPERVISOR', 'HEAD_OFFICE', 'DIREKTUR', 'HR', 'SUPER_ADMIN'],
-  resellerAdmin: ['MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
+  resellerView: ['MANAGER', 'SUPERVISOR', 'HEAD_OFFICE', 'DIREKTUR', 'HR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  resellerAdmin: ['MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // order-service — bulk-import a depot's pre-Hydromart sales history (items 3/11, 2026
   // evaluation list). Same tier as resellerAdmin: depot manager or above, never a line staffer.
   // Owner decision 2026-11-20: a franchise owner imports the history of the depots THEY OWN
@@ -425,7 +436,7 @@ export const CAPABILITIES = {
   salesImportAdmin: ['MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN', 'FRANCHISE_OWNER'],
   // depot-service — operational incidents inbox (courier/vehicle/complaint reports)
   // and follow-up. Operators log & triage, managers resolve.
-  incidents: ['KEPALA_DEPOT', 'MANAGER', 'SUPERVISOR', 'SUPER_ADMIN'],
+  incidents: ['KEPALA_DEPOT', 'MANAGER', 'SUPERVISOR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // auth-service — depot-scoped audit trail read (who did what at this depot).
   auditRead: [
     'KEPALA_DEPOT',
@@ -434,14 +445,15 @@ export const CAPABILITIES = {
     'ASSISTANT_SUPERVISOR',
     'HEAD_OFFICE',
     'DIREKTUR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // procurement-service — purchase orders + supplier directory (goods-in -> RECEIPT).
   // Manager-exclusive depot power (like depotAdmin).
-  procurement: ['MANAGER', 'SUPER_ADMIN'],
+  procurement: ['MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // depot-service — the manager approval queue: opname-variance, deposit-refund and
   // COD-settlement-variance decisions that exceed the depot's auto-pass thresholds.
-  approvals: ['MANAGER', 'SUPER_ADMIN'],
+  approvals: ['MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   /*
    * depot-service — raise the bar an approval item has to clear before a human sees it.
    *
@@ -457,25 +469,26 @@ export const CAPABILITIES = {
   approvalThresholdWrite: ['HEAD_OFFICE', 'SUPER_ADMIN'],
   // dashboard/order/payout roll-up — depot P&L, cashbook, payment reconciliation,
   // courier commission runs, monthly ops review. Depot manager + the office finance team.
-  depotFinance: ['MANAGER', 'SUPERVISOR', 'FINANCE', 'DIREKTUR', 'SUPER_ADMIN'],
+  depotFinance: ['MANAGER', 'SUPERVISOR', 'FINANCE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // depot-service — team & culture ops, split per-feature (was one `depotTeam` cap)
   // so each page can carry its own roles. Shift-floor ops (huddle/handover/maintenance)
   // include the operator who runs the daily shift; pricing/B2B & targets stay
   // manager-led. Each decoupled from the shared caps it used to borrow
   // (depotAdmin/depotCrm/dashboard) so widening one never leaks into depot CRUD,
   // the customer directory, or the exec dashboard.
-  depotHuddle: ['KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
-  depotHandover: ['KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
-  depotMaintenance: ['KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
-  depotTargets: ['HEAD_OFFICE', 'MANAGER', 'SUPERVISOR', 'DIREKTUR', 'SUPER_ADMIN'],
-  depotWholesale: ['MANAGER', 'SUPER_ADMIN'],
-  depotSubscriptions: ['MANAGER', 'SUPER_ADMIN'],
+  depotHuddle: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  depotHandover: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  depotMaintenance: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  depotTargets: ['HEAD_OFFICE', 'MANAGER', 'SUPERVISOR', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  depotWholesale: ['MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  depotSubscriptions: ['MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   depotDisputes: [
     'KEPALA_DEPOT',
     'MANAGER',
     'SUPERVISOR',
     'HEAD_OFFICE',
     'DIREKTUR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // hr-service (HRIS Lite). Manage employees, face enrollment, attendance edits, and the
@@ -518,7 +531,7 @@ export const CAPABILITIES = {
   // hr-service — stage 1 of a leave application. The depot manager decides for their own
   // depot (DepotScopeGuard enforces that); HR holds it too so a depot without a manager is
   // not stuck, and stage 2 stays hrAdmin either way.
-  leaveApprove: ['MANAGER', 'HR', 'SUPER_ADMIN'],
+  leaveApprove: ['MANAGER', 'HR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   /*
    * hr-service — decide a kasbon somebody raised for themselves (K1/K2).
    *
@@ -536,7 +549,7 @@ export const CAPABILITIES = {
    * `@Roles` cannot express this: `check-roles-policy.mjs` allows only four fixed single
    * roles, so the controller carries `@Can('kasbonApprove')`.
    */
-  kasbonApprove: ['ASSISTANT_SUPERVISOR', 'MANAGER', 'HR', 'SUPER_ADMIN'],
+  kasbonApprove: ['ASSISTANT_SUPERVISOR', 'MANAGER', 'HR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // hr-service — a franchise owner reads the attendance of the people at THEIR OWN depots: the
   // log, the face frame behind a punch, and the summary. Its own capability, not `hrView`, because
   // hr-service scopes `hrView` reads by depot ROLE: an owner holding it would read every depot's
@@ -554,12 +567,13 @@ export const CAPABILITIES = {
     'MANAGER',
     'SUPERVISOR',
     'ASSISTANT_SUPERVISOR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // loyalty-service (M14-03) — hand a redeemed reward over and close its cancellation
   // window. The operator at the counter does the handing over, so they hold it; MARKETING
   // owns the reward catalogue and can correct a mis-stamped row.
-  rewardHandover: ['KEPALA_DEPOT', 'MANAGER', 'MARKETING', 'SUPER_ADMIN'],
+  rewardHandover: ['KEPALA_DEPOT', 'MANAGER', 'MARKETING', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // auth-service (UU PDP tahap 1, item 13) — decide data-subject export/deletion
   // requests. Head office only: a depot must never be able to erase a customer, and an
   // approval here is irreversible. NOT granted to DIREKTUR for the same reason.
@@ -629,12 +643,12 @@ export const CAPABILITIES = {
    * end rests on. `complianceDueNotify` is the n8n machine account's daily permit/lab sweep
    * (POST notifications/external/compliance-due), same reasoning as maintenanceDueNotify.
    */
-  depotQualityHoldStart: ['KEPALA_DEPOT', 'HEAD_OFFICE', 'SUPER_ADMIN'],
+  depotQualityHoldStart: ['KEPALA_DEPOT', 'HEAD_OFFICE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   depotQualityHoldEnd: ['HEAD_OFFICE', 'SUPER_ADMIN'],
-  depotCompliance: ['KEPALA_DEPOT', 'HEAD_OFFICE', 'SUPER_ADMIN'],
+  depotCompliance: ['KEPALA_DEPOT', 'HEAD_OFFICE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // HD-14: the "tertahan" list: accepted orders a hold holds back (own depot for a Kepala). Reading it is its
   // own right; cancelling one stays the ordinary staff status path (orderFulfilment). Grantable to a custom role.
-  qualityHoldOrders: ['KEPALA_DEPOT', 'HEAD_OFFICE', 'SUPER_ADMIN'],
+  qualityHoldOrders: ['KEPALA_DEPOT', 'HEAD_OFFICE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   complianceDueNotify: ['SUPER_ADMIN'],
   // HD-14: tell staff a quality hold began or ended (POST notifications/external/quality-hold), the n8n machine account's, same reasoning.
   qualityHoldNotify: ['SUPER_ADMIN'],
@@ -693,7 +707,7 @@ export const CAPABILITIES = {
    * kill switch. waOptOutSync is the AI web machine account's (pull and push of the STOP list); only the
    * machine holds it, so also in CUSTOM_FORBIDDEN.
    */
-  waOptInIssue: ['KEPALA_DEPOT', 'MANAGER', 'SUPER_ADMIN'],
+  waOptInIssue: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   waCostRead: ['FINANCE', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
   waManage: ['DIREKTUR', 'SUPER_ADMIN'],
   waOptOutSync: ['SUPER_ADMIN'],
@@ -743,11 +757,11 @@ export const CAPABILITIES = {
    * (Sales Depot = LOCKED scope + b2bProspectWork only); only reassign is in CUSTOM_FORBIDDEN.
    * Read: list (no phone), coverage, the opportunity map (network roles only).
    */
-  b2bProspectRead: ['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
+  b2bProspectRead: ['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // Work: open one prospect with its phone; log status, visit, do-not-contact, convert.
-  b2bProspectWork: ['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'SUPER_ADMIN'],
+  b2bProspectWork: ['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // Manage: field find, assign, reopen LOST; sees every prospect in depot scope, not only assigned.
-  b2bProspectManage: ['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'SUPER_ADMIN'],
+  b2bProspectManage: ['KEPALA_DEPOT', 'MARKETING', 'HEAD_OFFICE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // Import: bulk import, the monthly owner recompute, the batch cost.
   b2bProspectImport: ['MARKETING', 'HEAD_OFFICE', 'SUPER_ADMIN'],
   // Export: rows out of the system (always audited, fail-closed).
@@ -766,13 +780,14 @@ export const CAPABILITIES = {
     'MANAGER',
     'HEAD_OFFICE',
     'DIREKTUR',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   /*
    * depot-service (HD-15B PR-4) - mark a finding's follow-up done, with a note. The depot's Kepala
    * and the supervisors/manager over it; head office reads but does not close findings.
    */
-  visitFollowUp: ['KEPALA_DEPOT', 'ASSISTANT_SUPERVISOR', 'SUPERVISOR', 'MANAGER', 'SUPER_ADMIN'],
+  visitFollowUp: ['KEPALA_DEPOT', 'ASSISTANT_SUPERVISOR', 'SUPERVISOR', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // promo-service — RETIRED: the voucher-request flow was removed, nothing enforces this any more.
   // Kept only so a stored matrix row naming it still validates.
   voucherRequestDecide: ['HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
@@ -821,20 +836,20 @@ export const CAPABILITIES = {
    * `depotAdmin`, and a GLOBAL write still needs `settingsGlobal` on top. FINANCE is here
    * because the reconciliation statement is theirs.
    */
-  settingsRead: ['MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FINANCE', 'SUPER_ADMIN'],
+  settingsRead: ['MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FINANCE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // auth-service — edit this very matrix. Guarded so that a super admin cannot be
   // removed from it (see the write service), otherwise the lock could be locked away.
   accessMatrixWrite: ['SUPER_ADMIN'],
   // auth-service — READ the staff directory. Wider than staffAdmin, which is the power
   // to change who holds which role: a manager needs the roster, not the switch.
-  staffDirectory: ['HEAD_OFFICE', 'DIREKTUR', 'MANAGER', 'SUPER_ADMIN'],
+  staffDirectory: ['HEAD_OFFICE', 'DIREKTUR', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   /*
    * auth-service — the same list, widened to FINANCE, but ONLY for `role=FRANCHISE_OWNER`
    * (the controller refuses FINANCE any other filter). Finance releases money to owners and
    * could not read their names: both payout screens fell back to "#abc12345" because the
    * lookup was a swallowed 403. They need who the owner is, not the whole staff roster.
    */
-  staffDirectoryFinance: ['HEAD_OFFICE', 'DIREKTUR', 'MANAGER', 'FINANCE', 'SUPER_ADMIN'],
+  staffDirectoryFinance: ['HEAD_OFFICE', 'DIREKTUR', 'MANAGER', 'FINANCE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // depot-service — read one depot in full (edit forms, HQ onboarding, payment setup).
   // Wider than depotAdmin because an owner reads their own depot's record.
   // KEPALA_DEPOT reads it too (2026-08-14): the operator shell's "Depot" tab pointed at a
@@ -987,7 +1002,7 @@ export const CAPABILITIES = {
    */
   orderReports: ['HEAD_OFFICE', 'MANAGER', 'DIREKTUR', 'SUPER_ADMIN'],
   // order-service — the same reports scoped to one depot, which a depot head may read.
-  orderReportsDepot: ['HEAD_OFFICE', 'MANAGER', 'SUPER_ADMIN', 'KEPALA_DEPOT'],
+  orderReportsDepot: ['HEAD_OFFICE', 'MANAGER', 'SUPER_ADMIN', 'KEPALA_DEPOT', 'FRANCHISE_OWNER'],
   // order-service — audience-size reads behind the broadcast composer. Read-only (a count),
   // so DIREKTUR reads it for the same reason they read `orderReports` above: the company's
   // own numbers, not a marketing action — /hq/campaigns 403'd this for them until now.
@@ -1023,12 +1038,13 @@ export const CAPABILITIES = {
     'SUPERVISOR',
     'ASSISTANT_SUPERVISOR',
     'STAFF_DEPOT',
+    'FRANCHISE_OWNER',
     'SUPER_ADMIN',
   ],
   // delivery-service — SLA and courier reporting across the network.
-  deliveryReports: ['HEAD_OFFICE', 'MANAGER', 'SUPER_ADMIN'],
+  deliveryReports: ['HEAD_OFFICE', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // depot-service — the depot operational report (one depot, its own numbers).
-  depotOperationalReport: ['HEAD_OFFICE', 'MANAGER', 'KEPALA_DEPOT', 'FINANCE', 'SUPER_ADMIN'],
+  depotOperationalReport: ['HEAD_OFFICE', 'MANAGER', 'KEPALA_DEPOT', 'FINANCE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // auth-service — look up ONE customer by exact phone, before an act that would re-role
   // the account behind that number. Held by everyone who can trigger such an act: voucher
   // grants (marketing), the employee form (HR + the two office roles that can open it),
@@ -1129,6 +1145,11 @@ export const RESTRICTED_GRANTS: Partial<Record<Role, readonly Role[]>> = {
   // `staffAdmin` itself, which is how a restricted role is acquired by a side door.
   HEAD_OFFICE: ['SUPER_ADMIN'],
   MANAGER: ['SUPER_ADMIN', 'HR'],
+  // Owner decision 2026-12-11. An owner runs the depots they own, including decisions head office
+  // does not hold (kasbon, leave, the approval queue), and head office can both invite an account
+  // and name a depot's owner (`depotLifecycle`): so it could invite itself, attach itself to a depot
+  // and hold those powers there. The depot's real owner is invited once, by the superuser.
+  FRANCHISE_OWNER: ['SUPER_ADMIN'],
 };
 
 /**
@@ -1320,8 +1341,9 @@ export const UNDISABLEABLE_ROLES: readonly Role[] = ['SUPER_ADMIN', 'CUSTOMER'];
 
 /**
  * Roles whose depot reach is not a setting. SUPER_ADMIN and CUSTOMER are outside the depot model,
- * and FRANCHISE_OWNER is scoped by `Depot.ownerId` (assertDepotOwnership), which a scope flag
- * would only duplicate weakly.
+ * and FRANCHISE_OWNER reaches exactly the depots whose owner row names them (`Depot.owners`,
+ * resolved by depot-service like a supervisor's set). A scope flag would let a SUPER_ADMIN
+ * widen an owner past the depots they own, or lock them out of their own.
  */
 export const SCOPE_FIXED_ROLES: readonly Role[] = ['SUPER_ADMIN', 'CUSTOMER', 'FRANCHISE_OWNER'];
 

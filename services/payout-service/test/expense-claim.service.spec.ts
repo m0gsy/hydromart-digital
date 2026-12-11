@@ -511,6 +511,43 @@ describe('ExpenseClaimService', () => {
       });
     });
 
+    // A franchise owner decides claims for the depots they own: depot-level, exactly like a manager,
+    // so the same ceiling holds them. The check used to be the literal MANAGER, so an owner (and any
+    // custom role granted the capability) approved any amount.
+    it('holds a franchise owner and a custom approver to the same ceiling', async () => {
+      const capped = new ExpenseClaimService(
+        claims,
+        ledger,
+        { ...config, expenseManagerApproveMaxIdr: 500_000 } as unknown as PayoutConfigService,
+        photos,
+      );
+      const owner = {
+        sub: 'o-1',
+        role: Role.FRANCHISE_OWNER,
+        depotIds: ['depot-1'],
+      } as unknown as AuthenticatedUser;
+      const custom = {
+        sub: 'c-9',
+        role: 'C_kasir',
+        depotIds: ['depot-1'],
+      } as unknown as AuthenticatedUser;
+
+      const big = await capped.submit(COURIER, input(750_000));
+      await expect(capped.approve(big.id, 'o-1', undefined, owner)).rejects.toThrow('FINANCE');
+      await expect(capped.approve(big.id, 'c-9', undefined, custom)).rejects.toThrow('FINANCE');
+      expect(ledger.entries).toHaveLength(0);
+
+      const small = await capped.submit(COURIER, input(400_000));
+      await expect(capped.approve(small.id, 'o-1', undefined, owner)).resolves.toMatchObject({
+        status: 'APPROVED',
+      });
+      // Rejecting stays open to them at any amount.
+      const rejected = await capped.submit(COURIER, input(900_000));
+      await expect(capped.reject(rejected.id, 'o-1', 'no', owner)).resolves.toMatchObject({
+        status: 'REJECTED',
+      });
+    });
+
     /*
      * PYO-4. Two reviewers at once: the one who loses changes nothing and moves no money,
      * and a credit that fails puts the claim back so it can be decided again.

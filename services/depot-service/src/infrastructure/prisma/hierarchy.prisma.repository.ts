@@ -46,6 +46,14 @@ export class HierarchyPrismaRepository implements HierarchyRepository {
     return rows.map((r) => r.depotId);
   }
 
+  async depotsOwnedBy(ownerId: string): Promise<string[]> {
+    const rows = await this.prisma.depotOwner.findMany({
+      where: { ownerId, effectiveTo: null },
+      select: { depotId: true },
+    });
+    return rows.map((r) => r.depotId);
+  }
+
   async setDepotAssistant(depotId: string, staffId: string | null): Promise<void> {
     await this.prisma.depot.update({
       where: { id: depotId },

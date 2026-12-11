@@ -15,7 +15,7 @@ import { roleLabel } from '@/lib/custom-role';
 import { DRAFT_CHECKLIST, earliestSigning, type DepotDraft } from '@/lib/depot-drafts';
 import { endpoints } from '@/lib/endpoints';
 import { useT } from '@/lib/locale-context';
-import { can } from '@/lib/roles';
+import { can, canGrantRole } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useQueryParam } from '@/lib/use-query-param';
 import { todayWib } from '@/lib/wib';
@@ -150,6 +150,13 @@ export default function HqDepotDraftDetailPage() {
           confirmLabel: t('hq.depotDrafts.detail.customerConfirm'),
         });
         if (!yes) return;
+      }
+      // Only the superuser invites an owner account (RESTRICTED_GRANTS). An owner who already exists
+      // is reused above, so this is only reached for a phone nobody holds yet: say so rather than
+      // send an invite the server answers with a bare 403.
+      if (!canGrantRole(customer?.role, 'FRANCHISE_OWNER')) {
+        toast(t('hq.depotDrafts.detail.ownerInviteSuperuserOnly'), 'error');
+        return;
       }
       const owner = await api.post<{ id: string }>(
         endpoints.auth.inviteStaff,

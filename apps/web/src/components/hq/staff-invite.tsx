@@ -92,7 +92,8 @@ export function StaffInvite({ onSaved }: { onSaved: () => void }) {
           phone: phone.trim(),
           role,
           fullName: fullName || undefined,
-          depotId: depotId || undefined,
+          // An owner is placed by their owner rows (Depot.owners), never by a depot on the account.
+          depotId: isOwner ? undefined : depotId || undefined,
           // A franchise owner gets no employee record, but the API still validates the
           // shape — send something honest rather than blank.
           position: isOwner ? 'Pemilik waralaba' : position.trim(),
@@ -169,24 +170,27 @@ export function StaffInvite({ onSaved }: { onSaved: () => void }) {
           ))}
         </div>
       </div>
-      <Field label={t('hq.staff.form.depot')} htmlFor="hq-st-depot">
-        <select
-          id="hq-st-depot"
-          value={depotId}
-          onChange={(e) => setDepotId(e.target.value)}
-          className="surface-elevated w-full rounded-lg border border-app px-3.5 py-2.5 text-sm focus:outline focus:outline-2 focus:outline-brand-600"
-        >
-          <option value="">{t('hq.staff.form.depotNone')}</option>
-          {(depots.data?.items ?? []).map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-        {/* Unread depots leave only "no depot", and the invited staff member lands
-            unscoped — which is a permissions answer, not a blank field. */}
-        {depots.error && <LoadError onRetry={depots.reload} />}
-      </Field>
+      {/* Hidden for a franchise owner: their depots are the ones their owner rows name, not a placement. */}
+      {!isOwner && (
+        <Field label={t('hq.staff.form.depot')} htmlFor="hq-st-depot">
+          <select
+            id="hq-st-depot"
+            value={depotId}
+            onChange={(e) => setDepotId(e.target.value)}
+            className="surface-elevated w-full rounded-lg border border-app px-3.5 py-2.5 text-sm focus:outline focus:outline-2 focus:outline-brand-600"
+          >
+            <option value="">{t('hq.staff.form.depotNone')}</option>
+            {(depots.data?.items ?? []).map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          {/* Unread depots leave only "no depot", and the invited staff member lands
+              unscoped — which is a permissions answer, not a blank field. */}
+          {depots.error && <LoadError onRetry={depots.reload} />}
+        </Field>
+      )}
       {/* Hidden for a franchise owner: they are a business counterpart, not headcount. */}
       {!isOwner && (
         <div className="grid gap-3 sm:grid-cols-2">

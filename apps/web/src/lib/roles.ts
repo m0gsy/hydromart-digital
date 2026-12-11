@@ -10,7 +10,7 @@ import { hqLandingItems } from './hq-nav';
 import { isServedHere } from './deep-link';
 import { isNativeShell } from './platform';
 
-export { CAPABILITIES };
+export { CAPABILITIES, canGrantRole };
 export type { Capability };
 
 // The signed-in account's capability list as the SERVER computed it (defaults plus any
@@ -102,6 +102,7 @@ const DEPOT_SCOPED = [
   'ASSISTANT_SUPERVISOR',
   'SUPERVISOR',
   'MANAGER',
+  'FRANCHISE_OWNER',
 ];
 /**
  * Whether a role is limited to some depots. For the SIGNED-IN role the server says so (a super
@@ -200,14 +201,18 @@ export const isDepotOperator = (role: string | null | undefined) => role === 'KE
 export const isDepotManager = (role: string | null | undefined) => role === 'MANAGER';
 
 /**
- * Roles whose depots are a RESOLVED SET (own depot plus the supervision hierarchy), mirroring
- * the platform's `DEPOT_SCOPED_ROLES`. auth-service refuses their roster read without a named
- * depot when the set holds more than one, so screens must name one.
+ * Roles whose depots are a RESOLVED SET (own depot plus the supervision hierarchy, or for a
+ * franchise owner the depots they own), mirroring the platform's `DEPOT_SCOPED_ROLES`.
+ * auth-service refuses their roster read without a named depot when the set holds more than
+ * one, so screens must name one.
  */
 export const isDepotResolvedRole = (role: string | null | undefined) =>
   session && role === session.role && session.scope
     ? session.scope === 'RESOLVED'
-    : role === 'MANAGER' || role === 'SUPERVISOR' || role === 'ASSISTANT_SUPERVISOR';
+    : role === 'MANAGER' ||
+      role === 'SUPERVISOR' ||
+      role === 'ASSISTANT_SUPERVISOR' ||
+      role === 'FRANCHISE_OWNER';
 // GLOBAL-scope settings writes are SUPER_ADMIN-only server-side (settings.controller.ts);
 // this mirrors that gate so the UI doesn't offer inputs the server will 403.
 export const isSuperAdmin = (role: string | null | undefined) => role === 'SUPER_ADMIN';

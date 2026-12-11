@@ -307,10 +307,13 @@ export const GROUPS: RailGroup[] = [
   {
     headKey: 'catalog',
     items: [
+      // The page edits the NETWORK catalogue, which the server guards with `catalogWrite`; a role
+      // that edits only its own depot (`depotAdmin` alone: a franchise owner) would be offered
+      // forms whose every save answers 403.
       {
         href: '/dashboard/products/manage',
         labelKey: 'manageProducts',
-        show: canManageDepots,
+        show: (role) => canManageDepots(role) && can('catalogWrite', role),
       },
       { href: '/dashboard/pricing', labelKey: 'pricing', show: canManagePricing },
       { href: '/dashboard/wholesale', labelKey: 'wholesale', show: canManagePricing },

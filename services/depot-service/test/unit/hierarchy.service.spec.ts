@@ -59,6 +59,32 @@ describe('HierarchyService.scopedDepotIds', () => {
     expect(await service.scopedDepotIds('spv-1', 'C_kasir')).toEqual(['orphan']);
   });
 
+  // A franchise owner sits beside the chain, not in it: their depots are the ones whose owner
+  // row names them. Without this they resolve to NOTHING the moment the role is depot-scoped,
+  // so an owner who runs two depots would be refused both.
+  it('gives a franchise owner the depots they own', async () => {
+    repo.owned.set('own-1', ['a0', 'orphan']);
+    expect(await service.scopedDepotIds('own-1', 'FRANCHISE_OWNER')).toEqual(['a0', 'orphan']);
+    expect(await service.scopedDepotIds('own-2', 'FRANCHISE_OWNER')).toEqual([]);
+  });
+
+  it('never lets an owner inherit a chain, even when the id collides with one', async () => {
+    repo.owned.set('spv-1', ['orphan']);
+    expect(await service.scopedDepotIds('spv-1', 'FRANCHISE_OWNER')).toEqual(['orphan']);
+  });
+
+  it('counts ownership for owners only', async () => {
+    repo.owned.set('spv-1', ['orphan']);
+    expect(await service.scopedDepotIds('spv-1', 'SUPERVISOR')).not.toContain('orphan');
+  });
+
+  it('adds a direct grant to an owner on top of what they own', async () => {
+    repo.owned.set('own-1', ['a0']);
+    repo.direct.set('own-1', ['orphan', 'a0']);
+    const ids = await service.scopedDepotIds('own-1', 'FRANCHISE_OWNER');
+    expect([...ids].sort()).toEqual(['a0', 'orphan']);
+  });
+
   it('adds a direct grant on top of the walk, without duplicating an inherited depot', async () => {
     repo.direct.set('spv-1', ['orphan', 'a0']);
     const ids = await service.scopedDepotIds('spv-1', 'SUPERVISOR');

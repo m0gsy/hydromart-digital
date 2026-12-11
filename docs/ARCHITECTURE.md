@@ -159,6 +159,32 @@ the system does not recognise is therefore narrowed, never widened. `DepotScopeG
 depot id a request carries; the per-depot check runs in `RolesGuard` before it and cannot be used to
 reach a depot outside the caller's set.
 
+A franchise owner runs the depots they own. Their scope is `RESOLVED` (like a supervisor's) and the set is
+the depots whose current owner row names them (`HierarchyService.scopedDepotIds`, asked of depot-service on
+a cache miss, 60 s), so every depot-scoped route fences them to those depots exactly as it fences a manager;
+an owner with no depot is refused, never answered with the network, and an unreachable depot-service is a
+503. The scope is fixed (`SCOPE_FIXED_ROLES`): a SUPER_ADMIN setting cannot widen an owner past what they
+own. Owner decision 2026-12-11 ("operasional + manajer + SDM depot"): the owner holds the depot floor
+(orders, counter, stock, meter, returns, couriers, COD settlement, their customers, incidents, the day's
+close), the manager's decisions over that depot (its terms and price proposals, the approval queue,
+purchasing, vouchers, resellers, expense claims) and the people there (leave and kasbon decisions, the
+roster, the HR console). Everything network-wide, who owns a depot, money out (`refundIssue`, payouts,
+payroll runs) and account administration (`staffAdmin`: its routes act on an account BY ID with no depot
+fence) are not theirs; the pinned lists in `capabilities.spec.ts` say which, and why. Because head office
+can invite an owner and attach it to a depot, `FRANCHISE_OWNER` must hold none of the money capabilities
+head office lacks (XCUT-4), and the spec pins everything an owner holds that head office does not.
+`check-depot-scope.mjs` counts an owner as depot-scoped, so a by-id route they can reach without a depot
+assertion fails the gate.
+
+An owner's scope is the resolved set and nothing else: the depot an owner token happens to carry
+(`assignedDepotId`) is a placement for staff, so `DepotScopeGuard` does not count it for this role. Only
+SUPER_ADMIN invites an owner account (`RESTRICTED_GRANTS`), because head office both invites accounts and
+names a depot's owners. Two routes that name no depot answered with the whole network and are now cut to
+the caller's depots: the depot export (`GET depots/import/export`, bank accounts included) and the GLOBAL
+view of `settings/schema` (`narrowSettingsSchema`: every depot's own value of a key, the agreed fee among
+them). A staff payment is checked against the ORDER's depot, an expense claim above the manager ceiling is
+FINANCE's whoever the reviewer is, and an employee lent in from another depot is not opened for an owner.
+
 A franchise owner reads attendance at their own depots through `hrViewOwn` (owners only), not `hrView`:
 `hrView` reads are limited by depot ROLE, so an owner holding it would read every depot and every face
 photo. The owner routes (`GET /attendance/owner`, `/owner/summary`, `/owner/:id/photo/:which`) take the

@@ -49,6 +49,32 @@ describe('depotScopeIds', () => {
     );
   });
 
+  // A franchise owner is no longer network-wide: a list with no filter is THEIR depots, and one
+  // they own none of is refused rather than answered with the whole network.
+  it('scopes a franchise owner to the depots they own', () => {
+    expect(depotScopeIds({ role: Role.FRANCHISE_OWNER, depotIds: [A, B] })).toEqual([A, B]);
+    expect(depotScopeIds({ role: Role.FRANCHISE_OWNER, depotIds: [A, B] }, B)).toEqual([B]);
+    expect(() => depotScopeIds({ role: Role.FRANCHISE_OWNER, depotIds: [A] }, C)).toThrow(
+      ForbiddenException,
+    );
+    expect(() => depotScopeIds({ role: Role.FRANCHISE_OWNER, depotIds: [] })).toThrow(
+      ForbiddenException,
+    );
+    expect(() => assertDepotAccess({ role: Role.FRANCHISE_OWNER, depotIds: [A] }, C)).toThrow(
+      ForbiddenException,
+    );
+  });
+
+  // The guard resolves an owner's set; a caller built by hand without it has none. A token depot is
+  // a placement for staff and no claim for an owner, so it must not stand in for the resolved set.
+  it('gives a franchise owner built without the resolved set no depot, whatever their token says', () => {
+    const owner = { role: Role.FRANCHISE_OWNER, depotId: A };
+    expect(() => depotScopeIds(owner)).toThrow(ForbiddenException);
+    expect(() => assertDepotAccess(owner, A)).toThrow(ForbiddenException);
+    // Staff keep theirs: the placement IS their claim.
+    expect(depotScopeIds({ role: Role.KEPALA_DEPOT, depotId: A })).toEqual([A]);
+  });
+
   it('lets bypass roles see all (undefined) or one requested depot', () => {
     expect(depotScopeIds({ role: Role.HEAD_OFFICE, depotId: null })).toBeUndefined();
     expect(depotScopeIds({ role: Role.DIREKTUR, depotId: null })).toBeUndefined();

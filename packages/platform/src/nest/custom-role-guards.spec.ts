@@ -163,7 +163,8 @@ describe('scope setting on a built-in role', () => {
     expect(effectiveScope('MANAGER')).toBe('LOCKED');
     expect(isDepotResolved('HR')).toBe(true);
     expect(isDepotScoped('STAFF_DEPOT')).toBe(false);
-    expect(effectiveScope('FRANCHISE_OWNER')).toBe('GLOBAL');
+    // Fixed: a SUPER_ADMIN setting cannot move an owner. Their reach is Depot.ownerId, resolved.
+    expect(effectiveScope('FRANCHISE_OWNER')).toBe('RESOLVED');
   });
 
   it('a disabled built-in role also fails a literal @Roles route', () => {

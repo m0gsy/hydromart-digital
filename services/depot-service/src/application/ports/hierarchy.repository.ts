@@ -20,6 +20,11 @@ export interface HierarchyRepository {
   directDepots(staffId: string): Promise<string[]>;
   /** Direct grants of several people at once (the walk's subordinates). */
   directDepotsMany(staffIds: readonly string[]): Promise<string[]>;
+  /**
+   * Depots whose CURRENT owner row names `ownerId` (a franchise owner's own depots). The same
+   * test as `DepotRepository.findByOwner`, as ids only: this is asked on every scope cache miss.
+   */
+  depotsOwnedBy(ownerId: string): Promise<string[]>;
 
   /** Put a depot under an assistant supervisor, or clear it with null. */
   setDepotAssistant(

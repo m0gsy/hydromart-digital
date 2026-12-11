@@ -296,7 +296,9 @@ describe('AccountService', () => {
      * chain that ended with a franchise owner's balance released to a bank reference typed
      * by the same person.
      */
-    it.each([Role.FINANCE, Role.HR, Role.MARKETING, Role.MANAGER])(
+    // FRANCHISE_OWNER joined on 2026-12-11: an owner holds a manager's decisions at the depots they own,
+    // and head office also names a depot's owners, so it could invite itself and attach itself to one.
+    it.each([Role.FINANCE, Role.HR, Role.MARKETING, Role.MANAGER, Role.FRANCHISE_OWNER])(
       'refuses head office minting %s',
       async (role) => {
         await expect(
@@ -383,12 +385,10 @@ describe('AccountService', () => {
     // A franchise owner is a business counterpart, not headcount: an employee row would put
     // them in payroll totals and depot rosters they have no business being in.
     it('skips the employee record for a franchise owner', async () => {
-      await service.inviteStaffWithEmployee({
-        ...EMPLOYMENT,
-        phone: '+628994440002',
-        role: Role.FRANCHISE_OWNER,
-        fullName: 'Pemilik',
-      });
+      await service.inviteStaffWithEmployee(
+        { ...EMPLOYMENT, phone: '+628994440002', role: Role.FRANCHISE_OWNER, fullName: 'Pemilik' },
+        Role.SUPER_ADMIN,
+      );
 
       expect(hr.calls).toEqual([]);
     });
@@ -586,11 +586,25 @@ describe('AccountService', () => {
       customers.seed(customer);
       const revokeAll = jest.spyOn(sessions, 'revokeAll');
 
-      await service.inviteStaff('+628995550020', Role.FRANCHISE_OWNER, 'Widya');
+      await service.inviteStaff(
+        '+628995550020',
+        Role.FRANCHISE_OWNER,
+        'Widya',
+        undefined,
+        undefined,
+        Role.SUPER_ADMIN,
+      );
       expect(revokeAll).toHaveBeenCalledWith(customer.id);
 
       revokeAll.mockClear();
-      await service.inviteStaff('+628995550020', Role.FRANCHISE_OWNER, 'Widya');
+      await service.inviteStaff(
+        '+628995550020',
+        Role.FRANCHISE_OWNER,
+        'Widya',
+        undefined,
+        undefined,
+        Role.SUPER_ADMIN,
+      );
       expect(revokeAll).not.toHaveBeenCalled();
     });
 
@@ -795,12 +809,10 @@ describe('AccountService', () => {
    */
   describe('inviteStaffWithEmployee for a franchise owner', () => {
     it('closes any employee record instead of provisioning one', async () => {
-      await service.inviteStaffWithEmployee({
-        ...EMPLOYMENT,
-        phone: '+628990005001',
-        role: Role.FRANCHISE_OWNER,
-        fullName: 'Pemilik',
-      });
+      await service.inviteStaffWithEmployee(
+        { ...EMPLOYMENT, phone: '+628990005001', role: Role.FRANCHISE_OWNER, fullName: 'Pemilik' },
+        Role.SUPER_ADMIN,
+      );
       expect(hr.calls).toHaveLength(0);
       expect(hr.activeCalls[0]).toMatchObject({ active: false });
     });
@@ -810,12 +822,10 @@ describe('AccountService', () => {
         throw new Error('hr down');
       };
       await expect(
-        service.inviteStaffWithEmployee({
-          ...EMPLOYMENT,
-          phone: '+628990005002',
-          role: Role.FRANCHISE_OWNER,
-          fullName: 'Pemilik',
-        }),
+        service.inviteStaffWithEmployee(
+          { ...EMPLOYMENT, phone: '+628990005002', role: Role.FRANCHISE_OWNER, fullName: 'Pemilik' },
+          Role.SUPER_ADMIN,
+        ),
       ).resolves.toBeDefined();
     });
   });
@@ -1579,6 +1589,8 @@ describe('AccountService', () => {
         Role.FRANCHISE_OWNER,
         'Bu Sri',
         null,
+        undefined,
+        Role.SUPER_ADMIN,
       );
       hr.depotCalls.length = 0;
 

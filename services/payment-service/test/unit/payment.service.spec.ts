@@ -293,6 +293,52 @@ describe('PaymentService', () => {
     expect(payment.status).toBe(PaymentStatus.PENDING);
   });
 
+  // The staff route's right is the `paymentSettle` capability, which says nothing about WHOSE order.
+  // A cashier or a franchise owner could open a PENDING cash payment on another depot's order, which
+  // blocks the real buyer and is not on the expiry sweep. The order's depot has to be the caller's:
+  // the depot named in the body is only the till.
+  describe('staff opening a payment on an order', () => {
+    const open = (depotId: string | null, actor: unknown, till: string | null = null) => {
+      orders.orderTotal = 45000;
+      orders.orderCustomerId = randomUUID();
+      orders.orderDepotId = depotId;
+      return service.initiate(orders.orderCustomerId, {
+        orderId: randomUUID(),
+        method: PaymentMethod.CASH,
+        amount: 45000,
+        staffFor: true,
+        atCounter: true,
+        depotId: till,
+        staffActor: actor as never,
+      });
+    };
+    const owner = (depots: string[]) => ({ sub: 'o-1', role: 'FRANCHISE_OWNER', depotIds: depots });
+
+    it("refuses an order of another depot, whatever till the body names", async () => {
+      await expect(open('depot-b', owner(['depot-a']), 'depot-a')).rejects.toThrow(/depot/i);
+      expect(repo.rows).toHaveLength(0);
+    });
+
+    it('lets the caller open a payment on an order of their own depot', async () => {
+      await expect(open('depot-a', owner(['depot-a']), 'depot-a')).resolves.toMatchObject({
+        status: PaymentStatus.PENDING,
+      });
+    });
+
+    it('refuses a depot-scoped caller an order that belongs to no depot yet', async () => {
+      await expect(open(null, owner(['depot-a']))).rejects.toThrow(/depot/i);
+    });
+
+    it('leaves an unscoped caller (finance) and an internal call (no actor) alone', async () => {
+      await expect(
+        open('depot-b', { sub: 'f-1', role: 'FINANCE' }),
+      ).resolves.toMatchObject({ status: PaymentStatus.PENDING });
+      await expect(open('depot-b', undefined)).resolves.toMatchObject({
+        status: PaymentStatus.PENDING,
+      });
+    });
+  });
+
   it('rejects a second active payment for the same order', async () => {
     const orderId = randomUUID();
     await initiate(PaymentMethod.CASH, 45000, orderId);
