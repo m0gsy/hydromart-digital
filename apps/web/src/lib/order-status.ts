@@ -14,12 +14,32 @@ export const ORDER_FLOW: OrderStatus[] = [
 ];
 
 /**
+ * The road an "ambil sendiri" order walks: accepted, then handed over at the counter. It never
+ * has a courier, so it never enters PREPARING or any status a courier writes (mirrors
+ * order-service `PICKUP_TRANSITIONS`; COMPLETED is reached through the handover button alone).
+ */
+export const PICKUP_FLOW: OrderStatus[] = ['CREATED', 'CONFIRMED', 'COMPLETED'];
+
+/** Whether the customer collects this order at the depot. A server that predates the flag reads as a delivery. */
+export function isPickupOrder(order: { isPickup?: boolean }): boolean {
+  return order.isPickup === true;
+}
+
+/**
  * The status words live in the dictionaries (`order.status.*`) so a translator sees them. This
  * module is not a component and cannot hold a hook, so it reads the same dictionary through
  * `translate`, which follows the reader's locale once the provider has mounted.
  */
 export function statusLabel(status: OrderStatus): string {
   return translate(`order.status.${status}`);
+}
+
+/**
+ * The status word the CUSTOMER reads for this order. A pick-up has its own ("Siap diambil",
+ * not "Dikonfirmasi"): the delivery words describe a courier that is never coming.
+ */
+export function orderStatusLabel(order: { status: OrderStatus; isPickup?: boolean }): string {
+  return translate(`${isPickupOrder(order) ? 'pickup.status' : 'order.status'}.${order.status}`);
 }
 
 /** Progress through the fulfilment flow as a 0..1 fraction. */
@@ -88,7 +108,14 @@ export function nextStatus(status: OrderStatus): OrderStatus | null {
  * because it depends on a per-depot setting an operator can change without a deploy. The
  * screen reflects the rule; it does not keep a second copy of it.
  */
-export function staffCanAdvance(status: OrderStatus, staffCanComplete = false): boolean {
+export function staffCanAdvance(
+  status: OrderStatus,
+  staffCanComplete = false,
+  isPickup = false,
+): boolean {
+  // A pick-up is accepted by hand and then HANDED OVER, which is its own button: a plain status
+  // step to PREPARING (or COMPLETED) is refused by the server because no courier is coming.
+  if (isPickup) return status === 'CREATED';
   if (status === 'DELIVERED') return staffCanComplete;
   return status === 'CREATED' || status === 'CONFIRMED';
 }

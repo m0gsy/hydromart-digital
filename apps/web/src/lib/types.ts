@@ -330,6 +330,8 @@ export interface NearbyDepot {
   /** L2.3: whether this depot can be paid that way — never where the money goes. */
   acceptsTransfer?: boolean;
   acceptsQris?: boolean;
+  /** "Ambil sendiri": a customer may order here and collect it at the counter. Absent = not offered. */
+  acceptsPickup?: boolean;
   /** Great-circle km from the queried point, nearest first. */
   distanceKm: number;
   /** True when distanceKm <= serviceRadiusKm (depot delivers to the point). */
@@ -483,6 +485,8 @@ export interface DeliveryOptions {
   expressEtaMaxMinutes: number;
   /** Local days (`YYYY-MM-DD`) within the booking horizon on which the depot is shut. */
   closedDates?: string[];
+  /** Hours an accepted "ambil sendiri" order is held before it is cancelled (order-service `stalledHours`). */
+  pickupHoldHours?: number;
 }
 
 export interface Order extends DeliveryAddress {
@@ -506,6 +510,11 @@ export interface Order extends DeliveryAddress {
   reviewed: boolean;
   /** Cash sale recorded at the depot counter — no courier, no delivery fee. */
   isWalkIn: boolean;
+  /**
+   * The customer collects it at the depot ("ambil sendiri", or a pick-up rung up at the counter):
+   * no courier, no delivery fee, and a shorter status road. Absent on a server that predates it.
+   */
+  isPickup?: boolean;
   /** C6: when a counter sale was reversed, and why. Both were written and neither was
    *  ever readable, so a reversal left no trace anybody could look at. */
   voidedAt?: string | null;
@@ -1627,6 +1636,8 @@ export interface Depot {
    */
   acceptsTransfer?: boolean;
   acceptsQris?: boolean;
+  /** "Ambil sendiri": a customer may order here and collect it at the counter. Absent = not offered. */
+  acceptsPickup?: boolean;
   city: string;
   /**
    * The depot's master location. `PublicDepotView` (browse, `/depots/scope`) always sends it;

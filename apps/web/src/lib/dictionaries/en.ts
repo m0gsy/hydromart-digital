@@ -20,6 +20,8 @@ import { hq } from './en/hq';
 import { insight } from './en/insight';
 import { franchise } from './en/franchise';
 import { customerFix } from './en/customerFix';
+import { pickup } from './en/pickup';
+import { pickupOps } from './en/pickupOps';
 import { courierFix } from './en/courierFix';
 import { hqFix } from './en/hqFix';
 import { opsFix } from './en/opsFix';
@@ -241,6 +243,8 @@ export const en: Dictionary = {
   deleteAccount: { navLabel: 'Delete account' },
   franchise,
   customerFix,
+  pickup,
+  pickupOps,
   courierFix,
   hqFix,
   opsFix,

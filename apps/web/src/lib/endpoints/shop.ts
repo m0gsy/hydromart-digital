@@ -111,6 +111,9 @@ export const shop = {
       `/orders/api/v1/orders/walk-in/shift-summary?depotId=${encodeURIComponent(depotId)}&from=${encodeURIComponent(from)}`,
     // Undo a counter sale at the till (same day only).
     voidWalkIn: (id: string) => `/orders/api/v1/orders/walk-in/${id}/void`,
+    // "Ambil sendiri": the counter hands the order to the customer. The only road to COMPLETED
+    // for a pick-up, because it carries the empties count and runs behind an open shift.
+    pickupHandover: (id: string) => `/orders/api/v1/orders/${id}/pickup-handover`,
     checkout: '/orders/api/v1/orders/checkout',
     // #34: public, no auth — the token itself is the credential. Never call this with
     // `true` (the authed-request flag); it must reach order-service with no bearer at all.
