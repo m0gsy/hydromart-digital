@@ -89,6 +89,21 @@ export function canTransitionFor(isPickup: boolean, from: OrderStatus, to: Order
 }
 
 /**
+ * The statuses only a courier delivery has, plus COMPLETED (a pick-up reaches that through the
+ * handover alone). A staff step to one of these on a LIVE pick-up is answered "no courier, use
+ * Serahkan"; any other refused step (accepting an order already accepted, say) is just an invalid
+ * transition and gets the ordinary answer.
+ */
+export const PICKUP_NO_COURIER_TARGETS: ReadonlySet<OrderStatus> = new Set([
+  OrderStatus.PREPARING,
+  OrderStatus.DRIVER_ASSIGNED,
+  OrderStatus.PICKED_UP,
+  OrderStatus.ON_DELIVERY,
+  OrderStatus.DELIVERED,
+  OrderStatus.COMPLETED,
+]);
+
+/**
  * Where a pick-up order may be handed over from. CREATED is legal because a customer who pays
  * at the counter is standing there before anybody pressed "Terima"; CONFIRMED is the order a
  * transfer or QRIS payment already accepted.

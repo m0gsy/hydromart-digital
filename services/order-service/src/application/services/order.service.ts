@@ -61,6 +61,7 @@ import {
 import {
   OrderStatus,
   PICKUP_HANDOVER_FROM,
+  PICKUP_NO_COURIER_TARGETS,
   canTransitionFor,
   hasBeenDispatched,
   ADDRESS_CHANGEABLE_STATUSES,
@@ -210,6 +211,9 @@ export interface CounterBasketQuote {
  * `isPickup` from this very string, so it is not free to change.
  */
 export const COUNTER_PICKUP_ADDRESS = 'Ambil langsung di depot';
+
+/** The timeline note a handover writes; `handedOverBy` recognises a retry of it by this. */
+const HANDOVER_NOTE = 'Diserahkan di depot';
 
 export interface WalkInSaleInput {
   depotId: string;
@@ -541,7 +545,11 @@ export class OrderService {
     // out. Only a PICK-UP does — a counter pick-up (born COMPLETED) or an app order handed over
     // at the counter. A delivery, rung up at the till or placed in the app, has its empties
     // collected by the courier at the door instead.
-    const pickup = order.isPickup;
+    // `isPickup` is backfilled by the migration, but a counter pick-up written by the OLD order-service
+    // while a deploy was rolling carries isPickup = false; its first status (COMPLETED) still says
+    // what it was, so a retried gallon booking does not lose the empties.
+    const pickup =
+      order.isPickup || (order.isWalkIn && order.history[0]?.status === OrderStatus.COMPLETED);
     const empties = pickup ? await this.orders.emptiesReturnedFor(order.id) : null;
     await this.gallonIssue.orderDelivered({
       depotId: order.depotId,
@@ -2594,7 +2602,11 @@ export class OrderService {
             undefined,
             undefined,
             undefined,
-            OrderService.cancellationOutbox(order.id),
+            // A pick-up that sat accepted for a day was never collected — or WAS collected and
+            // simply never handed over in the console, in which case an automatic refund would tell
+            // the customer their money is coming back for water they took. So a PAID one is parked
+            // for HQ to decide (payment-service reads the same flag for the courier's held cash).
+            OrderService.cancellationOutbox(order.id, order.isPickup && sweep.stalled === true),
           );
         } catch (error) {
           if (error instanceof StaleOrderStatusError) {
@@ -3513,7 +3525,9 @@ export class OrderService {
       // A live pick-up has no courier, so a courier step (or COMPLETED, which only the handover
       // reaches) gets the answer that names the way out. One that is already over keeps the
       // ordinary invalid-transition answer.
-      throw order.isPickup && PICKUP_HANDOVER_FROM.includes(order.status)
+      throw order.isPickup &&
+        PICKUP_HANDOVER_FROM.includes(order.status) &&
+        PICKUP_NO_COURIER_TARGETS.has(to)
         ? new PickupNoCourierError()
         : new InvalidStatusTransitionError(order.status, to);
     }
@@ -3583,9 +3597,16 @@ export class OrderService {
     const order = await this.getAny(orderId);
     if (!order.isPickup) throw new NotAPickupOrderError();
     assertDepotAccess(user, order.depotId);
+    // A retry of a handover that already went through (its answer was lost on the wire) is that
+    // handover, not a second one: nothing is booked twice and the counter is not told "409".
+    if (OrderService.handedOverBy(order, user.sub)) return order;
     if (!PICKUP_HANDOVER_FROM.includes(order.status)) {
       throw new InvalidStatusTransitionError(order.status, OrderStatus.COMPLETED);
     }
+    // HD-14: goods do not leave a depot on a quality hold, and the handover is the moment they do.
+    // Checked as a counter sale is, fail-CLOSED: with the directory unreadable the hold cannot be
+    // known. An order accepted before the hold stays on the "tertahan" list for a person to cancel.
+    if (order.depotId) await this.assertDepotSelling(order.depotId);
     if (order.depotId && !(await this.cashierShift.hasOpenShift(order.depotId, authorization))) {
       throw new NoOpenShiftError();
     }
@@ -3600,21 +3621,43 @@ export class OrderService {
       }
       empties = input.emptiesReturned;
     }
-    const updated = await this.applyStatusNotifying(
-      order,
-      OrderStatus.COMPLETED,
-      user.sub,
-      'Diserahkan di depot',
-      authorization,
-      undefined,
-      undefined,
-      undefined,
-      OrderService.completionOutbox(order),
-      undefined,
-      empties,
-    );
+    let updated: OrderRecord;
+    try {
+      updated = await this.applyStatusNotifying(
+        order,
+        OrderStatus.COMPLETED,
+        user.sub,
+        HANDOVER_NOTE,
+        authorization,
+        undefined,
+        undefined,
+        undefined,
+        OrderService.completionOutbox(order),
+        undefined,
+        empties,
+      );
+    } catch (error) {
+      // Two taps at once: the loser finds the handover already done by this same person and is
+      // given that order back. It does not run the fan-out a second time.
+      if (error instanceof StaleOrderStatusError) {
+        const now = await this.getAny(orderId);
+        if (OrderService.handedOverBy(now, user.sub)) return now;
+      }
+      throw error;
+    }
     await this.runCompletion(updated, authorization);
     return updated;
+  }
+
+  /** COMPLETED by this person's own handover: that is the last thing written to the timeline. */
+  private static handedOverBy(order: OrderRecord, subject: string): boolean {
+    const last = order.history[order.history.length - 1];
+    return (
+      order.status === OrderStatus.COMPLETED &&
+      last?.status === OrderStatus.COMPLETED &&
+      last.changedBy === subject &&
+      last.note === HANDOVER_NOTE
+    );
   }
 
   /**
@@ -3799,18 +3842,6 @@ export class OrderService {
   }
 
   /**
-   * Resolves the fulfilling depot for a delivery address, and never returns null.
-   *
-   * This used to fail OPEN — an address with no map pin, or a directory outage,
-   * placed the order with `depotId = null`. Such an order matches no depot queue
-   * (`IN` filters skip nulls), reserves no stock, and can never be dispatched: it
-   * is lost the moment it is placed. So every path now ends in a depot or an error
-   * the caller can act on:
-   *   - address has coordinates  → nearest depot within radius, else out-of-service
-   *   - no coordinates           → PinRequiredError (owner decision 2026-11-20)
-   *   - directory down / no depots → DepotUnavailableError (retry later)
-   */
-  /**
    * The depot a customer chose to collect from — never routed by distance, the customer picks it.
    * Fail-closed like `resolveDepot`: an unreachable directory is DepotUnavailableError, and the
    * depot has to be on the active list, offer pick-up, not be on a quality hold, and be OPEN now
@@ -3844,6 +3875,18 @@ export class OrderService {
     };
   }
 
+  /**
+   * Resolves the fulfilling depot for a delivery address, and never returns null.
+   *
+   * This used to fail OPEN — an address with no map pin, or a directory outage,
+   * placed the order with `depotId = null`. Such an order matches no depot queue
+   * (`IN` filters skip nulls), reserves no stock, and can never be dispatched: it
+   * is lost the moment it is placed. So every path now ends in a depot or an error
+   * the caller can act on:
+   *   - address has coordinates  → nearest depot within radius, else out-of-service
+   *   - no coordinates           → PinRequiredError (owner decision 2026-11-20)
+   *   - directory down / no depots → DepotUnavailableError (retry later)
+   */
   // Public since 2026-11-20: a subscription checks its address with the SAME rule the
   // sweep will route it by (subscription.service assertDeliverable).
   async resolveDepot(address: DeliveryAddressSnapshot): Promise<DepotLocation> {

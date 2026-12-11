@@ -1,9 +1,13 @@
+import { randomUUID } from 'node:crypto';
+
 import { ForbiddenException } from '@nestjs/common';
 import { AuthenticatedUser } from '@hydromart/platform';
 
 import * as alerter from '@hydromart/platform';
 
 import {
+  DepotOnHoldError,
+  DepotUnavailableError,
   EmptiesRequiredError,
   EmptiesReturnedExceedGallonsError,
   InvalidStatusTransitionError,
@@ -183,21 +187,67 @@ describe('pick-up orders after checkout', () => {
 
       const done = await placePickup(1);
       await h.service.pickupHandover(operator, done.id, { emptiesReturned: 1 }, STAFF_AUTH);
+      // Somebody else pressing it on an order that is already over is told so...
       await expect(
-        h.service.pickupHandover(operator, done.id, { emptiesReturned: 1 }, STAFF_AUTH),
+        h.service.pickupHandover({ ...operator, sub: 'op-2' }, done.id, { emptiesReturned: 1 }, STAFF_AUTH),
       ).rejects.toBeInstanceOf(InvalidStatusTransitionError);
     });
 
-    it('lets only one of two simultaneous taps through, so points are paid once', async () => {
+    it('answers a retry of the same handover with that handover, and books nothing twice', async () => {
+      // The first answer was lost on the wire; the offline queue does not retry a 409.
+      const order = await placePickup(2);
+      const first = await h.service.pickupHandover(operator, order.id, { emptiesReturned: 1 }, STAFF_AUTH);
+      const again = await h.service.pickupHandover(operator, order.id, { emptiesReturned: 1 }, STAFF_AUTH);
+      expect(again.id).toBe(first.id);
+      expect(again.status).toBe(OrderStatus.COMPLETED);
+      expect(h.loyalty.calls).toHaveLength(1);
+      expect(h.gallonIssue.booked).toHaveLength(1);
+      expect(h.inventory.calls).toHaveLength(1);
+    });
+
+    it('refuses to hand goods over from a depot on a quality hold (HD-14)', async () => {
+      const order = await placePickup(1);
+      // Accepted first, then the hold lands: the customer arrives at a held counter.
+      await h.service.updateStatus(order.id, OrderStatus.CONFIRMED, 'op-1', undefined, STAFF_AUTH);
+      h.depots.depots = [{ ...pickupDepot, onHold: true }];
+      await expect(
+        h.service.pickupHandover(operator, order.id, { emptiesReturned: 1 }, STAFF_AUTH),
+      ).rejects.toBeInstanceOf(DepotOnHoldError);
+      expect(stored(order.id).status).toBe(OrderStatus.CONFIRMED);
+      expect(h.loyalty.calls).toHaveLength(0);
+    });
+
+    it('fails closed when the directory cannot say whether the depot is held', async () => {
+      const order = await placePickup(1);
+      h.depots.unreachable = true;
+      await expect(
+        h.service.pickupHandover(operator, order.id, { emptiesReturned: 1 }, STAFF_AUTH),
+      ).rejects.toBeInstanceOf(DepotUnavailableError);
+      expect(stored(order.id).status).toBe(OrderStatus.CREATED);
+    });
+
+    it('answers two simultaneous taps with the same handover, and pays points once', async () => {
       const order = await placePickup(1);
       const results = await Promise.allSettled([
         h.service.pickupHandover(operator, order.id, { emptiesReturned: 1 }, STAFF_AUTH),
         h.service.pickupHandover(operator, order.id, { emptiesReturned: 1 }, STAFF_AUTH),
       ]);
+      // The loser of the compare-and-set finds the handover already done by the same person and is
+      // handed that order back instead of an error.
+      expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
+      expect(h.loyalty.calls).toHaveLength(1);
+      expect(h.gallonIssue.booked).toHaveLength(1);
+    });
+
+    it('lets two different people race: one wins, the other is told it is over', async () => {
+      const order = await placePickup(1);
+      const results = await Promise.allSettled([
+        h.service.pickupHandover(operator, order.id, { emptiesReturned: 1 }, STAFF_AUTH),
+        h.service.pickupHandover({ ...operator, sub: 'op-2' }, order.id, { emptiesReturned: 1 }, STAFF_AUTH),
+      ]);
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
       expect(h.loyalty.calls).toHaveLength(1);
-      expect(h.gallonIssue.booked).toHaveLength(1);
     });
   });
 
@@ -229,6 +279,14 @@ describe('pick-up orders after checkout', () => {
         h.service.updateStatus(order.id, to, 'op-1', undefined, STAFF_AUTH),
       ).rejects.toBeInstanceOf(PickupNoCourierError);
       expect(stored(order.id).status).toBe(OrderStatus.CONFIRMED);
+    });
+
+    it('answers accepting an order twice with the ordinary answer, not the courier one', async () => {
+      const order = await placePickup(1);
+      await h.service.updateStatus(order.id, OrderStatus.CONFIRMED, 'op-1', undefined, STAFF_AUTH);
+      await expect(
+        h.service.updateStatus(order.id, OrderStatus.CONFIRMED, 'op-1', undefined, STAFF_AUTH),
+      ).rejects.toBeInstanceOf(InvalidStatusTransitionError);
     });
 
     it('keeps a finished pick-up order on the ordinary invalid-transition answer', async () => {
@@ -284,6 +342,31 @@ describe('pick-up orders after checkout', () => {
       spy.mockRestore();
     });
 
+    it('parks the refund of an uncollected pick-up for HQ instead of reversing it on the spot', async () => {
+      const order = await placePickup(1);
+      await h.service.updateStatus(order.id, OrderStatus.CONFIRMED, 'op-1', undefined, STAFF_AUTH);
+      age(order.id, 25 * 3_600_000);
+      await h.service.expireAbandoned('system', STAFF_AUTH);
+      // payment-service decides what a PAID pick-up needs; order-service only asks for the parked
+      // path, because the same order may have been collected and never handed over in the console.
+      expect(h.reversal.refundRequests.map((r) => r.orderId)).toEqual([order.id]);
+      expect(h.reversal.cancels).toHaveLength(0);
+    });
+
+    it('still reverses a never-accepted pick-up the ordinary way', async () => {
+      const order = await placePickup(1);
+      age(order.id, 3 * 3_600_000);
+      await h.service.expireAbandoned('system', STAFF_AUTH);
+      expect(h.reversal.cancels.map((r) => r.orderId)).toEqual([order.id]);
+      expect(h.reversal.refundRequests).toHaveLength(0);
+    });
+
+    it('reverses a customer-cancelled pick-up on the spot: they chose that', async () => {
+      const order = await placePickup(1);
+      await h.service.cancel(h.customer, order.id, 'berubah pikiran', CUSTOMER_AUTH);
+      expect(h.reversal.cancels.map((r) => r.orderId)).toEqual([order.id]);
+    });
+
     it('still alerts for a delivery order that stalled at the depot', async () => {
       const spy = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
       await h.addToCart(20000, 1);
@@ -321,6 +404,53 @@ describe('pick-up orders after checkout', () => {
       });
       expect(review.rating).toBe(5);
       expect(review.tipAmount).toBe(0);
+    });
+
+    it('still books the empties of a counter pick-up written before isPickup existed', async () => {
+      // The migration backfills isPickup, but a counter pick-up written by the OLD order-service
+      // while a deploy was rolling carries false. Its first status (COMPLETED) still says what it
+      // was, so a gallon booking that retries later does not drop the empties.
+      const gallon = h.catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      const legacy = await h.orders.create({
+        orderNumber: 'HM-LEGACY-1',
+        trackingToken: randomUUID(),
+        customerId: h.customer,
+        depotId: pickupDepot.id,
+        subtotal: 60000,
+        deliveryFee: 0,
+        discount: 0,
+        total: 60000,
+        recipientName: 'Walk-in',
+        phone: '-',
+        addressLine: 'Ambil langsung di depot',
+        city: '-',
+        province: '-',
+        postalCode: null,
+        latitude: null,
+        longitude: null,
+        notes: null,
+        status: OrderStatus.COMPLETED,
+        isWalkIn: true,
+        isPickup: false,
+        emptiesReturned: 2,
+        items: [
+          {
+            productId: gallon.id,
+            productName: 'Galon',
+            sku: 'G',
+            unit: 'Galon',
+            volumeMl: 19000,
+            isGallon: true,
+            unitPrice: 20000,
+            quantity: 3,
+            lineTotal: 60000,
+          },
+        ],
+        outbox: [{ topic: 'GALLON_ISSUE', orderId: '' }],
+      });
+      await h.outbox.processDue();
+      expect(h.gallonIssue.booked).toHaveLength(1);
+      expect(h.gallonIssue.booked[0]).toMatchObject({ orderId: legacy.id, quantity: 3, emptiesReturned: 2 });
     });
 
     it('tells the checkout screen how long a pick-up is held', async () => {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { CartService } from '../../src/application/services/cart.service';
 import { OrderService } from '../../src/application/services/order.service';
+import { OutboxService } from '../../src/application/services/outbox.service';
 import {
   FakeCashierShift,
   FakeCustomerDirectory,
@@ -76,6 +77,7 @@ export interface PickupHarness {
   reversal: FakePaymentReversal;
   config: ReturnType<typeof buildTestConfig>;
   cartService: CartService;
+  outbox: OutboxService;
   service: OrderService;
   customer: string;
   /** Puts `quantity` of a new product in the customer's cart; a gallon unless told otherwise. */
@@ -104,6 +106,7 @@ export function buildPickupHarness(configOverrides: Record<string, string> = {})
   const resellerDiscount = new FakeResellerDiscount();
   const config = buildTestConfig(configOverrides);
   const cartService = buildCartService(cart, catalog, pricing, resellerDiscount, config);
+  const outbox = buildOutbox(orders);
   const service = new OrderService(
     orders,
     cart,
@@ -127,7 +130,7 @@ export function buildPickupHarness(configOverrides: Record<string, string> = {})
     gallonIssue,
     shift,
     reversal,
-    buildOutbox(orders),
+    outbox,
   );
   const customer = randomUUID();
   return {
@@ -148,6 +151,7 @@ export function buildPickupHarness(configOverrides: Record<string, string> = {})
     reversal,
     config,
     cartService,
+    outbox,
     service,
     customer,
     async addToCart(basePrice, quantity, isGallon = true) {

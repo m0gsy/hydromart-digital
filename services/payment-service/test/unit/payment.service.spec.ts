@@ -383,6 +383,48 @@ describe('PaymentService', () => {
       expect(repo.rows).toHaveLength(1);
     });
 
+    it("books the counter's cash against the ORDER's depot, whatever the client sent", async () => {
+      const depotId = randomUUID();
+      orders.orderCustomerId = randomUUID();
+      orders.orderDepotId = depotId;
+      // A till that forgot the field...
+      const without = await service.initiate(orders.orderCustomerId, {
+        orderId: randomUUID(),
+        method: PaymentMethod.CASH,
+        amount: 45000,
+        staffFor: true,
+        atCounter: true,
+      });
+      expect(without.depotId).toBe(depotId);
+      // ...and one that named another depot: the goods and the cash are at this order's counter.
+      orders.orderIsPickup = true;
+      const other = await service.initiate(orders.orderCustomerId, {
+        orderId: randomUUID(),
+        method: PaymentMethod.CASH,
+        amount: 45000,
+        staffFor: true,
+        atCounter: true,
+        depotId: randomUUID(),
+      });
+      expect(other.depotId).toBe(depotId);
+    });
+
+    it('leaves a counter sale that is not a pick-up booked against the depot the till named', async () => {
+      orders.orderIsPickup = false;
+      orders.orderCustomerId = randomUUID();
+      orders.orderDepotId = randomUUID();
+      const till = randomUUID();
+      const sale = await service.initiate(orders.orderCustomerId, {
+        orderId: randomUUID(),
+        method: PaymentMethod.CASH,
+        amount: 45000,
+        staffFor: true,
+        atCounter: true,
+        depotId: till,
+      });
+      expect(sale.depotId).toBe(till);
+    });
+
     // The check sits after "whose order is it" and "is it already over", and before the amount
     // check: a stranger is not told this is a pickup order, and nobody is told the total.
     it('answers not-yours, then over, then cash-at-the-counter, then the amount', async () => {

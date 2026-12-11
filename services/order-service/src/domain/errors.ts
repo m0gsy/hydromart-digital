@@ -195,7 +195,8 @@ export class FreeShippingNotForPickupError extends DomainError {
 /** The handover endpoint was pointed at an order that is not an "ambil sendiri" order. */
 export class NotAPickupOrderError extends DomainError {
   readonly code = 'ORDER_NOT_A_PICKUP';
-  readonly status = HTTP_STATUS.CONFLICT;
+  // Same family and status as its sibling NotACounterSaleError: the route does not fit this order.
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
   constructor() {
     super('Ini bukan pesanan ambil sendiri.');
   }
