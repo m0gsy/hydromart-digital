@@ -39,7 +39,12 @@ export function statusLabel(status: OrderStatus): string {
  * not "Dikonfirmasi"): the delivery words describe a courier that is never coming.
  */
 export function orderStatusLabel(order: { status: OrderStatus; isPickup?: boolean }): string {
-  return translate(`${isPickupOrder(order) ? 'pickup.status' : 'order.status'}.${order.status}`);
+  return translate(orderStatusKey(order));
+}
+
+/** The dictionary key behind `orderStatusLabel`, for a component that reads words through `useT()`. */
+export function orderStatusKey(order: { status: OrderStatus; isPickup?: boolean }): string {
+  return `${isPickupOrder(order) ? 'pickup.status' : 'order.status'}.${order.status}`;
 }
 
 /** Progress through the fulfilment flow as a 0..1 fraction. */
