@@ -16,7 +16,9 @@ import {
   Plus,
   QrCode,
   ShieldCheck,
+  Storefront,
   Tag,
+  Truck,
   WarningCircle,
 } from '@phosphor-icons/react';
 import Link from 'next/link';
@@ -54,7 +56,8 @@ import {
 } from '@/lib/addresses';
 import { servingDepot } from '@/lib/depots';
 import { currentPosition, geoReason } from '@/lib/geo';
-import { depotOpenState } from '@/lib/opening-hours';
+import { getLocation } from '@/lib/location-store';
+import { DEPOT_OPEN_LABEL, depotOpenState } from '@/lib/opening-hours';
 import { formatAddress, formatIDR } from '@/lib/format';
 import { offeredMethods, PAYMENT_METHODS, rememberedMethod, rememberMethod } from '@/lib/payments';
 import { haptic } from '@/lib/platform';
@@ -66,10 +69,12 @@ import type {
   Address,
   Cart,
   DeliveryOptions,
+  Depot,
   LoyaltyAccount,
   MyVoucher,
   NearbyDepot,
   Order,
+  Page,
   PaymentMethod,
   VoucherQuote,
 } from '@/lib/types';
@@ -133,7 +138,22 @@ function buildDates(t: (k: string) => string): { key: string; num: number }[] {
   });
 }
 
-type SheetKey = 'address' | 'window' | 'payment' | 'voucher';
+type SheetKey = 'address' | 'window' | 'payment' | 'voucher' | 'pickup';
+
+/** A depot the customer may collect from: the browse row, or the nearby row with its distance. */
+type PickupChoice = Depot & { distanceKm?: number; address?: string };
+
+/**
+ * "Bayar di kasir saat ambil": a pick-up paid at the counter has no payment row until staff ring
+ * it up, so it rides on the CASH slot of the method state and checkout simply never starts a
+ * payment for it. Offered whatever the cash-on-delivery switch says — that switch governs a
+ * courier taking cash at a door, and there is no door here.
+ */
+const COUNTER_PAYMENT = {
+  value: 'CASH' as PaymentMethod,
+  label: 'pickup.checkout.payCounter',
+  hint: 'pickup.checkout.payCounterHint',
+};
 
 /** A manually typed address is unusable to a courier without these. */
 // No province: the form stopped asking, so it cannot be required. City stays — crm-service
@@ -306,16 +326,80 @@ function CheckoutInner() {
    */
   const pinMissing = coords.latitude == null || coords.longitude == null;
 
-  // The depot that will fulfil this order: the first nearby one that serves the pin. Everything
-  // the summary quotes — ongkir, membership rate — is that depot's, so it is resolved once here.
-  const depot = pinMissing ? null : servingDepot(nearbyDepots);
+  /*
+   * "Ambil sendiri". The customer collects the order at a depot instead of having it delivered:
+   * no address, no pin, no courier, no delivery fee, no slot. The depot is THEIR choice — not
+   * routed by distance — so everything below that hangs off `depot` (the cart's price, the
+   * payment methods, the opening state) follows the one they pick.
+   *
+   * Only depots that switched pick-up on (`acceptsPickup`) are listed. With a pin that is the
+   * nearby list this screen already reads (nearest first, no second request); without one, the
+   * location chosen on the home screen, else the plain directory.
+   */
+  const [mode, setMode] = useState<'delivery' | 'pickup'>('delivery');
+  const pickupMode = mode === 'pickup';
+  const [pickupDepotId, setPickupDepotId] = useState<string | null>(null);
+  const [collector, setCollector] = useState({
+    name: customer?.fullName ?? '',
+    phone: customer?.phone ?? '',
+  });
+  const {
+    data: fallbackList,
+    loading: fallbackLoading,
+    error: fallbackError,
+    reload: reloadFallback,
+  } = useAsync<PickupChoice[]>(async () => {
+    if (!pinMissing) return []; // the pin's own nearby read, above, is the list
+    const origin = getLocation();
+    if (origin) {
+      return api.get<NearbyDepot[]>(
+        endpoints.depots.nearby({ lat: origin.lat, lng: origin.lng, limit: 20 }),
+        true,
+      );
+    }
+    return (await api.get<Page<Depot>>(endpoints.depots.browse({ limit: 50 }), true)).items;
+  }, [pinMissing]);
+  const pickupList: PickupChoice[] | null | undefined = pinMissing ? fallbackList : nearbyDepots;
+  const pickupLoading = pinMissing ? fallbackLoading : nearbyLoading;
+  const pickupError = pinMissing ? fallbackError : nearbyError;
+  const reloadPickup = pinMissing ? reloadFallback : reloadNearby;
+  const pickupChoices = (pickupList ?? []).filter((d) => d.acceptsPickup === true);
+  const pickupDepot = pickupMode ? (pickupChoices.find((d) => d.id === pickupDepotId) ?? null) : null;
+  // Entering pick-up with nothing chosen picks the nearest depot that is open now: one tap less,
+  // and the sheet is still there to change it.
+  useEffect(() => {
+    if (!pickupMode || pickupDepotId || pickupChoices.length === 0) return;
+    const first =
+      pickupChoices.find((d) => depotOpenState(d.operatingHours, d.holidays) === 'buka') ??
+      pickupChoices[0];
+    if (first) setPickupDepotId(first.id);
+    // `pickupChoices` is rebuilt every render; its length is what matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickupMode, pickupDepotId, pickupChoices.length]);
+
+  // The depot that will fulfil this order: for a delivery, the first nearby one that serves the
+  // pin; for a pick-up, the one the customer chose. Everything the summary quotes — ongkir,
+  // membership rate — is that depot's, so it is resolved once here.
+  const depot: Depot | NearbyDepot | null = pickupMode
+    ? pickupDepot
+    : pinMissing
+      ? null
+      : servingDepot(nearbyDepots);
 
   /*
    * L2.3: the method list is the platform's answer narrowed by THIS depot's. Derived here
    * rather than beside the fetch above because `depot` is only known at this point, and a
    * transfer to a depot with no account is a button that can only end in an unpayable order.
    */
-  const payMethods = offeredMethods(methodsAvailable ?? null, depot);
+  const deliveryMethods = offeredMethods(methodsAvailable ?? null, depot);
+  // A pick-up pays at the counter, or ahead by transfer/QRIS (the depot confirms the proof). The
+  // gateway methods are not offered, and cash is the counter, never a courier's cash on delivery.
+  const payMethods = pickupMode
+    ? [
+        COUNTER_PAYMENT,
+        ...deliveryMethods.filter((m) => m.value === 'TRANSFER' || m.value === 'QRIS'),
+      ]
+    : deliveryMethods;
 
   /*
    * CA-3-22. `method` is chosen once and then never re-checked. The list it was chosen from
@@ -366,7 +450,8 @@ function CheckoutInner() {
    *
    * `nearbyLoading` guards it: an empty list mid-fetch is not an out-of-area verdict.
    */
-  const outOfServiceArea = !pinMissing && !nearbyLoading && nearbyDepots != null && depot === null;
+  const outOfServiceArea =
+    !pickupMode && !pinMissing && !nearbyLoading && nearbyDepots != null && depot === null;
   // HD-14: a depot on a quality hold takes no order. Neutral wording, no reason; the customer may pick
   // another depot themselves (no automatic reroute).
   const depotOnHold = depot?.qualityHold?.active === true;
@@ -442,8 +527,12 @@ function CheckoutInner() {
    * since W11, and without it this refuses while the nearby list is still loading or after
    * a failed `GET /depots`.
    */
-  const depotClosed = depot != null && depotState === 'tutup';
+  const depotClosed = !pickupMode && depot != null && depotState === 'tutup';
   const expressBlocked = express && depotClosed;
+  // A pick-up is only orderable while somebody is at the counter to hand it over (owner decision
+  // 2026-12-11), and a break counts as shut. The server refuses the same order with
+  // ORDER_PICKUP_DEPOT_CLOSED; the same words here keep the button from spending money first.
+  const pickupClosed = pickupMode && depot != null && depotState !== 'buka';
 
   /*
    * CA-3-20. The depot's minimum order was never said out loud. The customer filled the
@@ -453,7 +542,8 @@ function CheckoutInner() {
    * about it, and the button that cannot succeed can simply not be pressable.
    */
   const minOrder = depot?.minOrderAmount ?? null;
-  const belowMinimum = minOrder !== null && cart != null && cart.subtotal < minOrder;
+  // A pick-up is not a delivery, so the delivery minimum does not apply to it (as at the counter).
+  const belowMinimum = !pickupMode && minOrder !== null && cart != null && cart.subtotal < minOrder;
 
   // Ongkir estimate, charged per galon exactly as order.service.ts does it. Declared up here
   // because the voucher quote below needs it too: a FREE_SHIPPING voucher is priced against
@@ -470,8 +560,10 @@ function CheckoutInner() {
   // A SHIPPING_DISCOUNT replaces the per-galon fee (never above the depot's own), and the free
   // BOGO units are delivered too, so they count as galons — as in order.service.ts.
   const promoShippingOverride = cart?.promo?.shippingFeeOverride ?? null;
-  const perGalonFee =
-    promoShippingOverride !== null
+  // Nobody delivers a pick-up, so there is no fee at all, whatever shipping promo exists.
+  const perGalonFee = pickupMode
+    ? 0
+    : promoShippingOverride !== null
       ? Math.min(promoShippingOverride, depot?.deliveryFee ?? 0)
       : (depot?.deliveryFee ?? 0);
   const freeUnits = (cart?.promo?.lines ?? []).flatMap((l) => {
@@ -503,6 +595,13 @@ function CheckoutInner() {
   useEffect(() => {
     if (!delivery.expressEnabled) setExpress(false);
   }, [delivery.expressEnabled]);
+  // A pick-up has no express and no slot: whatever was picked for a delivery is dropped, not sent.
+  useEffect(() => {
+    if (pickupMode) {
+      setExpress(false);
+      setSlotTime(null);
+    }
+  }, [pickupMode]);
 
   // Non-blocking: the membership discount is a bonus preview. If loyalty is down
   // the customer still checks out (order-service applies the tier discount itself,
@@ -531,6 +630,22 @@ function CheckoutInner() {
     setSelection(address.id);
     setForm((f) => ({ ...f, ...addressToForm(address) }));
     setCoords({ latitude: address.latitude, longitude: address.longitude });
+  }
+
+  function chooseMode(next: 'delivery' | 'pickup') {
+    if (next === mode) return;
+    // A different kind of order is a new attempt: a retry key kept from the other mode would hand
+    // back the first order instead of placing this one.
+    attemptKey.current = '';
+    setSubmitError(null);
+    setSheet(null);
+    setMode(next);
+  }
+
+  function choosePickupDepot(id: string) {
+    attemptKey.current = '';
+    setSubmitError(null);
+    setPickupDepotId(id);
   }
 
   function chooseNew() {
@@ -616,6 +731,12 @@ function CheckoutInner() {
         },
         true,
       );
+      // Nothing to waive on a pick-up, and the server refuses the order that carries it: say so
+      // here, while the customer can still drop it, instead of after the button.
+      if (pickupMode && result.discountType === 'FREE_SHIPPING') {
+        setVoucherError(t('pickup.checkout.freeShipping'));
+        return;
+      }
       setQuote(result);
       quotedAgainst.current = priceKey;
     } catch (err) {
@@ -668,7 +789,19 @@ function CheckoutInner() {
     // The address fields live in a sheet now, which renders outside the form element, so
     // `required` cannot see them — and a browser that could would aim its tooltip at a field
     // nobody can see. The check is explicit instead, and it opens the sheet it is about.
-    if (!isSavedSelection && MANDATORY.some((k) => !form[k].trim())) {
+    if (pickupMode) {
+      // The same check, for the same reason: the fields live in a sheet outside the form.
+      if (!depot) {
+        setSheet('pickup');
+        setSubmitError(t('pickup.checkout.chooseDepot'));
+        return;
+      }
+      if (!collector.name.trim() || !collector.phone.trim()) {
+        setSheet('pickup');
+        setSubmitError(t('pickup.checkout.collectorRequired'));
+        return;
+      }
+    } else if (!isSavedSelection && MANDATORY.some((k) => !form[k].trim())) {
       setSheet('address');
       setSubmitError(t('order.checkout.addressRequired'));
       return;
@@ -686,15 +819,26 @@ function CheckoutInner() {
       const order = await api.post<Order>(
         endpoints.orders.checkout,
         {
-          deliveryAddress: {
-            recipientName: form.recipientName,
-            phone: form.phone,
-            addressLine: form.addressLine,
-            city: form.city,
-            latitude: coords.latitude ?? undefined,
-            longitude: coords.longitude ?? undefined,
-            notes: form.notes || undefined,
-          },
+          // Exactly one of the two: an address to deliver to, or the depot to collect from.
+          ...(pickupMode && depot
+            ? {
+                pickup: {
+                  depotId: depot.id,
+                  recipientName: collector.name.trim(),
+                  phone: collector.phone.trim(),
+                },
+              }
+            : {
+                deliveryAddress: {
+                  recipientName: form.recipientName,
+                  phone: form.phone,
+                  addressLine: form.addressLine,
+                  city: form.city,
+                  latitude: coords.latitude ?? undefined,
+                  longitude: coords.longitude ?? undefined,
+                  notes: form.notes || undefined,
+                },
+              }),
           /*
            * CA-3-33: the code that was actually PRICED, not whatever is left in the box.
            *
@@ -709,14 +853,17 @@ function CheckoutInner() {
            * order goes through without one.
            */
           voucherCode: activeQuote?.code ?? undefined,
-          deliveryWindow: deliveryWindow || undefined,
+          // A pick-up has no window, slot or express: the server refuses them, so none is sent.
+          deliveryWindow: pickupMode ? undefined : deliveryWindow || undefined,
           // FR-036: the booked day as a real instant, so it survives in the order (the label
           // above says which weekday but not which one).
           scheduledFor:
-            !express && slotTime ? (slotInstant(slotDateIdx, slotTime) ?? undefined) : undefined,
+            !pickupMode && !express && slotTime
+              ? (slotInstant(slotDateIdx, slotTime) ?? undefined)
+              : undefined,
           // The intent, not the price: order-service reads the surcharge from the depot's
           // own settings. Nothing this screen believes about money is sent.
-          express: express || undefined,
+          express: !pickupMode && express ? true : undefined,
         },
         true,
         { 'Idempotency-Key': attemptKey.current },
@@ -734,7 +881,7 @@ function CheckoutInner() {
       // How the pin was taken, for both writes below: a reading means a GPS fix (the
       // Geolocation API always gives one); none means it was typed or pasted.
       const pinMeta = pinQuality(pinAccuracy != null ? 'GPS' : 'MANUAL', pinAccuracy);
-      if (saveToBook && !savedAddresses?.some((a) => a.id === selection)) {
+      if (!pickupMode && saveToBook && !savedAddresses?.some((a) => a.id === selection)) {
         try {
           await api.post(
             endpoints.addresses.create,
@@ -769,7 +916,7 @@ function CheckoutInner() {
        * same bad direction was handed to the next courier, and the one after that. Written
        * back only when it actually changed, and only for an address that exists.
        */
-      const chosen = savedAddresses?.find((a) => a.id === selection);
+      const chosen = pickupMode ? undefined : savedAddresses?.find((a) => a.id === selection);
       const learned: Record<string, unknown> = {};
       if (chosen && keepPatokan && form.notes.trim() !== (chosen.notes ?? '').trim()) {
         learned.notes = form.notes.trim() || null;
@@ -805,11 +952,15 @@ function CheckoutInner() {
        * a second time, and takes another run at the payment.
        */
       try {
-        await api.post(
-          endpoints.payments.initiate,
-          { orderId: order.id, method, amount: order.total },
-          true,
-        );
+        // Paid at the counter: there is no payment to start, staff ring it up when it is collected
+        // (the server refuses a customer-opened cash payment on a pick-up in any case).
+        if (!(pickupMode && method === 'CASH')) {
+          await api.post(
+            endpoints.payments.initiate,
+            { orderId: order.id, method, amount: order.total },
+            true,
+          );
+        }
       } catch (err) {
         setSubmitError(
           err instanceof ApiError ? err.message : t('order.checkout.paymentStartFailed'),
@@ -1217,6 +1368,88 @@ function CheckoutInner() {
     </>
   );
 
+  const pickupSection = (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <p className="text-[13px] text-muted">{t('pickup.checkout.sheetHint')}</p>
+        {pickupError && (
+          <div className="flex flex-col gap-1" role="alert">
+            <p className="text-xs font-medium text-[color:var(--danger)]">
+              {t('pickup.checkout.loadError')}
+            </p>
+            <button
+              type="button"
+              onClick={reloadPickup}
+              className="self-start text-xs font-bold text-brand-700 underline"
+            >
+              {t('customerFix.checkout.retryDepotLookup')}
+            </button>
+          </div>
+        )}
+        {!pickupLoading && !pickupError && pickupChoices.length === 0 && (
+          <p className="text-[13px] text-muted">{t('pickup.checkout.noDepots')}</p>
+        )}
+        <div className="flex flex-col gap-2.5">
+          {pickupChoices.map((d) => {
+            const state = depotOpenState(d.operatingHours, d.holidays);
+            const on = pickupDepotId === d.id;
+            return (
+              <RadioCard
+                key={d.id}
+                selected={on}
+                onSelect={() => choosePickupDepot(d.id)}
+                className={state === 'buka' ? undefined : 'opacity-70'}
+              >
+                <span
+                  className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full ${
+                    on ? 'bg-brand-600 text-on-brand' : 'border-2 border-app'
+                  }`}
+                >
+                  {on && <Check size={11} weight="bold" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-extrabold">
+                    {d.name}
+                    <Chip
+                      tone={state === 'buka' ? 'success' : state === 'istirahat' ? 'amber' : 'outline'}
+                    >
+                      {t(DEPOT_OPEN_LABEL[state])}
+                    </Chip>
+                  </span>
+                  <span className="mt-0.5 block text-[13px] text-muted">{d.address ?? d.city}</span>
+                  {d.distanceKm != null && (
+                    <span className="block text-xs text-muted">
+                      {t('pickup.checkout.away', { km: d.distanceKm.toFixed(1) })}
+                    </span>
+                  )}
+                </span>
+              </RadioCard>
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex flex-col gap-3">
+        <div className="text-sm font-semibold">{t('pickup.checkout.collectorTitle')}</div>
+        <Field label={t('pickup.checkout.collectorName')} htmlFor="pickup-name">
+          <Input
+            id="pickup-name"
+            value={collector.name}
+            onChange={(e) => setCollector((c) => ({ ...c, name: e.target.value }))}
+          />
+        </Field>
+        <Field label={t('pickup.checkout.collectorPhone')} htmlFor="pickup-phone">
+          <Input
+            id="pickup-phone"
+            inputMode="tel"
+            value={collector.phone}
+            onChange={(e) => setCollector((c) => ({ ...c, phone: e.target.value }))}
+          />
+        </Field>
+        <p className="text-xs text-muted">{t('pickup.checkout.anyoneCanCollect')}</p>
+      </div>
+    </div>
+  );
+
   const windowSection = (
     <>
       {/* Delivery window (gap 13b) — express-now + date row + slots w/ capacity, advisory to depot */}
@@ -1478,7 +1711,8 @@ function CheckoutInner() {
     </>
   );
 
-  const methodLabelKey = PAYMENT_METHODS.find((m) => m.value === method)?.label;
+  const methodLabelKey = (payMethods.find((m) => m.value === method) ?? PAYMENT_METHODS.find((m) => m.value === method))
+    ?.label;
   const methodLabel = methodLabelKey ? t(methodLabelKey) : undefined;
   const PayIcon = PAY_ICONS[method];
   const addressSummary = savedSelected
@@ -1489,18 +1723,37 @@ function CheckoutInner() {
 
   const SECTION_SHEETS: { key: SheetKey; titleKey: string; body: React.ReactNode }[] = [
     { key: 'address', titleKey: 'order.checkout.deliveryAddress', body: addressSection },
+    { key: 'pickup', titleKey: 'pickup.checkout.sheetTitle', body: pickupSection },
     { key: 'window', titleKey: 'order.checkout.deliveryWindow', body: windowSection },
     { key: 'payment', titleKey: 'order.checkout.paymentMethod', body: paymentSection },
     { key: 'voucher', titleKey: 'order.checkout.voucher', body: voucherSection },
   ];
 
+  const pickupSummary = depot
+    ? `${depot.name} · ${t(DEPOT_OPEN_LABEL[depotState])}`
+    : t('pickup.checkout.depotPick');
+  // Why the pick-up button is not pressable, said where the money is. A depot on a hold has its
+  // own line below (`depotOnHold`), so it is not repeated here.
+  const pickupNotice = !pickupMode
+    ? null
+    : !depot
+      ? t('pickup.checkout.chooseDepot')
+      : pickupClosed
+        ? t('pickup.checkout.closedNow', { name: depot.name })
+        : null;
+  const submitBlocked = pickupMode
+    ? !depot || pickupLoading || pickupClosed || depotOnHold
+    : pinMissing || nearbyLoading || outOfServiceArea || depotOnHold || expressBlocked || belowMinimum;
+
   // One summary, two places: the rail at `lg:`, the sheet behind the sticky bar below it.
   const summaryBody = (
     <>
       {/* The pin chose this depot; with no picker left, this line is where the customer sees it. */}
-      {depot && !nearbyLoading && (
+      {depot && (pickupMode || !nearbyLoading) && (
         <p className="text-[12.5px] text-muted">
-          {t('order.checkout.servedBy', { name: depot.name })}
+          {pickupMode
+            ? t('pickup.checkout.at', { name: depot.name })
+            : t('order.checkout.servedBy', { name: depot.name })}
         </p>
       )}
       {cart.items.map((l) => (
@@ -1581,7 +1834,9 @@ function CheckoutInner() {
             </span>
           </div>
         )}
-        {depot ? (
+        {pickupMode ? (
+          <p className="text-xs text-muted">{t('pickup.checkout.noShipping')}</p>
+        ) : depot ? (
           <div className="flex justify-between">
             <span className="text-muted">
               {t('order.checkout.deliveryEst', { name: depot.name })}
@@ -1623,6 +1878,11 @@ function CheckoutInner() {
         <Money amount={displayedTotal} />
       </div>
       <TaxPreviewLine total={displayedTotal} />
+      {pickupMode && (
+        <p className="text-xs leading-relaxed text-muted">
+          {t('pickup.checkout.holdNote', { hours: delivery.pickupHoldHours ?? 24 })}
+        </p>
+      )}
 
       <p className="flex items-start gap-2 text-xs leading-relaxed text-muted">
         <ShieldCheck size={15} weight="fill" className="mt-0.5 flex-shrink-0 text-brand-600" />
@@ -1648,34 +1908,72 @@ function CheckoutInner() {
         {/* LEFT column — every part of the form is a row that opens its own sheet. The
             page used to be one 900-line scroll where the shape of the decision left to make
             was invisible; five rows say it in five lines. */}
-        <div className="surface divide-y divide-[color:var(--border-soft)] rounded-2xl border border-app px-4">
-          <ListRow
-            icon={<MapPin size={18} weight="fill" className="text-brand-600" />}
-            title={t('order.checkout.deliveryAddress')}
-            subtitle={addressSummary}
-            onClick={() => setSheet('address')}
-          />
-          <ListRow
-            icon={<Clock size={18} weight="fill" className="text-brand-600" />}
-            title={t('order.checkout.deliveryWindow')}
-            /* G4. Empty here is not "unanswered" — it is the ASAP default, which is a real
-               choice the order is placed with. A blank subtitle read as a field left
-               undone, next to four rows that all carry one. */
-            subtitle={deliveryWindow || t('order.checkout.slotAsap')}
-            onClick={() => setSheet('window')}
-          />
-          <ListRow
-            icon={<PayIcon size={18} weight="fill" className="text-brand-600" />}
-            title={t('order.checkout.paymentMethod')}
-            subtitle={methodLabel}
-            onClick={() => setSheet('payment')}
-          />
-          <ListRow
-            icon={<Tag size={18} weight="fill" className="text-brand-600" />}
-            title={t('order.checkout.voucher')}
-            subtitle={activeQuote?.code}
-            onClick={() => setSheet('voucher')}
-          />
+        <div className="flex flex-col gap-4">
+          {/* Offered only where a depot has switched pick-up on (or while it is chosen, so the
+              way back to a delivery never disappears with the list). */}
+          {(pickupChoices.length > 0 || pickupMode) && (
+            <div role="group" aria-label={t('pickup.mode.title')} className="grid grid-cols-2 gap-2.5">
+              {(
+                [
+                  ['delivery', Truck, 'pickup.mode.delivery', 'pickup.mode.deliveryHint'],
+                  ['pickup', Storefront, 'pickup.mode.pickup', 'pickup.mode.pickupHint'],
+                ] as const
+              ).map(([value, ModeIcon, label, hint]) => (
+                <RadioCard
+                  key={value}
+                  selected={mode === value}
+                  onSelect={() => chooseMode(value)}
+                  className="items-center"
+                >
+                  <ModeIcon size={20} weight="fill" className="flex-shrink-0 text-brand-600" />
+                  <span className="min-w-0">
+                    <span className="block text-[13.5px] font-extrabold">{t(label)}</span>
+                    <span className="block text-xs text-muted">{t(hint)}</span>
+                  </span>
+                </RadioCard>
+              ))}
+            </div>
+          )}
+          <div className="surface divide-y divide-[color:var(--border-soft)] rounded-2xl border border-app px-4">
+            {pickupMode ? (
+              <ListRow
+                icon={<Storefront size={18} weight="fill" className="text-brand-600" />}
+                title={t('pickup.checkout.depotRow')}
+                subtitle={pickupSummary}
+                onClick={() => setSheet('pickup')}
+              />
+            ) : (
+              <>
+                <ListRow
+                  icon={<MapPin size={18} weight="fill" className="text-brand-600" />}
+                  title={t('order.checkout.deliveryAddress')}
+                  subtitle={addressSummary}
+                  onClick={() => setSheet('address')}
+                />
+                <ListRow
+                  icon={<Clock size={18} weight="fill" className="text-brand-600" />}
+                  title={t('order.checkout.deliveryWindow')}
+                  /* G4. Empty here is not "unanswered" — it is the ASAP default, which is a real
+                     choice the order is placed with. A blank subtitle read as a field left
+                     undone, next to four rows that all carry one. */
+                  subtitle={deliveryWindow || t('order.checkout.slotAsap')}
+                  onClick={() => setSheet('window')}
+                />
+              </>
+            )}
+            <ListRow
+              icon={<PayIcon size={18} weight="fill" className="text-brand-600" />}
+              title={t('order.checkout.paymentMethod')}
+              subtitle={methodLabel}
+              onClick={() => setSheet('payment')}
+            />
+            <ListRow
+              icon={<Tag size={18} weight="fill" className="text-brand-600" />}
+              title={t('order.checkout.voucher')}
+              subtitle={activeQuote?.code}
+              onClick={() => setSheet('voucher')}
+            />
+          </div>
         </div>
 
         {/* RIGHT summary — a rail only where there is a column for one */}
@@ -1692,14 +1990,19 @@ function CheckoutInner() {
           <Button
             type="submit"
             loading={submitting}
-            disabled={
-              pinMissing || nearbyLoading || outOfServiceArea || depotOnHold || expressBlocked || belowMinimum
-            }
+            disabled={submitBlocked}
             className="h-[54px] rounded-full text-[15px] font-extrabold"
           >
             {t('order.checkout.placeOrder')} <Money amount={displayedTotal} />
           </Button>
-          {pinMissing && <p className="text-xs text-muted">{t('order.checkout.pinRequired')}</p>}
+          {!pickupMode && pinMissing && (
+            <p className="text-xs text-muted">{t('order.checkout.pinRequired')}</p>
+          )}
+          {pickupNotice && (
+            <p className="text-xs font-medium text-[color:var(--danger)]" role="alert">
+              {pickupNotice}
+            </p>
+          )}
           {outOfServiceArea && (
             <p className="text-xs font-medium text-[color:var(--danger)]" role="alert">
               {t('order.checkout.outOfServiceArea')}
@@ -1724,7 +2027,7 @@ function CheckoutInner() {
             </p>
           )}
           {/* SF-02: the depot lookup failed, so nothing on this screen is the depot's price. */}
-          {nearbyError && (
+          {!pickupMode && nearbyError && (
             <div className="flex flex-col gap-1" role="alert">
               <p className="text-xs font-medium text-[color:var(--danger)]">
                 {t('customerFix.checkout.depotLookupFailed')}
@@ -1748,11 +2051,16 @@ function CheckoutInner() {
           {submitError}
         </p>
       )}
-      {pinMissing && (
+      {!pickupMode && pinMissing && (
         <p className="mb-2 text-xs text-muted lg:hidden">{t('order.checkout.pinRequired')}</p>
       )}
+      {pickupNotice && (
+        <p className="mb-2 text-xs font-medium text-[color:var(--danger)] lg:hidden" role="alert">
+          {pickupNotice}
+        </p>
+      )}
       {/* SF-02 on the phone too: the lookup failed, so nothing here is the depot's price. */}
-      {nearbyError && (
+      {!pickupMode && nearbyError && (
         <div className="mb-2 flex flex-col gap-1 lg:hidden" role="alert">
           <p className="text-xs font-medium text-[color:var(--danger)]">
             {t('customerFix.checkout.depotLookupFailed')}
@@ -1807,9 +2115,7 @@ function CheckoutInner() {
         <Button
           type="submit"
           loading={submitting}
-          disabled={
-            pinMissing || nearbyLoading || outOfServiceArea || depotOnHold || expressBlocked || belowMinimum
-          }
+          disabled={submitBlocked}
           className="h-13 flex-1 rounded-full text-[15px] font-extrabold"
         >
           {/* Not `placeOrder`: that string ends in an em dash because the rail version is

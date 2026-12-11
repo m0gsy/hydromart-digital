@@ -119,7 +119,13 @@ describe('no pin, no order', () => {
     expect((await screen.findAllByText(/Pasang pin lokasi alamat ini dulu/)).length).toBeGreaterThan(0);
     for (const b of submitButtons()) expect(b).toBeDisabled();
     expect(screen.queryByText(/Pilih depot pengantar/)).toBeNull();
-    expect(get.mock.calls.some(([p]) => String(p).includes('/depots/api/v1/depots?'))).toBe(false);
+    // Nothing routes by a depot without a pin. The one directory read left is the pick-up list
+    // ("ambil sendiri" is chosen from the directory, not routed), and it is the plain browse.
+    const depotReads = get.mock.calls
+      .map(([p]) => String(p))
+      .filter((p) => p.includes('/depots/api/v1/depots'));
+    expect(depotReads.every((p) => p.includes('limit=50'))).toBe(true);
+    expect(depotReads.some((p) => p.includes('/nearby'))).toBe(false);
   });
 
   it('routes by the saved pin and names the depot it chose', async () => {
