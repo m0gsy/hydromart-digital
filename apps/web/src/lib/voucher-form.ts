@@ -22,8 +22,11 @@ export interface VoucherForm {
   discountType: DiscountType;
   value: string;
   maxDiscount: string;
-  productId: string;
+  /** Picked products; one saves as `productId`, several as `productIds`. */
+  productIds: string[];
   categoryId: string;
+  /** "Beli N galon"; blank = no rule. */
+  minUnits: string;
   minSpend: string;
   usageLimit: string;
   perCustomerLimit: string;
@@ -46,8 +49,9 @@ export const emptyVoucherForm = (depotId = ''): VoucherForm => ({
   discountType: 'PERCENTAGE',
   value: '',
   maxDiscount: '',
-  productId: '',
+  productIds: [],
   categoryId: '',
+  minUnits: '',
   minSpend: '',
   usageLimit: '',
   perCustomerLimit: '1',
@@ -72,8 +76,9 @@ export function voucherFormFrom(v: Voucher): VoucherForm {
     discountType: v.discountType,
     value: String(v.value),
     maxDiscount: num(v.maxDiscount),
-    productId: v.productId ?? '',
+    productIds: v.productIds?.length ? v.productIds : v.productId ? [v.productId] : [],
     categoryId: v.categoryId ?? '',
+    minUnits: num(v.minUnits),
     minSpend: v.minSpend ? String(v.minSpend) : '',
     usageLimit: num(v.usageLimit),
     perCustomerLimit: String(v.perCustomerLimit),
@@ -105,10 +110,16 @@ export function voucherFormProblem(
     const value = Number(f.value);
     if (!f.value.trim() || !(value > 0)) return 'needValue';
     if (f.discountType === 'PERCENTAGE' && value > 100) return 'percentTooHigh';
-    if (f.productId && f.categoryId) return 'scopeBoth';
+    const scoped = f.productIds.length > 0 || Boolean(f.categoryId);
+    if (f.productIds.length > 0 && f.categoryId) return 'scopeBoth';
     if (f.discountType === 'FREE_UNIT') {
       if (!Number.isInteger(value) || value > 99) return 'freeUnitRange';
-      if (!f.productId && !f.categoryId) return 'needScope';
+      if (!scoped) return 'needScope';
+    }
+    if (f.minUnits.trim() !== '') {
+      const units = Number(f.minUnits);
+      if (!Number.isInteger(units) || units < 1 || units > 99) return 'minUnitsRange';
+      if (!scoped) return 'needScope';
     }
   }
   if (f.audience === 'GRANTED' && f.grantAfterAppGallons.trim() !== '') {
@@ -141,8 +152,10 @@ export function voucherFormToPayload(f: VoucherForm, mode: 'create' | 'edit'): V
     usageLimit: int(f.usageLimit) ?? null,
     perCustomerLimit: int(f.perCustomerLimit) ?? 1,
     budgetCap: int(f.budgetCap) ?? null,
-    productId: goods ? f.productId || null : null,
+    productId: goods && f.productIds.length === 1 ? f.productIds[0]! : null,
+    productIds: goods && f.productIds.length > 1 ? f.productIds : [],
     categoryId: goods ? f.categoryId || null : null,
+    minUnits: goods ? (int(f.minUnits) ?? null) : null,
     depotId: f.depotId || null,
     appOnly: f.appOnly,
     // Only a GRANTED voucher can be auto-granted; flipping the audience back clears the threshold.

@@ -27,6 +27,7 @@ export const profile = {
       scopedProduct: 'Khusus {name}',
       scopedCategory: 'Khusus kategori {name}',
       scopedGeneric: 'Khusus produk tertentu',
+      minUnits: 'minimal {n} galon',
       until: 's/d {date}',
       copy: 'Salin',
       copied: 'Tersalin',

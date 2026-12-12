@@ -151,6 +151,8 @@ describe('VoucherController', () => {
         validUntil: new Date('2026-02-01T00:00:00.000Z'),
         productId: 'p-1',
         categoryId: null,
+        productIds: [],
+        minUnits: null,
         status: 'ACTIVE',
       },
     ]);
@@ -347,6 +349,8 @@ describe('VoucherController', () => {
     } as unknown as CreateVoucherDto);
     expect(vouchers.create).toHaveBeenCalledWith({
       grantAfterAppGallons: null,
+      productIds: undefined,
+      minUnits: null,
       code: 'HEMAT',
       description: 'desc',
       discountType: 'PERCENT',
@@ -372,6 +376,8 @@ describe('VoucherController', () => {
     } as unknown as CreateVoucherDto);
     expect(vouchers.create).toHaveBeenCalledWith({
       grantAfterAppGallons: null,
+      productIds: undefined,
+      minUnits: null,
       code: 'BARE',
       description: null,
       discountType: 'FIXED',

@@ -813,6 +813,9 @@ export interface Voucher {
   perCustomerLimit: number;
   productId?: string | null;
   categoryId?: string | null;
+  productIds?: string[];
+  /** "Beli N galon": covered units the basket must hold. */
+  minUnits?: number | null;
   /** Where it may be spent; null = every depot (head office only). */
   depotId?: string | null;
   /** PUBLIC: anybody with the code. GRANTED: only the customers it is given to. */
@@ -845,6 +848,9 @@ export interface VoucherPayload {
   /** Item 5 (B): limit the discount to one product OR one category; null/absent = whole order. */
   productId?: string | null;
   categoryId?: string | null;
+  productIds?: string[];
+  /** "Beli N galon": covered units the basket must hold. */
+  minUnits?: number | null;
   active?: boolean;
   /** Where it may be spent; null = every depot. A depot-scoped author must name one of theirs. */
   depotId?: string | null;
@@ -867,6 +873,9 @@ export interface MyVoucher {
   /** Limited to this product / category; both null or absent = the whole order. */
   productId?: string | null;
   categoryId?: string | null;
+  productIds?: string[];
+  /** "Beli N galon": covered units the basket must hold. */
+  minUnits?: number | null;
   status: VoucherStatus;
 }
 

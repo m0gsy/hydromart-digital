@@ -15,6 +15,8 @@ export interface VoucherOffer {
   depotId: string | null;
   audience: string;
   active: boolean;
+  /** "Beli N galon"; absent from a promo-service that predates it. */
+  minUnits?: number | null;
   exhausted: boolean;
 }
 

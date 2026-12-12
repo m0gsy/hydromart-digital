@@ -8,7 +8,7 @@ const ok = {
   code: 'GALON6JTW',
   discountType: 'FREE_UNIT' as const,
   value: '1',
-  productId: 'p-1',
+  productIds: ['p-1'],
   audience: 'GRANTED' as const,
   validFrom: '2026-12-05',
 };
@@ -18,8 +18,8 @@ describe('voucherFormProblem · FREE_UNIT and auto-grant', () => {
     expect(voucherFormProblem(ok, 'create', false)).toBeNull();
   });
   it('needs a product or a category, and 1..99 whole units', () => {
-    expect(voucherFormProblem({ ...ok, productId: '' }, 'create', false)).toBe('needScope');
-    expect(voucherFormProblem({ ...ok, categoryId: 'c-1', productId: '' }, 'create', false)).toBeNull();
+    expect(voucherFormProblem({ ...ok, productIds: [] }, 'create', false)).toBe('needScope');
+    expect(voucherFormProblem({ ...ok, categoryId: 'c-1', productIds: [] }, 'create', false)).toBeNull();
     expect(voucherFormProblem({ ...ok, value: '100' }, 'create', false)).toBe('freeUnitRange');
     expect(voucherFormProblem({ ...ok, value: '1.5' }, 'create', false)).toBe('freeUnitRange');
     expect(voucherFormProblem({ ...ok, value: '0' }, 'create', false)).toBe('needValue');
@@ -81,7 +81,7 @@ describe('galon ke-6 · form edges', () => {
   it('switching away from FREE_UNIT drops the free-unit rules and keeps the user choices', () => {
     const pct = { ...ok, discountType: 'PERCENTAGE' as const, value: '10', maxDiscount: '5000', appOnly: true, grantAfterAppGallons: '5' };
     expect(voucherFormProblem(pct, 'create', false)).toBeNull();
-    expect(voucherFormProblem({ ...pct, productId: '' }, 'create', false)).toBeNull();
+    expect(voucherFormProblem({ ...pct, productIds: [] }, 'create', false)).toBeNull();
     expect(voucherFormProblem({ ...pct, value: '1.5' }, 'create', false)).toBeNull();
     const p = voucherFormToPayload(pct, 'create');
     expect(p).toMatchObject({ discountType: 'PERCENTAGE', value: 10, maxDiscount: 5000, appOnly: true, grantAfterAppGallons: 5 });
@@ -116,11 +116,32 @@ describe('galon ke-6 · form edges', () => {
       perCustomerLimit: 2,
       budgetCap: 500000,
       productId: null,
+      productIds: [],
       categoryId: 'c-9',
+      minUnits: null,
       depotId: 'd-1',
       appOnly: false,
       grantAfterAppGallons: null,
       active: true,
     });
+  });
+});
+
+describe('several products and "beli N galon"', () => {
+  const two = { ...ok, productIds: ['p-1', 'p-2'], minUnits: '2' };
+  it('sends several as productIds and one as productId', () => {
+    expect(voucherFormToPayload(two, 'create')).toMatchObject({ productId: null, productIds: ['p-1', 'p-2'], minUnits: 2 });
+    expect(voucherFormToPayload(ok, 'create')).toMatchObject({ productId: 'p-1', productIds: [], minUnits: null });
+  });
+  it('reads a saved voucher of either shape back into the tick list', () => {
+    const base = { discountType: 'FREE_UNIT', value: 1, code: 'BELI1GRATIS1' } as Voucher;
+    expect(voucherFormFrom({ ...base, productIds: ['p-1', 'p-2'], minUnits: 2 })).toMatchObject({ productIds: ['p-1', 'p-2'], minUnits: '2' });
+    expect(voucherFormFrom({ ...base, productId: 'p-1', productIds: [] }).productIds).toEqual(['p-1']);
+  });
+  it('needs a scope for a minimum, a whole number 1..99, and never products with a category', () => {
+    const pct = { ...two, discountType: 'PERCENTAGE' as const, value: '10' };
+    expect(voucherFormProblem({ ...pct, productIds: [] }, 'create', false)).toBe('needScope');
+    expect(voucherFormProblem({ ...two, minUnits: '0' }, 'create', false)).toBe('minUnitsRange');
+    expect(voucherFormProblem({ ...two, categoryId: 'c-1' }, 'create', false)).toBe('scopeBoth');
   });
 });

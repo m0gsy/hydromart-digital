@@ -197,6 +197,14 @@ export class MinSpendNotMetError extends DomainError {
   }
 }
 
+export class VoucherMinUnitsError extends DomainError {
+  readonly code = 'VOUCHER_MIN_UNITS';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor(minUnits: number) {
+    super(`Voucher ini butuh minimal ${minUnits} unit produk yang dicakup.`);
+  }
+}
+
 export class VoucherUsageExceededError extends DomainError {
   readonly code = 'VOUCHER_USAGE_EXCEEDED';
   readonly status = HTTP_STATUS.UNPROCESSABLE;

@@ -279,6 +279,9 @@ export class VoucherController {
       audience: dto.audience,
       productId: dto.productId,
       categoryId: dto.categoryId,
+      // null means "not sent": the column is a list and cannot hold it.
+      productIds: dto.productIds ?? undefined,
+      minUnits: dto.minUnits ?? null,
       appOnly: dto.appOnly,
       grantAfterAppGallons: dto.grantAfterAppGallons ?? null,
     });
@@ -369,6 +372,9 @@ export class VoucherController {
       budgetCap: dto.budgetCap,
       productId: dto.productId,
       categoryId: dto.categoryId,
+      // null means "not sent": the column is a list and cannot hold it.
+      productIds: dto.productIds ?? undefined,
+      minUnits: dto.minUnits,
       appOnly: dto.appOnly,
       grantAfterAppGallons: dto.grantAfterAppGallons,
       active: dto.active,

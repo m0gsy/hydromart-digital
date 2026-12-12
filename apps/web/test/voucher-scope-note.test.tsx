@@ -11,7 +11,12 @@ vi.mock('@/lib/api', () => ({
 import { VoucherScopeNote } from '@/components/voucher-scope-note';
 import { LocaleProvider } from '@/lib/locale-context';
 
-const draw = (props: { productId?: string | null; categoryId?: string | null }) =>
+const draw = (props: {
+  productId?: string | null;
+  productIds?: string[];
+  categoryId?: string | null;
+  minUnits?: number | null;
+}) =>
   render(
     <LocaleProvider>
       <VoucherScopeNote {...props} />
@@ -40,6 +45,12 @@ describe('voucher scope note on the wallet card', () => {
   it('names the product a voucher is limited to', async () => {
     draw({ productId: 'p-1' });
     expect(await screen.findByText('Khusus Galon 19L')).toBeTruthy();
+  });
+
+  it('names every product of a multi-product voucher, with the minimum to buy', async () => {
+    get.mockImplementation(async (path: string) => ({ name: String(path).endsWith('p-2') ? 'Galon 15L' : 'Galon 19L' }));
+    draw({ productIds: ['p-1', 'p-2'], minUnits: 2 });
+    expect(await screen.findByText('Khusus Galon 19L, Galon 15L · minimal 2 galon')).toBeTruthy();
   });
 
   it('names the category a voucher is limited to', async () => {

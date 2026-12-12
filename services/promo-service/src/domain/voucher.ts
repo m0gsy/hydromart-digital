@@ -7,6 +7,7 @@ import { money } from '@hydromart/platform';
 
 import {
   MinSpendNotMetError,
+  VoucherMinUnitsError,
   VoucherBudgetExhaustedError,
   VoucherCustomerLimitReachedError,
   VoucherExpiredError,
@@ -45,6 +46,10 @@ export interface VoucherRules {
   /** Item 5 (B): the one product / category the discount is limited to; both null = whole order. */
   productId?: string | null;
   categoryId?: string | null;
+  /** Several products at once; never together with productId / categoryId. */
+  productIds?: string[];
+  /** Units of the covered goods the basket must hold; needs a scope. */
+  minUnits?: number | null;
   /** PRM-4: 'PUBLIC' (anybody who types the code) or 'GRANTED' (only its grantees). */
   audience?: string;
 }
@@ -60,6 +65,27 @@ export interface VoucherLine {
   unitPrice?: number;
 }
 
+type Scope = Pick<VoucherRules, 'productId' | 'productIds' | 'categoryId'>;
+
+export function isScoped(v: Scope): boolean {
+  return Boolean(v.productIds?.length || v.productId || v.categoryId);
+}
+
+/** The lines a scoped voucher covers: the picked products, else one product, else a category. */
+function linesInScope(v: Scope, lines: readonly VoucherLine[]): VoucherLine[] {
+  return lines.filter((l) => {
+    if (v.productIds?.length) return v.productIds.includes(l.productId);
+    return v.productId ? l.productId === v.productId : l.categoryId === v.categoryId;
+  });
+}
+
+/** A line with no `quantity` / `unitPrice` is a caller from before unit pricing existed. */
+function assertPricedLines(lines: readonly VoucherLine[]): void {
+  if (lines.some((l) => !Number.isInteger(l.quantity) || !Number.isInteger(l.unitPrice))) {
+    throw new VoucherNeedsAppUpdateError();
+  }
+}
+
 /**
  * The part of the basket a voucher's discount is worked out on.
  *
@@ -70,17 +96,24 @@ export interface VoucherLine {
  * Minimum spend is still judged on the whole basket by the caller.
  */
 export function eligibleSubtotal(
-  v: Pick<VoucherRules, 'productId' | 'categoryId'>,
+  v: Scope & Pick<VoucherRules, 'minUnits'>,
   subtotal: number,
   lines?: readonly VoucherLine[],
 ): number {
-  if (!v.productId && !v.categoryId) return subtotal;
+  if (!isScoped(v)) return subtotal;
   if (!lines) throw new VoucherLinesRequiredError();
-  const matching = lines.filter((l) =>
-    v.productId ? l.productId === v.productId : l.categoryId === v.categoryId,
-  );
+  const matching = linesInScope(v, lines);
   const sum = matching.reduce((total, l) => total + l.lineTotal, 0);
   if (sum <= 0) throw new VoucherNotApplicableError();
+  if (v.minUnits) {
+    assertPricedLines(matching);
+    // Paid units only: a free BOGO or gift row is not one the customer bought.
+    const units = matching.reduce(
+      (total, l) => total + ((l.unitPrice as number) > 0 ? (l.quantity as number) : 0),
+      0,
+    );
+    if (units < v.minUnits) throw new VoucherMinUnitsError(v.minUnits);
+  }
   return Math.min(sum, subtotal);
 }
 
@@ -93,19 +126,15 @@ export function eligibleSubtotal(
  * instead of expanding to units, so a large quantity costs nothing.
  */
 export function freeUnitDiscount(
-  v: Pick<VoucherRules, 'productId' | 'categoryId' | 'value'>,
+  v: Scope & Pick<VoucherRules, 'value'>,
   lines?: readonly VoucherLine[],
 ): number {
-  if (!v.productId && !v.categoryId) throw new VoucherNotApplicableError();
+  if (!isScoped(v)) throw new VoucherNotApplicableError();
   if (!Number.isInteger(v.value) || v.value < 1) throw new VoucherNotApplicableError();
   if (!lines) throw new VoucherLinesRequiredError();
-  const matching = lines.filter((l) =>
-    v.productId ? l.productId === v.productId : l.categoryId === v.categoryId,
-  );
+  const matching = linesInScope(v, lines);
   // The product IS in the cart: an old client just does not send quantity/unitPrice. Say so.
-  if (matching.some((l) => !Number.isInteger(l.quantity) || !Number.isInteger(l.unitPrice))) {
-    throw new VoucherNeedsAppUpdateError();
-  }
+  assertPricedLines(matching);
   const priced = matching
     .map((l) => ({ qty: l.quantity as number, price: l.unitPrice as number }))
     .filter((l) => l.price > 0 && l.qty > 0)

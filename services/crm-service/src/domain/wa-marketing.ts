@@ -60,6 +60,7 @@ export function describeVoucher(v: {
   value: number;
   minSpend: number;
   maxDiscount: number | null;
+  minUnits?: number | null;
 }): string {
   const head =
     v.discountType === 'PERCENTAGE'
@@ -71,5 +72,6 @@ export function describeVoucher(v: {
           : 'gratis ongkir';
   const cap = v.discountType === 'PERCENTAGE' && v.maxDiscount ? ` maksimal ${rupiah(v.maxDiscount)}` : '';
   const min = v.minSpend > 0 ? ` untuk belanja mulai ${rupiah(v.minSpend)}` : '';
-  return head + cap + min;
+  const units = v.minUnits ? ` dengan minimal beli ${v.minUnits} galon` : '';
+  return head + cap + min + units;
 }

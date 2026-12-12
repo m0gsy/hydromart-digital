@@ -20,6 +20,10 @@ describe('describeVoucher', () => {
     );
     expect(describeVoucher({ discountType: 'PERCENTAGE', value: 5, minSpend: 0, maxDiscount: null })).toBe('diskon 5 persen');
     expect(describeVoucher({ discountType: 'FIXED', value: 1250000, minSpend: 0, maxDiscount: 9 })).toBe('potongan Rp1.250.000');
+    // "Beli 1 Gratis 1": a campaign that hides the minimum sends people to a refusal.
+    expect(describeVoucher({ discountType: 'FREE_UNIT', value: 1, minSpend: 0, maxDiscount: null, minUnits: 2 })).toBe(
+      'gratis 1 galon dengan minimal beli 2 galon',
+    );
     expect(describeVoucher({ discountType: 'FREE_SHIPPING', value: 0, minSpend: 20000, maxDiscount: null })).toBe(
       'gratis ongkir untuk belanja mulai Rp20.000',
     );

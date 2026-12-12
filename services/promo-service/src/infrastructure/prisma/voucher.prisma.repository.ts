@@ -37,6 +37,8 @@ interface VoucherRow {
   depotId: string | null;
   productId: string | null;
   categoryId: string | null;
+  productIds: string[];
+  minUnits: number | null;
   /** PRM-4: 'PUBLIC' or 'GRANTED'; every row written before this column is PUBLIC. */
   audience: string;
   appOnly: boolean;

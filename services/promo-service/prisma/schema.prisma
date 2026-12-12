@@ -53,6 +53,11 @@ model Voucher {
   /// is worked out on the matching lines only. Both null = the whole order, as before.
   productId   String?
   categoryId  String?
+  /// Several products at once (never together with productId or categoryId). A single product
+  /// stays in `productId`, so a client that predates this column still names it.
+  productIds  String[]     @default([])
+  /// "Beli N galon": units of the covered goods the basket must hold. Null = no such rule.
+  minUnits    Int?
   /// PRM-4: who may spend this code.
   ///
   /// `PUBLIC` is a campaign code — printed on a banner, spendable by anybody who types it,

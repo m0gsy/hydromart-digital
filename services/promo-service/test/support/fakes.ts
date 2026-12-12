@@ -97,6 +97,8 @@ export class InMemoryVoucherRepository implements VoucherRepository {
       depotId: data.depotId ?? null,
       productId: data.productId ?? null,
       categoryId: data.categoryId ?? null,
+      productIds: data.productIds ?? [],
+      minUnits: data.minUnits ?? null,
       validFrom: data.validFrom,
       validUntil: data.validUntil,
       usageLimit: data.usageLimit,

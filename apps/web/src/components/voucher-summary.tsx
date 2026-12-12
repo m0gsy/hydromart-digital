@@ -61,7 +61,7 @@ export function VoucherSummary({
         <Badge tone={STATE_TONE[state]}>{L(`state${state.charAt(0).toUpperCase()}${state.slice(1)}`)}</Badge>
         <Badge tone="neutral">{L(v.audience === 'GRANTED' ? 'granted' : 'public')}</Badge>
         <Badge tone="neutral">{v.depotId ? depotName(v.depotId) : L('allDepots')}</Badge>
-        {(v.productId || v.categoryId) && <Badge tone="neutral">{F('scopedBadge')}</Badge>}
+        {(v.productId || v.categoryId || Boolean(v.productIds?.length)) && <Badge tone="neutral">{F('scopedBadge')}</Badge>}
         {v.appOnly && <Badge tone="neutral">{F('appOnlyBadge')}</Badge>}
       </p>
       {v.description && <p className="truncate text-sm text-muted">{v.description}</p>}

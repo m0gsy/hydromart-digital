@@ -135,6 +135,18 @@ describe('VoucherService.previewByCode (PRM-7)', () => {
     );
   });
 
+  it('keeps several products and the minimum, and refuses a mixed or missing scope', async () => {
+    const two = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'];
+    await service.create(baseVoucher({ code: 'BELI1GRATIS1', productIds: two, minUnits: 2 }));
+    expect(await service.previewByCode('beli1gratis1')).toMatchObject({ productIds: two, minUnits: 2 });
+    await expect(
+      service.create(baseVoucher({ code: 'CAMPUR1', productIds: two, categoryId: 'c-1' })),
+    ).rejects.toThrow(/tidak keduanya/);
+    await expect(service.create(baseVoucher({ code: 'TANPA01', minUnits: 2 }))).rejects.toThrow(
+      /Syarat minimal/,
+    );
+  });
+
   it('tells the customer which product or category a scoped code is limited to', async () => {
     const P = '00000000-0000-4000-8000-000000000001';
     await service.create(baseVoucher({ code: 'GALON10', productId: P }));
@@ -154,6 +166,8 @@ describe('VoucherService.previewByCode (PRM-7)', () => {
       validUntil: null,
       productId: null,
       categoryId: null,
+      productIds: [],
+      minUnits: null,
     });
     expect(preview).not.toHaveProperty('budgetCap');
     expect(preview).not.toHaveProperty('usedCount');
@@ -628,7 +642,7 @@ describe('VoucherService.offerByCode (HD-24)', () => {
 
   it('reports a voucher whatever its state, with no exhausted flag while there is room', async () => {
     await service.create(baseVoucher({ active: false, budgetCap: 1000, usageLimit: 5 }));
-    expect(await service.offerByCode('hemat10')).toMatchObject({ code: 'HEMAT10', active: false, audience: 'PUBLIC', depotId: null, exhausted: false });
+    expect(await service.offerByCode('hemat10')).toMatchObject({ code: 'HEMAT10', active: false, audience: 'PUBLIC', depotId: null, exhausted: false, minUnits: null });
   });
 
   it('is exhausted when the usage limit is reached', async () => {

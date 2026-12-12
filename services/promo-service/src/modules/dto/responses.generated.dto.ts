@@ -91,6 +91,10 @@ export class VoucherResponseDto {
   productId!: string | null;
   @ApiProperty({ type: String, nullable: true })
   categoryId!: string | null;
+  @ApiProperty({ type: [String] })
+  productIds!: string[];
+  @ApiProperty({ type: Number, nullable: true })
+  minUnits!: number | null;
   @ApiProperty({ type: Boolean })
   appOnly!: boolean;
   @ApiProperty({ type: Number, nullable: true })
