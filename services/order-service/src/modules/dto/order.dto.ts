@@ -678,6 +678,14 @@ export class UpdateOrderStatusDto {
   @IsOptional()
   @IsBoolean()
   holdRefund?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'CANCELLED only: refuse an order a courier has, or has ever had. For screens undoing a wrong input, which may be looking at a stale copy.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  onlyBeforeCourier?: boolean;
 }
 
 /** One line of a counter sale. */

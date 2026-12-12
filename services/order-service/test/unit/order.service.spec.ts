@@ -513,6 +513,32 @@ describe('OrderService', () => {
       expect(reversal.refundRequests).toHaveLength(0);
     });
 
+    // The order panel's "Batalkan pesanan" may be looking at a stale copy: the server judges now.
+    const undoWrongInput = (id: string) =>
+      service.updateStatus(
+        id, OrderStatus.CANCELLED, 'staff-1', 'salah input', '', undefined, undefined, undefined, undefined, false, true,
+      );
+
+    it('onlyBeforeCourier: cancels an order no courier has had', async () => {
+      const id = await placeOrder();
+      expect((await undoWrongInput(id)).status).toBe(OrderStatus.CANCELLED);
+      expect(reversal.cancels).toHaveLength(1);
+    });
+
+    it.each([
+      ['a courier has it', [OrderStatus.DRIVER_ASSIGNED]],
+      ['it came back to the queue', [OrderStatus.DRIVER_ASSIGNED, OrderStatus.PREPARING]],
+    ])('onlyBeforeCourier: refuses when %s, and moves no money', async (_why, later) => {
+      const id = await placeOrder();
+      for (const to of [OrderStatus.CONFIRMED, OrderStatus.PREPARING, ...later]) {
+        await service.updateStatus(id, to, 'staff-1');
+      }
+      await expect(undoWrongInput(id)).rejects.toMatchObject({ code: 'ORDER_NOT_CANCELLABLE' });
+      expect((await service.getAny(id)).status).toBe(later[later.length - 1]);
+      expect(reversal.cancels).toHaveLength(0);
+      expect(reversal.refundRequests).toHaveLength(0);
+    });
+
     it('leaves other transitions alone', async () => {
       const id = await placeOrder();
       await service.updateStatus(id, OrderStatus.CONFIRMED, 'staff-1');

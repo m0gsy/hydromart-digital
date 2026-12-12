@@ -3519,6 +3519,8 @@ export class OrderService {
     driverId?: string,
     /** D1: cancelling with the courier still holding the cash — park the refund for HQ. */
     holdRefund = false,
+    /** A wrong input being undone: never an order a courier has, or has had. */
+    onlyBeforeCourier = false,
   ): Promise<OrderRecord> {
     const order = await this.getAny(orderId);
     if (!canTransitionFor(order.isPickup, order.status, to)) {
@@ -3530,6 +3532,14 @@ export class OrderService {
         PICKUP_NO_COURIER_TARGETS.has(to)
         ? new PickupNoCourierError()
         : new InvalidStatusTransitionError(order.status, to);
+    }
+    // Staff may cancel an order on the road (a failed delivery closes this way), so the graph
+    // above accepts it. A screen that only means to undo a wrong input says so, and is judged on
+    // the order as it is now: goods that left the depot keep their stock hold, and cash a courier
+    // still holds is not refunded from under their deposit. `applyStatus` compare-and-sets on the
+    // status read here, which closes the race with an assignment.
+    if (onlyBeforeCourier && (!isCancellable(order.status) || hasBeenDispatched(order.history))) {
+      throw new OrderNotCancellableError(order.status);
     }
     // HD-14: no courier is assigned to, and none takes out, an order of a held depot. Cancelling,
     // preparing and everything after the order is out for delivery stay open.
