@@ -488,11 +488,7 @@ export function OrderDetail({
       } else {
         // stale-write-ok: a status transition; `onlyBeforeCourier` makes the server refuse an order
         // a courier has taken since this panel read it.
-        await api.patch(
-          endpoints.orders.status(order.id),
-          { status: 'CANCELLED', note: reason, onlyBeforeCourier: true },
-          true,
-        );
+        await api.patch(endpoints.orders.status(order.id), { status: 'CANCELLED', note: reason, onlyBeforeCourier: true }, true);
       }
       done();
     } catch (err) {
