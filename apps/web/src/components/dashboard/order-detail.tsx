@@ -27,7 +27,8 @@ import { courierAvailability, dispatchWindowStart, type CourierShift } from '@/l
 import { useAsync } from '@/lib/use-async';
 import { canOpenRoute } from '@/lib/route-access';
 import { isServedHere } from '@/lib/deep-link';
-import type { Customer, Delivery, Order, Page, Payment } from '@/lib/types';
+import type { CashierShift, Customer, Delivery, Order, Page, Payment } from '@/lib/types';
+import { soldBeforeShift } from '@/app/dashboard/walk-in/till-rules';
 import { assignBody } from '@/lib/dispatch';
 
 const TONE_BADGE = { active: 'brand', done: 'success', cancelled: 'danger' } as const;
@@ -396,7 +397,9 @@ export function OrderDetail({
   // to name, only the depot the order belongs to.
   const depotContact = useDepotContact(order.depotId);
   const { customer } = useAuth();
+  const { askReason } = useConfirm();
   const [advancing, setAdvancing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // "Ambil sendiri": the customer collects it, so no courier, no delivery window, and the only
   // step by hand is "terima" — the handover below is what completes it.
@@ -439,6 +442,55 @@ export function OrderDetail({
   function done() {
     onChanged();
     onClose();
+  }
+
+  // A wrong input, undone before a courier has it. A counter sale goes through the till's own
+  // void; any other order is the ordinary staff cancel, which releases the stock and returns the
+  // money.
+  const beforeCourier =
+    order.status === 'CREATED' || order.status === 'CONFIRMED' || order.status === 'PREPARING';
+  // The till void's own rules, so the button is only offered where the server accepts it: the
+  // viewer's shift at this depot is open and already was at the sale, and the sale is theirs (or
+  // they hold `depotFinance`). A failed shift read offers nothing.
+  const tillSale =
+    beforeCourier &&
+    Boolean(order.isWalkIn) &&
+    can('walkInSale', customer?.role) &&
+    (order.cashierId === customer?.id || can('depotFinance', customer?.role));
+  const till = useAsync<CashierShift | null>(
+    () =>
+      tillSale && order.depotId
+        ? api.get<CashierShift | null>(endpoints.cashierShifts.current(order.depotId), true)
+        : Promise.resolve(null),
+    [order.id, tillSale],
+  );
+  const canCancel = order.isWalkIn
+    ? tillSale && till.data?.status === 'OPEN' && !soldBeforeShift(order.createdAt, till.data)
+    : beforeCourier && can('orderFulfilment', customer?.role);
+
+  async function cancelOrder() {
+    const reason = await askReason({
+      title: t('hrFix.orderDetail.cancelOrder'),
+      message: t('hrFix.orderDetail.cancelPrompt'),
+      label: t('common.reason'),
+      confirmLabel: t('hrFix.orderDetail.cancelOrder'),
+      tone: 'danger',
+    });
+    if (!reason) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      if (order.isWalkIn) {
+        await api.post(endpoints.orders.voidWalkIn(order.id), { reason }, true);
+      } else {
+        // stale-write-ok: a status transition; the server refuses one the order has already left.
+        await api.patch(endpoints.orders.status(order.id), { status: 'CANCELLED', note: reason }, true);
+      }
+      done();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('hrFix.orderDetail.updateFailed'));
+      setCancelling(false);
+    }
   }
 
   return (
@@ -609,6 +661,11 @@ export function OrderDetail({
           {canAdvance && (
             <Button onClick={advance} loading={advancing}>
               {t('hrFix.orderDetail.advanceTo', { status: statusLabel(next) })}
+            </Button>
+          )}
+          {canCancel && (
+            <Button variant="danger" onClick={cancelOrder} loading={cancelling}>
+              {t('hrFix.orderDetail.cancelOrder')}
             </Button>
           )}
         </div>

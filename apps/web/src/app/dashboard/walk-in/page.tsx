@@ -378,8 +378,14 @@ function WalkIn({ depotId }: { depotId: string }) {
    * another depot's takings. Small page: a till needs the last few, not a ledger.
    */
   const recent = useAsync<Page<Order>>(
-    () => api.get(endpoints.orders.manage({ depotId, isWalkIn: true, limit: 8 }), true),
+    () => api.get(endpoints.orders.manage({ depotId, isWalkIn: true, limit: 100 }), true),
     [depotId],
+  );
+  // The 8 newest, plus any older counter delivery still waiting at the depot: with only 8 rows a
+  // busy till pushed an open one off the list, and its Batalkan button went with it.
+  // ponytail: one past the 100 newest sales is still missed; the order panel cancels it.
+  const shownSales = (recent.data?.items ?? []).filter(
+    (o, i) => i < 8 || ['CREATED', 'CONFIRMED', 'PREPARING'].includes(o.status),
   );
 
   const stockReloadRef = useRef(stock.reload);
@@ -1993,11 +1999,11 @@ function WalkIn({ depotId }: { depotId: string }) {
           <div className="p-3">
             <ErrorState message={recent.error} onRetry={recent.reload} />
           </div>
-        ) : (recent.data?.items ?? []).length === 0 ? (
+        ) : shownSales.length === 0 ? (
           <p className="p-3 text-sm text-muted">{t('opsFix.walkIn.recentEmpty')}</p>
         ) : (
           <div className="divide-y divide-[color:var(--border)]">
-            {(recent.data?.items ?? []).map((o) => {
+            {shownSales.map((o) => {
               // A counter delivery cancelled before the courier took it reads as undone too, and
               // one the courier is carrying ends in the courier's own flow: the server refuses
               // it here, so the button is not offered.

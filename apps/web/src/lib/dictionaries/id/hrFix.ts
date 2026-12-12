@@ -861,6 +861,8 @@ export const hrFix = {
   },
   orderDetail: {
     advanceTo: 'Lanjut ke {status}',
+    cancelOrder: 'Batalkan pesanan',
+    cancelPrompt: 'Alasan membatalkan pesanan ini?',
     notes: 'Catatan: {notes}',
     paymentMethod: 'Pembayaran · {method}',
     onlineRefundHint:

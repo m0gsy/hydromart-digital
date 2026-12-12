@@ -846,6 +846,8 @@ export const hrFix = {
   },
   orderDetail: {
     advanceTo: 'Advance to {status}',
+    cancelOrder: 'Cancel order',
+    cancelPrompt: 'Why is this order being cancelled?',
     notes: 'Note: {notes}',
     paymentMethod: 'Payment · {method}',
     onlineRefundHint:

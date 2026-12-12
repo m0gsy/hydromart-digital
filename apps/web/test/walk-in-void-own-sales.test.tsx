@@ -95,6 +95,18 @@ async function show(role: string, cashierId: string | null) {
 }
 
 describe('W4 · Batalkan follows the server rule', () => {
+  it('keeps an open delivery on the list after 8 newer sales, so it can still be cancelled', async () => {
+    me.role = 'KEPALA_DEPOT';
+    const newer = Array.from({ length: 8 }, (_, i) => ({
+      ...sale('s1'),
+      id: `n-${i}`,
+      orderNumber: `WI-1${i}`,
+    }));
+    recent = [...newer, { ...sale('s1'), status: 'PREPARING' }];
+    render(<WalkInPage />, { wrapper });
+    expect(await screen.findByText('WI-001')).toBeTruthy();
+  });
+
   it.each(['STAFF_DEPOT', 'KEPALA_DEPOT'])(
     "%s sees no button on another cashier's sale",
     async (role) => {
