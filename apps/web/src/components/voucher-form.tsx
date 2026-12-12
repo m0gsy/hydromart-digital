@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { CategorySelect, DepotSelect, ProductSelect } from '@/components/catalog-select';
+import { CategorySelect, DepotSelect, ProductChecklist } from '@/components/catalog-select';
 import { Button, Field, FormError, Input, RadioCard } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
@@ -182,7 +182,7 @@ export function VoucherForm({
             </Field>
           )}
           <Field label={T('scopeProduct')} htmlFor="vf-product" hint={T('scopeHint')}>
-            <ProductSelect id="vf-product" value={form.productId} onChange={set('productId')} emptyLabel={T('scopeNone')} />
+            <ProductChecklist label={T('scopeProduct')} value={form.productIds} onChange={set('productIds')} emptyLabel={T('scopeNone')} />
           </Field>
           <Field label={T('scopeCategory')} htmlFor="vf-category">
             <CategorySelect id="vf-category" value={form.categoryId} onChange={set('categoryId')} emptyLabel={T('scopeNone')} />
@@ -194,6 +194,11 @@ export function VoucherForm({
         <Field label={T('minOrder')} htmlFor="vf-min">
           <Input id="vf-min" type="number" value={form.minSpend} onChange={text('minSpend')} placeholder="50000" />
         </Field>
+        {form.discountType !== 'FREE_SHIPPING' && (
+          <Field label={T('minUnits')} htmlFor="vf-units" hint={T('minUnitsHint')}>
+            <Input id="vf-units" type="number" value={form.minUnits} onChange={text('minUnits')} placeholder="2" />
+          </Field>
+        )}
         <Field label={T('quota')} htmlFor="vf-quota" hint={T('quotaHint')}>
           <Input id="vf-quota" type="number" value={form.usageLimit} onChange={text('usageLimit')} placeholder="1000" />
         </Field>

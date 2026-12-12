@@ -18,6 +18,8 @@ export interface VoucherRecord {
   /** Item 5 (B): limit the discount to this product / category's lines; both null = whole order. */
   productId: string | null;
   categoryId: string | null;
+  productIds?: string[];
+  minUnits?: number | null;
   /** PRM-4: 'PUBLIC' (any code-holder) or 'GRANTED' (only the customers it was given to). */
   audience: string;
   /** Galon ke-6 (D7): spendable on app orders only; the till neither lists nor accepts it. */
@@ -70,6 +72,8 @@ export interface CreateVoucherData {
   /** Item 5 (B): at most one of these; omitted = whole order. */
   productId?: string | null;
   categoryId?: string | null;
+  productIds?: string[];
+  minUnits?: number | null;
   /** PRM-4: who may spend it. Omitted = PUBLIC, which is what every voucher used to be. */
   audience?: VoucherAudience;
   appOnly?: boolean;
@@ -103,6 +107,8 @@ export interface UpdateVoucherData {
   budgetCap?: number | null;
   productId?: string | null;
   categoryId?: string | null;
+  productIds?: string[];
+  minUnits?: number | null;
   active?: boolean;
 }
 

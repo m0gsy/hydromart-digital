@@ -29,6 +29,7 @@ export const profile: typeof base = {
       scopedProduct: 'Only for {name}',
       scopedCategory: 'Only for the {name} category',
       scopedGeneric: 'Only for certain products',
+      minUnits: 'at least {n} units',
       until: 'until {date}',
       copy: 'Copy',
       copied: 'Copied',

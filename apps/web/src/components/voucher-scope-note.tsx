@@ -16,29 +16,43 @@ import type { Category, Product } from '@/lib/types';
  */
 export function VoucherScopeNote({
   productId,
+  productIds,
   categoryId,
+  minUnits,
 }: {
   productId?: string | null;
+  productIds?: string[];
   categoryId?: string | null;
+  minUnits?: number | null;
 }) {
   const { t } = useT();
-  const { data: product } = useAsync<Product | null>(
-    () => (productId ? api.getCached<Product>(endpoints.products.get(productId)) : Promise.resolve(null)),
-    [productId],
+  const ids = productIds?.length ? productIds : productId ? [productId] : [];
+  const byProduct = ids.length > 0;
+  const { data: products } = useAsync<(Product | null)[]>(
+    () => Promise.all(ids.map((id) => api.getCached<Product>(endpoints.products.get(id)))),
+    [ids.join()],
   );
   const { data: categories } = useAsync<Category[] | null>(
-    () => (!productId && categoryId ? api.getCached<Category[]>(endpoints.products.categories) : Promise.resolve(null)),
-    [productId, categoryId],
+    () => (!byProduct && categoryId ? api.getCached<Category[]>(endpoints.products.categories) : Promise.resolve(null)),
+    [byProduct, categoryId],
   );
-  if (!productId && !categoryId) return null;
+  if (!byProduct && !categoryId) return null;
 
-  const name = productId
-    ? product?.name
+  // Every name or none: a partial list would promise less than the voucher covers.
+  const name = byProduct
+    ? products?.length === ids.length && products.every((p) => p?.name)
+      ? products.map((p) => p!.name).join(', ')
+      : undefined
     : Array.isArray(categories)
       ? categories.find((c) => c.id === categoryId)?.name
       : undefined;
   const text = name
-    ? t(productId ? 'profile.rewards.wallet.scopedProduct' : 'profile.rewards.wallet.scopedCategory', { name })
+    ? t(byProduct ? 'profile.rewards.wallet.scopedProduct' : 'profile.rewards.wallet.scopedCategory', { name })
     : t('profile.rewards.wallet.scopedGeneric');
-  return <div className="mt-0.5 text-[11.5px] font-semibold text-brand-700">{text}</div>;
+  return (
+    <div className="mt-0.5 text-[11.5px] font-semibold text-brand-700">
+      {text}
+      {minUnits ? ` · ${t('profile.rewards.wallet.minUnits', { n: minUnits })}` : ''}
+    </div>
+  );
 }

@@ -21,8 +21,15 @@ const CASES: [string, VoucherFormShape][] = [
   [
     'galon ke-6',
     base({
-      code: 'GALON6JTW', discountType: 'FREE_UNIT', value: '1', productId: U, audience: 'GRANTED',
+      code: 'GALON6JTW', discountType: 'FREE_UNIT', value: '1', productIds: [U], audience: 'GRANTED',
       validFrom: '2026-12-05', appOnly: true, grantAfterAppGallons: '5', depotId: U,
+    }),
+  ],
+  [
+    'beli 1 gratis 1, two products',
+    base({
+      code: 'BELI1GRATIS1', discountType: 'FREE_UNIT', value: '1', minUnits: '2',
+      productIds: [U, '0a1b2c3d-1111-4222-8333-444455557777'],
     }),
   ],
 ];

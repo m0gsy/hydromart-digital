@@ -19,6 +19,7 @@ import {
   MaxLength,
   MinLength,
   Min,
+  ArrayUnique,
 } from 'class-validator';
 import { INT4_MAX } from '@hydromart/platform';
 
@@ -142,6 +143,23 @@ export class CreateVoucherDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string | null;
+
+  /** Several products at once; send [] to clear. Not together with productId / categoryId. */
+  @ApiPropertyOptional({ type: [String], format: 'uuid' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  productIds?: string[];
+
+  @ApiPropertyOptional({ nullable: true, example: 2, description: 'Covered units the basket must hold.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  minUnits?: number | null;
 
   /** Galon ke-6 (D7): spendable on app orders only. */
   @ApiPropertyOptional({ default: false })
@@ -372,6 +390,10 @@ export class PublicVoucherPreviewDto {
   productId!: string | null;
   @ApiPropertyOptional({ nullable: true, type: String, format: 'uuid', description: 'Limited to this category.' })
   categoryId!: string | null;
+  @ApiProperty({ type: [String], description: 'Limited to these products (several).' })
+  productIds!: string[];
+  @ApiPropertyOptional({ nullable: true, example: 2, description: 'Covered units required.' })
+  minUnits!: number | null;
 }
 
 export class MyVoucherDto {
@@ -393,6 +415,10 @@ export class MyVoucherDto {
   productId!: string | null;
   @ApiPropertyOptional({ nullable: true, type: String, format: 'uuid', description: 'Limited to this category.' })
   categoryId!: string | null;
+  @ApiProperty({ type: [String], description: 'Limited to these products (several).' })
+  productIds!: string[];
+  @ApiPropertyOptional({ nullable: true, example: 2, description: 'Covered units required.' })
+  minUnits!: number | null;
   @ApiProperty({ enum: ['AVAILABLE', 'USED', 'EXPIRED', 'UPCOMING', 'SOLD_OUT'] })
   status!: VoucherStatus;
 
@@ -407,6 +433,8 @@ export class MyVoucherDto {
       validUntil: w.voucher.validUntil,
       productId: w.voucher.productId,
       categoryId: w.voucher.categoryId,
+      productIds: w.voucher.productIds ?? [],
+      minUnits: w.voucher.minUnits ?? null,
       status: w.status,
     };
   }

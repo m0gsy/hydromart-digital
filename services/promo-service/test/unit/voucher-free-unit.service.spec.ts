@@ -166,7 +166,7 @@ describe('VoucherService · FREE_UNIT, app-only and the milestone sweep', () => 
       const v = await service.create(freeUnit({ code: 'EDGE0003' }));
       const seen = v.updatedAt.toISOString();
       await expect(service.update(v.id, { validFrom: null }, seen)).rejects.toThrow(/tanggal mulai/);
-      await expect(service.update(v.id, { productId: null }, seen)).rejects.toThrow(/satu produk atau kategori/);
+      await expect(service.update(v.id, { productId: null }, seen)).rejects.toThrow(/produk atau kategori/);
       await expect(service.update(v.id, { value: 100 }, seen)).rejects.toThrow(/1 sampai 99/);
     });
   });

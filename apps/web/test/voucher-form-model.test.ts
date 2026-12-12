@@ -45,7 +45,7 @@ describe('voucherFormProblem', () => {
   it('checks the value, the scope and the dates', () => {
     expect(voucherFormProblem({ ...ok, value: '0' }, 'create', false)).toBe('needValue');
     expect(voucherFormProblem({ ...ok, value: '101' }, 'create', false)).toBe('percentTooHigh');
-    expect(voucherFormProblem({ ...ok, productId: 'p', categoryId: 'c' }, 'create', false)).toBe('scopeBoth');
+    expect(voucherFormProblem({ ...ok, productIds: ['p'], categoryId: 'c' }, 'create', false)).toBe('scopeBoth');
     expect(
       voucherFormProblem({ ...ok, validFrom: '2026-12-02', validUntil: '2026-12-01' }, 'create', false),
     ).toBe('endBeforeStart');

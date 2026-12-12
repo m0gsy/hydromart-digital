@@ -50,8 +50,8 @@ describe('hq voucher form · item scope (item 5 B)', () => {
     const user = userEvent.setup();
     draw();
     await fillBasics(user);
-    await screen.findByRole('option', { name: 'Galon 19L' });
-    await user.selectOptions(screen.getByLabelText(T.scopeProduct), PRODUCT);
+    await screen.findByRole('checkbox', { name: 'Galon 19L' });
+    await user.click(await screen.findByRole('checkbox', { name: 'Galon 19L' }));
     await user.click(screen.getByRole('button', { name: T.publish }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post.mock.calls[0]![1]).toMatchObject({ productId: PRODUCT, categoryId: null });
@@ -70,9 +70,9 @@ describe('hq voucher form · item scope (item 5 B)', () => {
     const user = userEvent.setup();
     draw();
     await fillBasics(user);
-    await screen.findByRole('option', { name: 'Galon 19L' });
+    await screen.findByRole('checkbox', { name: 'Galon 19L' });
     await screen.findByRole('option', { name: 'Air' });
-    await user.selectOptions(screen.getByLabelText(T.scopeProduct), PRODUCT);
+    await user.click(await screen.findByRole('checkbox', { name: 'Galon 19L' }));
     await user.selectOptions(screen.getByLabelText(T.scopeCategory), CATEGORY);
     await user.click(screen.getByRole('button', { name: T.publish }));
     expect(await screen.findByText(T.scopeBoth)).toBeTruthy();

@@ -37,8 +37,8 @@ describe('hq voucher form · Gratis galon', () => {
     await user.click(screen.getByText(T.audienceGranted));
     await user.click(screen.getByText(T.freeUnit));
     await user.type(screen.getByLabelText(T.freeUnitValue), '1');
-    await screen.findByRole('option', { name: 'Galon 19L' });
-    await user.selectOptions(screen.getByLabelText(T.scopeProduct), PRODUCT);
+    await screen.findByRole('checkbox', { name: 'Galon 19L' });
+    await user.click(await screen.findByRole('checkbox', { name: 'Galon 19L' }));
     await user.type(screen.getByLabelText(T.validFrom), '2026-12-05');
     await user.click(screen.getByLabelText(T.appOnly));
     await user.type(screen.getByLabelText(T.grantAfter), '5');

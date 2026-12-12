@@ -61,6 +61,8 @@ export interface PublicVoucherPreview {
   /** Item 5 (B): the one product / category this code is limited to; both null = whole order. */
   productId: string | null;
   categoryId: string | null;
+  productIds?: string[];
+  minUnits?: number | null;
 }
 
 /** HD-24: what crm-service needs to offer a voucher over WhatsApp (read with the internal key, never public). */
@@ -76,6 +78,8 @@ export interface VoucherOfferView {
   depotId: string | null;
   audience: string;
   active: boolean;
+  /** "Beli N galon": the offer text must say so. */
+  minUnits: number | null;
   /** The usage limit or the discount budget is used up. */
   exhausted: boolean;
 }
@@ -267,17 +271,25 @@ export class VoucherService {
    */
   private assertScopeSane(
     discountType: DiscountType,
-    productId: string | null | undefined,
-    categoryId: string | null | undefined,
+    scope: {
+      productId?: string | null;
+      productIds?: string[];
+      categoryId?: string | null;
+      minUnits?: number | null;
+    },
   ): void {
-    if (productId && categoryId) {
+    const picks = [scope.productId, scope.productIds?.length, scope.categoryId].filter(Boolean);
+    if (picks.length > 1) {
       throw new InvalidVoucherValueError('Pilih produk ATAU kategori, tidak keduanya.');
     }
-    if ((productId || categoryId) && discountType === DiscountType.FREE_SHIPPING) {
+    if (picks.length > 0 && discountType === DiscountType.FREE_SHIPPING) {
       throw new InvalidVoucherValueError('Voucher gratis ongkir tidak bisa dibatasi ke produk.');
     }
-    if (discountType === DiscountType.FREE_UNIT && !productId && !categoryId) {
-      throw new InvalidVoucherValueError('Voucher gratis galon harus dibatasi ke satu produk atau kategori.');
+    if (discountType === DiscountType.FREE_UNIT && picks.length === 0) {
+      throw new InvalidVoucherValueError('Voucher gratis galon harus dibatasi ke produk atau kategori.');
+    }
+    if (scope.minUnits && picks.length === 0) {
+      throw new InvalidVoucherValueError('Syarat minimal galon butuh produk atau kategori.');
     }
   }
 
@@ -319,7 +331,7 @@ export class VoucherService {
      * runs too.
      */
     this.assertMoneySane(input.discountType, input.value, input.maxDiscount);
-    this.assertScopeSane(input.discountType, input.productId, input.categoryId);
+    this.assertScopeSane(input.discountType, input);
     this.assertAutoGrantSane(input.grantAfterAppGallons, input.audience, input.validFrom, input.perCustomerLimit ?? 1);
     if (await this.repo.findByCode(code)) throw new DuplicateVoucherCodeError(code);
     return this.repo.create({ ...input, code });
@@ -345,11 +357,12 @@ export class VoucherService {
       patch.value ?? current.value,
       patch.maxDiscount === undefined ? current.maxDiscount : patch.maxDiscount,
     );
-    this.assertScopeSane(
-      patch.discountType ?? current.discountType,
-      patch.productId === undefined ? current.productId : patch.productId,
-      patch.categoryId === undefined ? current.categoryId : patch.categoryId,
-    );
+    this.assertScopeSane(patch.discountType ?? current.discountType, {
+      productId: patch.productId === undefined ? current.productId : patch.productId,
+      productIds: patch.productIds ?? current.productIds,
+      categoryId: patch.categoryId === undefined ? current.categoryId : patch.categoryId,
+      minUnits: patch.minUnits === undefined ? current.minUnits : patch.minUnits,
+    });
     this.assertAutoGrantSane(
       patch.grantAfterAppGallons === undefined ? current.grantAfterAppGallons : patch.grantAfterAppGallons,
       patch.audience ?? current.audience,
@@ -388,6 +401,7 @@ export class VoucherService {
       depotId: v.depotId,
       audience: v.audience,
       active: v.active,
+      minUnits: v.minUnits ?? null,
       exhausted: (v.usageLimit !== null && v.usedCount >= v.usageLimit) || (v.budgetCap !== null && burned >= v.budgetCap),
     };
   }
@@ -424,6 +438,8 @@ export class VoucherService {
       validUntil: voucher.validUntil,
       productId: voucher.productId,
       categoryId: voucher.categoryId,
+      productIds: voucher.productIds ?? [],
+      minUnits: voucher.minUnits ?? null,
     };
   }
 

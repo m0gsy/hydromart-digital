@@ -76,6 +76,43 @@ export function ProductSelect(props: PickerProps) {
   return <OptionSelect {...props} options={(data ?? []).map((p) => ({ id: p.id, label: p.name }))} />;
 }
 
+/** Several products at once: a tick list. A saved id the catalogue no longer lists stays visible. */
+export function ProductChecklist({
+  value,
+  onChange,
+  emptyLabel,
+  label,
+}: {
+  label: string;
+  value: string[];
+  onChange: (value: string[]) => void;
+  emptyLabel: ReactNode;
+}) {
+  const { data } = useProductList();
+  const options = (data ?? []).map((p) => ({ id: p.id, label: p.name }));
+  const unknown = value.filter((id) => !options.some((o) => o.id === id));
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex max-h-48 flex-col gap-1.5 overflow-y-auto rounded-lg border border-app p-3 text-sm">
+      {value.length === 0 && <p className="text-muted">{emptyLabel}</p>}
+      {[...options, ...unknown.map((id) => ({ id, label: id }))].map((o) => (
+        <label key={o.id} className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={value.includes(o.id)}
+            onChange={(e) =>
+              onChange(e.target.checked ? [...value, o.id] : value.filter((id) => id !== o.id))
+            }
+          />
+          {o.label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export function CategorySelect(props: PickerProps) {
   const { data } = useAsync<Category[]>(() => api.get<Category[]>(endpoints.products.categories), []);
   return <OptionSelect {...props} options={(data ?? []).map((c) => ({ id: c.id, label: c.name }))} />;

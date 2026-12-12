@@ -226,7 +226,12 @@ function VoucherWallet({ onHistory }: { onHistory: () => void }) {
                   <div className="mt-0.5 truncate text-xs text-muted">
                     {v.description ?? t('profile.rewards.wallet.minSpend', { amount: formatIDR(v.minSpend) })}
                   </div>
-                  <VoucherScopeNote productId={v.productId} categoryId={v.categoryId} />
+                  <VoucherScopeNote
+                    productId={v.productId}
+                    productIds={v.productIds}
+                    categoryId={v.categoryId}
+                    minUnits={v.minUnits}
+                  />
                   <div className="mt-2 flex items-center gap-2">
                     <code className="rounded-[7px] border border-dashed border-app px-[9px] py-[3px] font-mono text-xs font-bold tracking-wide">
                       {v.code}
