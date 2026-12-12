@@ -28,7 +28,7 @@ import { useAsync } from '@/lib/use-async';
 import { canOpenRoute } from '@/lib/route-access';
 import { isServedHere } from '@/lib/deep-link';
 import type { CashierShift, Customer, Delivery, Order, Page, Payment } from '@/lib/types';
-import { soldBeforeShift } from '@/app/dashboard/walk-in/till-rules';
+import { soldBeforeShift } from '@/lib/till-shift';
 import { assignBody } from '@/lib/dispatch';
 
 const TONE_BADGE = { active: 'brand', done: 'success', cancelled: 'danger' } as const;
@@ -466,7 +466,10 @@ export function OrderDetail({
   );
   const canCancel = order.isWalkIn
     ? tillSale && till.data?.status === 'OPEN' && !soldBeforeShift(order.createdAt, till.data)
-    : beforeCourier && can('orderFulfilment', customer?.role);
+    : beforeCourier &&
+      // Back in the queue after a courier had it: that ends in the delivery's own flow.
+      !order.history.some((h) => ['DRIVER_ASSIGNED', 'PICKED_UP', 'ON_DELIVERY'].includes(h.status)) &&
+      can('orderFulfilment', customer?.role);
 
   async function cancelOrder() {
     const reason = await askReason({
@@ -483,8 +486,13 @@ export function OrderDetail({
       if (order.isWalkIn) {
         await api.post(endpoints.orders.voidWalkIn(order.id), { reason }, true);
       } else {
-        // stale-write-ok: a status transition; the server refuses one the order has already left.
-        await api.patch(endpoints.orders.status(order.id), { status: 'CANCELLED', note: reason }, true);
+        // stale-write-ok: a status transition; `onlyBeforeCourier` makes the server refuse an order
+        // a courier has taken since this panel read it.
+        await api.patch(
+          endpoints.orders.status(order.id),
+          { status: 'CANCELLED', note: reason, onlyBeforeCourier: true },
+          true,
+        );
       }
       done();
     } catch (err) {

@@ -84,7 +84,7 @@ describe('order panel · Batalkan pesanan', () => {
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith(
         expect.stringContaining('ord-1/status'),
-        { status: 'CANCELLED', note: 'salah input' },
+        { status: 'CANCELLED', note: 'salah input', onlyBeforeCourier: true },
         true,
       ),
     );
@@ -109,6 +109,11 @@ describe('order panel · Batalkan pesanan', () => {
     show('STAFF_DEPOT', { status: 'ON_DELIVERY' });
     expect(button()).toBeNull();
     show('STAFF_DEPOT', { isWalkIn: true });
+    expect(button()).toBeNull();
+  });
+
+  it('offers nothing on an order back in the queue after a courier had it', () => {
+    show('STAFF_DEPOT', { history: [{ status: 'ON_DELIVERY', createdAt: '2026-12-12T08:00:00.000Z' }] });
     expect(button()).toBeNull();
   });
 
