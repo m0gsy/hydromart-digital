@@ -1,0 +1,16 @@
+{
+  "no": "005",
+  "judul": "Filter Micron 10 Inch & 20 Inch",
+  "hook": "Cartridge yang jenuh bikin debit turun dan bisa bocor. Ini SOP nol nol lima, filter micron sepuluh inch dan dua puluh inch.",
+  "steps": [
+    { "t": "Periksa housing harian", "say": "Setiap hari periksa housing, body luar, sambungan, dan pipa. Lap bagian luar pakai kain bersih.", "icon": "eye" },
+    { "t": "Cek bocor & tekanan", "say": "Periksa kebocoran, retak, dan perubahan tekanan atau debit. Kalau ada pressure gauge, catat tekanan sebelum dan sesudah filter.", "icon": "check" },
+    { "t": "Matikan & lepas tekanan", "say": "Sebelum buka housing, matikan pompa, tutup valve, dan lepaskan tekanan.", "icon": "stop" },
+    { "t": "Evaluasi cartridge 10 inch", "say": "Ganti kalau kotor atau jenuh, debit turun, atau beda tekanan sudah sampai batas ganti dari teknisi. Acuan awal internal, evaluasi berkala umumnya dua sampai tiga bulan, bisa lebih cepat kalau kotor.", "icon": "clock", "tts": "Ganti kalau kotor atau jenuh, debit turun, atau beda tekanan sudah sampai batas ganti dari teknisi. Acuan awal internal, evaluasi berkala umumnya dua sampai tiga bulan, bisa lebih cepat kalau kotor." },
+    { "t": "Evaluasi cartridge 20 inch", "say": "Periksa dengan cara yang sama. Acuan awal internal umumnya lima sampai enam bulan, bisa lebih cepat kalau kotor. Verifikasi ukuran dan masa pakai sesuai kondisi nyata.", "icon": "clock", "tts": "Periksa dengan cara yang sama. Acuan awal internal umumnya lima sampai enam bulan, bisa lebih cepat kalau kotor. Verifikasi ukuran dan masa pakai sesuai kondisi nyata." },
+    { "t": "Pasang cartridge baru", "say": "Pakai cartridge baru dengan spesifikasi yang tepat. Pastikan O-ring bersih dan terpasang benar, dan housing tertutup rapat.", "icon": "plus", "tts": "Pakai cartridge baru dengan spesifikasi yang tepat. Pastikan O ring bersih dan terpasang benar, dan housing tertutup rapat." },
+    { "t": "Alirkan pelan & bilas", "say": "Pulihkan aliran bertahap, periksa kebocoran, lalu lakukan pembilasan sesuai petunjuk cartridge.", "icon": "drop+check" }
+  ],
+  "warn": { "t": "Jadwal itu cuma acuan", "say": "Jadwal dua sampai tiga bulan dan lima sampai enam bulan adalah acuan awal, bukan jaminan cartridge masih layak. Dasar utamanya kondisi air, kapasitas, tekanan, dan spesifikasi produsen.", "icon": "stop", "tts": "Jadwal dua sampai tiga bulan dan lima sampai enam bulan adalah acuan awal, bukan jaminan cartridge masih layak. Dasar utamanya kondisi air, kapasitas, tekanan, dan spesifikasi produsen." },
+  "outro": { "t": "Catat penggantian", "say": "Catat tanggal penggantian, tipe cartridge, kondisi yang lama, dan petugas, lalu laporkan ke grup WA. Hydromart, halal dan higienis.", "tts": "Catat tanggal penggantian, tipe cartridge, kondisi yang lama, dan petugas, lalu laporkan ke grup WhatsApp. Hydromart, halal dan higienis.", "items": ["Tanggal penggantian", "Tipe & ukuran", "Kondisi cartridge lama", "Tekanan/debit"] }
+}

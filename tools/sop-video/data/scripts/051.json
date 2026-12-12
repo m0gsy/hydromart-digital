@@ -1,0 +1,56 @@
+{
+  "no": "051",
+  "judul": "Catatan Penjualan Galon",
+  "hook": "Penjualan yang tidak tercatat rapi bikin kas susah dicocokkan. Ini SOP 051, catatan penjualan galon.",
+  "hookTts": "Penjualan yang tidak tercatat rapi bikin kas susah dicocokkan. Ini SOP nol lima satu, catatan penjualan galon.",
+  "steps": [
+    {
+      "t": "Catat saat terjadi",
+      "say": "Catat setiap transaksi saat itu juga. Dilarang menunda, dan dilarang menggabungkan beberapa transaksi tanpa rincian.",
+      "icon": "clock"
+    },
+    {
+      "t": "Isi data lengkap",
+      "say": "Catat tanggal dan jam, nomor transaksi, nama atau ID pelanggan bila ada, jumlah galon, harga, diskon yang disetujui, biaya antar, metode bayar, dan petugas.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Kategorikan dengan benar",
+      "say": "Beri kategori yang benar: tunai, transfer, QRIS, piutang, retur, atau pembatalan. Bukti pembayaran harus disimpan.",
+      "icon": "check",
+      "tts": "Beri kategori yang benar: tunai, transfer, Q R I S, piutang, retur, atau pembatalan. Bukti pembayaran harus disimpan."
+    },
+    {
+      "t": "Cocokkan akhir shift",
+      "say": "Di akhir shift, cocokkan jumlah transaksi dan total POS atau buku dengan uang tunai serta mutasi pembayaran.",
+      "icon": "eye",
+      "tts": "Di akhir shift, cocokkan jumlah transaksi dan total pos atau buku dengan uang tunai serta mutasi pembayaran."
+    },
+    {
+      "t": "Lapor kalau selisih",
+      "say": "Kalau ada selisih antara catatan dan uang atau mutasi pembayaran, laporkan ke Kepala Depot.",
+      "icon": "phone"
+    },
+    {
+      "t": "Kepala Depot mengesahkan",
+      "say": "Kepala Depot memeriksa dan mengesahkan rekap harian. Koreksi tidak boleh menghapus jejak transaksi.",
+      "icon": "check"
+    }
+  ],
+  "warn": {
+    "t": "Jangan catat bayaran fiktif",
+    "say": "Jangan mencatat pembayaran fiktif, dan jangan pakai akun pribadi untuk menampung dana depot.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Simpan buktinya",
+    "say": "Simpan buku atau POS penjualan, bukti bayar, rekap shift, dan berita acara selisih. Hydromart, halal dan higienis.",
+    "tts": "Simpan buku atau pos penjualan, bukti bayar, rekap shift, dan berita acara selisih. Hydromart, halal dan higienis.",
+    "items": [
+      "Buku atau POS",
+      "Bukti bayar",
+      "Rekap shift",
+      "Berita acara selisih"
+    ]
+  }
+}

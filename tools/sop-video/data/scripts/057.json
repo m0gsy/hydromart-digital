@@ -1,0 +1,54 @@
+{
+  "no": "057",
+  "judul": "Pencatatan Pembelian Galon di Hydromart Digital",
+  "hook": "Input order digital yang rapi bikin data bisa dipercaya. Ini SOP 057, pencatatan pembelian galon di Hydromart Digital.",
+  "hookTts": "Input order digital yang rapi bikin data bisa dipercaya. Ini SOP nol lima tujuh, pencatatan pembelian galon di Hydromart Digital.",
+  "steps": [
+    {
+      "t": "Login akun sendiri",
+      "say": "Login pakai akun masing-masing, dan jangan berbagi kata sandi dengan siapa pun.",
+      "icon": "check"
+    },
+    {
+      "t": "Siapkan profil pelanggan",
+      "say": "Pilih menu order atau penjualan. Isi profil pelanggan, atau buat ID baru setelah memeriksa duplikasi.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Isi data order",
+      "say": "Masukkan jumlah, harga yang berlaku, diskon berotorisasi, biaya antar, alamat, kanal order, dan metode pembayaran.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Periksa sebelum simpan",
+      "say": "Periksa ringkasan sebelum menyimpan. Pastikan sistem menghasilkan nomor transaksi yang unik.",
+      "icon": "eye"
+    },
+    {
+      "t": "Perbarui status",
+      "say": "Perbarui status: diterima, diproses, dikirim atau diambil, dibayar, selesai, atau batal dengan alasan.",
+      "icon": "clock"
+    },
+    {
+      "t": "Koreksi berizin",
+      "say": "Kalau salah input, pakai fitur koreksi atau void yang berizin dan simpan jejak auditnya. Gangguan dilaporkan ke IT.",
+      "icon": "cross",
+      "tts": "Kalau salah input, pakai fitur koreksi atau void yang berizin dan simpan jejak auditnya. Gangguan dilaporkan ke I T."
+    }
+  ],
+  "warn": {
+    "t": "Jangan hapus untuk menutupi",
+    "say": "Jangan menghapus transaksi untuk menyembunyikan kesalahan atau selisih kas.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Data harus lengkap",
+    "say": "Pastikan tersimpan data transaksi digital, nomor order, log koreksi, dan tiket gangguan. Hydromart, halal dan higienis.",
+    "items": [
+      "Data transaksi",
+      "Nomor order",
+      "Log koreksi",
+      "Tiket gangguan"
+    ]
+  }
+}

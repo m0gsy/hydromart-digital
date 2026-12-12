@@ -1,0 +1,17 @@
+{
+  "no": "040",
+  "judul": "Area Cover Penjualan Depot",
+  "hook": "Wilayah layanan yang realistis bikin antar tepat waktu dan tidak rebutan pelanggan. Ini SOP nol empat nol, area cover penjualan depot.",
+  "steps": [
+    { "t": "Kumpulkan data", "say": "Kumpulkan data lokasi depot, jalan akses, waktu tempuh, jam padat, kondisi lalu lintas, jumlah armada, kapasitas antar, jumlah petugas, dan volume pesanan.", "icon": "clipboard" },
+    { "t": "Radius cuma awalan", "say": "Radius awal hanya bahan analisis, bukan batas otomatis. Bentuk zona dari waktu tempuh dan kemampuan layanan. Wilayah bisa tidak bulat karena hambatan jalan dan akses.", "icon": "eye" },
+    { "t": "Petakan pelanggan", "say": "Petakan pelanggan aktif, prospek, pelanggan berulang, titik usaha, perumahan, dan area yang belum terlayani. Jaga kerahasiaan data pelanggan.", "icon": "truck" },
+    { "t": "Tetapkan zona", "say": "Bagi jadi zona inti, zona pengembangan, dan zona di luar layanan. Tiap zona punya depot atau PIC utama, jadwal, estimasi waktu antar, dan aturan eskalasi jika kapasitas penuh.", "icon": "check" },
+    { "t": "Koordinasi antar-depot", "say": "Atur batas antar-depot supaya dua tim tidak menawarkan layanan yang bertabrakan. Untuk pelanggan lintas zona, depot penanggung jawab ditentukan dengan persetujuan Supervisor.", "icon": "phone" },
+    { "t": "Susun rute harian", "say": "Kelompokkan pesanan berdasarkan lokasi dan jam permintaan. Jangan menjanjikan waktu antar yang melebihi kapasitas armada.", "icon": "truck" },
+    { "t": "Pantau KPI zona", "say": "Pantau jumlah pelanggan aktif, galon per hari, omzet, pesanan berulang, pelanggan baru, biaya antar, ketepatan waktu, dan keluhan di tiap zona.", "icon": "clock" },
+    { "t": "Evaluasi peta cover", "say": "Evaluasi peta minimal tiap bulan, atau saat ada depot baru, perubahan jalan, tambahan armada, lonjakan pesanan, atau layanan menurun. Perubahan zona disetujui lalu diinformasikan ke tim.", "icon": "clipboard" }
+  ],
+  "warn": { "t": "Radius saja tidak cukup", "say": "Jangan tentukan area cuma dari kilometer. Pertimbangkan waktu tempuh, akses jalan, kapasitas depot, biaya kirim, dan kesepakatan antar-depot.", "icon": "stop" },
+  "outro": { "t": "Simpan petanya", "say": "Simpan peta wilayah terbaru, daftar pelanggan dan prospek per zona, PIC, rute, kapasitas armada, KPI, dan riwayat perubahan. Hydromart, halal dan higienis.", "tts": "Simpan peta wilayah terbaru, daftar pelanggan dan prospek per zona, P I C, rute, kapasitas armada, K P I, dan riwayat perubahan. Hydromart, halal dan higienis.", "items": ["Peta terbaru", "Pelanggan per zona", "Rute & armada", "KPI & perubahan"] }
+}

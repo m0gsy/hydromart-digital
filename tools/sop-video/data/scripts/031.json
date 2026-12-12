@@ -1,0 +1,17 @@
+{
+  "no": "031",
+  "judul": "Pencucian Galon",
+  "hook": "Galon pelanggan harus dicuci dengan cara yang sama setiap kali, sebelum disanitasi dan diisi. Ini SOP nol tiga satu, pencucian galon.",
+  "steps": [
+    { "t": "Inspeksi & pisahkan", "say": "Periksa galon. Pisahkan yang retak, pecah, berubah bentuk, berbau menyengat, atau tidak bisa dibersihkan.", "icon": "galon+cross" },
+    { "t": "Kosongkan & lepas segel", "say": "Kosongkan sisa isi, lalu lepaskan tutup dan segel bekas.", "icon": "galon" },
+    { "t": "Air & pembersih sesuai", "say": "Pakai air dan bahan pembersih yang sesuai untuk peralatan kontak pangan.", "icon": "drop" },
+    { "t": "Cuci semua bagian", "say": "Cuci bagian luar, leher, mulut, dasar, dan bagian dalam pakai alat khusus galon.", "icon": "hands" },
+    { "t": "Perhatikan leher & dasar", "say": "Leher dan dasar sering menahan kotoran, jadi beri perhatian lebih di dua area itu.", "icon": "eye" },
+    { "t": "Bilas sampai tuntas", "say": "Bilas sampai semua kotoran dan sisa bahan pembersih hilang.", "icon": "drop+check" },
+    { "t": "Sanitasi & tiriskan", "say": "Lanjutkan sanitasi sesuai prosedur, termasuk konsentrasi dan waktu kontak. Lalu tiriskan dan simpan di area bersih terlindung sebelum diisi.", "icon": "galon+check" },
+    { "t": "Lolos atau tolak", "say": "Galon yang tetap berbau, kotor, atau tidak layak setelah dicuci jangan dipakai lagi. Catat dan pisahkan.", "icon": "cross" }
+  ],
+  "warn": { "t": "Masih bau? Jangan pakai", "say": "Galon yang tetap berbau, kotor, atau tidak layak setelah pencucian tidak boleh dipakai kembali.", "icon": "stop" },
+  "outro": { "t": "Catat pencucian", "say": "Catat kondisi galon, proses cuci, bilas, dan sanitasi, bahan yang dipakai, serta galon yang ditolak. Hydromart, halal dan higienis.", "items": ["Kondisi galon", "Cuci, bilas, sanitasi", "Bahan yang dipakai", "Galon ditolak"] }
+}

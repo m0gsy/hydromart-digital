@@ -1,0 +1,17 @@
+{
+  "no": "028",
+  "judul": "Karyawan Depot",
+  "hook": "Depot yang baik dijalankan orang yang tahu tugas dan disiplin. Ini SOP nol dua delapan, karyawan depot.",
+  "steps": [
+    { "t": "Pahami tugasmu", "say": "Setiap karyawan harus paham uraian tugas, jadwal, dan SOP sesuai pekerjaannya.", "icon": "clipboard" },
+    { "t": "Hadir & siap kerja", "say": "Datang tepat waktu, absen sendiri, dan pakai seragam bersih.", "icon": "shirt" },
+    { "t": "Jaga kebersihan & mutu", "say": "Jaga kebersihan diri, area kerja, dan peralatan, serta mutu produk.", "icon": "hands" },
+    { "t": "Layani dengan ramah", "say": "Layani pelanggan dengan ramah, sopan, dan tidak membeda-bedakan.", "icon": "check" },
+    { "t": "Ikuti instruksi & lapor", "say": "Jalankan instruksi Kepala Depot. Kalau ada kondisi yang bisa mengganggu keselamatan atau kualitas produk, laporkan.", "icon": "phone" },
+    { "t": "Fokus saat bertugas", "say": "Jangan meninggalkan depot tanpa izin. Jangan tidur atau main ponsel untuk urusan pribadi saat bertugas.", "icon": "clock" },
+    { "t": "Keluhan pelanggan", "say": "Keluhan pelanggan ditangani dengan didengarkan, dicatat, dan diteruskan ke Kepala Depot.", "icon": "phone" },
+    { "t": "Pembinaan & evaluasi", "say": "Kepala Depot membina dan mengevaluasi. Tindakan disiplin mengikuti peraturan perusahaan dan ketentuan ketenagakerjaan yang berlaku.", "icon": "eye" }
+  ],
+  "warn": { "t": "Larangan tegas", "say": "Dilarang memanipulasi penjualan atau absensi, mengambil uang, memakai aset tanpa izin, atau mengabaikan prosedur keamanan pangan.", "icon": "stop" },
+  "outro": { "t": "Semua tercatat", "say": "Dicatat absensi, kepatuhan SOP, pelayanan, kebersihan, produktivitas, serta pembinaan dan pelanggaran. Hydromart, halal dan higienis.", "items": ["Absensi", "Kepatuhan SOP", "Pelayanan & kebersihan", "Pembinaan & pelanggaran"] }
+}

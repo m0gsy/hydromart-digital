@@ -1,0 +1,17 @@
+{
+  "no": "038",
+  "judul": "Tutup Depot / Libur Operasional",
+  "hook": "Depot yang ditinggal harus tetap aman dan airnya tetap terjaga. Ini SOP nol tiga delapan, tutup depot atau libur operasional.",
+  "steps": [
+    { "t": "Ajukan jadwal libur", "say": "Ajukan jadwal tutup atau libur ke Supervisor sesuai ketentuan perusahaan. Untuk keadaan darurat, segera kabari alasan, perkiraan durasi, dan kondisi depot.", "icon": "clock" },
+    { "t": "Umumkan ke pelanggan", "say": "Umumkan lewat papan pengumuman, WhatsApp, kanal digital, atau pemberitahuan ke pelanggan rutin. Cantumkan tanggal tutup, tanggal dan jam buka kembali, serta kontak layanan.", "tts": "Umumkan lewat papan pengumuman, WhatsApp, kanal digital, atau pemberitahuan ke pelanggan rutin. Cantumkan tanggal tutup, tanggal dan jam buka kembali, serta kontak layanan.", "icon": "phone" },
+    { "t": "Atur pesanan berjalan", "say": "Atur pesanan dan pengantaran yang masih berjalan. Hubungi pelanggan terdampak, sepakati jadwal baru, dan jangan terima pesanan yang tidak bisa dipenuhi.", "icon": "truck" },
+    { "t": "Catat & amankan aset", "say": "Catat stok air baku dan produk, galon milik konsumen, uang kas, tutup galon, dan barang bernilai. Amankan, dan rekonsiliasi transaksi sebelum meninggalkan depot.", "icon": "clipboard" },
+    { "t": "Bersihkan area", "say": "Bersihkan area produksi dan peralatan sesuai SOP. Tutup wadah, simpan galon bersih dan kotor terpisah, buang sampah, dan pastikan toilet serta area kerja bersih.", "icon": "hands" },
+    { "t": "Matikan sesuai arahan", "say": "Matikan hanya peralatan yang memang harus dimatikan menurut teknisi atau pabrikan. Isolasi listrik berisiko dengan aman. Jangan kosongkan filter atau UV tanpa instruksi teknis.", "tts": "Matikan hanya peralatan yang memang harus dimatikan menurut teknisi atau pabrikan. Isolasi listrik berisiko dengan aman. Jangan kosongkan filter atau yu vi tanpa instruksi teknis.", "icon": "stop" },
+    { "t": "Kunci & amankan", "say": "Amankan sumber air, tangki, keran, pintu, jendela, CCTV, alarm, kunci, dan akses. Pastikan tidak ada kebocoran, genangan, atau sumber api terbuka.", "tts": "Amankan sumber air, tangki, keran, pintu, jendela, C C T V, alarm, kunci, dan akses. Pastikan tidak ada kebocoran, genangan, atau sumber api terbuka.", "icon": "check" },
+    { "t": "Lapor & buka kembali", "say": "Catat kondisi sistem, pasang status depot tutup, dan laporkan foto checklist ke atasan. Saat buka kembali, inspeksi menyeluruh, start-up, dan cek kualitas dulu. Air belum boleh dijual sebelum pelepasan harian memenuhi syarat.", "icon": "eye" }
+  ],
+  "warn": { "t": "Jangan jual sebelum lolos", "say": "Setelah jeda operasi, lakukan pemeriksaan dan pembilasan yang dipersyaratkan. Air tidak boleh dijual sebelum status pelepasan harian dinyatakan memenuhi syarat.", "icon": "stop" },
+  "outro": { "t": "Catat penutupan", "say": "Catat form persetujuan libur, bukti pengumuman, pesanan tertunda, stok dan kas, checklist penutupan, serta foto kondisi depot. Hydromart, halal dan higienis.", "items": ["Persetujuan libur", "Bukti pengumuman", "Stok & kas", "Checklist & foto"] }
+}

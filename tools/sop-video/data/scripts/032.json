@@ -1,0 +1,17 @@
+{
+  "no": "032",
+  "judul": "Penanganan Air Tidak Memenuhi Standar",
+  "hook": "Air yang diduga bermasalah tidak boleh sampai ke pelanggan. Ini SOP nol tiga dua, penanganan air tidak memenuhi standar.",
+  "steps": [
+    { "t": "Hentikan segera", "say": "Segera hentikan pengisian atau distribusi dari jalur atau tangki yang terdampak.", "icon": "stop" },
+    { "t": "Tandai larangan pakai", "say": "Beri tanda larangan penggunaan pada tangki, jalur, atau produk yang dicurigai.", "icon": "cross" },
+    { "t": "Pisahkan & amankan", "say": "Pisahkan dan amankan produk terdampak. Jangan dicampur, diencerkan, atau dijual.", "icon": "galon+cross" },
+    { "t": "Lapor & catat", "say": "Lapor segera ke Kepala Depot, Supervisor, dan QC atau Hydromart Pusat. Catat waktu, lokasi, nomor batch atau periode, hasil uji, kondisi proses, dan produk yang mungkin terdampak.", "icon": "phone", "tts": "Lapor segera ke Kepala Depot, Supervisor, dan Q C atau Hydromart Pusat. Catat waktu, lokasi, nomor batch atau periode, hasil uji, kondisi proses, dan produk yang mungkin terdampak." },
+    { "t": "Uji ulang", "say": "Ambil sampel dan periksa ulang dengan metode yang sesuai.", "icon": "drop" },
+    { "t": "Cari penyebab", "say": "Identifikasi penyebabnya: air baku, tangki, filter, UF, UV, sanitasi, atau kesalahan proses.", "icon": "eye", "tts": "Identifikasi penyebabnya: air baku, tangki, filter, yu ef, yu vi, sanitasi, atau kesalahan proses." },
+    { "t": "Perbaiki penyebab", "say": "Tindakan koreksi dilakukan petugas kompeten, termasuk sanitasi atau penggantian komponen kalau diperlukan.", "icon": "plus" },
+    { "t": "Verifikasi sebelum buka", "say": "Produk atau jalur baru boleh dipakai lagi setelah hasil verifikasi memenuhi syarat dan ada persetujuan pihak berwenang. Dokumentasikan semuanya, termasuk pencegahan.", "icon": "drop+check" }
+  ],
+  "warn": { "t": "Jangan campur atau jual", "say": "Produk terdampak tidak boleh dicampur, diencerkan, atau dijual, sampai ada persetujuan pihak berwenang.", "icon": "stop" },
+  "outro": { "t": "Dokumentasikan", "say": "Catat waktu, lokasi, hasil uji, produk terdampak, penahanan, penyebab, verifikasi, dan persetujuan. Hydromart, halal dan higienis.", "items": ["Waktu & lokasi", "Hasil uji & produk", "Penyebab & koreksi", "Verifikasi & persetujuan"] }
+}

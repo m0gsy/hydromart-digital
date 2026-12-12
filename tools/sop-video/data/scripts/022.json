@@ -1,0 +1,17 @@
+{
+  "no": "022",
+  "judul": "Pengisian dan Antar Galon Konsumen",
+  "hook": "Pesanan pelanggan harus sampai dengan benar, aman, dan tepat. Ini SOP nol dua dua, pengisian dan antar galon konsumen.",
+  "steps": [
+    { "t": "Terima & catat pesanan", "say": "Terima pesanan lewat telepon, WhatsApp, atau langsung di depot. Catat nama, kontak, alamat, jumlah galon, waktu, dan catatan khusus.", "icon": "phone" },
+    { "t": "Konfirmasi ke pelanggan", "say": "Konfirmasi ketersediaan stok dan estimasi waktu pengiriman kepada pelanggan.", "icon": "phone" },
+    { "t": "Siapkan galon layak", "say": "Siapkan galon yang sudah dicuci, diisi, ditutup, disegel, dan diperiksa. Cocokkan jumlahnya dengan pesanan sebelum dimuat.", "icon": "galon+check" },
+    { "t": "Muat dengan aman", "say": "Pastikan kendaraan dan rak atau bak angkut layak, galon terikat aman, dan muatan tidak melebihi kapasitas kendaraan.", "icon": "truck" },
+    { "t": "Berkendara tertib", "say": "Kurir pakai helm dan patuhi aturan lalu lintas. Jangan mengendarai kendaraan ugal-ugalan.", "icon": "truck" },
+    { "t": "Serahkan dengan sopan", "say": "Serahkan pesanan dengan sopan, konfirmasi jumlah, dan terima pembayaran sesuai prosedur.", "icon": "hands" },
+    { "t": "Catat di POS", "say": "Catat pembayaran, galon kosong yang dikembalikan, dan status pesanan di POS.", "icon": "clipboard", "tts": "Catat pembayaran, galon kosong yang dikembalikan, dan status pesanan di P O S." },
+    { "t": "Ada kendala? Kabari", "say": "Kalau terlambat, salah alamat, atau ada kendala, segera informasikan ke pelanggan dan Kepala Depot.", "icon": "phone" }
+  ],
+  "warn": { "t": "Dilarang ugal-ugalan", "say": "Kurir wajib pakai helm dan patuhi aturan lalu lintas. Muatan jangan melebihi kapasitas kendaraan.", "icon": "stop" },
+  "outro": { "t": "Catat pengiriman", "say": "Catat data pelanggan, jumlah, waktu, status kirim, pembayaran, galon kosong, dan kendala. Hydromart, halal dan higienis.", "items": ["Data pelanggan & jumlah", "Waktu & status kirim", "Pembayaran & galon kosong", "Kendala"] }
+}

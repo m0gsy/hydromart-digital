@@ -1,0 +1,17 @@
+{
+  "no": "030",
+  "judul": "Sanitasi Lemari Pengisian Galon",
+  "hook": "Lemari pengisian menyentuh galon dan air langsung, jadi harus bersih betul. Ini SOP nol tiga nol, sanitasi lemari pengisian galon.",
+  "steps": [
+    { "t": "Siapkan area & alat", "say": "Siapkan area dan alat sanitasi khusus yang bersih.", "icon": "clipboard" },
+    { "t": "Pisahkan yang bersih", "say": "Pisahkan produk, tutup galon, dan perlengkapan bersih dari area yang sedang dibersihkan.", "icon": "galon" },
+    { "t": "Matikan peralatan", "say": "Matikan peralatan yang perlu diisolasi, sesuai petunjuk keselamatan.", "icon": "stop" },
+    { "t": "Bersihkan kotoran", "say": "Bersihkan kotoran yang terlihat dari permukaan dalam, alas, pintu, dan area nozzle.", "icon": "hands" },
+    { "t": "Sanitasi sesuai label", "say": "Pakai bahan sanitasi yang disetujui untuk permukaan kontak pangan. Konsentrasi dan waktu kontak ikuti label atau prosedur tervalidasi.", "icon": "drop" },
+    { "t": "Bilas bila diwajibkan", "say": "Bilas kalau petunjuk bahan mewajibkan. Jangan mencampur bahan kimia.", "icon": "drop+cross" },
+    { "t": "Pastikan tidak ada sisa", "say": "Pastikan tidak ada residu, bau kimia, genangan, atau benda asing.", "icon": "eye" },
+    { "t": "Pulihkan & periksa", "say": "Pasang kembali alat, tutup lemari, dan periksa dulu sebelum dipakai lagi.", "icon": "check" }
+  ],
+  "warn": { "t": "Jangan campur bahan kimia", "say": "Bahan sanitasi harus yang disetujui untuk kontak pangan, dipakai sesuai label. Jangan pernah mencampur bahan kimia.", "icon": "stop" },
+  "outro": { "t": "Catat sanitasi", "say": "Catat tanggal, area dan nozzle, bahan dan konsentrasi, waktu kontak, pembilasan, petugas, dan hasil pemeriksaan. Hydromart, halal dan higienis.", "items": ["Area & nozzle", "Bahan & konsentrasi", "Waktu kontak & bilas", "Petugas"] }
+}

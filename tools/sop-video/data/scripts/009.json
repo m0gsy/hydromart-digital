@@ -1,0 +1,16 @@
+{
+  "no": "009",
+  "judul": "Mesin Pompa Air Depot",
+  "hook": "Pompa yang bermasalah bikin aliran air depot terganggu. Ini SOP nol nol sembilan, mesin pompa air depot.",
+  "steps": [
+    { "t": "Periksa sebelum jalan", "say": "Sebelum operasional, periksa body pompa, dudukan, kabel, steker, dan area sekitar.", "icon": "eye" },
+    { "t": "Pastikan air tersedia", "say": "Pastikan sumber air ada dan valve berada di posisi sesuai prosedur.", "icon": "drop+check" },
+    { "t": "Jangan sampai kering", "say": "Pastikan pompa tidak bekerja tanpa air, yang namanya dry running.", "icon": "cross", "tts": "Pastikan pompa tidak bekerja tanpa air, yang namanya dry running." },
+    { "t": "Nyalakan & amati", "say": "Nyalakan pompa sesuai urutan operasional. Dengarkan suaranya dan perhatikan getaran yang tidak normal.", "icon": "check" },
+    { "t": "Cek kebocoran", "say": "Periksa sambungan pipa, seal, dan area pompa dari kebocoran.", "icon": "drop" },
+    { "t": "Abnormal? Hentikan", "say": "Kalau tekanan atau debit turun, pompa panas, berisik, bergetar berlebihan, atau bocor, hentikan pompa kalau aman, lalu laporkan.", "icon": "stop" },
+    { "t": "Perbaikan oleh teknisi", "say": "Jangan buka bagian listrik atau pompa saat terhubung. Perbaikan dilakukan teknisi yang kompeten.", "icon": "phone" }
+  ],
+  "warn": { "t": "Jangan buka saat terhubung", "say": "Bagian listrik dan pompa tidak boleh dibuka saat masih terhubung. Serahkan ke teknisi yang kompeten.", "icon": "stop" },
+  "outro": { "t": "Catat gangguan", "say": "Catat gangguan, waktu berhenti, dan tindakan perbaikan di laporan depot. Hydromart, halal dan higienis.", "items": ["Gangguan", "Waktu berhenti", "Tindakan perbaikan"] }
+}

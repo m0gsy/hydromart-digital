@@ -1,0 +1,16 @@
+{
+  "no": "004",
+  "judul": "Filter Hydro 6000",
+  "hook": "Filter yang bocor atau kotor bikin kualitas air ikut turun. Ini SOP nol nol empat, filter Hydro enam ribu.",
+  "steps": [
+    { "t": "Lap body tiap hari", "say": "Setiap hari sebelum bekerja, periksa dan lap body luar bagian atas dan bawah pakai kain bersih.", "icon": "hands" },
+    { "t": "Cek kebocoran", "say": "Periksa kebocoran di body, baut, valve, pressure gauge kalau ada, dan semua sambungan pipa.", "icon": "eye" },
+    { "t": "Bocor kecil, hati-hati", "say": "Bocor kecil hanya boleh ditangani kalau aman, sumber tekanan sudah dihentikan atau dilepas, dan petugas paham sambungannya. Jangan kencangkan komponen bertekanan saat sistem jalan.", "icon": "stop" },
+    { "t": "Bocor besar? Hubungi", "say": "Kalau bocor besar, retak, tekanan tidak normal, atau ada kerusakan, hentikan sistem terkait dan hubungi Hydromart Pusat atau Teknisi Hydro.", "icon": "phone", "tts": "Kalau bocor besar, retak, tekanan tidak normal, atau ada kerusakan, hentikan sistem terkait dan hubungi Hydromart Pusat atau Teknisi Hydro." },
+    { "t": "Backwash sesuai petunjuk", "say": "Backwash ikuti instruksi teknis media dan konfigurasi instalasi, paling lambat seminggu sekali atau sesuai petunjuk teknisi. Alirkan air buangan ke saluran yang sesuai.", "icon": "drop" },
+    { "t": "Catat hasil backwash", "say": "Catat tanggal, durasi, kondisi air buangan, dan hasilnya. Kalau instruksi produsen menentukan parameter lain, ikuti itu, bukan kebiasaan.", "icon": "clipboard" },
+    { "t": "Rencanakan ganti media", "say": "Penggantian media direncanakan maksimal dua tahun, atau lebih cepat berdasarkan kapasitas, kualitas air baku, debit, tekanan, dan evaluasi teknisi.", "icon": "clock", "tts": "Penggantian media direncanakan maksimal dua tahun, atau lebih cepat berdasarkan kapasitas, kualitas air baku, debit, tekanan, dan evaluasi teknisi." }
+  ],
+  "warn": { "t": "Jangan buka saat bertekanan", "say": "Jangan buka housing atau sambungan saat bertekanan. Isolasi sistem dan lepaskan tekanan dulu. Ikuti petunjuk pabrikan untuk backwash dan ganti media.", "icon": "stop" },
+  "outro": { "t": "Catat riwayatnya", "say": "Catat riwayat media, backwash, dan perbaikan, lalu laporkan ke grup WA. Hydromart, halal dan higienis.", "tts": "Catat riwayat media, backwash, dan perbaikan, lalu laporkan ke grup WhatsApp. Hydromart, halal dan higienis.", "items": ["Kebocoran & body", "Tanggal backwash", "Umur media", "Tindakan teknisi"] }
+}

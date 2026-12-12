@@ -1,0 +1,16 @@
+{
+  "no": "020",
+  "judul": "Absensi Karyawan Depot",
+  "hook": "Kehadiran yang tercatat jujur adalah dasar penggajian yang adil. Ini SOP nol dua nol, absensi karyawan depot.",
+  "steps": [
+    { "t": "Datang sesuai jadwal", "say": "Datang sesuai jadwal. Kalau terlambat, segera kabari Kepala Depot.", "icon": "clock" },
+    { "t": "Absen masuk sendiri", "say": "Setiap karyawan absen masuk sendiri lewat sistem resmi yang ditetapkan perusahaan.", "icon": "phone" },
+    { "t": "Absen pulang", "say": "Setelah pekerjaan selesai, lakukan absensi pulang.", "icon": "check" },
+    { "t": "Sakit atau berhalangan", "say": "Kalau sakit atau berhalangan, beri tahu Kepala Depot sesegera mungkin dan ikuti prosedur izin perusahaan.", "icon": "plus" },
+    { "t": "Kepala Depot verifikasi", "say": "Kepala Depot memeriksa data absensi harian dan mencatat ketidaksesuaian.", "icon": "eye" },
+    { "t": "Koreksi harus beralasan", "say": "Koreksi kesalahan absensi harus disertai alasan dan persetujuan sesuai kewenangan.", "icon": "clipboard" },
+    { "t": "Rekap bulanan", "say": "Rekap bulanan disampaikan ke bagian administrasi untuk penggajian.", "icon": "clipboard" }
+  ],
+  "warn": { "t": "Dilarang titip absen", "say": "Dilarang menitipkan absensi atau memanipulasi waktu kehadiran.", "icon": "stop" },
+  "outro": { "t": "Yang tercatat", "say": "Catat waktu masuk dan pulang, keterlambatan, izin, koreksi, serta persetujuan. Hydromart, halal dan higienis.", "items": ["Waktu masuk/pulang", "Keterlambatan & izin", "Koreksi", "Persetujuan"] }
+}

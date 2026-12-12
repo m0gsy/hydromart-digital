@@ -1,0 +1,54 @@
+{
+  "no": "055",
+  "judul": "Penerimaan Order Pembelian Galon via WA / Hydromart Digital",
+  "hook": "Order yang terlewat berarti pelanggan kecewa. Ini SOP 055, penerimaan order galon lewat WA atau Hydromart Digital.",
+  "hookTts": "Order yang terlewat berarti pelanggan kecewa. Ini SOP nol lima lima, penerimaan order galon lewat WhatsApp atau Hydromart Digital.",
+  "steps": [
+    {
+      "t": "Pantau kanal resmi",
+      "say": "Pantau kanal resmi secara berkala selama jam layanan, dan tetapkan petugas pengganti supaya order tidak terlewat.",
+      "icon": "phone"
+    },
+    {
+      "t": "Kumpulkan data",
+      "say": "Balas salam dan identifikasi kebutuhan. Kumpulkan nama, nomor, alamat atau pin lokasi, jumlah, waktu, antar atau ambil, dan instruksi khusus.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Periksa kemampuan depot",
+      "say": "Periksa area layanan, kapasitas stok, jadwal kurir, dan status operasional depot.",
+      "icon": "eye"
+    },
+    {
+      "t": "Masukkan ke sistem",
+      "say": "Masukkan pesanan ke POS atau Hydromart Digital. Kalau sistem gagal, pakai nomor order manual sementara.",
+      "icon": "plus",
+      "tts": "Masukkan pesanan ke pos atau Hydromart Digital. Kalau sistem gagal, pakai nomor order manual sementara."
+    },
+    {
+      "t": "Kirim ringkasan",
+      "say": "Kirim ringkasan order, total biaya, estimasi, dan cara bayar. Tunggu persetujuan pelanggan.",
+      "icon": "check"
+    },
+    {
+      "t": "Teruskan & pantau",
+      "say": "Teruskan order yang sudah disetujui ke petugas pemenuhan, dan pantau sampai statusnya terkirim atau diambil.",
+      "icon": "truck"
+    }
+  ],
+  "warn": {
+    "t": "Jangan janji waktu dulu",
+    "say": "Jangan menjanjikan waktu antar sebelum kapasitas dan rute diperiksa.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Catat setiap order",
+    "say": "Simpan log order masuk, nomor transaksi, bukti konfirmasi, dan log gangguan sistem. Hydromart, halal dan higienis.",
+    "items": [
+      "Log order masuk",
+      "Nomor transaksi",
+      "Bukti konfirmasi",
+      "Log gangguan sistem"
+    ]
+  }
+}

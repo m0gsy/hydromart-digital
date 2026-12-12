@@ -1,0 +1,17 @@
+{
+  "no": "001",
+  "judul": "Air Baku",
+  "hook": "Air minum yang bagus dimulai dari air baku yang benar. Ini SOP nol nol satu, air baku.",
+  "steps": [
+    { "t": "Cek stok tiap malam", "say": "Setiap malam sebelum depot tutup, cek stok air baku lewat pipa transparan. Ketukan di dinding tangki cuma perkiraan kasar, jangan jadi satu-satunya dasar pesan.", "icon": "tank" },
+    { "t": "Hitung kebutuhan, pesan", "say": "Bandingkan stok dengan kebutuhan besok. Kalau menipis, pesan ke supplier lewat telepon atau WhatsApp, minimal satu hari sebelumnya.", "icon": "phone" },
+    { "t": "Jadwalkan dengan cadangan", "say": "Atur kedatangan dengan cadangan waktu. Misalnya stok habis jam sepuluh, minta truk datang jam enam sampai tujuh pagi.", "icon": "clock" },
+    { "t": "Siapkan alat uji", "say": "Siapkan alat TDS dan pH yang bersih dan terverifikasi, plus wadah sampel bersih. Saat truk tiba, foto identitas truk dan kondisi airnya.", "icon": "truck" },
+    { "t": "Ambil sampel & periksa", "say": "Ambil sampel dengan cara higienis. Periksa tampilan, bau, TDS, dan pH. Catat hasil, waktu, dan nama supplier, lalu kirim ke grup WA.", "icon": "eye" },
+    { "t": "Terima atau tolak", "say": "Terima hanya kalau memenuhi kriteria tertulis Hydromart. Keruh, bau tidak normal, atau hasil uji di luar batas? Tahan atau tolak, minta ganti. Air yang ditolak jangan dicampur dengan stok.", "icon": "cross" },
+    { "t": "Awasi pengisian tangki", "say": "Kalau lolos, awasi pengisian ke tangki. Pastikan kedua tangki terisi sesuai kapasitas aman, sambungan tidak bocor, dan truk mengosongkan muatan sesuai volume pesanan.", "icon": "tank" },
+    { "t": "Tanda terima & laporan", "say": "Minta tanda terima, catat volume dan waktu pengiriman, foto dokumennya, lalu laporkan untuk dicocokkan dan dibayar.", "icon": "clipboard" }
+  ],
+  "warn": { "t": "TDS & pH belum cukup", "say": "Nilai TDS dan pH bukan bukti tunggal bahwa air aman diminum. Jangan mencicipi air baku. Gunakan alat sesuai petunjuk dan verifikasi berkala.", "icon": "stop" },
+  "outro": { "t": "Catat semuanya", "say": "Catat stok, supplier, volume, hasil TDS dan pH, pemeriksaan visual dan bau, foto truk, tanda terima, serta keputusan terima atau tolak.", "items": ["Stok & supplier", "Volume & hasil TDS/pH", "Foto truk & tanda terima", "Keputusan terima/tolak"] }
+}

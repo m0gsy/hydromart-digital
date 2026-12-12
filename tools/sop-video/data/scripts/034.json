@@ -1,0 +1,17 @@
+{
+  "no": "034",
+  "judul": "Pengisian Galon Berbahan PET",
+  "hook": "Tidak semua galon plastik boleh diisi ulang. Ini SOP nol tiga empat, pengisian galon berbahan PET.",
+  "steps": [
+    { "t": "Cek daftar disetujui", "say": "Pastikan wadah ada di daftar kemasan PET guna ulang yang disetujui Hydromart, lengkap dengan spesifikasi produsen dan batas penggunaan atau pencucian.", "icon": "clipboard", "tts": "Pastikan wadah ada di daftar kemasan pet guna ulang yang disetujui Hydromart, lengkap dengan spesifikasi produsen dan batas penggunaan atau pencucian." },
+    { "t": "Inspeksi wadah", "say": "Periksa jenis, kondisi fisik, kebersihan, bau, kejernihan, bentuk, retak, goresan dalam, serta leher dan ulir tutup.", "icon": "eye" },
+    { "t": "Tolak yang tak layak", "say": "Tolak wadah yang tidak jelas asalnya, PET sekali pakai, retak, berubah bentuk, berbau, kusam berat, terkontaminasi, atau tidak sesuai spesifikasi. Beri tanda dan pisahkan.", "icon": "galon+cross", "tts": "Tolak wadah yang tidak jelas asalnya, pet sekali pakai, retak, berubah bentuk, berbau, kusam berat, terkontaminasi, atau tidak sesuai spesifikasi. Beri tanda dan pisahkan." },
+    { "t": "Cuci metode tervalidasi", "say": "Cuci dan sanitasi hanya dengan metode, bahan, konsentrasi, suhu, dan waktu kontak yang divalidasi untuk PET. Jangan pakai air panas atau bahan kimia yang merusak PET.", "icon": "hands", "tts": "Cuci dan sanitasi hanya dengan metode, bahan, konsentrasi, suhu, dan waktu kontak yang divalidasi untuk pet. Jangan pakai air panas atau bahan kimia yang merusak pet." },
+    { "t": "Bilas tanpa kain", "say": "Bilas sesuai prosedur tervalidasi. Pastikan tidak ada residu, serpihan, atau benda asing. Jangan lap bagian dalam pakai kain.", "icon": "drop+check" },
+    { "t": "Isi secara higienis", "say": "Isi di ruang atau lemari pengisian yang sudah disanitasi, pakai nozzle higienis. Hindari tangan menyentuh bagian dalam wadah dan mulut pengisian.", "icon": "galon" },
+    { "t": "Tutup baru & periksa", "say": "Pakai tutup baru yang kompatibel dan segel sesuai standar. Cek kebocoran, kejernihan, dan kondisi akhir kemasan.", "icon": "galon+check" },
+    { "t": "Catat & laporkan", "say": "Catat jumlah wadah diterima dan ditolak, alasannya, petugas, waktu, dan tindakan. Wadah yang dicurigai tidak aman, laporkan ke Kepala Depot.", "icon": "clipboard" }
+  ],
+  "warn": { "t": "PET sekali pakai, jangan", "say": "PET sekali pakai tidak boleh dipakai ulang hanya karena bentuknya mirip galon. Hanya wadah yang dirancang dan disetujui untuk guna ulang.", "icon": "stop", "tts": "pet sekali pakai tidak boleh dipakai ulang hanya karena bentuknya mirip galon. Hanya wadah yang dirancang dan disetujui untuk guna ulang." },
+  "outro": { "t": "Catat semuanya", "say": "Simpan daftar kemasan yang disetujui, checklist inspeksi, catatan cuci dan sanitasi, jumlah wadah ditolak, dan catatan pengisian. Hydromart, halal dan higienis.", "items": ["Daftar PET disetujui", "Checklist inspeksi", "Cuci & sanitasi", "Wadah ditolak"] }
+}

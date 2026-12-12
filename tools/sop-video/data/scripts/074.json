@@ -1,0 +1,57 @@
+{
+  "no": "074",
+  "judul": "Laporan Kerusakan Peralatan",
+  "hook": "Alat rusak yang dibiarkan atau diutak-atik sembarangan bisa membahayakan orang dan mutu air. Ini SOP nol tujuh empat, laporan kerusakan peralatan depot.",
+  "steps": [
+    {
+      "t": "Hentikan bila berisiko",
+      "say": "Siapa pun yang menemukan kerusakan, hentikan penggunaan kalau berisiko. Isolasi listrik atau air hanya jika aman dan kamu berwenang.",
+      "icon": "stop"
+    },
+    {
+      "t": "Pasang tanda larangan",
+      "say": "Pasang tanda \"JANGAN DIGUNAKAN\" pada alat yang tidak aman, dan lindungi pelanggan dari area berbahaya.",
+      "icon": "cross"
+    },
+    {
+      "t": "Lapor ke Kepala Depot",
+      "say": "Laporkan ke Kepala Depot: nama alat, lokasi, waktu, gejala, foto atau video, dampak operasional, dan tindakan awal yang sudah diambil.",
+      "icon": "phone"
+    },
+    {
+      "t": "Buat tiket",
+      "say": "Kepala Depot membuat tiket atau laporan, menentukan tingkat urgensinya, lalu menghubungi Supervisor atau teknisi untuk penanganan.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Diagnosis & perbaikan",
+      "say": "Teknisi mendiagnosis dan memperbaiki sesuai kompetensinya. Untuk suku cadang dan biaya, wajib ada persetujuan terlebih dahulu.",
+      "icon": "check"
+    },
+    {
+      "t": "Uji setelah perbaikan",
+      "say": "Uji fungsi dan keselamatan setelah alat diperbaiki. Kalau kerusakan berdampak ke mutu air, QC ikut memverifikasi.",
+      "icon": "eye"
+    },
+    {
+      "t": "Tutup laporan",
+      "say": "Laporan baru boleh ditutup setelah bukti perbaikan, hasil uji, biaya, dan langkah pencegahan supaya tidak berulang sudah dicatat.",
+      "icon": "clipboard"
+    }
+  ],
+  "warn": {
+    "t": "Jangan perbaiki sendiri",
+    "say": "Jangan memperbaiki sendiri panel listrik, pompa, atau sistem bertekanan tanpa kompetensi.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Catat jejaknya",
+    "say": "Simpan form kerusakan, tiket, foto, persetujuan biaya, berita acara perbaikan, dan uji fungsi. Hydromart, halal dan higienis.",
+    "items": [
+      "Form & tiket",
+      "Foto, persetujuan",
+      "Berita acara",
+      "Uji fungsi"
+    ]
+  }
+}

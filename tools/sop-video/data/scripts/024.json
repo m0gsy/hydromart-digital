@@ -1,0 +1,17 @@
+{
+  "no": "024",
+  "judul": "Pembayaran Air Galon",
+  "hook": "Uang pelanggan harus tercatat jelas dan transparan. Ini SOP nol dua empat, pembayaran air galon.",
+  "steps": [
+    { "t": "Harga resmi", "say": "Pakai harga jual resmi yang berlaku di depot dan sampaikan ke pelanggan.", "icon": "check" },
+    { "t": "Input di POS", "say": "Input jumlah galon dan transaksi di POS, sebelum atau saat pembayaran.", "tts": "Input jumlah galon dan transaksi di P O S, sebelum atau saat pembayaran.", "icon": "clipboard" },
+    { "t": "Terima pembayaran", "say": "Terima pembayaran lewat metode yang diizinkan perusahaan. Kalau tunai, hitung uang dan kembalian di depan pelanggan.", "icon": "hands" },
+    { "t": "Verifikasi transfer", "say": "Untuk transfer, pastikan dana masuk lewat kanal resmi. Jangan cuma percaya tangkapan layar bukti transfer.", "icon": "phone" },
+    { "t": "Bukti & catatan", "say": "Berikan bukti transaksi kalau tersedia. Transaksi langganan atau piutang dicatat hanya sesuai kebijakan dan kewenangan.", "icon": "clipboard" },
+    { "t": "Uang di tempat kas", "say": "Seluruh uang penjualan disimpan di tempat kas yang ditetapkan, dan tidak dipakai untuk kepentingan pribadi.", "icon": "stop" },
+    { "t": "Pengeluaran wajib dicatat", "say": "Pengeluaran depot wajib dicatat lengkap dengan bukti dan persetujuan sesuai batas kewenangan.", "icon": "clipboard" },
+    { "t": "Cocokkan kas", "say": "Akhir shift, cocokkan kas tunai, transfer, dan POS. Setiap selisih dilaporkan ke Kepala Depot atau Supervisor.", "tts": "Akhir shift, cocokkan kas tunai, transfer, dan P O S. Setiap selisih dilaporkan ke Kepala Depot atau Supervisor.", "icon": "eye" }
+  ],
+  "warn": { "t": "Uang bukan untuk pribadi", "say": "Uang penjualan tidak boleh dipakai untuk kepentingan pribadi. Transfer juga jangan hanya dicek dari tangkapan layar.", "icon": "stop" },
+  "outro": { "t": "Catat transaksi", "say": "Catat nomor transaksi, jumlah galon, harga, metode bayar, bukti, kas akhir, dan selisih. Hydromart, halal dan higienis.", "items": ["Nomor & jumlah galon", "Metode bayar & bukti", "Kas akhir", "Selisih"] }
+}

@@ -1,0 +1,47 @@
+{
+  "no": "056",
+  "judul": "Pencatatan Pembelian Galon Manual di Buku",
+  "hook": "Sistem boleh mati, tapi transaksi tidak boleh hilang. Ini SOP 056, pencatatan pembelian galon manual di buku.",
+  "hookTts": "Sistem boleh mati, tapi transaksi tidak boleh hilang. Ini SOP nol lima enam, pencatatan pembelian galon manual di buku.",
+  "steps": [
+    {
+      "t": "Pakai buku bernomor",
+      "say": "Gunakan buku order dengan nomor urut. Halamannya tidak boleh dilepas.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Isi data lengkap",
+      "say": "Catat tanggal dan jam, nomor order, nama dan telepon, alamat, jumlah, harga, biaya antar, total, metode bayar, status, dan nama petugas.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Beri nomor order",
+      "say": "Berikan nomor order ke pelanggan. Kalau ada perubahan atau pembatalan, catat alasannya dan paraf, tanpa menghapus catatan awal.",
+      "icon": "cross"
+    },
+    {
+      "t": "Input susulan",
+      "say": "Saat sistem pulih, input semua transaksi manual dengan penanda input susulan dan nomor order asal.",
+      "icon": "clock"
+    },
+    {
+      "t": "Kepala Depot mencocokkan",
+      "say": "Kepala Depot mencocokkan buku, bukti bayar, dan transaksi susulan. Buku lalu diarsipkan sesuai masa simpan.",
+      "icon": "check"
+    }
+  ],
+  "warn": {
+    "t": "Nomor urut harus nyambung",
+    "say": "Nomor urut harus berkesinambungan. Transaksi manual tidak boleh jadi transaksi di luar pembukuan.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Simpan buktinya",
+    "say": "Simpan buku order bernomor, bukti pembayaran, dan rekap input susulan. Hydromart, halal dan higienis.",
+    "items": [
+      "Buku order bernomor",
+      "Bukti pembayaran",
+      "Rekap input susulan"
+    ]
+  }
+}

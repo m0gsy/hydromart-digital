@@ -1,0 +1,57 @@
+{
+  "no": "052",
+  "judul": "Komplen Kotoran dalam Galon",
+  "hook": "Keluhan kotoran dalam galon menyangkut kesehatan pelanggan, jadi harus ditangani cepat. Ini SOP 052, komplen kotoran dalam galon.",
+  "hookTts": "Keluhan kotoran dalam galon menyangkut kesehatan pelanggan, jadi harus ditangani cepat. Ini SOP nol lima dua, komplen kotoran dalam galon.",
+  "steps": [
+    {
+      "t": "Dengarkan, jangan menyalahkan",
+      "say": "Dengarkan keluhan tanpa menyalahkan pelanggan. Minta foto atau video, nomor kontak, waktu pembelian, dan identitas depot atau nota.",
+      "icon": "phone"
+    },
+    {
+      "t": "Minta berhenti konsumsi",
+      "say": "Minta pelanggan berhenti minum dari galon itu. Jangan minta galon atau isinya dibuang sebelum ada instruksi QC.",
+      "icon": "galon+cross",
+      "tts": "Minta pelanggan berhenti minum dari galon itu. Jangan minta galon atau isinya dibuang sebelum ada instruksi Q C."
+    },
+    {
+      "t": "Catat data galon",
+      "say": "Catat nomor batch atau galon bila ada, tanggal pengisian, petugas, sumber air, dan kondisi segel serta tutup. Amankan sampel atau galon dengan persetujuan pelanggan.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Pisahkan dan informasikan",
+      "say": "Kalau indikasi berulang atau serius, pisahkan stok atau hentikan sementara prosesnya. Segera beri tahu Kepala Depot, Supervisor, dan QC.",
+      "icon": "stop",
+      "tts": "Kalau indikasi berulang atau serius, pisahkan stok atau hentikan sementara prosesnya. Segera beri tahu Kepala Depot, Supervisor, dan Q C."
+    },
+    {
+      "t": "QC investigasi",
+      "say": "QC memeriksa proses, sanitasi, filter, UV, galon, dan sampel sesuai rencana. QC juga memutuskan tindakan koreksi dan komunikasi ke pelanggan.",
+      "icon": "eye",
+      "tts": "Q C memeriksa proses, sanitasi, filter, yu vi, galon, dan sampel sesuai rencana. Q C juga memutuskan tindakan koreksi dan komunikasi ke pelanggan."
+    },
+    {
+      "t": "Ganti atau refund",
+      "say": "Setelah diverifikasi, berikan penggantian atau refund sesuai kebijakan. Dokumentasikan penyelesaian dan pencegahan supaya tidak berulang.",
+      "icon": "galon+check"
+    }
+  ],
+  "warn": {
+    "t": "Jangan simpulkan dulu",
+    "say": "Jangan menyimpulkan penyebab sebelum investigasi. Dugaan bahaya kesehatan harus segera dieskalasi.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Dokumentasikan semua",
+    "say": "Simpan form keluhan, foto, bukti transaksi, sampel atau galon investigasi, dan laporan CAPA. Hydromart, halal dan higienis.",
+    "tts": "Simpan form keluhan, foto, bukti transaksi, sampel atau galon investigasi, dan laporan kapa. Hydromart, halal dan higienis.",
+    "items": [
+      "Form keluhan",
+      "Foto & bukti transaksi",
+      "Sampel atau galon",
+      "Laporan CAPA"
+    ]
+  }
+}

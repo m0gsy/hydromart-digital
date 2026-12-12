@@ -1,0 +1,53 @@
+{
+  "no": "071",
+  "judul": "Cek Lab Air Minum Uji Awal",
+  "hook": "Sebelum depot beroperasi, mutu air harus terbukti lewat laboratorium. Ini SOP nol tujuh satu, cek lab air minum depot satu kali, uji awal.",
+  "steps": [
+    {
+      "t": "Tentukan parameter uji",
+      "say": "Tentukan parameter uji berdasarkan ketentuan air minum yang berlaku, serta arahan QC atau instansi yang berwenang.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Pilih laboratorium",
+      "say": "Pilih laboratorium yang kompeten atau terakreditasi sesuai ruang lingkup uji. Konfirmasi botol, volume, biaya, dan metode sampling.",
+      "icon": "check"
+    },
+    {
+      "t": "Ambil sampel aseptik",
+      "say": "Siapkan titik sampling. Pengambilan sampel secara aseptik oleh petugas terlatih atau laboratorium, lengkap dengan label dan chain of custody.",
+      "icon": "drop"
+    },
+    {
+      "t": "Kirim sampel",
+      "say": "Kirim sampel sesuai kondisi transportasi dan batas waktu metode ujinya. Jangan lupa simpan bukti serah terima.",
+      "icon": "truck"
+    },
+    {
+      "t": "QC tinjau laporan",
+      "say": "QC meninjau laporan hasil uji: parameter, metode, tanggal, identitas sampel, dan kesesuaiannya terhadap standar yang berlaku.",
+      "icon": "eye"
+    },
+    {
+      "t": "Tidak memenuhi? Tahan",
+      "say": "Kalau hasil tidak memenuhi, tahan penjualan atau operasional terkait. Investigasi, koreksi, dan uji ulang sebelum dilepas.",
+      "icon": "cross"
+    }
+  ],
+  "warn": {
+    "t": "Satu parameter tak cukup",
+    "say": "Frekuensi dan parameter wajib mengikuti peraturan yang berlaku. Jangan menyatakan air aman hanya dari satu parameter.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Lengkapi dokumen",
+    "say": "Simpan rencana sampling, chain of custody, laporan hasil uji, CAPA, dan persetujuan pelepasan. Hydromart, halal dan higienis.",
+    "items": [
+      "Rencana sampling",
+      "Chain of custody",
+      "Laporan hasil uji",
+      "Persetujuan pelepasan"
+    ],
+    "tts": "Simpan rencana sampling, chain of custody, laporan hasil uji, ca pa, dan persetujuan pelepasan. Hydromart, halal dan higienis."
+  }
+}

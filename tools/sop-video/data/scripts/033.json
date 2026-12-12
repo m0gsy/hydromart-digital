@@ -1,0 +1,17 @@
+{
+  "no": "033",
+  "judul": "Pengambilan Sampel & Uji Laboratorium",
+  "hook": "Hasil lab cuma berarti kalau sampelnya benar dan bisa ditelusuri. Ini SOP nol tiga tiga, pengambilan sampel dan uji laboratorium.",
+  "steps": [
+    { "t": "Susun jadwal & titik", "say": "Susun jadwal dan titik sampling: air baku, titik antara bila perlu, dan air hasil produksi.", "icon": "clipboard" },
+    { "t": "Pilih lab kompeten", "say": "Gunakan laboratorium yang kompeten atau terakreditasi sesuai kebutuhan pengujian dan ketentuan yang berlaku.", "icon": "check" },
+    { "t": "Koordinasi dulu", "say": "Sebelum ambil sampel, sepakati dengan lab jenis parameter, wadah, pengawet, volume, suhu, dan waktu pengiriman.", "icon": "phone" },
+    { "t": "Wadah steril", "say": "Untuk mikrobiologi, pakai wadah steril atau khusus dari laboratorium. Jangan bilas wadah steril itu.", "icon": "drop" },
+    { "t": "Ambil secara aseptik", "say": "Sampel diambil secara aseptik oleh petugas terlatih, di titik yang sudah ditetapkan.", "icon": "hands" },
+    { "t": "Label & kirim", "say": "Label tiap sampel dengan kode, titik, tanggal, jam, petugas, dan parameter. Simpan dan kirim sesuai suhu dan batas waktu dari lab, jaga rantai penguasaan sampel.", "icon": "truck" },
+    { "t": "Catat serah terima", "say": "Catat formulir serah terima dan bukti pengiriman. Laporan lab disimpan dan dibandingkan dengan persyaratan yang berlaku.", "icon": "clipboard" },
+    { "t": "Hasil gagal? Tindak", "say": "Kalau hasil tidak memenuhi syarat, jalankan SOP penanganan air tidak memenuhi standar dan uji ulang sesuai arahan QC.", "icon": "stop", "tts": "Kalau hasil tidak memenuhi syarat, jalankan SOP penanganan air tidak memenuhi standar dan uji ulang sesuai arahan Q C." }
+  ],
+  "warn": { "t": "Jangan bilas wadah steril", "say": "Wadah steril untuk mikrobiologi tidak boleh dibilas. Sampel diambil secara aseptik oleh petugas terlatih.", "icon": "stop" },
+  "outro": { "t": "Jaga keterlacakan", "say": "Catat jadwal, titik sampling, kode sampel, parameter, petugas, suhu dan waktu kirim, serta hasil lab. Hydromart, halal dan higienis.", "items": ["Jadwal & titik", "Kode & parameter", "Suhu & waktu kirim", "Hasil lab"] }
+}

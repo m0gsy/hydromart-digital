@@ -1,0 +1,58 @@
+{
+  "no": "073",
+  "judul": "Cek Peralatan 6 Bulan Sekali",
+  "hook": "Peralatan utama yang tampak normal bisa menyimpan masalah. Ini SOP nol tujuh tiga, cek peralatan depot enam bulan sekali oleh teknisi Hydro.",
+  "steps": [
+    {
+      "t": "Terbitkan jadwal",
+      "say": "Manajemen atau Operasional menerbitkan jadwal pemeriksaan enam bulanan, dan jadwal itu berlaku untuk setiap depot.",
+      "icon": "clock"
+    },
+    {
+      "t": "Siapkan riwayat",
+      "say": "Kepala Depot menyiapkan riwayat servis, keluhan, log tekanan dan debit, pergantian media atau filter, serta akses yang aman ke peralatan.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Teknisi periksa alat",
+      "say": "Teknisi HYDRO memeriksa kondisi fisik, kebocoran, pompa, housing, valve, filter, UV, panel listrik, instrumen, dan instalasi sesuai checklist pabrikan.",
+      "icon": "eye",
+      "tts": "Teknisi Hydro memeriksa kondisi fisik, kebocoran, pompa, housing, valve, filter, yu vi, panel listrik, instrumen, dan instalasi sesuai checklist pabrikan."
+    },
+    {
+      "t": "Ukur & tes fungsi",
+      "say": "Lakukan pengukuran dan tes fungsi yang relevan. Jangan buka komponen bertekanan atau bertegangan tanpa isolasi yang aman.",
+      "icon": "check"
+    },
+    {
+      "t": "Klasifikasi temuan",
+      "say": "Teknisi mengklasifikasikan temuan: kritis, mayor, atau minor. Lengkapi dengan rekomendasi, suku cadang, dan estimasi perbaikan.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Setujui tindak lanjut",
+      "say": "Kepala Depot dan Supervisor menyetujui tindak lanjutnya. Untuk peralatan kritis, hentikan dulu sampai dinyatakan aman.",
+      "icon": "stop"
+    },
+    {
+      "t": "Berita acara",
+      "say": "Terakhir, teknisi menerbitkan berita acara hasil pemeriksaan, sekaligus menetapkan jadwal pemeriksaan berikutnya untuk depot ini.",
+      "icon": "clipboard"
+    }
+  ],
+  "warn": {
+    "t": "Bukan pengganti rutin",
+    "say": "Pemeriksaan enam bulanan tidak menggantikan inspeksi harian atau mingguan, dan perawatan sesuai manual.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Dokumentasikan",
+    "say": "Simpan checklist teknisi, hasil pengukuran, foto, berita acara, serta rekomendasi dan riwayat servis. Hydromart, halal dan higienis.",
+    "items": [
+      "Checklist teknisi",
+      "Pengukuran & foto",
+      "Berita acara",
+      "Riwayat servis"
+    ]
+  }
+}

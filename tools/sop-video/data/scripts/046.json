@@ -1,0 +1,17 @@
+{
+  "no": "046",
+  "judul": "Pencucian Galon Kotor (Body Luar dan Dalam)",
+  "hook": "Galon kotor harus dicuci luar dan dalam tanpa saling mencemari. Ini SOP nol empat enam, pencucian galon kotor.",
+  "steps": [
+    { "t": "Terima & inspeksi", "say": "Terima galon di zona kotor dan pisahkan dari galon bersih. Periksa retak, bau, lumut, kerak, minyak, bahan kimia, dan kondisi leher.", "icon": "eye" },
+    { "t": "Tolak yang tak layak", "say": "Tolak galon yang retak, berbau kimia kuat, terkena bahan berbahaya, berubah bentuk, atau tidak bisa dibersihkan.", "icon": "galon+cross" },
+    { "t": "Siapkan petugas & alat", "say": "Cuci tangan dan pakai APD sesuai bahan. Siapkan sikat atau alat untuk bagian luar dan dalam secara terpisah, lalu beri tanda.", "tts": "Cuci tangan dan pakai A P D sesuai bahan. Siapkan sikat atau alat untuk bagian luar dan dalam secara terpisah, lalu beri tanda.", "icon": "hands" },
+    { "t": "Cuci body luar", "say": "Pra-bilas, lalu cuci seluruh permukaan, dasar, bahu, leher, ulir, dan pegangan dengan deterjen yang disetujui. Bilas sampai residu hilang dan taruh di rak area antara, jangan mulut galon di lantai.", "icon": "drop" },
+    { "t": "Cuci bagian dalam", "say": "Cuci dalam dengan mesin atau sikat khusus. Pakai bahan, konsentrasi, suhu, dan waktu kontak yang sudah divalidasi. Sikat atau sirkulasikan sampai seluruh permukaan dalam terjangkau.", "icon": "galon" },
+    { "t": "Bilas & sanitasi", "say": "Bilas bagian dalam dengan air yang memenuhi persyaratan. Lakukan sanitasi akhir bila ditetapkan program QC dengan parameter tervalidasi.", "tts": "Bilas bagian dalam dengan air yang memenuhi persyaratan. Lakukan sanitasi akhir bila ditetapkan program Q C dengan parameter tervalidasi.", "icon": "drop+check" },
+    { "t": "Tiriskan terbalik", "say": "Tiriskan terbalik di rak bersih yang terlindung. Jangan sentuhkan mulut galon ke lantai atau tangan, dan jangan lap bagian dalam pakai kain.", "icon": "galon+check" },
+    { "t": "Inspeksi akhir", "say": "Pastikan bebas kotoran, bau, residu, dan benda asing. Gagal? Cuci ulang atau tolak. Yang lolos pindah ke zona bersih.", "icon": "check" }
+  ],
+  "warn": { "t": "Jangan campur alat & bahan", "say": "Sikat luar tidak boleh dipakai di bagian dalam. Dilarang pakai bahan berpewangi atau bahan yang tidak disetujui.", "icon": "stop" },
+  "outro": { "t": "Catat pencucian", "say": "Catat terima dan tolak galon, bahan, konsentrasi atau waktu kontak, operator, jumlah lolos, cuci ulang, dan ditolak. Alurnya satu arah, dari kotor ke bersih. Hydromart, halal dan higienis.", "items": ["Terima & tolak", "Bahan & waktu kontak", "Operator", "Lolos & cuci ulang"] }
+}

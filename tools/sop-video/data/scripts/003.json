@@ -1,0 +1,16 @@
+{
+  "no": "003",
+  "judul": "Tangki Air Stainless",
+  "hook": "Tangki air olahan harus bersih, dan sistem pengisian otomatisnya harus jalan. Ini SOP nol nol tiga, tangki air stainless.",
+  "steps": [
+    { "t": "Matikan & isolasi dulu", "say": "Kalau pekerjaan perlu membuka atau memeriksa bagian dalam, hentikan pompa pengisian dan isolasi sumber listrik sesuai prosedur.", "icon": "stop" },
+    { "t": "Bersihkan body luar", "say": "Bersihkan body luar tangki minimal seminggu sekali, pakai kain dan bahan pembersih yang sesuai.", "icon": "hands" },
+    { "t": "Periksa radar & pelampung", "say": "Cek radar atau float level otomatis, kabel, pelampung, dan respons pengisian. Pastikan tidak macet, tidak bikin tangki meluap, dan pompa tidak bekerja kering.", "icon": "check" },
+    { "t": "Buka tutup & periksa", "say": "Buka tutup dari luar. Periksa kondisi air, bau, endapan, kebersihan permukaan yang terlihat, serta tutup dan ventilasi.", "icon": "eye" },
+    { "t": "Air kotor? Setop", "say": "Kalau air kotor, bau tidak normal, atau ada endapan atau biofilm, hentikan penggunaan air dari tangki itu. Laporkan untuk sanitasi dan pemeriksaan kualitas.", "icon": "cross" },
+    { "t": "Kuras & sanitasi", "say": "Pengurasan dan sanitasi pakai metode yang disetujui untuk tangki air minum. Sebisa mungkin hindari masuk ke dalam tangki.", "icon": "drop" },
+    { "t": "Bilas & pulihkan", "say": "Setelah bersih, bilas sesuai prosedur, tutup tangki, dan pulihkan sistem. Periksa kebocoran dan fungsi radar.", "icon": "tank+check" }
+  ],
+  "warn": { "t": "Listrik belum mati? Jangan", "say": "Jangan buka atau bersihkan tangki sebelum pompa dan listrik diisolasi. Kalau terpaksa masuk ke dalam, wajib pakai prosedur ruang terbatas dan personel kompeten.", "icon": "stop" },
+  "outro": { "t": "Catat hasilnya", "say": "Catat hasil pemeriksaan, kondisi radar, tindakan perbaikan, tanggal, dan foto. Laporkan ke grup WA. Hydromart, halal dan higienis.", "tts": "Catat hasil pemeriksaan, kondisi radar, tindakan perbaikan, tanggal, dan foto. Laporkan ke grup WhatsApp. Hydromart, halal dan higienis.", "items": ["Kondisi air & tutup", "Kondisi radar", "Tindakan perbaikan", "Tanggal & foto"] }
+}

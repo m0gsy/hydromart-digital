@@ -1,0 +1,54 @@
+{
+  "no": "054",
+  "judul": "Pembelian Air Minum Isi Ulang via WA / Hydromart Digital",
+  "hook": "Pelanggan butuh jalur pesan yang jelas dan resmi. Ini SOP 054, pembelian air minum isi ulang lewat WA atau Hydromart Digital.",
+  "hookTts": "Pelanggan butuh jalur pesan yang jelas dan resmi. Ini SOP nol lima empat, pembelian air minum isi ulang lewat WhatsApp atau Hydromart Digital.",
+  "steps": [
+    {
+      "t": "Lewat kanal resmi",
+      "say": "Pelanggan memesan lewat nomor resmi depot atau membuka kanal Hydromart Digital. Jalurnya harus yang resmi.",
+      "icon": "phone"
+    },
+    {
+      "t": "Tampilkan info layanan",
+      "say": "Petugas atau sistem menampilkan harga, area layanan, jam operasional, dan ketentuan minimum bila ada.",
+      "icon": "eye"
+    },
+    {
+      "t": "Pelanggan kirim data",
+      "say": "Pelanggan mengirim jumlah galon, alamat, nama, nomor kontak, pilihan antar atau ambil, dan metode pembayaran.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Konfirmasi pesanan",
+      "say": "Petugas mengonfirmasi ketersediaan, estimasi layanan, total biaya, dan ringkasan pesanan. Pelanggan harus menyetujuinya.",
+      "icon": "check"
+    },
+    {
+      "t": "Masuk antrean",
+      "say": "Order diteruskan ke antrean pemenuhan. Nomor order dibuat dan statusnya diperbarui sampai selesai.",
+      "icon": "truck"
+    },
+    {
+      "t": "Konfirmasi selesai",
+      "say": "Kirim konfirmasi selesai dan minta umpan balik. Simpan data pelanggan sesuai kebijakan privasi.",
+      "icon": "phone"
+    }
+  ],
+  "warn": {
+    "t": "Jangan minta PIN atau OTP",
+    "say": "Gunakan nomor atau akun resmi. Jangan pernah meminta PIN, OTP, atau kata sandi pelanggan.",
+    "icon": "stop",
+    "tts": "Gunakan nomor atau akun resmi. Jangan pernah meminta pin, O T P, atau kata sandi pelanggan."
+  },
+  "outro": {
+    "t": "Simpan jejaknya",
+    "say": "Simpan nomor order, percakapan resmi, data pesanan, dan status pemenuhan. Hydromart, halal dan higienis.",
+    "items": [
+      "Nomor order",
+      "Percakapan resmi",
+      "Data pesanan",
+      "Status pemenuhan"
+    ]
+  }
+}

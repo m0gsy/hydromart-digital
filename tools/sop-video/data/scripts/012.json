@@ -1,0 +1,16 @@
+{
+  "no": "012",
+  "judul": "Lemari Galon",
+  "hook": "Lemari pengisian adalah tempat galon diisi, jadi harus bersih dan terlindung. Ini SOP nol satu dua, lemari galon.",
+  "steps": [
+    { "t": "Bersihkan bagian luar", "say": "Setiap hari bersihkan body luar, kaca, pintu, pegangan, dan bagian atas lemari.", "icon": "hands" },
+    { "t": "Bersihkan bagian dalam", "say": "Bersihkan bagian dalam, alas galon, dan area sekitar nozzle pakai alat khusus yang bersih.", "icon": "galon" },
+    { "t": "Sanitasi nozzle", "say": "Sanitasi nozzle dan permukaan kontak sesuai jadwal, pakai bahan yang disetujui.", "icon": "drop+check" },
+    { "t": "Pastikan bebas kotoran", "say": "Pastikan tidak ada debu, serangga, genangan, atau benda asing di dalam lemari.", "icon": "eye" },
+    { "t": "Periksa pintu & listrik", "say": "Cek pintu, engsel, lampu, kabel, dan instalasi listrik.", "icon": "check" },
+    { "t": "Periksa pipa & nozzle", "say": "Periksa sambungan pipa dan nozzle dari kebocoran.", "icon": "drop" },
+    { "t": "Tutup saat tidak dipakai", "say": "Lemari harus tertutup saat tidak digunakan, dan jangan dipakai menyimpan barang yang tidak berkaitan dengan pengisian.", "icon": "cross" },
+    { "t": "Laporkan kerusakan", "say": "Kalau ada kerusakan, laporkan ke Kepala Depot dan Hydromart Pusat.", "icon": "phone" }
+  ],
+  "outro": { "t": "Catat pemeriksaan", "say": "Catat pemeriksaan kebersihan luar dan dalam, nozzle, pintu, listrik, pipa, dan gangguan. Hydromart, halal dan higienis.", "items": ["Kebersihan luar/dalam", "Nozzle", "Pintu, listrik, pipa", "Gangguan"] }
+}

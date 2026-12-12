@@ -1,0 +1,16 @@
+{
+  "no": "002",
+  "judul": "Tangki Air Biru",
+  "hook": "Tangki air baku yang kotor bisa jadi sumber endapan, lumut, dan kontaminasi. Ini SOP nol nol dua, tangki air biru.",
+  "steps": [
+    { "t": "Bersihkan luar tiap minggu", "say": "Minimal seminggu sekali, bersihkan area luar tangki pakai sikat atau kain khusus. Lap body luar dan area sekitar tangki.", "icon": "tank" },
+    { "t": "Buka & periksa", "say": "Buka tutup tangki dari luar dengan aman. Periksa kondisi air, tutup, ventilasi, dinding dalam yang terlihat, dan kemungkinan benda asing atau endapan.", "icon": "eye", "tts": "Buka dan periksa" },
+    { "t": "Matikan, isolasi, kuras", "say": "Pengurasan terjadwal minimal tiap enam bulan, atau lebih cepat kalau hasil periksa menunjukkan perlu. Matikan dan isolasi pompa atau aliran, cegah tangki terisi, lalu kuras lewat keran pembuangan.", "icon": "drop", "tts": "Pengurasan terjadwal minimal tiap enam bulan, atau lebih cepat kalau hasil periksa menunjukkan perlu. Matikan dan isolasi pompa atau aliran, cegah tangki terisi, lalu kuras lewat keran pembuangan." },
+    { "t": "Bersihkan dari luar", "say": "Utamakan pembersihan dari luar pakai alat bertangkai panjang dan metode yang disetujui. Bilas dan sanitasi dengan bahan serta konsentrasi yang sesuai untuk tangki air minum.", "icon": "hands" },
+    { "t": "Jangan masuk tangki", "say": "Jangan pernah minta karyawan masuk ke dalam tangki. Tangki itu ruang terbatas, hanya personel terlatih yang boleh masuk.", "icon": "cross" },
+    { "t": "Buang & bilas tuntas", "say": "Buang air bekas pembersihan dengan aman. Bilas sampai tidak ada residu bahan pembersih atau sanitasi, sesuai prosedur yang tervalidasi.", "icon": "drop+check" },
+    { "t": "Tutup, isi, cek bocor", "say": "Tutup kembali tangki dengan rapat dan pastikan keran kuras tertutup. Isi dengan air baku yang sudah diterima, lalu periksa kebocoran.", "icon": "tank" }
+  ],
+  "warn": { "t": "Dilarang masuk tangki", "say": "Masuk tangki berisiko kekurangan oksigen, gas berbahaya, dan tenggelam. Hanya tim kompeten dengan prosedur ruang terbatas yang boleh, lengkap dengan izin kerja, uji atmosfer, pengawas, dan rencana penyelamatan.", "icon": "stop" },
+  "outro": { "t": "Catat & foto", "say": "Catat tanggal, petugas, metode, bahan yang dipakai, dan hasil pemeriksaan, lengkap dengan foto sebelum dan sesudah. Laporkan ke grup WA. Hydromart, halal dan higienis.", "tts": "Catat tanggal, petugas, metode, bahan yang dipakai, dan hasil pemeriksaan, lengkap dengan foto sebelum dan sesudah. Laporkan ke grup WhatsApp. Hydromart, halal dan higienis.", "items": ["Tanggal & petugas", "Metode & bahan", "Hasil pemeriksaan", "Foto sebelum/sesudah"] }
+}

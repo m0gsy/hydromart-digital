@@ -1,0 +1,16 @@
+{
+  "no": "019",
+  "judul": "Seragam Karyawan Depot",
+  "hook": "Seragam itu identitas sekaligus soal kebersihan. Ini SOP nol satu sembilan, seragam karyawan depot.",
+  "steps": [
+    { "t": "Pakai seragam Hydromart", "say": "Selama jam kerja, pakai seragam Hydromart sesuai ketentuan depot.", "icon": "shirt" },
+    { "t": "Bersih dan rapi", "say": "Pastikan seragam bersih, rapi, tidak berbau, dan tidak robek.", "icon": "shirt" },
+    { "t": "Celana dan sepatu aman", "say": "Pakai celana kerja yang sopan dan alas kaki yang aman serta tidak licin.", "icon": "check" },
+    { "t": "Pelindung sesuai kerja", "say": "Gunakan perlengkapan pelindung sesuai jenis pekerjaanmu.", "icon": "hands+check" },
+    { "t": "Ganti kalau kotor", "say": "Kalau seragam terkena kotoran yang bisa mencemari area produksi, ganti dulu.", "icon": "shirt" },
+    { "t": "Pakaian pribadi terpisah", "say": "Simpan pakaian pribadi terpisah dari area produksi dan perlengkapan kontak pangan.", "icon": "cross" },
+    { "t": "Kepala Depot cek", "say": "Sebelum operasional, Kepala Depot memeriksa kerapian seragam.", "icon": "eye" },
+    { "t": "Laporkan yang rusak", "say": "Seragam rusak atau tidak layak, laporkan supaya diganti.", "icon": "clipboard" }
+  ],
+  "outro": { "t": "Catat kelengkapan", "say": "Catat kelengkapan seragam, kebersihan, alas kaki, dan perlengkapan pelindung. Hydromart, halal dan higienis.", "items": ["Kelengkapan seragam", "Kebersihan", "Alas kaki", "Perlengkapan pelindung"] }
+}

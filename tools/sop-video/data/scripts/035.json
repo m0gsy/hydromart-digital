@@ -1,0 +1,17 @@
+{
+  "no": "035",
+  "judul": "Mengatasi Komplen Konsumen",
+  "hook": "Komplen yang ditangani benar justru bisa jadi pengaman kualitas. Ini SOP nol tiga lima, mengatasi komplen konsumen.",
+  "steps": [
+    { "t": "Dengarkan dulu", "say": "Dengarkan konsumen tanpa memotong. Sampaikan empati dan terima kasih atas infonya. Jangan menyalahkan, jangan berdebat, dan jangan janji hasil investigasi sebelum fakta diperiksa.", "icon": "phone" },
+    { "t": "Catat detail keluhan", "say": "Catat kontak konsumen dengan persetujuan, area, waktu keluhan, produk atau galon, jumlah, perkiraan tanggal beli, nomor nota kalau ada, dan kronologinya.", "icon": "clipboard" },
+    { "t": "Tanya gejala netral", "say": "Tanyakan temuannya secara netral: bau, rasa, warna, partikel, tutup bocor, atau keterlambatan. Jangan minta konsumen mencicipi produk yang dicurigai.", "icon": "eye" },
+    { "t": "Curiga mutu? Tahan", "say": "Kalau terkait mutu atau keamanan, langsung hentikan penjualan dari sumber, lot, atau proses yang dicurigai. Beri status TAHAN, amankan sampel, hubungi QC dan Supervisor. Jangan tunggu keluhan kedua.", "icon": "galon+cross" },
+    { "t": "Dugaan sakit", "say": "Kalau konsumen merasa sakit setelah minum, sarankan cari pertolongan tenaga kesehatan. Catat infonya tanpa mendiagnosis atau menyimpulkan sebab, lalu segera eskalasi ke QC atau Manajemen.", "icon": "plus" },
+    { "t": "Periksa catatan", "say": "Cek catatan produksi, pemeriksaan harian, supplier, waktu pengisian, sanitasi, operator, pengiriman, dan keluhan serupa. Kalau perlu, sampling dan pengujian dilakukan lewat QC.", "icon": "clipboard" },
+    { "t": "Beri tiket & solusi", "say": "Beri nomor tiket dan sampaikan waktu pembaruan yang realistis. Solusi seperti ganti atau refund sesuai kewenangan, setelah arahan atasan, dan jangan menghapus bukti.", "icon": "check" },
+    { "t": "Tutup & cegah ulang", "say": "Tutup keluhan setelah konsumen dikabari hasil tindak lanjutnya. Catat akar masalah, tindakan koreksi, PIC, tenggat, dan verifikasinya supaya tidak terulang.", "icon": "clock" }
+  ],
+  "warn": { "t": "Curiga tercemar? Tahan.", "say": "Dugaan kontaminasi atau gangguan kesehatan itu isu keselamatan. Tahan produk dan proses terkait, lalu eskalasi segera.", "icon": "stop" },
+  "outro": { "t": "Catat & jaga rahasia", "say": "Catat form keluhan, bukti transaksi, sampel, hasil investigasi, dan tindakan koreksi. Data konsumen wajib dijaga kerahasiaannya. Hydromart, halal dan higienis.", "items": ["Form & tiket", "Bukti & sampel", "Hasil investigasi", "Tindakan koreksi"] }
+}

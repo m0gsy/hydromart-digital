@@ -1,0 +1,17 @@
+{
+  "no": "007",
+  "judul": "Ultra Violet (UV)",
+  "hook": "Lampu UV yang masih menyala belum tentu bekerja efektif. Ini SOP nol nol tujuh, ultra violet.",
+  "hookTts": "Lampu yu vi yang masih menyala belum tentu bekerja efektif. Ini SOP nol nol tujuh, ultra violet.",
+  "steps": [
+    { "t": "Periksa unit tiap hari", "say": "Setiap hari periksa body UV, kabel, indikator, sambungan pipa, dan kebocoran. Catat jam operasional atau indikator umur lampu, dan pastikan catatannya mudah dibaca.", "icon": "eye", "tts": "Setiap hari periksa body yu vi, kabel, indikator, sambungan pipa, dan kebocoran. Catat jam operasional atau indikator umur lampu, dan pastikan catatannya mudah dibaca." },
+    { "t": "Ganti lampu tepat waktu", "say": "Ganti lampu saat mencapai batas umur dari produsen, atau lebih awal kalau gagal berfungsi. Lampu yang masih menyala belum tentu intensitas UV-nya cukup.", "icon": "clock", "tts": "Ganti lampu saat mencapai batas umur dari produsen, atau lebih awal kalau gagal berfungsi. Lampu yang masih menyala belum tentu intensitas yu vi nya cukup." },
+    { "t": "Periksa quartz sleeve", "say": "Periksa dan bersihkan quartz sleeve sesuai jadwal dan petunjuk produsen. Jangan pegang lampu atau quartz dengan tangan telanjang kalau manual melarang.", "icon": "hands" },
+    { "t": "Debit & listrik stabil", "say": "Pastikan debit sesuai kapasitas unit dan suplai listrik ke lampu stabil. Kalau ada sensor atau intensitas UV, periksa alarmnya.", "icon": "check", "tts": "Pastikan debit sesuai kapasitas unit dan suplai listrik ke lampu stabil. Kalau ada sensor atau intensitas yu vi, periksa alarmnya." },
+    { "t": "Operasikan sesuai desain", "say": "Jalankan UV sesuai desain instalasi dan arahan teknisi. Jangan ubah pola nyala hanya karena usia depot. Dosis harus terpenuhi pada seluruh aliran air.", "icon": "drop", "tts": "Jalankan yu vi sesuai desain instalasi dan arahan teknisi. Jangan ubah pola nyala hanya karena usia depot. Dosis harus terpenuhi pada seluruh aliran air." },
+    { "t": "Petir atau badai", "say": "Kalau ada petir atau badai, ikuti prosedur proteksi listrik depot dan saran teknisi. Jangan sentuh kabel atau peralatan dalam kondisi basah atau berbahaya.", "icon": "stop" },
+    { "t": "Gagal? Hentikan pengisian", "say": "Kalau UV mati, alarm, bocor, atau hasil pemeriksaan tidak memenuhi syarat, hentikan pengisian dari jalur terkait sampai sistem dinyatakan layak.", "icon": "cross", "tts": "Kalau yu vi mati, alarm, bocor, atau hasil pemeriksaan tidak memenuhi syarat, hentikan pengisian dari jalur terkait sampai sistem dinyatakan layak." }
+  ],
+  "warn": { "t": "UV bukan segalanya", "say": "UV tidak menghilangkan semua kontaminan dan bukan pengganti sanitasi. Efektivitasnya bergantung pada dosis, kejernihan air, debit, kondisi sleeve, dan pemeliharaan.", "icon": "stop", "tts": "yu vi tidak menghilangkan semua kontaminan dan bukan pengganti sanitasi. Efektivitasnya bergantung pada dosis, kejernihan air, debit, kondisi sleeve, dan pemeliharaan." },
+  "outro": { "t": "Catat & lapor", "say": "Catat jam kerja, tanggal ganti lampu, pemeriksaan sleeve, dan gangguan, lalu laporkan ke grup WA. Hydromart, halal dan higienis.", "tts": "Catat jam kerja, tanggal ganti lampu, pemeriksaan sleeve, dan gangguan, lalu laporkan ke grup WhatsApp. Hydromart, halal dan higienis.", "items": ["Jam kerja lampu", "Tanggal ganti lampu", "Pemeriksaan sleeve", "Gangguan"] }
+}

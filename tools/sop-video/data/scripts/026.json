@@ -1,0 +1,17 @@
+{
+  "no": "026",
+  "judul": "Motor Angkutan Galon",
+  "hook": "Motor yang tidak layak bahaya buat pengendara dan galon yang dibawa. Ini SOP nol dua enam, motor angkutan galon.",
+  "steps": [
+    { "t": "Periksa sebelum jalan", "say": "Sebelum dipakai, periksa ban, tekanan angin, rem, lampu, sein, klakson, spion, dan bahan bakar.", "icon": "eye" },
+    { "t": "Oli & jadwal servis", "say": "Cek kondisi oli dan jadwal servis sesuai buku kendaraan.", "icon": "clock" },
+    { "t": "Dokumen lengkap", "say": "Pastikan STNK dan dokumen berkendara ada, dan pengendara punya SIM yang sesuai.", "icon": "clipboard", "tts": "Pastikan S T N K dan dokumen berkendara ada, dan pengendara punya S I M yang sesuai." },
+    { "t": "Helm & aturan lalu lintas", "say": "Pengendara wajib pakai helm standar dan mematuhi aturan lalu lintas.", "icon": "check" },
+    { "t": "Cek bak & pengikat", "say": "Periksa dudukan atau bak dan pengikat galon. Pastikan tidak ada bagian yang longgar atau tajam.", "icon": "galon+check" },
+    { "t": "Muatan sesuai kapasitas", "say": "Jangan bawa muatan melebihi kapasitas dari pabrikan atau ketentuan hukum. Motor juga hanya untuk kepentingan operasional sesuai izin.", "icon": "truck" },
+    { "t": "Rawat berkala", "say": "Bersihkan motor secara berkala dan servis sesuai jadwal.", "icon": "check" },
+    { "t": "Catat semuanya", "say": "Catat bensin, servis, perbaikan, kilometer, dan kerusakan.", "icon": "clipboard" }
+  ],
+  "warn": { "t": "Tidak layak? Jangan dipakai", "say": "Kalau rem, ban, lampu, atau komponen keselamatan tidak layak, jangan gunakan motor sampai diperbaiki.", "icon": "stop" },
+  "outro": { "t": "Catat kondisi motor", "say": "Catat kondisi ban, rem, dan lampu, dokumen, pengendara, muatan, kilometer, bensin, dan servis. Hydromart, halal dan higienis.", "items": ["Ban, rem, lampu", "Dokumen & pengendara", "Muatan & kilometer", "Bensin & servis"] }
+}

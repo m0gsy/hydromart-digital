@@ -1,0 +1,17 @@
+{
+  "no": "043",
+  "judul": "Training Karyawan dan Pemilik Depot",
+  "hook": "Training bukan sekadar tanda tangan hadir, tapi bukti orang itu benar-benar bisa. Ini SOP nol empat tiga, training karyawan dan pemilik depot.",
+  "steps": [
+    { "t": "Susun matriks kompetensi", "say": "Susun matriks kompetensi dan kalender pelatihan per jabatan: higiene, mutu air, alat, pencucian dan pengisian, layanan, transaksi, stok, pengantaran, keselamatan, dan laporan.", "icon": "clipboard" },
+    { "t": "Materi untuk pemilik", "say": "Untuk pemilik, tambahkan pengelolaan usaha: target, biaya, kas, stok, promosi lokal, sistem digital, koordinasi pusat, dan kepatuhan.", "icon": "plus" },
+    { "t": "Asesmen awal", "say": "Lakukan asesmen awal untuk tahu kebutuhan belajar tiap orang, lalu sesuaikan metode dengan pengalaman peserta.", "icon": "eye" },
+    { "t": "Ajarkan & demonstrasi", "say": "Instruktur mengajar pakai SOP dan peralatan aktual. Peragakan langkah, risiko, titik kendali, kondisi gagal, dan eskalasi.", "icon": "hands" },
+    { "t": "Praktik terawasi", "say": "Peserta praktik dengan pengawasan. Yang belum kompeten tidak boleh mengoperasikan peralatan kritis atau melepas air untuk dijual.", "icon": "stop" },
+    { "t": "Uji kompetensi", "say": "Uji lewat post-test, observasi praktik, simulasi keluhan, dan pengisian formulir. Kriteria lulus harus ditetapkan tertulis sejak awal.", "icon": "check" },
+    { "t": "Belum lulus? Ulang", "say": "Peserta yang belum lulus dapat coaching dan pelatihan ulang. Catat kesenjangannya dan batasi penugasan mandiri sampai kompeten.", "icon": "clock" },
+    { "t": "Catat & refresh", "say": "Catat materi, tanggal, durasi, instruktur, hasil tes, dan bukti kompetensi. Refresh saat SOP atau alat berubah, ada temuan audit, insiden, atau tren kesalahan; Supervisor verifikasi penerapannya.", "icon": "clipboard" }
+  ],
+  "warn": { "t": "Hadir saja tidak cukup", "say": "Training bukan sekadar tanda tangan hadir. Kompetensi harus dibuktikan, dan materi teknis mengikuti instruksi pabrikan dan standar QC.", "tts": "Training bukan sekadar tanda tangan hadir. Kompetensi harus dibuktikan, dan materi teknis mengikuti instruksi pabrikan dan standar Q C.", "icon": "stop" },
+  "outro": { "t": "Catat pelatihan", "say": "Catat matriks kompetensi, daftar hadir, pre dan post-test, lembar praktik, hasil kelulusan, pelatihan ulang, dan evaluasi efektivitas. Hydromart, halal dan higienis.", "items": ["Matriks & daftar hadir", "Hasil tes", "Lembar praktik", "Pelatihan ulang"] }
+}

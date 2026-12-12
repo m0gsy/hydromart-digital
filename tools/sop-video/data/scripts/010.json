@@ -1,0 +1,16 @@
+{
+  "no": "010",
+  "judul": "Sikat Galon",
+  "hook": "Sikat yang kotor malah mengotori galon. Ini SOP nol satu nol, sikat galon.",
+  "steps": [
+    { "t": "Periksa sikat dulu", "say": "Sebelum dipakai, cek kondisi sikat. Jangan pakai kalau bulunya rontok, berkarat, berjamur, atau rusak.", "icon": "eye" },
+    { "t": "Sikat khusus galon", "say": "Pakai sikat khusus untuk galon, dan pisahkan dari alat kebersihan lain.", "icon": "galon" },
+    { "t": "Pilah galon dulu", "say": "Periksa galon lebih dulu. Pisahkan galon yang retak, pecah, berbau menyengat, berlumut berat, atau tidak layak pakai.", "icon": "galon+cross" },
+    { "t": "Sikat semua bagian", "say": "Bersihkan bagian luar, leher, mulut, dan bagian dalam galon pakai sikat yang sesuai.", "icon": "hands" },
+    { "t": "Bahan sesuai petunjuk", "say": "Pakai air dan bahan pembersih yang sesuai untuk peralatan kontak pangan. Ikuti takaran dan waktu kontak di petunjuk bahan.", "icon": "drop" },
+    { "t": "Bilas sampai tuntas", "say": "Bilas sampai tidak ada sisa kotoran maupun residu bahan pembersih. Lalu taruh galon di area bersih untuk sanitasi atau pengisian berikutnya.", "icon": "galon+check" },
+    { "t": "Simpan sikat bersih", "say": "Setelah dipakai, cuci sikat dan simpan di tempat khusus yang bersih, kering, dan terlindung. Ganti sikat yang sudah tidak layak.", "icon": "check" }
+  ],
+  "warn": { "t": "Sikat rusak? Ganti", "say": "Sikat berbulu rontok, berkarat, atau berjamur jangan dipakai. Galon yang tidak layak pakai juga harus dipisahkan.", "icon": "stop" },
+  "outro": { "t": "Catat kondisinya", "say": "Catat kondisi sikat, bahan pembersih, galon yang dipisahkan, dan penggantian sikat. Hydromart, halal dan higienis.", "items": ["Kondisi sikat", "Bahan pembersih", "Galon dipisahkan", "Penggantian sikat"] }
+}

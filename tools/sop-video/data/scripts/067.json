@@ -1,0 +1,52 @@
+{
+  "no": "067",
+  "judul": "Pencatatan Data Pelanggan",
+  "hook": "Data pelanggan itu titipan, bukan milik bebas pakai. Ini SOP nol enam tujuh, pencatatan data pelanggan depot.",
+  "steps": [
+    {
+      "t": "Jelaskan tujuan",
+      "say": "Sampaikan untuk apa data dikumpulkan, lalu minta data minimum yang memang diperlukan untuk transaksi atau layanan.",
+      "icon": "phone"
+    },
+    {
+      "t": "Catat yang perlu saja",
+      "say": "Catat nama, kontak, alamat layanan, preferensi antar, riwayat order, dan persetujuan komunikasi bila memang diperlukan. Jangan lebih dari itu.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Cek duplikasi",
+      "say": "Periksa dulu apakah ada data ganda. Koreksi berdasarkan konfirmasi pelanggan, dan catat setiap perubahan yang penting.",
+      "icon": "eye"
+    },
+    {
+      "t": "Batasi akses",
+      "say": "Akses disesuaikan dengan tugas masing-masing. Pakai akun individual, kata sandi yang kuat, dan perangkat yang selalu dikunci.",
+      "icon": "check"
+    },
+    {
+      "t": "Pakai sesuai tujuan",
+      "say": "Gunakan data hanya untuk tujuan yang sudah diberitahukan. Jangan ekspor atau bagikan tanpa dasar yang sah.",
+      "icon": "stop"
+    },
+    {
+      "t": "Layani permintaan pelanggan",
+      "say": "Layani permintaan koreksi, berhenti promosi, atau penghapusan sesuai kebijakan dan kewajiban penyimpanan. Ada insiden data? Laporkan.",
+      "icon": "hands"
+    }
+  ],
+  "warn": {
+    "t": "Data seperlunya, aman",
+    "say": "Terapkan minimisasi data, batasi akses, jaga keamanan, dan atur retensi sesuai hukum perlindungan data.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Dokumentasikan",
+    "say": "Simpan database pelanggan, catatan persetujuan, log akses dan perubahan, serta permintaan koreksi. Hydromart, halal dan higienis.",
+    "items": [
+      "Database pelanggan",
+      "Catatan persetujuan",
+      "Log akses/perubahan",
+      "Permintaan koreksi"
+    ]
+  }
+}

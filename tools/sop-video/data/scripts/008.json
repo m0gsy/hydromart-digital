@@ -1,0 +1,16 @@
+{
+  "no": "008",
+  "judul": "Pemanas Air / Water Heater",
+  "hook": "Air dan listrik itu campuran berbahaya, jadi water heater harus selalu dicek. Ini SOP nol nol delapan, pemanas air.",
+  "steps": [
+    { "t": "Cek body tiap hari", "say": "Setiap hari periksa body luar water heater dan area sekitarnya.", "icon": "eye" },
+    { "t": "Periksa bagian belakang", "say": "Cek bagian belakang dari debu, serangga, bangkai cicak, atau kotoran lain. Bersihkan hanya setelah listrik diisolasi, kalau area dekat komponen listrik.", "icon": "hands" },
+    { "t": "Cek pipa & kebocoran", "say": "Periksa sambungan pipa dan body dari kebocoran.", "icon": "drop" },
+    { "t": "Periksa kelistrikan", "say": "Pastikan kabel, steker, stop kontak, grounding, dan pelindung listrik dalam kondisi baik. Kalau kabel terkelupas atau ada tanda korsleting, jangan pakai alatnya.", "icon": "stop" },
+    { "t": "Uji fungsi dengan aman", "say": "Uji fungsi sesuai petunjuk alat di titik penggunaan yang ditetapkan. Hindari kontak langsung dengan air panas supaya tidak terbakar.", "icon": "check" },
+    { "t": "Suhu sesuai rentang", "say": "Atur suhu hanya dalam rentang yang ditetapkan teknisi atau produsen. Jangan ubah setelan pengaman atau thermostat.", "icon": "clock" },
+    { "t": "Rusak? Isolasi & hubungi", "say": "Kalau terlalu panas, tidak panas, bocor, berbau terbakar, atau memicu listrik, matikan dan isolasi alat. Lalu hubungi Hydromart Pusat atau Teknisi.", "icon": "phone" }
+  ],
+  "warn": { "t": "Air plus listrik: bahaya", "say": "Risiko sengatan listrik. Jangan buka komponen listrik saat terhubung. Pekerjaan kelistrikan hanya oleh petugas yang kompeten.", "icon": "stop" },
+  "outro": { "t": "Catat pemeriksaan", "say": "Catat tanggal pemeriksaan, hasil uji, setelan sesuai spesifikasi, dan gangguan ke grup WA. Hydromart, halal dan higienis.", "tts": "Catat tanggal pemeriksaan, hasil uji, setelan sesuai spesifikasi, dan gangguan ke grup WhatsApp. Hydromart, halal dan higienis.", "items": ["Tanggal pemeriksaan", "Hasil uji fungsi", "Setelan suhu", "Gangguan & tindakan"] }
+}

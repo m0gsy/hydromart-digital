@@ -1,0 +1,17 @@
+{
+  "no": "029",
+  "judul": "Pemeriksaan Kualitas Air Hasil Produksi",
+  "hook": "Air hasil olahan harus terbukti memenuhi syarat sebelum dijual. Ini SOP nol dua sembilan, pemeriksaan kualitas air hasil produksi.",
+  "steps": [
+    { "t": "Tetapkan standar QC", "say": "Tetapkan parameter, metode, batas penerimaan, frekuensi, dan penanggung jawab. Dasarnya peraturan yang berlaku dan program QC Hydromart.", "icon": "clipboard", "tts": "Tetapkan parameter, metode, batas penerimaan, frekuensi, dan penanggung jawab. Dasarnya peraturan yang berlaku dan program Q C Hydromart." },
+    { "t": "Periksa tiap hari", "say": "Setiap hari lakukan pemeriksaan operasional: tampilan, bau, kondisi proses, indikator alat, dan parameter lapangan yang sudah ditetapkan.", "icon": "eye" },
+    { "t": "Alat terawat", "say": "Pakai alat ukur yang sesuai dan terawat, serta diverifikasi atau dikalibrasi sesuai jadwal.", "icon": "check" },
+    { "t": "Catat hasil", "say": "Catat hasil ukur, tanggal, jam, titik sampling, nama petugas, dan kondisi proses.", "icon": "clipboard" },
+    { "t": "Uji laboratorium", "say": "Parameter yang tidak bisa dinilai alat lapangan, termasuk mikrobiologi, diuji lewat laboratorium yang kompeten sesuai jadwal QC.", "icon": "drop", "tts": "Parameter yang tidak bisa dinilai alat lapangan, termasuk mikrobiologi, diuji lewat laboratorium yang kompeten sesuai jadwal Q C." },
+    { "t": "Gagal? Tahan & lapor", "say": "Kalau hasil tidak memenuhi batas atau ada dugaan kontaminasi, hentikan pengisian dan penjualan dari jalur terdampak, amankan produk, lalu laporkan.", "icon": "stop" },
+    { "t": "Selidiki & perbaiki", "say": "Cari penyebabnya, lalu perbaiki, sanitasi, atau ganti komponen sesuai hasil evaluasi.", "icon": "plus" },
+    { "t": "Verifikasi sebelum lanjut", "say": "Produksi jalan lagi setelah verifikasi menunjukkan kondisi kembali memenuhi syarat dan disetujui pihak berwenang.", "icon": "drop+check" }
+  ],
+  "warn": { "t": "TDS & pH belum cukup", "say": "Jangan menetapkan standar kualitas hanya dari TDS atau pH. Pakai persyaratan air minum yang berlaku dan parameter laboratorium yang relevan.", "icon": "stop", "tts": "Jangan menetapkan standar kualitas hanya dari T D S atau P H. Pakai persyaratan air minum yang berlaku dan parameter laboratorium yang relevan." },
+  "outro": { "t": "Catat semuanya", "say": "Catat hasil uji, alat, titik sampling, waktu, petugas, hasil lab, tindakan koreksi, dan persetujuan buka kembali. Hydromart, halal dan higienis.", "items": ["Hasil uji & alat", "Titik sampling & waktu", "Hasil lab", "Koreksi & persetujuan"] }
+}

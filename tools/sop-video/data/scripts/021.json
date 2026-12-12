@@ -1,0 +1,17 @@
+{
+  "no": "021",
+  "judul": "Laporan Harian Depot Hydromart",
+  "hook": "Tanpa laporan harian, penjualan, stok, dan kendala depot tidak kelihatan. Ini SOP nol dua satu, laporan harian depot Hydromart.",
+  "steps": [
+    { "t": "Isi lewat POS", "say": "Isi laporan harian lewat POS atau format resmi perusahaan. Catat tanggal, nama petugas, galon terjual, jumlah transaksi, dan omzet.", "icon": "clipboard", "tts": "Isi laporan harian lewat P O S atau format resmi perusahaan. Catat tanggal, nama petugas, galon terjual, jumlah transaksi, dan omzet." },
+    { "t": "Pisahkan metode bayar", "say": "Pisahkan pembayaran tunai, transfer, dan metode lain sesuai laporan POS.", "icon": "check", "tts": "Pisahkan pembayaran tunai, transfer, dan metode lain sesuai laporan P O S." },
+    { "t": "Pengiriman & stok galon", "say": "Catat jumlah pengiriman, galon kosong yang diterima, dan stok galon.", "icon": "truck" },
+    { "t": "Stok perlengkapan", "say": "Catat stok tutup galon, tisu, dan perlengkapan operasional lainnya.", "icon": "galon" },
+    { "t": "Pengeluaran ada bukti", "say": "Catat pengeluaran beserta bukti dan persetujuan sesuai ketentuan.", "icon": "clipboard" },
+    { "t": "Kondisi depot", "say": "Catat kondisi mesin, filter, tangki, UV, kebersihan, serta keluhan pelanggan.", "icon": "eye", "tts": "Catat kondisi mesin, filter, tangki, yu vi, kebersihan, serta keluhan pelanggan." },
+    { "t": "Kepala Depot memeriksa", "say": "Kepala Depot memeriksa kelengkapan dan kewajaran data sebelum laporan dikirim.", "icon": "eye" },
+    { "t": "Kirim tepat waktu", "say": "Kirim laporan sesuai batas waktu, lalu simpan bukti transaksi dan dokumentasi sesuai kebijakan perusahaan.", "icon": "phone" }
+  ],
+  "warn": { "t": "Kendala kritis, langsung lapor", "say": "Kendala kritis harus segera dilaporkan. Jangan menunggu laporan akhir hari.", "icon": "stop" },
+  "outro": { "t": "Isi laporan", "say": "Laporan memuat penjualan, omzet, pembayaran, pengiriman, stok, biaya, kondisi mesin, komplain, dan petugas. Hydromart, halal dan higienis.", "items": ["Penjualan & omzet", "Pembayaran & stok", "Biaya & mesin", "Komplain & petugas"] }
+}

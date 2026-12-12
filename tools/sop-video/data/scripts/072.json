@@ -1,0 +1,54 @@
+{
+  "no": "072",
+  "judul": "Cek Lab Air Setiap 6 Bulan",
+  "hook": "Air yang dulu lolos uji belum tentu masih bagus sekarang, makanya diuji berkala. Ini SOP nol tujuh dua, cek lab air minum depot setiap enam bulan.",
+  "steps": [
+    {
+      "t": "Buat kalender uji",
+      "say": "QC membuat kalender pengujian tiap depot, dan mengingatkan pemilik atau Kepala Depot sebelum jatuh tempo.",
+      "icon": "clock"
+    },
+    {
+      "t": "Konfirmasi ketentuan",
+      "say": "Konfirmasi parameter, titik sampling, metode, dan laboratorium kompeten. Semuanya harus sesuai dengan ketentuan terbaru yang berlaku.",
+      "icon": "check"
+    },
+    {
+      "t": "Ambil sampel representatif",
+      "say": "Ambil sampel yang mewakili dari titik yang ditentukan. Pakai prosedur aseptik dan dokumentasikan rantai penguasaan.",
+      "icon": "drop"
+    },
+    {
+      "t": "Kirim & pantau hasil",
+      "say": "Kirim sampel dan pantau hasilnya. Catat tanggal sampling, penerimaan, nomor laporan, dan parameter yang diuji.",
+      "icon": "truck"
+    },
+    {
+      "t": "Bandingkan hasil",
+      "say": "QC membandingkan hasil uji dengan baku mutu atau ketentuan yang berlaku, dan juga dengan tren hasil sebelumnya.",
+      "icon": "eye"
+    },
+    {
+      "t": "Ada ketidaksesuaian",
+      "say": "Tahan produk atau operasional yang terdampak. Lakukan investigasi dan tindakan koreksi, lalu uji ulang dan dokumentasikan persetujuannya.",
+      "icon": "cross"
+    }
+  ],
+  "warn": {
+    "t": "Enam bulan itu minimum",
+    "say": "Jadwal enam bulanan adalah standar internal minimum. Kalau aturan atau risiko menuntut lebih sering, ikuti yang lebih ketat.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Simpan catatannya",
+    "say": "Simpan kalender enam bulanan, form sampling, laporan lab, analisis tren, dan CAPA. Hydromart, halal dan higienis.",
+    "items": [
+      "Kalender enam bulanan",
+      "Form sampling",
+      "Laporan lab",
+      "Tren & CAPA"
+    ],
+    "tts": "Simpan kalender enam bulanan, form sampling, laporan lab, analisis tren, dan ca pa. Hydromart, halal dan higienis."
+  },
+  "hookTts": "Air yang dulu lolos uji belum tentu masih bagus sekarang, makanya diuji berkala. Ini SOP nol tujuh dua, cek lab air minum depot setiap enam bulan."
+}

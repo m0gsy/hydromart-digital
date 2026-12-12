@@ -1,0 +1,58 @@
+{
+  "no": "018",
+  "judul": "Kebersihan Toilet / WC",
+  "hook": "Toilet yang jorok bisa jadi sumber kontaminasi sampai ke area produksi. Ini SOP nol satu delapan, kebersihan toilet atau WC.",
+  "hookTts": "Toilet yang jorok bisa jadi sumber kontaminasi sampai ke area produksi. Ini S O P nol satu delapan, kebersihan toilet atau W C.",
+  "steps": [
+    {
+      "t": "Siapkan alat khusus",
+      "say": "Pakai alat khusus toilet yang diberi tanda dan tidak dipakai di area lain.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Bersihkan tiap hari",
+      "say": "Bersihkan toilet minimal sekali sehari, dan periksa berkala sesuai seberapa sering dipakai.",
+      "icon": "clock"
+    },
+    {
+      "t": "Sikat titik penting",
+      "say": "Sikat kloset, lantai, dinding yang perlu, wastafel, keran, dan titik sentuh.",
+      "icon": "hands"
+    },
+    {
+      "t": "Sabun dan pengering",
+      "say": "Pastikan sabun cuci tangan dan sarana pengering tangan selalu tersedia.",
+      "icon": "hands+check"
+    },
+    {
+      "t": "Sampah, saluran, ventilasi",
+      "say": "Tempat sampah harus tertutup dan dikosongkan tiap hari. Saluran lancar, ventilasi baik, dan tidak ada genangan.",
+      "icon": "eye"
+    },
+    {
+      "t": "Kimia disimpan terpisah",
+      "say": "Bahan kimia toilet disimpan di tempat khusus, terpisah dari area produksi dan bahan kontak pangan.",
+      "icon": "cross"
+    },
+    {
+      "t": "Cuci tangan, lalu catat",
+      "say": "Selesai membersihkan, cuci tangan dulu sebelum kembali ke area produksi. Lalu catat jadwal dan nama petugas.",
+      "icon": "hands"
+    }
+  ],
+  "warn": {
+    "t": "Alat toilet tetap di toilet",
+    "say": "Alat toilet tidak boleh dipakai di area lain, dan bahan kimianya harus terpisah dari area produksi.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Catat pembersihan",
+    "say": "Catat jadwal, petugas, sabun, tempat sampah, saluran, serta kondisi bau dan kebersihan. Hydromart, halal dan higienis.",
+    "items": [
+      "Jadwal & petugas",
+      "Sabun & tempat sampah",
+      "Saluran",
+      "Bau & kebersihan"
+    ]
+  }
+}

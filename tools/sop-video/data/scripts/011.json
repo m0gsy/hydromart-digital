@@ -1,0 +1,17 @@
+{
+  "no": "011",
+  "judul": "Pengisian Galon",
+  "hook": "Pengisian galon itu momen paling menentukan. Di sini air jadi produk. Ini SOP nol satu satu, pengisian galon.",
+  "steps": [
+    { "t": "Cek air & sistem", "say": "Pastikan air hasil olahan memenuhi syarat operasional, dan tidak ada alarm atau gangguan di sistem.", "icon": "drop+check" },
+    { "t": "Galon sudah bersih", "say": "Pastikan galon sudah dicuci dan disanitasi sesuai prosedur.", "icon": "galon+check" },
+    { "t": "Nozzle & area bersih", "say": "Cek nozzle dan area pengisian. Harus bersih dan sudah disanitasi sesuai jadwal.", "icon": "eye" },
+    { "t": "Cuci tangan dulu", "say": "Cuci tangan sebelum pegang galon. Hindari menyentuh bagian dalam galon, tutup, dan ujung nozzle.", "icon": "hands" },
+    { "t": "Posisikan galon stabil", "say": "Letakkan galon dengan stabil di posisi pengisian yang benar.", "icon": "galon" },
+    { "t": "Isi sesuai kapasitas", "say": "Isi sesuai kapasitas dan cara kerja alat. Jaga supaya tidak ada percikan, luapan, atau kontak silang.", "icon": "tank" },
+    { "t": "Tutup & segel segera", "say": "Begitu penuh, langsung tutup pakai tutup yang bersih, dan pasang segel sesuai standar.", "icon": "galon+check" },
+    { "t": "Periksa sebelum diserahkan", "say": "Cek kebocoran, kebersihan bagian luar, dan kondisi segel. Baru galon boleh diserahkan.", "icon": "eye" }
+  ],
+  "warn": { "t": "Curiga tercemar? Berhenti.", "say": "Kalau ada dugaan kontaminasi atau kualitas air bermasalah, hentikan pengisian, lalu ikuti SOP penanganan air tidak memenuhi standar.", "icon": "stop" },
+  "outro": { "t": "Jangan lupa catat", "say": "Catat kebersihan galon dan nozzle, status air, petugas, gangguan, dan tindakan koreksi. Hydromart, halal dan higienis.", "items": ["Kebersihan galon & nozzle", "Status air", "Gangguan & koreksi", "Nama petugas"] }
+}

@@ -1,0 +1,17 @@
+{
+  "no": "017",
+  "judul": "Kebersihan Penjamah Galon",
+  "hook": "Sebelum pegang galon pelanggan, pastikan dulu dirimu sendiri bersih. Ini SOP nol satu tujuh, kebersihan penjamah galon.",
+  "steps": [
+    { "t": "Datang dalam kondisi bersih", "say": "Mulai dari diri sendiri. Datang pakai baju kerja yang bersih, rambut dan kuku juga harus bersih.", "icon": "shirt" },
+    { "t": "Cuci tangan pakai sabun", "say": "Cuci tangan pakai sabun dan air mengalir. Wajib sebelum pegang galon, dan setelah dari toilet, pegang sampah, uang, atau benda kotor.", "icon": "hands" },
+    { "t": "Keringkan tangan higienis", "say": "Habis dicuci, keringkan tangan dengan cara yang higienis sebelum balik ke area yang bersentuhan dengan produk.", "icon": "check" },
+    { "t": "Dilarang makan & merokok", "say": "Di area produksi, dilarang makan, merokok, atau meludah. Kebiasaan kecil bisa bikin air tercemar.", "icon": "stop" },
+    { "t": "Jangan sentuh bagian dalam", "say": "Jangan pernah menyentuh bagian dalam galon, bagian dalam tutup, atau ujung nozzle.", "icon": "galon+cross" },
+    { "t": "Sarung tangan bukan pengganti", "say": "Kalau pekerjaan mengharuskan, pakai sarung tangan bersih. Tapi ingat, sarung tangan tidak menggantikan cuci tangan.", "icon": "hands+check" },
+    { "t": "Sakit? Lapor dulu", "say": "Kalau kamu diare, muntah, demam, atau ada infeksi kulit terbuka, wajib lapor. Jangan pegang produk sampai dinyatakan aman. Luka juga harus ditutup rapat, pakai penutup kedap air.", "icon": "plus" },
+    { "t": "Kepala Depot memeriksa", "say": "Kepala Depot akan memeriksa kepatuhan, sebelum dan selama operasional.", "icon": "eye" }
+  ],
+  "warn": { "t": "Sakit tetap kerja? Jangan.", "say": "Tangan yang kotor atau badan yang sakit bisa mencemari air. Kalau ragu, berhenti dan lapor ke Kepala Depot.", "icon": "stop" },
+  "outro": { "t": "Pastikan tercatat", "say": "Catat kebersihan diri, cuci tangan, kondisi kesehatan yang relevan, dan kepatuhan alat pelindung. Bersih itu kebiasaan. Hydromart, halal dan higienis.", "items": ["Kebersihan diri", "Cuci tangan", "Kondisi kesehatan", "Kepatuhan APD"] }
+}

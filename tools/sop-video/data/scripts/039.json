@@ -1,0 +1,17 @@
+{
+  "no": "039",
+  "judul": "Mencari Pelanggan Baru",
+  "hook": "Pelanggan baru datang dari pendekatan yang sopan dan jujur, bukan memaksa. Ini SOP nol tiga sembilan, mencari pelanggan baru.",
+  "steps": [
+    { "t": "Tetapkan target prospek", "say": "Tentukan target berdasarkan kapasitas depot, stok, armada, waktu antar, dan wilayah layanan. Prioritaskan rumah tangga, kos, warung makan, kantor, toko, sekolah, tempat ibadah, dan UMKM.", "tts": "Tentukan target berdasarkan kapasitas depot, stok, armada, waktu antar, dan wilayah layanan. Prioritaskan rumah tangga, kos, warung makan, kantor, toko, sekolah, tempat ibadah, dan U M K M.", "icon": "clipboard" },
+    { "t": "Petakan calon pelanggan", "say": "Petakan per RT, perumahan, jalan, atau area usaha. Catat nama usaha atau kontak yang diberikan sukarela, alamat, kebutuhan, perkiraan volume, dan sumber prospek.", "icon": "eye" },
+    { "t": "Siapkan materi resmi", "say": "Siapkan identitas petugas, materi promosi resmi, daftar harga terbaru, area antar, jam layanan, dan penawaran yang sudah disetujui. Jangan bikin klaim kesehatan atau mutu tanpa bukti.", "icon": "shirt" },
+    { "t": "Dekati dengan sopan", "say": "Datang pada waktu yang wajar. Kenalkan depot, jelaskan layanan, harga, cara pesan, dan area pengiriman. Hormati penolakan, jangan memaksa.", "icon": "hands" },
+    { "t": "Promo sesuai program", "say": "Tawarkan percobaan atau promo hanya dari program resmi, dengan syarat yang jelas. Jangan memberi diskon atau utang di luar kewenangan.", "icon": "plus" },
+    { "t": "Catat hasil kunjungan", "say": "Catat hasilnya: tertarik, belum, perlu dihubungi lagi, pelanggan aktif, atau menolak. Simpan data kontak hanya dengan izin, dan pakai untuk layanan atau promosi yang disetujui.", "icon": "clipboard" },
+    { "t": "Tindak lanjut", "say": "Follow up sesuai waktu yang disepakati. Setelah transaksi pertama, pastikan antar tepat waktu, minta umpan balik, dan tawarkan jadwal pesan ulang tanpa spam.", "icon": "truck" },
+    { "t": "Evaluasi mingguan", "say": "Tiap minggu tinjau jumlah prospek, kunjungan, pelanggan baru, konversi, pesanan pertama, pelanggan berulang, biaya promosi, dan keluhan. Sesuaikan pendekatan dari hasilnya.", "icon": "check" }
+  ],
+  "warn": { "t": "Dilarang klaim menyesatkan", "say": "Dilarang memakai klaim medis, klaim kualitas tanpa bukti, spam, atau promosi yang menyesatkan. Patuhi permintaan untuk tidak dihubungi lagi.", "icon": "stop" },
+  "outro": { "t": "Catat prospek", "say": "Catat peta prospek, daftar kunjungan, persetujuan pakai kontak, hasil follow up, dan rekap konversi. Jaga privasi data. Hydromart, halal dan higienis.", "items": ["Peta prospek", "Daftar kunjungan", "Izin kontak", "Rekap konversi"] }
+}

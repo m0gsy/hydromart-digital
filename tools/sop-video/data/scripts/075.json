@@ -1,0 +1,57 @@
+{
+  "no": "075",
+  "judul": "Pelayanan Konsumen",
+  "hook": "Pelanggan balik bukan cuma karena airnya, tapi juga karena cara kita melayani. Ini SOP nol tujuh lima, pelayanan konsumen.",
+  "steps": [
+    {
+      "t": "Sambut dengan sopan",
+      "say": "Sambut pelanggan dengan sopan dan ramah. Dengarkan apa kebutuhannya sampai selesai, tanpa memotong pembicaraan pelanggan.",
+      "icon": "hands"
+    },
+    {
+      "t": "Tanyakan kebutuhan",
+      "say": "Tanyakan berapa jumlah galon, diantar atau diambil, alamatnya, kapan waktunya, dan metode pembayaran yang dipilih.",
+      "icon": "galon"
+    },
+    {
+      "t": "Harga transparan",
+      "say": "Sampaikan harga dan ketentuan yang berlaku secara transparan kepada pelanggan, sebelum transaksi dilakukan, bukan sesudahnya.",
+      "icon": "check"
+    },
+    {
+      "t": "Periksa galon pelanggan",
+      "say": "Periksa galon pelanggan. Kalau wadah tidak layak, tolak dengan penjelasan yang sopan dan tawarkan solusi sesuai kebijakan.",
+      "icon": "galon+cross"
+    },
+    {
+      "t": "Proses sesuai SOP",
+      "say": "Jalankan pencucian, pengisian, penutupan, pembayaran, dan penyerahan sesuai SOP. Jaga pemisahan area kotor dan bersih.",
+      "icon": "drop"
+    },
+    {
+      "t": "Konfirmasi & bukti",
+      "say": "Konfirmasi jumlah dan total pembayaran. Berikan bukti transaksi, dan sampaikan estimasi pengiriman kalau pesanan diantar.",
+      "icon": "truck"
+    },
+    {
+      "t": "Tangani keluhan",
+      "say": "Tangani keluhan dengan empati, catat, dan eskalasi sesuai tingkat risiko. Terakhir, konfirmasi bahwa masalahnya sudah selesai.",
+      "icon": "phone"
+    }
+  ],
+  "warn": {
+    "t": "Jangan diskriminatif, jangan memaksa",
+    "say": "Dilarang bersikap diskriminatif atau memaksa pelanggan. Jangan juga membuat klaim mutu atau kesehatan tanpa dasar.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Catat layanan",
+    "say": "Simpan checklist layanan, bukti transaksi, catatan keluhan, dan umpan balik pelanggan. Hydromart, halal dan higienis.",
+    "items": [
+      "Checklist layanan",
+      "Bukti transaksi",
+      "Catatan keluhan",
+      "Umpan balik"
+    ]
+  }
+}

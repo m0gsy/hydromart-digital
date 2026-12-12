@@ -1,0 +1,16 @@
+{
+  "no": "015",
+  "judul": "Kebersihan Depot",
+  "hook": "Depot yang bersih bikin pelanggan percaya dan air tetap aman. Ini SOP nol satu lima, kebersihan depot.",
+  "steps": [
+    { "t": "Bersihkan sebelum buka", "say": "Sebelum buka, sapu dan pel area pelayanan serta area kerja.", "icon": "clock" },
+    { "t": "Area pelanggan rapi", "say": "Bersihkan halaman, pintu, kaca, jendela, meja, dan area pelanggan supaya nyaman.", "icon": "check" },
+    { "t": "Area produksi, alat khusus", "say": "Bersihkan area produksi pakai alat khusus yang tidak dipakai untuk toilet.", "icon": "eye" },
+    { "t": "Tumpahan langsung dilap", "say": "Segera bersihkan tumpahan air. Cegah genangan dan lantai licin.", "icon": "drop" },
+    { "t": "Sampah & saluran", "say": "Buang sampah tiap hari ke tempat sampah tertutup, dan bersihkan tempatnya berkala. Pastikan saluran pembuangan tidak tersumbat dan tidak berbau.", "icon": "cross" },
+    { "t": "Waspada hama", "say": "Periksa tanda hama seperti serangga atau tikus. Kalau ada, laporkan dan lakukan pengendalian yang aman.", "icon": "eye" },
+    { "t": "Produksi bebas barang lain", "say": "Jaga area produksi bebas dari barang pribadi, makanan, dan bahan kimia yang tidak diperlukan.", "icon": "stop" },
+    { "t": "Cek akhir sebelum tutup", "say": "Sebelum depot tutup, lakukan pemeriksaan akhir dan catat hasilnya.", "icon": "clipboard" }
+  ],
+  "outro": { "t": "Catat hasil cek", "say": "Catat kondisi lantai, halaman, area pelanggan dan produksi, sampah, drainase, serta hama. Hydromart, halal dan higienis.", "items": ["Lantai & halaman", "Area pelanggan/produksi", "Sampah & drainase", "Tanda hama"] }
+}

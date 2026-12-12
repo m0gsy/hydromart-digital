@@ -1,0 +1,16 @@
+{
+  "no": "016",
+  "judul": "Kebersihan Peralatan Depot",
+  "hook": "Alat yang kotor atau tertukar bisa membawa kuman ke air. Ini SOP nol satu enam, kebersihan peralatan depot.",
+  "steps": [
+    { "t": "Bersihkan tiap pakai", "say": "Bersihkan peralatan sebelum dan sesudah dipakai, sesuai fungsinya masing-masing.", "icon": "hands" },
+    { "t": "Pisahkan alat per area", "say": "Kain, sikat, ember, dan alat pembersih diberi kode atau dipisah untuk area produksi, pelanggan, dan toilet.", "icon": "check" },
+    { "t": "Sanitasi alat kontak", "say": "Peralatan yang kontak dengan galon atau air disanitasi pakai bahan yang sesuai, dengan takaran sesuai petunjuk.", "icon": "drop+check" },
+    { "t": "Jangan ditukar", "say": "Alat toilet jangan dipakai di area produksi, dan alat produksi jangan dipakai di toilet.", "icon": "cross" },
+    { "t": "Simpan di tempat khusus", "say": "Simpan alat kebersihan di tempat khusus yang kering dan terlindung.", "icon": "tank" },
+    { "t": "Periksa kondisi alat", "say": "Cek alat dari kerusakan, karat, bulu sikat rontok, atau kontaminasi.", "icon": "eye" },
+    { "t": "Ganti yang tidak layak", "say": "Alat yang sudah tidak layak langsung diganti, dan penggantiannya dicatat.", "icon": "plus" }
+  ],
+  "warn": { "t": "Kimia jauh dari kontak pangan", "say": "Jangan simpan bahan kimia pembersih bersama tutup galon, tisu, atau perlengkapan kontak pangan.", "icon": "stop" },
+  "outro": { "t": "Catat peralatan", "say": "Catat kondisi alat, pemisahan kode area, bahan sanitasi, penyimpanan, dan penggantian. Hydromart, halal dan higienis.", "items": ["Kondisi alat", "Kode pemisahan area", "Bahan sanitasi", "Penggantian alat"] }
+}

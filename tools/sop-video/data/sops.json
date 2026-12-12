@@ -1,0 +1,1737 @@
+[
+ {
+  "no": "001",
+  "judul": "AIR BAKU",
+  "tujuan": "Menjaga ketersediaan dan memastikan air baku yang diterima memenuhi kriteria penerimaan HYDROMART.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap malam sebelum depot tutup, periksa stok air baku melalui pipa transparan. Jika tidak tersedia, ketukan pada dinding tangki hanya boleh dipakai sebagai perkiraan kasar; jangan dijadikan satu-satunya dasar pemesanan.",
+   "Bandingkan stok dengan perkiraan kebutuhan operasional esok hari. Jika cukup, tidak perlu memesan. Jika menipis, pesan kepada supplier melalui telepon/WhatsApp minimal satu hari sebelumnya.",
+   "Jadwalkan kedatangan dengan cadangan waktu yang cukup. Contoh: jika stok diperkirakan habis pukul 10.00, target kedatangan pukul 06.00–07.00. Sesuaikan dengan jarak supplier dan kebutuhan depot.",
+   "Siapkan alat TDS dan pH yang bersih, terkalibrasi/terverifikasi, serta wadah sampel bersih. Saat truk tiba, foto identitas truk/tangki dan kondisi air yang dapat diamati.",
+   "Ambil sampel representatif dengan cara aman dan higienis. Periksa tampilan, bau, TDS dan pH. Catat hasil, waktu, nama supplier, dan dokumentasikan ke grup WA.",
+   "Terima air hanya jika memenuhi kriteria penerimaan tertulis HYDROMART. Jika keruh, berbau tidak normal, atau hasil uji di luar batas yang ditetapkan, tahan/tolak pengiriman dan minta penggantian. Jangan mencampur air yang ditolak dengan stok yang ada.",
+   "Setelah lolos, awasi pengisian ke tangki. Pastikan kedua tangki terisi sesuai kebutuhan/kapasitas aman, sambungan tidak bocor, dan truk mengosongkan muatan sesuai volume pesanan.",
+   "Minta tanda terima, catat volume dan waktu pengiriman, foto dokumen, lalu laporkan untuk pencocokan dan pembayaran."
+  ],
+  "diagram": [
+   "Cek stok",
+   "Pesan supplier",
+   "Truk tiba & ambil sampel",
+   "Uji dan putuskan",
+   "Isi tangki & dokumentasi"
+  ],
+  "frekuensi": "Setiap malam; setiap kedatangan supplier",
+  "catatan": "Stok, supplier, volume, hasil TDS/pH, pemeriksaan visual/bau, foto truk, tanda terima, keputusan terima/tolak.",
+  "perhatian": "Nilai TDS dan pH bukan bukti tunggal bahwa air aman diminum. Batas penerimaan harus ditetapkan berdasarkan karakter sumber air dan hasil uji laboratorium. Jangan mencicipi air baku. Gunakan alat ukur sesuai petunjuk dan verifikasi berkala.",
+  "extra": []
+ },
+ {
+  "no": "002",
+  "judul": "TANGKI AIR BIRU",
+  "tujuan": "Menjaga kebersihan tangki penampungan air baku serta mencegah endapan, lumut, dan kontaminasi.",
+  "eskalasi": "",
+  "langkah": [
+   "Minimal seminggu sekali, bersihkan area luar tangki dengan sikat/kain khusus. Lap body luar dan area sekitar tangki.",
+   "Buka tutup tangki dari luar dengan aman. Periksa kondisi air, tutup, ventilasi, dinding bagian dalam yang terlihat, serta kemungkinan benda asing atau endapan.",
+   "Lakukan pengurasan dan pembersihan terjadwal minimal setiap enam bulan, atau lebih cepat jika hasil pemeriksaan menunjukkan perlu.",
+   "Matikan dan isolasi pompa/aliran yang terhubung, cegah tangki terisi saat dibersihkan, lalu kuras melalui keran pembuangan.",
+   "Utamakan pembersihan dari luar menggunakan alat bertangkai panjang dan metode yang disetujui. Bilas dan sanitasi menggunakan bahan serta konsentrasi yang sesuai untuk tangki air minum.",
+   "JANGAN meminta karyawan masuk ke dalam tangki. Tangki adalah ruang terbatas; masuk hanya oleh personel terlatih dengan izin kerja, isolasi energi/aliran, uji atmosfer, ventilasi, pengawas, dan rencana penyelamatan.",
+   "Buang air bekas pembersihan secara aman. Bilas sampai tidak ada residu bahan pembersih/sanitasi sesuai prosedur yang tervalidasi.",
+   "Tutup kembali tangki rapat, pastikan keran kuras tertutup, isi dengan air baku yang diterima, dan periksa kebocoran.",
+   "Catat tanggal, petugas, metode, bahan yang digunakan, hasil pemeriksaan, dan foto sebelum/sesudah. Laporkan ke grup WA."
+  ],
+  "diagram": [
+   "Inspeksi tangki",
+   "Isolasi & kuras",
+   "Bersihkan dari luar",
+   "Bilas/sanitasi",
+   "Tutup, isi & catat"
+  ],
+  "frekuensi": "Mingguan; pengurasan minimal setiap 6 bulan atau sesuai hasil inspeksi",
+  "catatan": "Kondisi luar/dalam yang terlihat, tutup, ventilasi, endapan/lumut, tanggal sanitasi, petugas, foto.",
+  "perhatian": "Larangan masuk tangki berlaku untuk pekerjaan rutin. Pembersihan ruang terbatas memiliki risiko kekurangan oksigen, gas berbahaya, dan tenggelam. Hanya tim kompeten dengan prosedur ruang terbatas yang boleh melakukannya.",
+  "extra": []
+ },
+ {
+  "no": "003",
+  "judul": "TANGKI AIR STAINLESS",
+  "tujuan": "Menjaga kebersihan tangki penampungan air olahan dan memastikan sistem pengisian otomatis berfungsi.",
+  "eskalasi": "",
+  "langkah": [
+   "Jika pekerjaan memerlukan pembukaan atau pemeriksaan bagian dalam, hentikan pompa pengisian dan isolasi sumber listrik sesuai prosedur.",
+   "Bersihkan body luar tangki minimal seminggu sekali menggunakan kain dan bahan pembersih yang sesuai.",
+   "Periksa radar/float level otomatis, kabel, pelampung, dan respons pengisian. Pastikan tidak macet dan tidak menyebabkan tangki meluap atau pompa bekerja kering.",
+   "Buka tutup tangki dari luar dan periksa kondisi air, bau, endapan, kebersihan permukaan yang terlihat, serta kondisi tutup dan ventilasi.",
+   "Jika air tampak kotor, berbau tidak normal, atau terdapat endapan/biofilm, hentikan penggunaan air dari tangki tersebut dan laporkan untuk tindakan sanitasi serta pemeriksaan kualitas.",
+   "Pengurasan dan sanitasi dilakukan dengan metode yang disetujui untuk tangki air minum. Hindari masuk ke dalam tangki; bila masuk tidak dapat dihindari, wajib memakai prosedur ruang terbatas dan personel kompeten.",
+   "Setelah pembersihan, bilas sesuai prosedur, tutup tangki, pulihkan sistem, lalu periksa kebocoran dan fungsi radar.",
+   "Catat hasil pemeriksaan, kondisi radar, tindakan perbaikan, tanggal, dan foto. Laporkan ke grup WA."
+  ],
+  "diagram": [
+   "Matikan & isolasi",
+   "Bersihkan body",
+   "Periksa air & radar",
+   "Sanitasi bila perlu",
+   "Pulihkan & catat"
+  ],
+  "frekuensi": "Mingguan untuk body luar; pemeriksaan kondisi setiap jadwal inspeksi depot",
+  "catatan": "Kondisi air, bau, endapan, tutup/ventilasi, radar otomatis, kebocoran, tindakan sanitasi.",
+  "perhatian": "Jangan membuka atau membersihkan tangki ketika pompa/listrik belum diisolasi. Pembersihan bagian dalam mengikuti prosedur sanitasi dan keselamatan ruang terbatas.",
+  "extra": []
+ },
+ {
+  "no": "004",
+  "judul": "FILTER HYDRO 6000",
+  "tujuan": "Memastikan filter HYDRO 6000 bersih, tidak bocor, dan bekerja sesuai spesifikasi.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap hari sebelum bekerja, periksa dan lap body luar bagian atas dan bawah dengan kain bersih.",
+   "Periksa kebocoran pada body, baut, valve, pressure gauge (jika tersedia), dan seluruh sambungan pipa.",
+   "Kebocoran kecil hanya boleh ditangani jika aman, sumber tekanan sudah dihentikan/dilepas, dan petugas memahami sambungan. Jangan mengencangkan komponen bertekanan saat sistem berjalan.",
+   "Jika kebocoran besar, retak, tekanan tidak normal, atau ada kerusakan, hentikan sistem terkait dan hubungi HYDROMART Pusat/Teknisi HYDRO.",
+   "Lakukan backwash mengikuti instruksi teknis media dan konfigurasi instalasi, maksimal satu minggu sekali atau sesuai kebutuhan dan petunjuk teknisi. Pastikan air buangan dialirkan ke saluran yang sesuai.",
+   "Catat tanggal, durasi, kondisi air buangan, dan hasil backwash. Jangan menetapkan backwash hanya berdasarkan kebiasaan jika instruksi produsen menentukan parameter berbeda.",
+   "Penggantian media direncanakan maksimal dua tahun atau lebih cepat berdasarkan kapasitas, kualitas air baku, debit, tekanan, dan hasil evaluasi teknisi.",
+   "Catat riwayat media, backwash, perbaikan, dan laporkan ke grup WA."
+  ],
+  "diagram": [
+   "Inspeksi harian",
+   "Isolasi jika bocor",
+   "Evaluasi media",
+   "Catat & lapor"
+  ],
+  "frekuensi": "Pemeriksaan setiap hari; backwash paling lambat mingguan atau sesuai instruksi teknis",
+  "catatan": "Kebocoran, kondisi body, tekanan/debit bila ada alat, tanggal backwash, umur media, tindakan teknisi.",
+  "perhatian": "Jangan membuka housing atau sambungan saat bertekanan. Isolasi sistem dan lepaskan tekanan terlebih dahulu. Ikuti petunjuk pabrikan untuk backwash dan penggantian media.",
+  "extra": []
+ },
+ {
+  "no": "005",
+  "judul": "FILTER MICRON 10 INCH & 20 INCH",
+  "tujuan": "Menjaga kondisi cartridge filter dan mencegah penurunan debit atau kebocoran.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap hari periksa kondisi housing, body luar, sambungan, dan pipa. Lap bagian luar dengan kain bersih.",
+   "Periksa kebocoran, retak, dan perubahan tekanan/debit. Jika tersedia pressure gauge, catat tekanan sebelum dan sesudah filter.",
+   "Matikan pompa, tutup valve, dan lepaskan tekanan sebelum membuka housing.",
+   "Periksa cartridge 10 inch. Ganti bila kotor/jenuh, debit turun, atau beda tekanan mencapai batas penggantian yang ditetapkan teknisi. Acuan awal internal: evaluasi berkala, umumnya 2–3 bulan; dapat lebih cepat bila kotor.",
+   "Periksa cartridge 20 inch dengan cara yang sama. Acuan awal internal: evaluasi berkala, umumnya 5–6 bulan; dapat lebih cepat bila kotor. Verifikasi ukuran dan masa pakai sesuai kondisi aktual.",
+   "Gunakan cartridge baru dengan spesifikasi yang tepat. Pastikan O-ring bersih, terpasang benar, dan housing tertutup rapat.",
+   "Pulihkan aliran secara bertahap, periksa kebocoran, dan lakukan pembilasan sesuai petunjuk cartridge.",
+   "Catat tanggal penggantian, tipe cartridge, kondisi lama, petugas, dan laporkan ke grup WA."
+  ],
+  "diagram": [
+   "Periksa housing",
+   "Matikan & lepas tekanan",
+   "Evaluasi cartridge",
+   "Ganti & bilas",
+   "Catat tanggal"
+  ],
+  "frekuensi": "Pemeriksaan harian; penggantian berdasarkan kondisi dan batas waktu internal",
+  "catatan": "Kondisi cartridge, tekanan/debit bila tersedia, ukuran/jenis cartridge, tanggal pemasangan dan penggantian.",
+  "perhatian": "Jadwal 2–3 bulan dan 5–6 bulan adalah acuan pemeliharaan awal, bukan jaminan cartridge masih layak. Kondisi air, kapasitas, tekanan, dan spesifikasi produsen menjadi dasar utama.",
+  "extra": []
+ },
+ {
+  "no": "006",
+  "judul": "ULTRA FILTRASI (UF)",
+  "tujuan": "Menjaga membran UF dan housing tetap bersih serta berfungsi sesuai petunjuk produsen.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap hari, periksa body, housing, sambungan, valve, dan pipa UF dari kebocoran atau kerusakan.",
+   "Bersihkan permukaan luar alat menggunakan kain bersih. Jangan membuka housing saat sistem bertekanan.",
+   "Jadwalkan pembersihan membran berdasarkan petunjuk produsen, indikator kinerja, debit, tekanan, dan kualitas air; bukan semata-mata kebiasaan mingguan.",
+   "Jika prosedur produsen mengharuskan pelepasan membran, matikan pompa, isolasi aliran, lepaskan tekanan, dan gunakan sarung tangan/peralatan bersih.",
+   "Jangan menyemprot membran dengan tekanan tinggi atau air yang tidak sesuai. Gunakan metode pembilasan dan bahan pembersih yang secara khusus diizinkan produsen.",
+   "Area kerja dan alat harus bersih serta terlindung dari debu/kontaminasi. Jangan meletakkan membran di lantai atau area kotor.",
+   "Pasang kembali membran sesuai arah, posisi, seal, dan petunjuk produsen. Periksa kebocoran dan lakukan pembilasan awal sesuai instruksi.",
+   "Catat tanggal pembersihan, metode, bahan, kondisi membran, dan hasil pemeriksaan. Laporkan ke grup WA."
+  ],
+  "diagram": [
+   "Inspeksi UF",
+   "Isolasi sistem",
+   "Bersihkan sesuai manual",
+   "Pasang & bilas",
+   "Catat hasil"
+  ],
+  "frekuensi": "Pemeriksaan harian; pembersihan membran sesuai petunjuk produsen dan indikator kinerja",
+  "catatan": "Kebocoran, kondisi housing, debit/tekanan bila ada, tanggal pembersihan, metode dan bahan.",
+  "perhatian": "Jangan mengeluarkan membran dan menyemprotnya sembarangan. Tekanan, bahan kimia, serta sanitasi yang salah dapat merusak membran atau meninggalkan residu pada air.",
+  "extra": []
+ },
+ {
+  "no": "007",
+  "judul": "ULTRA VIOLET (UV)",
+  "tujuan": "Memastikan unit UV bekerja efektif sebagai bagian dari sistem pengolahan air.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap hari periksa body UV, kabel, indikator, sambungan pipa, dan kebocoran.",
+   "Catat jam operasional atau indikator umur lampu. Pastikan catatan mudah dibaca.",
+   "Ganti lampu saat mencapai batas umur operasional yang ditetapkan produsen atau lebih awal bila gagal berfungsi. Lampu yang masih menyala belum tentu menghasilkan intensitas UV memadai.",
+   "Periksa dan bersihkan quartz sleeve sesuai jadwal dan petunjuk produsen. Jangan menyentuh lampu/quartz dengan tangan telanjang bila manual melarang.",
+   "Pastikan debit aliran sesuai kapasitas unit UV dan lampu menerima suplai listrik yang stabil. Jika ada sensor/intensitas UV, periksa alarmnya.",
+   "Operasikan UV sesuai desain instalasi dan arahan teknisi. Jangan mengubah pola nyala hanya berdasarkan usia depot; dosis UV harus terpenuhi pada seluruh aliran air yang diproses.",
+   "Jika terjadi petir/badai, ikuti prosedur proteksi listrik depot dan rekomendasi teknisi. Jangan menyentuh kabel/peralatan dalam kondisi basah atau berbahaya.",
+   "Jika UV mati, alarm, bocor, atau hasil pemeriksaan tidak memenuhi persyaratan, hentikan pengisian dari jalur terkait sampai sistem dinyatakan layak.",
+   "Catat jam kerja, tanggal penggantian lampu, pemeriksaan sleeve, gangguan, dan laporkan ke grup WA."
+  ],
+  "diagram": [
+   "Periksa unit & jam",
+   "Periksa sleeve/debit",
+   "Pastikan UV efektif",
+   "Hentikan bila gagal",
+   "Catat & lapor"
+  ],
+  "frekuensi": "Pemeriksaan setiap hari; penggantian berdasarkan umur operasi produsen",
+  "catatan": "Jam operasi, status lampu/indikator, kondisi sleeve, debit, kebocoran, tanggal penggantian.",
+  "perhatian": "UV tidak menghilangkan semua kontaminan dan bukan pengganti sanitasi. Efektivitas bergantung pada dosis, kejernihan air, debit, kondisi sleeve, dan pemeliharaan. Ikuti desain teknis tervalidasi.",
+  "extra": []
+ },
+ {
+  "no": "008",
+  "judul": "PEMANAS AIR / WATER HEATER",
+  "tujuan": "Menjaga water heater bersih, aman, dan berfungsi sesuai kebutuhan sanitasi.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap hari periksa body luar water heater dan area sekitarnya.",
+   "Periksa bagian belakang alat dari debu, serangga, bangkai cicak, atau kotoran lain. Bersihkan hanya setelah sumber listrik diisolasi bila area dekat komponen listrik.",
+   "Periksa sambungan pipa dan body dari kebocoran.",
+   "Pastikan kabel, steker, stop kontak, grounding, dan pelindung listrik dalam kondisi baik. Jangan gunakan alat jika kabel terkelupas atau ada tanda korsleting.",
+   "Uji fungsi sesuai petunjuk alat pada titik penggunaan yang ditetapkan. Hindari kontak langsung dengan air panas untuk mencegah luka bakar.",
+   "Atur suhu hanya dalam rentang yang ditetapkan teknisi/produsen. Jangan mengubah setelan pengaman atau thermostat.",
+   "Jika terlalu panas, tidak panas, bocor, berbau terbakar, atau memicu listrik, matikan dan isolasi alat lalu hubungi HYDROMART Pusat/Teknisi.",
+   "Catat tanggal pemeriksaan, hasil uji, setelan sesuai spesifikasi, dan gangguan ke grup WA."
+  ],
+  "diagram": [
+   "Inspeksi body",
+   "Periksa listrik & pipa",
+   "Uji fungsi aman",
+   "Isolasi bila rusak",
+   "Catat & lapor"
+  ],
+  "frekuensi": "Pemeriksaan harian",
+  "catatan": "Kondisi body, area belakang, pipa, kabel/grounding, fungsi suhu, gangguan dan tindakan.",
+  "perhatian": "Air dan listrik berisiko menimbulkan sengatan. Jangan membuka komponen listrik saat terhubung. Pekerjaan kelistrikan hanya oleh petugas kompeten.",
+  "extra": []
+ },
+ {
+  "no": "009",
+  "judul": "MESIN POMPA AIR DEPOT",
+  "tujuan": "Memastikan pompa bekerja normal dan mengalirkan air sesuai kebutuhan.",
+  "eskalasi": "",
+  "langkah": [
+   "Sebelum operasional, periksa body pompa, dudukan, kabel, steker, dan area sekitar.",
+   "Pastikan sumber air tersedia dan valve berada pada posisi sesuai prosedur.",
+   "Pastikan pompa tidak bekerja tanpa air (dry running).",
+   "Nyalakan pompa sesuai urutan operasional. Dengarkan suara dan perhatikan getaran yang tidak normal.",
+   "Periksa sambungan pipa, seal, dan area pompa dari kebocoran.",
+   "Jika tekanan/debit turun, pompa panas, berisik, bergetar berlebihan, atau bocor, hentikan pompa bila aman dan laporkan.",
+   "Jangan membuka bagian listrik atau pompa saat terhubung. Perbaikan dilakukan teknisi yang kompeten.",
+   "Catat gangguan, waktu berhenti, dan tindakan perbaikan di laporan depot."
+  ],
+  "diagram": [
+   "Periksa pompa",
+   "Pastikan air tersedia",
+   "Operasikan & amati",
+   "Hentikan bila abnormal",
+   "Catat & lapor"
+  ],
+  "frekuensi": "Sebelum digunakan dan saat ada gangguan",
+  "catatan": "Kondisi listrik, sumber air, suara/getaran, kebocoran, tekanan/debit, tindakan.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "010",
+  "judul": "SIKAT GALON",
+  "tujuan": "Memastikan alat pencuci galon bersih dan digunakan secara higienis.",
+  "eskalasi": "",
+  "langkah": [
+   "Periksa kondisi sikat sebelum digunakan. Jangan gunakan sikat yang bulunya rontok, berkarat, berjamur, atau rusak.",
+   "Gunakan sikat khusus untuk galon dan pisahkan dari alat kebersihan lain.",
+   "Periksa galon terlebih dahulu. Pisahkan galon retak, pecah, berbau menyengat, berlumut berat, atau tidak layak pakai.",
+   "Bersihkan bagian luar, leher, mulut, dan bagian dalam galon menggunakan sikat yang sesuai.",
+   "Gunakan air dan bahan pembersih yang sesuai untuk peralatan kontak pangan. Ikuti takaran dan waktu kontak pada petunjuk bahan.",
+   "Bilas sampai tidak ada sisa kotoran maupun residu bahan pembersih.",
+   "Letakkan galon pada area bersih untuk proses sanitasi/pengisian berikutnya.",
+   "Setelah digunakan, cuci dan simpan sikat di tempat khusus yang bersih, kering, dan terlindung.",
+   "Ganti sikat yang sudah tidak layak. Catat bila ada kerusakan atau kebutuhan penggantian."
+  ],
+  "diagram": [
+   "Periksa galon & sikat",
+   "Sikat bagian luar/dalam",
+   "Bilas tuntas",
+   "Simpan sikat bersih",
+   "Pisahkan galon rusak"
+  ],
+  "frekuensi": "Setiap penggunaan; pemeriksaan alat setiap hari",
+  "catatan": "Kondisi sikat, bahan pembersih, pemisahan galon tidak layak, penggantian sikat.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "011",
+  "judul": "PENGISIAN GALON",
+  "tujuan": "Menyeragamkan proses pengisian galon agar higienis dan hasilnya layak diserahkan kepada pelanggan.",
+  "eskalasi": "",
+  "langkah": [
+   "Pastikan air hasil pengolahan dinyatakan memenuhi persyaratan operasional dan tidak ada alarm/gangguan pada sistem.",
+   "Pastikan galon telah dicuci dan disanitasi sesuai prosedur.",
+   "Pastikan nozzle dan area pengisian bersih serta telah disanitasi sesuai jadwal.",
+   "Cuci tangan sebelum menangani galon. Hindari menyentuh bagian dalam galon, tutup, dan ujung nozzle.",
+   "Tempatkan galon dengan stabil pada posisi pengisian yang benar.",
+   "Isi sesuai kapasitas dan metode alat. Hindari percikan, luapan, dan kontak silang.",
+   "Setelah pengisian, tutup segera dengan tutup bersih dan pasang segel sesuai standar.",
+   "Periksa kebocoran, kebersihan bagian luar, dan kondisi segel sebelum galon diserahkan.",
+   "Jika terjadi dugaan kontaminasi atau gangguan kualitas, hentikan pengisian dan ikuti SOP penanganan air tidak memenuhi standar."
+  ],
+  "diagram": [
+   "Pastikan air & area",
+   "Siapkan galon bersih",
+   "Isi higienis",
+   "Tutup & segel",
+   "Periksa hasil"
+  ],
+  "frekuensi": "Setiap pengisian",
+  "catatan": "Kebersihan galon/nozzle, status air, petugas, gangguan, dan tindakan koreksi.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "012",
+  "judul": "LEMARI GALON",
+  "tujuan": "Menjaga lemari pengisian tetap bersih, terlindung, dan berfungsi.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap hari bersihkan body luar, kaca, pintu, pegangan, dan bagian atas lemari.",
+   "Bersihkan bagian dalam, alas galon, dan area sekitar nozzle dengan alat khusus yang bersih.",
+   "Sanitasi nozzle dan permukaan kontak sesuai jadwal serta bahan yang disetujui.",
+   "Pastikan tidak ada debu, serangga, genangan, atau benda asing di dalam lemari.",
+   "Periksa pintu, engsel, lampu, kabel, dan instalasi listrik.",
+   "Periksa sambungan pipa dan nozzle dari kebocoran.",
+   "Pastikan lemari tertutup saat tidak digunakan dan tidak dipakai menyimpan barang yang tidak berkaitan dengan pengisian.",
+   "Laporkan kerusakan kepada Kepala Depot dan HYDROMART Pusat. Catat pemeriksaan."
+  ],
+  "diagram": [
+   "Bersihkan luar",
+   "Periksa listrik/pipa",
+   "Tutup dan gunakan",
+   "Catat gangguan"
+  ],
+  "frekuensi": "Setiap hari; sanitasi nozzle sesuai jadwal",
+  "catatan": "Kebersihan luar/dalam, nozzle, pintu, listrik, pipa, gangguan.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "014",
+  "judul": "PENEMPATAN GALON",
+  "tujuan": "Menjaga penyimpanan galon kosong dan terisi tetap rapi, bersih, dan aman.",
+  "eskalasi": "",
+  "langkah": [
+   "Pisahkan area galon kosong, galon siap isi, dan galon produk siap jual.",
+   "Tempatkan galon di area bersih, kering, terlindung dari sinar matahari langsung, bahan kimia, toilet, dan sumber kontaminasi.",
+   "Gunakan rak atau alas yang kuat, bersih, dan mudah dibersihkan.",
+   "Susun galon dalam posisi stabil dan sesuai kapasitas aman rak.",
+   "Jangan menumpuk galon melebihi batas aman atau menghalangi jalur keluar-masuk.",
+   "Pisahkan galon rusak, berbau, retak, atau milik pelanggan yang perlu dikembalikan.",
+   "Lakukan pemeriksaan jumlah dan kondisi galon setiap hari.",
+   "Catat kehilangan, kerusakan, atau selisih stok dan laporkan kepada Kepala Depot."
+  ],
+  "diagram": [
+   "Pisahkan kategori",
+   "Pilih area bersih",
+   "Susun aman",
+   "Periksa stok",
+   "Catat selisih"
+  ],
+  "frekuensi": "Setiap hari",
+  "catatan": "Jumlah galon per kategori, kondisi rak/alas, galon rusak/hilang, kebersihan area.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "015",
+  "judul": "KEBERSIHAN DEPOT",
+  "tujuan": "Memastikan seluruh area depot bersih, tertata, dan nyaman bagi pelanggan.",
+  "eskalasi": "",
+  "langkah": [
+   "Sebelum buka, sapu dan pel area pelayanan serta area kerja.",
+   "Bersihkan halaman, pintu, kaca, jendela, meja, dan area pelanggan.",
+   "Bersihkan area produksi menggunakan alat khusus yang tidak dipakai untuk toilet.",
+   "Segera bersihkan tumpahan air dan cegah genangan atau lantai licin.",
+   "Buang sampah setiap hari ke tempat sampah tertutup dan bersihkan tempat sampah secara berkala.",
+   "Pastikan saluran pembuangan tidak tersumbat dan tidak menimbulkan bau.",
+   "Periksa tanda hama seperti serangga atau tikus. Laporkan dan lakukan pengendalian yang aman.",
+   "Jaga area produksi bebas dari barang pribadi, makanan, dan bahan kimia yang tidak diperlukan.",
+   "Lakukan pemeriksaan akhir sebelum depot tutup dan catat hasilnya."
+  ],
+  "diagram": [
+   "Bersihkan sebelum buka",
+   "Rawat selama operasi",
+   "Periksa area",
+   "Checklist penutupan"
+  ],
+  "frekuensi": "Sebelum buka, selama operasional, dan sebelum tutup",
+  "catatan": "Kondisi lantai, halaman, area pelanggan/produksi, sampah, drainase, hama.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "016",
+  "judul": "KEBERSIHAN PERALATAN DEPOT",
+  "tujuan": "Menjaga peralatan kerja bersih dan mencegah kontaminasi silang.",
+  "eskalasi": "",
+  "langkah": [
+   "Bersihkan peralatan sebelum dan sesudah digunakan sesuai fungsi masing-masing.",
+   "Gunakan kain, sikat, ember, dan alat pembersih yang diberi kode/pemisahan untuk area produksi, pelanggan, dan toilet.",
+   "Sanitasi peralatan yang kontak dengan galon atau air menggunakan bahan yang sesuai dan takaran sesuai petunjuk.",
+   "Jangan menggunakan alat toilet untuk area produksi atau alat produksi untuk area toilet.",
+   "Simpan alat kebersihan di tempat khusus, kering, dan terlindung.",
+   "Periksa alat dari kerusakan, karat, bulu sikat rontok, atau kontaminasi.",
+   "Ganti alat yang tidak layak dan catat penggantiannya.",
+   "Jangan menyimpan bahan kimia pembersih bersama tutup galon, tisu, atau perlengkapan kontak pangan."
+  ],
+  "diagram": [
+   "Pisahkan alat",
+   "Bersihkan",
+   "Sanitasi sesuai fungsi",
+   "Keringkan & simpan",
+   "Ganti bila rusak"
+  ],
+  "frekuensi": "Sebelum/sesudah penggunaan; inspeksi harian",
+  "catatan": "Kondisi alat, pemisahan kode area, bahan sanitasi, penyimpanan, penggantian.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "017",
+  "judul": "KEBERSIHAN PENJAMAH GALON",
+  "tujuan": "Menjaga higiene pribadi karyawan yang menangani galon dan proses pengisian.",
+  "eskalasi": "",
+  "langkah": [
+   "Karyawan datang dalam kondisi bersih, menggunakan pakaian kerja bersih, dan menjaga kebersihan rambut serta kuku.",
+   "Cuci tangan menggunakan sabun dan air mengalir sebelum menangani galon dan setelah toilet, memegang sampah, uang, atau benda kotor.",
+   "Keringkan tangan dengan cara higienis sebelum kembali menangani area kontak produk.",
+   "Dilarang makan, merokok, meludah, atau melakukan kebiasaan yang dapat mencemari area produksi.",
+   "Jangan menyentuh bagian dalam galon, tutup bagian dalam, atau ujung nozzle.",
+   "Gunakan sarung tangan bersih bila prosedur pekerjaan mengharuskan; sarung tangan tidak menggantikan cuci tangan.",
+   "Karyawan dengan diare, muntah, demam, infeksi kulit terbuka, atau gejala yang berisiko mencemari produk wajib melapor dan tidak menangani produk sampai dinyatakan aman.",
+   "Tutup luka dengan penutup kedap air dan perlindungan sesuai.",
+   "Kepala Depot memeriksa kepatuhan sebelum dan selama operasional."
+  ],
+  "diagram": [
+   "Periksa kesiapan diri",
+   "Cuci tangan",
+   "Gunakan pakaian bersih",
+   "Tangani galon higienis",
+   "Laporkan kondisi sakit"
+  ],
+  "frekuensi": "Sebelum bekerja dan setiap kali berpotensi terjadi kontaminasi",
+  "catatan": "Kebersihan diri, cuci tangan, kondisi kesehatan yang relevan untuk keamanan pangan, kepatuhan APD.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "018",
+  "judul": "KEBERSIHAN TOILET / WC",
+  "tujuan": "Menjaga toilet bersih, tidak berbau, dan tidak menjadi sumber kontaminasi depot.",
+  "eskalasi": "",
+  "langkah": [
+   "Bersihkan toilet minimal satu kali sehari dan periksa berkala sesuai tingkat penggunaan.",
+   "Sikat kloset, lantai, dinding yang perlu, wastafel, keran, dan titik sentuh.",
+   "Pastikan sabun cuci tangan dan sarana pengering tangan tersedia.",
+   "Pastikan tempat sampah tertutup dan dikosongkan setiap hari.",
+   "Pastikan saluran pembuangan lancar, ventilasi baik, dan tidak ada genangan.",
+   "Simpan bahan kimia toilet di tempat khusus yang terpisah dari area produksi dan bahan kontak pangan.",
+   "Gunakan alat khusus toilet yang diberi tanda dan tidak digunakan di area lain.",
+   "Setelah membersihkan toilet, cuci tangan sebelum kembali ke area produksi.",
+   "Catat jadwal pembersihan dan nama petugas."
+  ],
+  "diagram": [
+   "Siapkan alat khusus",
+   "Bersihkan toilet",
+   "Cek saluran/ventilasi",
+   "Cuci tangan & catat"
+  ],
+  "frekuensi": "Minimal harian dan pemeriksaan berkala",
+  "catatan": "Jadwal, petugas, sabun, tempat sampah, saluran, kondisi bau/kebersihan.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "019",
+  "judul": "SERAGAM KARYAWAN DEPOT",
+  "tujuan": "Menjaga penampilan profesional, identitas, dan kebersihan pakaian kerja.",
+  "eskalasi": "",
+  "langkah": [
+   "Gunakan seragam HYDROMART selama jam kerja sesuai ketentuan depot.",
+   "Pastikan seragam bersih, rapi, tidak berbau, dan tidak robek.",
+   "Gunakan celana kerja yang sopan dan alas kaki yang aman serta tidak licin.",
+   "Gunakan perlengkapan pelindung sesuai jenis pekerjaan.",
+   "Ganti seragam bila terkena kotoran yang berpotensi mencemari area produksi.",
+   "Simpan pakaian pribadi terpisah dari area produksi dan perlengkapan kontak pangan.",
+   "Kepala Depot memeriksa kerapian seragam sebelum operasional.",
+   "Laporkan seragam yang rusak atau tidak layak untuk penggantian."
+  ],
+  "diagram": [
+   "Periksa seragam",
+   "Pastikan bersih & rapi",
+   "Ganti bila kotor",
+   "Kepala depot cek"
+  ],
+  "frekuensi": "Sebelum mulai bekerja; selama bekerja",
+  "catatan": "Kelengkapan seragam, kebersihan, alas kaki, perlengkapan pelindung.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "020",
+  "judul": "ABSENSI KARYAWAN DEPOT",
+  "tujuan": "Memastikan kehadiran dan jam kerja tercatat akurat.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap karyawan melakukan absensi masuk sendiri melalui sistem resmi yang ditetapkan perusahaan.",
+   "Lakukan absensi pulang setelah pekerjaan selesai.",
+   "Dilarang menitipkan absensi atau memanipulasi waktu kehadiran.",
+   "Datang sesuai jadwal. Jika terlambat, segera informasikan kepada Kepala Depot.",
+   "Jika sakit atau berhalangan, beri tahu Kepala Depot sesegera mungkin dan ikuti prosedur izin perusahaan.",
+   "Kepala Depot memeriksa data absensi harian dan mencatat ketidaksesuaian.",
+   "Koreksi kesalahan absensi harus disertai alasan dan persetujuan sesuai kewenangan.",
+   "Rekap bulanan disampaikan kepada bagian administrasi untuk penggajian."
+  ],
+  "diagram": [
+   "Datang sesuai jadwal",
+   "Absen masuk",
+   "Bekerja sesuai shift",
+   "Absen pulang",
+   "Kepala depot verifikasi"
+  ],
+  "frekuensi": "Setiap masuk/pulang; rekap bulanan",
+  "catatan": "Waktu masuk/pulang, keterlambatan, izin, koreksi, persetujuan.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "021",
+  "judul": "LAPORAN HARIAN DEPOT HYDROMART",
+  "tujuan": "Memastikan aktivitas operasional, penjualan, stok, dan kendala tercatat serta dilaporkan.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap depot mengisi laporan harian melalui POS atau format resmi perusahaan.",
+   "Catat tanggal, nama petugas, jumlah galon terjual, jumlah transaksi, dan omzet.",
+   "Pisahkan pembayaran tunai, transfer, dan metode lain sesuai laporan POS.",
+   "Catat jumlah pengiriman, galon kosong yang diterima, dan stok galon.",
+   "Catat stok tutup galon, tisu, dan perlengkapan operasional.",
+   "Catat pengeluaran beserta bukti dan persetujuan sesuai ketentuan.",
+   "Catat kondisi mesin, filter, tangki, UV, kebersihan, serta keluhan pelanggan.",
+   "Kepala Depot memeriksa kelengkapan dan kewajaran data sebelum dikirim.",
+   "Kirim laporan pada batas waktu yang ditentukan. Kendala kritis harus segera dilaporkan, tidak menunggu laporan akhir hari.",
+   "Simpan bukti transaksi dan dokumentasi sesuai kebijakan perusahaan."
+  ],
+  "diagram": [
+   "Kumpulkan data",
+   "Input POS & stok",
+   "Cocokkan kas",
+   "Kepala depot verifikasi",
+   "Kirim & arsipkan"
+  ],
+  "frekuensi": "Setiap hari pada waktu yang ditetapkan manajemen",
+  "catatan": "Penjualan, omzet, transaksi, pembayaran, pengiriman, stok, biaya, kondisi mesin, komplain, petugas.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "022",
+  "judul": "PENGISIAN DAN ANTAR GALON KONSUMEN",
+  "tujuan": "Memastikan pesanan diterima, disiapkan, dikirim, dan diselesaikan dengan benar.",
+  "eskalasi": "",
+  "langkah": [
+   "Terima pesanan dari pelanggan melalui telepon, WhatsApp, atau langsung di depot.",
+   "Catat nama, nomor kontak, alamat, jumlah galon, waktu, dan catatan khusus.",
+   "Konfirmasi ketersediaan stok dan estimasi waktu pengiriman kepada pelanggan.",
+   "Siapkan galon yang telah dicuci, diisi, ditutup, disegel, dan diperiksa.",
+   "Cocokkan jumlah galon dengan pesanan sebelum dimuat.",
+   "Pastikan kendaraan dan rak/bak angkut layak, galon terikat aman, dan muatan tidak melebihi kapasitas kendaraan.",
+   "Kurir menggunakan helm dan mematuhi aturan lalu lintas. Jangan mengendarai kendaraan secara ugal-ugalan.",
+   "Serahkan pesanan dengan sopan, konfirmasi jumlah, dan terima pembayaran sesuai prosedur.",
+   "Catat pembayaran, galon kosong yang dikembalikan, dan status pesanan pada POS.",
+   "Jika terlambat, salah alamat, atau ada kendala, segera informasikan kepada pelanggan dan Kepala Depot."
+  ],
+  "diagram": [
+   "Terima & catat pesanan",
+   "Siapkan & cek galon",
+   "Muat dengan aman",
+   "Antar & serahkan",
+   "Catat pembayaran"
+  ],
+  "frekuensi": "Setiap pesanan",
+  "catatan": "Data pelanggan, jumlah, waktu, status kirim, pembayaran, galon kosong, kendala.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "023",
+  "judul": "PENGISIAN AIR GALON DI DEPOT",
+  "tujuan": "Menetapkan urutan teknis pengisian di lokasi depot, dari kesiapan sistem sampai produk siap diserahkan.",
+  "eskalasi": "",
+  "langkah": [
+   "Sebelum mulai, pastikan seluruh sistem pengolahan, tangki, pompa, filter, UF, dan UV beroperasi sesuai standar.",
+   "Pastikan tidak ada hasil uji gagal, alarm, kebocoran, atau pekerjaan perawatan yang belum diselesaikan.",
+   "Pastikan area pengisian, nozzle, lemari, dan alat bantu telah dibersihkan dan disanitasi sesuai jadwal.",
+   "Pastikan galon telah dicuci, diperiksa, dan dinyatakan layak.",
+   "Tempatkan galon dengan stabil pada posisi pengisian.",
+   "Alirkan air sesuai prosedur mesin. Hindari menyentuh bagian kontak produk dan mencegah percikan/kontaminasi silang.",
+   "Setelah selesai, tutup dan segel galon segera menggunakan bahan bersih yang disimpan terlindung.",
+   "Periksa kondisi akhir, kebocoran, kebersihan, dan segel.",
+   "Jika sistem pengolahan/UV gagal atau ada dugaan kontaminasi, hentikan produksi dan ikuti SOP air tidak memenuhi standar.",
+   "Catat gangguan produksi dan laporkan kepada Kepala Depot."
+  ],
+  "diagram": [
+   "Cek kesiapan sistem",
+   "Siapkan area & galon",
+   "Isi sesuai prosedur",
+   "Tutup, segel & cek",
+   "Hentikan bila gagal"
+  ],
+  "frekuensi": "Setiap proses produksi/pengisian",
+  "catatan": "Status sistem, kebersihan area/nozzle, kelayakan galon, gangguan, petugas.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "024",
+  "judul": "PEMBAYARAN AIR GALON",
+  "tujuan": "Menjamin transaksi pelanggan akurat, transparan, dan tercatat.",
+  "eskalasi": "",
+  "langkah": [
+   "Gunakan harga jual resmi yang berlaku di depot dan informasikan kepada pelanggan.",
+   "Input jumlah galon dan transaksi pada POS sebelum atau saat pembayaran.",
+   "Terima pembayaran melalui metode yang diizinkan perusahaan.",
+   "Untuk tunai, hitung uang dan kembalian di hadapan pelanggan.",
+   "Untuk transfer, verifikasi dana masuk melalui kanal resmi; jangan hanya mengandalkan tangkapan layar bukti transfer.",
+   "Berikan bukti transaksi jika tersedia.",
+   "Catat transaksi langganan/piutang hanya sesuai kebijakan dan kewenangan.",
+   "Seluruh uang penjualan disimpan pada tempat kas yang ditetapkan dan tidak digunakan untuk kepentingan pribadi.",
+   "Pengeluaran depot wajib dicatat dan dilengkapi bukti serta persetujuan sesuai batas kewenangan.",
+   "Pada akhir shift, cocokkan kas tunai, transfer, dan POS. Laporkan setiap selisih kepada Kepala Depot/Supervisor."
+  ],
+  "diagram": [
+   "Informasikan harga",
+   "Input transaksi",
+   "Terima & verifikasi",
+   "Berikan bukti",
+   "Rekonsiliasi kas"
+  ],
+  "frekuensi": "Setiap transaksi; rekonsiliasi setiap akhir shift/hari",
+  "catatan": "Nomor transaksi, jumlah galon, harga, metode bayar, bukti, kas akhir, selisih.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "025",
+  "judul": "STOK GALON, TUTUP GALON & TISU",
+  "tujuan": "Menjaga persediaan tersedia, terlindung, dan tercatat.",
+  "eskalasi": "",
+  "langkah": [
+   "Periksa stok galon kosong, galon siap jual, tutup galon, dan tisu setiap hari.",
+   "Hitung stok fisik dan cocokkan dengan catatan/POS.",
+   "Pisahkan galon milik depot dan pelanggan sesuai sistem pencatatan.",
+   "Catat galon rusak, pecah, hilang, atau tidak layak.",
+   "Simpan tutup galon dan tisu di tempat bersih, kering, tertutup, dan tidak langsung menyentuh lantai.",
+   "Jauhkan bahan kontak produk dari bahan kimia, toilet, debu, dan hama.",
+   "Catat barang masuk dan keluar.",
+   "Ajukan pemesanan sebelum stok mencapai batas minimum yang ditetapkan.",
+   "Kepala Depot memeriksa stok mingguan dan menindaklanjuti selisih."
+  ],
+  "diagram": [
+   "Hitung stok",
+   "Cocokkan catatan",
+   "Pisahkan & simpan",
+   "Pesan sebelum minimum",
+   "Laporkan selisih"
+  ],
+  "frekuensi": "Hitung harian; verifikasi mingguan",
+  "catatan": "Stok awal, masuk, keluar, rusak/hilang, stok akhir, batas minimum, permintaan.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "026",
+  "judul": "MOTOR ANGKUTAN GALON",
+  "tujuan": "Memastikan kendaraan pengiriman aman dan layak jalan.",
+  "eskalasi": "",
+  "langkah": [
+   "Sebelum digunakan, periksa ban, tekanan angin, rem, lampu, sein, klakson, spion, dan bahan bakar.",
+   "Periksa kondisi oli dan jadwal servis sesuai buku kendaraan.",
+   "Pastikan STNK dan dokumen berkendara tersedia serta pengendara memiliki SIM yang sesuai.",
+   "Pengendara wajib memakai helm standar dan mematuhi aturan lalu lintas.",
+   "Periksa dudukan/bak dan pengikat galon. Pastikan tidak ada bagian yang longgar atau tajam.",
+   "Jangan membawa muatan melebihi kapasitas yang diizinkan pabrikan atau ketentuan hukum.",
+   "Gunakan motor untuk kepentingan operasional sesuai izin.",
+   "Bersihkan motor secara berkala dan lakukan servis sesuai jadwal.",
+   "Catat bensin, servis, perbaikan, kilometer, dan kerusakan.",
+   "Jika rem, ban, lampu, atau komponen keselamatan tidak layak, jangan gunakan motor sampai diperbaiki."
+  ],
+  "diagram": [
+   "Inspeksi kendaraan",
+   "Muat sesuai kapasitas",
+   "Kirim dengan aman",
+   "Catat servis"
+  ],
+  "frekuensi": "Sebelum digunakan; servis sesuai jadwal kendaraan",
+  "catatan": "Kondisi ban/rem/lampu, dokumen, pengendara, muatan, kilometer, BBM, servis.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "027",
+  "judul": "BAK BESI GALON",
+  "tujuan": "Menjaga bak/rak angkut galon kuat, bersih, dan tidak merusak kendaraan atau galon.",
+  "eskalasi": "",
+  "langkah": [
+   "Periksa bak besi sebelum kendaraan digunakan.",
+   "Pastikan rangka, las, baut, dudukan, dan pengikat tidak retak atau longgar.",
+   "Periksa bagian tajam, karat berlebihan, dan permukaan yang dapat merusak galon.",
+   "Bersihkan debu, lumpur, dan kotoran. Lakukan pembersihan mingguan atau lebih sering bila kotor.",
+   "Pastikan cat pelindung tidak mengelupas dan tidak ada serpihan yang berpotensi mencemari/merusak galon.",
+   "Jangan gunakan bak yang patah, berubah bentuk, atau tidak aman.",
+   "Jangan memodifikasi bak sehingga melampaui kapasitas kendaraan.",
+   "Laporkan kerusakan dan lakukan perbaikan oleh petugas kompeten sebelum digunakan kembali."
+  ],
+  "diagram": [
+   "Periksa rangka",
+   "Bersihkan",
+   "Pastikan pengikat aman",
+   "Catat perbaikan"
+  ],
+  "frekuensi": "Sebelum digunakan; pembersihan minimal mingguan",
+  "catatan": "Kondisi rangka/las/baut, karat, kebersihan, pengikat, perbaikan.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "028",
+  "judul": "KARYAWAN DEPOT",
+  "tujuan": "Menetapkan tanggung jawab, perilaku kerja, disiplin, dan standar pelayanan.",
+  "eskalasi": "",
+  "langkah": [
+   "Setiap karyawan memahami uraian tugas, jadwal, dan SOP sesuai pekerjaannya.",
+   "Datang tepat waktu, melakukan absensi sendiri, dan menggunakan seragam bersih.",
+   "Menjaga kebersihan diri, area kerja, peralatan, serta mutu produk.",
+   "Melayani pelanggan dengan ramah, sopan, dan tidak membeda-bedakan.",
+   "Melaksanakan instruksi Kepala Depot dan melaporkan kondisi yang dapat mengganggu keselamatan atau kualitas produk.",
+   "Tidak meninggalkan depot tanpa izin sesuai prosedur.",
+   "Tidak tidur, bermain ponsel untuk urusan pribadi, atau melakukan kegiatan yang mengganggu pekerjaan saat bertugas.",
+   "Dilarang memanipulasi penjualan/absensi, mengambil uang, menggunakan aset tanpa izin, atau mengabaikan prosedur keamanan pangan.",
+   "Keluhan pelanggan ditangani dengan mendengarkan, mencatat, dan meneruskan kepada Kepala Depot.",
+   "Kepala Depot melakukan pembinaan dan evaluasi. Tindakan disiplin mengikuti peraturan perusahaan dan ketentuan ketenagakerjaan yang berlaku."
+  ],
+  "diagram": [
+   "Pahami tugas",
+   "Hadir & siap kerja",
+   "Jalankan SOP",
+   "Layani pelanggan",
+   "Evaluasi & pembinaan"
+  ],
+  "frekuensi": "Setiap hari; evaluasi berkala",
+  "catatan": "Absensi, kepatuhan SOP, pelayanan, kebersihan, produktivitas, pembinaan dan pelanggaran.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "029",
+  "judul": "PEMERIKSAAN KUALITAS AIR HASIL PRODUKSI",
+  "tujuan": "Memastikan air hasil pengolahan memenuhi persyaratan kualitas air minum yang berlaku sebelum dijual.",
+  "eskalasi": "",
+  "langkah": [
+   "Tetapkan parameter pemeriksaan, metode, batas penerimaan, frekuensi, dan penanggung jawab berdasarkan peraturan yang berlaku serta program QC HYDROMART.",
+   "Setiap hari lakukan pemeriksaan operasional yang sesuai: tampilan, bau, kondisi proses, indikator alat, serta parameter lapangan yang telah ditetapkan.",
+   "Gunakan alat ukur yang sesuai, terawat, dan diverifikasi/ dikalibrasi sesuai jadwal.",
+   "Catat hasil pengukuran, tanggal, jam, titik sampling, nama petugas, dan kondisi proses.",
+   "Pengujian laboratorium untuk parameter yang tidak dapat dinilai dengan alat lapangan—termasuk mikrobiologi—dilakukan melalui laboratorium yang kompeten sesuai jadwal QC.",
+   "Jika hasil tidak memenuhi batas penerimaan atau ada dugaan kontaminasi, hentikan pengisian/penjualan dari jalur terdampak, amankan produk, dan laporkan.",
+   "Lakukan investigasi penyebab, perbaikan, sanitasi atau penggantian komponen sesuai hasil evaluasi.",
+   "Produksi dilanjutkan setelah verifikasi menunjukkan kondisi kembali memenuhi persyaratan dan disetujui pihak berwenang."
+  ],
+  "diagram": [
+   "Tetapkan standar QC",
+   "Uji air produksi",
+   "Catat hasil",
+   "Tahan bila gagal",
+   "Verifikasi sebelum lanjut"
+  ],
+  "frekuensi": "Pemeriksaan operasional harian; laboratorium sesuai program dan peraturan",
+  "catatan": "Hasil uji, alat, titik sampling, waktu, petugas, hasil lab, tindakan koreksi dan persetujuan buka kembali.",
+  "perhatian": "Jangan menetapkan standar kualitas hanya dari TDS atau pH. Gunakan persyaratan air minum yang berlaku dan parameter laboratorium yang relevan.",
+  "extra": []
+ },
+ {
+  "no": "030",
+  "judul": "SANITASI LEMARI PENGISIAN GALON",
+  "tujuan": "Menetapkan sanitasi terjadwal pada area dan komponen yang kontak dengan galon/air.",
+  "eskalasi": "",
+  "langkah": [
+   "Siapkan area dan alat sanitasi khusus yang bersih.",
+   "Pisahkan produk, tutup galon, dan perlengkapan bersih dari area yang sedang dibersihkan.",
+   "Matikan peralatan yang perlu diisolasi sesuai petunjuk keselamatan.",
+   "Bersihkan kotoran yang terlihat dari permukaan dalam, alas, pintu, dan area nozzle.",
+   "Gunakan bahan sanitasi yang disetujui untuk permukaan kontak pangan dengan konsentrasi dan waktu kontak sesuai label/prosedur tervalidasi.",
+   "Bilas jika diwajibkan oleh petunjuk bahan. Jangan mencampur bahan kimia.",
+   "Pastikan tidak ada residu, bau kimia, genangan, atau benda asing.",
+   "Pulihkan alat, tutup lemari, dan lakukan pemeriksaan sebelum digunakan kembali.",
+   "Catat tanggal, bahan, konsentrasi, waktu kontak, petugas, dan hasil pemeriksaan."
+  ],
+  "diagram": [
+   "Siapkan area",
+   "Bersihkan kotoran",
+   "Sanitasi sesuai label",
+   "Bilas bila diwajibkan",
+   "Periksa & catat"
+  ],
+  "frekuensi": "Setiap jadwal sanitasi dan setelah terjadi kontaminasi",
+  "catatan": "Area/nozzle, bahan dan konsentrasi, waktu kontak, pembilasan, petugas.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "031",
+  "judul": "PENCUCIAN GALON",
+  "tujuan": "Menyeragamkan pencucian galon pelanggan sebelum proses sanitasi dan pengisian.",
+  "eskalasi": "",
+  "langkah": [
+   "Periksa galon dan pisahkan galon retak, pecah, berubah bentuk, berbau menyengat, atau tidak dapat dibersihkan.",
+   "Kosongkan sisa isi dan lepaskan tutup/segel bekas.",
+   "Gunakan air dan bahan pembersih yang sesuai untuk peralatan kontak pangan.",
+   "Cuci bagian luar, leher, mulut, dasar, dan bagian dalam menggunakan alat khusus galon.",
+   "Perhatikan area leher dan dasar yang sering menahan kotoran.",
+   "Bilas sampai seluruh kotoran dan residu bahan pembersih hilang.",
+   "Lanjutkan sanitasi sesuai prosedur yang ditetapkan, termasuk konsentrasi dan waktu kontak.",
+   "Tiriskan dan simpan di area bersih terlindung sebelum pengisian.",
+   "Jangan gunakan kembali galon yang tetap berbau, kotor, atau tidak layak setelah pencucian. Catat dan pisahkan."
+  ],
+  "diagram": [
+   "Inspeksi galon",
+   "Cuci seluruh bagian",
+   "Bilas tuntas",
+   "Sanitasi & tiriskan",
+   "Lolos atau tolak"
+  ],
+  "frekuensi": "Setiap galon sebelum pengisian",
+  "catatan": "Kondisi galon, proses cuci/bilas/sanitasi, bahan, galon ditolak.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "032",
+  "judul": "PENANGANAN AIR TIDAK MEMENUHI STANDAR",
+  "tujuan": "Mencegah air yang diduga tidak memenuhi persyaratan digunakan atau dijual.",
+  "eskalasi": "",
+  "langkah": [
+   "Segera hentikan proses pengisian atau distribusi dari jalur/tangki yang terdampak.",
+   "Berikan tanda larangan penggunaan pada tangki, jalur, atau produk yang dicurigai.",
+   "Pisahkan dan amankan produk terdampak. Jangan mencampur, mengencerkan, atau menjualnya.",
+   "Laporkan segera kepada Kepala Depot, Supervisor, dan fungsi QC/HYDROMART Pusat.",
+   "Catat waktu kejadian, lokasi, nomor batch/periode, hasil uji, kondisi proses, dan produk yang mungkin terdampak.",
+   "Lakukan pengambilan sampel dan pemeriksaan ulang melalui metode yang sesuai.",
+   "Identifikasi penyebab: air baku, tangki, filter, UF, UV, sanitasi, atau kesalahan proses.",
+   "Lakukan tindakan koreksi oleh petugas kompeten dan sanitasi/penggantian komponen bila diperlukan.",
+   "Produk/jalur hanya boleh digunakan kembali setelah hasil verifikasi memenuhi persyaratan dan ada persetujuan pihak berwenang.",
+   "Dokumentasikan investigasi, tindakan, hasil verifikasi, dan pencegahan agar tidak berulang."
+  ],
+  "diagram": [
+   "Hentikan & tahan",
+   "Tandai dan laporkan",
+   "Uji & investigasi",
+   "Perbaiki penyebab",
+   "Verifikasi sebelum buka"
+  ],
+  "frekuensi": "Setiap kali ditemukan hasil gagal atau dugaan kontaminasi",
+  "catatan": "Waktu, lokasi, hasil uji, produk terdampak, tindakan penahanan, penyebab, verifikasi dan persetujuan.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "033",
+  "judul": "PENGAMBILAN SAMPEL & UJI LABORATORIUM",
+  "tujuan": "Memastikan sampel mewakili kondisi air dan hasil laboratorium dapat ditelusuri.",
+  "eskalasi": "",
+  "langkah": [
+   "Susun jadwal dan titik sampling: air baku, titik antara bila diperlukan, dan air hasil produksi.",
+   "Gunakan laboratorium yang kompeten/terakreditasi sesuai kebutuhan pengujian dan ketentuan yang berlaku.",
+   "Koordinasikan jenis parameter, wadah, pengawet, volume, suhu, dan waktu pengiriman dengan laboratorium sebelum mengambil sampel.",
+   "Gunakan wadah steril/khusus dari laboratorium untuk parameter mikrobiologi. Jangan membilas wadah steril.",
+   "Ambil sampel secara aseptik oleh petugas terlatih pada titik sampling yang ditetapkan.",
+   "Label setiap sampel dengan kode, titik, tanggal, jam, nama petugas, dan parameter yang diminta.",
+   "Simpan dan kirim sesuai suhu serta batas waktu yang ditetapkan laboratorium. Jaga rantai penguasaan sampel.",
+   "Catat formulir serah terima dan bukti pengiriman.",
+   "Simpan laporan laboratorium dan bandingkan dengan persyaratan yang berlaku.",
+   "Jika hasil tidak memenuhi persyaratan, jalankan SOP penanganan air tidak memenuhi standar dan lakukan pengujian ulang sesuai arahan QC."
+  ],
+  "diagram": [
+   "Rencanakan titik & uji",
+   "Siapkan wadah",
+   "Ambil secara aseptik",
+   "Kirim sesuai syarat"
+  ],
+  "frekuensi": "Sesuai program QC dan ketentuan yang berlaku",
+  "catatan": "Jadwal, titik sampling, kode sampel, parameter, petugas, suhu/waktu kirim, hasil lab.",
+  "perhatian": "",
+  "extra": []
+ },
+ {
+  "no": "034",
+  "judul": "PENGISIAN GALON BERBAHAN PET",
+  "tujuan": "Memastikan wadah PET yang digunakan memang dirancang dan disetujui untuk penggunaan ulang air minum, serta diisi secara higienis tanpa merusak kemasan.",
+  "eskalasi": "",
+  "langkah": [
+   "Pastikan wadah tercantum dalam daftar kemasan PET guna ulang yang disetujui HYDROMART, lengkap dengan spesifikasi produsen dan batas penggunaan/pencucian.",
+   "Periksa identitas/jenis wadah, kondisi fisik, kebersihan, bau, kejernihan, perubahan bentuk, retak, goresan dalam, dan kondisi leher serta ulir tutup.",
+   "Tolak wadah yang tidak jelas asalnya, wadah PET sekali pakai, retak, berubah bentuk, berbau, kusam berat, terkontaminasi, atau tidak sesuai spesifikasi. Beri tanda dan pisahkan.",
+   "Cuci dan sanitasi hanya dengan metode, bahan, konsentrasi, suhu, dan waktu kontak yang telah divalidasi untuk material PET. Jangan gunakan air panas atau bahan kimia yang dapat merusak PET.",
+   "Bilas sesuai prosedur tervalidasi. Pastikan tidak ada residu pembersih, serpihan, atau benda asing. Jangan mengelap bagian dalam dengan kain.",
+   "Isi di ruang/lemari pengisian yang telah disanitasi, dengan nozzle higienis. Hindari kontak tangan dengan bagian dalam wadah dan mulut pengisian.",
+   "Gunakan tutup baru yang kompatibel dan segel sesuai standar. Periksa kebocoran, kejernihan, dan kondisi akhir kemasan.",
+   "Catat jumlah wadah diterima/ditolak, alasan penolakan, petugas, waktu, dan tindakan. Laporkan wadah yang dicurigai tidak aman kepada Kepala Depot."
+  ],
+  "diagram": [
+   "Verifikasi jenis PET",
+   "Inspeksi wadah",
+   "Tolak bila tak layak",
+   "Isi higienis & tutup",
+   "Periksa akhir & catat"
+  ],
+  "frekuensi": "Setiap wadah PET sebelum dicuci dan diisi; validasi proses saat awal penerapan dan setiap perubahan bahan/alat.",
+  "catatan": "Daftar kemasan PET yang disetujui, checklist inspeksi, catatan pencucian/sanitasi, jumlah wadah ditolak, dan catatan pengisian. PENTING: PET sekali pakai tidak boleh digunakan ulang hanya karena bentuknya menyerupai galon. Penggunaan ulang hanya untuk wadah yang memang dirancang dan disetujui untuk itu, dengan prosedur pencucian/sanitasi yang tervalidasi.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Galon PET guna ulang yang dinyatakan food-grade dan kompatibel dengan proses pencucian serta pengisian depot. Botol PET sekali pakai/minuman kemasan tidak boleh otomatis diperlakukan sebagai galon isi ulang.",
+   "Penanggung jawab: Petugas pengisian melakukan inspeksi dan pengisian; Kepala Depot memastikan jenis wadah disetujui, prosedur tervalidasi, dan catatan tersedia; QC/Pusat menetapkan daftar wadah yang diperbolehkan."
+  ]
+ },
+ {
+  "no": "035",
+  "judul": "MENGATASI KOMPLEN KONSUMEN",
+  "tujuan": "Menangani keluhan secara cepat, sopan, konsisten, terdokumentasi, dan berorientasi pada keselamatan konsumen serta perbaikan proses.",
+  "eskalasi": "",
+  "langkah": [
+   "Dengarkan tanpa memotong pembicaraan. Sampaikan empati dan terima kasih atas informasi konsumen. Jangan menyalahkan konsumen, berdebat, atau menjanjikan hasil investigasi sebelum fakta diperiksa.",
+   "Catat nama/kontak konsumen dengan persetujuan, alamat/area, waktu keluhan, produk/galon, jumlah, tanggal dan perkiraan waktu pembelian/pengisian, nomor nota bila ada, serta kronologi.",
+   "Tanyakan gejala/temuan secara netral: bau, rasa, warna, partikel, tutup bocor, kondisi galon, keterlambatan, atau isu transaksi. Jangan meminta konsumen mencicipi produk yang dicurigai.",
+   "Jika terkait dugaan mutu air atau keamanan: segera hentikan penjualan dari sumber/lot/proses yang dicurigai, beri status TAHAN, amankan sampel/produk terkait, dan hubungi QC serta Supervisor. Jangan menunggu keluhan kedua.",
+   "Jika ada dugaan sakit setelah konsumsi, sarankan konsumen mencari pertolongan tenaga kesehatan. Catat informasi tanpa membuat diagnosis atau menyimpulkan sebab. Segera eskalasi ke QC/Manajemen.",
+   "Periksa catatan produksi, pemeriksaan harian, supplier, waktu pengisian, sanitasi, operator, pengiriman, dan keluhan serupa. Lakukan sampling/pengujian melalui QC bila diperlukan.",
+   "Berikan nomor tiket/konfirmasi penerimaan dan sampaikan waktu pembaruan yang realistis. Berikan solusi sesuai kewenangan, misalnya penggantian/refund setelah arahan atasan dan tanpa menghapus bukti.",
+   "Tutup keluhan setelah konsumen diberi kabar hasil tindak lanjut. Catat akar masalah, tindakan koreksi, PIC, tenggat, dan verifikasi agar kejadian tidak berulang."
+  ],
+  "diagram": [
+   "Ada risiko Terima & dengarkan mutu/kesehatan?",
+   "Tahan produk & Catat detail keluhan eskalasi QC",
+   "Konfirmasi & tutup Investigasi & solusi tiket"
+  ],
+  "frekuensi": "Setiap keluhan; tinjau tren keluhan minimal mingguan oleh Kepala Depot/Supervisor.",
+  "catatan": "Form keluhan/tiket, bukti transaksi, foto bila ada, sampel terkait, hasil investigasi, komunikasi, keputusan solusi, dan tindakan koreksi. Keluhan dugaan kontaminasi atau gangguan kesehatan diperlakukan sebagai isu keselamatan: tahan produk/proses terkait dan eskalasi segera. Kerahasiaan data konsumen wajib dijaga.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Keluhan terkait rasa/bau/warna air, kondisi galon/tutup, keterlambatan pengiriman, volume, pembayaran, pelayanan, dan dugaan gangguan kesehatan.",
+   "Penanggung jawab: Petugas menerima dan mencatat; Kepala Depot mengendalikan respons awal; Supervisor/Customer Service menindaklanjuti; QC menangani dugaan masalah mutu; Manajemen memutuskan kompensasi/penarikan bila diperlukan."
+  ]
+ },
+ {
+  "no": "036",
+  "judul": "CEK KUALITAS AIR MINUM SEBELUM DIJUAL SETIAP HARI",
+  "tujuan": "Memastikan pemeriksaan operasional dilakukan sebelum penjualan dimulai dan air hanya dilepas bila seluruh prasyarat mutu serta sanitasi yang ditetapkan HYDROMART terpenuhi.",
+  "eskalasi": "",
+  "langkah": [
+   "Sebelum depot buka, periksa kondisi area produksi, tangki, pipa, filter, UF, UV, sambungan, nozzle, lemari pengisian, serta kebersihan wadah dan alat. Pastikan tidak ada kebocoran atau pekerjaan perawatan yang belum ditutup.",
+   "Pastikan sumber air baku yang digunakan berstatus diterima dan tidak ada instruksi tahan dari QC/Manajemen. Periksa catatan penerimaan air baku dan kejadian sejak pemeriksaan terakhir.",
+   "Jalankan sistem sesuai urutan start-up dan waktu pembilasan yang ditetapkan teknisi/pabrikan. Pastikan UV berfungsi sesuai indikator dan parameter operasi; jangan hanya mengandalkan lampu indikator jika sistem memerlukan verifikasi tambahan.",
+   "Ambil sampel air hasil produksi dari titik sampling yang ditetapkan, dengan wadah dan teknik bersih. Lakukan pemeriksaan visual (jernih/tidak ada partikel), bau tidak normal, dan parameter operasional yang ditetapkan HYDROMART seperti TDS/pH bila relevan.",
+   "Bandingkan hasil dengan batas penerimaan tertulis yang berlaku untuk depot. Catat angka aktual, satuan, alat, status kalibrasi/verifikasi, waktu, titik sampling, dan nama petugas.",
+   "Keputusan boleh dijual hanya diberikan bila seluruh prasyarat pelepasan terpenuhi: hasil pemeriksaan sesuai batas, sistem sanitasi/UV dan peralatan kritis beroperasi, catatan lengkap, dan tidak ada status tahan.",
+   "Jika hasil menyimpang, air berbau/berwarna/keruh, ada partikel, UV/peralatan kritis gagal, atau catatan tidak lengkap: hentikan penjualan, tandai produk TAHAN, pisahkan produk terdampak, dan hubungi Kepala Depot serta QC.",
+   "Lakukan investigasi, tindakan koreksi, pembilasan/pembersihan/perbaikan atau pengujian ulang sesuai instruksi QC. Penjualan hanya boleh dimulai kembali setelah ada verifikasi dan otorisasi pelepasan yang terdokumentasi.",
+   "Lakukan pemantauan ulang sesuai frekuensi selama operasi dan setelah pergantian filter, gangguan listrik, perawatan, perubahan sumber, atau kondisi tidak normal."
+  ],
+  "diagram": [
+   "Inspeksi sistem &",
+   "Start-up sesuai",
+   "Bandingkan batas",
+   "Lulus semua",
+   "Lepas untuk dijual /"
+  ],
+  "frekuensi": "Sebelum penjualan setiap hari; pemantauan sesuai rencana QC dan setiap terjadi gangguan/perubahan proses.",
+  "catatan": "Checklist pelepasan harian, hasil ukur aktual, identitas alat, status UV, catatan start-up, penyimpangan, status tahan, hasil uji ulang, dan otorisasi pelepasan. TDS dan pH saja TIDAK membuktikan air aman diminum dan tidak menggantikan uji mikrobiologi/kimia laboratorium. Batas parameter, metode, dan frekuensi harus ditetapkan QC sesuai ketentuan yang berlaku. Jangan menjual air yang belum lolos pelepasan.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Air hasil produksi pada setiap depot, termasuk pemeriksaan awal sebelum buka, pemantauan selama operasi, dan pemeriksaan ulang setelah gangguan.",
+   "Penanggung jawab: Petugas terlatih melakukan pemeriksaan dan pencatatan; Kepala Depot memverifikasi keputusan pelepasan; QC menetapkan parameter, batas penerimaan, metode, frekuensi, dan tindakan saat hasil menyimpang."
+  ]
+ },
+ {
+  "no": "038",
+  "judul": "TUTUP DEPOT / LIBUR OPERASIONAL",
+  "tujuan": "Menutup depot sementara secara aman, menjaga mutu air dan kondisi peralatan, melindungi aset, serta memastikan pelanggan mengetahui jadwal tutup dan buka kembali.",
+  "eskalasi": "",
+  "langkah": [
+   "Ajukan jadwal tutup/libur kepada Supervisor sesuai ketentuan perusahaan. Untuk keadaan darurat, segera informasikan alasan, perkiraan durasi, dan kondisi depot.",
+   "Umumkan jadwal kepada pelanggan melalui papan pengumuman, WhatsApp, kanal digital, dan/atau pemberitahuan pelanggan rutin. Cantumkan tanggal tutup, tanggal/jam buka kembali, serta kontak layanan bila tersedia.",
+   "Atur pesanan dan pengantaran yang masih berjalan. Hubungi pelanggan yang terdampak dan sepakati jadwal baru; jangan menerima pesanan yang tidak dapat dipenuhi.",
+   "Catat stok air baku dan produk, galon milik konsumen, uang kas, tutup galon, serta barang bernilai. Amankan dan rekonsiliasi transaksi sebelum meninggalkan depot.",
+   "Bersihkan area produksi dan peralatan sesuai SOP. Tutup wadah/kemasan, simpan galon bersih dan kotor terpisah, buang sampah, dan pastikan toilet serta area kerja bersih.",
+   "Matikan peralatan yang memang harus dimatikan sesuai instruksi teknisi/pabrikan. Isolasi listrik/peralatan berisiko dengan aman. Jangan mematikan sistem yang harus tetap beroperasi atau mengosongkan filter/UV tanpa instruksi teknis.",
+   "Amankan sumber air, tangki, keran, pintu, jendela, CCTV, alarm, kunci, dan akses. Pastikan tidak ada kebocoran, genangan, atau sumber api terbuka.",
+   "Catat kondisi sistem saat ditinggalkan dan tempelkan status depot tutup. Laporkan foto checklist penutupan kepada Kepala Depot/Supervisor.",
+   "Saat buka kembali, lakukan inspeksi menyeluruh, start-up/pembilasan dan pemeriksaan kualitas sesuai SOP. Air tidak boleh dijual sebelum status pelepasan harian dinyatakan memenuhi syarat."
+  ],
+  "diagram": [
+   "rencana libur",
+   "pelanggan",
+   "kas",
+   "aset",
+   "sebelum buka"
+  ],
+  "frekuensi": "Setiap penutupan terencana atau darurat; pemeriksaan ulang sebelum operasional dibuka kembali.",
+  "catatan": "Form persetujuan libur, bukti pengumuman, daftar pesanan tertunda, stok/kas, checklist penutupan, foto kondisi depot, dan checklist pembukaan kembali. Instruksi pengoperasian saat depot kosong harus mengikuti rekomendasi teknisi/pabrikan dan program QC. Setelah jeda operasi, lakukan pemeriksaan dan pembilasan yang dipersyaratkan sebelum air dijual.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Libur terencana, tutup di luar jam operasional, keadaan darurat, dan penutupan sementara karena perawatan atau gangguan.",
+   "Penanggung jawab: Kepala Depot menyusun rencana dan checklist penutupan; petugas melaksanakan pengamanan; Supervisor menyetujui libur terencana dan memantau; QC/teknisi memberi instruksi bila sistem perlu dikondisikan khusus."
+  ]
+ },
+ {
+  "no": "039",
+  "judul": "MENCARI PELANGGAN BARU",
+  "tujuan": "Membangun pelanggan rumah tangga, usaha, dan pelanggan berulang secara terukur, sopan, dan sesuai etika pemasaran HYDROMART.",
+  "eskalasi": "",
+  "langkah": [
+   "Tetapkan target prospek berdasarkan kapasitas depot, stok, armada, waktu antar, dan wilayah layanan. Prioritaskan rumah tangga, kos, warung makan, kantor, toko, sekolah, tempat ibadah, dan UMKM yang relevan.",
+   "Petakan calon pelanggan per RT/perumahan/jalan/area usaha. Catat nama usaha atau kontak yang diberikan secara sukarela, alamat layanan, kebutuhan, perkiraan volume, dan sumber prospek.",
+   "Siapkan identitas petugas, materi promosi resmi, daftar harga terbaru, area pengantaran, jam layanan, dan penawaran yang telah disetujui. Jangan membuat klaim kesehatan atau mutu yang tidak didukung bukti.",
+   "Lakukan pendekatan sopan pada waktu yang wajar. Perkenalkan depot, jelaskan layanan, kualitas yang dapat dibuktikan, harga, cara pesan, dan area pengiriman. Hormati penolakan dan jangan memaksa.",
+   "Tawarkan percobaan atau promo hanya sesuai program resmi, dengan syarat yang jelas. Jangan memberi diskon/utang di luar kewenangan.",
+   "Catat hasil kunjungan: tertarik, belum tertarik, perlu dihubungi kembali, pelanggan aktif, atau menolak. Simpan data kontak hanya dengan izin dan gunakan untuk kepentingan layanan/promosi yang disetujui.",
+   "Tindak lanjuti prospek sesuai waktu yang disepakati. Setelah transaksi pertama, pastikan pengantaran tepat, minta umpan balik, dan tawarkan jadwal pemesanan ulang tanpa spam.",
+   "Evaluasi mingguan: jumlah prospek, kunjungan, pelanggan baru, konversi, pesanan pertama, pelanggan aktif/berulang, biaya promosi, dan keluhan. Sesuaikan pendekatan berdasarkan hasil."
+  ],
+  "diagram": [
+   "Petakan prospek",
+   "Siapkan materi resmi",
+   "Kunjungi & tawarkan",
+   "Konversi & evaluasi"
+  ],
+  "frekuensi": "Aktivitas prospek setiap hari kerja sesuai target; evaluasi mingguan oleh Kepala Depot/Supervisor.",
+  "catatan": "Peta prospek, daftar kunjungan, persetujuan penggunaan kontak, hasil follow-up, pelanggan baru, transaksi pertama, dan rekap konversi. Jaga privasi data dan patuhi permintaan untuk tidak dihubungi lagi. Dilarang menggunakan klaim medis, klaim kualitas tanpa bukti, spam, atau promosi yang menyesatkan.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Pemetaan calon pelanggan, kunjungan, promosi lokal, kerja sama UMKM/kantor/perumahan, tindak lanjut, dan pencatatan prospek.",
+   "Penanggung jawab: Karyawan/sales melakukan prospek; Kepala Depot mengatur target dan wilayah; Supervisor memantau hasil; Manajemen menyediakan materi promosi dan ketentuan harga resmi."
+  ]
+ },
+ {
+  "no": "040",
+  "judul": "AREA COVER PENJUALAN DEPOT",
+  "tujuan": "Menetapkan wilayah layanan dan penjualan yang realistis agar pengantaran tepat waktu, biaya terkendali, tidak terjadi perebutan pelanggan, dan potensi area dapat dikembangkan.",
+  "eskalasi": "",
+  "langkah": [
+   "Kumpulkan data lokasi depot, jalan akses, waktu tempuh, jam padat, kondisi lalu lintas, jumlah armada, kapasitas pengantaran, jumlah petugas, dan volume pesanan.",
+   "Mulai dengan pemetaan radius awal sebagai bahan analisis, bukan batas otomatis. Bentuk zona berdasarkan waktu tempuh dan kemampuan layanan. Wilayah dapat tidak berbentuk lingkaran karena hambatan jalan dan akses.",
+   "Petakan pelanggan aktif, prospek, pelanggan berulang, titik usaha, perumahan, dan area yang belum terlayani. Gunakan alamat/koordinat seperlunya dan jaga kerahasiaan data pelanggan.",
+   "Tetapkan zona inti, zona pengembangan, dan zona di luar layanan. Setiap zona memiliki depot/PIC utama, jadwal layanan, estimasi waktu antar, serta aturan eskalasi jika kapasitas penuh.",
+   "Koordinasikan batas antar-depot agar tidak terjadi dua tim menawarkan layanan yang saling bertabrakan. Untuk pelanggan lintas zona, tetapkan depot penanggung jawab berdasarkan kedekatan, kapasitas, dan persetujuan Supervisor.",
+   "Susun rute pengantaran harian dengan mengelompokkan pesanan berdasarkan lokasi dan jam permintaan. Jangan menjanjikan waktu antar yang melebihi kapasitas armada.",
+   "Pantau KPI per zona: jumlah pelanggan aktif, galon/hari, omzet, pesanan berulang, pelanggan baru, biaya antar, ketepatan waktu, dan keluhan.",
+   "Evaluasi peta cover minimal bulanan atau ketika ada depot baru, perubahan jalan/akses, penambahan armada, lonjakan pesanan, atau penurunan layanan. Perubahan zona disetujui Supervisor/Manajemen dan diinformasikan kepada tim."
+  ],
+  "diagram": [
+   "Kumpulkan data",
+   "Petakan pelanggan &",
+   "Tetapkan PIC &",
+   "Ukur KPI & revisi"
+  ],
+  "frekuensi": "Review KPI zona mingguan; evaluasi dan pengesahan peta cover minimal bulanan atau saat ada perubahan kapasitas.",
+  "catatan": "Peta wilayah versi terbaru, daftar pelanggan per zona, daftar prospek, PIC, rute, kapasitas armada, KPI penjualan/pengiriman, dan riwayat perubahan. Radius kilometer saja tidak cukup untuk menentukan area cover. Keputusan harus mempertimbangkan waktu tempuh, akses jalan, kapasitas depot, biaya pengiriman, dan kesepakatan wilayah antar-depot.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Penentuan radius/zona, pemetaan pelanggan dan prospek, pembagian rute, evaluasi kapasitas, serta koordinasi antar-depot.",
+   "Penanggung jawab: Manajemen menetapkan kebijakan wilayah; Supervisor menyusun dan mengusulkan peta cover; Kepala Depot mengelola rute dan data pelanggan; tim sales/pengantaran melaksanakan sesuai zona."
+  ]
+ },
+ {
+  "no": "042",
+  "judul": "JABATAN KARYAWAN DEPOT",
+  "tujuan": "Memperjelas struktur, tanggung jawab, wewenang, dan batas tugas setiap jabatan.",
+  "eskalasi": "",
+  "langkah": [
+   "Manajemen menetapkan struktur sesuai skala depot dan memberikan uraian jabatan tertulis kepada setiap karyawan.",
+   "Pemilik Depot menyediakan sumber daya, menjaga kepatuhan standar merek, dan berkoordinasi dengan HYDROMART sesuai kewenangan.",
+   "Kepala Depot membagi tugas/shift, memeriksa kesiapan depot, memverifikasi kas dan stok, menangani keluhan awal, serta mengeskalasi masalah.",
+   "Petugas produksi menjalankan pemeriksaan harian, sanitasi, pencucian dan pengisian galon, serta pencatatan. Tidak boleh mengubah setelan teknis tanpa izin.",
+   "Kasir/layanan menerima pesanan, menyampaikan harga resmi, mencatat transaksi, menerima pembayaran, dan menjaga bukti transaksi.",
+   "Petugas pengantaran memeriksa pesanan, kondisi galon, rute, kendaraan, keselamatan berkendara, dan bukti serah terima.",
+   "Jika satu orang merangkap fungsi, Kepala Depot menetapkan prioritas dan kontrol silang untuk kas, stok, dan pelepasan mutu.",
+   "Semua karyawan wajib menjaga higiene, seragam/APD, kehadiran, layanan sopan, dan pelaporan penyimpangan. Kewenangan mutu tetap pada PIC QC yang ditetapkan.",
+   "Evaluasi kinerja berkala berdasarkan kepatuhan SOP, layanan, akurasi transaksi, kebersihan, keselamatan, dan target yang realistis."
+  ],
+  "diagram": [
+   "Tetapkan struktur",
+   "Terbitkan uraian tugas",
+   "Sosialisasi wewenang",
+   "Laksanakan tugas",
+   "Evaluasi kinerja",
+   "Perbarui penugasan"
+  ],
+  "frekuensi": "",
+  "catatan": "Struktur organisasi, uraian jabatan, jadwal kerja, matriks kewenangan, checklist kinerja, dan catatan perubahan tugas. Jabatan tidak otomatis memberi kewenangan teknis. Instruksi tahan produk dari QC tidak boleh dikesampingkan.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Pemilik Depot, Kepala Depot, petugas produksi/pengisian, kasir/layanan, dan pengantaran."
+  ]
+ },
+ {
+  "no": "043",
+  "judul": "TRAINING KARYAWAN DAN PEMILIK DEPOT",
+  "tujuan": "Memastikan karyawan dan pemilik memahami usaha, SOP, mutu air, pelayanan, pencatatan, dan keselamatan.",
+  "eskalasi": "",
+  "langkah": [
+   "Susun matriks kompetensi dan kalender pelatihan per jabatan: higiene, mutu air, alat, pencucian/pengisian, layanan, transaksi, stok, pengantaran, keselamatan, dan laporan.",
+   "Untuk pemilik, tambahkan pengelolaan usaha: target, biaya, kas, stok, promosi lokal, sistem digital, koordinasi pusat, dan kepatuhan.",
+   "Lakukan asesmen awal untuk mengidentifikasi kebutuhan belajar dan sesuaikan metode dengan pengalaman peserta.",
+   "Instruktur mengajar menggunakan SOP dan peralatan aktual; demonstrasikan langkah, risiko, titik kendali, kondisi gagal, dan eskalasi.",
+   "Lakukan praktik dengan pengawasan. Peserta belum kompeten tidak boleh mengoperasikan peralatan kritis atau melepas air untuk dijual.",
+   "Uji pemahaman dengan post-test, observasi praktik, simulasi keluhan, dan pengisian formulir; tetapkan kriteria lulus tertulis.",
+   "Peserta yang belum lulus mendapat coaching dan pelatihan ulang; catat kesenjangan dan batasi penugasan mandiri sampai kompeten.",
+   "Catat materi, tanggal, durasi, instruktur, hasil tes, dan bukti kompetensi. Berikan bukti pelatihan internal sesuai kebijakan.",
+   "Lakukan refresh training saat perubahan SOP/alat, temuan audit, insiden, atau tren kesalahan; Supervisor verifikasi penerapannya."
+  ],
+  "diagram": [
+   "Analisis kebutuhan",
+   "Susun materi",
+   "Ajarkan & demo",
+   "Praktik terawasi",
+   "Uji kompetensi",
+   "Lulus / ulang training"
+  ],
+  "frekuensi": "",
+  "catatan": "Matriks kompetensi, daftar hadir, materi, pre/post-test, lembar praktik, hasil kelulusan, pelatihan ulang, dan evaluasi efektivitas. Training bukan sekadar tanda tangan hadir. Kompetensi harus dibuktikan; materi teknis mengikuti instruksi pabrikan dan standar QC.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Karyawan baru/lama, Kepala Depot, pemilik/mitra, dan personel yang mengalami perubahan proses."
+  ]
+ },
+ {
+  "no": "044",
+  "judul": "SETORAN PENJUALAN DEPOT",
+  "tujuan": "Memastikan seluruh penerimaan penjualan dicatat, direkonsiliasi, dan disetorkan secara aman serta dapat diaudit.",
+  "eskalasi": "",
+  "langkah": [
+   "Gunakan POS/nota resmi untuk setiap transaksi: jumlah, harga, diskon disetujui, metode bayar, dan petugas.",
+   "Pisahkan uang penjualan dari uang pribadi dan dana operasional. Dilarang memakai uang penjualan tanpa otorisasi dan bukti.",
+   "Pada akhir shift/hari, tutup laporan POS dan hitung uang tunai di tempat aman, idealnya disaksikan Kepala Depot/petugas kedua.",
+   "Rekonsiliasi POS dengan uang tunai, rekening/QR, bukti transfer, piutang yang diizinkan, retur, diskon, dan pembatalan.",
+   "Catat setiap selisih; jangan menutupnya dengan uang pribadi atau mengubah transaksi tanpa persetujuan dan jejak audit.",
+   "Buat berita acara setoran: periode, total per metode, jumlah disetor, nomor bukti, saldo kas kecil yang disetujui, dan selisih.",
+   "Setor ke rekening resmi/penerima yang ditetapkan sesuai jadwal. Terapkan pengamanan saat membawa uang tunai.",
+   "Kepala Depot memverifikasi bukti; Supervisor meninjau rekonsiliasi dan menindaklanjuti setoran terlambat/selisih.",
+   "Simpan laporan dan bukti dengan akses terbatas. Koreksi transaksi harus disertai alasan, persetujuan, dan catatan perubahan."
+  ],
+  "diagram": [
+   "Catat transaksi",
+   "Tutup POS & hitung",
+   "Rekonsiliasi",
+   "Buat berita acara",
+   "Setor resmi",
+   "Verifikasi & arsip"
+  ],
+  "frekuensi": "",
+  "catatan": "Laporan POS, rekap metode pembayaran, rekonsiliasi, berita acara setoran, bukti bank, log selisih, dan persetujuan koreksi. Nomor rekening dan penerima setoran wajib ditetapkan resmi. Jangan menyetor ke rekening pribadi yang tidak tercantum dalam kebijakan.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Transaksi tunai, transfer, QR, penjualan langsung, dan penerimaan resmi lainnya."
+  ]
+ },
+ {
+  "no": "046",
+  "judul": "PENCUCIAN GALON KOTOR (BODY LUAR DAN DALAM)",
+  "tujuan": "Membersihkan dan mensanitasi bagian luar dan dalam galon secara terpisah tanpa kontaminasi silang.",
+  "eskalasi": "",
+  "langkah": [
+   "Terima galon di zona kotor; pisahkan dari galon bersih. Periksa retak, bau, lumut, kerak, minyak, bahan kimia, dan kondisi leher.",
+   "Tolak galon retak, berbau kimia kuat, terkontaminasi bahan berbahaya, berubah bentuk, atau tidak dapat dibersihkan.",
+   "Petugas cuci tangan dan memakai APD sesuai bahan. Siapkan sikat/alat bagian luar dan dalam secara terpisah serta beri tanda.",
+   "Pra-bilas body luar; cuci seluruh permukaan, dasar, bahu, leher, ulir, dan pegangan dengan deterjen yang disetujui.",
+   "Bilas body luar sampai residu hilang. Tempatkan pada rak area antara; jangan meletakkan mulut galon di lantai.",
+   "Cuci bagian dalam dengan mesin/sikat khusus. Gunakan bahan, konsentrasi, suhu, dan waktu kontak yang telah divalidasi.",
+   "Sikat/sirkulasikan agar seluruh permukaan dalam terjangkau. Dilarang memakai bahan berpewangi atau bahan tak disetujui.",
+   "Bilas bagian dalam dengan air yang memenuhi persyaratan; lakukan sanitasi akhir bila ditetapkan program QC sesuai parameter tervalidasi.",
+   "Tiriskan terbalik di rak bersih terlindung; jangan sentuhkan mulut galon ke lantai atau tangan dan jangan mengelap bagian dalam dengan kain.",
+   "Inspeksi akhir bebas kotoran, bau, residu, dan benda asing. Cuci ulang atau tolak bila gagal; pindahkan yang lolos ke zona bersih.",
+   "Catat bahan, konsentrasi/waktu kontak bila relevan, operator, jumlah lolos, cuci ulang, dan ditolak."
+  ],
+  "diagram": [
+   "Terima & inspeksi",
+   "Pisahkan yang tak layak",
+   "Cuci body luar",
+   "Cuci bagian dalam",
+   "Bilas & sanitasi",
+   "Tiris & inspeksi"
+  ],
+  "frekuensi": "",
+  "catatan": "Catatan terima/tolak galon, checklist cuci, identitas bahan, konsentrasi/waktu kontak, sanitasi, dan inspeksi akhir. Alur satu arah: zona kotor → cuci luar → cuci dalam → bilas/sanitasi → tiris/inspeksi → zona bersih. Sikat luar tidak boleh dipakai di bagian dalam; parameter divalidasi QC.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Galon guna ulang konsumen sebelum pengisian."
+  ]
+ },
+ {
+  "no": "050",
+  "judul": "SUPERVISI KARYAWAN DEPOT (2 KALI SEMINGGU DAN CCTV)",
+  "tujuan": "Memastikan disiplin, kepatuhan SOP, mutu, dan layanan melalui pembinaan langsung serta pemantauan CCTV yang proporsional.",
+  "eskalasi": "",
+  "langkah": [
+   "Supervisor menetapkan jadwal minimal dua pertemuan/pembinaan per minggu untuk setiap depot, langsung atau dalam kelompok terjadwal yang menjamin cakupan; catat jadwalnya.",
+   "Pertemuan pertama fokus pada kesiapan dan target: penjualan, pelanggan, stok, kas, kebersihan, hasil mutu, jadwal kerja, kendala, dan prioritas.",
+   "Pertemuan kedua mengevaluasi pencapaian, temuan inspeksi, komplain, pengantaran, kepatuhan SOP, tindakan koreksi, dan rencana pekan berikutnya.",
+   "Gunakan agenda dan data; dengarkan kendala karyawan. Sepakati tindakan, PIC, tenggat, dan buat notulen/daftar hadir.",
+   "Lakukan observasi langsung dengan checklist: higiene, alur galon kotor/bersih, pengisian, kebersihan, layanan, transaksi, stok, kendaraan, dan laporan.",
+   "CCTV hanya untuk tujuan keamanan/operasional yang sah. Beri pemberitahuan; batasi kamera di area kerja relevan dan jangan pasang di toilet, ruang ganti, atau area privat.",
+   "Akses rekaman dibatasi; catat alasan, tanggal, waktu, pengguna, dan tindak lanjut. Jangan menyebarkan rekaman atau mempermalukan karyawan.",
+   "CCTV hanya alat bantu, bukan satu-satunya dasar penilaian. Verifikasi dengan observasi, POS, checklist, dan klarifikasi konteks.",
+   "Jika ada temuan, lakukan klarifikasi adil dan rahasia; bedakan kebutuhan training, kelemahan proses, kelalaian, dan dugaan kecurangan. Terapkan aturan perusahaan dan hukum.",
+   "Temuan mutu/keselamatan harus segera dihentikan dan dieskalasi ke QC/Manajemen, tidak menunggu pertemuan rutin.",
+   "Pantau tindakan koreksi sampai efektif dan laporkan KPI, temuan, risiko, serta kebutuhan dukungan kepada Manajemen.",
+   "Tetapkan retensi rekaman sesuai kebijakan sah; hapus/overwrite aman setelah masa simpan kecuali dibutuhkan untuk investigasi sah."
+  ],
+  "diagram": [
+   "Jadwalkan 2x/minggu",
+   "Klarifikasi temuan",
+   "Coaching / tindakan",
+   "Verifikasi & laporkan"
+  ],
+  "frekuensi": "",
+  "catatan": "Jadwal/notulen dua pertemuan mingguan, daftar hadir, checklist kunjungan, KPI, log akses CCTV, temuan, klarifikasi, tindakan koreksi, dan laporan Supervisor. CCTV wajib transparan, proporsional, aman, dan sesuai ketentuan privasi/perlindungan data/ketenagakerjaan. Jangan merekam area privat; jangan menjadikan CCTV pengganti supervisi langsung.",
+  "perhatian": "",
+  "extra": [
+   "Ruang lingkup: Supervisor, Assistant Supervisor, Kepala Depot, dan karyawan. Pertemuan rutin minimal dua kali seminggu."
+  ]
+ },
+ {
+  "no": "051",
+  "judul": "CATATAN PENJUALAN GALON",
+  "tujuan": "Memastikan seluruh penjualan tercatat akurat dan dapat direkonsiliasi.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Petugas mencatat setiap transaksi saat terjadi; dilarang menunda atau menggabungkan transaksi tanpa rincian.",
+   "Catat tanggal/jam, nomor transaksi, nama atau ID pelanggan bila tersedia, jumlah galon, harga, diskon yang disetujui, biaya antar, metode bayar, dan petugas.",
+   "Transaksi tunai, transfer, QRIS, piutang, retur, dan pembatalan diberi kategori yang benar; bukti pembayaran disimpan.",
+   "Akhir shift, cocokkan jumlah transaksi dan total POS/buku dengan uang tunai serta mutasi pembayaran; selisih dilaporkan ke Kepala Depot.",
+   "Kepala Depot memeriksa dan mengesahkan rekap harian; koreksi tidak boleh menghapus jejak transaksi."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Buku/POS penjualan, bukti bayar, rekap shift, berita acara selisih.",
+  "perhatian": "Jangan mencatat pembayaran fiktif atau menggunakan akun pribadi untuk menampung dana depot.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Petugas kasir; Kepala Depot; Supervisor."
+  ]
+ },
+ {
+  "no": "052",
+  "judul": "KOMPLEN KOTORAN DALAM GALON",
+  "tujuan": "Menangani dugaan kotoran dalam galon dengan cepat, aman, dan dapat ditelusuri.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Dengarkan keluhan tanpa menyalahkan pelanggan; minta foto/video, nomor kontak, waktu pembelian, dan identitas depot/nota.",
+   "Minta pelanggan menghentikan konsumsi air dari galon terkait; jangan meminta pelanggan membuang galon atau isi sebelum instruksi QC.",
+   "Catat nomor batch/galon bila ada, tanggal pengisian, petugas, sumber air, dan kondisi segel/tutup; amankan sampel/galon untuk investigasi dengan persetujuan pelanggan.",
+   "Pisahkan stok atau hentikan sementara proses bila indikasi berulang/serius; informasikan segera kepada Kepala Depot, Supervisor, dan QC.",
+   "QC melakukan pemeriksaan proses, sanitasi, filter, UV, galon, dan sampel sesuai rencana; putuskan tindakan koreksi dan komunikasi pelanggan.",
+   "Berikan penggantian/refund sesuai kebijakan setelah verifikasi; dokumentasikan penyelesaian dan pencegahan berulang."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Form keluhan, foto, bukti transaksi, sampel/galon investigasi, laporan CAPA.",
+  "perhatian": "Jangan menyimpulkan penyebab sebelum investigasi. Dugaan bahaya kesehatan dieskalasi segera.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Petugas layanan; Kepala Depot; Supervisor; QC."
+  ]
+ },
+ {
+  "no": "053",
+  "judul": "PENGIRIMAN GALON KE KONSUMEN",
+  "tujuan": "Menjamin galon yang dikirim tepat, bersih, aman, dan diterima pelanggan.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Terima order yang sudah dikonfirmasi; verifikasi alamat, jumlah, jenis layanan, harga, metode bayar, dan catatan pelanggan.",
+   "Ambil galon yang telah lulus pemeriksaan visual, tutup/segel baik, tidak bocor, dan identitas depot sesuai standar.",
+   "Susun galon pada rak/bak kendaraan yang bersih dan kokoh; ikat aman, jangan campur dengan bahan kimia, sampah, atau barang berbau.",
+   "Kurir memeriksa kendaraan, helm, surat kendaraan, dan rute; jaga galon dari panas berlebih, debu, benturan, dan kontaminasi.",
+   "Serahkan sesuai jumlah; minta konfirmasi penerimaan dan pembayaran/ bukti transfer; catat galon kosong atau retur.",
+   "Laporkan gagal antar, kerusakan, selisih, atau komplain; kembalikan galon retur ke area pemeriksaan, bukan langsung ke stok siap jual."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Daftar order, checklist kendaraan, bukti serah terima, bukti bayar, catatan retur.",
+  "perhatian": "Jangan mengirim produk yang status QC-nya ditahan atau galon yang tutupnya rusak.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Petugas order; Kurir; Kepala Depot."
+  ]
+ },
+ {
+  "no": "054",
+  "judul": "PEMBELIAN AIR MINUM ISI ULANG VIA WA / HYDROMART DIGITAL",
+  "tujuan": "Menyediakan jalur pemesanan pelanggan yang jelas melalui WhatsApp atau aplikasi.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Pelanggan menghubungi nomor resmi depot atau membuka kanal HYDROMART Digital.",
+   "Petugas/ sistem menampilkan informasi harga, area layanan, jam operasional, dan ketentuan minimum bila ada.",
+   "Pelanggan mengirim jumlah galon, alamat, nama, nomor kontak, pilihan antar/ambil, dan metode pembayaran.",
+   "Petugas mengonfirmasi ketersediaan, estimasi layanan, total biaya, dan ringkasan pesanan; pelanggan menyetujui.",
+   "Order diteruskan ke antrean pemenuhan; nomor order dibuat dan status diperbarui sampai selesai.",
+   "Kirim konfirmasi selesai dan minta umpan balik; simpan data sesuai kebijakan privasi."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Nomor order, percakapan resmi, data pesanan, status pemenuhan.",
+  "perhatian": "Gunakan nomor/akun resmi. Jangan meminta PIN, OTP, atau kata sandi pelanggan.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Pelanggan; Admin order; Sistem digital; Kepala Depot."
+  ]
+ },
+ {
+  "no": "055",
+  "judul": "PENERIMAAN ORDER PEMBELIAN GALON VIA WA / HYDROMART DIGITAL",
+  "tujuan": "Memastikan order masuk lengkap, terbaca, dan tidak terlewat.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Pantau kanal resmi secara berkala selama jam layanan dan tetapkan petugas pengganti.",
+   "Balas salam dan identifikasi kebutuhan; kumpulkan nama, nomor, alamat/pin lokasi, jumlah, waktu, antar/ambil, serta instruksi khusus.",
+   "Periksa area layanan, kapasitas stok, jadwal kurir, dan status operasional depot.",
+   "Masukkan pesanan ke POS/HYDROMART Digital; jika sistem gagal, gunakan nomor order manual sementara.",
+   "Kirim ringkasan order, total biaya, estimasi, dan cara bayar; tunggu persetujuan pelanggan.",
+   "Teruskan order yang telah disetujui ke petugas pemenuhan dan pantau sampai status terkirim/diambil."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Log order masuk, nomor transaksi, bukti konfirmasi, log gangguan sistem.",
+  "perhatian": "Jangan menjanjikan waktu antar sebelum kapasitas dan rute diperiksa.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Admin order; Kasir; Kepala Depot."
+  ]
+ },
+ {
+  "no": "056",
+  "judul": "PENCATATAN PEMBELIAN GALON MANUAL DI BUKU",
+  "tujuan": "Menjamin transaksi tetap tercatat saat POS/aplikasi tidak tersedia.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Gunakan buku order bernomor urut dan halaman tidak boleh dilepas.",
+   "Catat tanggal/jam, nomor order, nama/telepon, alamat, jumlah, harga, biaya antar, total, metode bayar, status, dan nama petugas.",
+   "Berikan nomor order kepada pelanggan; catat perubahan atau pembatalan dengan alasan dan paraf, tanpa menghapus catatan awal.",
+   "Saat sistem pulih, input seluruh transaksi manual dengan penanda 'input susulan' dan nomor order asal.",
+   "Kepala Depot cocokkan buku, bukti bayar, dan transaksi susulan; arsipkan buku sesuai masa simpan."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Buku order bernomor, bukti pembayaran, rekap input susulan.",
+  "perhatian": "Nomor urut harus berkesinambungan; transaksi manual tidak boleh menjadi transaksi di luar pembukuan.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Admin/Kasir; Kepala Depot."
+  ]
+ },
+ {
+  "no": "057",
+  "judul": "PENCATATAN PEMBELIAN GALON DI HYDROMART DIGITAL",
+  "tujuan": "Menetapkan standar input order digital yang lengkap dan konsisten.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Login menggunakan akun masing-masing; jangan berbagi kata sandi.",
+   "Pilih menu order/penjualan dan isi profil pelanggan atau buat ID baru setelah memeriksa duplikasi.",
+   "Masukkan jumlah, harga yang berlaku, diskon berotorisasi, biaya antar, alamat, kanal order, dan metode pembayaran.",
+   "Periksa ringkasan sebelum menyimpan; pastikan sistem menghasilkan nomor transaksi unik.",
+   "Perbarui status: diterima, diproses, dikirim/diambil, dibayar, selesai, atau batal dengan alasan.",
+   "Jika salah input, gunakan fitur koreksi/void berizin dan simpan jejak audit; laporkan gangguan ke IT."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Data transaksi digital, nomor order, log koreksi, tiket gangguan.",
+  "perhatian": "Jangan menghapus transaksi untuk menyembunyikan kesalahan atau selisih kas.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Admin/Kasir; Kepala Depot; IT."
+  ]
+ },
+ {
+  "no": "058",
+  "judul": "BACKWASH FILTER HYDRO 6000",
+  "tujuan": "Melakukan backwash sesuai instruksi teknis HYDRO 6000 agar media filter terawat tanpa merusak sistem.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Hanya petugas yang telah dilatih dan diberi otorisasi yang boleh melakukan backwash; siapkan APD dan area pembuangan air.",
+   "Catat tanggal, jam, kondisi awal, tekanan/indikator yang tersedia, kualitas air, dan alasan backwash.",
+   "Matikan pompa dan isolasi sumber listrik sesuai prosedur aman; pastikan tekanan telah dilepas sebelum mengubah posisi valve.",
+   "Periksa diagram valve dan identifikasi jalur inlet, outlet, drain, serta posisi servis/backwash sesuai label unit HYDRO 6000.",
+   "Atur valve secara perlahan sesuai urutan resmi pada video/manual HYDRO 6000; jangan memaksa handle atau mengubah jalur saat bertekanan.",
+   "Jalankan backwash pada debit/durasi yang ditetapkan pabrikan/teknisi; amati kejernihan air buangan dan hentikan bila ada kebocoran, getaran, atau tekanan abnormal.",
+   "Bilas/rinse dan kembalikan ke posisi servis sesuai urutan resmi; pastikan drain tertutup dan sambungan tidak bocor.",
+   "Jalankan sistem, buang air awal sesuai instruksi teknis, periksa parameter operasional dan kualitas air sebelum produk dilepas untuk dijual.",
+   "Catat hasil, posisi valve akhir, durasi, temuan, dan paraf; laporkan bila hasil backwash tidak normal."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Log backwash, checklist valve, catatan tekanan/debit, hasil pemeriksaan pasca-backwash.",
+  "perhatian": "Urutan valve, durasi, debit, dan tekanan wajib dikonfirmasi dari video/manual resmi HYDRO 6000. Jangan menebak parameter atau melakukan backwash bila label/diagram tidak jelas.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Teknisi HYDRO / petugas tersertifikasi; Kepala Depot; QC."
+  ]
+ },
+ {
+  "no": "059",
+  "judul": "PEKERJAAN STAFF DEPOT",
+  "tujuan": "Menetapkan pekerjaan rutin staff agar layanan, kebersihan, dan mutu berjalan konsisten.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Hadir sesuai jadwal, absensi, memakai seragam/APD, dan mengikuti briefing awal shift.",
+   "Periksa kebersihan diri, area kerja, peralatan, stok tutup/tisu, kondisi galon, dan status kesiapan sistem air.",
+   "Lakukan pencucian galon, sanitasi, pengisian, penutupan, penyimpanan, pelayanan, dan pengiriman sesuai SOP masing-masing.",
+   "Catat semua penjualan, order, stok, komplain, hasil pemeriksaan, dan aktivitas shift secara jujur.",
+   "Jaga area bersih, pisahkan alur galon kotor dan bersih, serta segera laporkan kerusakan/ketidaksesuaian.",
+   "Serah terima pekerjaan, uang, stok, order tertunda, dan temuan kepada petugas berikutnya/Kepala Depot."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Absensi, checklist shift, log penjualan, log kebersihan, serah terima.",
+  "perhatian": "Staff tidak boleh mengubah setelan teknis kritis tanpa otorisasi.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Staff Depot; Kepala Depot."
+  ]
+ },
+ {
+  "no": "060",
+  "judul": "PEKERJAAN KEPALA DEPOT",
+  "tujuan": "Memastikan seluruh kegiatan depot memenuhi target layanan, operasional, administrasi, dan mutu.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Susun jadwal kerja, pembagian tugas, target harian, dan briefing tim.",
+   "Periksa kesiapan depot: air baku, proses filtrasi, UV, kebersihan, alat, stok, kendaraan, dan status QC.",
+   "Pantau pelayanan, order WA/digital, penjualan, pengiriman, kas, dan pencatatan harian.",
+   "Lakukan pemeriksaan mutu sesuai jadwal; tahan penjualan dan eskalasi jika ada penyimpangan kritis.",
+   "Coaching staff, verifikasi absensi, disiplin, kompetensi, dan kepatuhan SOP.",
+   "Tutup hari dengan rekonsiliasi kas/POS, stok, komplain, kerusakan, laporan harian, dan rencana tindak lanjut."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Jadwal, briefing, checklist, laporan harian, rekonsiliasi, log komplain dan perbaikan.",
+  "perhatian": "Target penjualan tidak boleh mengalahkan persyaratan mutu dan keselamatan.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Kepala Depot; Supervisor."
+  ]
+ },
+ {
+  "no": "061",
+  "judul": "PEKERJAAN SUPERVISOR DEPOT",
+  "tujuan": "Menjamin standar operasional diterapkan konsisten di depot yang menjadi tanggung jawabnya.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Susun rencana kunjungan dan review kinerja depot berdasarkan risiko dan data.",
+   "Lakukan kunjungan terjadwal; periksa kondisi fisik, proses air, higiene, layanan, POS, stok, dan dokumen.",
+   "Validasi laporan Kepala Depot dengan observasi, bukti transaksi, checklist, dan wawancara.",
+   "Coaching Kepala Depot dan staff; tetapkan PIC, tenggat, serta bukti tindakan koreksi.",
+   "Eskalasi segera masalah mutu, keselamatan, fraud, atau kerusakan kritis ke fungsi terkait.",
+   "Laporkan tren KPI, temuan berulang, kebutuhan teknisi/training, dan status tindakan koreksi ke Manajemen."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Jadwal kunjungan, checklist audit, coaching log, CAPA, laporan supervisor.",
+  "perhatian": "Audit harus objektif dan berbasis bukti; CCTV hanya alat bantu sesuai aturan privasi.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Supervisor; Kepala Depot; QC/Operasional."
+  ]
+ },
+ {
+  "no": "065",
+  "judul": "REPEAT ORDER PELANGGAN LAMA",
+  "tujuan": "Meningkatkan pembelian ulang dengan komunikasi yang relevan dan tidak mengganggu pelanggan.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Gunakan data pelanggan yang dikumpulkan secara sah dan sesuai pemberitahuan/izin komunikasi.",
+   "Segmentasikan pelanggan berdasarkan riwayat order, frekuensi, area, dan preferensi yang relevan.",
+   "Tentukan jadwal pengingat berdasarkan pola pembelian; hindari pesan berulang berlebihan.",
+   "Kirim pesan personal singkat melalui kanal resmi: sapaan, pengingat, harga/ promo yang berlaku, dan cara order.",
+   "Catat respons, order, penolakan, permintaan berhenti pesan, atau perubahan nomor/alamat.",
+   "Evaluasi tingkat respons, repeat order, keluhan, dan opt-out; perbarui daftar kontak."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Daftar pelanggan berizin, log broadcast/pesan, rekap repeat order, daftar opt-out.",
+  "perhatian": "Hormati permintaan berhenti menerima promosi; jangan membeli atau menyebarkan database pelanggan.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Admin/Marketing; Kepala Depot."
+  ]
+ },
+ {
+  "no": "066",
+  "judul": "BROADCAST INFO DEPOT KE SELURUH PELANGGAN",
+  "tujuan": "Menyampaikan informasi penting secara akurat melalui kanal resmi kepada pelanggan yang relevan.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Tentukan tujuan broadcast: perubahan jam, harga, gangguan layanan, promo, atau informasi operasional.",
+   "Susun pesan singkat, benar, tidak menyesatkan, mencantumkan periode/ketentuan dan kontak resmi.",
+   "Periksa daftar penerima; pastikan dasar komunikasi sesuai persetujuan/pemberitahuan dan segmentasi tepat.",
+   "Minta persetujuan Kepala Depot/Marketing untuk pesan massal; uji kirim ke internal.",
+   "Kirim melalui fitur broadcast resmi tanpa memperlihatkan nomor pelanggan lain; hindari grup terbuka tanpa persetujuan.",
+   "Catat tanggal, isi pesan, segmen, jumlah terkirim/gagal, respons, dan permintaan berhenti."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Draft dan persetujuan pesan, daftar segmen, log pengiriman, daftar opt-out.",
+  "perhatian": "Jangan mengirim spam, membagikan nomor pelanggan, atau menyebarkan klaim kesehatan yang tidak tervalidasi.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Admin/Marketing; Kepala Depot."
+  ]
+ },
+ {
+  "no": "067",
+  "judul": "PENCATATAN DATA PELANGGAN DEPOT",
+  "tujuan": "Mengelola data pelanggan secara akurat, aman, terbatas, dan bermanfaat untuk layanan.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Jelaskan tujuan pengumpulan dan minta data minimum yang diperlukan untuk transaksi/layanan.",
+   "Catat nama, kontak, alamat layanan, preferensi antar, riwayat order, dan persetujuan komunikasi bila diperlukan.",
+   "Periksa duplikasi; koreksi data berdasarkan konfirmasi pelanggan dan catat perubahan penting.",
+   "Batasi akses berdasarkan tugas; gunakan akun individual, kata sandi kuat, dan perangkat terkunci.",
+   "Gunakan data hanya untuk tujuan yang diberitahukan; jangan mengekspor atau membagikan tanpa dasar yang sah.",
+   "Layani permintaan koreksi/berhenti promosi/penghapusan sesuai kebijakan dan kewajiban penyimpanan; laporkan insiden data."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Database pelanggan, catatan persetujuan, log akses/perubahan, permintaan koreksi.",
+  "perhatian": "Terapkan prinsip minimisasi, pembatasan akses, keamanan, dan retensi data sesuai hukum perlindungan data.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Admin; Kepala Depot; Manajemen/IT."
+  ]
+ },
+ {
+  "no": "071",
+  "judul": "CEK LAB AIR MINUM DEPOT 1 KALI (UJI AWAL)",
+  "tujuan": "Memastikan pemeriksaan laboratorium awal dilakukan sebelum operasional/pelepasan produk sesuai persyaratan.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Tentukan parameter uji berdasarkan ketentuan air minum yang berlaku dan arahan QC/instansi berwenang.",
+   "Pilih laboratorium yang kompeten/terakreditasi sesuai ruang lingkup pengujian; konfirmasi botol, volume, biaya, dan metode sampling.",
+   "Siapkan titik sampling dan lakukan pengambilan sampel secara aseptik oleh petugas terlatih/laboratorium; beri label dan chain of custody.",
+   "Kirim sampel sesuai kondisi transportasi dan batas waktu metode; simpan bukti serah terima.",
+   "QC meninjau laporan, parameter, metode, tanggal, identitas sampel, dan kesesuaian terhadap standar yang berlaku.",
+   "Jika hasil tidak memenuhi, tahan penjualan/operasional terkait, investigasi, lakukan koreksi, dan uji ulang sebelum pelepasan."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Rencana sampling, chain of custody, laporan hasil uji, CAPA, persetujuan pelepasan.",
+  "perhatian": "Frekuensi dan parameter wajib ditetapkan sesuai peraturan yang berlaku; jangan menyatakan aman hanya dari satu parameter.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: QC; Kepala Depot; Laboratorium; Supervisor."
+  ]
+ },
+ {
+  "no": "072",
+  "judul": "CEK LAB AIR MINUM DEPOT SETIAP 6 BULAN",
+  "tujuan": "Menjaga pemantauan berkala mutu air melalui pengujian laboratorium sekurang-kurangnya sesuai jadwal internal enam bulanan.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "QC membuat kalender pengujian per depot dan mengingatkan pemilik/Kepala Depot sebelum jatuh tempo.",
+   "Konfirmasi parameter, titik sampling, metode, dan laboratorium kompeten sesuai ketentuan terbaru.",
+   "Ambil sampel representatif dari titik yang ditentukan dengan prosedur aseptik dan dokumentasi rantai penguasaan.",
+   "Kirim dan pantau hasil; catat tanggal sampling, penerimaan, nomor laporan, serta parameter yang diuji.",
+   "QC membandingkan hasil dengan baku mutu/ketentuan yang berlaku dan tren hasil sebelumnya.",
+   "Jika ada ketidaksesuaian, tahan produk/operasional yang terdampak, lakukan investigasi dan tindakan koreksi; uji ulang dan dokumentasikan persetujuan."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Kalender enam bulanan, form sampling, laporan lab, analisis tren, CAPA.",
+  "perhatian": "Jadwal enam bulanan adalah standar internal minimum; bila aturan/risiko mensyaratkan lebih sering, ikuti yang lebih ketat.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: QC; Supervisor; Kepala Depot; Laboratorium."
+  ]
+ },
+ {
+  "no": "073",
+  "judul": "CEK PERALATAN DEPOT 6 BULAN SEKALI OLEH TEKNISI HYDRO",
+  "tujuan": "Memastikan peralatan utama diperiksa teknisi kompeten secara berkala dan terdokumentasi.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Manajemen/Operasional menerbitkan jadwal pemeriksaan enam bulanan untuk setiap depot.",
+   "Kepala Depot menyiapkan riwayat servis, keluhan, log tekanan/debit, pergantian media/filter, dan akses aman ke peralatan.",
+   "Teknisi HYDRO memeriksa kondisi fisik, kebocoran, pompa, housing, valve, filter, UV, panel listrik, instrumen, dan instalasi sesuai checklist pabrikan.",
+   "Lakukan pengukuran/tes fungsi yang relevan; jangan membuka komponen bertekanan atau bertegangan tanpa isolasi aman.",
+   "Teknisi klasifikasikan temuan: kritis, mayor, minor; berikan rekomendasi, suku cadang, dan estimasi perbaikan.",
+   "Kepala Depot dan Supervisor menyetujui tindak lanjut; peralatan kritis dihentikan sampai dinyatakan aman.",
+   "Teknisi menerbitkan berita acara dan jadwal pemeriksaan berikutnya."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Checklist teknisi, hasil pengukuran, foto, berita acara, rekomendasi dan riwayat servis.",
+  "perhatian": "Pemeriksaan enam bulanan tidak menggantikan inspeksi harian/mingguan dan perawatan sesuai manual.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Teknisi HYDRO; Kepala Depot; Supervisor; Operasional."
+  ]
+ },
+ {
+  "no": "074",
+  "judul": "LAPORAN KERUSAKAN PERALATAN DEPOT",
+  "tujuan": "Memastikan kerusakan ditangani cepat, aman, dan memiliki jejak tindak lanjut.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Petugas yang menemukan kerusakan menghentikan penggunaan bila berisiko; isolasi listrik/air hanya jika aman dan berwenang.",
+   "Pasang tanda 'JANGAN DIGUNAKAN' pada alat yang tidak aman; lindungi pelanggan dari area berbahaya.",
+   "Laporkan kepada Kepala Depot dengan nama alat, lokasi, waktu, gejala, foto/video, dampak operasional, dan tindakan awal.",
+   "Kepala Depot membuat tiket/laporan, menentukan tingkat urgensi, dan menghubungi Supervisor/teknisi.",
+   "Teknisi melakukan diagnosis dan perbaikan sesuai kompetensi; suku cadang dan biaya harus mendapat persetujuan.",
+   "Uji fungsi dan keselamatan setelah perbaikan; QC memverifikasi bila kerusakan berdampak pada proses mutu air.",
+   "Tutup laporan setelah bukti perbaikan, hasil uji, biaya, dan pencegahan berulang dicatat."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Form kerusakan, tiket, foto, persetujuan biaya, berita acara perbaikan, uji fungsi.",
+  "perhatian": "Jangan memperbaiki sendiri panel listrik, pompa, atau sistem bertekanan tanpa kompetensi.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Seluruh petugas; Kepala Depot; Supervisor; Teknisi; QC."
+  ]
+ },
+ {
+  "no": "075",
+  "judul": "PELAYANAN KONSUMEN",
+  "tujuan": "Memberikan layanan ramah, cepat, konsisten, dan sesuai standar HYDROMART.",
+  "eskalasi": "Jika ditemukan kondisi tidak aman, ketidaksesuaian mutu, atau kewenangan tidak jelas: hentikan proses yang terdampak, amankan area/produk, dan eskalasi kepada atasan atau fungsi terkait.",
+  "langkah": [
+   "Sambut pelanggan dengan sopan; dengarkan kebutuhan tanpa memotong pembicaraan.",
+   "Tanyakan kebutuhan jumlah galon, antar/ambil, alamat, waktu, dan metode pembayaran.",
+   "Sampaikan harga dan ketentuan yang berlaku secara transparan sebelum transaksi.",
+   "Periksa galon pelanggan; tolak dengan penjelasan sopan bila wadah tidak layak dan tawarkan solusi sesuai kebijakan.",
+   "Proses pencucian, pengisian, penutupan, pembayaran, dan penyerahan sesuai SOP; jaga pemisahan area kotor-bersih.",
+   "Konfirmasi jumlah dan total pembayaran; berikan bukti transaksi dan estimasi pengiriman bila diantar.",
+   "Tangani keluhan dengan empati, catat, eskalasi sesuai tingkat risiko, dan konfirmasi penyelesaian."
+  ],
+  "diagram": [
+   "Periksa kebutuhan /",
+   "Laksanakan sesuai",
+   "Catat hasil /",
+   "Verifikasi /"
+  ],
+  "frekuensi": "",
+  "catatan": " Checklist layanan, bukti transaksi, catatan keluhan, umpan balik pelanggan.",
+  "perhatian": "Dilarang bersikap diskriminatif, memaksa pelanggan, atau membuat klaim mutu/kesehatan tanpa dasar.",
+  "extra": [
+   "Ruang lingkup: Berlaku untuk aktivitas terkait di seluruh Depot HYDROMART dan fungsi pendukung yang terlibat.",
+   "PIC: Staff layanan; Kasir; Kurir; Kepala Depot."
+  ]
+ }
+]

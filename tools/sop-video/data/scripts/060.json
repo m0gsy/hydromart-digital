@@ -1,0 +1,56 @@
+{
+  "no": "060",
+  "judul": "Pekerjaan Kepala Depot",
+  "hook": "Kepala Depot memegang target layanan sekaligus mutu. Ini SOP 060, pekerjaan Kepala Depot.",
+  "hookTts": "Kepala Depot memegang target layanan sekaligus mutu. Ini SOP nol enam nol, pekerjaan Kepala Depot.",
+  "steps": [
+    {
+      "t": "Susun jadwal & target",
+      "say": "Susun jadwal kerja, pembagian tugas, dan target harian. Lalu briefing tim.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Cek kesiapan depot",
+      "say": "Periksa air baku, proses filtrasi, UV, kebersihan, alat, stok, kendaraan, dan status QC.",
+      "icon": "eye",
+      "tts": "Periksa air baku, proses filtrasi, yu vi, kebersihan, alat, stok, kendaraan, dan status Q C."
+    },
+    {
+      "t": "Pantau layanan",
+      "say": "Pantau pelayanan, order WA atau digital, penjualan, pengiriman, kas, dan pencatatan harian.",
+      "icon": "phone",
+      "tts": "Pantau pelayanan, order WhatsApp atau digital, penjualan, pengiriman, kas, dan pencatatan harian."
+    },
+    {
+      "t": "Periksa mutu",
+      "say": "Lakukan pemeriksaan mutu sesuai jadwal. Kalau ada penyimpangan kritis, tahan penjualan dan eskalasi.",
+      "icon": "stop"
+    },
+    {
+      "t": "Bina staff",
+      "say": "Coaching staff, dan verifikasi absensi, disiplin, kompetensi, serta kepatuhan SOP.",
+      "icon": "hands"
+    },
+    {
+      "t": "Tutup hari",
+      "say": "Tutup hari dengan rekonsiliasi kas atau POS, stok, komplain, dan kerusakan. Susun laporan harian dan rencana tindak lanjut.",
+      "icon": "clock",
+      "tts": "Tutup hari dengan rekonsiliasi kas atau pos, stok, komplain, dan kerusakan. Susun laporan harian dan rencana tindak lanjut."
+    }
+  ],
+  "warn": {
+    "t": "Target bukan segalanya",
+    "say": "Target penjualan tidak boleh mengalahkan persyaratan mutu dan keselamatan.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Laporkan harian",
+    "say": "Simpan jadwal, briefing, checklist, laporan harian, rekonsiliasi, serta log komplain dan perbaikan. Hydromart, halal dan higienis.",
+    "items": [
+      "Jadwal & briefing",
+      "Laporan harian",
+      "Rekonsiliasi",
+      "Log komplain & perbaikan"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "no": "027",
+  "judul": "Bak Besi Galon",
+  "hook": "Bak yang longgar atau berkarat bisa merusak galon dan kendaraan. Ini SOP nol dua tujuh, bak besi galon.",
+  "steps": [
+    { "t": "Periksa sebelum dipakai", "say": "Periksa bak besi setiap kali sebelum kendaraan digunakan.", "icon": "eye" },
+    { "t": "Rangka & pengikat", "say": "Pastikan rangka, las, baut, dudukan, dan pengikat tidak retak atau longgar.", "icon": "check" },
+    { "t": "Cari bagian tajam", "say": "Lihat apakah ada bagian tajam, karat berlebihan, atau permukaan yang bisa merusak galon.", "icon": "galon+cross" },
+    { "t": "Bersihkan rutin", "say": "Bersihkan debu, lumpur, dan kotoran. Lakukan pembersihan setiap minggu, atau lebih sering kalau kotor.", "icon": "drop" },
+    { "t": "Cat tidak mengelupas", "say": "Pastikan cat pelindung tidak mengelupas dan tidak ada serpihan yang bisa mencemari atau merusak galon.", "icon": "galon+check" },
+    { "t": "Jangan modifikasi", "say": "Jangan modifikasi bak sampai melampaui kapasitas kendaraan.", "icon": "cross" },
+    { "t": "Lapor kerusakan", "say": "Laporkan kerusakan. Perbaikan dilakukan petugas yang kompeten sebelum bak dipakai lagi.", "icon": "phone" }
+  ],
+  "warn": { "t": "Bak rusak, jangan pakai", "say": "Jangan gunakan bak yang patah, berubah bentuk, atau tidak aman.", "icon": "stop" },
+  "outro": { "t": "Catat kondisi bak", "say": "Catat kondisi rangka, las, dan baut, karat, kebersihan, pengikat, serta perbaikan. Hydromart, halal dan higienis.", "items": ["Rangka, las, baut", "Karat", "Kebersihan & pengikat", "Perbaikan"] }
+}

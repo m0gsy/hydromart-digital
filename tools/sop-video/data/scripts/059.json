@@ -1,0 +1,54 @@
+{
+  "no": "059",
+  "judul": "Pekerjaan Staff Depot",
+  "hook": "Depot yang konsisten dimulai dari kerja rutin staff yang disiplin. Ini SOP 059, pekerjaan staff depot.",
+  "hookTts": "Depot yang konsisten dimulai dari kerja rutin staff yang disiplin. Ini SOP nol lima sembilan, pekerjaan staff depot.",
+  "steps": [
+    {
+      "t": "Hadir & briefing",
+      "say": "Hadir sesuai jadwal, isi absensi, pakai seragam dan APD, lalu ikuti briefing awal shift.",
+      "icon": "clock",
+      "tts": "Hadir sesuai jadwal, isi absensi, pakai seragam dan A P D, lalu ikuti briefing awal shift."
+    },
+    {
+      "t": "Cek kesiapan",
+      "say": "Periksa kebersihan diri, area kerja, peralatan, stok tutup dan tisu, kondisi galon, serta kesiapan sistem air.",
+      "icon": "eye"
+    },
+    {
+      "t": "Kerjakan sesuai SOP",
+      "say": "Cuci galon, sanitasi, isi, tutup, simpan, layani, dan antar sesuai SOP masing-masing.",
+      "icon": "galon"
+    },
+    {
+      "t": "Catat dengan jujur",
+      "say": "Catat semua penjualan, order, stok, komplain, hasil pemeriksaan, dan aktivitas shift secara jujur.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Jaga area bersih",
+      "say": "Jaga area tetap bersih, pisahkan alur galon kotor dan bersih, dan segera laporkan kerusakan atau ketidaksesuaian.",
+      "icon": "galon+check"
+    },
+    {
+      "t": "Serah terima",
+      "say": "Serahkan pekerjaan, uang, stok, order tertunda, dan temuan ke petugas berikutnya atau Kepala Depot.",
+      "icon": "hands"
+    }
+  ],
+  "warn": {
+    "t": "Setelan kritis jangan diubah",
+    "say": "Staff tidak boleh mengubah setelan teknis kritis tanpa otorisasi.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Catat shift kamu",
+    "say": "Pastikan absensi, checklist shift, log penjualan, log kebersihan, dan serah terima tercatat. Hydromart, halal dan higienis.",
+    "items": [
+      "Absensi & checklist",
+      "Log penjualan",
+      "Log kebersihan",
+      "Serah terima"
+    ]
+  }
+}

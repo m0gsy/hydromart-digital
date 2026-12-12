@@ -1,0 +1,16 @@
+{
+  "no": "014",
+  "judul": "Penempatan Galon",
+  "hook": "Galon yang disimpan sembarangan gampang kotor, rusak, atau hilang. Ini SOP nol satu empat, penempatan galon.",
+  "steps": [
+    { "t": "Pisahkan tiga area", "say": "Pisahkan area galon kosong, galon siap isi, dan galon produk siap jual. Jangan dicampur dalam satu tempat.", "icon": "galon" },
+    { "t": "Pilih area bersih", "say": "Taruh galon di area bersih dan kering. Jauhkan dari sinar matahari langsung, bahan kimia, toilet, dan sumber kontaminasi lain.", "icon": "galon+check" },
+    { "t": "Rak atau alas kuat", "say": "Pakai rak atau alas yang kuat, bersih, dan mudah dibersihkan.", "icon": "check" },
+    { "t": "Susun yang stabil", "say": "Susun galon dalam posisi stabil sesuai kapasitas aman rak. Jangan ditumpuk melebihi batas atau sampai menghalangi jalur keluar masuk.", "icon": "galon" },
+    { "t": "Pisahkan galon bermasalah", "say": "Galon rusak, berbau, retak, atau milik pelanggan yang perlu dikembalikan, taruh terpisah dari yang lain.", "icon": "galon+cross" },
+    { "t": "Periksa tiap hari", "say": "Setiap hari, periksa jumlah dan kondisi galon di semua kategori.", "icon": "eye" },
+    { "t": "Catat dan laporkan", "say": "Kalau ada galon hilang, rusak, atau stok tidak cocok, catat lalu laporkan ke Kepala Depot.", "icon": "clipboard" }
+  ],
+  "warn": { "t": "Jangan menumpuk berlebihan", "say": "Jangan menumpuk galon melebihi batas aman, dan jangan sampai menghalangi jalur keluar masuk.", "icon": "stop" },
+  "outro": { "t": "Catat kondisinya", "say": "Catat jumlah galon per kategori, kondisi rak dan alas, galon rusak atau hilang, serta kebersihan area. Hydromart, halal dan higienis.", "items": ["Jumlah per kategori", "Kondisi rak/alas", "Galon rusak/hilang", "Kebersihan area"] }
+}

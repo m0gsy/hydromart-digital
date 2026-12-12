@@ -1,0 +1,17 @@
+{
+  "no": "023",
+  "judul": "Pengisian Air Galon di Depot",
+  "hook": "Urutan pengisian di depot harus benar dari awal sampai galon siap diserahkan. Ini SOP nol dua tiga, pengisian air galon di depot.",
+  "steps": [
+    { "t": "Cek kesiapan sistem", "say": "Pastikan sistem pengolahan, tangki, pompa, filter, UF, dan UV beroperasi sesuai standar.", "tts": "Pastikan sistem pengolahan, tangki, pompa, filter, yu ef, dan yu vi beroperasi sesuai standar.", "icon": "tank" },
+    { "t": "Tidak ada gangguan", "say": "Pastikan tidak ada hasil uji gagal, alarm, kebocoran, atau pekerjaan perawatan yang belum selesai.", "icon": "check" },
+    { "t": "Area & nozzle bersih", "say": "Pastikan area pengisian, nozzle, lemari, dan alat bantu sudah dibersihkan dan disanitasi sesuai jadwal.", "icon": "eye" },
+    { "t": "Galon layak isi", "say": "Pastikan galon sudah dicuci, diperiksa, dan dinyatakan layak.", "icon": "galon+check" },
+    { "t": "Posisikan & isi", "say": "Tempatkan galon dengan stabil, lalu alirkan air sesuai prosedur mesin. Hindari menyentuh bagian kontak produk, dan cegah percikan serta kontaminasi silang.", "icon": "drop" },
+    { "t": "Tutup & segel segera", "say": "Setelah selesai, langsung tutup dan segel galon pakai bahan bersih yang disimpan terlindung.", "icon": "galon+check" },
+    { "t": "Periksa kondisi akhir", "say": "Cek kebocoran, kebersihan, dan segel sebelum galon diserahkan.", "icon": "eye" },
+    { "t": "Catat gangguan", "say": "Catat gangguan produksi dan laporkan ke Kepala Depot.", "icon": "clipboard" }
+  ],
+  "warn": { "t": "Sistem gagal? Hentikan.", "say": "Kalau sistem pengolahan atau UV gagal, atau ada dugaan kontaminasi, hentikan produksi dan ikuti SOP air tidak memenuhi standar.", "tts": "Kalau sistem pengolahan atau yu vi gagal, atau ada dugaan kontaminasi, hentikan produksi dan ikuti S O P air tidak memenuhi standar.", "icon": "stop" },
+  "outro": { "t": "Catat produksi", "say": "Catat status sistem, kebersihan area dan nozzle, kelayakan galon, gangguan, dan petugas. Hydromart, halal dan higienis.", "items": ["Status sistem", "Kebersihan area/nozzle", "Kelayakan galon", "Gangguan & petugas"] }
+}

@@ -1,0 +1,52 @@
+{
+  "no": "065",
+  "judul": "Repeat Order Pelanggan Lama",
+  "hook": "Pelanggan lama itu aset, tapi pesan yang berlebihan bisa bikin mereka kabur. Ini SOP nol enam lima, repeat order pelanggan lama.",
+  "steps": [
+    {
+      "t": "Pakai data yang sah",
+      "say": "Gunakan hanya data pelanggan yang dikumpulkan secara sah, dan pastikan sesuai dengan pemberitahuan atau izin komunikasi yang ada.",
+      "icon": "check"
+    },
+    {
+      "t": "Kelompokkan pelanggan",
+      "say": "Segmentasikan pelanggan supaya pesannya relevan. Dasarnya riwayat order, frekuensi, area, dan preferensi yang memang relevan untuk mereka.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Atur jadwal pengingat",
+      "say": "Tentukan jadwal pengingat dari pola pembelian tiap pelanggan. Hindari kirim pesan berulang yang berlebihan, karena itu justru mengganggu.",
+      "icon": "clock"
+    },
+    {
+      "t": "Kirim pesan personal",
+      "say": "Kirim pesan singkat lewat kanal resmi. Isinya sapaan, pengingat, harga atau promo yang berlaku, dan cara order.",
+      "icon": "phone"
+    },
+    {
+      "t": "Catat respons",
+      "say": "Catat respons pelanggan, order yang masuk, penolakan, permintaan berhenti pesan, atau perubahan nomor dan alamat.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Evaluasi & perbarui",
+      "say": "Evaluasi tingkat respons, repeat order, keluhan, dan opt-out. Setelah itu perbarui daftar kontak supaya tetap rapi dan akurat.",
+      "icon": "eye"
+    }
+  ],
+  "warn": {
+    "t": "Hormati permintaan berhenti",
+    "say": "Kalau pelanggan minta berhenti menerima promosi, turuti. Jangan pernah membeli atau menyebarkan database pelanggan.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Catat semuanya",
+    "say": "Simpan daftar pelanggan berizin, log pesan, rekap repeat order, dan daftar opt-out. Hydromart, halal dan higienis.",
+    "items": [
+      "Pelanggan berizin",
+      "Log pesan",
+      "Rekap repeat order",
+      "Daftar opt-out"
+    ]
+  }
+}

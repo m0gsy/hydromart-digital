@@ -1,0 +1,17 @@
+{
+  "no": "042",
+  "judul": "Jabatan Karyawan Depot",
+  "hook": "Kalau tugas dan wewenang jelas, kerja lebih rapi dan tidak saling lempar. Ini SOP nol empat dua, jabatan karyawan depot.",
+  "steps": [
+    { "t": "Struktur & uraian tugas", "say": "Manajemen menetapkan struktur sesuai skala depot dan memberi uraian jabatan tertulis ke setiap karyawan, supaya semua tahu tugasnya.", "icon": "clipboard" },
+    { "t": "Pemilik Depot", "say": "Pemilik Depot menyediakan sumber daya, menjaga kepatuhan standar merek, dan berkoordinasi dengan Hydromart sesuai kewenangan.", "icon": "check" },
+    { "t": "Kepala Depot", "say": "Kepala Depot membagi tugas dan shift, memeriksa kesiapan depot, memverifikasi kas dan stok, menangani keluhan awal, dan mengeskalasi masalah.", "icon": "eye" },
+    { "t": "Petugas produksi", "say": "Petugas produksi menjalankan pemeriksaan harian, sanitasi, pencucian dan pengisian galon, serta pencatatan. Tidak boleh mengubah setelan teknis tanpa izin.", "icon": "galon" },
+    { "t": "Kasir & pengantaran", "say": "Kasir mencatat transaksi, menyampaikan harga resmi, dan menjaga bukti. Petugas antar memeriksa pesanan, kondisi galon, rute, kendaraan, keselamatan berkendara, dan bukti serah terima.", "icon": "truck" },
+    { "t": "Satu orang rangkap", "say": "Kalau satu orang merangkap fungsi, Kepala Depot menetapkan prioritas dan kontrol silang untuk kas, stok, dan pelepasan mutu.", "icon": "hands" },
+    { "t": "Kewajiban semua", "say": "Semua karyawan wajib jaga higiene, seragam atau APD, kehadiran, layanan sopan, dan melaporkan penyimpangan. Kewenangan mutu tetap di PIC QC yang ditetapkan.", "tts": "Semua karyawan wajib jaga higiene, seragam atau A P D, kehadiran, layanan sopan, dan melaporkan penyimpangan. Kewenangan mutu tetap di P I C Q C yang ditetapkan.", "icon": "shirt" },
+    { "t": "Evaluasi berkala", "say": "Kinerja dievaluasi berkala: kepatuhan SOP, layanan, akurasi transaksi, kebersihan, keselamatan, serta target yang realistis bagi masing-masing.", "icon": "clock" }
+  ],
+  "warn": { "t": "Jabatan bukan wewenang teknis", "say": "Jabatan tidak otomatis memberi kewenangan teknis. Instruksi tahan produk dari QC tidak boleh dikesampingkan.", "tts": "Jabatan tidak otomatis memberi kewenangan teknis. Instruksi tahan produk dari Q C tidak boleh dikesampingkan.", "icon": "stop" },
+  "outro": { "t": "Simpan dokumennya", "say": "Simpan struktur organisasi, uraian jabatan, jadwal kerja, matriks kewenangan, checklist kinerja, dan catatan perubahan tugas. Hydromart, halal dan higienis.", "items": ["Struktur & uraian", "Jadwal kerja", "Matriks kewenangan", "Checklist kinerja"] }
+}

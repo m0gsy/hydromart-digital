@@ -1,0 +1,66 @@
+{
+  "no": "058",
+  "judul": "Backwash Filter Hydro 6000",
+  "hook": "Backwash yang salah bisa merusak sistem. Ini SOP 058, backwash filter Hydro 6000.",
+  "hookTts": "Backwash yang salah bisa merusak sistem. Ini SOP nol lima delapan, backwash filter Hydro enam ribu.",
+  "steps": [
+    {
+      "t": "Petugas berotorisasi",
+      "say": "Hanya petugas yang terlatih dan diberi otorisasi yang boleh backwash. Siapkan APD dan area pembuangan air.",
+      "icon": "shirt",
+      "tts": "Hanya petugas yang terlatih dan diberi otorisasi yang boleh backwash. Siapkan A P D dan area pembuangan air."
+    },
+    {
+      "t": "Catat kondisi awal",
+      "say": "Catat tanggal, jam, kondisi awal, tekanan atau indikator yang tersedia, kualitas air, dan alasan backwash.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Matikan, lepas tekanan",
+      "say": "Matikan pompa dan isolasi sumber listrik sesuai prosedur aman. Pastikan tekanan sudah dilepas sebelum mengubah posisi valve.",
+      "icon": "stop"
+    },
+    {
+      "t": "Baca diagram valve",
+      "say": "Periksa diagram valve. Kenali jalur inlet, outlet, drain, dan posisi servis atau backwash sesuai label unit Hydro 6000.",
+      "icon": "eye",
+      "tts": "Periksa diagram valve. Kenali jalur inlet, outlet, drain, dan posisi servis atau backwash sesuai label unit Hydro enam ribu."
+    },
+    {
+      "t": "Atur valve perlahan",
+      "say": "Atur valve perlahan sesuai urutan resmi di video atau manual Hydro 6000. Jangan paksa handle atau ubah jalur saat bertekanan.",
+      "icon": "hands",
+      "tts": "Atur valve perlahan sesuai urutan resmi di video atau manual Hydro enam ribu. Jangan paksa handle atau ubah jalur saat bertekanan."
+    },
+    {
+      "t": "Jalankan backwash",
+      "say": "Jalankan pada debit dan durasi yang ditetapkan pabrikan atau teknisi. Amati air buangan, dan hentikan kalau ada kebocoran, getaran, atau tekanan abnormal.",
+      "icon": "drop"
+    },
+    {
+      "t": "Bilas & kembalikan",
+      "say": "Bilas, lalu kembalikan ke posisi servis sesuai urutan resmi. Pastikan drain tertutup dan sambungan tidak bocor.",
+      "icon": "check"
+    },
+    {
+      "t": "Uji sebelum dijual",
+      "say": "Jalankan sistem, buang air awal sesuai instruksi teknis, lalu periksa parameter dan kualitas air sebelum produk dijual. Catat hasilnya, dan laporkan kalau tidak normal.",
+      "icon": "tank"
+    }
+  ],
+  "warn": {
+    "t": "Jangan menebak parameter",
+    "say": "Urutan valve, durasi, debit, dan tekanan wajib dikonfirmasi dari video atau manual resmi. Label atau diagram tidak jelas? Jangan backwash.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Catat hasil backwash",
+    "say": "Catat log backwash, checklist valve, tekanan dan debit, serta hasil pemeriksaan sesudahnya, termasuk posisi valve akhir dan paraf. Hydromart, halal dan higienis.",
+    "items": [
+      "Log backwash",
+      "Checklist valve",
+      "Tekanan & debit",
+      "Pemeriksaan pasca-backwash"
+    ]
+  }
+}

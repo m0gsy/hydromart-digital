@@ -1,0 +1,52 @@
+{
+  "no": "066",
+  "judul": "Broadcast Info Depot",
+  "hook": "Satu pesan massal yang salah bisa merusak kepercayaan banyak pelanggan sekaligus. Ini SOP nol enam enam, broadcast info depot ke seluruh pelanggan.",
+  "steps": [
+    {
+      "t": "Tentukan tujuan",
+      "say": "Mulai dari tujuannya dulu. Apakah perubahan jam, harga, gangguan layanan, promo, atau informasi operasional lainnya yang perlu disampaikan.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Susun pesan singkat",
+      "say": "Tulis pesan yang singkat, benar, dan tidak menyesatkan. Cantumkan periode atau ketentuan, serta kontak resmi.",
+      "icon": "check"
+    },
+    {
+      "t": "Periksa penerima",
+      "say": "Cek daftar penerima dengan teliti. Pastikan dasar komunikasinya sesuai persetujuan atau pemberitahuan, dan segmentasinya sudah tepat.",
+      "icon": "eye"
+    },
+    {
+      "t": "Minta persetujuan",
+      "say": "Pesan massal harus disetujui Kepala Depot atau Marketing. Setelah itu uji kirim dulu ke internal.",
+      "icon": "check"
+    },
+    {
+      "t": "Kirim via fitur resmi",
+      "say": "Kirim lewat fitur broadcast resmi, tanpa memperlihatkan nomor pelanggan lain. Jangan pakai grup terbuka tanpa persetujuan.",
+      "icon": "phone"
+    },
+    {
+      "t": "Catat hasil kirim",
+      "say": "Setelah terkirim, catat tanggal, isi pesan, segmen, jumlah terkirim dan gagal, respons yang masuk, serta permintaan berhenti.",
+      "icon": "clipboard"
+    }
+  ],
+  "warn": {
+    "t": "Dilarang spam & klaim",
+    "say": "Jangan kirim spam. Jangan bagikan nomor pelanggan. Jangan sebarkan klaim kesehatan yang belum tervalidasi.",
+    "icon": "stop"
+  },
+  "outro": {
+    "t": "Simpan arsipnya",
+    "say": "Simpan draft dan persetujuan pesan, daftar segmen, log pengiriman, dan daftar opt-out. Hydromart, halal dan higienis.",
+    "items": [
+      "Draft & persetujuan",
+      "Daftar segmen",
+      "Log pengiriman",
+      "Daftar opt-out"
+    ]
+  }
+}

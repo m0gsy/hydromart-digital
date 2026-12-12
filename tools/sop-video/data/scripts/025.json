@@ -1,0 +1,17 @@
+{
+  "no": "025",
+  "judul": "Stok Galon, Tutup Galon & Tisu",
+  "hook": "Stok yang kosong atau kotor bikin layanan berhenti dan produk tidak aman. Ini SOP nol dua lima, stok galon, tutup galon, dan tisu.",
+  "steps": [
+    { "t": "Periksa stok harian", "say": "Tiap hari, periksa stok galon kosong, galon siap jual, tutup galon, dan tisu. Jangan nunggu habis baru sadar.", "icon": "eye" },
+    { "t": "Hitung & cocokkan", "say": "Hitung stok fisik di rak, lalu cocokkan dengan catatan atau POS. Kalau beda, itu selisih yang harus dicari sebabnya.", "icon": "clipboard", "tts": "Hitung stok fisik di rak, lalu cocokkan dengan catatan atau P O S. Kalau beda, itu selisih yang harus dicari sebabnya." },
+    { "t": "Pisahkan milik depot", "say": "Pisahkan galon milik depot dan galon milik pelanggan sesuai sistem pencatatan. Galon rusak, pecah, hilang, atau tidak layak juga dicatat.", "icon": "galon" },
+    { "t": "Simpan bersih & kering", "say": "Simpan tutup galon dan tisu di tempat bersih, kering, tertutup, dan tidak langsung menyentuh lantai.", "icon": "galon+check" },
+    { "t": "Jauhkan dari pencemar", "say": "Jauhkan bahan yang kontak dengan produk dari bahan kimia, toilet, debu, dan hama.", "icon": "cross" },
+    { "t": "Catat masuk & keluar", "say": "Setiap barang yang masuk dan keluar, catat. Dari situ stok akhir bisa dipercaya.", "icon": "clipboard" },
+    { "t": "Pesan sebelum minimum", "say": "Ajukan pemesanan sebelum stok menyentuh batas minimum yang sudah ditetapkan, bukan sesudahnya.", "icon": "phone" },
+    { "t": "Cek mingguan", "say": "Kepala Depot memeriksa stok setiap minggu dan menindaklanjuti selisih yang ditemukan.", "icon": "eye" }
+  ],
+  "warn": { "t": "Bahan kontak produk", "say": "Tutup galon dan tisu menyentuh produk. Kalau tercampur dengan bahan kimia, debu, atau hama, jangan dipakai.", "icon": "stop" },
+  "outro": { "t": "Catat semuanya", "say": "Catat stok awal, masuk, keluar, rusak atau hilang, stok akhir, batas minimum, dan permintaan. Hydromart, halal dan higienis.", "items": ["Stok awal & akhir", "Masuk & keluar", "Rusak/hilang", "Batas minimum"] }
+}

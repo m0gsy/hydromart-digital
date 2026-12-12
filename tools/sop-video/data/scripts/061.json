@@ -1,0 +1,54 @@
+{
+  "no": "061",
+  "judul": "Pekerjaan Supervisor Depot",
+  "hook": "Standar operasional cuma berarti kalau dijalankan konsisten di setiap depot. Ini SOP nol enam satu, pekerjaan supervisor depot.",
+  "steps": [
+    {
+      "t": "Susun rencana kunjungan",
+      "say": "Susun rencana kunjungan dan review kinerja depot. Dasarnya risiko dan data, bukan asal pilih atau sekadar feeling.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Kunjungi sesuai jadwal",
+      "say": "Datang sesuai jadwal. Periksa kondisi fisik, proses air, higiene, layanan, POS, stok, dan dokumen depot.",
+      "icon": "eye"
+    },
+    {
+      "t": "Validasi laporan",
+      "say": "Jangan telan laporan Kepala Depot mentah-mentah. Cocokkan dengan observasi langsung, bukti transaksi, checklist, dan hasil wawancara.",
+      "icon": "check"
+    },
+    {
+      "t": "Coaching & tindakan koreksi",
+      "say": "Bimbing Kepala Depot dan staff. Tetapkan siapa penanggung jawabnya, tenggatnya, dan buktinya bahwa koreksi sudah dilakukan.",
+      "icon": "hands"
+    },
+    {
+      "t": "Eskalasi segera",
+      "say": "Masalah mutu, keselamatan, fraud, atau kerusakan kritis jangan ditunda sampai kunjungan berikutnya. Langsung eskalasi ke fungsi terkait.",
+      "icon": "phone"
+    },
+    {
+      "t": "Lapor ke Manajemen",
+      "say": "Laporkan tren KPI, temuan yang berulang, kebutuhan teknisi atau training, dan status tindakan koreksi ke Manajemen.",
+      "icon": "clipboard"
+    }
+  ],
+  "warn": {
+    "t": "Audit harus objektif",
+    "say": "Audit berbasis bukti, bukan kesan. CCTV hanya alat bantu, dan pakainya sesuai aturan privasi.",
+    "icon": "stop",
+    "tts": "Audit berbasis bukti, bukan kesan. C C T V hanya alat bantu, dan pakainya sesuai aturan privasi."
+  },
+  "outro": {
+    "t": "Simpan buktinya",
+    "say": "Simpan jadwal kunjungan, checklist audit, coaching log, CAPA, dan laporan supervisor. Hydromart, halal dan higienis.",
+    "items": [
+      "Jadwal kunjungan",
+      "Checklist audit",
+      "Coaching log, CAPA",
+      "Laporan supervisor"
+    ],
+    "tts": "Simpan jadwal kunjungan, checklist audit, coaching log, ca pa, dan laporan supervisor. Hydromart, halal dan higienis."
+  }
+}

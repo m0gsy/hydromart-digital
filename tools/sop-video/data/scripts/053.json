@@ -1,0 +1,54 @@
+{
+  "no": "053",
+  "judul": "Pengiriman Galon ke Konsumen",
+  "hook": "Galon yang sampai ke pelanggan harus tepat, bersih, dan aman. Ini SOP 053, pengiriman galon ke konsumen.",
+  "hookTts": "Galon yang sampai ke pelanggan harus tepat, bersih, dan aman. Ini SOP nol lima tiga, pengiriman galon ke konsumen.",
+  "steps": [
+    {
+      "t": "Verifikasi order",
+      "say": "Terima order yang sudah dikonfirmasi. Cek alamat, jumlah, jenis layanan, harga, metode bayar, dan catatan pelanggan.",
+      "icon": "clipboard"
+    },
+    {
+      "t": "Pilih galon layak",
+      "say": "Ambil galon yang lulus pemeriksaan visual: tutup dan segel baik, tidak bocor, dan identitas depot sesuai standar.",
+      "icon": "galon+check"
+    },
+    {
+      "t": "Susun di kendaraan",
+      "say": "Susun galon di rak atau bak yang bersih dan kokoh, lalu ikat dengan aman. Jangan campur dengan bahan kimia, sampah, atau barang berbau.",
+      "icon": "truck"
+    },
+    {
+      "t": "Cek kendaraan & rute",
+      "say": "Kurir memeriksa kendaraan, helm, surat kendaraan, dan rute. Jaga galon dari panas berlebih, debu, benturan, dan kontaminasi.",
+      "icon": "eye"
+    },
+    {
+      "t": "Serah terima",
+      "say": "Serahkan sesuai jumlah. Minta konfirmasi penerimaan dan pembayaran atau bukti transfer, lalu catat galon kosong atau retur.",
+      "icon": "hands"
+    },
+    {
+      "t": "Laporkan & kembalikan",
+      "say": "Laporkan gagal antar, kerusakan, selisih, atau komplain. Galon retur dikembalikan ke area pemeriksaan, bukan langsung ke stok siap jual.",
+      "icon": "galon+cross"
+    }
+  ],
+  "warn": {
+    "t": "Jangan kirim yang ditahan",
+    "say": "Jangan mengirim produk yang status QC-nya ditahan, atau galon yang tutupnya rusak.",
+    "icon": "stop",
+    "tts": "Jangan mengirim produk yang status Q C-nya ditahan, atau galon yang tutupnya rusak."
+  },
+  "outro": {
+    "t": "Catat pengiriman",
+    "say": "Simpan daftar order, checklist kendaraan, bukti serah terima, bukti bayar, dan catatan retur. Hydromart, halal dan higienis.",
+    "items": [
+      "Daftar order",
+      "Checklist kendaraan",
+      "Serah terima & bayar",
+      "Catatan retur"
+    ]
+  }
+}

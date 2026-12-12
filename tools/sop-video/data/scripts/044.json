@@ -1,0 +1,17 @@
+{
+  "no": "044",
+  "judul": "Setoran Penjualan Depot",
+  "hook": "Uang penjualan harus tercatat, cocok, dan sampai dengan aman. Ini SOP nol empat empat, setoran penjualan depot.",
+  "steps": [
+    { "t": "Catat tiap transaksi", "say": "Pakai POS atau nota resmi untuk setiap transaksi: jumlah, harga, diskon yang disetujui, metode bayar, dan petugas.", "tts": "Pakai P O S atau nota resmi untuk setiap transaksi: jumlah, harga, diskon yang disetujui, metode bayar, dan petugas.", "icon": "clipboard" },
+    { "t": "Pisahkan uangnya", "say": "Pisahkan uang penjualan dari uang pribadi dan dana operasional. Dilarang memakai uang penjualan tanpa otorisasi dan bukti.", "icon": "stop" },
+    { "t": "Tutup POS & hitung", "say": "Akhir shift atau hari, tutup laporan POS dan hitung uang tunai di tempat aman, idealnya disaksikan Kepala Depot atau petugas kedua.", "tts": "Akhir shift atau hari, tutup laporan P O S dan hitung uang tunai di tempat aman, idealnya disaksikan Kepala Depot atau petugas kedua.", "icon": "eye" },
+    { "t": "Rekonsiliasi", "say": "Cocokkan POS dengan uang tunai, rekening atau QR, bukti transfer, piutang yang diizinkan, retur, diskon, dan pembatalan.", "tts": "Cocokkan P O S dengan uang tunai, rekening atau kyu er, bukti transfer, piutang yang diizinkan, retur, diskon, dan pembatalan.", "icon": "check" },
+    { "t": "Catat selisih", "say": "Catat setiap selisih. Jangan tutup dengan uang pribadi, dan jangan ubah transaksi tanpa persetujuan dan jejak audit.", "icon": "cross" },
+    { "t": "Berita acara setoran", "say": "Buat berita acara: periode, total per metode, jumlah disetor, nomor bukti, saldo kas kecil yang disetujui, dan selisih.", "icon": "clipboard" },
+    { "t": "Setor ke rekening resmi", "say": "Setor ke rekening atau penerima resmi sesuai jadwal. Terapkan pengamanan saat membawa uang tunai ke tujuan.", "icon": "truck" },
+    { "t": "Verifikasi & arsip", "say": "Kepala Depot memverifikasi bukti, Supervisor meninjau rekonsiliasi dan menindaklanjuti setoran terlambat atau selisih. Simpan bukti dengan akses terbatas; koreksi wajib ada alasan dan persetujuan.", "icon": "check" }
+  ],
+  "warn": { "t": "Jangan setor ke pribadi", "say": "Rekening dan penerima setoran wajib ditetapkan resmi. Jangan menyetor ke rekening pribadi yang tidak tercantum dalam kebijakan.", "icon": "stop" },
+  "outro": { "t": "Simpan buktinya", "say": "Simpan laporan POS, rekap metode bayar, rekonsiliasi, berita acara setoran, bukti bank, log selisih, dan persetujuan koreksi. Hydromart, halal dan higienis.", "tts": "Simpan laporan P O S, rekap metode bayar, rekonsiliasi, berita acara setoran, bukti bank, log selisih, dan persetujuan koreksi. Hydromart, halal dan higienis.", "items": ["Laporan POS", "Berita acara setoran", "Bukti bank", "Log selisih"] }
+}

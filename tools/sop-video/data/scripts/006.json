@@ -1,0 +1,17 @@
+{
+  "no": "006",
+  "judul": "Ultra Filtrasi (UF)",
+  "hook": "Salah rawat membran UF bisa merusaknya. Ini SOP nol nol enam, ultra filtrasi.",
+  "hookTts": "Salah rawat membran yu ef bisa merusaknya. Ini SOP nol nol enam, ultra filtrasi.",
+  "steps": [
+    { "t": "Inspeksi tiap hari", "say": "Setiap hari periksa body, housing, sambungan, valve, dan pipa UF dari kebocoran atau kerusakan.", "icon": "eye", "tts": "Setiap hari periksa body, housing, sambungan, valve, dan pipa yu ef dari kebocoran atau kerusakan." },
+    { "t": "Lap luar, jangan buka", "say": "Bersihkan permukaan luar alat pakai kain bersih. Jangan buka housing saat sistem bertekanan.", "icon": "hands" },
+    { "t": "Jadwal ikut produsen", "say": "Jadwalkan pembersihan membran berdasarkan petunjuk produsen, indikator kinerja, debit, tekanan, dan kualitas air. Bukan sekadar kebiasaan mingguan.", "icon": "clock" },
+    { "t": "Isolasi sebelum lepas", "say": "Kalau prosedur produsen mengharuskan membran dilepas, matikan pompa, isolasi aliran, lepaskan tekanan, dan pakai sarung tangan serta peralatan bersih.", "icon": "stop" },
+    { "t": "Bilas dengan benar", "say": "Jangan semprot membran dengan tekanan tinggi atau air yang tidak sesuai. Pakai metode bilas dan bahan pembersih yang khusus diizinkan produsen.", "icon": "drop+cross" },
+    { "t": "Jaga area tetap bersih", "say": "Area kerja dan alat harus bersih dan terlindung dari debu atau kontaminasi. Jangan taruh membran di lantai atau area kotor.", "icon": "galon+cross", "tts": "Area kerja dan alat harus bersih dan terlindung dari debu atau kontaminasi. Jangan taruh membran di lantai atau area kotor." },
+    { "t": "Pasang & bilas awal", "say": "Pasang kembali membran sesuai arah, posisi, seal, dan petunjuk produsen. Periksa kebocoran dan lakukan pembilasan awal sesuai instruksi.", "icon": "check" }
+  ],
+  "warn": { "t": "Jangan sembarangan", "say": "Jangan keluarkan membran dan menyemprotnya sembarangan. Tekanan, bahan kimia, atau sanitasi yang salah bisa merusak membran atau meninggalkan residu di air.", "icon": "stop" },
+  "outro": { "t": "Catat pembersihan", "say": "Catat tanggal pembersihan, metode, bahan, kondisi membran, dan hasil pemeriksaan. Laporkan ke grup WA. Hydromart, halal dan higienis.", "tts": "Catat tanggal pembersihan, metode, bahan, kondisi membran, dan hasil pemeriksaan. Laporkan ke grup WhatsApp. Hydromart, halal dan higienis.", "items": ["Tanggal & metode", "Bahan dipakai", "Kondisi membran", "Debit/tekanan"] }
+}
