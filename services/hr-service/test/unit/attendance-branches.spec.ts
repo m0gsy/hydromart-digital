@@ -34,6 +34,9 @@ const punch: FacePunch = {
 const AT = new Date('2026-07-24T01:10:00Z');
 
 class FakeAtt implements AttendanceRepository {
+  async countPunches(): Promise<number> {
+    return 0;
+  }
   async countPendingOlderThan(): Promise<number> {
     return 0;
   }

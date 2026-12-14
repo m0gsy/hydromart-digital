@@ -31,6 +31,7 @@ import {
   shiftIdForDay,
 } from '../../domain/shift-rotation';
 import { storeFrame } from '../../infrastructure/storage/upload-frame';
+import { PHOTO_STAMP_PORT, PhotoStampPort } from '../ports/photo-stamp.port';
 import { ATTENDANCE_REPOSITORY, AttendanceRepository } from '../ports/attendance.repository';
 import { hrStorageKey } from '../storage-key';
 import {
@@ -64,6 +65,9 @@ export interface FacePunch {
   accuracyM?: number | null;
   /** Device time for a punch queued offline; null for a live punch. */
   capturedAt?: Date | null;
+  /** For the photo stamp only; absent from older clients. */
+  altitudeM?: number | null;
+  headingDeg?: number | null;
 }
 
 @Injectable()
@@ -88,6 +92,7 @@ export class AttendanceService {
     // Where a depot stands, for a fence HR switched on without placing a point. Absent, only
     // HR's own point fences.
     @Optional() @Inject(DEPOT_DIRECTORY_PORT) private readonly directory?: DepotDirectoryPort,
+    @Optional() @Inject(PHOTO_STAMP_PORT) private readonly photoStamp?: PhotoStampPort,
   ) {}
 
   /**
@@ -199,7 +204,9 @@ export class AttendanceService {
       user,
       punch,
     );
-    const score = await this.assertFace(employee, punch);
+    // Photo-only attendance: nobody's face is matched, so there is no score and nothing to wait on.
+    const photoOnly = this.config.photoOnlyAttendance;
+    const score = photoOnly ? null : await this.assertFace(employee, punch);
 
     // Late is measured against THIS employee's shift for THIS day (C3), falling back to the
     // depot's shift and then config — so anyone HR has not assigned is judged exactly as
@@ -210,7 +217,7 @@ export class AttendanceService {
       startMinutes,
       toleranceMinutes: this.config.lateToleranceMinutes(workDepotId),
     });
-    const { photoUrl, clientPhoto } = await this.frameFor(punch, score);
+    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at);
 
     // A punch that reached us within the auto-accept window is indistinguishable from a live
     // one — face and geofence were re-checked here either way, and the clock gap is trivial.
@@ -221,7 +228,8 @@ export class AttendanceService {
         this.config.offlineAutoAcceptMinutes(workDepotId) * 60_000;
 
     // A punch the face engine could not judge (score null) is held for HR the same way.
-    const status = stale || holdForReview || score === null ? 'PENDING' : late ? 'LATE' : 'PRESENT';
+    const unjudged = score === null && !photoOnly;
+    const status = stale || holdForReview || unjudged ? 'PENDING' : late ? 'LATE' : 'PRESENT';
     let created: Attendance;
     try {
       created = await this.repo.create({
@@ -393,13 +401,14 @@ export class AttendanceService {
       user,
       punch,
     );
-    const score = await this.assertFace(employee, punch);
+    const photoOnly = this.config.photoOnlyAttendance;
+    const score = photoOnly ? null : await this.assertFace(employee, punch);
 
     const workingMinutes = Math.max(
       0,
       Math.round((at.getTime() - row.checkInAt.getTime()) / 60000),
     );
-    const { photoUrl, clientPhoto } = await this.frameFor(punch, score);
+    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at);
     const updated = await this.repo.patchCheckOut(row.id, {
       checkOutAt: at,
       checkOutPhotoUrl: photoUrl,
@@ -431,6 +440,7 @@ export class AttendanceService {
     // re-queueing an approved day would pull it out of a payroll HR believes settled. Its frame
     // still shows on the day as "not verified". A rejected day (ABSENT) stays rejected.
     const heldByEngine =
+      !photoOnly &&
       score === null &&
       (updated.status === 'PRESENT' || updated.status === 'LATE') &&
       !(await this.ruledFromQueue(row.id));
@@ -1050,13 +1060,42 @@ export class AttendanceService {
   private async frameFor(
     punch: FacePunch,
     score: number | null,
+    employeeId: string,
+    at: Date,
   ): Promise<{ photoUrl: string | null; clientPhoto: string | null }> {
+    // Photo-only: the photo is the whole proof of who punched. Always the frame submitted with the
+    // punch, stamped here by the server, never a key the client sent along.
+    if (this.config.photoOnlyAttendance) {
+      const photoUrl = await storeFrame(this.storage, await this.stamped(punch, employeeId, at), 'hr/attendance');
+      if (!photoUrl) {
+        throw new ServiceUnavailableException('Foto absen belum bisa disimpan. Coba lagi sebentar lagi.');
+      }
+      return { photoUrl, clientPhoto: null };
+    }
     const clientPhoto = score === null ? null : punch.photoUrl;
     const photoUrl = clientPhoto ?? (await storeFrame(this.storage, punch.image, 'hr/attendance'));
     if (score === null && !photoUrl) {
       throw new ServiceUnavailableException('Foto absen belum bisa disimpan. Coba lagi sebentar lagi.');
     }
     return { photoUrl, clientPhoto };
+  }
+
+  /** The frame with its date, place and map written on; the bare frame if that cannot be done. */
+  private async stamped(punch: FacePunch, employeeId: string, at: Date): Promise<Buffer> {
+    if (!this.photoStamp) return punch.image;
+    try {
+      return await this.photoStamp.stamp(punch.image, {
+        takenAt: at,
+        lat: punch.lat,
+        lng: punch.lng,
+        altitudeM: punch.altitudeM ?? null,
+        headingDeg: punch.headingDeg ?? null,
+        index: (await this.repo.countPunches(employeeId)) + 1,
+      });
+    } catch (err) {
+      this.logger.warn(`Attendance photo of ${employeeId} stored without its stamp: ${String(err)}`);
+      return punch.image;
+    }
   }
 
   /**

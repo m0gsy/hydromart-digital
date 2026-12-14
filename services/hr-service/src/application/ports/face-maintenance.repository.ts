@@ -25,4 +25,6 @@ export interface FaceMaintenanceRepository {
   recordShadowSample(sample: FaceShadowSample): Promise<void>;
   /** Delete samples taken before `before`; how many went. */
   purgeShadowSamples(before: Date): Promise<number>;
+  /** Everyone we hold anything about a face for: templates (retired too) or a consent stamp. */
+  faceDataHolders(): Promise<{ id: string; fullName: string }[]>;
 }

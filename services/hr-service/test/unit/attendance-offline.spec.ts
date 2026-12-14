@@ -43,6 +43,9 @@ function punchAt(capturedAt?: Date): FacePunch {
 }
 
 class FakeAtt implements AttendanceRepository {
+  async countPunches(): Promise<number> {
+    return 0;
+  }
   async countPendingOlderThan(): Promise<number> {
     return 0;
   }

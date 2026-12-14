@@ -311,6 +311,10 @@ export class HrConfigService {
 
   // --- Face recognition. ENV is the initial default; a GLOBAL override (SUPER_ADMIN only,
   // stored x100 because the settings store is integer-only) wins over it. ---
+  /** Owner, 2026-12-14: attendance is a stamped photo, with no face recognition. */
+  get photoOnlyAttendance(): boolean {
+    return this.config.get<string>('HR_FACE_RECOGNITION', 'on') === 'off';
+  }
   get faceVerifierDriver(): string {
     return this.config.get<string>('FACE_VERIFIER_DRIVER', 'onnx');
   }

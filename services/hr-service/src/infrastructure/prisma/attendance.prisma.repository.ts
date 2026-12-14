@@ -188,6 +188,14 @@ export class AttendancePrismaRepository implements AttendanceRepository {
     });
   }
 
+  async countPunches(employeeId: string): Promise<number> {
+    const [ins, outs] = await Promise.all([
+      this.prisma.attendance.count({ where: { employeeId, checkInAt: { not: null } } }),
+      this.prisma.attendance.count({ where: { employeeId, checkOutAt: { not: null } } }),
+    ]);
+    return ins + outs;
+  }
+
   countPendingOlderThan(cutoff: Date): Promise<number> {
     // updatedAt, not createdAt: a check-out can put a days-old check-in row into the queue, and
     // a row's last write is when it went (or last stood) PENDING.

@@ -85,6 +85,10 @@ export class FacePunchDto {
    */
   @IsOptional() @IsNumber() @Min(0) @Max(INT4_MAX) accuracyM?: number;
 
+  /** For the photo stamp: metres above sea level, and the compass heading the camera faced. */
+  @IsOptional() @IsNumber() @Min(-500) @Max(10000) altitudeM?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(360) headingDeg?: number;
+
   /**
    * Device time this punch was taken, for a punch queued offline. Absent = live punch, which
    * keeps using the server clock. Never trusted raw — the service clamps it.

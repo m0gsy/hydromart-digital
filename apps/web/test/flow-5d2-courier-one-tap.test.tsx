@@ -282,14 +282,12 @@ describe('the brake, and the courier the one tap cannot serve', () => {
     expect(get.mock.calls.map(([u]) => u)).not.toContain(endpoints.hr.faceDataMe);
   });
 
-  it('no face enrolled: points at enrolment, and still lets the shift start on its own', async () => {
+  it('a server that will not take a photo punch: the plain shift check-in, no camera', async () => {
     enrolled = { enrolled: false };
     const user = userEvent.setup();
     draw();
-    expect(await screen.findByText(C.enrollFirstTitle)).toBeTruthy();
-    expect(screen.getByRole('link', { name: C.enrollAction }).getAttribute('href')).toBe('/hr/me/enroll');
+    await user.click(await screen.findByRole('button', { name: C.submit }));
     expect(screen.queryByRole('button', { name: 'capture' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: C.shiftOnly }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/driver'));
     expect(jobs()).toEqual(['shiftCheckIn']);
   });
@@ -299,7 +297,6 @@ describe('the brake, and the courier the one tap cannot serve', () => {
     draw();
     expect(await screen.findByRole('button', { name: C.submit })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'capture' })).toBeNull();
-    expect(screen.queryByText(C.enrollFirstTitle)).toBeNull();
   });
 });
 

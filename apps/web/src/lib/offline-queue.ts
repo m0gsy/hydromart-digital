@@ -65,6 +65,9 @@ export interface HrPunchPayload {
   /** The fix's accuracy radius in whole metres, when the device gave one. The server uses it to
    *  tell an approximate ("Perkiraan") fix from a real one. */
   accuracyM?: number;
+  /** For the photo stamp: metres above sea level and compass heading, when the phone gave them. */
+  altitudeM?: number;
+  headingDeg?: number;
 }
 
 export interface ShiftCheckInPayload {

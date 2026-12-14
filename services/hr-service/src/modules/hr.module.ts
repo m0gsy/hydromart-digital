@@ -22,6 +22,7 @@ import { FaceMaintenancePrismaRepository } from '../infrastructure/prisma/face-m
 import { FaceMaintenanceController } from './face-maintenance.controller';
 import { ATTENDANCE_REPOSITORY } from '../application/ports/attendance.repository';
 import { FACE_VERIFIER } from '../application/ports/face-verifier.port';
+import { FacePurgeService } from '../application/services/face-purge.service';
 import { FaceService } from '../application/services/face.service';
 import { AttendanceService } from '../application/services/attendance.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
@@ -49,6 +50,8 @@ import { BONUS_RULE_REPOSITORY } from '../application/ports/bonus-rule.repositor
 import { LOAN_REPOSITORY } from '../application/ports/loan.repository';
 import { DEPOT_ASSIGNMENT_REPOSITORY } from '../application/ports/depot-assignment.repository';
 import { DEPOT_DIRECTORY_PORT } from '../application/ports/depot-directory.port';
+import { PHOTO_STAMP_PORT } from '../application/ports/photo-stamp.port';
+import { AttendancePhotoStamp } from '../infrastructure/photo/attendance-photo-stamp';
 import { OWNED_DEPOTS_PORT } from '../application/ports/owned-depots.port';
 import { OwnerAttendanceService } from '../application/services/owner-attendance.service';
 import { OwnedDepotsHttpAdapter } from '../infrastructure/http/owned-depots.http.adapter';
@@ -209,6 +212,7 @@ const providers: Provider[] = [
     inject: [HrConfigService],
   },
   FaceService,
+  FacePurgeService,
   AttendanceService,
   { provide: DOCUMENT_REPOSITORY, useClass: DocumentPrismaRepository },
   DocumentService,
@@ -228,6 +232,11 @@ const providers: Provider[] = [
   { provide: DEPOT_ASSIGNMENT_REPOSITORY, useClass: DepotAssignmentPrismaRepository },
   DepotAssignmentService,
   { provide: DEPOT_DIRECTORY_PORT, useClass: DepotDirectoryHttpAdapter },
+  {
+    provide: PHOTO_STAMP_PORT,
+    useFactory: (config: HrConfigService) => new AttendancePhotoStamp(config.timeZone),
+    inject: [HrConfigService],
+  },
   // HD-5: legal entities live in depot-service; hr dates who works for which one.
   { provide: LEGAL_ENTITY_DIRECTORY_PORT, useClass: LegalEntityDirectoryHttpAdapter },
   { provide: EMPLOYEE_LEGAL_ENTITY_REPOSITORY, useClass: EmployeeLegalEntityPrismaRepository },

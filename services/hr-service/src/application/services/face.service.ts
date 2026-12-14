@@ -61,6 +61,7 @@ export class FaceService {
     sourcePhotoUrl: string | null,
     consented = false,
   ): Promise<FaceEmbedding> {
+    this.refuseWhenPhotoOnly();
     const employee = await this.employees.getById(user, employeeId); // 404 + depot check (admin)
     await this.requireConsent(employee, consented, { by: user.sub, source: 'HR_DESK' });
     return this.enrollFor(employee, images, sourcePhotoUrl);
@@ -72,9 +73,17 @@ export class FaceService {
     images: Buffer[],
     consented = false,
   ): Promise<FaceEmbedding> {
+    this.refuseWhenPhotoOnly();
     const employee = await this.employees.getSelf(user); // resolves by authSubjectId
     await this.requireConsent(employee, consented, { by: user.sub, source: 'SELF' });
     return this.enrollFor(employee, images, null);
+  }
+
+  /** Installed apps still carry an enrolment screen: with no recognition, nothing new is collected. */
+  private refuseWhenPhotoOnly(): void {
+    if (this.config.photoOnlyAttendance) {
+      throw new BadRequestException('Absensi sekarang memakai foto; tidak perlu daftar wajah.');
+    }
   }
 
   /**
@@ -158,6 +167,8 @@ export class FaceService {
   async selfEnrolled(user: AuthenticatedUser): Promise<{ enrolled: boolean }> {
     const employee = await this.employees.getSelf(user);
     if (employee.status !== 'ACTIVE') throw new ForbiddenException('Karyawan tidak aktif');
+    // Photo-only attendance needs no enrolled face; installed apps gate the camera on this answer.
+    if (this.config.photoOnlyAttendance) return { enrolled: true };
     return { enrolled: (await this.repo.countActiveByEmployee(employee.id)) > 0 };
   }
 

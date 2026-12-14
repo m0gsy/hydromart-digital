@@ -953,9 +953,6 @@
   "/hr/me/check-in": [
     "auth"
   ],
-  "/hr/me/enroll": [
-    "auth"
-  ],
   "/hr/me/kasbon": [
     "auth",
     "loan-requests"

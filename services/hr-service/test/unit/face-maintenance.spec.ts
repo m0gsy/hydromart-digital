@@ -47,6 +47,7 @@ function upkeepStore(enrolled: string[], consentedLately: string[] = [], enrolle
     activeEnrolments: async () => enrolled.map((employeeId) => ({ employeeId, createdAt: enrolledAt })),
     consentedSince: async () => consentedLately,
     recordShadowSample: async () => undefined,
+    faceDataHolders: async () => [],
     purgeShadowSamples: async (before) => {
       purgedBefore.push(before);
       return 3;

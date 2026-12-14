@@ -18,7 +18,7 @@ test('face check-in captures a frame and posts through the cookie session', asyn
   await page.context().setGeolocation({ latitude: -6.2088, longitude: 106.8456 });
 
   await page.goto('/hr/me/check-in');
-  await expect(page.getByRole('heading', { name: /Absensi Wajah/i })).toBeVisible({
+  await expect(page.getByRole('heading', { name: /Absensi Foto/i })).toBeVisible({
     timeout: 10_000,
   });
 
@@ -111,7 +111,7 @@ test('a punch taken offline is queued on the device and flushed on reconnect', a
   await page.context().setGeolocation({ latitude: -6.2088, longitude: 106.8456 });
 
   await page.goto('/hr/me/check-in');
-  await expect(page.getByRole('heading', { name: /Absensi Wajah/i })).toBeVisible({
+  await expect(page.getByRole('heading', { name: /Absensi Foto/i })).toBeVisible({
     timeout: 10_000,
   });
 

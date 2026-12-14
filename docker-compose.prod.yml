@@ -777,6 +777,9 @@ services:
       HR_DAILY_RATE_TRAINING_IDR: ${HR_DAILY_RATE_TRAINING_IDR:-30000}
       # Face recognition. Prod = BiznetGio NEO cloud gallery (set FACE_VERIFIER_DRIVER=neo
       # + NEO_FR_TOKEN); onnx = in-process ArcFace fallback.
+      # Owner, 2026-12-14: attendance is a photo stamped with date, time and place, and no face is
+      # recognised. `on` brings recognition (FACE_VERIFIER_DRIVER) back.
+      HR_FACE_RECOGNITION: ${HR_FACE_RECOGNITION:-off}
       FACE_VERIFIER_DRIVER: ${FACE_VERIFIER_DRIVER:-onnx}
       HR_FACE_MATCH_THRESHOLD: ${HR_FACE_MATCH_THRESHOLD:-0.62}
       HR_FACE_DUPLICATE_THRESHOLD: ${HR_FACE_DUPLICATE_THRESHOLD:-0.75}

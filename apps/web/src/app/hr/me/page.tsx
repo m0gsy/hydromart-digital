@@ -63,11 +63,6 @@ export default function MePage() {
           <p className="mt-1 text-sm text-muted">{t('hrFix.me.sopBody')}</p>
         </Card>
       </Link>
-      <Link href="/hr/me/enroll">
-        <Card className="p-4 text-center transition-colors hover:bg-brand-50">
-          <p className="text-sm font-semibold text-brand-700">{t('hrFix.me.enrollFace')}</p>
-        </Card>
-      </Link>
       {/* This PWA renders bare — no rail, no tabs, no shop nav. Without a way out it is a
           dead end for anyone who arrived from a console. */}
       <Link

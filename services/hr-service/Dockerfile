@@ -157,6 +157,11 @@ COPY --from=builder --chown=app:app /app/packages/platform/package.json ./packag
 COPY --from=builder --chown=app:app /app/services/hr-service/dist ./services/hr-service/dist
 COPY --from=builder --chown=app:app /app/services/hr-service/prisma ./services/hr-service/prisma
 COPY --from=builder --chown=app:app /app/services/hr-service/package.json ./services/hr-service/
+# The attendance photo stamp is SVG text drawn by sharp. Alpine ships no fonts, and without one the
+# date and address come out as nothing, so the build renders a line and fails if it is blank.
+USER root
+RUN apk add --no-cache fontconfig ttf-dejavu font-roboto \
+  && cd /app && node -e "require('sharp')(Buffer.from('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"300\" height=\"60\"><text x=\"4\" y=\"45\" font-family=\"Roboto\" font-size=\"40\" fill=\"#fff\">14 Des 2026</text></svg>')).flatten({background:'#000'}).stats().then((s) => { if (!(s.channels[0].max > 200)) throw new Error('the photo stamp font does not render'); })"
 USER app
 WORKDIR /app/services/hr-service
 EXPOSE 3018

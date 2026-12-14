@@ -2,19 +2,14 @@
 
 import Link from 'next/link';
 import { useT } from '@/lib/locale-context';
-import { useState } from 'react';
 
-import { FaceCapture } from '@/components/hr/face-capture';
 import { EmployeeAllowances } from '@/components/hr/employee-allowances';
 import { EmployeeAssets } from '@/components/hr/employee-assets';
 import { EmployeeDocuments } from '@/components/hr/employee-documents';
 import { EmployeeDepotAssignment } from '@/components/hr/employee-depot-assignment';
 import { EmployeeLoans } from '@/components/hr/employee-loans';
-import { useConfirm } from '@/components/confirm';
-import { useToast } from '@/components/toast';
 import {
   Badge,
-  Button,
   Card,
   ErrorState,
   LinkButton,
@@ -25,7 +20,7 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
-import { api, ApiError } from '@/lib/api';
+import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import {
   historyLabel,
@@ -77,8 +72,6 @@ export default function EmployeeDetailPage() {
   const id = idParam || byAccount.data?.rows[0]?.id || '';
   const { customer } = useAuth();
   const mayReadPay = can('payrollRead', customer?.role);
-  const { toast } = useToast();
-  const { confirm } = useConfirm();
   const isAdmin = canManageHr(customer?.role);
 
   const emp = useAsync<Employee | null>(() => (id ? fetchEmployee(id) : Promise.resolve(null)), [id]);
@@ -90,44 +83,6 @@ export default function EmployeeDetailPage() {
     () => api.get<Department[]>(endpoints.hr.departments(), true),
     [],
   );
-
-  const [frames, setFrames] = useState<string[]>([]);
-  const [enrolling, setEnrolling] = useState(false);
-  // HR-3: the HR admin records, in person, that this employee agreed. Unticked sends nothing.
-  const [faceConsent, setFaceConsent] = useState(false);
-
-  async function enroll() {
-    setEnrolling(true);
-    try {
-      await api.post(endpoints.hr.enrollFace(id), { images: frames, consent: true }, true);
-      toast(t('hrFix.employeeDetailExtra.faceEnrolled'));
-      setFrames([]);
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('hrFix.employeeDetailExtra.faceFailed'), 'error');
-    } finally {
-      setEnrolling(false);
-    }
-  }
-
-  async function deleteFace() {
-    const ok = await confirm({
-      title: t('hrFix.employeeDetailExtra.faceDelete'),
-      message: t('hrFix.employeeDetailExtra.faceDeleteConfirm'),
-      tone: 'danger',
-    });
-    if (!ok) return;
-    setEnrolling(true);
-    try {
-      await api.del(endpoints.hr.faceData(id), true);
-      toast(t('hrFix.employeeDetailExtra.faceDeleted'));
-      setFaceConsent(false);
-      setFrames([]);
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('hrFix.employeeDetailExtra.faceFailed'), 'error');
-    } finally {
-      setEnrolling(false);
-    }
-  }
 
   // A login that could not be looked up is not a person without a record: say so, with retry.
   if (byAccount.error)
@@ -290,46 +245,6 @@ export default function EmployeeDetailPage() {
           Kinerja →
         </Link>
       </div>
-
-      {isAdmin && (
-        <Card className="space-y-3 p-5">
-          <h3 className="font-bold">{t('hrFix.employeeDetail.enrollFace')}</h3>
-          <p className="text-xs text-muted">{t('hrFix.employeeDetail.enrolHint')}</p>
-          <FaceCapture
-            onCapture={(f) => setFrames((prev) => [...prev, f].slice(0, 3))}
-            disabled={frames.length >= 3}
-          />
-          {/* HR-3: biometrics need consent, recorded here by the admin sitting with them. */}
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={faceConsent}
-              onChange={(ev) => setFaceConsent(ev.target.checked)}
-            />
-            <span>{t('hrFix.employeeDetailExtra.faceConsent')}</span>
-          </label>
-          {frames.length > 0 && (
-            <div className="flex items-center justify-between">
-              <span className="text-sm">
-                {t('hrFix.employeeDetail.framesReady', { n: frames.length })}
-              </span>
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setFrames([])}>
-                  {t('hrFix.employeeDetail.resetFrames')}
-                </Button>
-                <Button onClick={enroll} loading={enrolling} disabled={!faceConsent}>
-                  {t('hrFix.employeeDetail.saveEnrol')}
-                </Button>
-              </div>
-            </div>
-          )}
-          {/* HR-3: withdrawal on their behalf — templates and stored frames both go. */}
-          <Button variant="ghost" onClick={deleteFace} loading={enrolling}>
-            {t('hrFix.employeeDetailExtra.faceDelete')}
-          </Button>
-        </Card>
-      )}
 
       <Card className="p-5">
         <h3 className="mb-3 font-bold">{t('hrFix.employeeDetail.history')}</h3>

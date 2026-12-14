@@ -10,7 +10,7 @@ export const courierFix = {
     proofAlt: 'Proof-of-delivery photo',
   },
   offlineQueue: {
-    hrPunch: 'Face attendance',
+    hrPunch: 'Photo attendance',
     shiftCheckIn: 'Start shift',
     pod: 'Proof of delivery',
     codConfirm: 'Cash received',

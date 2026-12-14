@@ -28,6 +28,15 @@ export class FaceMaintenancePrismaRepository implements FaceMaintenanceRepositor
     return rows.map((r) => r.id);
   }
 
+  faceDataHolders(): Promise<{ id: string; fullName: string }[]> {
+    return this.prisma.employee.findMany({
+      where: { OR: [{ faceConsentAt: { not: null } }, { faceEmbeddings: { some: {} } }] },
+      select: { id: true, fullName: true },
+      // ponytail: one company's staff; page it past ~50k.
+      take: 50_000,
+    });
+  }
+
   async recordShadowSample(sample: FaceShadowSample): Promise<void> {
     await this.prisma.faceShadowSample.create({ data: sample });
   }
