@@ -38,6 +38,7 @@ export const errors = {
     unavailable: 'Could not get a location. Turn on Location/GPS on your device, then try again.',
     timeout: 'No location signal yet. Try again somewhere more open.',
     unsupported: 'This device does not support location.',
+    mocked: 'A fake location was detected. Turn off the fake GPS app and try again.',
   },
   offline: {
     staleDepot:

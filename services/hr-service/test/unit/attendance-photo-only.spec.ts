@@ -25,7 +25,7 @@ const punch: FacePunch = {
 };
 const AT = new Date('2026-12-14T00:55:00Z'); // 07:55 WIB
 
-function make({ today = null as Attendance | null, stamper = true } = {}) {
+function make({ today = null as Attendance | null, stamper = true, config: extra = {} } = {}) {
   const created: Partial<Attendance>[] = [];
   const checkOuts: Record<string, unknown>[] = [];
   const statuses: string[] = [];
@@ -66,6 +66,7 @@ function make({ today = null as Attendance | null, stamper = true } = {}) {
     offlineAutoAcceptMinutes: () => 10,
     offlineMaxAgeHours: () => 72,
     geofence: () => ({ lat: null, lng: null, radiusM: 0 }),
+    ...extra,
   } as unknown as HrConfigService;
   const storage = {
     put: async ({ body }: { body: Buffer }) => {
@@ -180,5 +181,29 @@ describe('photo-only attendance', () => {
     expect(t.stamps[0].kind).toBe('out');
     expect(t.statuses).toEqual([]);
     expect(result.status).toBe('PRESENT');
+  });
+});
+
+describe('fake GPS', () => {
+  const required = { requireLocationCheck: true };
+
+  it('refuses a punch from an app that could not check the location, once that is required', async () => {
+    const t = make({ config: required });
+    await expect(t.svc.checkIn(user, punch, AT)).rejects.toThrow('Perbarui aplikasi Ops');
+    await expect(t.svc.checkIn(user, { ...punch, locationChecked: false }, AT)).rejects.toThrow('Perbarui');
+    expect([t.created, t.stored]).toEqual([[], []]);
+  });
+
+  it('takes a punch the app confirmed', async () => {
+    const t = make({ config: required });
+    await t.svc.checkIn(user, { ...punch, locationChecked: true }, AT);
+    expect(t.created).toHaveLength(1);
+  });
+
+  it('refuses an unchecked check-out too', async () => {
+    const today = { id: 'a1', employeeId: 'e1', depotId: 'd1', status: 'PRESENT', checkInAt: new Date('2026-12-14T00:55:00Z') } as unknown as Attendance;
+    const t = make({ today, config: required });
+    await expect(t.svc.checkOut(user, punch, new Date('2026-12-14T10:00:00Z'))).rejects.toThrow('Perbarui');
+    expect(t.checkOuts).toEqual([]);
   });
 });

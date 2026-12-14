@@ -315,6 +315,10 @@ export class HrConfigService {
   get photoOnlyAttendance(): boolean {
     return this.config.get<string>('HR_FACE_RECOGNITION', 'on') === 'off';
   }
+  /** On once every depot phone runs an app that checks for fake GPS; older ones are then refused. */
+  get requireLocationCheck(): boolean {
+    return this.config.get<string>('HR_REQUIRE_LOCATION_CHECK', 'off') === 'on';
+  }
   get faceVerifierDriver(): string {
     return this.config.get<string>('FACE_VERIFIER_DRIVER', 'onnx');
   }

@@ -68,6 +68,8 @@ export interface FacePunch {
   /** For the photo stamp only; absent from older clients. */
   altitudeM?: number | null;
   headingDeg?: number | null;
+  /** The app confirmed the fix is not from a fake-GPS app. */
+  locationChecked?: boolean;
 }
 
 @Injectable()
@@ -192,6 +194,7 @@ export class AttendanceService {
        */
       return this.alreadyCheckedIn(existing, punch, claimed);
     }
+    this.assertRealLocation(punch);
 
     // The moment of the punch comes first: the geofence is the one of the depot worked at on THAT
     // day, and that cannot be known before the day is.
@@ -393,6 +396,7 @@ export class AttendanceService {
       if (this.isSameCheckOut(row, punch, at)) return row;
       throw new BadRequestException('Sudah check-out hari ini');
     }
+    this.assertRealLocation(punch);
     this.offlineAt(punch, now, employee.depotId); // refuses a punch past the offline age limit
     // Fenced by the depot the shift was STAMPED with at check-in, not whatever the live row
     // says now: closing a shift that began before the sweep moved someone is that shift's depot.
@@ -1080,6 +1084,18 @@ export class AttendanceService {
       throw new ServiceUnavailableException('Foto absen belum bisa disimpan. Coba lagi sebentar lagi.');
     }
     return { photoUrl, clientPhoto };
+  }
+
+  /**
+   * Fake GPS is caught on the phone, which alone can tell. Once required, a punch from an app that
+   * cannot check (an old build, a browser) is refused, so switching to one is not a way round.
+   */
+  private assertRealLocation(punch: FacePunch): void {
+    if (this.config.requireLocationCheck && punch.locationChecked !== true) {
+      throw new ForbiddenException(
+        'Perbarui aplikasi Ops untuk absen: versi ini belum bisa memastikan lokasinya asli.',
+      );
+    }
   }
 
   /** The frame with its date, place and map written on; the bare frame if that cannot be done. */

@@ -62,6 +62,7 @@ export const errors = {
     unavailable: 'Lokasi tidak bisa didapat. Nyalakan Lokasi/GPS di perangkat, lalu coba lagi.',
     timeout: 'Sinyal lokasi belum ketemu. Coba lagi di tempat yang lebih terbuka.',
     unsupported: 'Perangkat ini tidak mendukung lokasi.',
+    mocked: 'Lokasi palsu terdeteksi. Matikan aplikasi GPS palsu (fake GPS), lalu coba lagi.',
   },
   // FTR-012: what the offline queue writes onto a job it could not send.
   offline: {

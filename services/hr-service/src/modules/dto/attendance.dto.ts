@@ -89,6 +89,9 @@ export class FacePunchDto {
   @IsOptional() @IsNumber() @Min(-500) @Max(10000) altitudeM?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(360) headingDeg?: number;
 
+  /** The app confirmed the position did not come from a fake-GPS app. */
+  @IsOptional() @IsBoolean() locationChecked?: boolean;
+
   /**
    * Device time this punch was taken, for a punch queued offline. Absent = live punch, which
    * keeps using the server clock. Never trusted raw — the service clamps it.

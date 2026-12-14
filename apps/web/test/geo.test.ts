@@ -127,6 +127,42 @@ describe('currentPosition inside the native shell', () => {
     expect(calls).toHaveLength(0);
   });
 
+  describe('against a fake-GPS app', () => {
+    const fix = () =>
+      Promise.resolve({ coords: { latitude: -6.25, longitude: 106.99, accuracy: 5, altitude: 37.7 }, timestamp: 7 });
+    const shell = (mock?: () => Promise<unknown>) =>
+      vi.stubGlobal('window', {
+        Capacitor: {
+          Plugins: {
+            Geolocation: { checkPermissions: () => Promise.resolve(granted), getCurrentPosition: fix },
+            ...(mock ? { MockLocation: { check: mock } } : {}),
+          },
+        },
+      });
+
+    it('refuses a presence check whose fix Android says was faked', async () => {
+      shell(() => Promise.resolve({ mocked: true }));
+      await expect(currentPosition({ precise: true })).rejects.toMatchObject({ reason: 'mocked' });
+    });
+
+    it('marks a real fix as checked, and keeps its height', async () => {
+      shell(() => Promise.resolve({ mocked: false }));
+      await expect(currentPosition({ precise: true })).resolves.toMatchObject({
+        mockChecked: true,
+        coords: { altitude: 37.7 },
+      });
+    });
+
+    it('leaves an older app without the check unmarked, and never checks a depot-picking fix', async () => {
+      shell();
+      await expect(currentPosition({ precise: true })).resolves.toMatchObject({ mockChecked: false });
+      const check = vi.fn(() => Promise.resolve({ mocked: true }));
+      shell(check);
+      await expect(currentPosition()).resolves.toMatchObject({ mockChecked: false });
+      expect(check).not.toHaveBeenCalled();
+    });
+  });
+
   it('asks for permission when it does not have it yet', async () => {
     const asked: string[] = [];
     withPlugin({

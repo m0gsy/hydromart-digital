@@ -780,6 +780,9 @@ services:
       # Owner, 2026-12-14: attendance is a photo stamped with date, time and place, and no face is
       # recognised. `on` brings recognition (FACE_VERIFIER_DRIVER) back.
       HR_FACE_RECOGNITION: ${HR_FACE_RECOGNITION:-off}
+      # on = refuse punches from an app that cannot confirm the location is not faked. Turn on once
+      # every depot phone runs the Ops app with the fake-GPS check.
+      HR_REQUIRE_LOCATION_CHECK: ${HR_REQUIRE_LOCATION_CHECK:-off}
       FACE_VERIFIER_DRIVER: ${FACE_VERIFIER_DRIVER:-onnx}
       HR_FACE_MATCH_THRESHOLD: ${HR_FACE_MATCH_THRESHOLD:-0.62}
       HR_FACE_DUPLICATE_THRESHOLD: ${HR_FACE_DUPLICATE_THRESHOLD:-0.75}
