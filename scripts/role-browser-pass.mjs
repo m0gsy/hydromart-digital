@@ -186,7 +186,7 @@ const DRIVER = R(`
 /driver/help /driver/history /driver/incidents/new /driver/onboarding
 /driver/performance /driver/profile /driver/route /driver/settings /driver/settlement
 /driver/settlement/history /driver/shift/check-in /driver/shift/status
-/hr/me /hr/me/announcements /hr/me/attendance /hr/me/check-in /hr/me/enroll
+/hr/me /hr/me/announcements /hr/me/attendance /hr/me/check-in
 /hr/me/leave /hr/me/payroll /hr/me/payroll/detail /hr/me/sop /hr/me/sop/detail
 `);
 

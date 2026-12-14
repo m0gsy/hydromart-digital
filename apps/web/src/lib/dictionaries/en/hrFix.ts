@@ -609,7 +609,6 @@ export const hrFix = {
     announcementsBody: 'News from HR for you',
     sop: 'SOPs',
     sopBody: 'Read the work procedures and mark them as read',
-    enrollFace: 'Enrol or update your face',
   },
   attendance: {
     faceScoreLabel: 'Face-match score at check-in',
@@ -747,16 +746,11 @@ export const hrFix = {
     saved: 'Review saved',
   },
   employeeDetail: {
-    framesReady: '{n} photos ready',
-    resetFrames: 'Reset',
     role: 'Role (login)',
     depot: 'Depot',
     exitDate: 'Exit date',
     viewPayroll: 'View payroll →',
     viewAttendance: 'Attendance history →',
-    enrolHint: 'Take 1–3 clear face photos for attendance verification.',
-    saveEnrol: 'Save enrolment',
-    enrollFace: 'Enrol face',
     history: 'Employment history',
     noHistory: 'No history yet.',
     phone: 'Phone number',
@@ -1641,22 +1635,6 @@ export const hrFix = {
     short: 'Short',
     over: 'Over',
   },
-  enroll: {
-    title: 'Enrol your face',
-    subtitle: 'Take 1–3 clear photos of your face for attendance',
-    reset: 'Reset',
-    save: 'Save',
-    done: 'Your face is enrolled. You can clock in now.',
-    enrolled: 'Face enrolled',
-    enrollFailed: 'Enrolment failed',
-    consentTitle: 'Face data consent',
-    consentText:
-      'I agree to my face photo being processed as biometric data for attendance. I can withdraw this at any time, and the data is deleted.',
-    consentRequired: 'Tick the consent before saving.',
-    withdraw: 'Withdraw consent & delete my face data',
-    withdrawConfirm: 'Delete your face data? Face check-in stops working until you enrol again.',
-    withdrawn: 'Face data deleted',
-  },
   commission: {
     depotNoteAfter: ', which head office computes from net profit and pays to the franchise owner.',
     depotNote:
@@ -2000,6 +1978,8 @@ export const hrFix = {
     subtitle: 'The HR-#### code is generated automatically',
   },
   checkIn: {
+    photoConsent:
+      'By taking this photo you agree that it is stamped with the date, time, location and a map. Your coordinates are sent to OpenStreetMap to draw the map and find the address. Attendance photos are deleted automatically after the retention period (90 days by default).',
     todayDepot: 'Today: depot {name}',
     inOk: 'Checked in',
     outOk: 'Checked out',
@@ -2371,14 +2351,7 @@ export const hrFix = {
     yearsHint: '7 years (Indonesian data-protection law)',
   },
   employeeDetailExtra: {
-    faceEnrolled: 'Face enrolled',
-    faceConsent:
-      'This employee consents to their face data being used for attendance (recorded now)',
     faceConsentRequired: 'Record the employee’s consent first.',
-    faceDelete: 'Delete face data',
-    faceDeleteConfirm: 'Delete this employee’s face data and withdraw their consent?',
-    faceDeleted: 'Face data deleted',
-    faceFailed: 'Face enrolment failed',
     unreadable: 'Could not be read',
   },
   myPayrollDetail: {

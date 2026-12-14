@@ -622,7 +622,6 @@ export const hrFix = {
     announcementsBody: 'Kabar dari HR untuk Anda',
     sop: 'SOP',
     sopBody: 'Baca prosedur kerja dan tandai sudah dibaca',
-    enrollFace: 'Daftar / Perbarui Wajah',
   },
   attendance: {
     faceScoreLabel: 'Skor kecocokan wajah saat masuk',
@@ -760,16 +759,11 @@ export const hrFix = {
     saved: 'Penilaian disimpan',
   },
   employeeDetail: {
-    framesReady: '{n} foto siap',
-    resetFrames: 'Reset',
     role: 'Jabatan (login)',
     depot: 'Depot',
     exitDate: 'Tanggal keluar',
     viewPayroll: 'Lihat Payroll →',
     viewAttendance: 'Riwayat Absensi →',
-    enrolHint: 'Ambil 1–3 foto wajah yang jelas untuk verifikasi absensi.',
-    saveEnrol: 'Simpan Enroll',
-    enrollFace: 'Enroll Wajah',
     history: 'Riwayat Kepegawaian',
     noHistory: 'Belum ada riwayat.',
     phone: 'No. HP',
@@ -1657,23 +1651,6 @@ export const hrFix = {
     short: 'Kurang',
     over: 'Lebih',
   },
-  enroll: {
-    title: 'Daftar Wajah',
-    subtitle: 'Ambil 1–3 foto wajah yang jelas untuk absensi',
-    reset: 'Reset',
-    save: 'Simpan',
-    done: 'Wajah terdaftar. Kamu bisa absen sekarang.',
-    enrolled: 'Wajah berhasil didaftarkan',
-    enrollFailed: 'Gagal enroll',
-    consentTitle: 'Persetujuan data wajah',
-    consentText:
-      'Saya setuju foto wajah saya diproses menjadi data biometrik untuk absensi. Saya bisa menarik persetujuan ini kapan saja, dan datanya dihapus.',
-    consentRequired: 'Centang persetujuan dulu sebelum menyimpan.',
-    withdraw: 'Tarik persetujuan & hapus data wajah',
-    withdrawConfirm:
-      'Hapus data wajah Anda? Absensi wajah berhenti bekerja sampai Anda mendaftar lagi.',
-    withdrawn: 'Data wajah dihapus',
-  },
   commission: {
     depotNoteAfter:
       ', yang dihitung head office dari laba bersih dan dibayar ke pemilik franchise.',
@@ -2021,6 +1998,8 @@ export const hrFix = {
     subtitle: 'Kode HR-#### dibuat otomatis',
   },
   checkIn: {
+    photoConsent:
+      'Dengan mengambil foto ini, kamu setuju foto dicap tanggal, jam, lokasi, dan peta. Koordinat lokasimu dikirim ke OpenStreetMap untuk menggambar peta dan mencari alamat. Foto absen dihapus otomatis setelah masa simpan (standar 90 hari).',
     todayDepot: 'Hari ini: depot {name}',
     inOk: 'Check-in berhasil',
     outOk: 'Check-out berhasil',
@@ -2393,13 +2372,7 @@ export const hrFix = {
     yearsHint: '7 tahun (UU PDP)',
   },
   employeeDetailExtra: {
-    faceEnrolled: 'Wajah berhasil di-enroll',
-    faceFailed: 'Gagal enroll wajah',
-    faceConsent: 'Karyawan ini menyetujui data wajahnya dipakai untuk absensi (direkam sekarang)',
     faceConsentRequired: 'Rekam persetujuan karyawan dulu.',
-    faceDelete: 'Hapus data wajah',
-    faceDeleteConfirm: 'Hapus data wajah karyawan ini dan tarik persetujuannya?',
-    faceDeleted: 'Data wajah dihapus',
     unreadable: 'Tidak terbaca',
   },
   myPayrollDetail: {

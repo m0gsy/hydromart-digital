@@ -157,6 +157,7 @@ export default function MeCheckInPage() {
 
       <Card className="p-5">
         <FaceCapture onCapture={punch} disabled={busy} />
+        <p className="text-center text-xs text-muted">{t('hrFix.checkIn.photoConsent')}</p>
       </Card>
 
       {result && (

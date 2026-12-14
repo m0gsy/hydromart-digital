@@ -17,7 +17,7 @@ import {
 import { DriverShell } from '@/components/driver/driver-shell';
 import { FaceCapture } from '@/components/hr/face-capture';
 import { PreciseLocationNotice } from '@/components/hr/precise-location-notice';
-import { Button, Card, CenterState, LinkButton, LoadError, Skeleton } from '@/components/ui';
+import { Button, Card, CenterState, LoadError, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { endpoints } from '@/lib/endpoints';
@@ -83,7 +83,6 @@ function CheckIn() {
   // with no punch.
   const deciding = oneTapOn === null || (oneTapOn && punches && !face.data && !face.error);
   const oneTap = oneTapOn === true && punches && face.data?.enrolled === true;
-  const needsEnroll = oneTapOn === true && punches && face.data?.enrolled === false;
   // Half done: the shift is in (sent, or queued on the phone) and the punch is not. A retry
   // punches again, alone, and still knows whether that shift has reached the server.
   const [shift, setShift] = useState<'sent' | 'queued' | null>(null);
@@ -290,26 +289,13 @@ function CheckIn() {
           <Card className="flex flex-col gap-2 p-3">
             <p className="text-center text-xs font-bold">{t('driver.checkIn.oneTapIntro')}</p>
             <FaceCapture onCapture={capture} disabled={busy} />
+            <p className="text-center text-[11px] text-[color:var(--text-muted)]">{t('hrFix.checkIn.photoConsent')}</p>
           </Card>
         ) : (
-          <>
-            {needsEnroll && (
-              <Card className="mb-3 flex flex-col gap-2 p-4">
-                <p className="text-sm font-bold">{t('driver.checkIn.enrollFirstTitle')}</p>
-                <p className="text-xs text-[color:var(--text-muted)]">{t('driver.checkIn.enrollFirstBody')}</p>
-                <LinkButton href="/hr/me/enroll">{t('driver.checkIn.enrollAction')}</LinkButton>
-              </Card>
-            )}
-            <Button
-              onClick={checkIn}
-              loading={busy}
-              variant={needsEnroll ? 'secondary' : 'primary'}
-              className="flex w-full items-center justify-center gap-2"
-            >
-              <Fingerprint size={20} weight="fill" />
-              {needsEnroll ? t('driver.checkIn.shiftOnly') : t('driver.checkIn.submit')}
-            </Button>
-          </>
+          <Button onClick={checkIn} loading={busy} className="flex w-full items-center justify-center gap-2">
+            <Fingerprint size={20} weight="fill" />
+            {t('driver.checkIn.submit')}
+          </Button>
         )}
         <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-[color:var(--text-muted)]">
           <CheckCircle size={14} weight="fill" className="text-brand-600" />

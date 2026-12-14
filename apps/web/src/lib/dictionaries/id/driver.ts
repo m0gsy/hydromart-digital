@@ -287,10 +287,6 @@ export const driver = {
   },
   checkIn: {
     oneTapIntro: 'Satu foto: shift dimulai dan absen HR tercatat sekaligus.',
-    enrollFirstTitle: 'Daftarkan wajahmu dulu',
-    enrollFirstBody: 'Absen HR memakai wajah. Daftar sekali, lalu check-in cukup satu foto.',
-    enrollAction: 'Daftar wajah',
-    shiftOnly: 'Mulai shift saja',
     punchFailed: 'Shift sudah dimulai, tapi absen HR belum tercatat: {reason}',
     retryPunch: 'Ambil foto lagi untuk mengulang absen saja.',
     continueWithout: 'Lanjut ke tugas — absen bisa diulang dari menu Absen',

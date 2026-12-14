@@ -22,6 +22,7 @@ import { FaceMaintenancePrismaRepository } from '../infrastructure/prisma/face-m
 import { FaceMaintenanceController } from './face-maintenance.controller';
 import { ATTENDANCE_REPOSITORY } from '../application/ports/attendance.repository';
 import { FACE_VERIFIER } from '../application/ports/face-verifier.port';
+import { FacePurgeService } from '../application/services/face-purge.service';
 import { FaceService } from '../application/services/face.service';
 import { AttendanceService } from '../application/services/attendance.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
@@ -211,6 +212,7 @@ const providers: Provider[] = [
     inject: [HrConfigService],
   },
   FaceService,
+  FacePurgeService,
   AttendanceService,
   { provide: DOCUMENT_REPOSITORY, useClass: DocumentPrismaRepository },
   DocumentService,
