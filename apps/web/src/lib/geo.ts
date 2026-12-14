@@ -25,7 +25,9 @@ export type GeoFailure =
   /** Providers are alive but nothing arrived in time. */
   | 'timeout'
   /** No geolocation API at all. */
-  | 'unsupported';
+  | 'unsupported'
+  /** The position was fed by a fake-GPS app (Android says so). */
+  | 'mocked';
 
 export class GeoError extends Error {
   constructor(readonly reason: GeoFailure) {
@@ -122,18 +124,23 @@ async function nativePosition(mode: GeoMode): Promise<GeolocationPosition | null
   // where the manifest declares it (both binaries since 2026-11-20), and falls back to the
   // network provider itself when GPS has nothing.
   const fix = await tryPlugin<{
-    coords?: { latitude?: number; longitude?: number; accuracy?: number };
+    coords?: { latitude?: number; longitude?: number; accuracy?: number; altitude?: number | null };
     timestamp?: number;
   }>('Geolocation', 'getCurrentPosition', OPTIONS[mode]);
   const lat = fix.ok ? fix.value.coords?.latitude : undefined;
   const lng = fix.ok ? fix.value.coords?.longitude : undefined;
   if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+  // A presence check must be the phone's real position: Android flags a fix a fake-GPS app fed
+  // it, which the WebView never sees. A binary without the plugin is left unchecked.
+  const mock = mode === 'precise' ? await tryPlugin<{ mocked?: boolean }>('MockLocation', 'check') : null;
+  if (mock?.ok && mock.value.mocked) throw new GeoError('mocked');
   return {
+    mockChecked: mock?.ok === true,
     coords: {
       latitude: lat,
       longitude: lng,
       accuracy: fix.ok ? (fix.value.coords?.accuracy ?? Number.NaN) : Number.NaN,
-      altitude: null,
+      altitude: fix.ok ? (fix.value.coords?.altitude ?? null) : null,
       altitudeAccuracy: null,
       heading: null,
       speed: null,
@@ -141,8 +148,11 @@ async function nativePosition(mode: GeoMode): Promise<GeolocationPosition | null
     },
     timestamp: (fix.ok ? fix.value.timestamp : undefined) ?? 0,
     toJSON: () => ({}),
-  } as GeolocationPosition;
+  } as CheckedPosition;
 }
+
+/** A position, and whether the phone confirmed it was not faked. */
+export type CheckedPosition = GeolocationPosition & { mockChecked?: boolean };
 
 /**
  * Whether this app holds only "Perkiraan" (approximate) location on the phone: the one state no
@@ -162,7 +172,7 @@ export async function approximateOnly(): Promise<boolean> {
 export async function currentPosition({
   precise = false,
   pin = false,
-}: { precise?: boolean; pin?: boolean } = {}): Promise<GeolocationPosition> {
+}: { precise?: boolean; pin?: boolean } = {}): Promise<CheckedPosition> {
   const mode: GeoMode = pin ? 'pin' : precise ? 'precise' : 'coarse';
   const native = await nativePosition(mode);
   if (native) return native;

@@ -68,6 +68,8 @@ export interface HrPunchPayload {
   /** For the photo stamp: metres above sea level and compass heading, when the phone gave them. */
   altitudeM?: number;
   headingDeg?: number;
+  /** True when the app confirmed the position did not come from a fake-GPS app. */
+  locationChecked?: boolean;
 }
 
 export interface ShiftCheckInPayload {

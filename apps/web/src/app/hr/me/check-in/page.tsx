@@ -32,7 +32,8 @@ type Mode = 'in' | 'out';
 function getPosition(messages: {
   noGps: string;
   allowGps: string;
-}): Promise<{ lat: number; lng: number; accuracyM?: number; altitudeM?: number }> {
+  mocked: string;
+}): Promise<{ lat: number; lng: number; accuracyM?: number; altitudeM?: number; locationChecked?: boolean }> {
   // Through the shared `currentPosition`: it falls back to the coarse provider, which is the
   // only one an employee who granted "Perkiraan" (Android 12+) has. A precise-only request
   // on that phone times out and the employee is told to grant an already-granted permission
@@ -41,15 +42,17 @@ function getPosition(messages: {
   // The accuracy goes with the punch and nothing is refused here: whether the depot is fenced,
   // and whether a fix that rough can pass its fence, is the server's call.
   return currentPosition({ precise: true }).then(
-    ({ coords: { latitude: lat, longitude: lng, accuracy, altitude } }) => ({
+    ({ coords: { latitude: lat, longitude: lng, accuracy, altitude }, mockChecked }) => ({
       lat,
       lng,
       altitudeM: altitudeOf({ altitude }),
+      locationChecked: mockChecked || undefined,
       // Only a real one: the DTO refuses a negative accuracy, and a refusal is final in the queue.
       accuracyM: Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy) : undefined,
     }),
     (err: unknown) => {
       const reason = geoReason(err);
+      if (reason === 'mocked') throw new Error(messages.mocked);
       throw new Error(reason === 'unsupported' ? messages.noGps : messages.allowGps);
     },
   );
@@ -88,6 +91,7 @@ export default function MeCheckInPage() {
       const at = await getPosition({
         noGps: t('hrFix.checkIn.noGps'),
         allowGps: t('hrFix.checkIn.allowGps'),
+        mocked: t('errors.geo.mocked'),
       });
       // Offline keeps the punch on the device with its capture time. A quick sync still
       // counts normally; one that sits here too long is held for HR to approve.

@@ -116,11 +116,18 @@ function CheckIn() {
     return outcome;
   };
   const here = async () => {
-    const { latitude: lat, longitude: lng, accuracy, altitude } = (await currentPosition({ precise: true })).coords;
+    const position = await currentPosition({ precise: true });
+    const { latitude: lat, longitude: lng, accuracy, altitude } = position.coords;
     // Sent with the shift and the HR punch: each server tells a "Perkiraan" fix by it. Only a real
     // one — both DTOs refuse a negative accuracy, and a refusal is final in the offline queue.
     const usable = Number.isFinite(accuracy) && accuracy >= 0;
-    return { lat, lng, accuracyM: usable ? Math.round(accuracy) : undefined, altitudeM: altitudeOf({ altitude }) };
+    return {
+      lat,
+      lng,
+      accuracyM: usable ? Math.round(accuracy) : undefined,
+      altitudeM: altitudeOf({ altitude }),
+      locationChecked: position.mockChecked || undefined,
+    };
   };
 
   const capture = async (image: string, live: boolean) => {

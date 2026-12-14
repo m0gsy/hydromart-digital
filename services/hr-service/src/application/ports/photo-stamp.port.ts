@@ -11,6 +11,10 @@ export interface PhotoStampMeta {
   headingDeg: number | null;
   /** This employee's running photo number. */
   index: number;
+  /** Metres the phone says its fix may be off by, when it said. */
+  accuracyM: number | null;
+  /** Check-in or check-out, written on the photo. */
+  kind: 'in' | 'out';
 }
 
 /** Writes the when and where onto an attendance photo. */

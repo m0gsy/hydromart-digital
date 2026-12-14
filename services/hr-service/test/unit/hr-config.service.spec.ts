@@ -52,6 +52,9 @@ describe('HrConfigService', () => {
       ).photoOnlyAttendance;
 
     expect([svc('off'), svc('on'), svc()]).toEqual([true, false, false]);
+    const checked = (v: string) =>
+      new HrConfigService(config({ HR_REQUIRE_LOCATION_CHECK: v }), new SettingsCache(new FakeSource([]))).requireLocationCheck;
+    expect([checked('on'), checked('off')]).toEqual([true, false]);
   });
 
   it('reads scalar config from ENV', () => {

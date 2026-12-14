@@ -68,6 +68,8 @@ export interface FacePunch {
   /** For the photo stamp only; absent from older clients. */
   altitudeM?: number | null;
   headingDeg?: number | null;
+  /** The app confirmed the fix is not from a fake-GPS app. */
+  locationChecked?: boolean;
 }
 
 @Injectable()
@@ -192,6 +194,7 @@ export class AttendanceService {
        */
       return this.alreadyCheckedIn(existing, punch, claimed);
     }
+    this.assertRealLocation(punch);
 
     // The moment of the punch comes first: the geofence is the one of the depot worked at on THAT
     // day, and that cannot be known before the day is.
@@ -217,7 +220,7 @@ export class AttendanceService {
       startMinutes,
       toleranceMinutes: this.config.lateToleranceMinutes(workDepotId),
     });
-    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at);
+    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at, 'in');
 
     // A punch that reached us within the auto-accept window is indistinguishable from a live
     // one — face and geofence were re-checked here either way, and the clock gap is trivial.
@@ -393,6 +396,7 @@ export class AttendanceService {
       if (this.isSameCheckOut(row, punch, at)) return row;
       throw new BadRequestException('Sudah check-out hari ini');
     }
+    this.assertRealLocation(punch);
     this.offlineAt(punch, now, employee.depotId); // refuses a punch past the offline age limit
     // Fenced by the depot the shift was STAMPED with at check-in, not whatever the live row
     // says now: closing a shift that began before the sweep moved someone is that shift's depot.
@@ -408,7 +412,7 @@ export class AttendanceService {
       0,
       Math.round((at.getTime() - row.checkInAt.getTime()) / 60000),
     );
-    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at);
+    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at, 'out');
     const updated = await this.repo.patchCheckOut(row.id, {
       checkOutAt: at,
       checkOutPhotoUrl: photoUrl,
@@ -1062,11 +1066,13 @@ export class AttendanceService {
     score: number | null,
     employeeId: string,
     at: Date,
+    kind: 'in' | 'out',
   ): Promise<{ photoUrl: string | null; clientPhoto: string | null }> {
     // Photo-only: the photo is the whole proof of who punched. Always the frame submitted with the
     // punch, stamped here by the server, never a key the client sent along.
     if (this.config.photoOnlyAttendance) {
-      const photoUrl = await storeFrame(this.storage, await this.stamped(punch, employeeId, at), 'hr/attendance');
+      const body = await this.stamped(punch, employeeId, at, kind);
+      const photoUrl = await storeFrame(this.storage, body, 'hr/attendance');
       if (!photoUrl) {
         throw new ServiceUnavailableException('Foto absen belum bisa disimpan. Coba lagi sebentar lagi.');
       }
@@ -1080,8 +1086,20 @@ export class AttendanceService {
     return { photoUrl, clientPhoto };
   }
 
+  /**
+   * Fake GPS is caught on the phone, which alone can tell. Once required, a punch from an app that
+   * cannot check (an old build, a browser) is refused, so switching to one is not a way round.
+   */
+  private assertRealLocation(punch: FacePunch): void {
+    if (this.config.requireLocationCheck && punch.locationChecked !== true) {
+      throw new ForbiddenException(
+        'Perbarui aplikasi Ops untuk absen: versi ini belum bisa memastikan lokasinya asli.',
+      );
+    }
+  }
+
   /** The frame with its date, place and map written on; the bare frame if that cannot be done. */
-  private async stamped(punch: FacePunch, employeeId: string, at: Date): Promise<Buffer> {
+  private async stamped(punch: FacePunch, employeeId: string, at: Date, kind: 'in' | 'out'): Promise<Buffer> {
     if (!this.photoStamp) return punch.image;
     try {
       return await this.photoStamp.stamp(punch.image, {
@@ -1090,6 +1108,8 @@ export class AttendanceService {
         lng: punch.lng,
         altitudeM: punch.altitudeM ?? null,
         headingDeg: punch.headingDeg ?? null,
+        accuracyM: punch.accuracyM ?? null,
+        kind,
         index: (await this.repo.countPunches(employeeId)) + 1,
       });
     } catch (err) {
