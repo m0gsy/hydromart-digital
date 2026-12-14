@@ -60,30 +60,61 @@ function isHealthSignal(path: string, status: number): boolean {
   return status === 503 && /\/health\/?(\?.*)?$/.test(path);
 }
 
+/*
+ * No connection to be had: P2024 is the pool timeout, P1xxx the server not answering. It fails
+ * EVERY route at once, so keyed by route one outage pages once per route. 2026-12-14: 338 chat
+ * messages in the first hour and 797 Sentry events on a single route, one cause.
+ */
+const DB_UNREACHABLE_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024']);
+const DB_UNREACHABLE_WINDOW_SECONDS = 600;
+
+function isDbUnreachable(exception: unknown): boolean {
+  const e = exception as { name?: unknown; code?: unknown } | null | undefined;
+  return (
+    e?.name === 'PrismaClientInitializationError' ||
+    (typeof e?.code === 'string' && DB_UNREACHABLE_CODES.has(e.code))
+  );
+}
+
+/** True (and remembered) when this key has not been let through within the window. */
+function firstInWindow(key: string, seconds: number): boolean {
+  const now = Date.now();
+  if (now - (lastSentAt.get(key) ?? 0) < seconds * 1000) return false;
+  lastSentAt.set(key, now);
+  // Keep the dedupe map from growing without bound on high-cardinality paths.
+  if (lastSentAt.size > 500) lastSentAt.clear();
+  return true;
+}
+
 export function alertServerError({ method, path, status, exception }: ServerErrorAlert): void {
+  const svc = serviceName();
+  const dbDown = isDbUnreachable(exception);
   /*
-   * Sentry first, and deliberately BEFORE the dedupe below: the webhook is throttled to one
+   * Sentry first, and deliberately BEFORE the chat dedupe below: the webhook is throttled to one
    * message a minute per route so a chat channel stays readable, and applying that same
    * throttle to the aggregator would hide exactly the thing an aggregator is for — that
    * this 500 has now happened four hundred times. No-op unless SENTRY_DSN is set.
+   *
+   * The database being unreachable is the exception: the count says nothing and spends the
+   * month's quota, so it is sent once per service per window.
    */
-  if (!isHealthSignal(path, status)) {
+  if (
+    !isHealthSignal(path, status) &&
+    (!dbDown || firstInWindow(`${svc}|sentry-db`, DB_UNREACHABLE_WINDOW_SECONDS))
+  ) {
     captureServerError(exception, { method, path, status });
   }
 
   const url = process.env.ALERT_WEBHOOK_URL;
   if (!url) return; // the chat tier is disabled
 
-  const svc = serviceName();
   const errName = exception instanceof Error ? exception.name : 'UnknownError';
-  const key = `${svc}|${method} ${path}|${errName}`;
-
-  const now = Date.now();
-  const last = lastSentAt.get(key) ?? 0;
-  if (now - last < dedupeSeconds() * 1000) return; // throttled
-  lastSentAt.set(key, now);
-  // Keep the dedupe map from growing without bound on high-cardinality paths.
-  if (lastSentAt.size > 500) lastSentAt.clear();
+  // A health 503 and a pool timeout are the same news, and share one message.
+  const oneCause = dbDown || isHealthSignal(path, status);
+  const allowed = oneCause
+    ? firstInWindow(`${svc}|database-unreachable`, DB_UNREACHABLE_WINDOW_SECONDS)
+    : firstInWindow(`${svc}|${method} ${path}|${errName}`, dedupeSeconds());
+  if (!allowed) return; // throttled
 
   const stack =
     exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);

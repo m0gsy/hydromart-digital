@@ -43,6 +43,9 @@ function isNumberOutOfRange(exception: unknown): boolean {
   );
 }
 
+/** The two messages multer raises itself when the client goes away mid-upload. */
+const MULTIPART_HANG_UPS = new Set(['Request aborted', 'Request closed']);
+
 /**
  * A 5xx whose cause is already reported ONCE somewhere else, so paging on every request would only
  * repeat it: hr's face engine being down (NeoFaceProvider sends one message when it goes down, and
@@ -122,6 +125,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
         statusCode: client.status,
         code: client.type === 'request.aborted' ? 'REQUEST_ABORTED' : 'REQUEST_REJECTED',
         message: String(client.message ?? 'Request could not be read.'),
+        timestamp,
+        path,
+      };
+    }
+    // The same hang-up on an UPLOAD arrives differently: multer raises a bare `Error` (no `expose`,
+    // not a MulterError) and Nest passes it through unmapped, so a courier losing signal mid-photo
+    // was still a 500 and a page (HYDROMART-API-N, 2026-12-05).
+    if (
+      exception instanceof Error &&
+      exception.name === 'Error' &&
+      MULTIPART_HANG_UPS.has(exception.message)
+    ) {
+      return {
+        statusCode: HttpStatus.BAD_REQUEST,
+        code: 'REQUEST_ABORTED',
+        message: exception.message,
         timestamp,
         path,
       };
