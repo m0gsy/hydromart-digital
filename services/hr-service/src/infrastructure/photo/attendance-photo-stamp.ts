@@ -18,7 +18,8 @@ const TILE = 256;
 const ZOOM = 16;
 const MAP_PX = 360;
 const USER_AGENT = 'hydromart-attendance/1.0';
-const FETCH_TIMEOUT_MS = 4000;
+// A punch waits on these, and the app gives up after 15 s: better no map than no answer.
+const FETCH_TIMEOUT_MS = 2500;
 const ZONE_NAMES: Record<string, string> = {
   'Asia/Jakarta': 'WIB',
   'Asia/Pontianak': 'WIB',
@@ -268,7 +269,7 @@ export class AttendancePhotoStamp implements PhotoStampPort {
     // Nominatim allows one request a second. A queue longer than a few seconds is skipped: the
     // stamp falls back to coordinates rather than keeping a person waiting at the door.
     const wait = Math.max(0, this.nextGeocodeAt - Date.now());
-    if (wait > 3000) return [];
+    if (wait > 1500) return [];
     this.nextGeocodeAt = Date.now() + wait + 1100;
     try {
       if (wait) await new Promise((resolve) => setTimeout(resolve, wait));

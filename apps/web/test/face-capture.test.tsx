@@ -81,7 +81,7 @@ describe('FaceCapture', () => {
     cam.open();
     await waitFor(() => expect(button).toBeEnabled());
     expect(cam.getUserMedia).toHaveBeenCalledWith({
-      video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 1280 } },
+      video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 960 } },
       audio: false,
     });
   });

@@ -42,8 +42,9 @@ export function FaceCapture({ onCapture, disabled }: { onCapture: (dataUrl: stri
     setReady(false);
     // Prefer the front camera, but fall back to any camera — some devices (and headless
     // fake devices) reject the facingMode constraint outright.
-    // Enough pixels that the stamped date and address stay sharp on the kept photo.
-    const size = { width: { ideal: 960 }, height: { ideal: 1280 } };
+    // Sharp enough for the stamped text, small enough to upload within the request's 15 s on a
+    // weak signal. The server keeps at least 720 wide anyway.
+    const size = { width: { ideal: 720 }, height: { ideal: 960 } };
     (navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'user', ...size }, audio: false }) ??
       Promise.reject(new Error('no mediaDevices')))
       .catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }))

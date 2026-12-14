@@ -170,13 +170,13 @@ describe('the stamped picture', () => {
     expect((await mean(out, 40, 1220, 30, 30))[1]).toBeLessThan(100);
   });
 
-  it('keeps nobody waiting on the address queue: the fourth place at once goes without', async () => {
+  it('keeps nobody waiting on the address queue: the third place at once goes without', async () => {
     const { impl, calls } = await fakeFetch();
     const stamp = new AttendancePhotoStamp('Asia/Jakarta', impl);
     const frame = await flat(720, 960);
     await Promise.all([0, 1, 2, 3].map((i) => stamp.stamp(frame, { ...meta, lat: meta.lat + i * 0.01 })));
 
-    expect(calls.filter((u) => u.includes('nominatim'))).toHaveLength(3);
+    expect(calls.filter((u) => u.includes('nominatim'))).toHaveLength(2);
   }, 20_000);
 
   it('starts a cache over once it is full', () => {
