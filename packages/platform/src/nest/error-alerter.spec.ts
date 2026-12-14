@@ -243,6 +243,65 @@ describe('the health probe must not spend the Sentry quota', () => {
   });
 });
 
+describe('a database that cannot be reached is one piece of news', () => {
+  let n = 0;
+  let fetchMock: jest.Mock;
+
+  beforeEach(() => {
+    captured.mockClear();
+    fetchMock = jest.fn().mockResolvedValue({ ok: true });
+    (globalThis as { fetch: unknown }).fetch = fetchMock;
+    n += 1;
+    process.env.SERVICE_NAME = `db-svc-${n}`;
+    process.env.ALERT_WEBHOOK_URL = 'https://hooks.example/abc';
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  const poolTimeout = () =>
+    Object.assign(new Error('Timed out fetching a new connection from the connection pool'), {
+      name: 'PrismaClientKnownRequestError',
+      code: 'P2024',
+    });
+
+  const hit = (path: string, status: number, exception: unknown) =>
+    alertServerError({ method: 'GET', path, status, exception });
+
+  it('pages and reports once per service, whatever the route, until the window passes', () => {
+    jest.useFakeTimers();
+    hit('/api/v1/depots', 500, poolTimeout());
+    hit('/api/v1/feature-flags/public', 500, poolTimeout());
+    hit('/api/v1/health', 503, new Error('Service Unavailable Exception'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(captured).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(10 * 60 * 1000);
+    hit('/api/v1/depots', 500, poolTimeout());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(captured).toHaveBeenCalledTimes(2);
+  });
+
+  it('treats a client that never connected the same way', () => {
+    const boot = Object.assign(new Error("Can't reach database server"), {
+      name: 'PrismaClientInitializationError',
+    });
+    hit('/api/v1/a', 500, boot);
+    hit('/api/v1/b', 500, boot);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an ordinary Prisma failure keyed by route', () => {
+    const bug = Object.assign(new Error('column does not exist'), {
+      name: 'PrismaClientKnownRequestError',
+      code: 'P2022',
+    });
+    hit('/api/v1/a', 500, bug);
+    hit('/api/v1/b', 500, bug);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(captured).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('redactAlertText', () => {
   it('keeps only the first frames, so a 40-frame stack cannot page a whole channel', () => {
     const long = [

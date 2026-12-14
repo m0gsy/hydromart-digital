@@ -258,9 +258,9 @@ CREATE POLICY scoped ON answer_trail USING (legal_entity_ids <@ string_to_array(
 REVOKE UPDATE, DELETE, TRUNCATE ON answer_trail FROM ai_app;
 CREATE TABLE kill_switches (name text PRIMARY KEY, engaged boolean NOT NULL);
 INSERT INTO kill_switches SELECT 'switch-' || g, false FROM generate_series(1, 40) g;
--- AI-15: the six fixed site pages (versions shaped like the real table for the one-LIVE check).
+-- AI-15: the fixed site pages (versions shaped like the real table for the one-LIVE check).
 CREATE TABLE site_pages (id serial PRIMARY KEY, slug text NOT NULL);
-INSERT INTO site_pages (slug) VALUES ('beranda'), ('tentang'), ('peluang'), ('faq'), ('konsultasi'), ('kelola');
+INSERT INTO site_pages (slug) VALUES ('beranda'), ('tentang'), ('peluang'), ('faq'), ('konsultasi'), ('kelola'), ('depot');
 CREATE TABLE site_page_versions (id serial PRIMARY KEY, page_id int NOT NULL, status text NOT NULL);
 CREATE UNIQUE INDEX site_page_versions_one_live ON site_page_versions (page_id) WHERE status = 'LIVE';
 INSERT INTO site_page_versions (page_id, status) VALUES (1, 'LIVE'), (2, 'DRAFT');
@@ -311,7 +311,7 @@ drill "$W/norows.sql.gz"
 
 gunzip -c "$DUMP" | awk '/^COPY public.site_pages /{skip=1; print; next} skip && /^\\.$/{skip=0} !skip' | gzip > "$W/nosite.sql.gz"
 drill "$W/nosite.sql.gz"
-[ "$RC" = 1 ] && grep -q 'site_pages has 0 rows' <<<"$OUT" && ok "a dump that lost the six site pages fails the drill" || bad "no site pages: rc=$RC, $OUT"
+[ "$RC" = 1 ] && grep -q 'site_pages has 0 rows in the restore, live has 7' <<<"$OUT" && ok "a dump that lost the site pages fails the drill" || bad "no site pages: rc=$RC, $OUT"
 
 { gunzip -c "$DUMP" | grep -v 'site_page_versions_one_live'; echo "INSERT INTO public.site_page_versions (page_id, status) VALUES (1, 'LIVE');"; } | gzip > "$W/twolive.sql.gz"
 drill "$W/twolive.sql.gz"

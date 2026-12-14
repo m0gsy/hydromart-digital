@@ -17,6 +17,9 @@
 #   C  delivery FAILED, collected CASH refunded by the cancel   P1 partner bill VOID but paid
 #   H1 loan request APPROVED without a loan           H2 same employee + principal loans within 24 h
 #
+# A1 leaves out a refund that is waiting in the HQ queue and not past the date promised: above the
+# approval threshold a cancel KEEPS the payment PAID (refundApproval PENDING) until HQ decides, so
+# that is the flow working. Past refundDueAt it counts again, and the 48 h window runs from there.
 # C is the D1 rule exactly: courier-held cash (CASH, PAID, no depotId) that went REFUNDED with no
 # HQ decision (refundApproval NONE) and no courier saying he handed it back. Since D1 the cancel
 # parks that refund in the HQ queue, and HQ approving it after the deposit (APPROVED) is the flow
@@ -73,7 +76,7 @@ fi
 
 # Cross-database: export the other services' rows, load them into TEMP tables of the order DB.
 docker exec "$CONTAINER" rm -f /tmp/mi_pay.csv /tmp/mi_dlv.csv </dev/null >/dev/null 2>&1
-pg hydromart_payment -c "\copy (select \"orderId\", method, status, amount, coalesce(\"refundedAmount\",0), coalesce(\"refundReason\",''), (\"paidAt\" is not null), \"updatedAt\", (\"depotId\" is not null), \"refundApproval\" from payments where status in ('PAID','REFUNDED')) to '/tmp/mi_pay.csv' csv" </dev/null >/dev/null ||
+pg hydromart_payment -c "\copy (select \"orderId\", method, status, amount, coalesce(\"refundedAmount\",0), coalesce(\"refundReason\",''), (\"paidAt\" is not null), \"updatedAt\", (\"depotId\" is not null), \"refundApproval\", \"refundDueAt\" from payments where status in ('PAID','REFUNDED')) to '/tmp/mi_pay.csv' csv" </dev/null >/dev/null ||
   fail "payment export failed"
 pg hydromart_delivery -c "\copy (select \"orderId\", status, \"updatedAt\" from deliveries) to '/tmp/mi_dlv.csv' csv" </dev/null >/dev/null ||
   fail "delivery export failed"
@@ -82,7 +85,7 @@ pg hydromart_delivery -c "\copy (select \"orderId\", status, \"updatedAt\" from 
 # failed, a zero row means it measured nothing wrong.
 # class|count all-time|rupiah all-time|count in window|rupiah in window|order numbers in window
 ROWS="$(pg hydromart_order <<SQL
-create temp table pay(order_id uuid, method text, status text, amount numeric, refunded numeric, reason text, paid bool, upd timestamp, counter bool, approval text);
+create temp table pay(order_id uuid, method text, status text, amount numeric, refunded numeric, reason text, paid bool, upd timestamp, counter bool, approval text, due timestamp);
 \copy pay from '/tmp/mi_pay.csv' csv
 create temp table dlv(order_id uuid, status text, upd timestamp);
 \copy dlv from '/tmp/mi_dlv.csv' csv
@@ -90,8 +93,9 @@ select c.cls, count(x.cls), coalesce(sum(x.idr),0)::bigint, count(x.cls) filter 
        coalesce(string_agg(x.ref, ' ' order by x.ref) filter (where x.recent), '')
 from (values ('A1'),('A2'),('A3'),('B1'),('B2'),('B3'),('C')) c(cls)
 left join (
-  select 'A1' cls, p.amount idr, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W} recent, o."orderNumber" ref
+  select 'A1' cls, p.amount idr, greatest(o."updatedAt", p.upd, case when p.approval = 'PENDING' then p.due end) > (now() at time zone 'utc') - ${W} recent, o."orderNumber" ref
     from orders o join pay p on p.order_id = o.id where o.status in ('CANCELLED','VOIDED') and p.status = 'PAID'
+      and not (p.approval = 'PENDING' and coalesce(p.due > (now() at time zone 'utc'), false))
   union all
   select 'A2', p.refunded, greatest(o."updatedAt", p.upd) > (now() at time zone 'utc') - ${W}, o."orderNumber"
     from orders o join pay p on p.order_id = o.id where o.status in ('DELIVERED','COMPLETED') and p.status = 'REFUNDED' and p.refunded >= p.amount

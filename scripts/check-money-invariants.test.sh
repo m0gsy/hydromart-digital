@@ -44,6 +44,9 @@ done
 # C is the D1 rule: an HQ-approved refund after the deposit, or a counter-paid sale, is not courier cash refunded by the cancel
 { grep -q 'not p.counter' "$TARGET" && grep -q "p.approval = 'NONE'" "$TARGET"; } &&
   ok "C leaves out counter-paid sales and refunds HQ decided" || bad "C would page on the D1 flow working (HQ approval) or on counter cash"
+# A1 is not the HQ refund queue: a refund waiting for approval, inside its promised date, is the flow working
+{ grep -q "and not (p.approval = 'PENDING' and coalesce(p.due > " "$TARGET" && grep -q 'refundDueAt' "$TARGET"; } &&
+  ok "A1 leaves out refunds still waiting on HQ, and counts them once overdue" || bad "A1 would page on a refund the HQ queue is holding as designed"
 # the window follows the event time, and psql stops on the first error
 grep -q 'updatedAt' "$TARGET" && grep -q 'ON_ERROR_STOP=1' "$TARGET" && ok "event-time window and ON_ERROR_STOP" || bad "updatedAt or ON_ERROR_STOP missing"
 

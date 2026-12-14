@@ -151,6 +151,20 @@ describe('AllExceptionsFilter', () => {
     expect(alert).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['Request aborted', 'Request closed'])(
+    'answers 400, and pages nobody, when an upload is hung up (%s)',
+    (message) => {
+      const alert = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+      const { host, status, body } = hostFor('/api/v1/driver/deliveries/uploads');
+
+      filter.catch(new Error(message), host);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(body()).toMatchObject({ code: 'REQUEST_ABORTED' });
+      expect(alert).not.toHaveBeenCalled();
+    },
+  );
+
   it('masks a thrown non-Error too', () => {
     const { host, body } = hostFor();
     filter.catch('just a string', host);

@@ -290,11 +290,14 @@ drill() {
   [ "$sg" = "$lg" ] || die "ai_app holds ${sg:-0} table privileges in the restore and ${lg:-0} live"
   rls="SELECT count(*) FROM pg_class WHERE relname = 'answer_trail' AND relrowsecurity AND relforcerowsecurity"
   [ "$(scratch "$rls")" = "$(live "$rls")" ] || die "row level security on answer_trail did not survive the restore"
-  # AI-15: the public site's pages came back: the six fixed pages, and no page with two LIVE versions.
+  # AI-15: the public site's pages came back: as many as live, and no page with two LIVE versions.
+  # The number is never written here: the AI web adds pages in its own repository (AK-5a's seventh,
+  # `depot`, failed this drill as "six expected" on 14 Dec 2026).
   # Asked only when live has the tables (a box before the site's migration has none).
   if [ -n "$(live "SELECT to_regclass('public.site_pages')")" ]; then
+    lp="$(live 'SELECT count(*) FROM site_pages')"
     sp="$(scratch 'SELECT count(*) FROM site_pages')"
-    [ "$sp" = 6 ] || die "site_pages has ${sp:-0} rows in the restore, the six fixed pages are expected"
+    { [ -n "$lp" ] && [ "$lp" != 0 ] && [ "$sp" = "$lp" ]; } || die "site_pages has ${sp:-0} rows in the restore, live has ${lp:-unreadable}"
     sl="$(scratch "SELECT count(*) FROM (SELECT 1 FROM site_page_versions WHERE status = 'LIVE' GROUP BY page_id HAVING count(*) > 1) x")"
     [ "$sl" = 0 ] || die "${sl:-?} site page(s) have more than one LIVE version in the restore"
   fi

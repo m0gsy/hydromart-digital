@@ -251,22 +251,28 @@ expect_verdict L2.1 UNKNOWN "L2.1 reports UNKNOWN when it cannot read the auth s
 # ------------------------------------------------------------ L2.6, App Links
 
 # A domain that serves nothing, because nobody set one.
+# These three cases are about CONFIGURATION and must not depend on the site being up: with
+# production down (14 Dec 2026) the fetch failed, UNKNOWN outranked the BLOCKED under test, and
+# every pull request went red. The fetch still happens, against this stand-in that serves the
+# repo's own file.
+SERVED='data:text/javascript,import{readFileSync}from%22node:fs%22;globalThis.fetch=async()=>new%20Response(readFileSync(%22apps/web/public/.well-known/assetlinks.json%22,%22utf8%22))'
+
 cp "$TMP/good.env" "$TMP/nodomain.env"
 sed -i 's/^WEB_DOMAIN=.*/WEB_DOMAIN=/' "$TMP/nodomain.env"
-ROTATION_RUNBOOK="$TMP/rotated.md" "${GATE[@]}" --production "$TMP/nodomain.env" >"$OUT" 2>&1
+NODE_OPTIONS="--import=$SERVED" ROTATION_RUNBOOK="$TMP/rotated.md" "${GATE[@]}" --production "$TMP/nodomain.env" >"$OUT" 2>&1
 expect_verdict L2.6 BLOCKED "L2.6 refuses a blank WEB_DOMAIN"
 
 # The reserved-TLD placeholder mobile.yml falls back to. It can never resolve, so App Links
 # on it can never verify — and nothing reports that, because verification fails open.
 cp "$TMP/good.env" "$TMP/reserved.env"
 sed -i 's/^WEB_DOMAIN=.*/WEB_DOMAIN=hydromart.example/' "$TMP/reserved.env"
-ROTATION_RUNBOOK="$TMP/rotated.md" "${GATE[@]}" --production "$TMP/reserved.env" >"$OUT" 2>&1
+NODE_OPTIONS="--import=$SERVED" ROTATION_RUNBOOK="$TMP/rotated.md" "${GATE[@]}" --production "$TMP/reserved.env" >"$OUT" 2>&1
 expect_verdict L2.6 BLOCKED "L2.6 refuses a reserved-TLD host"
 
 # Served from one domain, claimed by another. Android fetches only the claimed one.
 cp "$TMP/good.env" "$TMP/other.env"
 sed -i 's/^WEB_DOMAIN=.*/WEB_DOMAIN=app.hydromart.co.id/' "$TMP/other.env"
-ROTATION_RUNBOOK="$TMP/rotated.md" "${GATE[@]}" --production "$TMP/other.env" >"$OUT" 2>&1
+NODE_OPTIONS="--import=$SERVED" ROTATION_RUNBOOK="$TMP/rotated.md" "${GATE[@]}" --production "$TMP/other.env" >"$OUT" 2>&1
 expect_verdict L2.6 BLOCKED "L2.6 refuses a WEB_DOMAIN the APK does not claim"
 grep -q 'and nothing else' "$OUT" || bad "L2.6 did not say which URL Android actually fetches"
 
