@@ -210,7 +210,11 @@ const PIN = `<svg xmlns="http://www.w3.org/2000/svg" width="${MAP_PX}" height="$
 <text x="6" y="${MAP_PX - 7}" font-family="${FONT}" font-size="17" fill="#333">© OpenStreetMap</text>
 </svg>`;
 
-/** A cache that starts over when full: a fleet has few depots, so this hardly ever happens. */
+// A map is about six tiles, so this is room for well over a hundred depots. At 200 it emptied on
+// nearly every punch once more than about thirty depots punched.
+const TILE_CACHE = 1000;
+
+/** A cache that starts over when full: sized so that this hardly ever happens. */
 export function remember<V>(cache: Map<string, V>, key: string, value: V, limit: number): V {
   if (cache.size >= limit) cache.clear();
   cache.set(key, value);
@@ -289,7 +293,7 @@ export class AttendancePhotoStamp implements PhotoStampPort {
     const known = this.tiles.get(key);
     if (known) return known;
     const res = await this.get(`https://tile.openstreetmap.org/${ZOOM}/${key}.png`);
-    return remember(this.tiles, key, Buffer.from(await res.arrayBuffer()), 200);
+    return remember(this.tiles, key, Buffer.from(await res.arrayBuffer()), TILE_CACHE);
   }
 
   /** A square of map centred on the point, with a pin; null when the tiles cannot be had. */

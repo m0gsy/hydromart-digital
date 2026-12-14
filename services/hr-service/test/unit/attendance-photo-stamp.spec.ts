@@ -150,6 +150,16 @@ describe('the stamped picture', () => {
     expect(calls.filter((u) => u.includes('nominatim'))).toHaveLength(1);
   });
 
+  it('holds the map of every depot, so a morning of punches does not fetch it again', async () => {
+    const { impl, calls } = await fakeFetch();
+    const stamp = new AttendancePhotoStamp('Asia/Jakarta', impl);
+    // A hundred depots at about six tiles each.
+    for (let i = 0; i < 600; i++) await stamp['tile'](i, 0);
+    await stamp['tile'](0, 0);
+
+    expect(calls).toHaveLength(600);
+  });
+
   it('still stamps when neither the map nor the address can be had', async () => {
     const down = (async () => {
       throw new Error('offline');
