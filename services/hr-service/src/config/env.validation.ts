@@ -60,6 +60,8 @@ export const envValidationSchema = Joi.object({
   HR_ANNUAL_LEAVE_QUOTA_DAYS: Joi.number().min(0).max(60).default(12),
   // Face recognition. neo = BiznetGio NEO cloud gallery (prod); onnx = in-process ArcFace;
   // stub = dev/test deterministic.
+  // off = attendance is a photo stamped with time and place; no face is recognised.
+  HR_FACE_RECOGNITION: Joi.string().valid('on', 'off').default('on'),
   FACE_VERIFIER_DRIVER: Joi.string().valid('neo', 'onnx', 'http', 'stub').default('onnx'),
   HR_FACE_MATCH_THRESHOLD: Joi.number().min(0).max(1).default(0.62),
   HR_FACE_DUPLICATE_THRESHOLD: Joi.number().min(0).max(1).default(0.75),

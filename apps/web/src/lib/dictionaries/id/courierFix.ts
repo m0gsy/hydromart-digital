@@ -12,7 +12,7 @@ export const courierFix = {
     proofAlt: 'Bukti foto pengantaran',
   },
   offlineQueue: {
-    hrPunch: 'Absen wajah',
+    hrPunch: 'Absen foto',
     shiftCheckIn: 'Mulai shift',
     pod: 'Bukti pengantaran',
     codConfirm: 'Uang tunai diterima',

@@ -23,6 +23,7 @@ import { useAuth } from '@/lib/auth-context';
 import { endpoints } from '@/lib/endpoints';
 import { useFlagOn } from '@/lib/feature-flags';
 import { currentPosition, GeoError } from '@/lib/geo';
+import { altitudeOf, compassHeading, watchCompass } from '@/lib/photo-meta';
 import type { Attendance } from '@/lib/hr';
 import { runOrQueue } from '@/lib/offline-queue';
 import { requestPushOnce } from '@/lib/push';
@@ -53,6 +54,7 @@ function CheckIn() {
   const { customer } = useAuth();
   const depotId = customer?.assignedDepotId ?? null;
   const battery = useBatteryLevel();
+  useEffect(() => watchCompass(), []);
 
   // Already on shift? The check-in screen has nothing to do — go to the task list.
   const current = useAsync<Shift | null>(() => api.get(endpoints.deliveries.shifts.current, true), []);
@@ -115,11 +117,11 @@ function CheckIn() {
     return outcome;
   };
   const here = async () => {
-    const { latitude: lat, longitude: lng, accuracy } = (await currentPosition({ precise: true })).coords;
+    const { latitude: lat, longitude: lng, accuracy, altitude } = (await currentPosition({ precise: true })).coords;
     // Sent with the shift and the HR punch: each server tells a "Perkiraan" fix by it. Only a real
     // one — both DTOs refuse a negative accuracy, and a refusal is final in the offline queue.
     const usable = Number.isFinite(accuracy) && accuracy >= 0;
-    return { lat, lng, accuracyM: usable ? Math.round(accuracy) : undefined };
+    return { lat, lng, accuracyM: usable ? Math.round(accuracy) : undefined, altitudeM: altitudeOf({ altitude }) };
   };
 
   const capture = async (image: string, live: boolean) => {
@@ -141,7 +143,7 @@ function CheckIn() {
         // The same queue as the shift: offline, both wait on the phone with their capture time.
         const sent = await runOrQueue<Attendance>({
           kind: 'hrPunch',
-          payload: { mode: 'in', image, ...at },
+          payload: { mode: 'in', image, ...at, headingDeg: compassHeading() },
         });
         // No shift on the server yet: /driver would bounce straight back here unexplained.
         if (started === 'queued') return setQueuedOffline(true);

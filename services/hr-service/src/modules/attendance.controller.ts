@@ -209,6 +209,8 @@ export class AttendanceController {
       lat: dto.lat,
       lng: dto.lng,
       accuracyM: dto.accuracyM ?? null,
+      altitudeM: dto.altitudeM ?? null,
+      headingDeg: dto.headingDeg ?? null,
       capturedAt: dto.capturedAt ? new Date(dto.capturedAt) : null,
     };
   }

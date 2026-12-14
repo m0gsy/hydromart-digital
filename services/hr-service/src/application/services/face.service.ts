@@ -158,6 +158,8 @@ export class FaceService {
   async selfEnrolled(user: AuthenticatedUser): Promise<{ enrolled: boolean }> {
     const employee = await this.employees.getSelf(user);
     if (employee.status !== 'ACTIVE') throw new ForbiddenException('Karyawan tidak aktif');
+    // Photo-only attendance needs no enrolled face; installed apps gate the camera on this answer.
+    if (this.config.photoOnlyAttendance) return { enrolled: true };
     return { enrolled: (await this.repo.countActiveByEmployee(employee.id)) > 0 };
   }
 

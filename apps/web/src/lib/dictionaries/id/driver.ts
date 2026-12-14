@@ -286,7 +286,7 @@ export const driver = {
     info: 'Preferensi notifikasi tersimpan di akunmu dan berlaku di semua perangkat. Bahasa & tampilan diatur per perangkat.',
   },
   checkIn: {
-    oneTapIntro: 'Satu foto wajah: shift dimulai dan absen HR tercatat sekaligus.',
+    oneTapIntro: 'Satu foto: shift dimulai dan absen HR tercatat sekaligus.',
     enrollFirstTitle: 'Daftarkan wajahmu dulu',
     enrollFirstBody: 'Absen HR memakai wajah. Daftar sekali, lalu check-in cukup satu foto.',
     enrollAction: 'Daftar wajah',

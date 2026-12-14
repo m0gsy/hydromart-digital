@@ -175,6 +175,8 @@ export interface AttendanceRepository {
    */
   listWorkedMinutes(employeeId: string, from: Date, to: Date): Promise<WorkedMinutesRow[]>;
   create(input: CreateAttendanceInput): Promise<Attendance>;
+  /** Check-ins plus check-outs this employee has on file: the running number on a photo stamp. */
+  countPunches(employeeId: string): Promise<number>;
   /** Punches still PENDING, last written before `cutoff` (face plan PR-2: the HR queue alarm). */
   countPendingOlderThan(cutoff: Date): Promise<number>;
   /** Closes the row only while it is still open; null when it was already closed. */

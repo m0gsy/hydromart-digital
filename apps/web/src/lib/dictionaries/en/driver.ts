@@ -279,7 +279,7 @@ export const driver = {
     info: 'Notification preferences are saved to your account and apply across all devices. Language & display are set per device.',
   },
   checkIn: {
-    oneTapIntro: 'One face photo: your shift starts and HR attendance is recorded at once.',
+    oneTapIntro: 'One photo: your shift starts and HR attendance is recorded at once.',
     enrollFirstTitle: 'Enrol your face first',
     enrollFirstBody: 'HR attendance uses your face. Enrol once, then check-in is a single photo.',
     enrollAction: 'Enrol face',

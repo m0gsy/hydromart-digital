@@ -80,7 +80,10 @@ describe('FaceCapture', () => {
     expect(button).toBeDisabled();
     cam.open();
     await waitFor(() => expect(button).toBeEnabled());
-    expect(cam.getUserMedia).toHaveBeenCalledWith({ video: { facingMode: 'user' }, audio: false });
+    expect(cam.getUserMedia).toHaveBeenCalledWith({
+      video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 1280 } },
+      audio: false,
+    });
   });
 
   it('hands over the frame on screen the moment the button is pressed, judged usable', async () => {

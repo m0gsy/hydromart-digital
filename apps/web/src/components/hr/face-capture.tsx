@@ -42,7 +42,9 @@ export function FaceCapture({ onCapture, disabled }: { onCapture: (dataUrl: stri
     setReady(false);
     // Prefer the front camera, but fall back to any camera — some devices (and headless
     // fake devices) reject the facingMode constraint outright.
-    (navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'user' }, audio: false }) ??
+    // Enough pixels that the stamped date and address stay sharp on the kept photo.
+    const size = { width: { ideal: 960 }, height: { ideal: 1280 } };
+    (navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'user', ...size }, audio: false }) ??
       Promise.reject(new Error('no mediaDevices')))
       .catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }))
       .then((stream) => {

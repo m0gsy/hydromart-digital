@@ -49,6 +49,8 @@ import { BONUS_RULE_REPOSITORY } from '../application/ports/bonus-rule.repositor
 import { LOAN_REPOSITORY } from '../application/ports/loan.repository';
 import { DEPOT_ASSIGNMENT_REPOSITORY } from '../application/ports/depot-assignment.repository';
 import { DEPOT_DIRECTORY_PORT } from '../application/ports/depot-directory.port';
+import { PHOTO_STAMP_PORT } from '../application/ports/photo-stamp.port';
+import { AttendancePhotoStamp } from '../infrastructure/photo/attendance-photo-stamp';
 import { OWNED_DEPOTS_PORT } from '../application/ports/owned-depots.port';
 import { OwnerAttendanceService } from '../application/services/owner-attendance.service';
 import { OwnedDepotsHttpAdapter } from '../infrastructure/http/owned-depots.http.adapter';
@@ -228,6 +230,11 @@ const providers: Provider[] = [
   { provide: DEPOT_ASSIGNMENT_REPOSITORY, useClass: DepotAssignmentPrismaRepository },
   DepotAssignmentService,
   { provide: DEPOT_DIRECTORY_PORT, useClass: DepotDirectoryHttpAdapter },
+  {
+    provide: PHOTO_STAMP_PORT,
+    useFactory: (config: HrConfigService) => new AttendancePhotoStamp(config.timeZone),
+    inject: [HrConfigService],
+  },
   // HD-5: legal entities live in depot-service; hr dates who works for which one.
   { provide: LEGAL_ENTITY_DIRECTORY_PORT, useClass: LegalEntityDirectoryHttpAdapter },
   { provide: EMPLOYEE_LEGAL_ENTITY_REPOSITORY, useClass: EmployeeLegalEntityPrismaRepository },

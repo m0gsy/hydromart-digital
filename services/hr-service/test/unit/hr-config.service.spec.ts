@@ -44,6 +44,16 @@ async function cacheWith(rows: SettingRow[]): Promise<SettingsCache> {
 const depotId = '11111111-1111-1111-1111-111111111111';
 
 describe('HrConfigService', () => {
+  it('takes attendance as a stamped photo only when recognition is switched off', () => {
+    const svc = (flag?: string) =>
+      new HrConfigService(
+        config(flag ? { HR_FACE_RECOGNITION: flag } : {}),
+        new SettingsCache(new FakeSource([])),
+      ).photoOnlyAttendance;
+
+    expect([svc('off'), svc('on'), svc()]).toEqual([true, false, false]);
+  });
+
   it('reads scalar config from ENV', () => {
     const svc = new HrConfigService(config(), new SettingsCache(new FakeSource([])));
     expect(svc.port).toBe(3018);

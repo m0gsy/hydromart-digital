@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '@/lib/locale-context';
 import { useDepot } from '@/lib/depot-context';
 
@@ -11,6 +11,7 @@ import { useToast } from '@/components/toast';
 import { Button, Card, SectionHeader } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { currentPosition, geoReason } from '@/lib/geo';
+import { altitudeOf, compassHeading, watchCompass } from '@/lib/photo-meta';
 import {
   ATTENDANCE_STATUS_LABEL,
   fmtTime,
@@ -31,7 +32,7 @@ type Mode = 'in' | 'out';
 function getPosition(messages: {
   noGps: string;
   allowGps: string;
-}): Promise<{ lat: number; lng: number; accuracyM?: number }> {
+}): Promise<{ lat: number; lng: number; accuracyM?: number; altitudeM?: number }> {
   // Through the shared `currentPosition`: it falls back to the coarse provider, which is the
   // only one an employee who granted "Perkiraan" (Android 12+) has. A precise-only request
   // on that phone times out and the employee is told to grant an already-granted permission
@@ -40,9 +41,10 @@ function getPosition(messages: {
   // The accuracy goes with the punch and nothing is refused here: whether the depot is fenced,
   // and whether a fix that rough can pass its fence, is the server's call.
   return currentPosition({ precise: true }).then(
-    ({ coords: { latitude: lat, longitude: lng, accuracy } }) => ({
+    ({ coords: { latitude: lat, longitude: lng, accuracy, altitude } }) => ({
       lat,
       lng,
+      altitudeM: altitudeOf({ altitude }),
       // Only a real one: the DTO refuses a negative accuracy, and a refusal is final in the queue.
       accuracyM: Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy) : undefined,
     }),
@@ -63,6 +65,7 @@ const RESULT_TONE: Partial<Record<AttendanceStatus, string>> = {
 
 export default function MeCheckInPage() {
   const { t } = useT();
+  useEffect(() => watchCompass(), []);
   const { toast } = useToast();
   const { selected, depots, scopedId } = useDepot();
   // Who you punch for is the depot you work at TODAY, which for someone lent out is not the one
@@ -90,7 +93,7 @@ export default function MeCheckInPage() {
       // counts normally; one that sits here too long is held for HR to approve.
       const sent = await runOrQueue<Attendance>({
         kind: 'hrPunch',
-        payload: { mode, image: dataUrl, ...at },
+        payload: { mode, image: dataUrl, ...at, headingDeg: compassHeading() },
       });
       if (sent.outcome === 'queued') {
         setResult(null);
