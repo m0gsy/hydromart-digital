@@ -217,7 +217,7 @@ export class AttendanceService {
       startMinutes,
       toleranceMinutes: this.config.lateToleranceMinutes(workDepotId),
     });
-    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at);
+    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at, 'in');
 
     // A punch that reached us within the auto-accept window is indistinguishable from a live
     // one — face and geofence were re-checked here either way, and the clock gap is trivial.
@@ -408,7 +408,7 @@ export class AttendanceService {
       0,
       Math.round((at.getTime() - row.checkInAt.getTime()) / 60000),
     );
-    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at);
+    const { photoUrl, clientPhoto } = await this.frameFor(punch, score, employee.id, at, 'out');
     const updated = await this.repo.patchCheckOut(row.id, {
       checkOutAt: at,
       checkOutPhotoUrl: photoUrl,
@@ -1062,11 +1062,13 @@ export class AttendanceService {
     score: number | null,
     employeeId: string,
     at: Date,
+    kind: 'in' | 'out',
   ): Promise<{ photoUrl: string | null; clientPhoto: string | null }> {
     // Photo-only: the photo is the whole proof of who punched. Always the frame submitted with the
     // punch, stamped here by the server, never a key the client sent along.
     if (this.config.photoOnlyAttendance) {
-      const photoUrl = await storeFrame(this.storage, await this.stamped(punch, employeeId, at), 'hr/attendance');
+      const body = await this.stamped(punch, employeeId, at, kind);
+      const photoUrl = await storeFrame(this.storage, body, 'hr/attendance');
       if (!photoUrl) {
         throw new ServiceUnavailableException('Foto absen belum bisa disimpan. Coba lagi sebentar lagi.');
       }
@@ -1081,7 +1083,7 @@ export class AttendanceService {
   }
 
   /** The frame with its date, place and map written on; the bare frame if that cannot be done. */
-  private async stamped(punch: FacePunch, employeeId: string, at: Date): Promise<Buffer> {
+  private async stamped(punch: FacePunch, employeeId: string, at: Date, kind: 'in' | 'out'): Promise<Buffer> {
     if (!this.photoStamp) return punch.image;
     try {
       return await this.photoStamp.stamp(punch.image, {
@@ -1090,6 +1092,8 @@ export class AttendanceService {
         lng: punch.lng,
         altitudeM: punch.altitudeM ?? null,
         headingDeg: punch.headingDeg ?? null,
+        accuracyM: punch.accuracyM ?? null,
+        kind,
         index: (await this.repo.countPunches(employeeId)) + 1,
       });
     } catch (err) {

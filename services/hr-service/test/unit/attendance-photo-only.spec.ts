@@ -106,6 +106,7 @@ describe('photo-only attendance', () => {
     expect(t.created[0].checkInPhotoUrl).toBe('hr/attendance/stamped.jpg');
     expect(t.stamps[0]).toEqual({
       takenAt: AT, lat: punch.lat, lng: punch.lng, altitudeM: 37.7, headingDeg: 229, index: 198,
+      accuracyM: null, kind: 'in',
     });
   });
 
@@ -176,6 +177,7 @@ describe('photo-only attendance', () => {
     const result = await t.svc.checkOut(user, punch, new Date('2026-12-14T10:00:00Z'));
 
     expect(t.checkOuts[0]).toMatchObject({ checkOutScore: null, checkOutPhotoUrl: 'hr/attendance/stamped.jpg' });
+    expect(t.stamps[0].kind).toBe('out');
     expect(t.statuses).toEqual([]);
     expect(result.status).toBe('PRESENT');
   });
