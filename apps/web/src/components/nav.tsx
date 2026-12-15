@@ -84,7 +84,11 @@ export function Nav() {
             className="relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[color:var(--text)] px-[18px] py-2.5 text-sm font-bold text-[color:var(--surface)] transition-colors hover:bg-brand-800"
           >
             <ShoppingCartSimple size={17} weight="fill" />
-            <span className="tabular-nums">{formatIDR(cart?.subtotal ?? 0)}</span>
+            {/* The subtotal is what makes this the widest control in the row, and it grows with
+                the basket. From 640px to 767px a signed-in customer's row (logo, picker, two
+                links, cart, bell, avatar) has no room for it, so it is icon plus count badge there,
+                like the phone's app bar. The aria-label above names the control either way. */}
+            <span className="hidden tabular-nums md:inline">{formatIDR(cart?.subtotal ?? 0)}</span>
             {count > 0 && (
               <span className="absolute -right-1 -top-1 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-brand-600 px-1 text-[11px] font-extrabold text-on-brand">
                 {count}

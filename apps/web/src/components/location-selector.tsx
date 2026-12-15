@@ -128,11 +128,11 @@ export function LocationSelector({ compact }: { compact?: boolean }) {
             : 'flex items-center gap-2 rounded-lg border border-app px-3 py-2 text-sm font-semibold hover:bg-brand-50 tap-44'
         }
       >
-        <MapPin size={18} weight="fill" className="text-brand-600" />
+        <MapPin size={18} weight="fill" className="shrink-0 text-brand-600" />
         <span className="min-w-0 max-w-[10rem] truncate">
           {location ? location.label : t('home.location.placeholder')}
         </span>
-        <CaretDown size={14} className="text-muted" />
+        <CaretDown size={14} className="shrink-0 text-muted" />
       </button>
 
       {open && (
