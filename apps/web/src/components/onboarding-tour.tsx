@@ -74,7 +74,7 @@ export function OnboardingTour() {
     >
       <div className="flex min-h-[560px] w-full max-w-[340px] flex-col rounded-3xl surface p-6 shadow-[0_20px_60px_rgba(0,0,0,0.25)]">
         <div className="flex items-center justify-between">
-          <BrandMark circlePx={30} dropPx={16} textClass="text-[15px]" className="gap-2" />
+          <BrandMark />
           <button type="button" onClick={dismiss} className="text-[12.5px] font-bold text-muted hover:text-[color:var(--text)]">
             {t('onboarding.skip')}
           </button>

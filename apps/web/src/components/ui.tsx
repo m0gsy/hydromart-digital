@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 import { Children, cloneElement, isValidElement, useId } from 'react';
-import { CaretRight, Drop } from '@phosphor-icons/react';
+import { CaretRight } from '@phosphor-icons/react';
 
 import { formatIDR } from '@/lib/format';
 import { useT } from '@/lib/locale-context';
@@ -334,56 +334,85 @@ export function MemberPrice({ amount, className }: { amount: number; className?:
 
 /* ---------- BrandMark ---------- */
 /**
- * A15 — the logo lockup, in one place.
+ * The Hydromart logo (H mark, wordmark and "Halal dan higienis"), in one place.
  *
- * Four screens built it by hand (`app-bar`, `footer`, `login`, `onboarding-tour`) and had
- * already drifted into three circle colours, four sizes, three icon colours and one raw
- * hex (`#5ccbdd`) that exists nowhere else in the codebase. Nothing was wrong on any single
- * screen; they simply stopped being the same mark.
+ * A15 centralised five hand-built copies of the old teal circle, drop and typed "hydromart"
+ * here. The owner's logo is a picture, so what is left to decide is how wide it is and which
+ * ground it sits on.
  *
- * This centralises the STRUCTURE — circle, drop, wordmark, gap, weight — while each caller
- * keeps its own tone and size. Deliberately not a redesign: making them all identical would
- * be a visual change on four screens, and a visual change is the one thing that cannot be
- * verified without looking at a device. What it does buy is that the next one cannot drift.
+ * Two pictures, because one cannot serve both grounds. The logo's blue (#0066CB) is 3.1:1 on the
+ * dark theme's surface and worse on the deep-teal footer, so "HYDRO" and the tagline wash out. A
+ * white plate fixed that and read as a box dropped onto a dark screen, so the dark-ground picture
+ * is the same logo with only the blue lifted to #8EC5FF.
+ *   - on="page" (default): both pictures are in the markup and globals.css shows the one for the
+ *     active theme, from the OS setting and from the manual `data-theme` override alike. The one
+ *     not shown has no box, and a lazy image with no box is never fetched.
+ *   - on="panel": a fixed dark panel (footer, login hero), dark in both themes: only the dark one.
+ *
+ * One accessible logo, not two: the wrapper is the image ("Hydromart") and the pictures inside
+ * are decoration of it, or a reader would hear the name once per picture.
+ *
+ * Responsive by width, not height. The lockup is ~5.9:1, so a fixed height that looks right at
+ * 412px pushes the next control off a 320px bar. Each size is a `clamp()` on the viewport, the
+ * height follows from the file's own ratio, and `max-w-full` lets a squeezed flex row shrink it
+ * proportionally instead of letting it run over its neighbour.
+ *
+ * `loading="lazy"`: a copy inside a `hidden sm:block` or `hidden md:flex` ancestor has no box on a
+ * phone, and a lazy image with no box is never fetched. An eager one is, on every phone page, for
+ * a logo nobody can see.
  */
-type BrandTone = 'brand' | 'light' | 'accent';
+type BrandSize = 'md' | 'nav' | 'lg';
 
-const BRAND_TONE: Record<BrandTone, { circle: string; drop: string }> = {
-  /** Teal circle, white drop — the app bar and the tour. */
-  brand: { circle: 'bg-brand-600', drop: 'text-white' },
-  /** White circle on a dark ground — the footer. */
-  light: { circle: 'bg-white', drop: 'text-deep-teal' },
+const BRAND_WIDTH: Record<BrandSize, string> = {
+  /** App bar, footer and tour: 134px at 320px wide, 164px from 390px up. */
+  md: 'w-[clamp(124px,42vw,164px)]',
   /**
-   * The login hero's lighter mark. The two values were inline hex on that page and appear
-   * nowhere else; parked here so there is exactly one definition of them, and so the day
-   * they become tokens there is one line to change.
+   * The top nav, which has a location picker, two links and the cart in the same row. From 640px
+   * to 1023px that row is already full, so the logo is narrower there and does not shrink.
    */
-  accent: { circle: 'bg-[#5ccbdd]', drop: 'text-[#16282e]' },
+  nav: 'w-[132px] lg:w-[164px]',
+  /** The hero of a login screen: 176px on a phone, 224px from 933px up. */
+  lg: 'w-[clamp(176px,24vw,224px)]',
 };
 
+const LOGO_LIGHT = '/brand/hydromart-logo.png';
+const LOGO_DARK = '/brand/hydromart-logo-dark.png';
+
 export function BrandMark({
-  tone = 'brand',
-  circlePx = 36,
-  dropPx = 19,
-  textClass = 'text-[19px]',
+  on = 'page',
+  size = 'md',
   className,
 }: {
-  tone?: BrandTone;
-  circlePx?: number;
-  dropPx?: number;
-  textClass?: string;
+  on?: 'page' | 'panel';
+  size?: BrandSize;
   className?: string;
 }) {
-  const { circle, drop } = BRAND_TONE[tone];
+  const picture = (src: string, theme?: string) => (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      width={960}
+      height={164}
+      loading="lazy"
+      decoding="async"
+      className={cx('h-auto max-w-full', BRAND_WIDTH[size], theme)}
+    />
+  );
   return (
-    <span className={cx('flex items-center gap-2.5 font-extrabold tracking-[-0.02em]', className)}>
-      <span
-        className={cx('flex shrink-0 items-center justify-center rounded-full', circle)}
-        style={{ width: circlePx, height: circlePx }}
-      >
-        <Drop size={dropPx} weight="fill" className={drop} />
-      </span>
-      <span className={textClass}>hydromart</span>
+    <span
+      role="img"
+      aria-label="Hydromart"
+      className={cx('inline-flex max-w-full align-top', className)}
+    >
+      {on === 'panel' ? (
+        picture(LOGO_DARK)
+      ) : (
+        <>
+          {picture(LOGO_LIGHT, 'brand-logo-light')}
+          {picture(LOGO_DARK, 'brand-logo-dark')}
+        </>
+      )}
     </span>
   );
 }

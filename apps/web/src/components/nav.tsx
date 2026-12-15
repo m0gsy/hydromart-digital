@@ -48,8 +48,8 @@ export function Nav() {
       <nav className="mx-auto flex h-16 max-w-[1216px] items-center gap-3 px-4 sm:h-[72px] sm:gap-5 sm:px-8">
         {/* A15: the FIFTH hand-built copy of the lockup, found only after the other four
             were centralised. */}
-        <Link href="/">
-          <BrandMark />
+        <Link href="/" className="shrink-0">
+          <BrandMark size="nav" />
         </Link>
 
         {/* A14. This was a `<Link href="/">` wearing a pin, a label and a caret: it looked
@@ -59,7 +59,9 @@ export function Nav() {
             The note left here said the real selector "can't be driven from here without
             editing it" and to make it controllable first. It turned out not to need that —
             `LocationSelector` owns its own open state, so it only ever needed mounting. */}
-        <div className="hidden sm:block">
+        {/* `min-w-0`: without it the picker could not shrink below its label, so from 640px to
+            about 690px the row ran 30-40px wider than the screen. The label already truncates. */}
+        <div className="hidden min-w-0 sm:block">
           <LocationSelector compact />
         </div>
 
@@ -79,7 +81,7 @@ export function Nav() {
           <Link
             href="/cart"
             aria-label={t('nav.cart')}
-            className="relative flex items-center gap-2 rounded-full bg-[color:var(--text)] px-[18px] py-2.5 text-sm font-bold text-[color:var(--surface)] transition-colors hover:bg-brand-800"
+            className="relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[color:var(--text)] px-[18px] py-2.5 text-sm font-bold text-[color:var(--surface)] transition-colors hover:bg-brand-800"
           >
             <ShoppingCartSimple size={17} weight="fill" />
             <span className="tabular-nums">{formatIDR(cart?.subtotal ?? 0)}</span>
