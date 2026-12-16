@@ -26,7 +26,7 @@ Implementation (Matt Pocock TDD: red → green → refactor)
 
 ↓
 
-Taste Skill + UI/UX Pro Max
+Taste Skill + UI/UX Pro Max + Antislop (UI, copy, comment filter)
 
 ↓
 
