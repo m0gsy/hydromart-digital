@@ -55,19 +55,19 @@ describe('AppBar', () => {
    * while, but the bar that replaces it below that breakpoint did not. Setting a location
    * meant scrolling the home page down to the "Depot terdekat" card.
    */
-  it('spends the home slot on the location chip, not the wordmark', () => {
+  it('spends the home slot on the location chip, not the logo', () => {
     renderBar();
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     expect(screen.getByText('home.location.placeholder')).toBeTruthy();
-    expect(screen.queryByText('hydromart')).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Hydromart' })).toBeNull();
   });
 
   // The picker sets a CUSTOMER delivery location; the depot a staff member works from is
   // their assignment, not something to shop around for.
-  it('keeps the wordmark for staff', () => {
+  it('keeps the logo for staff', () => {
     customer = { role: 'STAFF_DEPOT' };
     renderBar();
-    expect(screen.getByText('hydromart')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Hydromart' })).toBeTruthy();
     expect(screen.queryByText('home.location.placeholder')).toBeNull();
   });
 

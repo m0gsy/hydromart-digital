@@ -53,7 +53,7 @@ export function Footer() {
       <div className="mx-auto w-full max-w-[1216px] px-5 pb-[30px] pt-11 sm:px-8">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div className="flex flex-col gap-3">
-            <BrandMark tone="light" circlePx={30} dropPx={18} textClass="text-base" className="gap-2" />
+            <BrandMark on="panel" />
             <p className="max-w-[280px] text-[13.5px] leading-[1.55] text-white/65">
               {t('auth.footer.tagline')}
             </p>

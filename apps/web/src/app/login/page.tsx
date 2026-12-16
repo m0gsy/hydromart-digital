@@ -37,7 +37,7 @@ function BrandPanel() {
         style={{ color: 'rgba(255,255,255,.05)' }}
       />
       <Link href="/" className="relative">
-        <BrandMark tone="accent" circlePx={38} dropPx={20} textClass="text-[20px]" />
+        <BrandMark on="panel" size="lg" />
       </Link>
 
       <div className="relative mt-auto">

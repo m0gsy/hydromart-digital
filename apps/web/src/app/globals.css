@@ -179,6 +179,27 @@
   --shadow-float: 0 10px 28px rgba(11, 77, 87, 0.14);
 }
 
+/* BrandMark carries a light-ground and a dark-ground picture; this shows the one for the active
+   theme, the OS setting first and then the manual override above. Unlayered on purpose, so it
+   beats any display utility an author puts beside it. */
+.brand-logo-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .brand-logo-light {
+    display: none;
+  }
+  :root:not([data-theme='light']) .brand-logo-dark {
+    display: block;
+  }
+}
+:root[data-theme='dark'] .brand-logo-light {
+  display: none;
+}
+:root[data-theme='dark'] .brand-logo-dark {
+  display: block;
+}
+
 html {
   color-scheme: light dark;
 }

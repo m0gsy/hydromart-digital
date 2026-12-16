@@ -24,4 +24,11 @@ describe('location chip in the app bar', () => {
     expect(source).toMatch(/'flex min-w-0 max-w-full items-center gap-1\.5 rounded-lg px-2 py-1/);
     expect(source).toMatch(/<span className="min-w-0 max-w-\[10rem\] truncate">/);
   });
+
+  // In the tablet nav a signed-in customer leaves the chip about 68px; with the label gone it
+  // must still read as a pin and a caret, not two dots (SVGs are flex items and shrink too).
+  it('keeps the pin and the caret at full size when the chip is squeezed', () => {
+    expect(source).toMatch(/<MapPin [^>]*className="shrink-0 /);
+    expect(source).toMatch(/<CaretDown [^>]*className="shrink-0 /);
+  });
 });

@@ -90,9 +90,8 @@ export function AppBar() {
            *
            * It replaces the brand rather than joining it, and that is width, not taste. At
            * 320px the row has 320 − 32 (px-4) − 44 (bell) − 44 (cart) − gaps ≈ 186px for
-           * this slot; the lockup is a 36px circle plus a nine-character wordmark at 19px,
-           * which eats most of it on its own. Both would leave the chip an ellipsis, and an
-           * ellipsis is not a control. The mark is one tap away on every other surface —
+           * this slot; the logo is 134px wide there plus its plate, which eats most of it on
+           * its own. Both would leave the chip an ellipsis, and an ellipsis is not a control. The mark is one tap away on every other surface —
            * this is the home screen, where the brand is the least new information present.
            *
            * Staff keep the wordmark: the picker sets a CUSTOMER delivery location, and the

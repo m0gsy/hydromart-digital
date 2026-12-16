@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowRight, Drop } from '@phosphor-icons/react';
 
-import { Button } from '@/components/ui';
+import { BrandMark, Button } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useT } from '@/lib/locale-context';
@@ -60,13 +60,10 @@ export default function ManagerLoginPage() {
           className="pointer-events-none absolute -right-8 -top-8"
           style={{ color: 'rgba(255,255,255,.05)' }}
         />
-        <span
-          className="relative flex items-center justify-center rounded-full"
-          style={{ width: 44, height: 44, background: '#5ccbdd' }}
-        >
-          <Drop size={24} weight="fill" style={{ color: '#16282e' }} />
-        </span>
-        <h1 className="relative mt-5 text-2xl font-extrabold tracking-tight">Hydromart</h1>
+        {/* The logo is the page's h1: its alt is "Hydromart", which is what the old heading said. */}
+        <h1 className="relative flex">
+          <BrandMark on="panel" size="lg" />
+        </h1>
         <p className="relative mt-1 text-sm" style={{ color: 'rgba(255,255,255,.72)' }}>
           {t('mgrFix.login.subtitle')}
         </p>
