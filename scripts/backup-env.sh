@@ -184,7 +184,10 @@ fi
 
 # Same window as the dumps, and for the same reason: a bucket with no rule grows forever.
 # Only after the read-back proved this copy is good.
-if [ "$MODE" = copy ]; then
+#
+# BACKUP_SKIP_PRUNE=1 is for a destination whose key deliberately CANNOT delete (the second provider,
+# BACKUP2_NO_DELETE=1): its own lifecycle rule prunes, and trying here would log a failure every run.
+if [ "$MODE" = copy ] && [ "${BACKUP_SKIP_PRUNE:-}" != 1 ]; then
   s3 node scripts/s3-prune.mjs --bucket "$BUCKET" --prefix env/     --keep "${BACKUP_KEEP:-14}" || echo "!! env prune failed — the copy is safe, the bucket will grow" >&2
 fi
 

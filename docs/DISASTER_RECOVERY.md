@@ -13,13 +13,13 @@ dengan tangan gemetar.
 
 ## Apa yang Anda punya, dan apa yang tidak
 
-| Ada                                                            | Di mana                                           | Sedalam apa                                                                                                              |
-| -------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Dump seluruh cluster, tiap malam 03:00, terenkripsi (D8)       | `s3://hydromart-backup/db/*.sql.gz.enc`           | 14 malam (`BACKUP_KEEP`)                                                                                                 |
-| `.env` terenkripsi, tiap malam 03:25                           | `s3://hydromart-backup/env/`                      | 14 malam                                                                                                                 |
-| Berkas objek (foto PoD, bukti transfer, dll), tiap malam 03:40 | `s3://hydromart-backup/objects/<bucket>/`         | salinan `pod/` dan `payment-proof/` kedaluwarsa **395 hari** (12 bulan janji privasi + 1 bulan); sisanya tidak dipangkas |
-| Kode                                                           | GitHub, `main`                                    | seluruh riwayat                                                                                                          |
-| Image per commit                                               | `ghcr.io/m0gsy/hydromart-digital-<service>:<sha>` | selama GHCR menyimpannya                                                                                                 |
+| Ada                                                                 | Di mana                                           | Sedalam apa                                                                                                              |
+| ------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Dump seluruh cluster, tiap 6 jam (03, 09, 15, 21), terenkripsi (D8) | `s3://hydromart-backup/db/*.sql.gz.enc`           | 56 dump = 14 hari (`BACKUP_KEEP`)                                                                                        |
+| `.env` terenkripsi, tiap malam 03:25                                | `s3://hydromart-backup/env/`                      | 14 malam                                                                                                                 |
+| Berkas objek (foto PoD, bukti transfer, dll), tiap malam 03:40      | `s3://hydromart-backup/objects/<bucket>/`         | salinan `pod/` dan `payment-proof/` kedaluwarsa **395 hari** (12 bulan janji privasi + 1 bulan); sisanya tidak dipangkas |
+| Kode                                                                | GitHub, `main`                                    | seluruh riwayat                                                                                                          |
+| Image per commit                                                    | `ghcr.io/m0gsy/hydromart-digital-<service>:<sha>` | selama GHCR menyimpannya                                                                                                 |
 
 **Yang TIDAK ada, dan harus Anda tahu sebelum mulai:**
 
@@ -28,8 +28,8 @@ dengan tangan gemetar.
   auth) ke `s3://hydromart-backup/objects/<bucket>/` tiap malam 03:40, dan menyalakan
   versioning di bucket asalnya. Yang belum tertutup: salinan itu masih di BiznetGio.
   **Kehilangan AKUN NEO tetap kehilangan keduanya sekaligus.**
-- **RPO 24 jam.** Tidak ada WAL archiving. Kehilangan volume pukul 02:59 membuang hampir
-  sehari penuh pesanan dan setoran kurir. Tidak ada cara memulihkannya.
+- **RPO 6 jam** (sebelum 17 Des 2026: 24 jam). Tidak ada WAL archiving. Kehilangan volume tepat sebelum
+  dump berikutnya membuang sampai enam jam pesanan dan setoran kurir. Tidak ada cara memulihkannya.
 - **RTO penuh belum pernah diukur.** Yang terukur: drill mingguan memulihkan dump terbaru ke kluster
   scratch di kotak yang sama — 21 Sep 2026, 131 MB dalam 14 detik (35 detik dengan verifikasi 16 database
   terhadap yang hidup). Itu bukan RTO: kotak baru, dekripsi env, penarikan image, dan pemulihan objek
@@ -192,6 +192,47 @@ Perkiraan jujur: setengah hari, dan setiap pelanggan harus login ulang.
 
 **Itu sebabnya kunci privat itu disimpan di tempat yang selamat dari server.** Kalau saat
 membaca ini Anda tidak yakin ada di mana, berhenti dan pastikan sekarang — bukan nanti.
+
+---
+
+## Insiden 14-17 Des 2026: apa yang terjadi, dan apa yang berubah
+
+BiznetGio kena ransomware pada 14 Des 2026 (terdeteksi 06.45 WIB). VPS kita tidak hilang, tapi **beku**: port
+22, 80 dan 443 menerima sambungan, namun SSH tidak pernah mengirim banner dan API tidak menjawab, selama
+tiga hari. Portal, penyimpanan NEO dan dukungan ikut terganggu. Pelajarannya:
+
+- **Setiap alarm ada di server yang sama.** Cron, `check-backup-freshness.sh`, Prometheus: semuanya ikut
+  beku, dan tidak ada yang mengatakan "backup berhenti". Cron backup tidak berjalan 15 dan 16 Des.
+- **Kunci bucket backup hanya ada di `.env` di server.** `.env` terenkripsi memang disalin, tapi ke bucket
+  yang kuncinya ada di dalamnya: melingkar. Kunci itu akhirnya ditemukan karena SSH sempat menjawab sebentar.
+- **Salinan kedua belum ada** (lihat bagian berikut), jadi mesin dan semua salinannya ada di satu penyedia.
+- **Absen yang tertahan di HP** dihapus setelah 7 hari dan ditolak server setelah 24 jam; tiga hari mati
+  sudah cukup untuk kehilangan keduanya.
+
+Yang diubah (PR "disaster recovery"):
+
+- Dump database, salinan offsite, dump AI web dan salinan penyedia kedua berjalan **tiap 6 jam**,
+  retensi 56 dump (14 hari), pemeriksa kesegaran menganggap dump basi setelah 8 jam.
+- **`.env` terenkripsi ikut ke penyedia kedua** (`scripts/backup-second-provider.sh`).
+- **Pengawas dari luar server:** `.github/workflows/backup-watch.yml` + `scripts/offsite-watch.sh` membaca
+  objek terbaru di bucket penyedia kedua dengan kunci baca-saja dari runner GitHub tiap 3 jam, lalu gagal dan
+  memposting ke kanal ops bila terlalu tua. Hijau dengan catatan "belum dikonfigurasi" sampai variabelnya diisi:
+  `BACKUP2_S3_ENDPOINT`, `BACKUP2_BUCKET`, `BACKUP2_S3_REGION` (variabel), `BACKUP2_WATCH_KEY_ID` dan
+  `BACKUP2_WATCH_KEY` (secret, kunci yang hanya boleh `listFiles` dan `readFiles`).
+- **Batas absen offline 14 hari**: antrean di HP (`offline-queue.ts`) dan jendela server
+  (`offlineMaxAgeHours`, bawaan 14 hari). Absen yang lebih tua dari 10 menit tetap menunggu persetujuan HR.
+
+**Status penyedia kedua per 17 Des 2026.** Akun Backblaze dibuat dan bucket `hydromart-backup2` ada
+(wilayah `us-east-005`, privat, Object Lock aktif, semua versi disimpan). Yang **belum**: kunci aplikasi tanpa
+`deleteFiles` (hanya bisa lewat `b2 key create` dengan kunci master, lihat langkah 1 di bawah), baris
+`BACKUP2_*` di `ENV_SET_BLOCK`, mode `backup-second`, dan secret untuk pengawas di atas.
+
+**Kredensial yang harus ada di luar server**, di password manager dan satu tempat terpisah (flashdisk): login
+Backblaze, kunci akses bucket backup NEO dan B2, dan `hydromart-env-private.pem`. Tanpa salah satunya,
+salinan yang ada tidak bisa dibaca atau diambil.
+
+**Latihan pulih.** Migrasi ke server baru setelah insiden ini adalah latihan pertama prosedur di atas. Catat
+di sini durasinya per langkah setelah selesai.
 
 ---
 

@@ -132,10 +132,28 @@ describe('the queue does not grow without bound', () => {
     await q.runOrQueue(PUNCH);
     expect(q.pending()).toHaveLength(1);
 
-    // Well past the window. The payload holds a face frame; keeping it on a shared depot
+    // Well past the window. The payload holds the punch photo; keeping it on a shared depot
     // phone forever is the part that matters, not the punch.
     vi.setSystemTime(new Date('2026-09-01T00:00:00Z'));
     await q.flush();
     expect(q.pending()).toHaveLength(0);
+  });
+
+  it('keeps a punch through an outage of two weeks and drops it after', async () => {
+    // 14-17 Dec 2026: the server was out for three days. A week was too short for a longer one.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+    const q = await import('@/lib/offline-queue');
+    post.mockRejectedValue(new ApiError(0));
+    await q.runOrQueue(PUNCH);
+    expect(q.pending()).toHaveLength(1);
+
+    vi.setSystemTime(new Date('2026-12-14T00:00:00Z'));
+    await q.flush();
+    expect(q.pending(), 'thirteen days offline: still held').toHaveLength(1);
+
+    vi.setSystemTime(new Date('2026-12-16T00:00:00Z'));
+    await q.flush();
+    expect(q.pending(), 'fifteen days: past the window').toHaveLength(0);
   });
 });

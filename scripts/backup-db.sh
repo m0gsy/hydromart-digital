@@ -26,7 +26,8 @@ trap 'rc=$?; [ -n "$PART" ] && rm -f "$PART"; [ "$rc" -ne 0 ] && report_backup_r
 
 CONTAINER="${PG_CONTAINER:-hydromart-postgres}"
 PG_USER="${PG_USER:-hydromart}"
-KEEP="${BACKUP_KEEP:-14}"
+# 56 dumps = 14 days at four a day (03, 09, 15 and 21 hours; it was 14 nights at one a day).
+KEEP="${BACKUP_KEEP:-56}"
 
 # /var/backups needs root, and this runs as the deploy user — the old default made the
 # script fail exactly when it mattered (before a migration). Try the system location,

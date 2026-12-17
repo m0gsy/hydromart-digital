@@ -76,7 +76,7 @@ export class HrConfigService {
   }
   /** Oldest device timestamp still accepted; past this the punch needs a manual HR entry. */
   offlineMaxAgeHours(depotId: string | null = null): number {
-    return this.tunableNum('offlineMaxAgeHours', 24, depotId);
+    return this.tunableNum('offlineMaxAgeHours', 336, depotId);
   }
   lateDeductionAmount(depotId: string | null = null): number {
     return this.tunableNum('lateDeductionAmount', this.num('HR_LATE_DEDUCTION_IDR'), depotId);

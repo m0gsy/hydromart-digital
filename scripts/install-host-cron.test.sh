@@ -49,6 +49,16 @@ for job in backup-db.sh restore-db.sh watchdog.sh; do
   esac
 done
 
+# 14-17 Dec 2026: once a night was the window of loss. The dumps, their offsite copies and the second
+# provider run every six hours, and the freshness check follows them, so a stop is noticed the same day.
+for want in '0 3,9,15,21 * * * cd ' '20 3,9,15,21 * * * cd ' '5 3,9,15,21 * * * cd ' '22 3,9,15,21 * * * cd ' '0 4,10,16,22 * * * cd ' '0 5,11,17,23 * * * cd '; do
+  printf '%s\n' "$block" | grep -qF "$want" && ok "six-hourly: $want" || bad "not scheduled every six hours: $want"
+done
+grep -q 'BACKUP_KEEP:-56' scripts/backup-db.sh && grep -q 'BACKUP_KEEP:-56' scripts/backup-offsite.sh && grep -q 'BACKUP_KEEP:-56' scripts/backup-aiweb-db.sh &&
+  ok "retention is 56 dumps, which is still 14 days at four a day" || bad "retention was not raised to match four dumps a day"
+grep -q 'BACKUP_MAX_AGE_HOURS:-8' scripts/check-backup-freshness.sh &&
+  ok "the freshness check calls a dump stale after 8 hours, not 26" || bad "the freshness check still allows a day of silence"
+
 # HD-9b: the AI web's database on hydromart's schedule, as jobs of their own: the nightly dump,
 # its offsite copy, and the weekly drill writing the log check-backup-freshness.sh watches.
 for want in 'bash scripts/backup-aiweb-db.sh >> /var/log/hydromart-backup.log' \

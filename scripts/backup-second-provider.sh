@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The nightly copy to a SECOND provider: the newest database dump and the evidence bucket,
-# through the same scripts that feed the first (backup-offsite.sh, backup-objects.mjs).
+# The copy to a SECOND provider, every six hours: the newest database dumps (the app's and the AI web's),
+# the evidence bucket and the encrypted .env, through the same scripts that feed the first
+# (backup-offsite.sh, backup-objects.mjs, backup-env.sh).
 #
 #   cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-second-provider.sh
 #
@@ -53,5 +54,10 @@ echo "== second provider: evidence bucket"
 # have already been made, and the line below names which part failed.
 echo "== second provider: AI web database dump"
 ( second_provider_env; bash scripts/backup-offsite.sh --aiweb ) || { rc=1; failed="$failed aiweb-dump"; }
+# The .env, encrypted to the same public certificate. 14-17 Dec 2026: the box and its backups sat with one
+# provider, and the key to the backup bucket existed only in this .env. The dumps were a pile of rows
+# nobody could serve until the .env came back too, so it travels with them.
+echo "== second provider: .env (encrypted)"
+( second_provider_env; bash scripts/backup-env.sh ) || { rc=1; failed="$failed env"; }
 [ -z "$failed" ] || echo "!! second provider: FAILED:$failed (the others above went through)" >&2
 exit "$rc"

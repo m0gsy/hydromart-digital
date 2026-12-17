@@ -24,7 +24,8 @@
 #
 # Env:
 #   BACKUP_DIR                 where the dumps live (default: whichever of the two holds them)
-#   BACKUP_MAX_AGE_HOURS       default 26 — a nightly job plus two hours of slack
+#   BACKUP_MAX_AGE_HOURS       default 8  — a six-hourly job plus two hours of slack (it was 26, nightly)
+#   BACKUP2_MAX_AGE_HOURS      default 8  — the same for the second provider's copy
 #   DRILL_MAX_AGE_DAYS         default 9  — a weekly drill plus two days
 #   DRILL_LOG                  default /var/log/hydromart-restore-drill.log
 #   BACKUP_OFFSITE_DEST        where a copy lives that is NOT this disk; unset is a failure
@@ -35,7 +36,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 . ./scripts/lib/backup-dir.sh
 
-MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-26}"
+MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-8}"
+BACKUP2_MAX_AGE_HOURS="${BACKUP2_MAX_AGE_HOURS:-8}"
 DRILL_MAX_AGE_DAYS="${DRILL_MAX_AGE_DAYS:-9}"
 DRILL_LOG="${DRILL_LOG:-/var/log/hydromart-restore-drill.log}"
 OBJECTS_LOG="${OBJECTS_LOG:-/var/log/hydromart-objects.log}"
@@ -183,9 +185,9 @@ else
     echo "   Install the cron block: bash scripts/install-host-cron.sh" >&2
     alert "second backup provider is configured but has never run"
     fails=1
-  elif [ "$B2_AGE" -gt "$OBJECTS_MAX_AGE_HOURS" ]; then
-    echo "!! the second-provider backup last ran ${B2_AGE}h ago (limit ${OBJECTS_MAX_AGE_HOURS}h)." >&2
-    alert "second-provider backup last ran ${B2_AGE}h ago (limit ${OBJECTS_MAX_AGE_HOURS}h)"
+  elif [ "$B2_AGE" -gt "$BACKUP2_MAX_AGE_HOURS" ]; then
+    echo "!! the second-provider backup last ran ${B2_AGE}h ago (limit ${BACKUP2_MAX_AGE_HOURS}h)." >&2
+    alert "second-provider backup last ran ${B2_AGE}h ago (limit ${BACKUP2_MAX_AGE_HOURS}h)"
     fails=1
   elif B2_OUT="$( (second_provider_env; bash scripts/backup-offsite.sh --verify) 2>&1)"; then
     echo "ok   the newest dump also reads back byte-identical from the second provider (ran ${B2_AGE}h ago)"

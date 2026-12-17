@@ -438,8 +438,12 @@ export const SETTING_DEFS: SettingDef[] = [
     type: 'int',
     unit: 'jam',
     min: 1,
-    max: 168,
-    envDefault: 24,
+    // 14 days (owner decision 2026-12-17). The server was out for three days on 14-17 Dec 2026 and a
+    // 24-hour window would have refused every punch the phones held through it. Anything older than
+    // offlineAutoAcceptMinutes still waits for HR's approval, so a longer window does not mean a
+    // longer blind spot: it means HR sees those punches instead of re-entering them by hand.
+    max: 336,
+    envDefault: 336,
   },
   // Performance scoring (C2). The three weights need not add to 100 — the score renormalises
   // them, and it renormalises again whenever a component cannot be measured at all.

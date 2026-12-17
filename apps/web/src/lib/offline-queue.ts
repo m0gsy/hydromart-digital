@@ -202,17 +202,22 @@ export const MAX_ATTEMPTS = 6;
 /**
  * E5. How long a captured job may sit unsent before it is dropped.
  *
- * The payloads here are a face frame for an HR punch and a delivery photo plus a
- * signature — biometric and personal data, unencrypted in IndexedDB, on a depot phone
- * people hand to each other. A punch nobody has managed to sync in a week is not going to
- * become useful; the image staying on that phone forever is the part that can still do
- * harm. So the retention rule is about the payload, not about the punch.
+ * The payloads here are the photo of an HR punch (with its place) and a delivery photo plus
+ * a signature — personal data, unencrypted in IndexedDB, on a depot phone people hand to
+ * each other. A punch nobody has managed to sync in two weeks is not going to become
+ * useful; the image staying on that phone forever is the part that can still do harm. So
+ * the retention rule is about the payload, not about the punch.
+ *
+ * Two weeks, not one (owner decision 2026-12-17): on 14-17 Dec 2026 the server was out for
+ * three days, and a week is too little for a longer outage. It only helps together with the
+ * server's own window for an offline punch (`offlineMaxAgeHours`, 14 days by default since
+ * the same decision): beyond that the server refuses the punch and HR enters it by hand.
  */
 // FTR-012: resolved from the dictionary when a job is marked, so it reads in the reader's
 // language. The constant stays for callers and tests, as the Indonesian default.
 export const STALE_DEPOT_MESSAGE = translate('errors.offline.staleDepot');
 
-const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** 30s, 1m, 2m, 4m, 8m, capped at 15m — the shape of a deploy, then of an outage. */
 function backoffMs(attempts: number): number {

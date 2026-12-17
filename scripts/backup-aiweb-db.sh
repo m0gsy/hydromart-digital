@@ -2,8 +2,8 @@
 # HD-9b: back up the AI web's database the way backup-db.sh backs up hydromart's cluster, and
 # prove a dump of it restores.
 #
-#   bash scripts/backup-aiweb-db.sh            # nightly: dump `ai` and `n8n`, keep the newest
-#                                              # BACKUP_KEEP (14)
+#   bash scripts/backup-aiweb-db.sh            # every six hours: dump `ai` and `n8n`, keep the newest
+#                                              # BACKUP_KEEP (56, which is 14 days)
 #   bash scripts/backup-aiweb-db.sh --drill    # weekly: restore the newest dump into a SCRATCH
 #                                              # container and compare it with the live database
 #
@@ -39,7 +39,8 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/backup-dir.sh
 . scripts/lib/backup-dir.sh
 
-KEEP="${BACKUP_KEEP:-14}"
+# 56 dumps = 14 days at four a day.
+KEEP="${BACKUP_KEEP:-56}"
 SCRATCH="${AIWEB_DRILL_CONTAINER:-hydromart-ai-restore-drill}"
 # The scratch network and the scratch n8n, named after the scratch database.
 SCRATCH_NET="$SCRATCH-net"
