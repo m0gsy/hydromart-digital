@@ -46,6 +46,10 @@ CRON_TZ_VALUE="${SCHEDULER_TZ:-${PRICING_TZ:-Asia/Jakarta}}"
 AIWEB_DRILL_LOG_PATH=/var/log/hydromart-aiweb-drill.log
 # AI-5: n8n's nightly check logs to its own file, with the same fallback.
 AIWEB_N8N_LOG_PATH=/var/log/hydromart-aiweb-n8n.log
+# The second provider's log, with the same fallback. The job was scheduled for months against a file
+# nothing created (measured on the box 2026-12-17): cron opens the redirect first, so the copy would
+# never have started, and nobody saw it because no second provider was configured yet.
+BACKUP2_LOG_PATH=/var/log/hydromart-backup2.log
 
 block() {
   cat <<EOF
@@ -55,12 +59,14 @@ SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # Every time in this block is local, not UTC.
 CRON_TZ=$CRON_TZ_VALUE
-# Where the AI web drill logs, for check-backup-freshness.sh.
+# Where the AI web drill and the second provider's copy log, for check-backup-freshness.sh.
 AIWEB_DRILL_LOG=$AIWEB_DRILL_LOG_PATH
+BACKUP2_LOG=$BACKUP2_LOG_PATH
 
-# Nightly full-cluster dump, kept here in plaintext for the drill; backup-offsite.sh below sends
-# it off the box encrypted (D8). Reports OK/FAILED to admin-service (H-37).
-0 3 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-db.sh >> /var/log/hydromart-backup.log 2>&1
+# Full-cluster dump every six hours (03, 09, 15 and 21 hours), kept here in plaintext for the drill;
+# backup-offsite.sh below sends it off the box encrypted (D8). Reports OK/FAILED to admin-service (H-37).
+# Once a night meant losing up to a day of orders. Six hours is cheap: the whole cluster is about 4 MB.
+0 3,9,15,21 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-db.sh >> /var/log/hydromart-backup.log 2>&1
 
 # Weekly tested restore into a scratch container (H-36/Q-10). Non-destructive. Verifies
 # the newest dump against the LIVE cluster and alerts loudly when it does not match.
@@ -72,14 +78,14 @@ AIWEB_DRILL_LOG=$AIWEB_DRILL_LOG_PATH
 # owner's public certificate, copies it, then re-reads and compares SHA-256 — and it existed
 # in this repo for weeks with NOTHING calling it: not cron, not deploy, not CI. Twenty
 # minutes after the nightly dump, so it copies the file that job just wrote.
-20 3 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-offsite.sh >> /var/log/hydromart-backup.log 2>&1
+20 3,9,15,21 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-offsite.sh >> /var/log/hydromart-backup.log 2>&1
 
 # HD-9b — the AI web's database (ai, in the hydromart-ai project), on hydromart's schedule: a
 # dump just after the cluster's, off the box just after its copy, to the second provider by
 # backup-second-provider.sh at 04:00, a restore drill into a scratch container weekly. Jobs of
 # their own, so a missing or broken AI web never fails or hides hydromart's backup.
-5 3 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-aiweb-db.sh >> /var/log/hydromart-backup.log 2>&1
-22 3 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-offsite.sh --aiweb >> /var/log/hydromart-backup.log 2>&1
+5 3,9,15,21 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-aiweb-db.sh >> /var/log/hydromart-backup.log 2>&1
+22 3,9,15,21 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-offsite.sh --aiweb >> /var/log/hydromart-backup.log 2>&1
 45 4 * * 1 cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-aiweb-db.sh --drill >> $AIWEB_DRILL_LOG_PATH 2>&1
 
 # AI-5 — n8n beside the AI web: what it runs must be what git holds (its drift check), and its
@@ -110,16 +116,17 @@ AIWEB_DRILL_LOG=$AIWEB_DRILL_LOG_PATH
 # A SECOND provider. The dump, the offsite copy and the evidence bucket all live with one provider,
 # so a suspension, a billing lapse or a regional failure there takes every copy at once. When
 # BACKUP2_OFFSITE_DEST is set this copies the newest dump and the evidence bucket to another
-# provider; unset, it says "one provider only" and exits 0. After the primary copies (03:20, 03:40).
+# provider; unset, it says "one provider only" and exits 0. Every six hours, forty minutes after each
+# primary dump copy (the evidence bucket copy is incremental, so the repeat costs almost nothing).
 # Its own log, whose mtime check-backup-freshness.sh reads to notice the job has STOPPED.
-0 4 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-second-provider.sh >> /var/log/hydromart-backup2.log 2>&1
+0 4,10,16,22 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-second-provider.sh >> $BACKUP2_LOG_PATH 2>&1
 
 # CMP-04 — notice when the backups STOP. Every other job here reports an outcome; none of
 # them reports an absence, so a cron block that was never installed on a rebuilt box, or a
 # job that stopped being able to write, leaves /hq/retention showing the last OK forever.
 # This reads the age of the newest dump and of the last drill, and is loud when either is
-# too old. Daily, an hour after the offsite copy.
-0 5 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/check-backup-freshness.sh >> /var/log/hydromart-ops-checks.log 2>&1
+# too old. Every six hours, an hour after each second-provider copy.
+0 5,11,17,23 * * * cd $REPO && . ./scripts/load-env.sh && bash scripts/check-backup-freshness.sh >> /var/log/hydromart-ops-checks.log 2>&1
 
 # Money invariants (3 Dec 2026 bug-fix program): rows where order, payment, delivery, bills and
 # loans disagree. Read only; pages ALERT_WEBHOOK_URL only for rows made in the last 48 hours.
@@ -208,17 +215,21 @@ esac
 # Log files must exist and be writable by this user before cron first appends to them —
 # a redirect into an unwritable path fails the job silently, which is the failure mode
 # this whole script exists to stop.
-for f in hydromart-backup hydromart-restore-drill hydromart-watchdog hydromart-ops-checks hydromart-objects hydromart-aiweb-drill hydromart-aiweb-n8n; do
+for f in hydromart-backup hydromart-restore-drill hydromart-watchdog hydromart-ops-checks hydromart-objects hydromart-backup2 hydromart-aiweb-drill hydromart-aiweb-n8n; do
   if [ ! -w "/var/log/$f.log" ]; then
     sudo -n touch "/var/log/$f.log" 2>/dev/null && sudo -n chown "$(id -u):$(id -g)" "/var/log/$f.log" 2>/dev/null || {
-      # The AI web's logs (HD-9b's drill, AI-5's n8n check) are newer than the box: without
-      # passwordless sudo they do not exist yet, and that must not keep the whole block from
-      # installing. Such a job logs under the repo (.deploy/ is this user's) until root creates
-      # its file, and the next install moves it back.
+      # The AI web's logs (HD-9b's drill, AI-5's n8n check) and the second provider's are newer than
+      # the box: without passwordless sudo they do not exist yet, and that must not keep the whole
+      # block from installing. Such a job logs under the repo (.deploy/ is this user's) until root
+      # creates its file, and the next install moves it back.
       case "$f" in
-        hydromart-aiweb-drill | hydromart-aiweb-n8n)
+        hydromart-aiweb-drill | hydromart-aiweb-n8n | hydromart-backup2)
           mkdir -p "$REPO/.deploy" && touch "$REPO/.deploy/$f.log"
-          if [ "$f" = hydromart-aiweb-drill ]; then AIWEB_DRILL_LOG_PATH="$REPO/.deploy/$f.log"; else AIWEB_N8N_LOG_PATH="$REPO/.deploy/$f.log"; fi
+          case "$f" in
+            hydromart-aiweb-drill) AIWEB_DRILL_LOG_PATH="$REPO/.deploy/$f.log" ;;
+            hydromart-aiweb-n8n) AIWEB_N8N_LOG_PATH="$REPO/.deploy/$f.log" ;;
+            hydromart-backup2) BACKUP2_LOG_PATH="$REPO/.deploy/$f.log" ;;
+          esac
           echo "!! /var/log/$f.log could not be created (no passwordless sudo): that job logs to $REPO/.deploy/$f.log for now." >&2
           echo "   Run once as root:  touch /var/log/$f.log && chown $(id -un) /var/log/$f.log   then: bash scripts/install-host-cron.sh" >&2
           continue

@@ -1,0 +1,44 @@
+name: Backup watch
+
+# The second provider's copy of the database, asked from OUTSIDE the box that makes it.
+#
+# 14-17 Dec 2026 the server froze for three days and every alarm that could have said "no new backup"
+# froze with it, because all of them run on that same server. This workflow reads the newest object in
+# the second provider's bucket with a READ-ONLY key and fails, and posts to the ops channel, when the
+# newest copy is older than it should be. Details and limits: scripts/offsite-watch.sh.
+#
+# Until the second provider is set up this run is green and prints a notice that it is not configured.
+# To switch it on, add (Settings > Secrets and variables > Actions):
+#   variables: BACKUP2_S3_ENDPOINT, BACKUP2_BUCKET and BACKUP2_S3_REGION. The server's
+#              BACKUP2_OFFSITE_DEST must end in /db, so this bucket has the first one's layout
+#              (db/, db-aiweb/, env/, objects/), which is where the watch looks.
+#   secrets:   BACKUP2_WATCH_KEY_ID and BACKUP2_WATCH_KEY, an application key limited to that bucket with
+#              listFiles and readFiles only, and the ALERT_WEBHOOK_URL the uptime check already uses.
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Ask the second provider from outside
+        env:
+          WATCH_ENDPOINT: ${{ vars.BACKUP2_S3_ENDPOINT }}
+          WATCH_BUCKET: ${{ vars.BACKUP2_BUCKET }}
+          WATCH_REGION: ${{ vars.BACKUP2_S3_REGION }}
+          WATCH_KEY_ID: ${{ secrets.BACKUP2_WATCH_KEY_ID }}
+          WATCH_KEY_SECRET: ${{ secrets.BACKUP2_WATCH_KEY }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: bash scripts/offsite-watch.sh

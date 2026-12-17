@@ -201,9 +201,10 @@ describe('offline queue', () => {
     post.mockRejectedValueOnce(new ApiError(0, 'offline'));
     await runOrQueue(punch);
 
-    post.mockRejectedValue(new ApiError(400, 'Absen offline sudah terlalu lama.'));
+    // Not the age refusal: that one is tried again on purpose (offline-queue-retry.test.ts).
+    post.mockRejectedValue(new ApiError(400, 'Sudah check-in hari ini'));
     await flush();
-    expect(pending()[0]!.error).toBe('Absen offline sudah terlalu lama.');
+    expect(pending()[0]!.error).toBe('Sudah check-in hari ini');
 
     const callsAfterReject = post.mock.calls.length;
     await flush();

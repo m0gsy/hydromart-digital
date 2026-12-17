@@ -13,13 +13,13 @@ dengan tangan gemetar.
 
 ## Apa yang Anda punya, dan apa yang tidak
 
-| Ada                                                            | Di mana                                           | Sedalam apa                                                                                                              |
-| -------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Dump seluruh cluster, tiap malam 03:00, terenkripsi (D8)       | `s3://hydromart-backup/db/*.sql.gz.enc`           | 14 malam (`BACKUP_KEEP`)                                                                                                 |
-| `.env` terenkripsi, tiap malam 03:25                           | `s3://hydromart-backup/env/`                      | 14 malam                                                                                                                 |
-| Berkas objek (foto PoD, bukti transfer, dll), tiap malam 03:40 | `s3://hydromart-backup/objects/<bucket>/`         | salinan `pod/` dan `payment-proof/` kedaluwarsa **395 hari** (12 bulan janji privasi + 1 bulan); sisanya tidak dipangkas |
-| Kode                                                           | GitHub, `main`                                    | seluruh riwayat                                                                                                          |
-| Image per commit                                               | `ghcr.io/m0gsy/hydromart-digital-<service>:<sha>` | selama GHCR menyimpannya                                                                                                 |
+| Ada                                                                 | Di mana                                           | Sedalam apa                                                                                                              |
+| ------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Dump seluruh cluster, tiap 6 jam (03, 09, 15, 21), terenkripsi (D8) | `s3://hydromart-backup/db/*.sql.gz.enc`           | 56 dump = 14 hari (`BACKUP_KEEP`)                                                                                        |
+| `.env` terenkripsi, tiap malam 03:25                                | `s3://hydromart-backup/env/`                      | 14 malam                                                                                                                 |
+| Berkas objek (foto PoD, bukti transfer, dll), tiap malam 03:40      | `s3://hydromart-backup/objects/<bucket>/`         | salinan `pod/` dan `payment-proof/` kedaluwarsa **395 hari** (12 bulan janji privasi + 1 bulan); sisanya tidak dipangkas |
+| Kode                                                                | GitHub, `main`                                    | seluruh riwayat                                                                                                          |
+| Image per commit                                                    | `ghcr.io/m0gsy/hydromart-digital-<service>:<sha>` | selama GHCR menyimpannya                                                                                                 |
 
 **Yang TIDAK ada, dan harus Anda tahu sebelum mulai:**
 
@@ -28,8 +28,8 @@ dengan tangan gemetar.
   auth) ke `s3://hydromart-backup/objects/<bucket>/` tiap malam 03:40, dan menyalakan
   versioning di bucket asalnya. Yang belum tertutup: salinan itu masih di BiznetGio.
   **Kehilangan AKUN NEO tetap kehilangan keduanya sekaligus.**
-- **RPO 24 jam.** Tidak ada WAL archiving. Kehilangan volume pukul 02:59 membuang hampir
-  sehari penuh pesanan dan setoran kurir. Tidak ada cara memulihkannya.
+- **RPO 6 jam** (sebelum 17 Des 2026: 24 jam). Tidak ada WAL archiving. Kehilangan volume tepat sebelum
+  dump berikutnya membuang sampai enam jam pesanan dan setoran kurir. Tidak ada cara memulihkannya.
 - **RTO penuh belum pernah diukur.** Yang terukur: drill mingguan memulihkan dump terbaru ke kluster
   scratch di kotak yang sama — 21 Sep 2026, 131 MB dalam 14 detik (35 detik dengan verifikasi 16 database
   terhadap yang hidup). Itu bukan RTO: kotak baru, dekripsi env, penarikan image, dan pemulihan objek
@@ -195,63 +195,80 @@ membaca ini Anda tidak yakin ada di mana, berhenti dan pastikan sekarang — buk
 
 ---
 
+## Insiden 14-17 Des 2026: apa yang terjadi, dan apa yang berubah
+
+BiznetGio kena ransomware pada 14 Des 2026 (terdeteksi 06.45 WIB). VPS kita tidak hilang, tapi **beku**: port
+22, 80 dan 443 menerima sambungan, namun SSH tidak pernah mengirim banner dan API tidak menjawab, selama
+tiga hari. Portal, penyimpanan NEO dan dukungan ikut terganggu. Pelajarannya:
+
+- **Setiap alarm ada di server yang sama.** Cron, `check-backup-freshness.sh`, Prometheus: semuanya ikut
+  beku, dan tidak ada yang mengatakan "backup berhenti". Cron backup tidak berjalan 15 dan 16 Des.
+- **Kunci bucket backup hanya ada di `.env` di server.** `.env` terenkripsi memang disalin, tapi ke bucket
+  yang kuncinya ada di dalamnya: melingkar. Kunci itu akhirnya ditemukan karena SSH sempat menjawab sebentar.
+- **Salinan kedua belum ada** (lihat bagian berikut), jadi mesin dan semua salinannya ada di satu penyedia.
+- **Absen yang tertahan di HP** dihapus setelah 7 hari dan ditolak server setelah 24 jam; tiga hari mati
+  sudah cukup untuk kehilangan keduanya.
+
+Yang diubah (PR "disaster recovery"):
+
+- Dump database, salinan offsite, dump AI web dan salinan penyedia kedua berjalan **tiap 6 jam**,
+  retensi 56 dump (14 hari), pemeriksa kesegaran menganggap dump basi setelah 8 jam.
+- **`.env` terenkripsi ikut ke penyedia kedua** (`scripts/backup-second-provider.sh`).
+- **Pengawas dari luar server:** `.github/workflows/backup-watch.yml` + `scripts/offsite-watch.sh` membaca
+  objek terbaru di bucket penyedia kedua dengan kunci baca-saja dari runner GitHub tiap 3 jam, lalu gagal dan
+  memposting ke kanal ops bila terlalu tua. Hijau dengan catatan "belum dikonfigurasi" sampai variabelnya diisi:
+  `BACKUP2_S3_ENDPOINT`, `BACKUP2_BUCKET`, `BACKUP2_S3_REGION` (variabel), `BACKUP2_WATCH_KEY_ID` dan
+  `BACKUP2_WATCH_KEY` (secret, kunci yang hanya boleh `listFiles` dan `readFiles`).
+- **Batas absen offline 14 hari**: antrean di HP (`offline-queue.ts`) dan jendela server
+  (`offlineMaxAgeHours`, bawaan 14 hari). Absen yang lebih tua dari 10 menit tetap menunggu persetujuan HR.
+
+**Status penyedia kedua per 17 Des 2026: berjalan untuk database dan `.env`.** Akun Backblaze dibuat, bucket
+`hydromart-backup2` ada (wilayah `us-east-005`, privat, semua versi disimpan), dan salinan pertama terverifikasi
+baca-balik. Semuanya dienkripsi ke sertifikat pemilik sebelum keluar dari server. Kunci di server (`BACKUP2_*`)
+hanya bisa `listBuckets, listFiles, readFiles, writeFiles`: percobaan menghapus ditolak. Kunci pengawas hanya
+bisa `listBuckets, listFiles`. **Berkas objek tidak ikut** (lihat bagian berikut). Yang belum: aturan lifecycle
+untuk memangkas versi lama, yang hanya bisa dipasang di konsol B2.
+
+**Absen yang sudah terlanjur ditolak** karena batas 24 jam masih ada di HP. Aplikasi sejak versi setelah
+1.21.0 mengirimnya lagi sendiri, dan tombol "Kirim sekarang" mencoba lagi semua yang pernah ditolak.
+
+**Kredensial yang harus ada di luar server**, di password manager dan satu tempat terpisah (flashdisk): login
+Backblaze, kunci akses bucket backup NEO dan B2, dan `hydromart-env-private.pem`. Tanpa salah satunya,
+salinan yang ada tidak bisa dibaca atau diambil.
+
+**Latihan pulih.** Migrasi ke server baru setelah insiden ini adalah latihan pertama prosedur di atas. Catat
+di sini durasinya per langkah setelah selesai.
+
+---
+
 ## Yang belum ditutup, dan disebut supaya tidak jadi kejutan
 
-- **Satu penyedia memegang semuanya — dan ternyata itu BUKAN keputusan biaya.** Mesin,
-  satu-satunya salinan database, dan seluruh berkas objek ada di BiznetGio. Alasan yang
-  selalu dipakai untuk menunda adalah ongkos. Diukur 2026-08-31, ongkosnya nol:
+- **Foto dan berkas masih di satu penyedia.** Database dan `.env` punya salinan kedua di Backblaze sejak
+  17 Des 2026, tapi berkas objek (bukti antar, tanda tangan, foto profil, foto absen, dokumen HR) hanya ada di
+  BiznetGio dan bucket backup-nya. `backup-objects.mjs` menyalin berkas apa adanya, jadi penyedia kedua bisa
+  membuka semuanya, di luar Indonesia, sedangkan kebijakan privasi berjanji cadangan keluar dari server dalam
+  keadaan terenkripsi dengan kunci yang tidak dipegang penyedia. Penutupnya: enkripsi tiap berkas sebelum
+  keluar. Sampai itu ada, kehilangan akun BiznetGio tetap menghilangkan berkasnya.
 
-  | Yang harus disalin                               | Ukuran     |
-  | ------------------------------------------------ | ---------- |
-  | 14 dump database (seluruh riwayat yang disimpan) | **2,9 MB** |
-  | `*-products` — 9 objek                           | 4,6 MB     |
-  | `*-pod` — 7 objek (bukti antar + tanda tangan)   | 0,4 MB     |
-  | `*-facer` — 25 objek (absen wajah)               | 0,2 MB     |
-  | **Total**                                        | **~8 MB**  |
+  **Cara memasang penyedia kedua dari nol** (server baru, atau ganti penyedia). Keputusan pemilik 2026-09-25:
+  Backblaze B2, dengan kunci yang **tidak bisa menghapus**. Sudah dijalankan sekali, 17 Des 2026:
 
-  Delapan megabyte. Cloudflare R2 memberi 10 GB gratis tanpa biaya egress; Backblaze B2
-  memberi 10 GB gratis. Seluruh sistem ini muat 1.250 kali di dalam kuota gratis salah
-  satunya. Yang menghalangi bukan uang, melainkan ~30 menit menyiapkan bucket kedua dan
-  satu pasang kunci.
-
-  **Kodenya sudah siap (2026-09-25).** `scripts/backup-second-provider.sh` menyalin dump terbaru dan
-  bucket bukti ke penyedia kedua setiap malam pukul 04:00, lewat skrip yang sama dengan yang pertama
-  (`backup-offsite.sh`, `backup-objects.mjs`) — hanya nama variabelnya `BACKUP2_*`. Ia menolak endpoint yang
-  satu host dengan penyedia pertama (dua salinan di satu penyedia adalah satu salinan) dan menolak
-  konfigurasi setengah jalan. `check-backup-freshness.sh` ikut memantau log-nya dan membaca dump-nya
-  kembali byte demi byte dari sana. Tak diisi = "satu penyedia saja", keluar 0.
-
-  **Yang tinggal Anda kerjakan (~30 menit, gratis):**
-
-  Keputusan pemilik 2026-09-25: penyedia kedua adalah **Backblaze B2**, dengan kunci yang **tidak bisa
-  menghapus**. Langkah berikut mengikuti dokumentasi B2 dan belum diuji di akun Anda; `backup-second` di
-  langkah 3 adalah pembuktiannya.
-
-  1. Di B2: buat bucket **privat** (mis. `hydromart-backup2`); aktifkan **Object Lock** dan
-     **Versioning/Keep all versions** pada bucket itu. Buat **application key yang dibatasi ke bucket itu**
-     dengan kemampuan `listBuckets, listFiles, readFiles, writeFiles` — **tanpa `deleteFiles`**. UI B2 hanya
-     menawarkan "Read and Write / Read Only / Write Only", dan yang pertama menyertakan hapus; kunci
-     berkemampuan khusus dibuat lewat CLI: `b2 key create --bucket hydromart-backup2 hydromart-backup2
-listBuckets,listFiles,readFiles,writeFiles`. Baca (`readFiles`) memang diperlukan: `check-backup-freshness`
-     membaca dump kembali dari sana. Lalu, di konsol B2, pasang **lifecycle rule** untuk memangkas versi
-     lama (mis. simpan 395 hari) — kunci tanpa hak hapus tidak bisa memangkas sendiri.
-  2. Tambahkan baris ini ke secret GitHub `ENV_SET_BLOCK`, lalu **Actions → Deploy → mode `env-set`**:
-     `BACKUP2_OFFSITE_DEST=s3://hydromart-backup2/hydromart`,
-     `BACKUP2_S3_ENDPOINT=https://s3.<region>.backblazeb2.com`, `BACKUP2_S3_REGION=<region>` (bagian
-     yang sama di endpoint, mis. `us-west-004`), `BACKUP2_S3_ACCESS_KEY_ID=…`,
-     `BACKUP2_S3_SECRET_ACCESS_KEY=…`, dan **`BACKUP2_NO_DELETE=1`** (kunci ini tak bisa memangkas; tanpa
-     tanda ini log malam berisi "prune failed" permanen).
-  3. **Actions → Deploy → mode `backup-second`** — menyalin sekarang dan membuktikannya; jangan tunggu 04:00.
-     Hijau berarti dump terbaca kembali identik dari penyedia kedua. Baris `lifecycle … unavailable
-(AccessDenied)` untuk bucket ini **wajar** dengan kunci itu (aturan usia disetel di konsol B2).
-
-  **Keputusan Anda**, dan hanya perlu dijawab sekali: lakukan tiga langkah itu, atau terima bahwa
-  kehilangan akun BiznetGio menghilangkan mesin, database, dan seluruh buktinya sekaligus.
+  1. Di B2: bucket **privat** dengan **Object Lock** dan semua versi disimpan. Kunci aplikasi dibatasi ke bucket
+     itu dengan `listBuckets,listFiles,readFiles,writeFiles`, **tanpa `deleteFiles`**. UI B2 tidak menawarkan
+     kunci seperti itu, jadi lewat CLI: `b2 key create --bucket <bucket> <nama> <kemampuan>`. `readFiles` perlu
+     karena `check-backup-freshness.sh` membaca dump kembali dari sana. Pangkas versi lama dengan lifecycle
+     rule di konsol B2.
+  2. Isi secret GitHub `ENV_SET_BLOCK`, lalu **Actions → Deploy → mode `env-set`**:
+     `BACKUP2_OFFSITE_DEST=s3://<bucket>/db` (harus berakhiran `/db` supaya susunannya sama dengan bucket
+     pertama, dan di situ pengawas mencari), `BACKUP2_S3_ENDPOINT=https://s3.<region>.backblazeb2.com`,
+     `BACKUP2_S3_REGION=<region>`, `BACKUP2_S3_ACCESS_KEY_ID=…`, `BACKUP2_S3_SECRET_ACCESS_KEY=…`, dan
+     **`BACKUP2_NO_DELETE=1`** (tanpa ini log berisi "prune failed" permanen).
+  3. **Actions → Deploy → mode `backup-second`**: menyalin sekarang dan membuktikannya dengan baca-balik.
 
 - **Kunci yang menulis backup juga bisa menghapusnya** — pada penyedia pertama. Tidak ada object-lock
   di bucket BiznetGio, dan ransomware dengan akses ke kotak bisa menghapus backup-nya juga. Penyedia
-  kedua di atas menutupnya **begitu Anda membuatnya** dengan kunci tanpa `deleteFiles` dan Object Lock;
-  sampai itu, celahnya terbuka.
+  kedua menutupnya untuk database dan `.env`, karena kuncinya tidak bisa menghapus. Untuk berkas objek
+  celahnya masih terbuka.
 - **Salinan objek ada, tapi belum pernah dipulihkan sungguhan.** `--restore` sudah ditulis dan
   sengaja menolak menimpa objek yang masih hidup, tapi belum pernah dijalankan di volume
   produksi.

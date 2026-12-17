@@ -202,17 +202,22 @@ export const MAX_ATTEMPTS = 6;
 /**
  * E5. How long a captured job may sit unsent before it is dropped.
  *
- * The payloads here are a face frame for an HR punch and a delivery photo plus a
- * signature — biometric and personal data, unencrypted in IndexedDB, on a depot phone
- * people hand to each other. A punch nobody has managed to sync in a week is not going to
- * become useful; the image staying on that phone forever is the part that can still do
- * harm. So the retention rule is about the payload, not about the punch.
+ * The payloads here are the photo of an HR punch (with its place) and a delivery photo plus
+ * a signature — personal data, unencrypted in IndexedDB, on a depot phone people hand to
+ * each other. A punch nobody has managed to sync in two weeks is not going to become
+ * useful; the image staying on that phone forever is the part that can still do harm. So
+ * the retention rule is about the payload, not about the punch.
+ *
+ * Two weeks, not one (owner decision 2026-12-17): on 14-17 Dec 2026 the server was out for
+ * three days, and a week is too little for a longer outage. It only helps together with the
+ * server's own window for an offline punch (`offlineMaxAgeHours`, 14 days by default since
+ * the same decision): beyond that the server refuses the punch and HR enters it by hand.
  */
 // FTR-012: resolved from the dictionary when a job is marked, so it reads in the reader's
 // language. The constant stays for callers and tests, as the Indonesian default.
 export const STALE_DEPOT_MESSAGE = translate('errors.offline.staleDepot');
 
-const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** 30s, 1m, 2m, 4m, 8m, capped at 15m — the shape of a deploy, then of an outage. */
 function backoffMs(attempts: number): number {
@@ -458,6 +463,15 @@ function isRetryable(e: unknown): boolean {
   return e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500;
 }
 
+/**
+ * A punch the server refused only for its age. That limit is a setting HR can raise, so the answer can
+ * change: on 17 Dec 2026 thirty punches from a three-day outage were refused hours before it was raised,
+ * and nothing in this file would ever have sent them again. The text is attendance.service.ts's own.
+ */
+function refusedAsTooOld(job: QueuedJob): boolean {
+  return job.kind === 'hrPunch' && (job.error ?? '').startsWith('Absen offline sudah terlalu lama');
+}
+
 /** Past the retention window: the payload has to go, whatever became of the job. */
 function expired(job: QueuedJob, now: number): boolean {
   const captured = Date.parse(job.capturedAt);
@@ -522,7 +536,10 @@ export async function flush(ignoreBackoff = false): Promise<void> {
         await discard(job.id);
         continue;
       }
-      if (job.error) continue;
+      // A refused job waits for the person to discard it, with two exceptions: a punch refused for its
+      // age, and somebody pressing "Kirim sekarang", who is asking for another answer. That button used
+      // to skip exactly the jobs it was pressed for.
+      if (job.error && !ignoreBackoff && !refusedAsTooOld(job)) continue;
       // A job captured at one depot cannot be sent by someone who now belongs to another: it
       // would be refused (403), or filed against the wrong depot. Say so plainly and leave it
       // for the person to discard, instead of retrying it into a silent failure.
@@ -555,6 +572,7 @@ export async function flush(ignoreBackoff = false): Promise<void> {
               { ...job, attempts, error: message }
             : {
                 ...job,
+                error: undefined,
                 attempts,
                 nextAttemptAt: new Date(now + backoffMs(attempts)).toISOString(),
               },

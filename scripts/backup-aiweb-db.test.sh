@@ -5,7 +5,7 @@
 #
 # 1. The nightly dump, against a fake docker: a missing AI web is said (once a week, exit 2) and
 #    an unhealthy or failing one alerts (exit 1), never leaving a file under a dump's name; a good
-#    dump lands as aiweb-<stamp>.sql.gz, the newest 14 are kept and hydromart's dumps beside them
+#    dump lands as aiweb-<stamp>.sql.gz, the newest BACKUP_KEEP (56 by default) are kept and hydromart's dumps beside them
 #    are never touched; nothing is ever reported to admin-service's backup card (hydromart's).
 # 2. The drill, against real Postgres containers: a real dump of a database shaped like the AI
 #    web's restores and passes; a truncated dump, a dump with a failing statement, a dump without
@@ -129,7 +129,9 @@ for d in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15; do
   touch -d "2026-11-$d 03:05" "$W/backups/aiweb-202611${d}-030500.sql.gz" 2>/dev/null
 done
 for d in 01 02 03; do printf 'hydromart\n' | gzip > "$W/backups/hydromart-202611${d}-030000.sql.gz"; done
-run_dump
+# The default is 56 (four dumps a day for 14 days); the pruning itself is exercised at 14.
+grep -q 'BACKUP_KEEP:-56' scripts/backup-aiweb-db.sh && ok "the default keeps 56 AI web dumps, which is 14 days at four a day" || bad "the default retention is not 56"
+run_dump BACKUP_KEEP=14
 newest="$(ls -1t "$W/backups"/aiweb-*.sql.gz | head -1)"
 [ "$RC" = 0 ] && gzip -t "$newest" && gunzip -c "$newest" | grep -q 'VALUES (80, ' &&
   ok "a good dump lands as aiweb-<stamp>.sql.gz, whole and valid gzip" || bad "good dump: rc=$RC, $OUT"

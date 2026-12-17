@@ -216,7 +216,8 @@ describe('HrConfigService — per-depot tunables', () => {
   it('serves the offline-punch tunables from defaults and per-depot overrides', async () => {
     const svc = new HrConfigService(config(), await cacheWith());
     expect(svc.offlineAutoAcceptMinutes()).toBe(10);
-    expect(svc.offlineMaxAgeHours()).toBe(24);
+    // 14 days: a three-day outage (14-17 Dec 2026) must not make every held punch "too old".
+    expect(svc.offlineMaxAgeHours()).toBe(336);
 
     const overridden = new HrConfigService(
       config(),
