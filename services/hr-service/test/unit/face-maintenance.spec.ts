@@ -262,6 +262,12 @@ describe('NeoFaceProvider.listEnrolled (GET list-faces with a JSON body)', () =>
   it('an empty gallery is an empty list', async () => {
     reply(200, JSON.stringify({ risetai: { status: '200' } }));
     await expect(neo().listEnrolled()).resolves.toEqual([]);
+    // What NEO really answered after every face was deleted (2026-12-17).
+    reply(
+      200,
+      JSON.stringify({ risetai: { status: '500', status_message: 'Database Error - FaceGallery Empty' } }),
+    );
+    await expect(neo().listEnrolled()).resolves.toEqual([]);
   });
 
   it('is never "an empty gallery" when NEO did not answer as itself', async () => {

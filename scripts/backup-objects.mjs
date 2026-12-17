@@ -54,7 +54,21 @@
  * to be the same object — these are write-once uploads under a uuid-shaped key, not files that
  * get edited in place. That is a deliberate ceiling: it will not notice a same-length rewrite.
  * A checksum per object would cost a HEAD round trip each, every night, forever.
+ *
+ * ENCRYPTED COPIES, for a destination that must not be able to open them (the second provider, outside
+ * Indonesia; scripts/backup-second-provider.sh sets this):
+ *
+ *   BACKUP_OBJECTS_CERT=<public .pem>    seal every file to this certificate before it leaves the box,
+ *                                        with the openssl command the database dumps already use
+ *   BACKUP_OBJECTS_KEY=<private .pem>    with --restore: open them again. Run that where the private key
+ *                                        is, never on the server.
+ *
+ * They live under `objects-enc/`, named `<key>.<original size>.enc`, so a run is still incremental by
+ * (key, size) from one listing and a sealed copy can never be mistaken for a plain one.
  */
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+
 import {
   S3Client,
   ListObjectsV2Command,
@@ -85,6 +99,34 @@ export function plan(found, dest) {
     return have === undefined || have !== o.Size;
   });
 }
+
+/* A sealed copy's name carries the size of what is inside: the sealed size says nothing about it. */
+export const sealedName = (key, size) => `${key}.${size}.enc`;
+export function openName(name) {
+  const m = /^(.+)\.(\d+)\.enc$/.exec(name);
+  return m ? { Key: m[1], Size: Number(m[2]) } : null;
+}
+
+const openssl = (args, input) => {
+  const r = spawnSync('openssl', args, { input, maxBuffer: 2 ** 30 });
+  // The command and its exit, never its output: that can quote the bytes it was given.
+  if (r.error || r.status !== 0) {
+    throw new Error(`openssl ${args.slice(0, 2).join(' ')} failed (${r.error?.code ?? r.status})`);
+  }
+  return r.stdout;
+};
+
+// 1.2.840.113549.1.7.3, PKCS#7 enveloped data: how a sealed file begins, and how no photograph does.
+const ENVELOPED = Buffer.from('06092a864886f70d010703', 'hex');
+export function seal(body, cert) {
+  const out = openssl(['smime', '-encrypt', '-aes256', '-binary', '-outform', 'DER', cert], body);
+  if (!out.subarray(0, 32).includes(ENVELOPED)) {
+    throw new Error('openssl returned something that is not an encrypted envelope; not sending it');
+  }
+  return out;
+}
+export const unseal = (body, key) =>
+  openssl(['smime', '-decrypt', '-binary', '-inform', 'DER', '-inkey', key], body);
 
 /*
  * Which buckets exist and which key opens each, from the same variables compose reads. Pure,
@@ -415,6 +457,59 @@ if (process.argv.includes('--self-test')) {
   });
   assert.equal(limited.checked, 1);
 
+  // Sealed copies: the name gives back key and size, and nothing that is not one parses as one.
+  assert.equal(sealedName('pod/a.1.jpg', 10), 'pod/a.1.jpg.10.enc');
+  assert.deepEqual(openName('pod/a.1.jpg.10.enc'), { Key: 'pod/a.1.jpg', Size: 10 });
+  assert.equal(openName('pod/a.jpg'), null, 'a plain copy is never taken for a sealed one');
+  // And the real thing, with a throwaway key pair: what leaves is not the photograph, only the private
+  // key gets it back, and a missing certificate stops the file instead of sending it plain.
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'hm-seal-'));
+  try {
+    const pair = (n) => {
+      const key = join(dir, `${n}.key`);
+      const cert = join(dir, `${n}.pem`);
+      openssl(
+        [
+          'req',
+          '-x509',
+          '-newkey',
+          'rsa:2048',
+          '-nodes',
+          '-days',
+          '1',
+          '-subj',
+          '/CN=t',
+          '-keyout',
+          key,
+          '-out',
+          cert,
+        ],
+        '',
+      );
+      return { key, cert };
+    };
+    const owner = pair('owner');
+    const other = pair('other');
+    const original = Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.from('foto '.repeat(500)),
+    ]);
+    const sealed = seal(original, owner.cert);
+    assert.equal(
+      sealed.includes(Buffer.from('foto foto')),
+      false,
+      'the photograph is readable in the copy',
+    );
+    assert.deepEqual(unseal(sealed, owner.key), original);
+    assert.throws(() => unseal(sealed, other.key), /openssl smime -decrypt failed/);
+    assert.throws(() => seal(original, join(dir, 'missing.pem')), /openssl smime -encrypt failed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
   console.log('self-test ok');
   process.exit(0);
 }
@@ -435,13 +530,27 @@ if (!DEST.startsWith('s3://')) {
   console.error(`!! BACKUP_OFFSITE_DEST=${DEST} is not an s3:// URL; object backup needs a bucket`);
   process.exit(2);
 }
+const CERT = process.env.BACKUP_OBJECTS_CERT || '';
+const PRIVATE_KEY = process.env.BACKUP_OBJECTS_KEY || '';
+const sealed = Boolean(CERT || PRIVATE_KEY);
+if (sealed) {
+  const needed = restore ? ['BACKUP_OBJECTS_KEY', PRIVATE_KEY] : ['BACKUP_OBJECTS_CERT', CERT];
+  if (process.argv.includes('--rehearse-restore')) {
+    console.error('!! the rehearsal needs plain copies: run it against the first provider');
+    process.exit(2);
+  }
+  if (!needed[1] || !existsSync(needed[1])) {
+    console.error(`!! ${needed[0]} is not a readable file; refusing to copy anything unencrypted`);
+    process.exit(2);
+  }
+}
 const [destBucket, ...destRest] = DEST.slice('s3://'.length).split('/');
 // The DB dumps live under `db/`. Objects get their own prefix, so a prune aimed at one can
 // never walk into the other.
-const destPrefix = `${[...destRest.filter(Boolean).slice(0, -1), 'objects'].join('/')}/`.replace(
-  /^\/+/,
-  '',
-);
+const destPrefix = `${[
+  ...destRest.filter(Boolean).slice(0, -1),
+  sealed ? 'objects-enc' : 'objects',
+].join('/')}/`.replace(/^\/+/, '');
 
 let SRC;
 try {
@@ -476,7 +585,8 @@ const listAll = async (client, Bucket, Prefix) => {
   let ContinuationToken;
   do {
     const page = await client.send(new ListObjectsV2Command({ Bucket, Prefix, ContinuationToken }));
-    for (const o of page.Contents || []) out.push({ Key: o.Key, Size: o.Size });
+    for (const o of page.Contents || [])
+      out.push({ Key: o.Key, Size: o.Size, when: Number(o.LastModified) });
     ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (ContinuationToken);
   return out;
@@ -583,16 +693,25 @@ if (restore) {
     const live = clientFor(s);
     const prefix = `${destPrefix}${s.bucket}/`;
     const have = new Set((await listAll(live, s.bucket)).map((o) => o.Key));
-    const backed = await listAll(dst, destBucket, prefix);
-    const todo = backed.filter((o) => !have.has(o.Key.slice(prefix.length)));
+    // Where each copy is (`at`) and the live key it belongs to. A file rewritten at another size has
+    // two sealed copies; the newer one is the file.
+    const newest = new Map();
+    for (const o of await listAll(dst, destBucket, prefix)) {
+      const name = o.Key.slice(prefix.length);
+      const file = sealed ? openName(name) : { Key: name, Size: o.Size };
+      if (file && !(newest.get(file.Key)?.when > o.when)) {
+        newest.set(file.Key, { ...file, at: o.Key, when: o.when });
+      }
+    }
+    const backed = [...newest.values()];
+    const todo = backed.filter((o) => !have.has(o.Key));
     totalTodo += todo.length;
     console.log(
       `[restore] ${s.bucket}: ${backed.length} in backup, ${have.size} already live, ` +
         `${todo.length} to put back`,
     );
     if (dryRun) {
-      for (const o of todo.slice(0, 10))
-        console.log(`  would restore ${o.Key.slice(prefix.length)}`);
+      for (const o of todo.slice(0, 10)) console.log(`  would restore ${o.Key}`);
       continue;
     }
     const queue = [...todo];
@@ -600,21 +719,25 @@ if (restore) {
       Array.from({ length: 4 }, async () => {
         for (let o = queue.shift(); o; o = queue.shift()) {
           try {
-            const got = await dst.send(new GetObjectCommand({ Bucket: destBucket, Key: o.Key }));
+            const got = await dst.send(new GetObjectCommand({ Bucket: destBucket, Key: o.at }));
+            const copy = Buffer.from(await got.Body.transformToByteArray());
+            const body = sealed ? unseal(copy, PRIVATE_KEY) : copy;
+            if (body.length !== o.Size)
+              throw new Error(`${body.length} of ${o.Size} bytes came back`);
             await live.send(
               new PutObjectCommand({
                 Bucket: s.bucket,
-                Key: o.Key.slice(prefix.length),
+                Key: o.Key,
                 // Buffered for the same reason as the backup direction above: a streamed body
                 // becomes aws-chunked and this endpoint refuses it. A restore that fails on the
                 // larger half is worse here than there.
-                Body: await got.Body.transformToByteArray(),
-                ContentType: got.ContentType,
+                Body: body,
+                ContentType: (sealed && got.Metadata?.type) || got.ContentType,
               }),
             );
             totalDone += 1;
           } catch (e) {
-            failures.push(`${s.bucket}/${o.Key}: ${e.name || e.message}`);
+            failures.push(`${s.bucket}/${o.Key}: ${e.name === 'Error' ? e.message : e.name}`);
           }
         }
       }),
@@ -661,7 +784,10 @@ for (const s of SRC) {
   const dest = new Map(
     (await listAll(dst, destBucket, prefix)).map((o) => [o.Key.slice(prefix.length), o.Size]),
   );
-  const todo = plan(found, dest);
+  // Sealed, the name itself says key and size, so the copy is there when its name is.
+  const todo = sealed
+    ? found.filter((o) => !dest.has(sealedName(o.Key, o.Size)))
+    : plan(found, dest);
   totalTodo += todo.length;
 
   const bytes = todo.reduce((n, o) => n + (o.Size || 0), 0);
@@ -679,10 +805,12 @@ for (const s of SRC) {
 
   const copyOne = async (o) => {
     const got = await src.send(new GetObjectCommand({ Bucket: s.bucket, Key: o.Key }));
+    const body = Buffer.from(await got.Body.transformToByteArray());
+    if (sealed && body.length !== o.Size) throw new Error(`read ${body.length} of ${o.Size} bytes`);
     await dst.send(
       new PutObjectCommand({
         Bucket: destBucket,
-        Key: prefix + o.Key,
+        Key: prefix + (sealed ? sealedName(o.Key, o.Size) : o.Key),
         // Buffered, NOT streamed. Handing the SDK a stream makes it use aws-chunked transfer
         // encoding, and this endpoint rejects that: 11 of 41 objects came back
         // InvalidChunkSizeError while the 30 smaller ones went through, which is the worst
@@ -692,8 +820,10 @@ for (const s of SRC) {
         // the largest bucket is 4.6 MB across 9 files. If anything here ever grows past a
         // few hundred MB, switch to @aws-sdk/lib-storage's Upload, which does real multipart
         // instead of chunked encoding. Named so the ceiling is not a surprise.
-        Body: await got.Body.transformToByteArray(),
-        ContentType: got.ContentType,
+        Body: sealed ? seal(body, CERT) : body,
+        ...(sealed
+          ? { ContentType: 'application/octet-stream', Metadata: { type: got.ContentType ?? '' } }
+          : { ContentType: got.ContentType }),
       }),
     );
     totalDone += 1;
@@ -709,7 +839,7 @@ for (const s of SRC) {
           await copyOne(o);
         } catch (e) {
           // One unreadable object must not abandon the other nine thousand.
-          failures.push(`${s.bucket}/${o.Key}: ${e.name || e.message}`);
+          failures.push(`${s.bucket}/${o.Key}: ${e.name === 'Error' ? e.message : e.name}`);
         }
       }
     }),

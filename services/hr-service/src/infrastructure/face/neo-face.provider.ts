@@ -172,6 +172,9 @@ export class NeoFaceProvider implements FaceVerifier {
     if (!parsed?.risetai) {
       throw this.engineDown(`list-faces: jawaban NEO tidak terbaca (HTTP ${reply.status})`);
     }
+    // "Database Error - FaceGallery Empty" is NEO's way of saying nobody is enrolled, true since the
+    // purge of 2026-12-17. Read as a failure it would page ops every night about a job with nothing to do.
+    if (/gallery\s+empty/i.test(parsed.risetai.status_message ?? '')) return [];
     this.ensureOk('list-faces', parsed.risetai);
     return (parsed.risetai.faces ?? [])
       .map((f) => f.user_id)

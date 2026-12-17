@@ -31,6 +31,8 @@ const RECIPIENTS: { name: string; provenBy: { file: string; needle: string } }[]
   { name: 'Sentry', provenBy: { file: 'apps/web/src/components/sentry-init.tsx', needle: '@sentry/nextjs' } },
   { name: 'Zenziva', provenBy: { file: 'services/auth-service/src/config/env.validation.ts', needle: 'zenziva' } },
   { name: 'BiznetGio', provenBy: { file: 'scripts/backup-offsite.sh', needle: 'nos.jkt-1.neo.id' } },
+  // Since 2026-12-17. The policy says it cannot open what it holds, so the needle is the sealing.
+  { name: 'Backblaze', provenBy: { file: 'scripts/backup-second-provider.sh', needle: 'BACKUP_OBJECTS_CERT=' } },
 ];
 
 /*

@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# The copy to a SECOND provider, every six hours: the newest database dumps (the app's and the AI web's)
-# and the .env, all encrypted to the owner's certificate before they leave this box, through the same
-# scripts that feed the first (backup-offsite.sh, backup-env.sh).
+# The copy to a SECOND provider, every six hours: the newest database dumps (the app's and the AI web's),
+# the files (delivery photos and signatures, profile and attendance photos, HR documents) and the .env,
+# through the same scripts that feed the first (backup-offsite.sh, backup-objects.mjs, backup-env.sh).
 #
-# The FILES do not go (delivery photos and signatures, profile and attendance photos, HR documents).
-# backup-objects.mjs copies them as they are, so the second provider could open every one of them, outside
-# Indonesia, while the privacy policy says a backup leaves this box encrypted with a key the provider does
-# not hold. The first run, 2026-12-17, did exactly that. Their copy stays in the first provider's backup
-# bucket (cron 03:40) until they too are encrypted on the way out.
+# EVERYTHING is encrypted to the owner's certificate before it leaves this box. The second provider is
+# outside Indonesia and the privacy policy says it holds copies it cannot open, so there is no switch to
+# send a file plain. The first run, 2026-12-17, did send 2,126 of them plain, and they were deleted there.
 #
 #   cd $REPO && . ./scripts/load-env.sh && bash scripts/backup-second-provider.sh
 #
@@ -54,7 +52,8 @@ rc=0
 failed=''
 echo "== second provider: database dump"
 ( second_provider_env; bash scripts/backup-offsite.sh ) || { rc=1; failed="$failed hydromart-dump"; }
-echo "== second provider: files are NOT copied, they would leave unencrypted (see the header of this script)"
+echo "== second provider: files (encrypted)"
+( second_provider_env; BACKUP_OBJECTS_CERT="${BACKUP_ENV_CERT:-ops/env-backup-public.pem}" node scripts/backup-objects.mjs ) || { rc=1; failed="$failed files"; }
 # HD-9b: the AI web's database, last and on its own: whatever happens to it, the two copies above
 # have already been made, and the line below names which part failed.
 echo "== second provider: AI web database dump"
