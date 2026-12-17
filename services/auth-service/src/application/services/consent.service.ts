@@ -47,8 +47,11 @@ import { AUTH_TOKENS } from '../tokens';
  * 2026-12-05: the privacy policy now names its controller, PT Indowater Air Minum (the brand
  * owner, which registers the customer app as its electronic system), and a postal address for
  * requests.
+ *
+ * 2026-12-17: the privacy policy now names Backblaze (United States), which holds a second, encrypted
+ * backup copy it cannot open.
  */
-export const CONSENT_DOCUMENT_VERSION = '2026-12-05';
+export const CONSENT_DOCUMENT_VERSION = '2026-12-17';
 
 export interface ConsentStateEntry {
   purpose: ConsentPurpose;

@@ -222,12 +222,13 @@ Yang diubah (PR "disaster recovery"):
 - **Batas absen offline 14 hari**: antrean di HP (`offline-queue.ts`) dan jendela server
   (`offlineMaxAgeHours`, bawaan 14 hari). Absen yang lebih tua dari 10 menit tetap menunggu persetujuan HR.
 
-**Status penyedia kedua per 17 Des 2026: berjalan untuk database dan `.env`.** Akun Backblaze dibuat, bucket
-`hydromart-backup2` ada (wilayah `us-east-005`, privat, semua versi disimpan), dan salinan pertama terverifikasi
-baca-balik. Semuanya dienkripsi ke sertifikat pemilik sebelum keluar dari server. Kunci di server (`BACKUP2_*`)
-hanya bisa `listBuckets, listFiles, readFiles, writeFiles`: percobaan menghapus ditolak. Kunci pengawas hanya
-bisa `listBuckets, listFiles`. **Berkas objek tidak ikut** (lihat bagian berikut). Yang belum: aturan lifecycle
-untuk memangkas versi lama, yang hanya bisa dipasang di konsol B2.
+**Status penyedia kedua per 17 Des 2026: berjalan** untuk database (`db/`, `db-aiweb/`), berkas (`objects-enc/`)
+dan `.env` (`env/`), di bucket Backblaze `hydromart-backup2` (wilayah `us-east-005`, privat, semua versi
+disimpan). Semuanya dienkripsi ke sertifikat pemilik sebelum keluar dari server, jadi Backblaze tidak bisa
+membukanya, dan kebijakan privasi menyebutnya begitu. Salinan pertama terverifikasi baca-balik. Kunci di server
+(`BACKUP2_*`) hanya bisa `listBuckets, listFiles, readFiles, writeFiles`: percobaan menghapus ditolak. Kunci
+pengawas hanya bisa `listBuckets, listFiles`. Aturan lifecycle untuk memangkas versi lama hanya bisa dipasang
+di konsol B2.
 
 **Absen yang sudah terlanjur ditolak** karena batas 24 jam masih ada di HP. Aplikasi sejak versi setelah
 1.21.0 mengirimnya lagi sendiri, dan tombol "Kirim sekarang" mencoba lagi semua yang pernah ditolak.
@@ -243,12 +244,18 @@ di sini durasinya per langkah setelah selesai.
 
 ## Yang belum ditutup, dan disebut supaya tidak jadi kejutan
 
-- **Foto dan berkas masih di satu penyedia.** Database dan `.env` punya salinan kedua di Backblaze sejak
-  17 Des 2026, tapi berkas objek (bukti antar, tanda tangan, foto profil, foto absen, dokumen HR) hanya ada di
-  BiznetGio dan bucket backup-nya. `backup-objects.mjs` menyalin berkas apa adanya, jadi penyedia kedua bisa
-  membuka semuanya, di luar Indonesia, sedangkan kebijakan privasi berjanji cadangan keluar dari server dalam
-  keadaan terenkripsi dengan kunci yang tidak dipegang penyedia. Penutupnya: enkripsi tiap berkas sebelum
-  keluar. Sampai itu ada, kehilangan akun BiznetGio tetap menghilangkan berkasnya.
+- **Pemulihan berkas dari penyedia kedua belum pernah dijalankan penuh.** Tiap berkas tersimpan sebagai
+  `objects-enc/<bucket>/<kunci>.<ukuran asli>.enc`. Mengembalikan semuanya butuh kunci privat, jadi dijalankan di
+  mesin yang memegangnya, **bukan di server**, dengan `.env` produksi termuat (coba dulu dengan `--dry-run`; ia
+  hanya mengisi berkas yang hilang, tidak pernah menimpa yang masih ada):
+
+  ```bash
+  ( . ./scripts/load-env.sh; . ./scripts/lib/second-provider.sh; second_provider_env
+    BACKUP_OBJECTS_KEY=hydromart-env-private.pem node scripts/backup-objects.mjs --restore --dry-run )
+  ```
+
+  Satu berkas saja: unduh, lalu
+  `openssl smime -decrypt -binary -inform DER -in foto.jpg.48213.enc -inkey hydromart-env-private.pem -out foto.jpg`.
 
   **Cara memasang penyedia kedua dari nol** (server baru, atau ganti penyedia). Keputusan pemilik 2026-09-25:
   Backblaze B2, dengan kunci yang **tidak bisa menghapus**. Sudah dijalankan sekali, 17 Des 2026:
@@ -267,8 +274,7 @@ di sini durasinya per langkah setelah selesai.
 
 - **Kunci yang menulis backup juga bisa menghapusnya** — pada penyedia pertama. Tidak ada object-lock
   di bucket BiznetGio, dan ransomware dengan akses ke kotak bisa menghapus backup-nya juga. Penyedia
-  kedua menutupnya untuk database dan `.env`, karena kuncinya tidak bisa menghapus. Untuk berkas objek
-  celahnya masih terbuka.
+  kedua menutupnya, karena kuncinya tidak bisa menghapus.
 - **Salinan objek ada, tapi belum pernah dipulihkan sungguhan.** `--restore` sudah ditulis dan
   sengaja menolak menimpa objek yang masih hidup, tapi belum pernah dijalankan di volume
   produksi.
