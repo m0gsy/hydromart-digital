@@ -96,6 +96,17 @@ CVE-2026-140044
 CVE-2026-53613
 CVE-2026-136270
 
+# shadow-utils local privilege escalation via AccountsService (HIGH), first seen by this gate on
+# 2026-12-17 (CI run 49994243114) in face-service's node:22.23.4-bookworm-slim: `login`
+# 1:4.13+dfsg1-1+deb12u2, fixed in 1:4.13.1+dfsg1-0+deb12u1 (bookworm-security). This gate scans the
+# base tag, not our image: the face-service runtime stage upgrades `login` and `passwd` itself
+# (services/face-service/Dockerfile). It is a local escalation that needs code execution as the
+# unprivileged `app` user first, and it goes through AccountsService, a desktop daemon a slim
+# container does not run. Temporary entry; the owner's approval is recorded in the pull request.
+# Delete this line, and `login passwd` in the apt line of services/face-service/Dockerfile, once
+# node:22.x-bookworm-slim ships login 1:4.13.1+dfsg1-0+deb12u1 or later (re-scan the tag).
+CVE-2026-150246
+
 # Language packages are NOT scanned here (--pkg-types os). Everything trivy reported
 # in that class lives in npm's OWN bundle inside the base image
 # (/usr/local/lib/node_modules/npm) — brace-expansion, cross-spawn, glob, tar. That is
