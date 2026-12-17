@@ -258,7 +258,7 @@ di sini durasinya per langkah setelah selesai.
   satu pasang kunci.
 
   **Kodenya sudah siap (2026-09-25).** `scripts/backup-second-provider.sh` menyalin dump terbaru dan
-  bucket bukti ke penyedia kedua setiap malam pukul 04:00, lewat skrip yang sama dengan yang pertama
+  bucket bukti ke penyedia kedua tiap enam jam (04, 10, 16, 22), lewat skrip yang sama dengan yang pertama
   (`backup-offsite.sh`, `backup-objects.mjs`) — hanya nama variabelnya `BACKUP2_*`. Ia menolak endpoint yang
   satu host dengan penyedia pertama (dua salinan di satu penyedia adalah satu salinan) dan menolak
   konfigurasi setengah jalan. `check-backup-freshness.sh` ikut memantau log-nya dan membaca dump-nya

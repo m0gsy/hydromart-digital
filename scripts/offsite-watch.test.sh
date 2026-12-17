@@ -20,19 +20,25 @@ bad() {
 }
 
 mkdir -p "$WORK/bin"
-# aws: answers by prefix from FAKE_DB / FAKE_AI / FAKE_ENV (an ISO time, "None", or "ERROR").
+# aws: answers by prefix from FAKE_DB / FAKE_AI / FAKE_ENV (an ISO time, "null", or "ERROR"). Like the real
+# CLI it prints a quoted string for --output json, and one line per page for --output text (two pages here).
 cat > "$WORK/bin/aws" <<'SH'
 #!/usr/bin/env bash
-prefix=""
-while [ $# -gt 0 ]; do [ "$1" = --prefix ] && prefix="$2"; shift; done
+prefix="" out=json
+while [ $# -gt 0 ]; do
+  [ "$1" = --prefix ] && prefix="$2"
+  [ "$1" = --output ] && out="$2"
+  shift
+done
 case "$prefix" in
   db-aiweb/) v="$FAKE_AI" ;;
   db/) v="$FAKE_DB" ;;
   env/) v="$FAKE_ENV" ;;
-  *) v=None ;;
+  *) v=null ;;
 esac
 [ "$v" = ERROR ] && exit 255
-echo "$v"
+[ "$out" = text ] && { echo "$v"; echo "$v"; exit 0; }
+[ "$v" = null ] && echo null || echo "\"$v\""
 SH
 cat > "$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
@@ -69,7 +75,7 @@ run
 [ "$RC" = 1 ] && [ "$(hooks)" = 1 ] && grep -q 'database dump: newest object is 30h old' "$WORK/out" &&
   ok "a dump 30 hours old: exit 1 and one alert, naming the dump" || bad "a stale dump must alert (rc=$RC, hooks=$(hooks)): $(cat "$WORK/out")"
 
-configure; export FAKE_AI=None
+configure; export FAKE_AI=null
 run
 [ "$RC" = 1 ] && grep -q 'AI web dump: no object under db-aiweb/' "$WORK/out" &&
   ok "an empty AI web prefix is a failure, not a pass" || bad "an empty prefix must fail (rc=$RC): $(cat "$WORK/out")"

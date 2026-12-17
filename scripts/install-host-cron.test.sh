@@ -49,7 +49,20 @@ for job in backup-db.sh restore-db.sh watchdog.sh; do
   esac
 done
 
-# 14-17 Dec 2026: once a night was the window of loss. The dumps, their offsite copies and the second
+# Cron opens a job's redirect before it runs the job, so a log nobody created is a job that never
+# starts and says nothing. The second provider's copy was scheduled like that for months (found on the
+# box 2026-12-17). Every file the block appends to must be one the install creates.
+created="$(sed -n 's/^for f in \(.*\); do$/\1/p' scripts/install-host-cron.sh)"
+for log in $(printf '%s\n' "$block" | grep -oE '>> /var/log/[a-z0-9-]+[.]log' | sed 's#.*/##; s/[.]log$//' | sort -u); do
+  case " $created " in
+    *" $log "*) ok "creates the log its jobs append to: $log" ;;
+    *) bad "a job appends to /var/log/$log.log, which the install never creates" ;;
+  esac
+done
+printf '%s\n' "$block" | grep -qx 'BACKUP2_LOG=/var/log/hydromart-backup2.log' &&
+  ok "the block names the second provider's log to the freshness check" || bad "the block does not set BACKUP2_LOG"
+
+# 17 Dec 2026: once a night was the window of loss. The dumps, their offsite copies and the second
 # provider run every six hours, and the freshness check follows them, so a stop is noticed the same day.
 for want in '0 3,9,15,21 * * * cd ' '20 3,9,15,21 * * * cd ' '5 3,9,15,21 * * * cd ' '22 3,9,15,21 * * * cd ' '0 4,10,16,22 * * * cd ' '0 5,11,17,23 * * * cd '; do
   printf '%s\n' "$block" | grep -qF "$want" && ok "six-hourly: $want" || bad "not scheduled every six hours: $want"
@@ -130,6 +143,17 @@ rc=$?
   ok "n8n's check log that cannot be created: installed anyway, logging under the repo, saying what root runs" ||
   bad "n8n log fallback (rc=$rc): $(grep -F aiweb-n8n "$W/tab3" 2>/dev/null) $(cat "$W/err")"
 [ "$had_n8n_fallback" = 1 ] || rm -f "$n8n_fallback"
+# And for the second provider's log: the copy moves to a file it can write, and the check follows it.
+b2_fallback="$PWD/.deploy/hydromart-backup2.log"
+had_b2_fallback=0
+[ -e "$b2_fallback" ] && had_b2_fallback=1
+PATH="$W/bin:$PATH" FAKE_CRONTAB="$W/tab7" SUDO_FAILS_FOR=hydromart-backup2 bash scripts/install-host-cron.sh >/dev/null 2>"$W/err"
+rc=$?
+[ "$rc" = 0 ] && grep -qF "backup-second-provider.sh >> $b2_fallback 2>&1" "$W/tab7" 2>/dev/null && [ -e "$b2_fallback" ] &&
+  grep -qx "BACKUP2_LOG=$b2_fallback" "$W/tab7" && grep -qF 'touch /var/log/hydromart-backup2.log' "$W/err" &&
+  ok "the second provider's log that cannot be created: the copy logs under the repo, and the check reads it there" ||
+  bad "second provider log fallback (rc=$rc): $(grep -F backup-second "$W/tab7" 2>/dev/null) $(cat "$W/err")"
+[ "$had_b2_fallback" = 1 ] || rm -f "$b2_fallback"
 [ "$had_deploy_dir" = 1 ] || rmdir .deploy 2>/dev/null
 PATH="$W/bin:$PATH" FAKE_CRONTAB="$W/tab2" SUDO_FAILS_FOR=hydromart-backup bash scripts/install-host-cron.sh >/dev/null 2>&1
 rc=$?

@@ -479,7 +479,7 @@ jobs:
             fi
             if [ "${{ github.event.inputs.mode }}" = "backup-second" ]; then
               git fetch --quiet origin main
-              git checkout origin/main -- scripts/backup-second-provider.sh scripts/lib/second-provider.sh scripts/backup-offsite.sh scripts/lib/backup-dir.sh ops/env-backup-public.pem scripts/backup-objects.mjs scripts/lib/s3-lifecycle.mjs
+              git checkout origin/main -- scripts/backup-second-provider.sh scripts/lib/second-provider.sh scripts/backup-offsite.sh scripts/backup-env.sh scripts/lib/backup-dir.sh ops/env-backup-public.pem scripts/backup-objects.mjs scripts/lib/s3-lifecycle.mjs
             fi
             if [ "${{ github.event.inputs.mode }}" = "alert-channel-2" ]; then
               git fetch --quiet origin main

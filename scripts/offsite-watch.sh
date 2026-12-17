@@ -49,16 +49,18 @@ alert() {
 }
 
 # The newest LastModified under a prefix, or nothing. A read error is also "nothing", and says so below.
+# JSON, not text: with --output text the CLI runs the query once per page of 1000 objects and prints one
+# line for each, so the watch would start failing on the day the folder outgrows its first page.
 newest() {
   aws s3api list-objects-v2 --endpoint-url "$WATCH_ENDPOINT" --bucket "$WATCH_BUCKET" --prefix "$1" \
-    --query 'sort_by(Contents,&LastModified)[-1].LastModified' --output text 2>/dev/null
+    --query 'sort_by(Contents,&LastModified)[-1].LastModified' --output json 2>/dev/null | tr -d '"'
 }
 
 fails=0
 check() { # <label> <prefix under the destination> <max age in hours>
   local ts secs age
   ts="$(newest "${PREFIX}$2")"
-  if [ -z "$ts" ] || [ "$ts" = None ] || ! secs="$(date -d "$ts" +%s 2>/dev/null)"; then
+  if [ -z "$ts" ] || [ "$ts" = null ] || ! secs="$(date -d "$ts" +%s 2>/dev/null)"; then
     echo "!! $1: no object under ${PREFIX}$2 in $WATCH_BUCKET, or the bucket could not be read."
     alert "$1: nothing found under ${PREFIX}$2 (or the bucket cannot be read)"
     fails=1
