@@ -75,6 +75,17 @@ CVE-2026-107494
 CVE-2026-124709
 CVE-2026-140044
 
+# busybox ash heap overflow in ifsbreakup(), DoS (HIGH), first seen by this gate on 2026-12-17 (CI run
+# 50005233653) in node:22.23.4-alpine: busybox, busybox-binsh and ssl_client 1.37.0-r31, fixed in
+# 1.37.0-r33. Same case as CVE-2026-140044 above: this gate scans the base tag, not our image, and every
+# image we ship asks for 1.37.0-r33 or later by version (docker/node-base.Dockerfile and its copies,
+# apps/web/Dockerfile runtime), so a build that cannot get it fails. The flaw is in the shell's word
+# splitting; the containers start node directly and no request reaches a shell. Temporary entry; the
+# owner's approval is recorded in the pull request.
+# Delete this line, and the three version requests, together with the three above: once an official
+# node:22.x alpine tag ships busybox 1.37.0-r33 or later (re-scan the tag).
+CVE-2026-38754
+
 # Two Debian CVEs (HIGH), first seen by this gate on 2026-12-11 (Security run 48775163007), both
 # in face-service's node:22.23.4-bookworm-slim (debian 12.15), which upstream last rebuilt on
 # 2026-11-05 and has not rebuilt since: util-linux 2.38.1-5+deb12u3 (bsdutils, libblkid1,
