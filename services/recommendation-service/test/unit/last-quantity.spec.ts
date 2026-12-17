@@ -74,6 +74,16 @@ describe('the purchase row keeps the units of the latest order', () => {
 });
 
 describe('the reorder answer hands it to the client', () => {
+  // The trending fallback looks back a fixed number of days from the real clock, so the two
+  // November orders below fell out of it on 2026-12-17 and the cold-start answer came back empty.
+  // The clock is pinned to the week the fixtures were written for.
+  beforeEach(() => {
+    jest.useFakeTimers({ now });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('on its own reorder items only, never on the trending fallback', async () => {
     const repo = new FakeRecommendationRepository();
     const service = new RecommendationService(repo, { businessTimeZone: 'Asia/Jakarta' } as never);
