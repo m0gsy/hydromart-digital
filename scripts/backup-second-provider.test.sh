@@ -90,14 +90,17 @@ run
 
 reset; configure
 run
-[ "$RC" = 0 ] && [ "$(calls)" = 4 ] && ok "configured: exit 0, the dump, the objects, the AI web dump and the .env are each copied once" || bad "the happy path should make four calls (rc=$RC, calls=$(calls))"
+[ "$RC" = 0 ] && [ "$(calls)" = 3 ] && ok "configured: exit 0, the dump, the AI web dump and the .env are each copied once" || bad "the happy path should make three calls (rc=$RC, calls=$(calls))"
 # HD-9b: the AI web dump goes too, through the same offsite script with --aiweb, LAST.
 [ "$(sed -n 1p "$CALLS.args")" = "args=" ] && [ "$(sed -n 2p "$CALLS.args")" = "args=--aiweb" ] &&
   ok "the AI web dump is copied after hydromart's, with --aiweb" || bad "the AI web dump copy: $(tr '\n' ';' < "$CALLS.args")"
 grep -q '^offsite dest=s3://second-bucket/db endpoint=https://acct.r2.cloudflarestorage.com region=auto key=SECONDKEY secret=SECONDSECRET$' "$CALLS" &&
   ok "the dump script is handed the SECOND provider's destination, endpoint, region and keys" || bad "the dump copy got the wrong provider: $(head -1 "$CALLS")"
-grep -q '^objects dest=s3://second-bucket/db endpoint=https://acct.r2.cloudflarestorage.com key=SECONDKEY$' "$CALLS" &&
-  ok "the objects script is handed the second provider too" || bad "the objects copy got the wrong provider: $(tail -1 "$CALLS")"
+# 17 Dec 2026: the first run sent 2,126 photographs, signatures and HR documents there as they were, while
+# the privacy policy says a backup leaves this box encrypted. They do not go until they are encrypted too.
+grep -q '^objects' "$CALLS" && bad "files were sent to the second provider unencrypted: $(grep '^objects' "$CALLS")" ||
+  ok "no file leaves for the second provider unencrypted"
+grep -q 'files are NOT copied' "$WORK/out" && ok "  ...and the log says so every run, so nobody counts on a copy that is not there" || bad "the skipped files are not mentioned: $(cat "$WORK/out")"
 grep -q '^env dest=s3://second-bucket/db endpoint=https://acct.r2.cloudflarestorage.com key=SECONDKEY skip=$' "$CALLS" &&
   ok "the .env backup is handed the second provider too" || bad "the .env copy got the wrong provider: $(grep '^env' "$CALLS")"
 grep -q 'PRIMARY' "$CALLS" && bad "the primary's credentials leaked into the second copy" || ok "the primary's credentials never reach the second copy"
@@ -115,21 +118,21 @@ grep -q 'BACKUP_SKIP_PRUNE' scripts/backup-offsite.sh && ok "backup-offsite.sh h
 
 reset; configure; export FAIL_DUMP=1
 run
-[ "$RC" = 1 ] && [ "$(calls)" = 4 ] && ok "the dump copy fails: exit 1, but the objects, the AI web dump and the .env are still attempted" || bad "one failure must not skip the others (rc=$RC, calls=$(calls))"
+[ "$RC" = 1 ] && [ "$(calls)" = 3 ] && ok "the dump copy fails: exit 1, but the AI web dump and the .env are still attempted" || bad "one failure must not skip the others (rc=$RC, calls=$(calls))"
 grep -q 'FAILED: hydromart-dump' "$WORK/out" && ! grep -q 'aiweb-dump' "$WORK/out" &&
   ok "  ...and the summary names hydromart's dump, not the AI web's" || bad "the failure summary: $(grep FAILED "$WORK/out")"
 
 # HD-9b: the AI web copy failing is named as the AI web's, after hydromart's copies were made.
 reset; configure; export FAIL_AI=1
 run
-[ "$RC" = 1 ] && [ "$(calls)" = 4 ] && grep -q 'FAILED: aiweb-dump' "$WORK/out" && ! grep -q 'FAILED: hydromart' "$WORK/out" &&
+[ "$RC" = 1 ] && [ "$(calls)" = 3 ] && grep -q 'FAILED: aiweb-dump' "$WORK/out" && ! grep -q 'FAILED: hydromart' "$WORK/out" &&
   ok "the AI web copy fails: exit 1, named aiweb-dump, hydromart's copies made before it" || bad "an AI web failure (rc=$RC): $(grep FAILED "$WORK/out")"
 
-# The .env copy failing is named as such, and the three copies before it were still made.
+# The .env copy failing is named as such, and the two copies before it were still made.
 reset; configure; export FAIL_ENV=1
 run
-[ "$RC" = 1 ] && [ "$(calls)" = 4 ] && grep -q 'FAILED: env' "$WORK/out" && ! grep -q 'hydromart-dump\|aiweb-dump' "$WORK/out" &&
-  ok "the .env copy fails: exit 1, named env, the dumps and objects made before it" || bad "an .env failure (rc=$RC): $(grep FAILED "$WORK/out")"
+[ "$RC" = 1 ] && [ "$(calls)" = 3 ] && grep -q 'FAILED: env' "$WORK/out" && ! grep -q 'hydromart-dump\|aiweb-dump' "$WORK/out" &&
+  ok "the .env copy fails: exit 1, named env, both dumps made before it" || bad "an .env failure (rc=$RC): $(grep FAILED "$WORK/out")"
 
 # Wiring: the cron block runs it, the freshness check watches it, the template documents it.
 grep -q 'backup-second-provider.sh' scripts/install-host-cron.sh && ok "cron: scheduled" || bad "install-host-cron.sh does not schedule the second provider"

@@ -463,6 +463,15 @@ function isRetryable(e: unknown): boolean {
   return e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500;
 }
 
+/**
+ * A punch the server refused only for its age. That limit is a setting HR can raise, so the answer can
+ * change: on 17 Dec 2026 thirty punches from a three-day outage were refused hours before it was raised,
+ * and nothing in this file would ever have sent them again. The text is attendance.service.ts's own.
+ */
+function refusedAsTooOld(job: QueuedJob): boolean {
+  return job.kind === 'hrPunch' && (job.error ?? '').startsWith('Absen offline sudah terlalu lama');
+}
+
 /** Past the retention window: the payload has to go, whatever became of the job. */
 function expired(job: QueuedJob, now: number): boolean {
   const captured = Date.parse(job.capturedAt);
@@ -527,7 +536,10 @@ export async function flush(ignoreBackoff = false): Promise<void> {
         await discard(job.id);
         continue;
       }
-      if (job.error) continue;
+      // A refused job waits for the person to discard it, with two exceptions: a punch refused for its
+      // age, and somebody pressing "Kirim sekarang", who is asking for another answer. That button used
+      // to skip exactly the jobs it was pressed for.
+      if (job.error && !ignoreBackoff && !refusedAsTooOld(job)) continue;
       // A job captured at one depot cannot be sent by someone who now belongs to another: it
       // would be refused (403), or filed against the wrong depot. Say so plainly and leave it
       // for the person to discard, instead of retrying it into a silent failure.
@@ -560,6 +572,7 @@ export async function flush(ignoreBackoff = false): Promise<void> {
               { ...job, attempts, error: message }
             : {
                 ...job,
+                error: undefined,
                 attempts,
                 nextAttemptAt: new Date(now + backoffMs(attempts)).toISOString(),
               },

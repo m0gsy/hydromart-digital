@@ -462,6 +462,7 @@ export class AttendanceService {
     if (!punch.capturedAt) return null;
     const maxAgeMs = this.config.offlineMaxAgeHours(depotId) * 3_600_000;
     if (punch.capturedAt.getTime() < now.getTime() - maxAgeMs) {
+      // The phone recognises this sentence and tries again later (refusedAsTooOld, offline-queue.ts).
       throw new BadRequestException('Absen offline sudah terlalu lama. Minta entri manual ke HR.');
     }
     return new Date(Math.min(punch.capturedAt.getTime(), now.getTime()));

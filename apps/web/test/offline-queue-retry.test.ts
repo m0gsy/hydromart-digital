@@ -93,6 +93,49 @@ describe('a transient failure must not be final', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('sends a refused job again when somebody presses Kirim sekarang', async () => {
+    const q = await import('@/lib/offline-queue');
+    post.mockRejectedValueOnce(new ApiError(0));
+    await q.runOrQueue(PUNCH);
+    post.mockRejectedValueOnce(new ApiError(400, 'Di luar area depot'));
+    await q.flush();
+    expect(q.pending()[0]?.error).toBe('Di luar area depot');
+
+    post.mockResolvedValueOnce({});
+    await q.flushNow();
+    expect(q.pending(), 'the button used to skip the very job it was pressed for').toHaveLength(0);
+  });
+
+  it('tries a punch refused only for its age again by itself', async () => {
+    // 17 Dec 2026: thirty punches from a three-day outage were refused before HR raised the limit.
+    const q = await import('@/lib/offline-queue');
+    post.mockRejectedValueOnce(new ApiError(0));
+    await q.runOrQueue(PUNCH);
+    post.mockRejectedValueOnce(
+      new ApiError(400, 'Absen offline sudah terlalu lama. Minta entri manual ke HR.'),
+    );
+    await q.flush();
+    expect(q.pending()[0]?.error).toContain('terlalu lama');
+
+    post.mockResolvedValueOnce({});
+    await q.flush();
+    expect(q.pending(), 'the limit was raised: the same punch lands').toHaveLength(0);
+  });
+
+  it('forgets the refusal once the job is only waiting for the server', async () => {
+    const q = await import('@/lib/offline-queue');
+    post.mockRejectedValueOnce(new ApiError(0));
+    await q.runOrQueue(PUNCH);
+    post.mockRejectedValueOnce(new ApiError(400, 'Di luar area depot'));
+    await q.flush();
+
+    post.mockRejectedValueOnce(new ApiError(502));
+    await q.flushNow();
+    const [job] = q.pending();
+    expect(job?.error, 'a 502 is not a refusal, so the old one no longer stands').toBeUndefined();
+    expect(job?.nextAttemptAt).toBeDefined();
+  });
+
   it('queues a 5xx thrown at capture instead of losing the work', async () => {
     const q = await import('@/lib/offline-queue');
     post.mockRejectedValueOnce(new ApiError(503));
