@@ -10,7 +10,8 @@
 #
 # Configuration (repository variables and secrets, see .github/workflows/backup-watch.yml):
 #   WATCH_ENDPOINT / WATCH_BUCKET / WATCH_REGION   where the second copy lives (variables, not secret)
-#   WATCH_PREFIX                                    the destination's key prefix, default hydromart/
+#   WATCH_PREFIX                                    put before db/, db-aiweb/ and env/; normally empty, because
+#                                                   BACKUP2_OFFSITE_DEST=s3://<bucket>/db gives the first bucket's layout
 #   WATCH_KEY_ID / WATCH_KEY_SECRET                 a key that can list and read, nothing else
 #   WATCH_MAX_AGE_HOURS                             default 8: the dump runs every six hours, plus slack
 #   WATCH_ENV_MAX_AGE_HOURS                         default 30: the encrypted .env is copied daily
@@ -23,7 +24,7 @@ set -uo pipefail
 
 MAX_H="${WATCH_MAX_AGE_HOURS:-8}"
 MAX_ENV_H="${WATCH_ENV_MAX_AGE_HOURS:-30}"
-PREFIX="${WATCH_PREFIX:-hydromart/}"
+PREFIX="${WATCH_PREFIX:-}"
 REGION="${WATCH_REGION:-us-east-005}"
 
 missing=""

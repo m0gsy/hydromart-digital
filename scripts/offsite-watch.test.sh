@@ -26,9 +26,10 @@ cat > "$WORK/bin/aws" <<'SH'
 prefix=""
 while [ $# -gt 0 ]; do [ "$1" = --prefix ] && prefix="$2"; shift; done
 case "$prefix" in
-  */db-aiweb/) v="$FAKE_AI" ;;
-  */db/) v="$FAKE_DB" ;;
-  */env/) v="$FAKE_ENV" ;;
+  db-aiweb/) v="$FAKE_AI" ;;
+  db/) v="$FAKE_DB" ;;
+  env/) v="$FAKE_ENV" ;;
+  *) v=None ;;
 esac
 [ "$v" = ERROR ] && exit 255
 echo "$v"
@@ -70,7 +71,7 @@ run
 
 configure; export FAKE_AI=None
 run
-[ "$RC" = 1 ] && grep -q 'AI web dump: no object under hydromart/db-aiweb/' "$WORK/out" &&
+[ "$RC" = 1 ] && grep -q 'AI web dump: no object under db-aiweb/' "$WORK/out" &&
   ok "an empty AI web prefix is a failure, not a pass" || bad "an empty prefix must fail (rc=$RC): $(cat "$WORK/out")"
 
 configure; export FAKE_DB=ERROR FAKE_AI=ERROR FAKE_ENV=ERROR

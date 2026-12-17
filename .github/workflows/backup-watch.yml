@@ -9,8 +9,9 @@ name: Backup watch
 #
 # Until the second provider is set up this run is green and prints a notice that it is not configured.
 # To switch it on, add (Settings > Secrets and variables > Actions):
-#   variables: BACKUP2_S3_ENDPOINT, BACKUP2_BUCKET, and BACKUP2_S3_REGION (and BACKUP2_PREFIX if the
-#              destination has one; the destination s3://hydromart-backup2/hydromart is prefix hydromart/)
+#   variables: BACKUP2_S3_ENDPOINT, BACKUP2_BUCKET and BACKUP2_S3_REGION. The server's
+#              BACKUP2_OFFSITE_DEST must end in /db, so this bucket has the first one's layout
+#              (db/, db-aiweb/, env/, objects/), which is where the watch looks.
 #   secrets:   BACKUP2_WATCH_KEY_ID and BACKUP2_WATCH_KEY, an application key limited to that bucket with
 #              listFiles and readFiles only, and the ALERT_WEBHOOK_URL the uptime check already uses.
 on:
@@ -37,7 +38,6 @@ jobs:
           WATCH_ENDPOINT: ${{ vars.BACKUP2_S3_ENDPOINT }}
           WATCH_BUCKET: ${{ vars.BACKUP2_BUCKET }}
           WATCH_REGION: ${{ vars.BACKUP2_S3_REGION }}
-          WATCH_PREFIX: ${{ vars.BACKUP2_PREFIX }}
           WATCH_KEY_ID: ${{ secrets.BACKUP2_WATCH_KEY_ID }}
           WATCH_KEY_SECRET: ${{ secrets.BACKUP2_WATCH_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}

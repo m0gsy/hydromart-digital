@@ -222,10 +222,12 @@ Yang diubah (PR "disaster recovery"):
 - **Batas absen offline 14 hari**: antrean di HP (`offline-queue.ts`) dan jendela server
   (`offlineMaxAgeHours`, bawaan 14 hari). Absen yang lebih tua dari 10 menit tetap menunggu persetujuan HR.
 
-**Status penyedia kedua per 17 Des 2026.** Akun Backblaze dibuat dan bucket `hydromart-backup2` ada
-(wilayah `us-east-005`, privat, Object Lock aktif, semua versi disimpan). Yang **belum**: kunci aplikasi tanpa
-`deleteFiles` (hanya bisa lewat `b2 key create` dengan kunci master, lihat langkah 1 di bawah), baris
-`BACKUP2_*` di `ENV_SET_BLOCK`, mode `backup-second`, dan secret untuk pengawas di atas.
+**Status penyedia kedua per 17 Des 2026: berjalan.** Akun Backblaze dibuat, bucket `hydromart-backup2` ada
+(wilayah `us-east-005`, privat, Object Lock aktif, semua versi disimpan), dan salinan pertama terverifikasi
+baca-balik. Kunci di server (`BACKUP2_*`) hanya bisa `listBuckets, listFiles, readFiles, writeFiles`: percobaan
+menghapus ditolak. Kunci pengawas hanya bisa `listBuckets, listFiles`. Tujuannya harus berakhiran `/db`
+(`s3://hydromart-backup2/db`) supaya susunannya sama dengan bucket pertama: `db/`, `db-aiweb/`, `env/`,
+`objects/`. Yang **belum**: aturan lifecycle untuk memangkas versi lama (di konsol B2; kunci di server tidak bisa).
 
 **Kredensial yang harus ada di luar server**, di password manager dan satu tempat terpisah (flashdisk): login
 Backblaze, kunci akses bucket backup NEO dan B2, dan `hydromart-env-private.pem`. Tanpa salah satunya,
@@ -277,7 +279,7 @@ listBuckets,listFiles,readFiles,writeFiles`. Baca (`readFiles`) memang diperluka
      membaca dump kembali dari sana. Lalu, di konsol B2, pasang **lifecycle rule** untuk memangkas versi
      lama (mis. simpan 395 hari) — kunci tanpa hak hapus tidak bisa memangkas sendiri.
   2. Tambahkan baris ini ke secret GitHub `ENV_SET_BLOCK`, lalu **Actions → Deploy → mode `env-set`**:
-     `BACKUP2_OFFSITE_DEST=s3://hydromart-backup2/hydromart`,
+     `BACKUP2_OFFSITE_DEST=s3://hydromart-backup2/db`,
      `BACKUP2_S3_ENDPOINT=https://s3.<region>.backblazeb2.com`, `BACKUP2_S3_REGION=<region>` (bagian
      yang sama di endpoint, mis. `us-west-004`), `BACKUP2_S3_ACCESS_KEY_ID=…`,
      `BACKUP2_S3_SECRET_ACCESS_KEY=…`, dan **`BACKUP2_NO_DELETE=1`** (kunci ini tak bisa memangkas; tanpa
