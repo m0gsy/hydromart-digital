@@ -227,8 +227,17 @@ dan `.env` (`env/`), di bucket Backblaze `hydromart-backup2` (wilayah `us-east-0
 disimpan). Semuanya dienkripsi ke sertifikat pemilik sebelum keluar dari server, jadi Backblaze tidak bisa
 membukanya, dan kebijakan privasi menyebutnya begitu. Salinan pertama terverifikasi baca-balik. Kunci di server
 (`BACKUP2_*`) hanya bisa `listBuckets, listFiles, readFiles, writeFiles`: percobaan menghapus ditolak. Kunci
-pengawas hanya bisa `listBuckets, listFiles`. Aturan lifecycle untuk memangkas versi lama hanya bisa dipasang
-di konsol B2.
+pengawas hanya bisa `listBuckets, listFiles`. Yang lama terhapus lewat aturan lifecycle
+bucket (hanya bisa dipasang di konsol B2), dan kebijakan privasi menyebut angkanya, jadi ubah keduanya bersama:
+
+| Awalan                                             | Disembunyikan | Lalu dihapus | Jumlah   |
+| -------------------------------------------------- | ------------- | ------------ | -------- |
+| `db/`, `db-aiweb/`, `env/`, `hydromart` (sisa uji) | 30 hari       | 30 hari      | 60 hari  |
+| `objects-enc/`                                     | 370 hari      | 25 hari      | 395 hari |
+
+Jeda sebelum dihapus itu disengaja: berkas yang **ditimpa** juga dihitung "disembunyikan", jadi pencuri kunci
+server yang menimpa semua cadangan masih menyisakan versi aslinya selama itu. Berkas yang aslinya masih ada
+disalin ulang sendiri setelah salinannya disembunyikan; yang aslinya sudah dihapus tidak.
 
 **Absen yang sudah terlanjur ditolak** karena batas 24 jam masih ada di HP. Aplikasi sejak versi setelah
 1.21.0 mengirimnya lagi sendiri, dan tombol "Kirim sekarang" mencoba lagi semua yang pernah ditolak.
