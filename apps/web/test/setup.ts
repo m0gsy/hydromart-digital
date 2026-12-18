@@ -1,11 +1,24 @@
-import '@testing-library/jest-dom/vitest';
+import * as jestDomMatchers from '@testing-library/jest-dom/matchers';
+import type { TestingLibraryMatchers } from '@testing-library/jest-dom/matchers';
 import { cleanup, configure } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, expect } from 'vitest';
 
 import { id } from '@/lib/dictionaries/id';
 import { insight } from '@/lib/dictionaries/id/insight';
 import { walkIn } from '@/lib/dictionaries/id/opsFixWalkIn';
 import { wa } from '@/lib/dictionaries/id/wa';
+
+// jest-dom's own `@testing-library/jest-dom/vitest` entry imports `vitest` from where jest-dom
+// is installed, the repo root. npm installs vitest 4 under apps/web instead, because one of
+// vitest's optional peers clashes with the puppeteer-core that lighthouse brings to the root.
+// From the root that entry finds no vitest at all, so the matchers and their types are
+// registered here, against the vitest this app runs.
+expect.extend(jestDomMatchers);
+
+declare module 'vitest' {
+  interface Assertion<T = any> extends TestingLibraryMatchers<any, T> {}
+  interface AsymmetricMatchersContaining extends TestingLibraryMatchers<any, any> {}
+}
 
 // Vitest doesn't auto-register RTL cleanup (no globals) — do it once here so
 // mounted trees don't leak across tests.
