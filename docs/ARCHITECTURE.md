@@ -1,6 +1,6 @@
 # Hydromart — Architecture
 
-> Living document. Updated at the end of every milestone (per `.claude/MEMORY_PROTOCOL.md`).
+> Living document: update it in the PR that changes the architecture.
 
 ## 1. Context
 

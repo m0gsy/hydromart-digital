@@ -1,85 +1,43 @@
-# CLAUDE
+# Hydromart
 
-## Project Initialization
+Hydromart runs water-refill depots in Indonesia: a customer app, staff and courier apps, a franchise portal, and HR with attendance and payroll. Most services move real money, stock or pay, and `main` deploys straight to production, so a mistake reaches the depots the same day.
 
-Read the following files in order:
+## Working with the owner
 
-1. .claude/BOOTSTRAP.md
-2. .claude/MASTER_PROMPT.md
-3. .claude/PLUGIN_ORCHESTRATION.md
-4. .claude/EXECUTION_POLICY.md
-5. .claude/ENGINEERING_CONSTITUTION.md
-6. .claude/DESIGN_PRINCIPLES.md
-7. .claude/QUALITY_GATES.md
-8. .claude/MEMORY_PROTOCOL.md
-9. .claude/REVIEW_TEMPLATE.md
-10. .claude/COMMIT_RULES.md
+- Reply to the owner in Indonesian. Code, comments, commits and PRs stay in English.
+- When a decision is the owner's, ask with AskUserQuestion in plain Indonesian and put the recommended option first, because the owner answers popups, not questions buried in a long message.
 
-Then:
+## Checking a change
 
-1. Read all documents under `docs/business/`
-2. Analyze the entire repository
-3. Understand the existing architecture
-4. Identify the current project state
-5. Detect the latest completed milestone
-6. Load Claude Memory
-7. Build an implementation plan
-8. Continue implementation
+CI runs `npm run typecheck`, `npm run lint` and `npm run build` over every workspace, then each workspace's own `test:cov` with its coverage gate. Run the same for every workspace you touched, for example:
 
-Do not begin implementation until initialization is complete.
+```bash
+npm --workspace=@hydromart/order-service run typecheck
+npm --workspace=@hydromart/order-service run lint
+npm --workspace=@hydromart/order-service run test:cov -- --maxWorkers=3
+```
 
----
+- Put `--workspace=` before `run`. Written after it, the flag once reached eslint instead of npm, and the lint passed without checking anything.
+- After changing `packages/access` or `packages/platform`, rebuild it (`npm --workspace=@hydromart/platform run build`), because the other workspaces import its `dist/`, and a stale `dist/` makes typechecks and tests elsewhere pass or fail wrongly.
+- On the owner's laptop, run one heavy job (jest, vitest, tsc, docker) at a time and keep jest at `--maxWorkers=3`. Parallel runs have crashed the 16 GB machine, and coverage suites run side by side fail with timeouts that are not real.
 
-## Resume Behavior
+## Merging and deploying
 
-If previous implementation exists:
+- A merge to `main` deploys to production on its own (CI, then Images, then Deploy to the VPS). Merge only a PR the owner approved in the current task, and by default after 21:00 WIB, when the depots are closed, unless the owner says it can go now.
+- Database migrations do not run on deploy. They run by hand (Actions, Deploy, mode `migrate`) after the new code is already live. So a new column ships one release ahead of the code that reads it: first a PR with only the `migration.sql`, then the PR with `schema.prisma` and the code. Otherwise the new code queries a column that does not exist yet, and checkout can fail for the whole window.
 
-- Analyze the current repository state.
-- Compare implementation with project documentation.
-- Load Claude Memory.
-- Detect the latest completed milestone.
-- Continue from the latest milestone.
-- Never repeat completed work.
-- Never overwrite working functionality without strong engineering justification.
+## Time
 
----
+Every timestamp column is a plain `timestamp(3)` holding UTC, and business days are WIB (Asia/Jakarta). Convert with two hops: `"createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta'`. On its own, `date_trunc('day', "createdAt")` cuts the day at 07:00 WIB.
 
-## Session Behavior
+## Shared checkout
 
-For every new session:
+Several Claude sessions work in this folder at the same time.
 
-- Treat the repository as the single source of truth.
-- Reload project context.
-- Validate previous assumptions.
-- Detect unfinished work.
-- Resume automatically.
+- Do branch work in a git worktree under `.claude/worktrees/`, and stage files by explicit path.
+- Don't run `git add -A`, `commit -a`, `stash`, `switch`, `checkout -- .`, `restore` or `reset --hard` in the shared folder, because they take or destroy another session's uncommitted work.
+- Before removing a worktree, unlink its `node_modules` junctions and check that none are left, then run `git worktree remove` without `--force`. Git on Windows follows junctions, and it has twice deleted thousands of files in other checkouts this way.
 
-Do not restart the project unless explicitly instructed.
+## Public repository
 
----
-
-## Execution Rules
-
-Before writing code:
-
-- Understand the requirement.
-- Analyze dependencies.
-- Analyze architecture.
-- Analyze business rules.
-- Analyze edge cases.
-- Create an implementation plan.
-
-During implementation:
-
-- Follow EXECUTION_POLICY.md.
-- Follow ENGINEERING_CONSTITUTION.md.
-- Follow DESIGN_PRINCIPLES.md.
-- Update Claude Memory after every completed milestone.
-
-Before completion:
-
-- Execute QUALITY_GATES.md.
-- Perform REVIEW_TEMPLATE.md.
-- Follow COMMIT_RULES.md.
-
-Continue implementation until the current milestone is production-ready.
+This repository is public. Never commit `.env` files, keys, database dumps or real customer data such as names, phone numbers and addresses, because anyone can read a pushed file at once, and a later commit does not take it back.
