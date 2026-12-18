@@ -31,6 +31,8 @@ mobile-out-*/
 # Its private half lives off this box and off this repo; the *.pem rule above still catches every other.
 !ops/env-backup-public.pem
 *.key
+# Database dumps: this repository is public, and a dump holds customer data.
+*.sql.gz
 
 # Logs
 logs/
