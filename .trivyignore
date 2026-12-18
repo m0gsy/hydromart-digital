@@ -23,10 +23,10 @@
 # was built on 2026-12-16 and is the newest 22.x alpine tag, so no tag to pin to exists. This gate
 # scans the base tag, not our image: every image we ship asks for 1.38.0-r13 or later by version
 # (docker/node-base.Dockerfile and its copies, apps/web/Dockerfile runtime), so a build that cannot
-# get it fails. Not reachable either way: the compose healthchecks are the only wget calls, and each
-# is a `wget --quiet` of a plain http://127.0.0.1:<port>/ URL, the container's own loopback port,
-# never FTP and never a resumed (-c) download. Temporary entry; the owner's approval is recorded in
-# the pull request.
+# get it fails. Not reachable either way: the only wget calls are the compose healthchecks (each a
+# plain http://127.0.0.1:<port>/ URL, the container's own loopback port) and the scheduler's
+# scripts/scheduler/sweep.sh (plain http:// to the internal services), never FTP and never a resumed
+# (-c) download. Temporary entry; the owner's approval is recorded in the pull request.
 # Delete this line, and the three version requests, once an official node:22.x alpine tag ships
 # busybox 1.38.0-r12 or later (re-scan the tag).
 CVE-2026-124747
