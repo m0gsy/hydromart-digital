@@ -17,7 +17,8 @@ export default defineConfig({
     // Logic tests default to node; render tests opt into jsdom per-file via a
     // `// @vitest-environment jsdom` docblock (keeps the fast path fast).
     environment: 'node',
-    ...(localForks ? { poolOptions: { forks: { minForks: 1, maxForks: localForks } } } : {}),
+    // Vitest 4 dropped `poolOptions` (and `minWorkers`); the worker ceiling is `maxWorkers` for every pool.
+    ...(localForks ? { maxWorkers: localForks } : {}),
     include: ['test/**/*.test.{ts,tsx}'],
     setupFiles: ['test/setup.ts'],
     /*
