@@ -83,11 +83,11 @@ OUT="$(node "$GATE" 2>&1)"
 # ------------------------------------------------------------------------- the PromQL itself
 if ! docker version >/dev/null 2>&1; then
   echo "  SKIPPED — no Docker daemon, so promtool cannot parse the queries here."
-elif ! docker image inspect prom/prometheus:v2.54.1 >/dev/null 2>&1 && ! docker pull -q prom/prometheus:v2.54.1 >/dev/null 2>&1; then
+elif ! docker image inspect prom/prometheus:v3.17.0 >/dev/null 2>&1 && ! docker pull -q prom/prometheus:v3.17.0 >/dev/null 2>&1; then
   echo "  SKIPPED — prom/prometheus is not available (no image, no network)."
 else
   IMAGE="$(sed -n 's/.*image: *\(prom\/prometheus:[^ ]*\).*/\1/p' docker-compose.prod.yml | head -1)"
-  IMAGE="${IMAGE:-prom/prometheus:v2.54.1}"
+  IMAGE="${IMAGE:-prom/prometheus:v3.17.0}"
   # Every expression of every dashboard becomes a recording rule; promtool refuses one it cannot parse.
   node -e '
     const fs = require("fs");
