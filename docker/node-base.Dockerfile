@@ -8,6 +8,10 @@ FROM node:22.24.0-alpine
 # run `node scripts/sync-node-base.mjs`; scripts/check-node-base.mjs fails CI when a copy differs.
 # The block is the Dockerfile text from the FROM line on, with ` AS node-base` added to FROM.
 RUN apk add --no-cache openssl
+# Alpine fixed busybox after node:22.24.0-alpine was built (CVE-2026-124747 in 1.38.0-r12; r13 is
+# current); see .trivyignore. busybox is asked for by version: `apk upgrade` alone is a cached layer
+# that keeps whatever it found the first time, and this way a build without the fix fails instead of shipping.
+RUN apk add --no-cache "busybox>=1.38.0-r13" "busybox-binsh>=1.38.0-r13" "ssl_client>=1.38.0-r13"
 # hr-service pulls in onnxruntime-node, whose install script fetches GPU builds for linux x64.
 ENV ONNXRUNTIME_NODE_INSTALL=skip
 ENV NODE_ENV=production

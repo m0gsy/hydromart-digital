@@ -72,6 +72,9 @@ COPY apps/web ./apps/web
 RUN npm run build -w @hydromart/web
 
 FROM node:22.24.0-alpine AS runtime
+# Alpine fixed busybox after node:22.24.0-alpine was built (CVE-2026-124747); see .trivyignore.
+# busybox by version: a cached `apk upgrade` layer keeps whatever it found the first time.
+RUN apk add --no-cache "busybox>=1.38.0-r13" "busybox-binsh>=1.38.0-r13" "ssl_client>=1.38.0-r13"
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0

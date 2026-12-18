@@ -16,6 +16,21 @@
 # lines that went with them are deleted. node:22.24.0-bookworm-slim (rebuilt 2026-12-09) still
 # carries every Debian package below at the old version, so the face-service entries stay.
 
+# busybox wget heap buffer overflow when it resumes an FTP download (HIGH), first seen by this gate
+# on 2026-12-18 (Security run 50214857433, in main's node:22.23.4-alpine), then in
+# node:22.24.0-alpine (alpine 3.25.1): busybox, busybox-binsh and ssl_client 1.38.0-r9, fixed in
+# 1.38.0-r12. The alpine 3.25 repo has carried 1.38.0-r13 since 2026-12-17, but node:22.24.0-alpine
+# was built on 2026-12-16 and is the newest 22.x alpine tag, so no tag to pin to exists. This gate
+# scans the base tag, not our image: every image we ship asks for 1.38.0-r13 or later by version
+# (docker/node-base.Dockerfile and its copies, apps/web/Dockerfile runtime), so a build that cannot
+# get it fails. Not reachable either way: the compose healthchecks are the only wget calls, and each
+# is a `wget --quiet` of a plain http://127.0.0.1:<port>/ URL, the container's own loopback port,
+# never FTP and never a resumed (-c) download. Temporary entry; the owner's approval is recorded in
+# the pull request.
+# Delete this line, and the three version requests, once an official node:22.x alpine tag ships
+# busybox 1.38.0-r12 or later (re-scan the tag).
+CVE-2026-124747
+
 # linux-pam directory traversal in pam_namespace (HIGH). Debian published
 # 1.5.2-6+deb12u3; the base it reached us through is face-service's
 # node:22.24.0-bookworm-slim (1.5.2-6+deb12u2), which upstream has not rebuilt yet —
