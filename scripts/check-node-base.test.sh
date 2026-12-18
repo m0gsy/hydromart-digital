@@ -39,7 +39,7 @@ sed -i '/services\/hr-service\/package.json/d' "$tmp/docker/node-base.Dockerfile
 expect "a service missing from the base's package.json list" 1 "no COPY of hr-service/package.json"
 
 reset
-sed -i 's/^FROM node-base AS runtime/FROM node:22.23.4-alpine AS runtime/' "$tmp/services/auth-service/Dockerfile"
+sed -i 's/^FROM node-base AS runtime/FROM node:22.24.0-alpine AS runtime/' "$tmp/services/auth-service/Dockerfile"
 expect "a service whose runtime is not on the base" 1 "services/auth-service/Dockerfile: runtime stage is not"
 
 reset

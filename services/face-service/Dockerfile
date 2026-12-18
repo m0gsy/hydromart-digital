@@ -8,7 +8,7 @@
 # own runtime, and the compose healthcheck that will run it can be `node -e fetch(...)`, so
 # there is no curl to install either.
 
-FROM node:22.23.4-bookworm-slim AS builder
+FROM node:22.24.0-bookworm-slim AS builder
 # The onnxruntime-node install script fetches GPU builds for linux x64; this is a CPU engine.
 ENV ONNXRUNTIME_NODE_INSTALL=skip
 WORKDIR /app
@@ -52,10 +52,10 @@ RUN npm prune --omit=dev \
      esac \
   && mkdir -p /app/services/face-service/node_modules
 
-FROM node:22.23.4-bookworm-slim AS runtime
+FROM node:22.24.0-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-# Debian security fixes this tag (debian 12.15, last rebuilt 2026-11-05) does not carry yet, so the
+# Debian security fixes this tag (debian 12.15; rebuilt 2026-12-09, measured 2026-12-18) does not carry yet, so the
 # image we ship takes just these packages from bookworm-security. Each one goes away, with its
 # .trivyignore entry, once the tag carries the fix:
 #   CVE-2026-85091 (zlib gz_vacate, HIGH): zlib1g 1:1.2.13.dfsg-1+deb12u1.

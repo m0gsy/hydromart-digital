@@ -2,7 +2,7 @@
 # Multi-stage build for the Hydromart order-service (deploys to Cloud Run).
 
 # >>> node-base (docker/node-base.Dockerfile; scripts/sync-node-base.mjs writes this) >>>
-FROM node:22.23.4-alpine AS node-base
+FROM node:22.24.0-alpine AS node-base
 # The runtime layer every NestJS service image shares: the production node_modules of the whole
 # workspace, installed once. scripts/sync-node-base.mjs copies everything below the syntax line
 # into each service Dockerfile as its `node-base` stage (so a plain `docker build` of a service
@@ -11,11 +11,6 @@ FROM node:22.23.4-alpine AS node-base
 # run `node scripts/sync-node-base.mjs`; scripts/check-node-base.mjs fails CI when a copy differs.
 # The block is the Dockerfile text from the FROM line on, with ` AS node-base` added to FROM.
 RUN apk add --no-cache openssl
-# Alpine fixed these after the node base tags were built (CVE-2026-107494, -124709, -140044, -38754); see
-# .trivyignore. busybox is asked for by version: `apk upgrade` alone is a cached layer that keeps whatever
-# it found the first time, and this way a build without the fix fails instead of shipping.
-RUN apk upgrade --no-cache libssl3 libcrypto3 \
-  && apk add --no-cache "busybox>=1.37.0-r33" "busybox-binsh>=1.37.0-r33" "ssl_client>=1.37.0-r33"
 # hr-service pulls in onnxruntime-node, whose install script fetches GPU builds for linux x64.
 ENV ONNXRUNTIME_NODE_INSTALL=skip
 ENV NODE_ENV=production
@@ -67,7 +62,7 @@ RUN addgroup -S app && adduser -S app -G app
 USER app
 # <<< node-base <<<
 
-FROM node:22.23.4-alpine AS builder
+FROM node:22.24.0-alpine AS builder
 RUN apk add --no-cache openssl
 WORKDIR /app
 COPY package.json package-lock.json ./
