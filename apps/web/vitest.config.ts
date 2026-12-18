@@ -101,10 +101,19 @@ export default defineConfig({
        *
        * CI reads 75.46 / 82.08 / 51.29 / 75.31, and these sit a point or so under, which is
        * the same ratchet-not-tripwire headroom the note above argues for.
+       *
+       * Vitest 4 (2026-12-18) changed the ruler, not the code. Its V8 coverage reads the syntax
+       * tree instead of mapping line by line, so it counts a branch for every `??`, `&&`, `?.`
+       * and default value. On the same apps/web code, with all 486 test files passing, CI read
+       * branches at 14,777/17,241 = 85.7% under vitest 3.2.7 and 15,990/21,312 = 75.02% under
+       * vitest 4.1.12: 4,071 more branches counted, 1,213 of them already covered. The branch
+       * floor went from 81 to 74.5, the new reading less the half point of headroom above, with
+       * the owner's approval that day. Statements, functions and lines kept their floors;
+       * vitest 4 reads them at 81.35 / 77.81 / 82.35, so they have room to be raised.
        */
       thresholds: {
         statements: 74,
-        branches: 81,
+        branches: 74.5,
         functions: 50,
         lines: 74,
         /*
