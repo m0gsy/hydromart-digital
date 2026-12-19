@@ -26,7 +26,7 @@ cleanup
 printf 'setting = one\n' > "$CONF"
 for c in "$NAME:hydromart" "$OTHER:another-project"; do
   docker run -d --name "${c%%:*}" --label "com.docker.compose.project=${c#*:}" \
-    -v "$CONF:/etc/probe.conf:ro" alpine:3.20 sleep 120 >/dev/null || {
+    -v "$CONF:/etc/probe.conf:ro" alpine:3.25 sleep 120 >/dev/null || {
     echo 'FAIL: could not start the fixture containers'
     exit 1
   }

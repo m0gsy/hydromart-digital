@@ -4,23 +4,36 @@
 # and an upgrade path, and it is deleted the moment upstream ships a fix. This list
 # is the triage record, not a mute button. Anything not listed here still fails CI.
 #
-# What this gate scans is every distinct FROM base: `node:22.23.4-alpine` for all services
-# but face-service, which runs `node:22.23.4-bookworm-slim` — images we consume and do not build.
+# What this gate scans is every distinct FROM base: `node:22.24.0-alpine` for all services
+# but face-service, which runs `node:22.24.0-bookworm-slim` — images we consume and do not build.
 # We cannot patch them; we can only pin a newer tag when one exists, or stop shipping
 # the affected component. Both are noted per entry.
+#
+# 2026-12-18, base moved 22.23.4 -> 22.24.0 (Node.js security releases of 11 Nov and 9 Dec),
+# packages read out of each tag's layers: node:22.24.0-alpine is alpine 3.25.1 with libssl3 and
+# libcrypto3 3.5.10-r0 and busybox 1.38.0-r9, which the alpine 3.25 secdb lists as fixing
+# CVE-2026-14456, -107494, -124709, -140044 and -38754, so those five entries and the apk upgrade
+# lines that went with them are deleted. node:22.24.0-bookworm-slim (rebuilt 2026-12-09) still
+# carries every Debian package below at the old version, so the face-service entries stay.
 
-# openssl DoS via unbounded memory growth. Alpine has published 3.5.8-r0; NO published
-# node base tag carries it yet — measured 2026-08-26 by reading the package out of each
-# image rather than assuming: node:20-alpine 3.5.6-r0, node:22-alpine 3.5.7-r0,
-# node:24-alpine 3.5.7-r0. So there is no tag to pin our way out of this one today.
-# Same reachability argument as the entry above: nothing in these containers terminates
-# TLS — Caddy does, in its own image. Delete this line once any base we can move to ships
-# 3.5.8-r0 or later.
-CVE-2026-14456
+# busybox wget heap buffer overflow when it resumes an FTP download (HIGH), first seen by this gate
+# on 2026-12-18 (Security run 50214857433, in main's node:22.23.4-alpine), then in
+# node:22.24.0-alpine (alpine 3.25.1): busybox, busybox-binsh and ssl_client 1.38.0-r9, fixed in
+# 1.38.0-r12. The alpine 3.25 repo has carried 1.38.0-r13 since 2026-12-17, but node:22.24.0-alpine
+# was built on 2026-12-16 and is the newest 22.x alpine tag, so no tag to pin to exists. This gate
+# scans the base tag, not our image: every image we ship asks for 1.38.0-r13 or later by version
+# (docker/node-base.Dockerfile and its copies, apps/web/Dockerfile runtime), so a build that cannot
+# get it fails. Not reachable either way: the only wget calls are the compose healthchecks (each a
+# plain http://127.0.0.1:<port>/ URL, the container's own loopback port) and the scheduler's
+# scripts/scheduler/sweep.sh (plain http:// to the internal services), never FTP and never a resumed
+# (-c) download. Temporary entry; the owner's approval is recorded in the pull request.
+# Delete this line, and the three version requests, once an official node:22.x alpine tag ships
+# busybox 1.38.0-r12 or later (re-scan the tag).
+CVE-2026-124747
 
 # linux-pam directory traversal in pam_namespace (HIGH). Debian published
 # 1.5.2-6+deb12u3; the base it reached us through is face-service's
-# node:22.23.4-bookworm-slim (1.5.2-6+deb12u2), which upstream has not rebuilt yet —
+# node:22.24.0-bookworm-slim (1.5.2-6+deb12u2), which upstream has not rebuilt yet —
 # first seen by this gate on 2026-11-27. Not reachable here: the bug needs a PAM
 # session (login, su, sshd with pam_namespace), and the face-service container runs
 # `node dist/src/main.js` as the unprivileged `app` user with no login, su or sshd.
@@ -29,7 +42,7 @@ CVE-2026-14456
 CVE-2025-6020
 
 # zstd information disclosure via an uninitialized buffer (HIGH), libzstd1. Debian
-# published 1.5.4+dfsg2-5+deb12u1; face-service's node:22.23.4-bookworm-slim still carries
+# published 1.5.4+dfsg2-5+deb12u1; face-service's node:22.24.0-bookworm-slim still carries
 # 1.5.4+dfsg2-5 and upstream has not rebuilt it yet — first seen by this gate on
 # 2026-11-28 (Security run 46096545829). Not reachable here: nothing in the container
 # calls the system libzstd. The running face-service process maps only glibc, libstdc++,
@@ -41,7 +54,7 @@ CVE-2025-6020
 CVE-2026-124851
 
 # zlib heap buffer overflow in gz_vacate() (HIGH), zlib1g. Debian published
-# 1:1.2.13.dfsg-1+deb12u1 (bookworm-security); face-service's node:22.23.4-bookworm-slim still
+# 1:1.2.13.dfsg-1+deb12u1 (bookworm-security); face-service's node:22.24.0-bookworm-slim still
 # carries 1:1.2.13.dfsg-1 and upstream has not rebuilt it yet: first seen by this gate on
 # 2026-11-30 (Security run 46392454601). This gate scans the base tag, not our image: the
 # face-service runtime stage upgrades zlib1g to the fixed version itself (owner approved this
@@ -53,42 +66,9 @@ CVE-2026-124851
 # node:22.x-bookworm-slim ships zlib1g 1:1.2.13.dfsg-1+deb12u1 or later (re-scan the tag).
 CVE-2026-85091
 
-# Three alpine CVEs (HIGH), first seen by this gate on 2026-12-03, all in node:22.23.4-alpine
-# (alpine 3.24.4): openssl libssl3/libcrypto3 3.5.9-r0 for CVE-2026-107494 (unbounded QUIC
-# frame queueing, DoS; fixed in 3.5.10-r0) and CVE-2026-124709 (QUIC stream memory leak, DoS;
-# fixed in 3.5.9-r2), and busybox, busybox-binsh and ssl_client 1.37.0-r31 for CVE-2026-140044
-# (information disclosure via an unconfigured httpd document root; fixed in 1.37.0-r32). Measured
-# 2026-12-03 by running each image: node:22.23.4-alpine, node:22.23.5-alpine and node:22-alpine
-# (= 22.23.5) all still carry 3.5.9-r0 and r31, so no tag to pin to exists. The alpine repo
-# already offers the fixed packages (`apk list -u` inside node:22.23.4-alpine). This gate scans
-# the base tag, not our image: every image we ship runs `apk upgrade` for exactly these
-# packages (docker/node-base.Dockerfile and its copies, apps/web/Dockerfile runtime), so our
-# images already carry the fixed versions. Not reachable either way: the node binary links no
-# system libssl or libcrypto (`ldd /usr/local/bin/node` shows none; it uses its bundled OpenSSL
-# 3.5.9), Node's QUIC is experimental, off by default and not enabled here, TLS terminates at
-# Caddy in its own image, and no container runs the busybox httpd.
-# Delete these three lines, and the apk upgrade lines in docker/node-base.Dockerfile (then
-# `node scripts/sync-node-base.mjs`) and apps/web/Dockerfile, once an official node:22.x alpine
-# tag ships libssl3/libcrypto3 3.5.10-r0 or later and busybox 1.37.0-r32 or later (re-scan the
-# tag); the base pin moves to that tag.
-CVE-2026-107494
-CVE-2026-124709
-CVE-2026-140044
-
-# busybox ash heap overflow in ifsbreakup(), DoS (HIGH), first seen by this gate on 2026-12-17 (CI run
-# 50005233653) in node:22.23.4-alpine: busybox, busybox-binsh and ssl_client 1.37.0-r31, fixed in
-# 1.37.0-r33. Same case as CVE-2026-140044 above: this gate scans the base tag, not our image, and every
-# image we ship asks for 1.37.0-r33 or later by version (docker/node-base.Dockerfile and its copies,
-# apps/web/Dockerfile runtime), so a build that cannot get it fails. The flaw is in the shell's word
-# splitting; the containers start node directly and no request reaches a shell. Temporary entry; the
-# owner's approval is recorded in the pull request.
-# Delete this line, and the three version requests, together with the three above: once an official
-# node:22.x alpine tag ships busybox 1.37.0-r33 or later (re-scan the tag).
-CVE-2026-38754
-
 # Two Debian CVEs (HIGH), first seen by this gate on 2026-12-11 (Security run 48775163007), both
-# in face-service's node:22.23.4-bookworm-slim (debian 12.15), which upstream last rebuilt on
-# 2026-11-05 and has not rebuilt since: util-linux 2.38.1-5+deb12u3 (bsdutils, libblkid1,
+# in face-service's node:22.24.0-bookworm-slim (debian 12.15), whose 2026-12-09 rebuild still
+# carries the unfixed packages: util-linux 2.38.1-5+deb12u3 (bsdutils, libblkid1,
 # libmount1, libsmartcols1, libuuid1, mount, util-linux, util-linux-extra) for CVE-2026-53613
 # (TOCTOU in the mount program via an ancestor directory swap on the target; fixed in
 # 2.38.1-5+deb12u4, DLA-4976-1), and glibc 2.36-9+deb12u14 (libc6, libc-bin) for CVE-2026-136270
@@ -108,7 +88,7 @@ CVE-2026-53613
 CVE-2026-136270
 
 # shadow-utils local privilege escalation via AccountsService (HIGH), first seen by this gate on
-# 2026-12-17 (CI run 49994243114) in face-service's node:22.23.4-bookworm-slim: `login`
+# 2026-12-17 (CI run 49994243114) in face-service's node:22.24.0-bookworm-slim: `login`
 # 1:4.13+dfsg1-1+deb12u2, fixed in 1:4.13.1+dfsg1-0+deb12u1 (bookworm-security). This gate scans the
 # base tag, not our image: the face-service runtime stage upgrades `login` and `passwd` itself
 # (services/face-service/Dockerfile). It is a local escalation that needs code execution as the

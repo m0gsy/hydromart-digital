@@ -52,8 +52,8 @@ echo "rebuild-stale: ${#SERVICES[@]} service(s), batch size ${BATCH}"
 df -h / | awk 'NR==2{print "  disk: "$4" free ("$5" used)"}'
 
 # Warm every base image ONCE — each distinct `FROM` in the Dockerfiles (the same list
-# security.yml scans), not one hard-coded name: the services are on node:22.23.4-alpine and
-# face-service on node:22.23.4-bookworm-slim, and this used to warm a node:20-alpine nothing
+# security.yml scans), not one hard-coded name: the services are on node:22.24.0-alpine and
+# face-service on node:22.24.0-bookworm-slim, and this used to warm a node:20-alpine nothing
 # used any more. Without the warm-up every parallel batch re-fetches the manifests from Docker
 # Hub at the same time — that contention is what triggers "TLS handshake timeout". Retry,
 # since the registry is flaky under load.

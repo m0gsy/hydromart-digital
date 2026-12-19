@@ -974,7 +974,7 @@ services:
   # now follows the same PRICING_TZ the services use, so one variable moves all of them.
   scheduler:
     <<: *svc
-    image: alpine:3.20
+    image: alpine:3.25
     mem_limit: 64m
     cpus: 0.25
     environment:
