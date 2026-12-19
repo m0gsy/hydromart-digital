@@ -3,7 +3,7 @@
 #
 #   bash scripts/check-alertmanager-config.sh
 #
-# Four things, against the same image production runs (prom/alertmanager:v0.27.0):
+# Four things, against the same image production runs (prom/alertmanager:v0.35.1):
 #   1. `amtool check-config` accepts it (merge keys, both receivers).
 #   2. ROUTING: a critical alert reaches BOTH receivers, a warning and an unlabelled alert reach only the
 #      primary. A second channel that also swallowed warnings, or that replaced the first instead of
@@ -20,7 +20,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
 
-IMAGE="prom/alertmanager:v0.27.0"
+IMAGE="prom/alertmanager:v0.35.1"
 fails=0
 ok() { echo "  ok   $1"; }
 bad() {

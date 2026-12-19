@@ -1360,5 +1360,5 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d alertmanag
 - **View state:** Prometheus `Alerts` tab at `127.0.0.1:9090` (SSH-tunnel), or
   Alertmanager UI at `127.0.0.1:9093`. Both are loopback-only.
 - **Validate after editing rules/config:**
-  `docker run --rm --entrypoint promtool -v "$PWD/ops:/ops:ro" prom/prometheus:v2.54.1 check rules /ops/alert-rules.yml`
-  and `... --entrypoint amtool ... prom/alertmanager:v0.27.0 check-config /ops/alertmanager.yml`.
+  `docker run --rm --entrypoint promtool -v "$PWD/ops:/ops:ro" prom/prometheus:v3.17.0 check rules /ops/alert-rules.yml`
+  and `... --entrypoint amtool ... prom/alertmanager:v0.35.1 check-config /ops/alertmanager.yml`.

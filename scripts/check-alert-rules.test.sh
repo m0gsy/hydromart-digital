@@ -20,7 +20,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 IMAGE="$(sed -n 's/.*image: *\(prom\/prometheus:[^ ]*\).*/\1/p' docker-compose.prod.yml | head -1)"
-IMAGE="${IMAGE:-prom/prometheus:v2.54.1}"
+IMAGE="${IMAGE:-prom/prometheus:v3.17.0}"
 
 fails=0
 echo "alert rules:"

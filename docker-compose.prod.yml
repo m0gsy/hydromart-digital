@@ -1018,7 +1018,7 @@ services:
   # loopback only — reach the UI via SSH tunnel, never expose to the internet.
   prometheus:
     logging: *logging
-    image: prom/prometheus:v2.54.1
+    image: prom/prometheus:v3.17.0
     restart: unless-stopped
     mem_limit: 512m
     cpus: 1.0
@@ -1042,7 +1042,7 @@ services:
   # because nothing recorded host state at the time it happened.
   node-exporter:
     logging: *logging
-    image: prom/node-exporter:v1.8.2
+    image: prom/node-exporter:v1.13.1
     restart: unless-stopped
     mem_limit: 128m
     cpus: 0.25
@@ -1065,7 +1065,7 @@ services:
   # someone can see it being approached), replication lag, slow-query and deadlock counts.
   postgres-exporter:
     logging: *logging
-    image: prometheuscommunity/postgres-exporter:v0.15.0
+    image: prometheuscommunity/postgres-exporter:v0.21.1
     restart: unless-stopped
     mem_limit: 128m
     cpus: 0.25
@@ -1078,7 +1078,7 @@ services:
   # counter. H-34 gives every container a ceiling; this is what tells you one was hit.
   cadvisor:
     logging: *logging
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
     restart: unless-stopped
     mem_limit: 256m
     cpus: 0.5
@@ -1097,7 +1097,7 @@ services:
   # container fails to start, which is the honest signal that alerting is unset.
   alertmanager:
     logging: *logging
-    image: prom/alertmanager:v0.27.0
+    image: prom/alertmanager:v0.35.1
     restart: unless-stopped
     # N12: without --web.external-url Alertmanager builds notification links from the
     # CONTAINER's hostname — `http://<container-id>:9093/#/alerts` — which Discord refuses
@@ -1127,7 +1127,7 @@ services:
   # any SSH tunnel, reached admin/admin. Generate one with scripts/generate-secrets.sh.
   grafana:
     logging: *logging
-    image: grafana/grafana:11.2.0
+    image: grafana/grafana:12.4.17
     restart: unless-stopped
     mem_limit: 384m
     cpus: 0.5
