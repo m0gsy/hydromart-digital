@@ -1,6 +1,8 @@
 // Cross-depot assignment, driven over real HTTP against the production-shaped Docker stack.
 //
 //   docker compose -p dapr -f docker-compose.yml -f docker-compose.test.yml up -d --build postgres auth customer product depot hr gateway
+//   (DB-1: the services in that stack log in as their own roles, and a fresh postgres has none. Once the databases
+//    are migrated, make them: COMPOSE_PROJECT_NAME=dapr node test/integration/db-roles.mjs -- then restart the services)
 //   node scripts/depot-assignment-flows.mjs
 //
 // What it proves, in the order a lent employee lives it:
