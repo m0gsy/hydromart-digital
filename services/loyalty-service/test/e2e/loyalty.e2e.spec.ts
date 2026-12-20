@@ -155,6 +155,35 @@ describe('Loyalty HTTP flows (e2e)', () => {
     expect(res.body).toMatchObject({ pointsBalance: 60, lifetimePoints: 60 });
   });
 
+  /*
+   * VOID-1. order-service finishes its outbox row on any 2xx whose body carries a numeric
+   * `pointsEarned`, and tells the customer only when it is above zero. An award that arrives
+   * after its void must therefore answer exactly like an order that earned nothing — not an
+   * error, which would be retried forever, and not a made-up number.
+   */
+  it('answers an award that arrives after its void with zero points, not an error (VOID-1)', async () => {
+    const customerId = randomUUID();
+    const orderId = randomUUID();
+    await request(server())
+      .post('/api/v1/loyalty/internal/reverse-earn')
+      .set(internal(INTERNAL_KEY))
+      .send({ customerId, orderId, reason: 'Penjualan konter dibatalkan' })
+      .expect(201);
+
+    const res = await request(server())
+      .post('/api/v1/loyalty/earn')
+      .set(internal(INTERNAL_KEY))
+      .send({ customerId, orderId, subtotal: 60000 })
+      .expect(201);
+
+    expect(res.body).toMatchObject({
+      pointsEarned: 0,
+      tierUpgradedTo: null,
+      pointsBalance: 0,
+      lifetimePoints: 0,
+    });
+  });
+
   it('rejects a zero-delta adjustment (validation) and enforces adjust roles', async () => {
     await request(server())
       .post('/api/v1/loyalty/adjust')

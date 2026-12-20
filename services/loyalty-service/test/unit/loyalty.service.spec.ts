@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
+import { Logger } from '@nestjs/common';
 import { SettingRow } from '@hydromart/platform';
 
 import { InvalidAdjustmentError } from '../../src/domain/errors';
 import { MembershipTier } from '../../src/domain/membership';
-import { PointsTxnType } from '../../src/domain/points';
+import { PointsTxnType, REVERSED_BEFORE_EARN_REASON } from '../../src/domain/points';
 import { LoyaltyService } from '../../src/application/services/loyalty.service';
 import {
   InMemoryCustomerDirectory,
@@ -139,6 +140,149 @@ describe('LoyaltyService.reverseEarnForOrder', () => {
   });
 });
 
+/*
+ * VOID-1. A sale voided at the counter asks loyalty to take back the points it earned. The
+ * award itself is an outbox delivery and can still be in flight, so the void can arrive FIRST:
+ * it found no EARN, did nothing and left no trace — and the award then landed and kept the
+ * points of a sale that no longer existed. The void now leaves a zero-point tombstone, and an
+ * award for an order that has one is refused.
+ */
+describe('LoyaltyService — a void that arrives before its award (VOID-1)', () => {
+  let repo: InMemoryLoyaltyRepository;
+  let service: LoyaltyService;
+
+  beforeEach(() => {
+    repo = new InMemoryLoyaltyRepository();
+    service = new LoyaltyService(repo, buildTestConfig(), new InMemoryCustomerDirectory());
+  });
+
+  it('leaves a zero-point tombstone and changes neither balance, lifetime nor tier', async () => {
+    await service.reward('cust-1', 6000, 'seed'); // 6000 lifetime points → GOLD
+    const before = await service.getAccount('cust-1');
+    const orderId = randomUUID();
+
+    const after = await service.reverseEarnForOrder('cust-1', orderId, 'Penjualan konter dibatalkan');
+
+    expect(after).toEqual(before); // not even `updatedAt` moved: the account row was not written
+    expect(after).toMatchObject({
+      pointsBalance: 6000,
+      lifetimePoints: 6000,
+      tier: MembershipTier.GOLD,
+    });
+    expect(repo.txns.filter((t) => t.orderId === orderId)).toEqual([
+      expect.objectContaining({
+        type: PointsTxnType.ADJUST,
+        customerId: 'cust-1',
+        points: 0,
+        reason: REVERSED_BEFORE_EARN_REASON,
+      }),
+    ]);
+  });
+
+  it('refuses the award that was still in flight: nothing earned, net zero', async () => {
+    const orderId = randomUUID();
+    await service.reverseEarnForOrder('cust-1', orderId, 'sale voided');
+
+    const award = await service.earnForOrder('cust-1', orderId, 60000);
+
+    // The answer of an order that earned nothing, so order-service finishes the outbox row
+    // (a 2xx with `pointsEarned: 0`) instead of retrying it, and sends no "you earned" message.
+    expect(award).toMatchObject({ pointsEarned: 0, alreadyEarned: false, tierUpgradedTo: null });
+    expect(award.account).toMatchObject({
+      pointsBalance: 0,
+      lifetimePoints: 0,
+      tier: MembershipTier.REGULAR,
+    });
+    expect(repo.txns.filter((t) => t.type === PointsTxnType.EARN)).toHaveLength(0);
+    expect(repo.txns.reduce((sum, t) => sum + t.points, 0)).toBe(0);
+    expect(await service.getAccount('cust-1')).toMatchObject({ pointsBalance: 0, lifetimePoints: 0 });
+  });
+
+  it('logs the refusal, and refuses every retry of the award the same way', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const orderId = randomUUID();
+      await service.reverseEarnForOrder('cust-1', orderId, 'sale voided');
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await expect(service.earnForOrder('cust-1', orderId, 60000)).resolves.toMatchObject({
+          pointsEarned: 0,
+        });
+      }
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(orderId));
+      expect(repo.txns.filter((t) => t.orderId === orderId)).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('leaves one tombstone however often the void is replayed', async () => {
+    const orderId = randomUUID();
+    await service.reverseEarnForOrder('cust-1', orderId, 'sale voided');
+    await service.reverseEarnForOrder('cust-1', orderId, 'sale voided');
+    expect(repo.txns.filter((t) => t.orderId === orderId)).toHaveLength(1);
+  });
+
+  it('only closes the door on that order', async () => {
+    await service.reverseEarnForOrder('cust-1', randomUUID(), 'sale voided');
+    const other = await service.earnForOrder('cust-1', randomUUID(), 60000);
+    expect(other.pointsEarned).toBe(60);
+    expect(other.account.pointsBalance).toBe(60);
+  });
+
+  // The void looked, found nothing, and the award committed before the void wrote. What the
+  // void does is decided where it writes, not off its own earlier look — or the points stay.
+  it('takes back an award that landed between the void’s look and its write', async () => {
+    const orderId = randomUUID();
+    await service.earnForOrder('cust-1', orderId, 60000);
+    jest.spyOn(repo, 'findEarnByOrder').mockResolvedValueOnce(null); // the void's look, too early
+
+    const after = await service.reverseEarnForOrder('cust-1', orderId, 'sale voided');
+
+    expect(after).toMatchObject({ pointsBalance: 0, lifetimePoints: 0 });
+    expect(
+      repo.txns.filter((t) => t.orderId === orderId && t.type === PointsTxnType.ADJUST),
+    ).toEqual([expect.objectContaining({ points: -60 })]);
+  });
+
+  // `earnForOrder` never writes an EARN below one point, so such a row is a defect, not a sale
+  // that earned. The void has nothing to take back from it and writes nothing over it.
+  it('leaves an EARN that took nothing alone', async () => {
+    const orderId = randomUUID();
+    const account = await service.getAccount('cust-1');
+    repo.txns.push({
+      id: randomUUID(),
+      customerId: 'cust-1',
+      type: PointsTxnType.EARN,
+      points: 0,
+      orderId,
+      reason: null,
+      expiresAt: null,
+      expired: false,
+      createdAt: new Date(),
+    });
+
+    await expect(service.reverseEarnForOrder('cust-1', orderId, 'sale voided')).resolves.toEqual(
+      account,
+    );
+    expect(repo.txns.filter((t) => t.type === PointsTxnType.ADJUST)).toHaveLength(0);
+  });
+
+  it('keeps the tombstone out of the points history and out of its total', async () => {
+    await service.earnForOrder('cust-1', randomUUID(), 60000);
+    await service.reverseEarnForOrder('cust-1', randomUUID(), 'voided before its award');
+    // A referral void that found no reward yet also writes a zero-point row. It has no order,
+    // so it is not this tombstone and stays where it always was.
+    await service.reverseReferralReward('cust-1', `referral:${randomUUID()}:referrer`);
+
+    const page = await service.listTransactions('cust-1');
+
+    expect(page.total).toBe(2);
+    expect(page.items.some((t) => t.reason === REVERSED_BEFORE_EARN_REASON)).toBe(false);
+    expect(page.items.some((t) => t.type === PointsTxnType.ADJUST && t.orderId === null)).toBe(true);
+  });
+});
+
 describe('LoyaltyService', () => {
   let repo: InMemoryLoyaltyRepository;
   let service: LoyaltyService;
@@ -261,13 +405,17 @@ describe('LoyaltyService', () => {
       expect(repo.txns.filter((t) => t.type === PointsTxnType.ADJUST)).toHaveLength(1);
     });
 
-    // An anonymous counter sale, or one below the earn threshold, never awarded anything.
-    // Reversing it is a no-op, not an error — the void must not fail on it.
-    it('is a no-op for an order that never earned', async () => {
+    // A sale below the earn threshold never awarded anything. Reversing it must not fail the
+    // void and must not move the account. VOID-1: it is no longer traceless — "no EARN yet"
+    // may be an award still in flight — so it leaves one zero-point tombstone, not a debit.
+    it('leaves the account alone for an order that never earned, and a tombstone for it', async () => {
       await service.earnForOrder('cust-1', randomUUID(), 60000);
-      const account = await service.reverseEarnForOrder('cust-1', randomUUID(), 'Batal');
+      const orderId = randomUUID();
+      const account = await service.reverseEarnForOrder('cust-1', orderId, 'Batal');
       expect(account.pointsBalance).toBe(60);
-      expect(repo.txns.filter((t) => t.type === PointsTxnType.ADJUST)).toHaveLength(0);
+      expect(repo.txns.filter((t) => t.type === PointsTxnType.ADJUST)).toEqual([
+        expect.objectContaining({ orderId, points: 0 }),
+      ]);
     });
   });
 

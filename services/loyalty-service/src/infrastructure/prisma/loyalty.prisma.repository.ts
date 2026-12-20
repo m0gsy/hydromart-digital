@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { InvalidAdjustmentError, RewardAlreadyGrantedError } from '../../domain/errors';
 import { MembershipTier } from '../../domain/membership';
-import { PointsTxnType } from '../../domain/points';
+import { PointsTxnType, REVERSED_BEFORE_EARN_REASON } from '../../domain/points';
 import {
   AccountMutation,
   EarnMutation,
@@ -63,6 +63,21 @@ function rejectOnMissingRow(error: unknown): never {
 /** Prisma unique-constraint violation (P2002), detected without importing the client namespace. */
 function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string })?.code === 'P2002';
+}
+
+/**
+ * VOID-1: one order's earn and its reversal decide one at a time.
+ *
+ * `@@unique([orderId, type])` cannot: an EARN and the ADJUST that undoes it are different types,
+ * so two transactions can each find the other's row missing and both insert. It is an advisory
+ * lock because, when the void comes first, there is no row of this order to lock, and it is keyed
+ * on the order, not the account, because the two calls name their customer separately. Taken
+ * FIRST and released with the transaction, so every read after it sees what the previous holder
+ * committed (READ COMMITTED snapshots per statement). Same pattern as payout-service
+ * `withdrawWithDebit`.
+ */
+function lockOrder(tx: Prisma.TransactionClient, orderId: string): Promise<number> {
+  return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`loyalty-order:${orderId}`}, 0))`;
 }
 
 @Injectable()
@@ -151,11 +166,23 @@ export class LoyaltyPrismaRepository implements LoyaltyRepository {
    * at-least-once, so the loser is not an edge case; it is the retry doing its job. The
    * winner's credit IS the intended outcome, so the loser reads the account back and
    * reports it, which is exactly what `alreadyEarned` already means one layer up.
+   *
+   * VOID-1: the earn takes the order lock and looks for the order's reversal inside the same
+   * transaction as its write. A void that got here first left a zero-point tombstone, and
+   * crediting the sale after that would keep the points of a sale that was undone; null means
+   * "refused, nothing written". The same lock is why a void arriving at the same moment either
+   * sees this EARN and takes it back, or is seen here first.
    */
-  async recordEarn(m: EarnMutation): Promise<LoyaltyAccountRecord> {
-    const [, account] = await this.prisma
-      .$transaction([
-        this.prisma.pointsTransaction.create({
+  async recordEarn(m: EarnMutation): Promise<LoyaltyAccountRecord | null> {
+    return this.prisma
+      .$transaction(async (tx) => {
+        await lockOrder(tx, m.orderId);
+        const reversed = await tx.pointsTransaction.findUnique({
+          where: { orderId_type: { orderId: m.orderId, type: PrismaTxnType.ADJUST } },
+          select: { id: true },
+        });
+        if (reversed) return null;
+        await tx.pointsTransaction.create({
           data: {
             accountId: m.accountId,
             customerId: m.customerId,
@@ -165,15 +192,16 @@ export class LoyaltyPrismaRepository implements LoyaltyRepository {
             reason: m.reason,
             expiresAt: m.expiresAt,
           },
-        }),
-        this.prisma.loyaltyAccount.update({
+        });
+        const account = await tx.loyaltyAccount.update({
           where: { id: m.accountId },
           data: {
             pointsBalance: { increment: m.points },
             lifetimePoints: { increment: m.lifetimeDelta },
           },
-        }),
-      ])
+        });
+        return this.toAccount(account);
+      })
       .catch(async (error: unknown) => {
         if (!isUniqueViolation(error)) throw error;
         /*
@@ -188,12 +216,10 @@ export class LoyaltyPrismaRepository implements LoyaltyRepository {
          */
         // Nothing was written by this call — the whole transaction rolled back — so the
         // account as it stands is the winner's, points included.
-        return [
-          null,
+        return this.toAccount(
           await this.prisma.loyaltyAccount.findUniqueOrThrow({ where: { id: m.accountId } }),
-        ] as const;
+        );
       });
-    return this.toAccount(account as AccountRow);
   }
 
   async recordAdjustment(
@@ -250,14 +276,22 @@ export class LoyaltyPrismaRepository implements LoyaltyRepository {
     page: number,
     limit: number,
   ): Promise<{ items: PointsTransactionRecord[]; total: number }> {
+    // VOID-1: the zero-point row an order leaves when it was reversed before it earned is
+    // bookkeeping, not something the customer was given or lost; listed, it would read as a
+    // line of "0 poin" against an order. Matched by shape, never by its note — erasing a
+    // customer (UU PDP) blanks every note, and the row must stay hidden after that.
+    const where: Prisma.PointsTransactionWhereInput = {
+      customerId,
+      NOT: { type: PrismaTxnType.ADJUST, orderId: { not: null }, points: 0 },
+    };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.pointsTransaction.findMany({
-        where: { customerId },
+        where,
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
-      this.prisma.pointsTransaction.count({ where: { customerId } }),
+      this.prisma.pointsTransaction.count({ where }),
     ]);
     return { items: rows.map((r) => this.toTxn(r)), total };
   }
@@ -288,32 +322,60 @@ export class LoyaltyPrismaRepository implements LoyaltyRepository {
      * already spent the points still owes the reversal, and refusing would leave a voided
      * sale's points in circulation forever. Lifetime comes back too (floored at zero), so
      * the sale stops counting towards a tier it no longer supports.
+     *
+     * VOID-1: what the order earned is read HERE, under the order lock, not taken from the
+     * caller — the award is an outbox delivery and may land between the service's look and this
+     * write, and a void that acted on a stale "nothing earned" would leave that award's points
+     * standing. With no EARN yet the void leaves a zero-point tombstone on the same ADJUST
+     * slot, so the one-row-per-order index also makes a replayed void a no-op, and
+     * `recordEarn` refuses the award when it does arrive. A tombstone touches no account column:
+     * no balance, no lifetime, no tier.
      */
+    let accountId = m.accountId;
     try {
-      await this.prisma.$transaction([
-        this.prisma.pointsTransaction.create({
+      accountId = await this.prisma.$transaction(async (tx) => {
+        await lockOrder(tx, m.orderId);
+        const earn = await tx.pointsTransaction.findUnique({
+          where: { orderId_type: { orderId: m.orderId, type: PrismaTxnType.EARN } },
+        });
+        if (!earn) {
+          await tx.pointsTransaction.create({
+            data: {
+              accountId: m.accountId,
+              customerId: m.customerId,
+              type: PrismaTxnType.ADJUST,
+              orderId: m.orderId,
+              points: 0,
+              reason: REVERSED_BEFORE_EARN_REASON,
+            },
+          });
+          return m.accountId;
+        }
+        // LOY-7: the account and customer come off the EARN row, whatever the caller named.
+        await tx.pointsTransaction.create({
           data: {
-            accountId: m.accountId,
-            customerId: m.customerId,
+            accountId: earn.accountId,
+            customerId: earn.customerId,
             type: PrismaTxnType.ADJUST,
             orderId: m.orderId,
-            points: -m.points,
+            points: -earn.points,
             reason: m.reason,
           },
-        }),
+        });
         // S3: close the sale's EARN lot so the expiry sweep cannot debit it a second time.
-        this.prisma.pointsTransaction.updateMany({
+        await tx.pointsTransaction.updateMany({
           where: { orderId: m.orderId, type: PrismaTxnType.EARN, expired: false },
           data: { expired: true },
-        }),
-        this.prisma.$executeRaw`
+        });
+        await tx.$executeRaw`
           UPDATE "loyalty_accounts"
-             SET "pointsBalance" = GREATEST(0, "pointsBalance" - ${m.points}),
-                 "lifetimePoints" = GREATEST(0, "lifetimePoints" - ${m.points}),
+             SET "pointsBalance" = GREATEST(0, "pointsBalance" - ${earn.points}),
+                 "lifetimePoints" = GREATEST(0, "lifetimePoints" - ${earn.points}),
                  "updatedAt" = NOW()
-           WHERE "id" = ${m.accountId}
-        `,
-      ]);
+           WHERE "id" = ${earn.accountId}
+        `;
+        return earn.accountId;
+      });
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) {
         throw error;
@@ -321,7 +383,7 @@ export class LoyaltyPrismaRepository implements LoyaltyRepository {
       // Already reversed. The account as it stands IS the answer the caller wanted.
     }
     const account = await this.prisma.loyaltyAccount.findUniqueOrThrow({
-      where: { id: m.accountId },
+      where: { id: accountId },
     });
     return this.toAccount(account);
   }
