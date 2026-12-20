@@ -13,6 +13,7 @@ import {
   InventoryItemType,
   MAX_STOCK_UNITS,
   OwnershipType,
+  ReservationStatus,
   StockMovementType,
   available,
   isLowStock,
@@ -608,12 +609,15 @@ export class InventoryService {
    * products the depot does not stock are skipped (never block checkout). If any
    * stocked product lacks enough sellable stock (quantity - reserved), the whole
    * reservation is rejected (InsufficientStockError) before any hold is written.
-   * Idempotent per order: a line already reserved for this order is a no-op.
+   * Idempotent per order: a line already reserved for this order is a no-op. A hold the
+   * order gave back (RELEASED: rerouted away and now back, or released by a failed checkout
+   * attempt before its retry) is not a hold, so it is taken again under the same check.
    *
    * INV-2: two concurrent checkouts cannot both take the last unit. `reserveAtomic` locks every
    * line FOR UPDATE, re-checks availability under the lock and writes all holds in one
    * transaction. The `findReservation` pre-check above only spares a retry the work; a retry
-   * that slips past it still cannot hold twice (the unique (item, order) hold rolls it back).
+   * that slips past it still cannot hold twice (the unique (item, order) hold rolls it back,
+   * and taking back a released hold is a compare-and-set on RELEASED).
    */
   async reserveForOrder(
     depotId: string,
@@ -634,6 +638,7 @@ export class InventoryService {
       productId: string;
       quantity: number;
       line: InventoryItemRecord;
+      retake: boolean;
     }[] = [];
 
     const lines = await this.lineIndex(depotId, items);
@@ -646,19 +651,22 @@ export class InventoryService {
         skipped.push(productId);
         continue;
       }
-      // Already held for this order (retry) — report reserved, don't double-hold.
-      if (await this.inventory.findReservation(line.id, orderId)) {
+      // Already held for this order (retry), or already sold under it — report reserved, don't
+      // double-hold. A RELEASED row is neither: the order gave that hold back, so it is planned
+      // again and `reserveAtomic` re-activates the row instead of inserting a second one.
+      const held = await this.inventory.findReservation(line.id, orderId);
+      if (held && held.status !== ReservationStatus.RELEASED) {
         reserved.push(productId);
         continue;
       }
-      plans.push({ itemId: line.id, productId, quantity, line });
+      plans.push({ itemId: line.id, productId, quantity, line, retake: held !== null });
     }
 
     if (plans.length > 0) {
       // The availability re-check + all holds happen in one serializable, row-locked
       // transaction, so concurrent orders can't both claim the last unit (all-or-nothing).
       const { shortfalls } = await this.inventory.reserveAtomic(
-        plans.map((p) => ({ itemId: p.itemId, quantity: p.quantity })),
+        plans.map((p) => ({ itemId: p.itemId, quantity: p.quantity, retake: p.retake })),
         orderId,
       );
       if (shortfalls.length > 0) {

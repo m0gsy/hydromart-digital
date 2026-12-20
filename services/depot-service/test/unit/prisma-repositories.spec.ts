@@ -30,7 +30,11 @@ import {
   StockMovementType,
 } from '../../src/domain/inventory';
 import { GallonCondition } from '../../src/domain/gallon-return';
-import { InventoryQuantityOutOfRangeError, NegativeStockError } from '../../src/domain/errors';
+import {
+  InventoryQuantityOutOfRangeError,
+  NegativeStockError,
+  ReservationChangedError,
+} from '../../src/domain/errors';
 
 // Unit-tests every depot-service Prisma repository against a per-model jest.fn() mock of
 // PrismaService. No real database, no testcontainers: each test asserts the EXACT prisma call
@@ -2666,6 +2670,59 @@ describe('InventoryPrismaRepository', () => {
         { itemId: 'b', orderId: 'ord-1', quantity: 1 },
       ],
     });
+  });
+
+  // Rerouted A -> B -> A: the row the order left at A says RELEASED. It is taken back in place
+  // (same slot, the new quantity, a fresh createdAt), never inserted a second time.
+  it('reserveAtomic takes a released hold back instead of inserting a second row', async () => {
+    $queryRaw.mockResolvedValue([
+      { id: 'a', quantity: 10, reserved: 0 },
+      { id: 'b', quantity: 10, reserved: 0 },
+    ]);
+    stockReservation.updateMany.mockResolvedValue({ count: 1 });
+    const out = await repo.reserveAtomic(
+      [
+        { itemId: 'b', quantity: 1 },
+        { itemId: 'a', quantity: 2, retake: true },
+      ],
+      'ord-1',
+    );
+    expect(out).toEqual({ shortfalls: [] });
+    expect($executeRaw).toHaveBeenCalledTimes(1);
+    expect(stockReservation.createMany).toHaveBeenCalledWith({
+      data: [{ itemId: 'b', orderId: 'ord-1', quantity: 1 }],
+    });
+    expect(stockReservation.updateMany).toHaveBeenCalledWith({
+      where: { itemId: 'a', orderId: 'ord-1', status: ReservationStatus.RELEASED },
+      data: { status: ReservationStatus.ACTIVE, quantity: 2, createdAt: expect.any(Date) },
+    });
+  });
+
+  it('reserveAtomic inserts nothing when every line is a retake', async () => {
+    $queryRaw.mockResolvedValue([{ id: 'a', quantity: 10, reserved: 0 }]);
+    stockReservation.updateMany.mockResolvedValue({ count: 1 });
+    await repo.reserveAtomic([{ itemId: 'a', quantity: 2, retake: true }], 'ord-1');
+    expect(stockReservation.createMany).not.toHaveBeenCalled();
+    expect(stockReservation.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  // The other call took the row back first: this one must not count the units again, so it
+  // throws inside the transaction and its increment rolls back with it.
+  it('reserveAtomic throws when another call took the released hold back first', async () => {
+    $queryRaw.mockResolvedValue([{ id: 'a', quantity: 10, reserved: 0 }]);
+    stockReservation.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      repo.reserveAtomic([{ itemId: 'a', quantity: 2, retake: true }], 'ord-1'),
+    ).rejects.toBeInstanceOf(ReservationChangedError);
+  });
+
+  // A retake is still checked for stock first: short means nothing is written at all.
+  it('reserveAtomic does not take a released hold back when the stock is gone', async () => {
+    $queryRaw.mockResolvedValue([{ id: 'a', quantity: 2, reserved: 2 }]);
+    const out = await repo.reserveAtomic([{ itemId: 'a', quantity: 2, retake: true }], 'ord-1');
+    expect(out).toEqual({ shortfalls: [{ itemId: 'a', requested: 2, available: 0 }] });
+    expect(stockReservation.updateMany).not.toHaveBeenCalled();
+    expect($executeRaw).not.toHaveBeenCalled();
   });
 
   // B-5: settle used to read the status OUTSIDE the transaction and then update on `id`

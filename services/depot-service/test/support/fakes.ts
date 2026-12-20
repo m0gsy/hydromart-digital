@@ -5,7 +5,7 @@ import { SettingRow, SettingsCache } from '@hydromart/platform';
 
 import type { DepotOwnerShare } from '../../src/domain/depot-owners';
 import { InventoryItemType } from '../../src/domain/inventory';
-import { NegativeStockError } from '../../src/domain/errors';
+import { NegativeStockError, ReservationChangedError } from '../../src/domain/errors';
 import { PricingRuleRecord } from '../../src/domain/pricing-rule';
 import { DepotConfigService } from '../../src/config/depot-config.service';
 import {
@@ -569,7 +569,7 @@ export class InMemoryInventoryRepository implements InventoryRepository {
     return r ? { ...r } : null;
   }
   async reserveAtomic(
-    plans: { itemId: string; quantity: number }[],
+    plans: { itemId: string; quantity: number; retake?: boolean }[],
     orderId: string,
   ): Promise<{ shortfalls: { itemId: string; requested: number; available: number }[] }> {
     const shortfalls: { itemId: string; requested: number; available: number }[] = [];
@@ -581,10 +581,25 @@ export class InMemoryInventoryRepository implements InventoryRepository {
       }
     }
     if (shortfalls.length > 0) return { shortfalls };
+    // Like the real compare-and-set: a retake finds the row RELEASED or writes nothing at all.
+    for (const p of plans) {
+      if (!p.retake) continue;
+      const res = this.reservations.find((x) => x.itemId === p.itemId && x.orderId === orderId);
+      if (res?.status !== ReservationStatus.RELEASED) throw new ReservationChangedError();
+    }
     for (const p of plans) {
       const item = this.items.find((x) => x.id === p.itemId)!;
       item.reserved += p.quantity;
       item.updatedAt = nextDate();
+      const released = p.retake
+        ? this.reservations.find((x) => x.itemId === p.itemId && x.orderId === orderId)
+        : undefined;
+      if (released) {
+        released.status = ReservationStatus.ACTIVE;
+        released.quantity = p.quantity;
+        released.createdAt = nextDate();
+        continue;
+      }
       this.reservations.push({
         id: randomUUID(),
         itemId: p.itemId,

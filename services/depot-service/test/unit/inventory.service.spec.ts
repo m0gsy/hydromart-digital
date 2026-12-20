@@ -20,6 +20,7 @@ import {
   InventoryLineNotEmptyError,
   NegativeStockError,
   ProductLineRequiresProductError,
+  ReservationChangedError,
 } from '../../src/domain/errors';
 import {
   buildTestConfig,
@@ -1771,6 +1772,82 @@ describe('InventoryService', () => {
       await expect(
         inventory.opname(line.id, 90, null, ACTOR, TOKEN, insider),
       ).resolves.toMatchObject({ quantity: 90 });
+    });
+  });
+
+  /*
+   * Rerouted A -> B -> A, the order is back at A, whose row for it has said RELEASED since it left
+   * (and a checkout attempt that gave its hold up leaves the same row for its retry). Counting that
+   * row as a hold left the order holding nothing, so another buyer could take its last unit.
+   */
+  describe('a hold the order gave back is taken again', () => {
+    const items = (quantity: number) => [{ productId: PRODUCT_ID, quantity }];
+
+    it('re-activates the released row instead of reporting it held', async () => {
+      const line = await produkLine(PRODUCT_ID, 5);
+      await inventory.reserveForOrder(depotId, ORDER, items(3), ACTOR);
+      await inventory.releaseForOrder(depotId, ORDER, items(3));
+      expect((await inventory.get(line.id)).reserved).toBe(0);
+
+      const again = await inventory.reserveForOrder(depotId, ORDER, items(3), ACTOR);
+
+      expect(again.reserved).toEqual([PRODUCT_ID]);
+      expect((await inventory.get(line.id)).reserved).toBe(3);
+      const holds = await inventory.listReservations(line.id);
+      expect(holds).toEqual([
+        expect.objectContaining({ orderId: ORDER, quantity: 3, status: ReservationStatus.ACTIVE }),
+      ]);
+      // Still one row: the unique (item, order) slot is reused, never doubled.
+      expect(invRepo.reservations.filter((r) => r.orderId === ORDER)).toHaveLength(1);
+    });
+
+    it('checks the stock again and leaves the row released when it is gone', async () => {
+      const line = await produkLine(PRODUCT_ID, 3);
+      await inventory.reserveForOrder(depotId, ORDER, items(3), ACTOR);
+      await inventory.releaseForOrder(depotId, ORDER, items(3));
+      // While the order was away, another buyer took every unit.
+      await inventory.reserveForOrder(depotId, '55555555-5555-4555-8555-555555555555', items(3), ACTOR);
+
+      await expect(
+        inventory.reserveForOrder(depotId, ORDER, items(3), ACTOR),
+      ).rejects.toBeInstanceOf(InsufficientStockError);
+      expect((await inventory.get(line.id)).reserved).toBe(3);
+      expect(invRepo.reservations.find((r) => r.orderId === ORDER)?.status).toBe(
+        ReservationStatus.RELEASED,
+      );
+    });
+
+    it('still answers an active or a consumed row without holding again', async () => {
+      const line = await produkLine(PRODUCT_ID, 5);
+      await inventory.reserveForOrder(depotId, ORDER, items(2), ACTOR);
+      expect((await inventory.reserveForOrder(depotId, ORDER, items(2), ACTOR)).reserved).toEqual([
+        PRODUCT_ID,
+      ]);
+      expect((await inventory.get(line.id)).reserved).toBe(2);
+
+      await inventory.consumeForOrder(depotId, ORDER, items(2), ACTOR);
+      expect((await inventory.reserveForOrder(depotId, ORDER, items(2), ACTOR)).reserved).toEqual([
+        PRODUCT_ID,
+      ]);
+      expect((await inventory.get(line.id)).reserved).toBe(0);
+    });
+
+    it('refuses a retake another call already made, writing nothing', async () => {
+      const line = await produkLine(PRODUCT_ID, 5);
+      await inventory.reserveForOrder(depotId, ORDER, items(2), ACTOR);
+      await inventory.releaseForOrder(depotId, ORDER, items(2));
+      // The other call: its retake lands first.
+      await inventory.reserveForOrder(depotId, ORDER, items(2), ACTOR);
+      // This call read the row before that write, saw RELEASED, and plans a retake as well.
+      jest.spyOn(invRepo, 'findReservation').mockResolvedValueOnce({
+        ...invRepo.reservations.find((r) => r.orderId === ORDER)!,
+        status: ReservationStatus.RELEASED,
+      });
+
+      await expect(
+        inventory.reserveForOrder(depotId, ORDER, items(2), ACTOR),
+      ).rejects.toBeInstanceOf(ReservationChangedError);
+      expect((await inventory.get(line.id)).reserved).toBe(2);
     });
   });
 });
