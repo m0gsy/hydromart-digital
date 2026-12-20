@@ -252,11 +252,11 @@ fi
 #
 # This is the ZENZIVA_BASE_URL lesson (#384) a second time, and I caused it a second time: the
 # first deploy after the compose passthrough landed printed six such keys at once. All five
-# rate-limit knobs (and OTP_DAILY_MAX_PER_NUMBER, AUTH-1) default to exactly what production
+# rate-limit knobs (and the two OTP_DAILY_MAX_PER_NUMBER caps, AUTH-1) default to exactly what production
 # runs, and COURIER_HOTLINE blank correctly hides both buttons. Their reference lives in
 # .env.production.example, which is the operator's document and is not compared against anything.
 NOISE=''
-for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX RATE_LIMIT_OTP_WINDOW_SECONDS OTP_DAILY_MAX_PER_NUMBER COURIER_HOTLINE; do
+for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX RATE_LIMIT_OTP_WINDOW_SECONDS OTP_DAILY_MAX_PER_NUMBER OTP_DAILY_MAX_PER_NUMBER_IP COURIER_HOTLINE; do
   grep -qE "^$V=" .env.example && NOISE="$NOISE $V"
 done
 if [ -z "$NOISE" ]; then
@@ -275,7 +275,7 @@ fi
 
 # And the reference the operator actually reads must carry all of them.
 MISSING=''
-for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX RATE_LIMIT_OTP_WINDOW_SECONDS OTP_DAILY_MAX_PER_NUMBER COURIER_HOTLINE SENTRY_DSN; do
+for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX RATE_LIMIT_OTP_WINDOW_SECONDS OTP_DAILY_MAX_PER_NUMBER OTP_DAILY_MAX_PER_NUMBER_IP COURIER_HOTLINE SENTRY_DSN; do
   grep -qE "^$V=" .env.production.example || MISSING="$MISSING $V"
 done
 if [ -z "$MISSING" ]; then

@@ -2,7 +2,10 @@
 // server stays authority. Types live here (not types.ts) to keep the HR surface self-contained.
 
 import type { HrManagedRole } from '@hydromart/access';
-import type { TVars } from './locale-context';
+import { roleLabel } from './custom-role';
+import { formatIDR } from './format';
+import type { Locale, TVars } from './locale-context';
+import { monthName } from './partner-bills';
 import { BUSINESS_TZ, monthWib, todayWib } from './wib';
 
 /**
@@ -283,6 +286,8 @@ export interface AuditLog {
    */
   before?: Record<string, unknown> | null;
   after?: Record<string, unknown> | null;
+  /** Who did it, by name: hr-service asks auth-service for it. Null when no account has one. */
+  actorName?: string | null;
 }
 
 /**
@@ -300,6 +305,107 @@ export function auditChanges(log: AuditLog): { key: string; from: string; to: st
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter((k) => show(before[k]) !== show(after[k]))
     .map((k) => ({ key: k, from: show(before[k]), to: show(after[k]) }));
+}
+
+/** What `readableValue` needs from the screen: the translator, the reader's language, the depot names. */
+export interface ReadableContext {
+  t: Translate;
+  locale: Locale;
+  /** A depot id as its name; the screen decides what an unknown depot reads as. */
+  depotName: (depotId: string) => string;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DEPOT_KEYS = new Set(['depotId', 'homeDepotId', 'fromDepotId', 'toDepotId', 'targetDepotId']);
+const MONEY_KEYS = new Set(['dailyRate', 'monthlyRate', 'baseSalary', 'amount', 'installmentAmount']);
+
+/** The dictionary groups a stored code may belong to. The first group that has the code names it. */
+const CODE_WORD_GROUPS = [
+  'hrFix.map.employmentStatus',
+  'hrFix.map.employeeStatus',
+  'hrFix.map.salaryType',
+  'hrFix.map.leaveType',
+  'hrFix.map.leaveStatus',
+  'hrFix.map.payrollStatus',
+  'hrFix.map.attendance',
+  'hrFix.map.assetType',
+  'hrFix.map.assetStatus',
+  'hrFix.map.assetMove',
+  'hrFix.map.announceLevel',
+  'hrFix.map.announceDim',
+  'hrFix.map.docType',
+  'hrFix.map.allowanceType',
+  'hrFix.map.bonusType',
+  'hrFix.map.deductionType',
+  'hrFix.map.kasbonStatus',
+  'hrFix.map.gender',
+  'hrFix.map.ptkp',
+  'hrFix.depotAssignment.kind',
+  'hrFix.depotAssignment.status',
+];
+
+/**
+ * One stored value as a person reads it: a depot id as the depot's name, a role or status as
+ * its word, a rate as rupiah, a date as a date. Shared by the audit trail and the employment
+ * history, which both store what the database held.
+ *
+ * Null means there is nothing a person could read: a bare id, or an object. The caller then
+ * names the field and says no more, instead of printing a uuid or JSON.
+ */
+export function readableValue(key: string, v: unknown, ctx: ReadableContext): string | null {
+  if (v === undefined || v === null || v === '') return '—';
+  if (typeof v === 'boolean') return ctx.t(v ? 'hrFix.auditChange.yes' : 'hrFix.auditChange.no');
+  if (typeof v === 'number') return MONEY_KEYS.has(key) ? formatIDR(v) : String(v);
+  if (typeof v !== 'string') return null;
+  // The trail keeps the key of a personal field and hides its value (hr-service audit.interceptor).
+  if (v === '[redacted]' || v === '[omitted]') return ctx.t('hrFix.audit.hidden');
+  if (DEPOT_KEYS.has(key)) return ctx.depotName(v);
+  if (UUID_RE.test(v)) return null;
+  if (key === 'role') return roleLabel(ctx.t, v);
+  if (MONEY_KEYS.has(key) && Number.isFinite(Number(v))) return formatIDR(Number(v));
+  if (/^\d{4}-\d{2}$/.test(v)) return monthName(v, ctx.locale);
+  // `exitDate` is stored as the text of a JS Date ("Tue Dec 01 2026 …"), the others as ISO.
+  if (key === 'exitDate' || /^\d{4}-\d{2}-\d{2}/.test(v)) {
+    if (Number.isNaN(new Date(v).getTime())) return v;
+    return /^\d{4}-\d{2}-\d{2}T/.test(v) ? `${fmtDate(v)} ${fmtTime(v)}` : fmtDate(v);
+  }
+  for (const group of CODE_WORD_GROUPS) {
+    const word = ctx.t(`${group}.${v}`);
+    if (word && word !== `${group}.${v}`) return word;
+  }
+  return v;
+}
+
+export interface AuditChangeLine {
+  key: string;
+  /** The field in words. */
+  label: string;
+  /** Both set, or neither: neither means the value has no readable form and only the field is named. */
+  from?: string;
+  to?: string;
+}
+
+/**
+ * `auditChanges`, read by a person: the field in words and each side through `readableValue`.
+ * A field this screen has no word for is its own name split into words, never the raw key.
+ */
+export function auditChangeLines(log: AuditLog, ctx: ReadableContext): AuditChangeLine[] {
+  return auditChanges(log).map(({ key }) => {
+    const labelKey = `hrFix.audit.field.${key}`;
+    const known = ctx.t(labelKey);
+    const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    const label = known !== labelKey ? known : words.charAt(0).toUpperCase() + words.slice(1);
+    const from = readableValue(key, log.before?.[key], ctx);
+    const to = readableValue(key, log.after?.[key], ctx);
+    return from === null || to === null ? { key, label } : { key, label, from, to };
+  });
+}
+
+/** The thing an audit row is about, in words: the route segment hr-service stored, never an id. */
+export function auditEntityLabel(entity: string, t: Translate): string {
+  const key = `hrFix.audit.entity.${entity}`;
+  const word = t(key);
+  return word !== key ? word : entity.replace(/[-_]+/g, ' ');
 }
 
 export type LeaveType = 'ANNUAL' | 'SICK' | 'PERMISSION' | 'EMERGENCY';
@@ -730,6 +836,18 @@ export const HISTORY_CHANGE_LABEL: Record<string, string> = {
 export function historyLabel(changeType: string, t: (key: string) => string): string {
   const key = HISTORY_CHANGE_LABEL[changeType];
   return key ? t(key) : changeType;
+}
+
+/**
+ * One side of a history row, in words. The service stores what the column held, so a depot
+ * move was two uuids, a promotion two role codes and a raise two bare numbers.
+ */
+export function historyValue(
+  changeType: string,
+  value: string | undefined,
+  ctx: ReadableContext,
+): string {
+  return readableValue(changeType, value, ctx) ?? '—';
 }
 
 export const BONUS_TYPE_LABEL: Record<BonusType, string> = {

@@ -199,9 +199,11 @@ describe('the attendance point on the settings screen', () => {
     expect(screen.queryByText(/hrFix\.settings\.masterLocation/)).toBeNull();
   });
 
-  it('names the depots that override a key on the network view, by a short id when unknown', async () => {
+  it('names the depots that override a key on the network view, in words when unknown', async () => {
     render(<HrSettingsPage />);
-    expect(await screen.findByText('hrFix.settings.overriddenBy:Galaxy (150), 01234567 (200)')).toBeTruthy();
+    expect(
+      await screen.findByText('hrFix.settings.overriddenBy:Galaxy (150), hrFix.common.depotUnnamed (200)'),
+    ).toBeTruthy();
     // An empty value reads as "not filled in", not as a bare "Galaxy ()".
     expect(screen.getByText('hrFix.settings.overriddenBy:Galaxy hrFix.settings.notFilled')).toBeTruthy();
     // Not on a depot's own view, even while the network answer is still the one on screen.

@@ -146,7 +146,7 @@ describe('the day the menu opens on', () => {
 });
 
 describe('the depot', () => {
-  it('names the depot on every row: by name, "lintas depot" for none, short id when unknown', async () => {
+  it('names the depot on every row: by name, "lintas depot" for none, words when unknown', async () => {
     rows = [
       ROW,
       { ...ROW, id: 'a2', employeeName: 'Sari', depotId: null },
@@ -156,7 +156,9 @@ describe('the depot', () => {
     await waitFor(() => expect(screen.getByText('Sari')).toBeTruthy());
     expect(screen.getByText('Galaxy Bekasi')).toBeTruthy();
     expect(screen.getByText('hrFix.attendance.noDepot')).toBeTruthy();
-    expect(screen.getByText('9f8e7d6c')).toBeTruthy();
+    // A depot outside the list reads as words; the start of its uuid is not a name.
+    expect(screen.getByText('hrFix.common.depotUnnamed')).toBeTruthy();
+    expect(screen.queryByText('9f8e7d6c')).toBeNull();
   });
 
   it('names it in the approval queue too', async () => {

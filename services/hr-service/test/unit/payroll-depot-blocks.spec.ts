@@ -142,8 +142,10 @@ describe('payroll export alokasiDepot column', () => {
 
   it('adds the column with the split on', async () => {
     const r = await build({ enabled: true }).svc.payrollReport(hq, q);
-    expect(r.headers.at(-1)).toBe('alokasiDepot');
+    expect(r.headers.at(-1)).toBe('Alokasi depot');
     expect(r.rows[0].at(-1)).toBe('Galaksi: 80 (20 hari)');
+    // The slip's own columns read as words too: the period, and the status as the screen shows it.
+    expect(r.rows[0].slice(0, 4)).toEqual(['September 2026', 'E1', 'Budi', 'Disetujui']);
   });
 
   it('leaves the export byte-identical with the split off or no reader', async () => {

@@ -13,6 +13,7 @@ import {
   EMPLOYMENT_STATUS_LABEL,
   PAYROLL_STATUS_LABEL,
   currentPeriod,
+  fmtDate,
   type AttendanceStatus,
   type EndingEmployment,
   type ExpiringDocument,
@@ -88,7 +89,7 @@ function ExpiringDocs({ rows, today }: { rows: ExpiringDocument[]; today: string
                   {d.fullName}
                 </Link>
                 <p className="text-sm text-muted">
-                  {d.employeeCode} · {t(DOCUMENT_TYPE_LABEL[d.type])} · {d.expiresAt}
+                  {d.employeeCode} · {t(DOCUMENT_TYPE_LABEL[d.type])} · {fmtDate(d.expiresAt)}
                 </p>
               </div>
               <Badge tone={days < 0 ? 'danger' : 'warning'}>
@@ -137,7 +138,7 @@ function EndingEmployments({ rows, today }: { rows: EndingEmployment[]; today: s
                 </Link>
                 <p className="text-sm text-muted">
                   {e.employeeCode} · {t(EMPLOYMENT_STATUS_LABEL[e.employmentStatus])} ·{' '}
-                  {e.contractEndDate}
+                  {fmtDate(e.contractEndDate)}
                 </p>
               </div>
               <Badge tone={days < 0 ? 'danger' : 'warning'}>
@@ -167,7 +168,7 @@ export default function HrDashboardPage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <SectionHeader
         title={t('hrFix.home.title')}
-        subtitle={t('hrFix.common.periodLabel', { period })}
+        subtitle={t('hrFix.common.periodLabel', { period: monthName(period, locale) })}
       />
 
       {loading && (
@@ -211,7 +212,7 @@ export default function HrDashboardPage() {
 
           <Card className="space-y-3 p-5">
             <h3 className="font-bold">
-              {t('hrFix.home.attendanceToday', { date: data.workDate })}
+              {t('hrFix.home.attendanceToday', { date: fmtDate(data.workDate) })}
             </h3>
             <Groups
               rows={data.attendanceToday}

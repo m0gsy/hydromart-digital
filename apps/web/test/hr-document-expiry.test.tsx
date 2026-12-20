@@ -93,7 +93,9 @@ describe('CA-1-47 the HR dashboard says which documents are about to lapse', () 
     await waitFor(() => expect(screen.getByText('Budi Santoso')).toBeTruthy());
     // The document type a human reads, not the enum, and the date it stops being valid.
     expect(screen.getByText(/hrFix\.map\.docType\.SIM/)).toBeTruthy();
-    expect(screen.getByText(/2026-06-20/)).toBeTruthy();
+    // Read as a date, not as the ISO string the API sends.
+    expect(screen.getByText(/20 Jun 2026/)).toBeTruthy();
+    expect(screen.queryByText(/2026-06-20/)).toBeNull();
     expect(screen.getByText('Sri Lestari')).toBeTruthy();
   });
 
@@ -124,6 +126,7 @@ describe('CA-1-47 the HR dashboard says which documents are about to lapse', () 
     // 2026-07-21 is twenty days after the server's own workDate.
     expect(screen.getByText('hrFix.home.docsDaysLeft:20')).toBeTruthy();
     expect(screen.getByText(/HR-0003/)).toBeTruthy();
+    expect(screen.getByText(/25 Jun 2026/)).toBeTruthy();
   });
 
   it('leads to the employee whose contract it is', async () => {

@@ -4,8 +4,23 @@ import { AuthenticatedUser, depotScopeIds, localDayKey } from '@hydromart/platfo
 
 import { Prisma } from '../../../prisma/generated/client';
 import { HrConfigService } from '../../config/hr-config.service';
+import { calendarDayText } from '../../domain/calendar';
 import { CsvCell, toCsv } from '../../domain/csv';
+import { LEAVE_TYPE_LABEL } from '../../domain/leave';
 import { allocatePayroll } from '../../domain/payroll-allocation';
+import {
+  ANNOUNCE_DIMENSION_WORD,
+  ANNOUNCE_LEVEL_WORD,
+  ASSET_STATUS_WORD,
+  ASSET_TYPE_WORD,
+  ATTENDANCE_STATUS_WORD,
+  DEPOT_UNNAMED,
+  LEAVE_STATUS_WORD,
+  PAYROLL_STATUS_WORD,
+  dateTimeText,
+  periodLabel,
+  wordOf,
+} from '../../domain/report-words';
 import { bpjsEmployerCosts } from '../../domain/statutory';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
 import {
@@ -38,7 +53,9 @@ function storedEmployerLines(memo: unknown): { label: string; amountIdr: number 
 // tz-ok: only ever applied to @db.Date columns (joinDate, workDate, effectiveDate…), which
 // Prisma reads back as UTC-midnight — the slice IS the local date.
 const isoDate = (d: Date | null): string => (d ? d.toISOString().slice(0, 10) : '');
-const isoTime = (d: Date | null): string => (d ? d.toISOString() : '');
+// The same @db.Date columns read for people, "6 Juli 2026". Only the employee export keeps
+// isoDate: that file is the import template read back.
+const dayText = (d: Date | null): string => (d ? calendarDayText(d) : '');
 
 export interface HrDashboard {
   depotId: string | null;
@@ -356,7 +373,7 @@ export class AnalyticsService {
     );
     // HD-6 A7: months whose raw rows the retention scrub already deleted survive as one
     // monthly count per person (written first, see anonymiseRetentionEligible). Appended after
-    // the daily rows; `workDate` carries the month and the last five columns the counts (PENDING days are in no count, as in the daily rows).
+    // the daily rows; the date column carries the month and the last five columns the counts (PENDING days are in no count, as in the daily rows).
     const rollups =
       (await this.repo.attendanceRollupsForReport?.(
         query.from.slice(0, 7),
@@ -365,28 +382,28 @@ export class AnalyticsService {
       )) ?? [];
     return {
       headers: [
-        'workDate',
-        'employeeCode',
-        'fullName',
-        'status',
-        'checkInAt',
-        'checkOutAt',
-        'lateMinutes',
-        'workingMinutes',
-        'rekapHadir',
-        'rekapTelat',
-        'rekapAbsen',
-        'rekapCuti',
-        'rekapLibur',
+        'Tanggal',
+        'Kode karyawan',
+        'Nama',
+        'Status',
+        'Jam masuk',
+        'Jam pulang',
+        'Menit terlambat',
+        'Menit kerja',
+        'Rekap hadir',
+        'Rekap telat',
+        'Rekap absen',
+        'Rekap cuti',
+        'Rekap libur',
       ],
       rows: [
         ...rows.map((a): CsvCell[] => [
-          isoDate(a.workDate),
+          dayText(a.workDate),
           a.employee.employeeCode,
           a.employee.fullName,
-          a.status,
-          isoTime(a.checkInAt),
-          isoTime(a.checkOutAt),
+          wordOf(ATTENDANCE_STATUS_WORD, a.status),
+          this.clock(a.checkInAt),
+          this.clock(a.checkOutAt),
           a.lateMinutes,
           a.workingMinutes ?? '',
           '',
@@ -396,10 +413,10 @@ export class AnalyticsService {
           '',
         ]),
         ...rollups.map((r): CsvCell[] => [
-          r.month,
+          periodLabel(r.month),
           r.employeeCode,
           r.fullName,
-          'REKAP BULANAN',
+          'Rekap bulanan',
           '',
           '',
           '',
@@ -434,26 +451,26 @@ export class AnalyticsService {
     }
     const alloc = (id: string): string =>
       (split?.get(id) ?? [])
-        .map((s) => `${names.get(s.depotId) ?? s.depotId.slice(0, 8)}: ${s.net} (${s.days} hari)`)
+        .map((s) => `${names.get(s.depotId) ?? DEPOT_UNNAMED}: ${s.net} (${s.days} hari)`)
         .join('; ');
     return {
       headers: [
-        'periodMonth',
-        'employeeCode',
-        'fullName',
-        'status',
-        'gross',
-        'totalBonus',
-        'totalDeduction',
-        'net',
-        'presentDays',
-        ...(split ? ['alokasiDepot'] : []),
+        'Periode',
+        'Kode karyawan',
+        'Nama',
+        'Status',
+        'Gaji kotor',
+        'Total bonus',
+        'Total potongan',
+        'Gaji bersih',
+        'Hari hadir',
+        ...(split ? ['Alokasi depot'] : []),
       ],
       rows: rows.map((p) => [
-        p.periodMonth,
+        periodLabel(p.periodMonth),
         p.employee.employeeCode,
         p.employee.fullName,
-        p.status,
+        wordOf(PAYROLL_STATUS_WORD, p.status),
         dec(p.gross),
         dec(p.totalBonus),
         dec(p.totalDeduction),
@@ -531,14 +548,14 @@ export class AnalyticsService {
           grossWeights: parts.map((s) => ({ depotId: s.depotId, weight: Math.max(0, s.gross ?? 0) })),
         });
         byDepot = alloc
-          .map((a) => `${names.get(a.depotId) ?? a.depotId.slice(0, 8)}: ${a.gross}`)
+          .map((a) => `${names.get(a.depotId) ?? DEPOT_UNNAMED}: ${a.gross}`)
           .join('; ');
       }
       out.push([
-        p.periodMonth,
+        periodLabel(p.periodMonth),
         p.employee.employeeCode,
         p.employee.fullName,
-        p.status,
+        wordOf(PAYROLL_STATUS_WORD, p.status),
         gross,
         ...lineLabels.map((l) => lines.find((x) => x.label === l)?.amountIdr ?? 0),
         total,
@@ -548,18 +565,18 @@ export class AnalyticsService {
     out.push(['', '', 'TOTAL', '', '', '', '', '', '', '', grand, '']);
     return {
       headers: [
-        'periodMonth',
-        'employeeCode',
-        'fullName',
-        'status',
-        'gross',
-        'kesehatan',
-        'jht',
-        'jaminanPensiun',
-        'jkk',
-        'jkm',
-        'totalBebanPerusahaan',
-        'bebanPerDepot',
+        'Periode',
+        'Kode karyawan',
+        'Nama',
+        'Status',
+        'Gaji kotor',
+        'Kesehatan',
+        'JHT',
+        'Jaminan Pensiun',
+        'JKK',
+        'JKM',
+        'Total beban perusahaan',
+        'Beban per depot',
       ],
       rows: out,
     };
@@ -580,12 +597,12 @@ export class AnalyticsService {
     const depotIds = depotScopeIds(user, query.depotId);
     const rows = await this.repo.lateForReport(new Date(query.from), new Date(query.to), depotIds);
     return {
-      headers: ['workDate', 'employeeCode', 'fullName', 'checkInAt', 'lateMinutes'],
+      headers: ['Tanggal', 'Kode karyawan', 'Nama', 'Jam masuk', 'Menit terlambat'],
       rows: rows.map((a) => [
-        isoDate(a.workDate),
+        dayText(a.workDate),
         a.employee.employeeCode,
         a.employee.fullName,
-        isoTime(a.checkInAt),
+        this.clock(a.checkInAt),
         a.lateMinutes,
       ]),
     };
@@ -599,24 +616,24 @@ export class AnalyticsService {
     const rows = await this.repo.leaveForReport(new Date(query.from), new Date(query.to), depotIds);
     return {
       headers: [
-        'employeeCode',
-        'fullName',
-        'type',
-        'startDate',
-        'endDate',
-        'workingDays',
-        'status',
-        'reason',
-        'decisionNote',
+        'Kode karyawan',
+        'Nama',
+        'Jenis',
+        'Mulai',
+        'Selesai',
+        'Hari kerja',
+        'Status',
+        'Alasan',
+        'Catatan keputusan',
       ],
       rows: rows.map((l) => [
         l.employee.employeeCode,
         l.employee.fullName,
-        l.type,
-        isoDate(l.startDate),
-        isoDate(l.endDate),
+        wordOf(LEAVE_TYPE_LABEL, l.type),
+        dayText(l.startDate),
+        dayText(l.endDate),
         l.workingDays,
-        l.status,
+        wordOf(LEAVE_STATUS_WORD, l.status),
         l.reason,
         l.decisionNote ?? '',
       ]),
@@ -631,17 +648,17 @@ export class AnalyticsService {
     const rows = await this.repo.performanceForReport(query.periodMonth, depotIds);
     return {
       headers: [
-        'periodMonth',
-        'employeeCode',
-        'fullName',
-        'score',
-        'attendanceScore',
-        'disciplineScore',
-        'salesScore',
-        'managerNote',
+        'Periode',
+        'Kode karyawan',
+        'Nama',
+        'Skor',
+        'Skor kehadiran',
+        'Skor kedisiplinan',
+        'Skor penjualan',
+        'Catatan manajer',
       ],
       rows: rows.map((r) => [
-        r.periodMonth,
+        periodLabel(r.periodMonth),
         r.employee.employeeCode,
         r.employee.fullName,
         dec(r.score),
@@ -659,24 +676,24 @@ export class AnalyticsService {
     const rows = await this.repo.assetsForReport(depotIds);
     return {
       headers: [
-        'code',
-        'type',
-        'name',
-        'brand',
-        'serialNo',
-        'value',
-        'status',
-        'holderCode',
-        'holderName',
+        'Kode',
+        'Jenis',
+        'Nama',
+        'Merek',
+        'Nomor seri',
+        'Nilai',
+        'Status',
+        'Kode pemegang',
+        'Nama pemegang',
       ],
       rows: rows.map((a) => [
         a.code,
-        a.type,
+        wordOf(ASSET_TYPE_WORD, a.type),
         a.name,
         a.brand ?? '',
         a.serialNo ?? '',
         dec(a.value),
-        a.status,
+        wordOf(ASSET_STATUS_WORD, a.status),
         a.holder?.employeeCode ?? '',
         a.holder?.fullName ?? '',
       ]),
@@ -702,21 +719,41 @@ export class AnalyticsService {
       new Date(query.to),
       depotScopeIds(user, query.depotId),
     );
+    // A target's value is a depot or a department id: the file says the name, never the id.
+    const targets = rows.flatMap((a) => a.targets);
+    const valuesOf = (dimension: string): string[] =>
+      targets.flatMap((t) => (t.dimension === dimension && t.value ? [t.value] : []));
+    const [depotNames, departmentCodes] = await Promise.all([
+      this.directory?.names(valuesOf('DEPOT')),
+      this.repo.departmentCodesByIds(valuesOf('DEPARTMENT')),
+    ]);
+    const target = (t: { dimension: string; value: string | null }): string => {
+      const dimension = wordOf(ANNOUNCE_DIMENSION_WORD, t.dimension);
+      if (t.dimension === 'DEPOT') {
+        const name = t.value ? depotNames?.get(t.value) : undefined;
+        return name ? `${dimension}: ${name}` : DEPOT_UNNAMED;
+      }
+      if (t.dimension === 'DEPARTMENT') {
+        const code = t.value ? departmentCodes.get(t.value) : undefined;
+        return code ? `${dimension}: ${code}` : dimension;
+      }
+      return t.dimension === 'POSITION' && t.value ? `${dimension}: ${t.value}` : dimension;
+    };
     return {
       headers: [
-        'publishedAt',
-        'title',
-        'level',
-        'targets',
-        'audienceSize',
-        'readCount',
-        'readRate',
+        'Waktu terbit',
+        'Judul',
+        'Tingkat',
+        'Sasaran',
+        'Jumlah penerima',
+        'Sudah dibaca',
+        'Persentase dibaca',
       ],
       rows: rows.map((a) => [
-        isoTime(a.publishedAt),
+        this.clock(a.publishedAt),
         a.title,
-        a.level,
-        a.targets.map((t) => `${t.dimension}${t.value ? `:${t.value}` : ''}`).join(' | '),
+        wordOf(ANNOUNCE_LEVEL_WORD, a.level),
+        a.targets.map(target).join(' | '),
         a.audienceSize,
         a._count.reads,
         // Blank rather than 0% when it reached nobody — there is no rate to state.
@@ -738,5 +775,10 @@ export class AnalyticsService {
    */
   private today(now: Date = new Date()): string {
     return localDayKey(now, this.config.timeZone);
+  }
+
+  /** A punch or a publish time as WIB clock text: the columns hold UTC, an export is read in Jakarta. */
+  private clock(at: Date | null): string {
+    return dateTimeText(at, this.config.timeZone);
   }
 }

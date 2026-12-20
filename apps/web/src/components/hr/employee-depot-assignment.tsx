@@ -65,7 +65,8 @@ export function EmployeeDepotAssignment({ employeeId }: { employeeId: string }) 
 
   if (list.data?.hidden) return null;
 
-  const depotName = (id: string) => depots.find((d) => d.id === id)?.name ?? id.slice(0, 8);
+  const depotName = (id: string) =>
+    depots.find((d) => d.id === id)?.name ?? t('hrFix.common.depotUnnamed');
 
   async function plan(e: React.FormEvent) {
     e.preventDefault();

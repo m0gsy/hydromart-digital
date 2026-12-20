@@ -2153,6 +2153,21 @@ describe('OrderService.walkInSale', () => {
       expect(promo.redeemCalls[0]).toMatchObject({ code: 'HEMAT10', orderId: order.id });
     });
 
+    // CHK-1 at the till: a counter sale whose row could not be written after the burn hands
+    // the voucher back naming it, so promo-service keeps the id's slot against a late redeem.
+    it('hands the voucher back, naming it, when the sale cannot be written', async () => {
+      promo.quoteDiscount = 5000;
+      const customerId = randomUUID();
+      jest.spyOn(orders, 'create').mockRejectedValueOnce(new Error('db down'));
+
+      await expect(
+        sell(2, { customerId, customerPhone: '0812', voucherCode: ' hemat10 ' }),
+      ).rejects.toThrow('db down');
+
+      expect(promo.releaseCalls).toEqual([promo.redeemCalls[0].orderId]);
+      expect(promo.releaseAttempts).toEqual([{ code: 'HEMAT10', customerId }]);
+    });
+
     /*
      * Plan 2 minors: checkout() has a test that the voucher is quoted AND redeemed on the
      * same POST-promo subtotal. The counter path reaches the same two promo calls through a

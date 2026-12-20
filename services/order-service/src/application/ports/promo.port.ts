@@ -94,6 +94,10 @@ export interface PromoPort {
    * already reversed. Blocking the void over it would strand the buyer at the counter with
    * neither goods nor refund, to protect one voucher use. Idempotent per order, so the
    * retry that follows costs nothing.
+   *
+   * CHK-1: a checkout that gave up on its burn names the voucher it tried (`attempt`), so
+   * promo-service keeps the order's slot when it finds nothing yet, and a redeem still
+   * running there cannot burn the voucher afterwards. A void sends the order id alone.
    */
-  release(orderId: string): Promise<void>;
+  release(orderId: string, attempt?: { code: string; customerId: string }): Promise<void>;
 }

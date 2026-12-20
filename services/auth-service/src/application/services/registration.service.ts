@@ -98,7 +98,7 @@ export class RegistrationService {
       await this.consents.recordRegistrationConsent(customer.id, command.marketingConsent === true);
     }
 
-    const challenge = await this.otp.issue(customer, OtpPurpose.REGISTRATION);
+    const challenge = await this.otp.issue(customer, OtpPurpose.REGISTRATION, undefined, command.context.ipAddress);
 
     await this.audit.record({
       customerId: customer.id,

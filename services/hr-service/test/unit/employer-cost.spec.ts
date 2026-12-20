@@ -68,7 +68,7 @@ describe('bpjsEmployerCosts', () => {
 describe('AnalyticsService.employerCostReport', () => {
   const D = (n: number) => ({ toNumber: () => n });
   const slip = (id: string, employeeId: string, gross: number) => ({
-    id, employeeId, periodMonth: '2026-09', gross: D(gross),
+    id, employeeId, periodMonth: '2026-09', status: 'APPROVED', gross: D(gross),
     employee: { employeeCode: id.toUpperCase(), fullName: `Orang ${id}` },
   });
   function build(opts: { flag?: boolean; noEnrol?: boolean } = {}) {
@@ -100,8 +100,10 @@ describe('AnalyticsService.employerCostReport', () => {
   it('per employee, and the company total at the bottom', async () => {
     const { svc } = build();
     const r = await svc.employerCostReport(user, { periodMonth: '2026-09' });
-    expect(r.headers.at(-1)).toBe('bebanPerDepot');
-    expect(r.headers[3]).toBe('status');
+    expect(r.headers.at(-1)).toBe('Beban per depot');
+    expect(r.headers[3]).toBe('Status');
+    // The slip's period and status are words, not "2026-09" and a database enum.
+    expect(r.rows[0]!.slice(0, 4)).toEqual(['September 2026', 'A', 'Orang a', 'Disetujui']);
     const total = (row: unknown[]) => row[10];
     expect(total(r.rows[0]!)).toBe(512_000); // 5jt: 200.000+185.000+100.000+12.000+15.000
     expect(total(r.rows[2]!)).toBe(0); // not enrolled: nothing remitted
@@ -115,7 +117,8 @@ describe('AnalyticsService.employerCostReport', () => {
     const row = r.rows[1]!;
     const cost = row[10] as number;
     const text = row[11] as string;
-    expect(text).toMatch(/^Galaksi: \d+; [0-9a-f]{0,8}|d2: \d+/);
+    // d2 has no name from the directory: it reads as words, never as the start of its id.
+    expect(text).toMatch(/^Galaksi: \d+; Depot \(nama tidak terbaca\): \d+$/);
     const parts = text.split('; ').map((p) => Number(p.split(': ')[1]));
     expect(parts.reduce((a, b) => a + b, 0)).toBe(cost);
     expect(parts[0]).toBeGreaterThan(parts[1]!); // 70% vs 30%
