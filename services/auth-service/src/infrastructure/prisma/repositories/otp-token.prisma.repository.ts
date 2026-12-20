@@ -19,6 +19,7 @@ interface OtpTokenRow {
   purpose: string;
   codeHash: string;
   targetPhone: string | null;
+  requestIp?: string | null;
   expiresAt: Date;
   attempts: number;
   consumedAt: Date | null;
@@ -36,6 +37,7 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
       purpose: toDomainOtpPurpose(row.purpose as never),
       codeHash: row.codeHash,
       targetPhone: row.targetPhone,
+      requestIp: row.requestIp ?? null,
       expiresAt: row.expiresAt,
       attempts: row.attempts,
       consumedAt: row.consumedAt,
@@ -50,6 +52,7 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
         purpose: toPrismaOtpPurpose(data.purpose),
         codeHash: data.codeHash,
         targetPhone: data.targetPhone ?? null,
+        requestIp: data.requestIp ?? null,
         expiresAt: data.expiresAt,
       },
     });
@@ -61,6 +64,7 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
     cooldownSeconds: number,
     now: Date,
     dailyMax: number,
+    dailyMaxPerIp: number,
   ): Promise<OtpIssueOutcome> {
     const purpose = toPrismaOtpPurpose(data.purpose);
     return this.prisma.$transaction(async (tx): Promise<OtpIssueOutcome> => {
@@ -72,10 +76,19 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
       // window: the purge clamps its cutoff to a day before now and compares expiresAt, which is
       // never earlier than createdAt. Checked before anything is written, so a refusal leaves the
       // code already on the customer's phone valid.
+      const since = new Date(now.getTime() - DAY_MS);
       const issuedToday = await tx.otpToken.count({
-        where: { customerId: data.customerId, createdAt: { gt: new Date(now.getTime() - DAY_MS) } },
+        where: { customerId: data.customerId, createdAt: { gt: since } },
       });
       if (issuedToday >= dailyMax) return { dailyLimitReached: true };
+      // AUTH-1 (20 Dec): and the share of them one address may spend, so a stranger cannot spend
+      // the owner's whole day. Same lock, same window, same customer rows.
+      if (data.requestIp) {
+        const fromThisIp = await tx.otpToken.count({
+          where: { customerId: data.customerId, requestIp: data.requestIp, createdAt: { gt: since } },
+        });
+        if (fromThisIp >= dailyMaxPerIp) return { dailyLimitReached: true };
+      }
       const existing = await tx.otpToken.findFirst({
         where: { customerId: data.customerId, purpose, consumedAt: null },
         orderBy: { createdAt: 'desc' },
@@ -95,6 +108,7 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
           purpose,
           codeHash: data.codeHash,
           targetPhone: data.targetPhone ?? null,
+          requestIp: data.requestIp ?? null,
           expiresAt: data.expiresAt,
         },
       });

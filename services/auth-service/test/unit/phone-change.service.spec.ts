@@ -109,6 +109,7 @@ describe('PhoneChangeService', () => {
 
       const pending = await otpTokens.findActive(customerId, OtpPurpose.PHONE_CHANGE);
       expect(pending?.targetPhone).toBe(NEW);
+      expect(pending?.requestIp).toBe('127.0.0.1');
     });
 
     it('changes nothing about the account yet', async () => {

@@ -1,3 +1,5 @@
+import { PAYROLL_STATUS_WORD, periodLabel, wordOf } from './report-words';
+
 // pdfkit is a runtime dependency loaded lazily (see xlsx.ts rationale).
 interface PdfDoc {
   fontSize(n: number): PdfDoc;
@@ -56,27 +58,8 @@ export interface SlipData {
 
 const idr = (n: number): string => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 
-/** The words the web shows for a slip's status (hrFix.map.payrollStatus), never the enum. */
-const STATUS_LABEL: Record<string, string> = {
-  DRAFT: 'Draft',
-  APPROVED: 'Disetujui',
-  PAID: 'Dibayar',
-};
-
-const MONTH_LABEL = new Intl.DateTimeFormat('id-ID', {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-
-/** "2026-12" read as "Desember 2026"; anything else is printed as it came. */
-export function periodLabel(periodMonth: string): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(periodMonth);
-  if (!match) return periodMonth;
-  const month = Number(match[2]);
-  if (month < 1 || month > 12) return periodMonth;
-  return MONTH_LABEL.format(new Date(Date.UTC(Number(match[1]), month - 1, 1)));
-}
+// The slip's status and period words live in report-words (the exports print the same ones).
+export { periodLabel };
 
 /**
  * HR-7: the line a slip prints under its net when PPh 21 went untaken. Outside December the
@@ -98,7 +81,7 @@ export function payrollSlipPdf(data: SlipData): Promise<Buffer> {
   doc.moveDown();
   doc.fontSize(11).text(`Karyawan : ${data.employeeName} (${data.employeeCode})`);
   doc.text(`Periode  : ${periodLabel(data.periodMonth)}`);
-  doc.text(`Status   : ${STATUS_LABEL[data.status] ?? data.status}`);
+  doc.text(`Status   : ${wordOf(PAYROLL_STATUS_WORD, data.status)}`);
   doc.moveDown();
   for (const line of data.lines) {
     doc.text(`${line.deduction ? '−' : ' '} ${line.label}`, { continued: true });

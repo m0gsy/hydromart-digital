@@ -107,6 +107,41 @@ describe('CA-1-67 the history says WHICH depot, not just "Depot"', () => {
     expect(screen.getByText(/hrFix\.map\.announceDim\.DEPARTMENT: Operasional/)).toBeTruthy();
   });
 
+  it('names the dimension alone for a target nobody can name, never its uuid', async () => {
+    const uuid = '3f2a9c1e-0b7d-4e55-9a41-6d2f8b7c1a90';
+    get.mockImplementation(async (u: string) =>
+      String(u).includes('/announcements')
+        ? {
+            rows: [
+              {
+                id: 'a-2',
+                title: 'Rapat',
+                body: 'x',
+                level: 'INFO',
+                publishedAt: '2026-09-01T02:00:00.000Z',
+                scheduledAt: null,
+                audienceSize: 1,
+                targets: [
+                  { dimension: 'DEPOT', value: uuid },
+                  { dimension: 'EMPLOYEE', value: uuid },
+                ],
+              },
+            ],
+            total: 1,
+            page: 1,
+            pageSize: 20,
+          }
+        : [],
+    );
+    render(<AnnouncementsPage />);
+    await waitFor(() => expect(screen.getByText('Rapat')).toBeTruthy());
+    // The row, not the composer's <option>: both targets read as the bare dimension, nothing after.
+    expect(
+      screen.getByText(/announceDim\.DEPOT, hrFix\.map\.announceDim\.EMPLOYEE$/),
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toContain('3f2a9c1e');
+  });
+
   it('leaves a company-wide target as the bare dimension — it has no value to name', async () => {
     render(<AnnouncementsPage />);
     await waitFor(() => expect(screen.getByText(/announceDim\.COMPANY/)).toBeTruthy());

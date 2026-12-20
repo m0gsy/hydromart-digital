@@ -6,7 +6,9 @@ import { Can, AuthenticatedUser, CurrentUser, InternalAuthGuard, Public } from '
 
 import { AnalyticsService, ReportData } from '../application/services/analytics.service';
 import { PayrollService, SALES_SHORTFALL_NOTE } from '../application/services/payroll.service';
+import { calendarDayText } from '../domain/calendar';
 import { tableReportPdf } from '../domain/payroll-pdf';
+import { periodLabel } from '../domain/report-words';
 import { toXlsx } from '../domain/xlsx';
 import {
   AttendanceReportQueryDto,
@@ -18,6 +20,10 @@ import {
 import { HrDashboard, HrDepotSummary } from '../application/services/analytics.service';
 import { HrDashboardResponseDto, HrDepotResponseDto } from './dto/responses.generated.dto';
 import { assertMayReadPay } from '../domain/pay-visibility';
+
+/** The PDF subtitle of a dated report: "1 Juli 2026 s/d 31 Juli 2026", not two ISO dates. */
+const dayRange = (q: { from: string; to: string }): string =>
+  `${calendarDayText(q.from)} s/d ${calendarDayText(q.to)}`;
 
 /** HR dashboard aggregations + CSV/XLSX exports (?format=xlsx). Read = hrView, depot-scoped. */
 @ApiTags('HR Reports')
@@ -135,7 +141,7 @@ export class ReportsController {
       await this.analytics.employerCostReport(user, q),
       q.format,
       'Beban BPJS perusahaan',
-      q.periodMonth,
+      periodLabel(q.periodMonth),
     );
   }
 
@@ -160,7 +166,7 @@ export class ReportsController {
       await this.payrolls.salesBonusShortfallReport(user, q.periodMonth),
       q.format,
       'Selisih bonus penjualan',
-      `${q.periodMonth} - ${SALES_SHORTFALL_NOTE}`,
+      `${periodLabel(q.periodMonth)} - ${SALES_SHORTFALL_NOTE}`,
     );
   }
 
@@ -195,7 +201,7 @@ export class ReportsController {
       await this.analytics.lateReport(user, q),
       q.format,
       'Laporan Keterlambatan',
-      `${q.from} s/d ${q.to}`,
+      dayRange(q),
     );
   }
 
@@ -213,7 +219,7 @@ export class ReportsController {
       await this.analytics.leaveReport(user, q),
       q.format,
       'Laporan Cuti',
-      `${q.from} s/d ${q.to}`,
+      dayRange(q),
     );
   }
 
@@ -231,7 +237,7 @@ export class ReportsController {
       await this.analytics.performanceReport(user, q),
       q.format,
       'Laporan Kinerja',
-      `Periode ${q.periodMonth}`,
+      `Periode ${periodLabel(q.periodMonth)}`,
     );
   }
 
@@ -267,7 +273,7 @@ export class ReportsController {
       await this.analytics.announcementReport(user, q),
       q.format,
       'Laporan Pengumuman',
-      `${q.from} s/d ${q.to}`,
+      dayRange(q),
     );
   }
 

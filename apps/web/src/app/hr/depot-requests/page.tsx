@@ -95,7 +95,8 @@ function IncomingRequests() {
   const rows = list.data?.rows ?? [];
   const ids = [...new Set(rows.map((r) => r.employeeId))];
   const names = useAsync<Record<string, string>>(() => namesOf(ids), [ids.join(',')]);
-  const depotName = (id: string) => depots.find((d) => d.id === id)?.name ?? id.slice(0, 8);
+  const depotName = (id: string) =>
+    depots.find((d) => d.id === id)?.name ?? t('hrFix.common.depotUnnamed');
 
   return (
     <div className="mx-auto mb-5 max-w-3xl space-y-3">
@@ -157,7 +158,8 @@ function DepotRequestsBody() {
     () => api.get<{ rows: DepotAssignment[]; total: number }>(endpoints.hr.myDepotRequests, true),
     [],
   );
-  const depotName = (id: string) => depots.find((d) => d.id === id)?.name ?? id.slice(0, 8);
+  const depotName = (id: string) =>
+    depots.find((d) => d.id === id)?.name ?? t('hrFix.common.depotUnnamed');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

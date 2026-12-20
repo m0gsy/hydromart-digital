@@ -654,3 +654,88 @@ describe('OtpService · AUTH-1 · daily cap per number', () => {
     });
   });
 });
+
+describe('OtpService · AUTH-1 · daily share per requesting address', () => {
+  const STRANGER = '203.0.113.7';
+  const OWNER = '198.51.100.4';
+  let otpRepo: InMemoryOtpTokenRepository;
+  let delivery: FakeOtpDelivery;
+  let clock: FakeClock;
+
+  const serviceWith = (overrides: Record<string, string> = {}) =>
+    new OtpService(
+      otpRepo,
+      delivery,
+      new FakeCrypto(),
+      clock,
+      buildTestConfig({ OTP_DAILY_MAX_PER_NUMBER: '5', OTP_DAILY_MAX_PER_NUMBER_IP: '2', ...overrides }),
+    );
+
+  /** One code from `ip`, past the previous one's cooldown. */
+  const from = async (service: OtpService, customer: Customer, ip: string | null) => {
+    const out = await service.issue(customer, OtpPurpose.LOGIN, undefined, ip);
+    clock.advance(61);
+    return out;
+  };
+
+  beforeEach(() => {
+    delivery = new FakeOtpDelivery();
+    clock = new FakeClock();
+    otpRepo = new InMemoryOtpTokenRepository(() => clock.now());
+  });
+
+  // The reason for the share: a stranger who knows the number used to be able to spend its day.
+  it('lets one address spend only its share, and the owner still gets a code from theirs', async () => {
+    const service = serviceWith();
+    const customer = activeCustomer();
+    await from(service, customer, STRANGER);
+    await from(service, customer, STRANGER);
+    await expect(from(service, customer, STRANGER)).rejects.toBeInstanceOf(OtpDailyLimitError);
+    expect(delivery.sent).toHaveLength(2);
+
+    await expect(from(service, customer, OWNER)).resolves.toBeDefined();
+    expect(delivery.sent).toHaveLength(3);
+  });
+
+  it('still stops at the per-number cap, however many addresses ask', async () => {
+    const service = serviceWith();
+    const customer = activeCustomer();
+    for (const ip of ['10.0.0.1', '10.0.0.1', '10.0.0.2', '10.0.0.2', '10.0.0.3']) {
+      await from(service, customer, ip);
+    }
+    await expect(from(service, customer, '10.0.0.4')).rejects.toBeInstanceOf(OtpDailyLimitError);
+    expect(delivery.sent).toHaveLength(5);
+  });
+
+  it('counts a request with no address against the per-number cap only', async () => {
+    const service = serviceWith();
+    const customer = activeCustomer();
+    for (let i = 0; i < 3; i += 1) await from(service, customer, null);
+    expect(delivery.sent).toHaveLength(3);
+    expect(otpRepo.rows.every((r) => r.requestIp === null)).toBe(true);
+  });
+
+  it('records the address, at most 64 characters of it', async () => {
+    await from(serviceWith(), activeCustomer(), 'x'.repeat(80));
+    expect(otpRepo.rows[0]?.requestIp).toHaveLength(64);
+  });
+
+  it('reads the share from OTP_DAILY_MAX_PER_NUMBER_IP', async () => {
+    const one = serviceWith({ OTP_DAILY_MAX_PER_NUMBER_IP: '1' });
+    const customer = activeCustomer();
+    await from(one, customer, STRANGER);
+    await expect(from(one, customer, STRANGER)).rejects.toBeInstanceOf(OtpDailyLimitError);
+  });
+
+  // Nothing is sent to the Play reviewer's number, so there is no SMS for either cap to protect.
+  it('does not hold the Play reviewer number to a share either', async () => {
+    const reviewer = serviceWith({
+      REVIEWER_PHONE: '+6281111111111',
+      REVIEWER_OTP_CODE: '424242',
+      REVIEWER_OTP_EXPIRES_AT: '2099-01-01T00:00:00.000Z',
+    });
+    const customer = activeCustomer('+6281111111111');
+    for (let i = 0; i < 4; i += 1) await from(reviewer, customer, STRANGER);
+    expect(otpRepo.rows).toHaveLength(4);
+  });
+});

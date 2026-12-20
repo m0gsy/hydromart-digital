@@ -78,7 +78,12 @@ export const envValidationSchema = Joi.object({
   // (more, with the purposes alternated). A person needs a handful: real volume is 1-18 codes a
   // DAY across the whole platform. It is per number, so it does not touch the gateway's per-IP
   // tier; a number that sends no SMS (the Play reviewer's fixed code) is exempt.
-  OTP_DAILY_MAX_PER_NUMBER: Joi.number().integer().positive().default(10),
+  //
+  // 20 Dec (owner): 30 a number, of which one requesting address may spend 10. With one cap of 10,
+  // a stranger who knew the number could spend the owner's whole day from one address; now they
+  // spend 10 and the owner, asking from their own address, still gets a code.
+  OTP_DAILY_MAX_PER_NUMBER: Joi.number().integer().positive().default(30),
+  OTP_DAILY_MAX_PER_NUMBER_IP: Joi.number().integer().positive().default(10),
   // `console` writes the login code into the container log, where anyone who can read logs
   // can sign in as any customer. It is a dev channel, so production must name a real one —
   // fail at boot rather than run a whole deploy quietly broadcasting OTPs.

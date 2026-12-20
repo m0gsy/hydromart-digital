@@ -53,9 +53,9 @@ interface TargetDraft {
  * the DIMENSION, so a reader could not tell which depot or which department a notice had
  * reached — on the screen whose whole job is saying who was told what.
  *
- * Falls back to the raw value when the directory has not answered: an unresolved id still
- * says WHICH one, where the dimension alone said nothing at all. POSITION carries its own
- * text and needs no lookup; EMPLOYEE ids are not loaded here and fall back by design.
+ * Falls back to the bare dimension when the directory has not answered: a uuid says WHICH one
+ * to nobody, so it is not printed. POSITION carries its own text and needs no lookup; EMPLOYEE
+ * ids are not loaded here and fall back by design.
  */
 function targetLabel(
   tg: { dimension: AnnouncementDimension; value: string | null },
@@ -73,7 +73,7 @@ function targetLabel(
         : tg.dimension === 'POSITION'
           ? tg.value
           : undefined;
-  return `${dim}: ${named ?? tg.value}`;
+  return named ? `${dim}: ${named}` : dim;
 }
 
 export default function AnnouncementsPage() {

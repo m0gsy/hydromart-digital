@@ -11,6 +11,8 @@ export interface OtpTokenRecord {
    * from the request body — a code only ever proves control of wherever it was delivered.
    */
   targetPhone: string | null;
+  /** AUTH-1: the client IP the code was requested from; null when unknown or older. */
+  requestIp?: string | null;
   expiresAt: Date;
   attempts: number;
   consumedAt: Date | null;
@@ -24,6 +26,8 @@ export interface CreateOtpTokenData {
   expiresAt: Date;
   /** K1.4. Omitted for a challenge delivered to the account's own number. */
   targetPhone?: string | null;
+  /** AUTH-1: who asked, for the per-IP count. Null when the request carried no address. */
+  requestIp?: string | null;
 }
 
 /** What `issueExclusive` answers: refused for one of two reasons (nothing written), or stored. */
@@ -49,12 +53,19 @@ export interface OtpTokenRepository {
    * AUTH-1: the cap is per CUSTOMER because a customer is one phone number, and across purposes
    * because `/auth/otp/resend` takes the purpose from the caller: a count per purpose let four
    * cooldowns run side by side. That is also why the lock is per customer and not per purpose.
+   *
+   * AUTH-1 (20 Dec): a second, smaller cap per (customer, `data.requestIp`). With the per-number
+   * cap alone, anybody who knew a number could spend its whole day of codes from one address and
+   * lock the owner out; now one address spends at most `dailyMaxPerIp` of them, and the owner,
+   * asking from their own address, still gets in. A request with no address is counted only
+   * against the per-number cap.
    */
   issueExclusive(
     data: CreateOtpTokenData,
     cooldownSeconds: number,
     now: Date,
     dailyMax: number,
+    dailyMaxPerIp: number,
   ): Promise<OtpIssueOutcome>;
   /** Most recent, not-yet-consumed challenge for a customer + purpose. */
   findActive(customerId: string, purpose: OtpPurpose): Promise<OtpTokenRecord | null>;

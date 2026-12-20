@@ -504,7 +504,17 @@ if (process.argv.includes('--self-test')) {
       'the photograph is readable in the copy',
     );
     assert.deepEqual(unseal(sealed, owner.key), original);
-    assert.throws(() => unseal(sealed, other.key), /openssl smime -decrypt failed/);
+    // A wrong key never gives the photograph back, but openssl does not always SAY so. Without
+    // -recip, a key that fails to unwrap is replaced by a random one (its defence against padding
+    // oracles), and about one time in 150 the garbage happens to end in valid padding and it exits
+    // 0. Asserting the exit code made this check, and with it the CI gate, fail that often.
+    let wrong = null;
+    try {
+      wrong = unseal(sealed, other.key);
+    } catch (e) {
+      assert.match(e.message, /openssl smime -decrypt failed/);
+    }
+    if (wrong) assert.notDeepEqual(wrong, original, 'a wrong key opened the copy');
     assert.throws(() => seal(original, join(dir, 'missing.pem')), /openssl smime -encrypt failed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

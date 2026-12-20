@@ -10,6 +10,7 @@ import { Money } from '@/components/ui';
 import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useT } from '@/lib/locale-context';
+import { monthName } from '@/lib/partner-bills';
 import { usePagedList } from '@/lib/use-paged-list';
 import type { LoanListView } from '@/lib/hr';
 
@@ -25,7 +26,7 @@ const PAGE_SIZE = 25;
  * service the employee's own screen reads, so the two cannot disagree.
  */
 export default function LoansPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const [activeOnly, setActiveOnly] = useState(true);
 
   const list = usePagedList<LoanListView>(
@@ -96,7 +97,7 @@ export default function LoansPage() {
                   {l.employeeCode ? ` · ${l.employeeCode}` : ''}
                 </p>
                 <p className="text-xs text-muted">
-                  {t('hrFix.loans.terms', { period: l.startPeriod })}{' '}
+                  {t('hrFix.loans.terms', { period: monthName(l.startPeriod, locale) })}{' '}
                   <Money amount={Number(l.installmentAmount)} />
                   {l.note ? ` · ${l.note}` : ''}
                 </p>

@@ -1,13 +1,21 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type { AccountNameResolver } from '@hydromart/platform';
 
 import { AuditLog } from '../../../prisma/generated/client';
+import { ACCOUNT_NAMES } from '../ports/account-names.port';
 import { AUDIT_REPOSITORY, AuditRepository, AuditWrite } from '../ports/audit.repository';
+
+/** A trail row plus the actor's name, when auth-service knows one. */
+export type AuditLogRow = AuditLog & { actorName: string | null };
 
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
 
-  constructor(@Inject(AUDIT_REPOSITORY) private readonly repo: AuditRepository) {}
+  constructor(
+    @Inject(AUDIT_REPOSITORY) private readonly repo: AuditRepository,
+    @Optional() @Inject(ACCOUNT_NAMES) private readonly accountNames?: AccountNameResolver,
+  ) {}
 
   /** Persist an audit entry. Failure must never break the mutating request it trails. */
   async record(entry: AuditWrite): Promise<void> {
@@ -40,7 +48,7 @@ export class AuditService {
     actorId?: string;
     page: number;
     pageSize: number;
-  }): Promise<{ rows: AuditLog[]; total: number; page: number; pageSize: number }> {
+  }): Promise<{ rows: AuditLogRow[]; total: number; page: number; pageSize: number }> {
     const { rows, total } = await this.repo.list({
       entity: query.entity,
       entityId: query.entityId,
@@ -48,6 +56,15 @@ export class AuditService {
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
     });
-    return { rows, total, page: query.page, pageSize: query.pageSize };
+    // The actor id is an auth-service account id; the screen reads a name, so it is resolved here.
+    const names =
+      (await this.accountNames?.(rows.flatMap((r) => (r.actorId ? [r.actorId] : [])))) ??
+      new Map<string, string>();
+    return {
+      rows: rows.map((r) => ({ ...r, actorName: (r.actorId && names.get(r.actorId)) || null })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 }

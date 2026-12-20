@@ -19,6 +19,7 @@ import {
 describe('LoginService', () => {
   let customers: InMemoryCustomerRepository;
   let delivery: FakeOtpDelivery;
+  let otpTokens: InMemoryOtpTokenRepository;
   let audit: InMemoryAuditLogRepository;
   let service: LoginService;
 
@@ -31,7 +32,8 @@ describe('LoginService', () => {
     const clock = new FakeClock();
     const crypto = new FakeCrypto();
     const config = buildTestConfig();
-    const otp = new OtpService(new InMemoryOtpTokenRepository(), delivery, crypto, clock, config);
+    otpTokens = new InMemoryOtpTokenRepository();
+    const otp = new OtpService(otpTokens, delivery, crypto, clock, config);
     service = new LoginService(customers, otp, new AuditService(audit));
   });
 
@@ -43,6 +45,8 @@ describe('LoginService', () => {
     expect(result.expiresInSeconds).toBe(300);
     expect(delivery.sent[0]?.purpose).toBe(OtpPurpose.LOGIN);
     expect(audit.actions()).toContain(AuditAction.LOGIN_REQUESTED);
+    // AUTH-1: the address that asked, for the per-address daily share.
+    expect(otpTokens.rows[0]?.requestIp).toBe('127.0.0.1');
   });
 
   /*
