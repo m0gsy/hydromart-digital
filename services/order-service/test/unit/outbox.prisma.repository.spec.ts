@@ -67,9 +67,13 @@ describe('OutboxPrismaRepository', () => {
           notIn: [
             'PAYMENT_REVERSAL',
             'PAYMENT_REFUND_REQUEST',
+            'VOUCHER_RELEASE',
             'FRANCHISE_REVENUE_VOID',
             'REFERRAL_REVERSE',
             'GALLON_ISSUE_VOID',
+            // VOID-1: the points and the stock a void takes back are owed by the void too.
+            'LOYALTY_REVERSE',
+            'INVENTORY_RESTOCK',
           ],
         },
       },

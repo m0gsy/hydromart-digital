@@ -34,9 +34,10 @@ export interface LoyaltyCoordinationPort {
    * loyalty-service owns the per-depot earn rate, so a figure computed here would claw back
    * the wrong number at every depot that overrode it.
    *
-   * Fails OPEN like the award. The buyer already has their money back by the time this runs,
-   * and blocking the void on a loyalty outage would leave the goods, the cash and the order
-   * in three different states.
+   * Throws on failure (VOID-1), so the LOYALTY_REVERSE outbox row written with the void retries
+   * it. The void's inline fast path ignores the error: the buyer already has their money back
+   * by the time this runs, and blocking the void on a loyalty outage would leave the goods, the
+   * cash and the order in three different states.
    */
   reversePoints(customerId: string, orderId: string, reason: string): Promise<void>;
 }

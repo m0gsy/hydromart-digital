@@ -5,6 +5,7 @@ import {
   OutboxRepository,
   OutboxStatus,
   OutboxTopic,
+  OWED_BY_UNDONE_ORDER,
 } from '../../application/ports/outbox.repository';
 import { Prisma } from '../../../prisma/generated/client';
 import { PrismaService } from './prisma.service';
@@ -118,20 +119,13 @@ export class OutboxPrismaRepository implements OutboxRepository {
 
   async cancelForOrder(orderId: string, reason: string): Promise<number> {
     const { count } = await this.prisma.outboxMessage.updateMany({
-      // A voided counter sale stops owing its side effects; it never owes the customer's
-      // money back to a payment that a cancel is returning, so that row is never called off.
+      // A voided counter sale stops owing its side effects, never the reversals it owes for
+      // being undone (the customer's money, the owner's ledger, points, stock), so those rows
+      // are never called off.
       where: {
         orderId,
         status: 'PENDING',
-        topic: {
-          notIn: [
-            'PAYMENT_REVERSAL',
-            'PAYMENT_REFUND_REQUEST',
-            'FRANCHISE_REVENUE_VOID',
-            'REFERRAL_REVERSE',
-            'GALLON_ISSUE_VOID',
-          ],
-        },
+        topic: { notIn: [...OWED_BY_UNDONE_ORDER] },
       },
       data: { status: 'CANCELLED', lastError: reason.slice(0, 500) },
     });

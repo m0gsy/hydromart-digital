@@ -177,7 +177,7 @@ describe('InventoryHttpAdapter', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('restock: puts a voided sale back, skipping without key or items', async () => {
+  it('restock: puts a voided sale back, and skips an empty basket', async () => {
     fetchMock.mockResolvedValue(res({ ok: true }));
     await new InventoryHttpAdapter(makeConfig()).restock('d1', 'o1', items, '');
     expect(fetchMock).toHaveBeenCalledWith(
@@ -185,23 +185,21 @@ describe('InventoryHttpAdapter', () => {
       expect.objectContaining({ method: 'POST' }),
     );
     await new InventoryHttpAdapter(makeConfig()).restock('d1', 'o1', [] as never, '');
-    await new InventoryHttpAdapter(makeConfig({ internalServiceKey: '' })).restock(
-      'd1',
-      'o1',
-      items,
-      '',
-    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  // Fail OPEN like consume: the buyer has the goods and the money back by now, and a
-  // depot-service blip must not leave the order un-voided. Opname reconciles a miss.
-  it('restock: fails open on non-2xx and on an unreachable depot-service', async () => {
+  // VOID-1: throws like consume, so the INVENTORY_RESTOCK outbox row retries; the void's inline
+  // call ignores it, so a depot-service blip still never leaves the order un-voided.
+  it('restock: throws on no key, non-2xx and an unreachable depot-service', async () => {
+    await expect(
+      new InventoryHttpAdapter(makeConfig({ internalServiceKey: '' })).restock('d1', 'o1', items, ''),
+    ).rejects.toThrow('No internal key');
+    expect(fetchMock).not.toHaveBeenCalled();
     const a = new InventoryHttpAdapter(makeConfig());
     fetchMock.mockResolvedValueOnce(res({ ok: false, status: 503 }));
-    await expect(a.restock('d1', 'o1', items, '')).resolves.toBeUndefined();
+    await expect(a.restock('d1', 'o1', items, '')).rejects.toThrow('503');
     fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
-    await expect(a.restock('d1', 'o1', items, '')).resolves.toBeUndefined();
+    await expect(a.restock('d1', 'o1', items, '')).rejects.toThrow('ECONNREFUSED');
   });
 
   it('release: happy path + skips without key', async () => {
@@ -864,18 +862,18 @@ describe('LoyaltyCoordinationHttpAdapter', () => {
     expect(JSON.parse(sent.body)).toEqual({ customerId: 'c1', orderId: 'o1', reason: 'Batal' });
   });
 
-  // Fail OPEN, unlike the refund: the buyer already has their money back by the time this
-  // runs, and blocking the void on a loyalty outage strands the sale mid-reversal.
-  it('never throws — no key, non-2xx, or unreachable all resolve', async () => {
+  // VOID-1: throws, so the LOYALTY_REVERSE outbox row retries it. The void's inline call ignores
+  // the error: the buyer already has their money back, and the void must not stall on loyalty.
+  it('reversal throws on no key, non-2xx and unreachable, so the outbox retries', async () => {
     const adapter = new LoyaltyCoordinationHttpAdapter(makeConfig({ internalServiceKey: '' }));
-    await expect(adapter.reversePoints('c1', 'o1', 'x')).resolves.toBeUndefined();
+    await expect(adapter.reversePoints('c1', 'o1', 'x')).rejects.toThrow('No internal service key');
     expect(fetchMock).not.toHaveBeenCalled();
 
     const live = new LoyaltyCoordinationHttpAdapter(makeConfig());
     fetchMock.mockResolvedValue(res({ ok: false, status: 500 }));
-    await expect(live.reversePoints('c1', 'o1', 'x')).resolves.toBeUndefined();
+    await expect(live.reversePoints('c1', 'o1', 'x')).rejects.toThrow('500');
     fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
-    await expect(live.reversePoints('c1', 'o1', 'x')).resolves.toBeUndefined();
+    await expect(live.reversePoints('c1', 'o1', 'x')).rejects.toThrow('ECONNREFUSED');
   });
 
   it('returns the points loyalty actually awarded, and null when the body carries none', async () => {
