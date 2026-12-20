@@ -2,7 +2,13 @@ import { Module, OnApplicationBootstrap, Provider } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 
-import { JwtAuthGuard, RolesGuard, DepotScopeGuard, SettingsCache } from '@hydromart/platform';
+import {
+  JwtAuthGuard,
+  RolesGuard,
+  DepotScopeGuard,
+  SettingsCache,
+  httpAccountNameResolver,
+} from '@hydromart/platform';
 
 import { DeliveryConfigService } from '../config/delivery-config.service';
 import { DELIVERY_TOKENS } from '../application/tokens';
@@ -105,6 +111,15 @@ const providers: Provider[] = [
       config.storageDriver === 's3'
         ? new S3StorageAdapter(config)
         : new LocalDiskStorageAdapter(config),
+  },
+  {
+    provide: DELIVERY_TOKENS.AccountNames,
+    inject: [DeliveryConfigService],
+    useFactory: (config: DeliveryConfigService) =>
+      httpAccountNameResolver({
+        authServiceUrl: config.authServiceUrl,
+        internalKey: config.internalServiceKey,
+      }),
   },
   { provide: APP_GUARD, useClass: JwtAuthGuard },
   { provide: APP_GUARD, useClass: RolesGuard },

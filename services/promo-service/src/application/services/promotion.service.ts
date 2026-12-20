@@ -1,7 +1,14 @@
-import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { assertFresh, addLocalDays, localDayKey, startOfLocalDay } from '@hydromart/platform';
+import { Inject, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
+import {
+  AccountNameResolver,
+  assertFresh,
+  addLocalDays,
+  localDayKey,
+  startOfLocalDay,
+} from '@hydromart/platform';
 
 import { PromotionNotFoundError } from '../../domain/errors';
+import { customerNamesFor } from '../account-names';
 import {
   CreatePromotionData,
   PromotionRecord,
@@ -27,7 +34,13 @@ export interface PromotionAnalytics {
   affectedOrderCount: number;
   grossAffectedOrderValueIdr: number | null;
   dailyUses: { day: string; uses: number }[];
-  topCustomers: { customerId: string; uses: number; savingsIdr: number }[];
+  /** `customerName` is null when the viewer may not see customer names or none is known. */
+  topCustomers: {
+    customerId: string;
+    customerName: string | null;
+    uses: number;
+    savingsIdr: number;
+  }[];
   orderValueSource: 'ok' | 'unavailable' | 'not_applicable';
 }
 
@@ -38,6 +51,11 @@ export class PromotionService {
     @Inject(PROMO_TOKENS.VoucherRepository) private readonly vouchers: VoucherRepository,
     @Inject(PROMO_TOKENS.OrderValues) private readonly orderValues: OrderValuePort,
     private readonly config: PromoConfigService,
+    // Last and optional so every existing construction site keeps working; absent, the top
+    // customers simply carry no name.
+    @Optional()
+    @Inject(PROMO_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNameResolver,
   ) {}
 
   /** Live promotions for the customer Home page (active + inside date window). */
@@ -83,11 +101,16 @@ export class PromotionService {
    * are read first, their depots asked of order-service, and the aggregates re-run over
    * the ones in scope. If order-service cannot say, the answer is refused rather than
    * falling back to the network.
+   *
+   * `viewerRole` decides whether the top customers carry a name: only a role that may see who
+   * a customer is gets one (auth-service's name, or the masked phone of an account with none);
+   * any other, or no role at all, gets null and the screen shows words.
    */
   async analytics(
     id: string,
     now: Date = new Date(),
     depotIds?: readonly string[],
+    viewerRole?: string | null,
   ): Promise<PromotionAnalytics> {
     const promotion = await this.getById(id);
     // H-16: the 7-day strip was bucketed on UTC days, so a redemption at 02:00 WIB
@@ -160,6 +183,11 @@ export class PromotionService {
 
     const affectedOrderIds = stats.orderIds;
     const values = scopedValues ?? (await this.orderValues.findOrderValues(affectedOrderIds));
+    const names = await customerNamesFor(
+      this.accountNames,
+      viewerRole,
+      stats.topCustomers.map((row) => row.customerId),
+    );
     return {
       promotionId: promotion.id,
       title: promotion.title,
@@ -173,7 +201,10 @@ export class PromotionService {
         ? values.reduce((sum, value) => sum + value.totalIdr, 0)
         : null,
       dailyUses,
-      topCustomers: stats.topCustomers,
+      topCustomers: stats.topCustomers.map((row) => ({
+        ...row,
+        customerName: names.get(row.customerId) ?? null,
+      })),
       orderValueSource: values ? 'ok' : 'unavailable',
     };
   }

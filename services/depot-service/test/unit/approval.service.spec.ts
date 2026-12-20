@@ -214,6 +214,52 @@ describe('ApprovalService', () => {
     expect(counts.byType.OPNAME_VARIANCE).toBe(1);
   });
 
+  // Owner decision 2026-12-20: no screen prints an id. The label is said where the item is read.
+  describe('subjectLabel: the subject in words', () => {
+    const gallonReturn = '9d8c7b6a-0000-4000-8000-00000000000b';
+
+    it('is on the item when it is raised, listed, read and decided', async () => {
+      const a = await service.create(
+        {
+          depotId,
+          type: ApprovalType.GALLON_VARIANCE,
+          title: 'Retur galon melebihi saldo beredar (3 galon)',
+          subjectRef: gallonReturn,
+          amountIdr: 240_000,
+          payload: { excessGallons: 3, returnId: gallonReturn },
+        },
+        SUBMITTER,
+      );
+      expect(a.subjectLabel).toBe('Pengembalian galon · 3 unit');
+      expect((await service.get(a.id)).subjectLabel).toBe('Pengembalian galon · 3 unit');
+      expect((await service.list(depotId)).map((x) => x.subjectLabel)).toEqual([
+        'Pengembalian galon · 3 unit',
+      ]);
+      expect((await service.decide(a.id, 'APPROVE', null, MANAGER)).subjectLabel).toBe(
+        'Pengembalian galon · 3 unit',
+      );
+    });
+
+    it('keeps subjectRef untouched, because the link target is built from it', async () => {
+      const a = await service.create(
+        {
+          depotId,
+          type: ApprovalType.GALLON_VARIANCE,
+          title: 'x',
+          subjectRef: gallonReturn,
+          amountIdr: 240_000,
+          payload: { excessGallons: 1 },
+        },
+        SUBMITTER,
+      );
+      expect(a.subjectRef).toBe(gallonReturn);
+    });
+
+    it('is null for an item with no subject', async () => {
+      expect((await raise(-240_000)).subjectLabel).toBeNull();
+    });
+  });
+
   /*
    * CA-2-20, owner decision D7 (2 September 2026).
    *

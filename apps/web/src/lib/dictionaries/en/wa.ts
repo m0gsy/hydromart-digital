@@ -99,6 +99,7 @@ export const wa = {
       TEMPLATE_NOT_APPROVED: 'Template not approved',
       PEER_STOP_UNKNOWN: "Number 2's STOP list unknown",
       NO_PHONE: 'No number',
+      FREQUENCY: 'Already got a promo this week',
     },
   },
   // HD-24: promo to opted-in depot customers (screens appear only while the server says promo is on).

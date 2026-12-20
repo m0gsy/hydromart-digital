@@ -13,7 +13,9 @@ describe('PromotionAnalyticsDto', () => {
       affectedOrderCount: 1,
       grossAffectedOrderValueIdr: 50_000,
       dailyUses: [{ day: '2026-07-22', uses: 1 }],
-      topCustomers: [{ customerId: 'customer-1', uses: 1, savingsIdr: 5000 }],
+      topCustomers: [
+        { customerId: 'customer-1', customerName: 'Budi Fiktif', uses: 1, savingsIdr: 5000 },
+      ],
       orderValueSource: 'ok' as const,
     };
 

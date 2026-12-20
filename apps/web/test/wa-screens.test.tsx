@@ -282,6 +282,22 @@ describe('/hq/whatsapp', () => {
     expect(screen.getByText('now')).toBeTruthy();
   });
 
+  it('says the promo cap reason in words, and a reason it has no words for as the status word, never a key or a code', async () => {
+    serve({
+      '/hq/overview': overview({
+        problems: [
+          { id: 'p3', status: 'SKIPPED', skipReason: 'FREQUENCY', templateName: 'promo_a', createdAt: '2026-11-28T01:00:00Z' },
+          { id: 'p4', status: 'SKIPPED', skipReason: 'SOMETHING_NEW', templateName: 'promo_b', createdAt: '2026-11-28T02:00:00Z' },
+        ],
+      }),
+    });
+    render(<HqWhatsappPage />);
+    expect(await screen.findByText('wa.hq.skip.FREQUENCY')).toBeTruthy();
+    expect(screen.getByText('wa.mkt.results.skipped')).toBeTruthy();
+    expect(screen.queryByText('wa.hq.skip.SOMETHING_NEW')).toBeNull();
+    expect(screen.queryByText('SOMETHING_NEW')).toBeNull();
+  });
+
   it('shows when a refusal happened in WIB, not as the raw instant', async () => {
     serve({ '/hq/overview': overview() });
     render(<HqWhatsappPage />);

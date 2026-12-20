@@ -1290,6 +1290,8 @@ export const hq = {
     reengaged: 'Pesan reaktivasi dikirim',
     reengageError: 'Gagal mengirim pesan reaktivasi.',
     campaignName: 'Reaktivasi — {name}',
+    campaignNameUnnamed: 'Reaktivasi — pelanggan {band}, {date}',
+    unnamed: 'Pelanggan tanpa nama',
     campaignMessage:
       'Hai {{name}}, sudah lama tidak pesan air. Ada promo untuk pesanan berikutnya!',
     daysSince: '{n} hari lalu',
@@ -1910,6 +1912,8 @@ export const hq = {
       REJECTED: 'Ditolak',
     },
     customer: 'Pelanggan',
+    // Dibaca setelah "Pelanggan": "Pelanggan tanpa nama".
+    customerNoName: 'tanpa nama',
     requestedAt: 'Diminta',
     dueBy: 'Batas jawab {date}',
     overdue: 'LEWAT BATAS 3x24 jam',

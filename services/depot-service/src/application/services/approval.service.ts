@@ -8,6 +8,7 @@ import {
   ApprovalStatus,
   ApprovalType,
   needsApproval,
+  subjectLabelOf,
 } from '../../domain/approval';
 import {
   ApprovalAlreadyDecidedError,
@@ -142,6 +143,11 @@ export class ApprovalService {
     return found;
   }
 
+  /** What the console and the app are handed: the item, with its subject said in words. */
+  private labelled(approval: Approval): Approval {
+    return { ...approval, subjectLabel: subjectLabelOf(approval) };
+  }
+
   async create(input: CreateApprovalInput, submittedBy: string): Promise<Approval> {
     await this.requireDepot(input.depotId);
     const threshold = this.config.approvalAutoPassIdr(input.depotId);
@@ -167,7 +173,7 @@ export class ApprovalService {
     });
     // Only an item that is actually waiting is news; one that auto-passed needs no one.
     if (created.status === ApprovalStatus.PENDING) await this.notifyApprover(created);
-    return created;
+    return this.labelled(created);
   }
 
   /**
@@ -198,11 +204,11 @@ export class ApprovalService {
 
   async list(depotId: string, status?: ApprovalStatus): Promise<Approval[]> {
     await this.requireDepot(depotId);
-    return this.approvals.listForDepot(depotId, status);
+    return (await this.approvals.listForDepot(depotId, status)).map((a) => this.labelled(a));
   }
 
-  get(id: string): Promise<Approval> {
-    return this.require(id);
+  async get(id: string): Promise<Approval> {
+    return this.labelled(await this.require(id));
   }
 
   /**
@@ -276,7 +282,7 @@ export class ApprovalService {
         );
       }
     }
-    return decided;
+    return this.labelled(decided);
   }
 
   async counts(depotId: string): Promise<{ total: number; byType: PendingCounts }> {

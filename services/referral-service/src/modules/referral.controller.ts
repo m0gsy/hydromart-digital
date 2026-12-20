@@ -144,8 +144,11 @@ export class ReferralController {
   @Can('loyaltyRead')
   @Get('depot-summary')
   @ApiOperation({ summary: 'Depot-scoped referral aggregate (staff): invited/qualified/points + top referrers' })
-  async depotSummary(@Query() query: DepotSummaryQueryDto): Promise<DepotReferralSummaryDto> {
-    return DepotReferralSummaryDto.from(await this.referrals.depotSummary(query.depotId));
+  async depotSummary(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: DepotSummaryQueryDto,
+  ): Promise<DepotReferralSummaryDto> {
+    return DepotReferralSummaryDto.from(await this.referrals.depotSummary(query.depotId, user.role));
   }
 
   @ApiOkResponse({ type: ReferralSummaryDto })

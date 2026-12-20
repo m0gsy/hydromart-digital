@@ -45,6 +45,8 @@ export interface DepotTeamReport {
   to: string;
   couriers: {
     driverId: string;
+    /** The courier's name from the server; absent or null on an older server or an unnamed account. */
+    courierName?: string | null;
     delivered: number;
     onTimeRate: number;
     failed: number;
@@ -52,6 +54,8 @@ export interface DepotTeamReport {
   }[];
   operators: {
     operatorId: string;
+    /** Who verified the deposits; absent or null on an older server or an unnamed account. */
+    operatorName?: string | null;
     verifiedSettlements: number;
     varianceIdr: number;
   }[];
@@ -204,7 +208,14 @@ export interface PromotionAnalytics {
   affectedOrderCount: number;
   grossAffectedOrderValueIdr: number | null;
   dailyUses: { day: string; uses: number }[];
-  topCustomers: { customerId: string; uses: number; savingsIdr: number }[];
+  // `customerName` is null (or absent on an older server) when the viewer's role may not see
+  // customer names; the screen then says "customer no. N".
+  topCustomers: {
+    customerId: string;
+    customerName?: string | null;
+    uses: number;
+    savingsIdr: number;
+  }[];
   orderValueSource: 'ok' | 'unavailable' | 'not_applicable';
 }
 
@@ -2936,7 +2947,10 @@ export interface Approval {
   status: ApprovalStatus;
   title: string;
   submittedBy: string;
+  /** What the item is about, as an id or an item label: for links, never shown to a person. */
   subjectRef: string | null;
+  /** `subjectRef` in words ("Shift kasir · 20 Des 2026"); absent on an older server. */
+  subjectLabel?: string | null;
   /** Signed rupiah at stake (loss/refund/shortfall). */
   amountIdr: number;
   /** Per-type snapshot: {system,physical,variance} | {condition,deposit} | {expected,received}. */
@@ -3632,9 +3646,11 @@ export interface DepotLoyaltySummary {
   tiers: { REGULAR: number; SILVER: number; GOLD: number; PLATINUM: number };
 }
 
-// Depot-scoped referral rollup (17b). topReferrers carry customerId only (no name source).
+// Depot-scoped referral rollup (17b). `customerName` is the referrer's name, or the masked phone
+// of an account with none; null when the viewer's role may not see customer names.
 export interface DepotReferralTopReferrer {
   customerId: string;
+  customerName?: string | null;
   referralCount: number;
   pointsEarned: number;
 }

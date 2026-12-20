@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Lock } from '@phosphor-icons/react';
 
-import type { InsightCtx } from '@/components/insight/context';
+import { InsightDepotNames, type InsightCtx } from '@/components/insight/context';
 import { DateRangeBar, type DepotOption } from '@/components/insight/date-range-bar';
 import { InsightTabs } from '@/components/insight/insight-tabs';
 import { CashTab } from '@/components/insight/tabs/cash';
@@ -226,7 +226,9 @@ function InsightDashboardBody() {
           // view), so wait for them rather than ask twice: once without, once with.
           <Skeleton className="h-64 w-full" />
         ) : (
-          <TabBody key={tick} id={active.id} ctx={ctx} />
+          <InsightDepotNames.Provider value={ctx.depotNames}>
+            <TabBody key={tick} id={active.id} ctx={ctx} />
+          </InsightDepotNames.Provider>
         )}
       </div>
     </div>

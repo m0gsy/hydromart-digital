@@ -124,4 +124,28 @@ describe('CA-4-42 the third decision, and the context to make it', () => {
     await waitFor(() => expect(screen.getByText('Budi')).toBeTruthy());
     expect(screen.getByText('hrFix.approvalDetailExtra.submittedAt')).toBeTruthy();
   });
+
+  it('says what the item is about in words, never the id behind it', async () => {
+    const shiftRef = 'shift:3f2a9c1e-0000-4000-8000-00000000000a';
+    get.mockImplementation(async (u: string) =>
+      String(u).includes('customers')
+        ? [{ id: 'u-9', fullName: 'Budi', phone: '0811' }]
+        : { ...APPROVAL, subjectRef: shiftRef, subjectLabel: 'Shift kasir · 20 Des 2026' },
+    );
+    const { container } = render(<ApprovalDetailPage />);
+    await waitFor(() => expect(screen.getByText('Shift kasir · 20 Des 2026')).toBeTruthy());
+    expect(container.textContent).not.toContain('3f2a9c1e');
+  });
+
+  it('shows no subtitle at all when the server sent no words, and no raw key either', async () => {
+    get.mockImplementation(async (u: string) =>
+      String(u).includes('customers')
+        ? [{ id: 'u-9', fullName: 'Budi', phone: '0811' }]
+        : { ...APPROVAL, subjectRef: 'shift:3f2a9c1e-0000-4000-8000-00000000000a' },
+    );
+    const { container } = render(<ApprovalDetailPage />);
+    await waitFor(() => expect(screen.getByText('Selisih setoran')).toBeTruthy());
+    expect(container.textContent).not.toContain('3f2a9c1e');
+    expect(container.textContent).not.toContain('shift:');
+  });
 });

@@ -60,7 +60,7 @@ function Row({ a }: { a: Approval }) {
           <p className="truncate text-sm font-bold">{a.title}</p>
           <p className="mt-0.5 truncate text-xs text-[color:var(--text-muted)]">
             {metaLine(a, t)}
-            {a.subjectRef ? t('dashA.approvals.by', { ref: a.subjectRef }) : ''}
+            {a.subjectLabel ? t('dashA.approvals.subject', { label: a.subjectLabel }) : ''}
           </p>
         </div>
         <div className="shrink-0 text-right">

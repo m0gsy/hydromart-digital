@@ -39,6 +39,28 @@ function messageStatusLabel(t: (key: string) => string, status: string): string 
   return key ? t(key) : status;
 }
 
+/** Why a message was not sent, as `wa.hq.skip` words it. A reason newer than this list reads as the message's status word, never as a dictionary key. */
+const SKIP_REASONS: ReadonlySet<string> = new Set([
+  'OFF',
+  'PAUSED',
+  'NO_CONSENT',
+  'STOPPED',
+  'CAP',
+  'TEMPLATE_NOT_APPROVED',
+  'PEER_STOP_UNKNOWN',
+  'NO_PHONE',
+  'FREQUENCY',
+]);
+
+function problemLabel(
+  t: (key: string) => string,
+  problem: { status: string; skipReason: string | null },
+): string {
+  return problem.skipReason && SKIP_REASONS.has(problem.skipReason)
+    ? t(`wa.hq.skip.${problem.skipReason}`)
+    : messageStatusLabel(t, problem.status);
+}
+
 /** The WIB date and time of an ISO instant; text that is not a date is shown as it came. */
 function whenLabel(iso: string): string {
   return Number.isNaN(Date.parse(iso)) ? iso : formatDateTime(iso);
@@ -285,9 +307,7 @@ export default function HqWhatsappPage() {
             {o.problems.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="font-mono text-xs">{p.templateName}</span>
-                <span>
-                  {p.skipReason ? t(`wa.hq.skip.${p.skipReason}`) : messageStatusLabel(t, p.status)}
-                </span>
+                <span>{problemLabel(t, p)}</span>
                 <span className="text-xs text-muted">{whenLabel(p.createdAt)}</span>
               </li>
             ))}

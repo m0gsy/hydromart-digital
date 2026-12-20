@@ -1,7 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+
+import { AccountNameResolver } from '@hydromart/platform';
 
 import { DeliveryConfigService } from '../../config/delivery-config.service';
 import { onTimeOf } from '../../domain/sla';
+import { accountNamesOf } from '../account-names';
 import { DeliveryRepository, ReportRange } from '../ports/delivery.repository';
 import { RatingPort } from '../ports/rating.port';
 import { SettlementRepository } from '../ports/settlement.repository';
@@ -55,6 +58,8 @@ export interface DepotTeamReport {
   to: string;
   couriers: {
     driverId: string;
+    /** The courier's name from auth-service; null when it has none or cannot be reached. */
+    courierName: string | null;
     delivered: number;
     onTimeRate: number;
     failed: number;
@@ -62,6 +67,8 @@ export interface DepotTeamReport {
   }[];
   operators: {
     operatorId: string;
+    /** Who verified the deposits (a cashier or manager); null when no name is known. */
+    operatorName: string | null;
     verifiedSettlements: number;
     varianceIdr: number;
   }[];
@@ -76,6 +83,9 @@ export class ReportService {
     private readonly settlements: SettlementRepository,
     @Inject(DELIVERY_TOKENS.Rating) private readonly rating: RatingPort,
     private readonly config: DeliveryConfigService,
+    @Optional()
+    @Inject(DELIVERY_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNameResolver,
   ) {}
 
   async sla(
@@ -140,6 +150,11 @@ export class ReportService {
       this.settlements.verifiedByOperatorInWindow(depotId, from, to),
     ]);
     const threshold = this.config.slaMinutes(depotId);
+    // One lookup for the whole team, couriers and the people who verified their deposits.
+    const names = await accountNamesOf(this.accountNames, [
+      ...activity.map((row) => row.driverId),
+      ...operators.map((op) => op.operatorId),
+    ]);
     // ponytail: one existing batch-rating call per courier; depot teams are small. Add a
     // depot-wide order-service contract only if this becomes a measured latency bottleneck.
     const couriers = await Promise.all(
@@ -150,6 +165,7 @@ export class ReportService {
         const onTime = row.delivered.filter((delivery) => onTimeOf(delivery, threshold)).length;
         return {
           driverId: row.driverId,
+          courierName: names.get(row.driverId) ?? null,
           delivered: row.delivered.length,
           onTimeRate: row.delivered.length === 0 ? 0 : onTime / row.delivered.length,
           failed: row.failed,
@@ -158,7 +174,11 @@ export class ReportService {
       }),
     );
     couriers.sort((a, b) => b.delivered - a.delivered || b.onTimeRate - a.onTimeRate);
-    operators.sort((a, b) => b.verifiedSettlements - a.verifiedSettlements);
-    return { from: from.toISOString(), to: to.toISOString(), couriers, operators };
+    const namedOperators = operators.map((op) => ({
+      ...op,
+      operatorName: names.get(op.operatorId) ?? null,
+    }));
+    namedOperators.sort((a, b) => b.verifiedSettlements - a.verifiedSettlements);
+    return { from: from.toISOString(), to: to.toISOString(), couriers, operators: namedOperators };
   }
 }

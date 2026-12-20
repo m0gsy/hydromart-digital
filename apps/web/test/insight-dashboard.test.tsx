@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, getCached, downloadCsv, downloadXlsx } = vi.hoisted(() => ({
@@ -1708,23 +1708,64 @@ describe('the couriers tab', () => {
     await waitFor(async () => expect((await card('Kurir offline'))?.textContent).toContain('0'));
   });
 
-  it('names a courier from the depot’s driver list and falls back to a short id for one it cannot find', async () => {
+  it('names a courier from the depot’s driver list and falls back to words, never id characters, for one it cannot find', async () => {
     asRole('MANAGER');
     openTab('couriers');
     getCached.mockResolvedValue([{ id: 'd1', name: 'Depot Satu' }]);
     renderPage();
     expect((await screen.findAllByText('Agus Kurir')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Kurir drv-bb').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Kurir tanpa nama').length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain('drv-bb');
   });
+
+  it('prefers the name the team report carries over the words, for a courier the roster lacks', async () => {
+    asRole('MANAGER');
+    openTab('couriers');
+    getCached.mockResolvedValue([{ id: 'd1', name: 'Depot Satu' }]);
+    const base = get.getMockImplementation() as (p: string) => Promise<unknown>;
+    get.mockImplementation(async (p: string) => {
+      const answer = (await base(p)) as { couriers?: { driverId: string }[] } | null;
+      return p.includes('/reports/depot-team') && answer?.couriers
+        ? {
+            ...answer,
+            couriers: answer.couriers.map((c) =>
+              c.driverId === 'drv-bbbbbb' ? { ...c, courierName: 'Budi Fiktif' } : c,
+            ),
+          }
+        : answer;
+    });
+    renderPage();
+    expect((await screen.findAllByText('Budi Fiktif')).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain('drv-bb');
+    get.mockImplementation(base);
+  });
+
+  it.each(['SUPERVISOR', 'ASSISTANT_SUPERVISOR', 'DIREKTUR'])(
+    'names the couriers for %s, who may read the roster but not the money',
+    async (role) => {
+      asRole(role);
+      openTab('couriers');
+      getCached.mockResolvedValue([{ id: 'd1', name: 'Depot Satu' }]);
+      renderPage();
+      // The load list is theirs (tracking); the names come from the roster they may read.
+      expect((await screen.findAllByText('Agus Kurir')).length).toBeGreaterThan(0);
+      expect(requested('/auth/api/v1/auth/drivers')).toBe(true);
+      expect(screen.getAllByText('Kurir tanpa nama').length).toBeGreaterThan(0);
+      expect(document.body.textContent).not.toContain('drv-');
+      // Every pay and deposit figure stays behind `courierSettle`.
+      expect(requested('/deliveries/api/v1/settlements')).toBe(false);
+      expect(requested('/deliveries/api/v1/commission')).toBe(false);
+    },
+  );
 
   it('shows a dash for the on-time rate of a courier with no deliveries, never 0%', async () => {
     asRole('MANAGER');
     openTab('couriers');
     getCached.mockResolvedValue([{ id: 'd1', name: 'Depot Satu' }]);
     renderPage();
-    await screen.findAllByText('Kurir drv-bb');
+    await screen.findAllByText('Kurir tanpa nama');
     const row = screen
-      .getAllByText('Kurir drv-bb')
+      .getAllByText('Kurir tanpa nama')
       .map((e) => e.closest('tr'))
       .find(Boolean)!;
     expect(row.textContent).not.toContain('0%');
@@ -1863,7 +1904,13 @@ describe('the card menu', () => {
     const card = screen.getByText('Galon beredar per depot').closest('div')!.parentElement!;
     fireEvent.click(card.querySelector('button[aria-label="Menu kartu"]') as HTMLElement);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Lihat data' }));
-    expect(screen.getByRole('columnheader', { name: 'depotId' })).toBeTruthy();
+    const sheet = within(
+      screen.getByRole('columnheader', { name: 'Galon dipinjamkan' }).closest('table')!,
+    );
+    expect(sheet.getByRole('columnheader', { name: 'Depot' })).toBeTruthy();
+    // The depot reads by its name, never by its id.
+    expect(sheet.getByRole('cell', { name: 'Depot Satu' })).toBeTruthy();
+    expect(sheet.queryByRole('cell', { name: 'd1' })).toBeNull();
 
     fireEvent.click(card.querySelector('button[aria-label="Menu kartu"]') as HTMLElement);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unduh CSV' }));
@@ -2127,8 +2174,9 @@ describe('the Excel export', () => {
       string,
     ];
     expect(name).toMatch(/^galon-beredar-per-depot-\d{4}-\d{2}-\d{2}\.xlsx$/);
-    expect(headers).toContain('depotId');
-    expect(rows.length).toBeGreaterThan(0);
+    expect(headers).toContain('Depot');
+    expect(rows[0]?.[headers.indexOf('Depot')]).toBe('Depot Satu');
+    expect(rows.flat()).not.toContain('d1');
     expect(sheet).toBe('Galon beredar per depot');
   });
 

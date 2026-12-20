@@ -20,6 +20,9 @@ export class ApprovalResponseDto {
   submittedBy!: string;
   @ApiProperty({ type: String, nullable: true })
   subjectRef!: string | null;
+  /** Added 2026-12-20: `subjectRef` in words, for screens that must not print an id. */
+  @ApiProperty({ type: String, nullable: true })
+  subjectLabel!: string | null;
   @ApiProperty({ type: Number })
   amountIdr!: number;
   @ApiProperty({ type: Object })

@@ -135,16 +135,23 @@ export function CouriersTab({ ctx }: { ctx: InsightCtx }) {
     [depotId, range.from, range.to],
     mayPay && depotId != null,
   );
-  // Names for the ids the other answers carry. Failing to get them only costs the names.
+  // Names for the ids the other answers carry. Failing to get them only costs the names. The
+  // roster read is `driverRosterRead`, which the supervisors and the director hold; only
+  // the money figures below are `courierSettle`, so a name never waits on that.
   const names = useInsightData(
     () => api.get<Customer[]>(endpoints.auth.driversAt(depotId as string), true),
     [depotId],
-    (mayTeam || mayPay) && depotId != null,
+    (mayTeam || mayPay || can('driverRosterRead', role)) && depotId != null,
   );
-  const nameOf = (id: string): string => {
-    const found = (names.data ?? []).find((c) => c.id === id)?.fullName;
-    return found ?? t('insight.couriers.unknown', { id: id.slice(0, 6) });
-  };
+  // The team report names its own couriers; the roster names the rest. Words, never an id.
+  const teamNames = new Map<string, string>();
+  for (const c of team.data?.couriers ?? []) {
+    if (c.courierName) teamNames.set(c.driverId, c.courierName);
+  }
+  const nameOf = (id: string): string =>
+    (names.data ?? []).find((c) => c.id === id)?.fullName ||
+    teamNames.get(id) ||
+    t('insight.couriers.unknown');
 
   // Deliveries in hand per courier, busiest first.
   const perCourier = new Map<string, number>();
@@ -269,9 +276,7 @@ export function CouriersTab({ ctx }: { ctx: InsightCtx }) {
               <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
                 {loadRows.map(([courierId, n]) => (
                   <li key={courierId} className="flex justify-between gap-2">
-                    <span className="min-w-0 truncate font-semibold">
-                      {mayTeam || mayPay ? nameOf(courierId) : courierId.slice(0, 6)}
-                    </span>
+                    <span className="min-w-0 truncate font-semibold">{nameOf(courierId)}</span>
                     <span className="shrink-0 tabular-nums">
                       {t('insight.couriers.loadLine', { n })}
                     </span>

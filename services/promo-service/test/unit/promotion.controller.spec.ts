@@ -40,12 +40,23 @@ describe('PromotionController', () => {
         ): Promise<{ promotionId: string; totalUses: number }>;
       }
     ).analytics({ sub: 'h', role: 'HEAD_OFFICE' }, 'p1');
-    expect(promotions.analytics).toHaveBeenCalledWith('p1', expect.any(Date), undefined);
+    // The caller's role travels with the read: it decides whether customer names come back.
+    expect(promotions.analytics).toHaveBeenCalledWith(
+      'p1',
+      expect.any(Date),
+      undefined,
+      'HEAD_OFFICE',
+    );
     // PRM-2: a kepala depot's analytics carry its depot.
     await (
       controller as unknown as { analytics(user: unknown, id: string): Promise<unknown> }
     ).analytics({ sub: 'k', role: 'KEPALA_DEPOT', depotId: 'd1' }, 'p1');
-    expect(promotions.analytics).toHaveBeenLastCalledWith('p1', expect.any(Date), ['d1']);
+    expect(promotions.analytics).toHaveBeenLastCalledWith(
+      'p1',
+      expect.any(Date),
+      ['d1'],
+      'KEPALA_DEPOT',
+    );
     expect(result).toMatchObject({ promotionId: 'p1', totalUses: 0 });
   });
 

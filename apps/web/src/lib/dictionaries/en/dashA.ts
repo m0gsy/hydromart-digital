@@ -40,7 +40,7 @@ export const dashA = {
     emptyBody: 'All requests for this depot have been processed.',
     footer:
       'Actions below the threshold pass automatically without manager sign-off. Only items above the threshold appear here.',
-    by: ' · by {ref}',
+    subject: ' · {label}',
     type: {
       OPNAME_VARIANCE: 'Stock-count variance',
       DEPOSIT_REFUND: 'Deposit refund',

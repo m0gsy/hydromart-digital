@@ -106,7 +106,7 @@ export const dashC = {
     perkBody: 'Poin masuk otomatis setelah order pertama teman.',
     topTitle: 'Pengajak teratas',
     empty: 'Belum ada referral berhasil di depot ini.',
-    customer: 'Pelanggan {id}',
+    customerRank: 'Pelanggan ke-{n}',
     friendsJoined: '{n} teman bergabung',
     pointsValue: '{n} poin',
     gateTitle: 'Akses terbatas',

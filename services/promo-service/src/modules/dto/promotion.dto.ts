@@ -100,6 +100,15 @@ export class PromotionTopCustomerDto {
   @ApiProperty()
   customerId!: string;
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'Budi Fiktif',
+    description:
+      "The customer's name, or the masked phone of an account with none; null when the caller's role may not see customer names.",
+  })
+  customerName!: string | null;
+
   @ApiProperty()
   uses!: number;
 

@@ -22,7 +22,14 @@ describe('DeliveryConfigService getters', () => {
     expect(cfg.crmServiceUrl).toBe('');
     expect(cfg.payoutServiceUrl).toBe('');
     expect(cfg.internalServiceKey).toBe('');
+    expect(cfg.authServiceUrl).toBe('');
     expect(cfg.opsAlertPhone).toBe('');
+  });
+
+  it('trims the trailing slash off the auth-service URL', () => {
+    expect(buildTestConfig({ AUTH_SERVICE_URL: 'http://auth:3001//' }).authServiceUrl).toBe(
+      'http://auth:3001',
+    );
   });
 
   it('trims configured optional integration URLs when present', () => {

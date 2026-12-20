@@ -1,3 +1,5 @@
+import { createContext, useContext } from 'react';
+
 import type { Grouping, InsightRange } from '@/lib/insight/range';
 
 /** What every tab is told about the window and the depot in view. */
@@ -22,3 +24,12 @@ export interface InsightCtx {
   /** Names of the depots in reach, for a row that only carries an id. */
   depotNames: Readonly<Record<string, string>>;
 }
+
+/**
+ * The same depot names, for the frame every card shares: a card's "export" turns a depot id in
+ * its rows into the depot's name, and the cards do not each carry the whole context.
+ */
+export const InsightDepotNames = createContext<Readonly<Record<string, string>>>({});
+
+export const useInsightDepotNames = (): Readonly<Record<string, string>> =>
+  useContext(InsightDepotNames);

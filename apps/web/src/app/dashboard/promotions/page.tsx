@@ -317,9 +317,11 @@ function PromoAnalytics({ promo, onBack }: { promo: Promotion; onBack: () => voi
             {data.topCustomers.length === 0 ? (
               <p className="text-xs text-muted">{t('opsFix.promoAnalytics.noCustomers')}</p>
             ) : (
-              data.topCustomers.map((customer) => (
+              data.topCustomers.map((customer, index) => (
                 <div key={customer.customerId} className="flex items-center justify-between gap-3 py-1 text-xs">
-                  <span className="min-w-0 truncate font-medium">{customer.customerId}</span>
+                  <span className="min-w-0 truncate font-medium">
+                    {customer.customerName || t('opsFix.promoAnalytics.customerRank', { n: index + 1 })}
+                  </span>
                   <span className="shrink-0 text-right font-bold tabular-nums">
                     {t('opsFix.promoAnalytics.customerUses', { n: customer.uses })}
                     <span className="block text-[10px] font-medium text-muted">

@@ -1,6 +1,6 @@
 'use client';
 
-import { ChartBar, Lock, Star } from '@phosphor-icons/react';
+import { ChartBar, Lock, Star, User } from '@phosphor-icons/react';
 
 import { RequireAuth } from '@/components/require-auth';
 import { Card, CenterState, Chip, ErrorState, Skeleton } from '@/components/ui';
@@ -33,13 +33,14 @@ function initials(name: string): string {
     .join('');
 }
 
-function Avatar({ name, color }: { name: string; color: string }) {
+/** No name known: a person icon, never letters taken from an id. */
+function Avatar({ name, color }: { name: string | null; color: string }) {
   return (
     <span
       className="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
       style={{ background: color }}
     >
-      {initials(name)}
+      {name ? initials(name) : <User size={16} weight="fill" />}
     </span>
   );
 }
@@ -148,7 +149,9 @@ function TeamPerformanceBody() {
               <p className="text-sm text-muted">{t('mgrFix.teamPerf.noCouriers')}</p>
             ) : (
               report.couriers.map((courier, index) => {
-                const name = names.get(courier.driverId) ?? courier.driverId;
+                // The server's name first, then the depot's courier roster, then words.
+                const known = courier.courierName ?? names.get(courier.driverId) ?? null;
+                const name = known ?? t('mgrFix.teamPerf.courierNoName');
                 const sla = Math.round(courier.onTimeRate * 100);
                 const current = courier.driverId === driver;
                 return (
@@ -162,7 +165,7 @@ function TeamPerformanceBody() {
                       <span className="w-5 text-center text-sm font-bold text-brand-600 tabular-nums">
                         {index + 1}
                       </span>
-                      <Avatar name={name} color={AVATAR_COLORS[index % AVATAR_COLORS.length]!} />
+                      <Avatar name={known} color={AVATAR_COLORS[index % AVATAR_COLORS.length]!} />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <p className="truncate text-sm font-bold">
@@ -211,11 +214,12 @@ function TeamPerformanceBody() {
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
                 {report.operators.map((operator, index) => {
-                  const name = names.get(operator.operatorId) ?? operator.operatorId;
+                  const known = operator.operatorName ?? names.get(operator.operatorId) ?? null;
+                  const name = known ?? t('mgrFix.teamPerf.operatorNoName');
                   return (
                     <Card key={operator.operatorId} className="flex flex-col gap-3 p-4">
                       <div className="flex items-center gap-2.5">
-                        <Avatar name={name} color={AVATAR_COLORS[index % AVATAR_COLORS.length]!} />
+                        <Avatar name={known} color={AVATAR_COLORS[index % AVATAR_COLORS.length]!} />
                         <p className="truncate text-sm font-bold">{name}</p>
                       </div>
                       <div className="flex items-center justify-between text-xs">

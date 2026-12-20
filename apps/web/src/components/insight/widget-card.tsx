@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
 import { DotsThree } from '@phosphor-icons/react';
 
+import { useInsightDepotNames } from '@/components/insight/context';
 import { Card, LoadError, Skeleton } from '@/components/ui';
 import { downloadCsv, toCsv } from '@/lib/csv';
 import { exportTable } from '@/lib/insight/export';
@@ -45,6 +46,7 @@ export function WidgetCard<T>({
 }) {
   const { t } = useT();
   const { customer } = useAuth();
+  const depotNames = useInsightDepotNames();
   const pathname = usePathname() ?? '';
   // A wall screen has nobody to click: the menu and the link out are clutter there.
   const wall = useWallScreen();
@@ -59,7 +61,9 @@ export function WidgetCard<T>({
   const [showData, setShowData] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   if (source.forbidden) return null;
-  const table = source.data != null && !source.error ? exportTable(source.data) : null;
+  // The same table the menu exports and "view data" shows: words and WIB, never the API's names.
+  const table =
+    source.data != null && !source.error ? exportTable(source.data, { t, depotNames }) : null;
   const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled;
   const toggleFullscreen = () => {
     setMenuOpen(false);

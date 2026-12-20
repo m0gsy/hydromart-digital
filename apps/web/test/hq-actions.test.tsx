@@ -209,4 +209,32 @@ describe('hq/churn re-engage', () => {
     // A draft nobody dispatches is the same dead button one layer down.
     expect(post.mock.calls[1]?.[0]).toBe('/crm/api/v1/campaigns/camp-1/send');
   });
+
+  describe('a customer with no name', () => {
+    const UNNAMED = {
+      ...AT_RISK,
+      customerId: '3f2a9c1e-0000-4000-8000-00000000000a',
+      customerName: null,
+    };
+
+    it('is listed in words, not as characters of the id', async () => {
+      get.mockResolvedValue({ customers: [UNNAMED] });
+      renderPage(<HqChurnPage />);
+
+      expect(await screen.findByText('Pelanggan tanpa nama')).toBeTruthy();
+      expect(document.body.textContent).not.toContain('3f2a9c1e');
+    });
+
+    it('gets a campaign named for the risk band and the day, never for the id', async () => {
+      get.mockResolvedValue({ customers: [UNNAMED] });
+      const user = userEvent.setup();
+      renderPage(<HqChurnPage />);
+
+      await user.click(await screen.findByRole('button', { name: /Re-engage|Hubungi/i }));
+
+      const body = post.mock.calls[0]?.[1] as { name: string };
+      expect(body.name).toMatch(/^Reaktivasi — pelanggan risiko tinggi, \d/);
+      expect(body.name).not.toContain('3f2a9c1e');
+    });
+  });
 });

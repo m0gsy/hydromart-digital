@@ -57,6 +57,8 @@ export const mgrFix = {
     noCouriers: 'No courier activity yet.',
     noOperators: 'No verified settlements yet.',
     notThisMonth: 'This courier has made no deliveries this month.',
+    courierNoName: 'Courier without a name',
+    operatorNoName: 'Staff member without a name',
   },
   // 5b — Depot settings.
   depotSettings: {

@@ -8,6 +8,8 @@ import {
 } from '../../src/application/ports/promotion.repository';
 import { isPromotionLiveAt } from '../../src/domain/promotion';
 import { PromotionService } from '../../src/application/services/promotion.service';
+import type { AccountNameResolver } from '@hydromart/platform';
+
 import { InMemoryVoucherRepository } from '../support/fakes';
 import { PromoConfigService } from '../../src/config/promo-config.service';
 /** Only `businessTimeZone` is read; WIB pinned so a UTC-bucket regression (H-16) fails here. */
@@ -119,12 +121,22 @@ interface AnalyticsView {
   affectedOrderCount: number;
   grossAffectedOrderValueIdr: number | null;
   dailyUses: { day: string; uses: number }[];
-  topCustomers: { customerId: string; uses: number; savingsIdr: number }[];
+  topCustomers: {
+    customerId: string;
+    customerName: string | null;
+    uses: number;
+    savingsIdr: number;
+  }[];
   orderValueSource: 'ok' | 'unavailable' | 'not_applicable';
 }
 
 interface AnalyticsService {
-  analytics(id: string, now?: Date, depotIds?: readonly string[]): Promise<AnalyticsView>;
+  analytics(
+    id: string,
+    now?: Date,
+    depotIds?: readonly string[],
+    viewerRole?: string | null,
+  ): Promise<AnalyticsView>;
 }
 
 type Value = { orderId: string; totalIdr: number; depotId: string | null };
@@ -145,17 +157,18 @@ describe('PromotionService analytics', () => {
   let vouchers: InMemoryVoucherRepository;
   let orderValues: FakeOrderValues;
   let service: PromotionService & AnalyticsService;
+  const PromotionServiceWithAnalytics = PromotionService as unknown as new (
+    promotionRepo: PromotionRepository,
+    voucherRepo: InMemoryVoucherRepository,
+    orderValueSource: FakeOrderValues,
+    config: PromoConfigService,
+    accountNames?: AccountNameResolver,
+  ) => PromotionService & AnalyticsService;
 
   beforeEach(() => {
     promotions = new InMemoryPromotionRepository();
     vouchers = new InMemoryVoucherRepository();
     orderValues = new FakeOrderValues();
-    const PromotionServiceWithAnalytics = PromotionService as unknown as new (
-      promotionRepo: PromotionRepository,
-      voucherRepo: InMemoryVoucherRepository,
-      orderValueSource: FakeOrderValues,
-      config: PromoConfigService,
-    ) => PromotionService & AnalyticsService;
     service = new PromotionServiceWithAnalytics(
       promotions,
       vouchers,
@@ -274,10 +287,11 @@ describe('PromotionService analytics', () => {
       { day: '2026-07-21', uses: 0 },
       { day: '2026-07-22', uses: 2 },
     ]);
+    // No resolver here, so no names: the field is there and null.
     expect(result.topCustomers).toEqual([
-      { customerId: 'customer-b', uses: 2, savingsIdr: 900 },
-      { customerId: 'customer-a', uses: 2, savingsIdr: 400 },
-      { customerId: 'customer-c', uses: 1, savingsIdr: 600 },
+      { customerId: 'customer-b', customerName: null, uses: 2, savingsIdr: 900 },
+      { customerId: 'customer-a', customerName: null, uses: 2, savingsIdr: 400 },
+      { customerId: 'customer-c', customerName: null, uses: 1, savingsIdr: 600 },
     ]);
     expect(orderValues.calls).toEqual([orderedOrderIds]);
   });
@@ -348,5 +362,110 @@ describe('PromotionService analytics', () => {
 
     expect(result.grossAffectedOrderValueIdr).toBeNull();
     expect(result.orderValueSource).toBe('unavailable');
+  });
+
+  describe('names of the top customers', () => {
+    const budi = '3f2a9c1e-0000-4000-8000-00000000000a';
+    const sari = '3f2a9c1e-0000-4000-8000-00000000000b';
+
+    /** Budi redeemed twice (500 saved), Sari once (200 saved), so Budi is first. */
+    async function seedRedemptions(customerIds: [string, string] = [budi, sari]) {
+      const voucher = await createVoucher();
+      const promotion = await createPromotion(voucher.code);
+      const rows: [string, string, number][] = [
+        [customerIds[0], '00000000-0000-4000-8000-000000000001', 300],
+        [customerIds[0], '00000000-0000-4000-8000-000000000002', 200],
+        [customerIds[1], '00000000-0000-4000-8000-000000000003', 200],
+      ];
+      vouchers.redemptions.push(
+        ...rows.map(([customerId, orderId, discountApplied], index) => ({
+          id: `redemption-${index}`,
+          voucherId: voucher.id,
+          voucherCode: voucher.code,
+          customerId,
+          orderId,
+          discountApplied,
+          createdAt: now,
+        })),
+      );
+      orderValues.values = rows.map(([, orderId]) => ({ orderId, totalIdr: 20_000, depotId: null }));
+      return promotion;
+    }
+
+    function withNames(resolver: jest.Mock): PromotionService & AnalyticsService {
+      return new PromotionServiceWithAnalytics(
+        promotions,
+        vouchers,
+        orderValues,
+        promoTestConfig(),
+        resolver,
+      );
+    }
+
+    it.each(['MARKETING', 'HEAD_OFFICE', 'MANAGER', 'SUPER_ADMIN'])(
+      'names the customers for %s, with one lookup',
+      async (role) => {
+        const promotion = await seedRedemptions();
+        const resolver = jest.fn().mockResolvedValue(
+          new Map([
+            [budi, 'Budi Fiktif'],
+            [sari, '0812****0000'],
+          ]),
+        );
+
+        const result = await withNames(resolver).analytics(promotion.id, now, undefined, role);
+
+        expect(result.topCustomers.map((c) => [c.customerId, c.customerName])).toEqual([
+          [budi, 'Budi Fiktif'],
+          [sari, '0812****0000'],
+        ]);
+        expect(resolver).toHaveBeenCalledTimes(1);
+        expect(resolver.mock.calls[0][0]).toEqual([budi, sari]);
+      },
+    );
+
+    it('leaves the name null for a customer auth-service does not know', async () => {
+      const promotion = await seedRedemptions();
+      const resolver = jest.fn().mockResolvedValue(new Map([[budi, 'Budi Fiktif']]));
+
+      const result = await withNames(resolver).analytics(promotion.id, now, undefined, 'MARKETING');
+
+      expect(result.topCustomers.map((c) => c.customerName)).toEqual(['Budi Fiktif', null]);
+    });
+
+    it.each(['FINANCE', 'KEPALA_DEPOT', undefined, null])(
+      'gives a role barred from customer identity (%s) no names and asks nobody',
+      async (role) => {
+        const promotion = await seedRedemptions();
+        const resolver = jest.fn().mockResolvedValue(new Map([[budi, 'Budi Fiktif']]));
+
+        const result = await withNames(resolver).analytics(promotion.id, now, undefined, role);
+
+        expect(result.topCustomers.map((c) => c.customerName)).toEqual([null, null]);
+        expect(resolver).not.toHaveBeenCalled();
+        // The money figures are the same as for anyone else.
+        expect(result).toMatchObject({ totalUses: 3, totalSavingsIdr: 700 });
+      },
+    );
+
+    it('still answers, with null names, when auth-service fails', async () => {
+      const promotion = await seedRedemptions();
+      const resolver = jest.fn().mockRejectedValue(new Error('auth-service is down'));
+
+      const result = await withNames(resolver).analytics(promotion.id, now, undefined, 'MARKETING');
+
+      expect(result.topCustomers.map((c) => c.customerName)).toEqual([null, null]);
+      expect(result.totalUses).toBe(3);
+    });
+
+    it('never sends a value that is not an account id to auth-service', async () => {
+      const promotion = await seedRedemptions(['customer-a', 'customer-b']);
+      const resolver = jest.fn().mockResolvedValue(new Map());
+
+      const result = await withNames(resolver).analytics(promotion.id, now, undefined, 'MARKETING');
+
+      expect(resolver).not.toHaveBeenCalled();
+      expect(result.topCustomers.map((c) => c.customerName)).toEqual([null, null]);
+    });
   });
 });

@@ -1,6 +1,11 @@
-import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
-import { BUSINESS_TIME_ZONE, dayStartUtc, localMonthKey } from '@hydromart/platform';
+import {
+  AccountNameResolver,
+  BUSINESS_TIME_ZONE,
+  dayStartUtc,
+  localMonthKey,
+} from '@hydromart/platform';
 
 import { ReferralConfigService } from '../../config/referral-config.service';
 import { generateReferralCode, normalizeCode } from '../../domain/referral-code';
@@ -12,6 +17,7 @@ import {
   ReferralCodeNotFoundError,
   SelfReferralError,
 } from '../../domain/errors';
+import { customerNamesFor } from '../account-names';
 import { Page, buildPage } from '../pagination';
 import { CustomerDirectoryPort } from '../ports/customer-directory.port';
 import { LoyaltyRewardPort } from '../ports/loyalty-reward.port';
@@ -48,7 +54,8 @@ export interface DepotReferralSummary {
   qualified: number;
   conversionPct: number;
   pointsAwarded: number;
-  topReferrers: TopReferrer[];
+  /** `customerName` is null when the viewer may not see customer names or none is known. */
+  topReferrers: (TopReferrer & { customerName: string | null })[];
 }
 
 @Injectable()
@@ -64,16 +71,23 @@ export class ReferralService {
     private readonly customerDirectory: CustomerDirectoryPort,
     private readonly config: ReferralConfigService,
     @Inject(REFERRAL_TOKENS.OrderHistory) private readonly orderHistory: OrderHistoryPort,
+    // Last and optional so every existing construction site keeps working; absent, the top
+    // referrers simply carry no name.
+    @Optional()
+    @Inject(REFERRAL_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNameResolver,
   ) {}
 
   /**
    * Depot-scoped referral aggregate (staff read). Resolves the depot's customerIds from
    * customer-service, then fans the referral aggregates in over them as referrers. A depot
    * with no customers (or an unreachable directory — the port fails open) returns zeros.
-   * ponytail: names would need a customer-service lookup per referrer — topReferrers carries
-   * customerId only; the web renders a short id/placeholder.
+   *
+   * Each top referrer carries `customerName` (auth-service's name, or the masked phone of an
+   * account with none) for a viewer whose role may see who a customer is; null otherwise, so
+   * the screen says "customer no. 1" instead of printing id characters.
    */
-  async depotSummary(depotId: string): Promise<DepotReferralSummary> {
+  async depotSummary(depotId: string, viewerRole?: string | null): Promise<DepotReferralSummary> {
     const zero: DepotReferralSummary = {
       depotId,
       invited: 0,
@@ -92,7 +106,22 @@ export class ReferralService {
       this.repo.topReferrers(referrerIds),
     ]);
     const conversionPct = invited === 0 ? 0 : Math.round((qualified / invited) * 100);
-    return { depotId, invited, qualified, conversionPct, pointsAwarded, topReferrers };
+    const names = await customerNamesFor(
+      this.accountNames,
+      viewerRole,
+      topReferrers.map((row) => row.customerId),
+    );
+    return {
+      depotId,
+      invited,
+      qualified,
+      conversionPct,
+      pointsAwarded,
+      topReferrers: topReferrers.map((row) => ({
+        ...row,
+        customerName: names.get(row.customerId) ?? null,
+      })),
+    };
   }
 
   /** Read a customer's referral code, lazily creating a unique one on first touch. */
