@@ -24,7 +24,8 @@ npm --workspace=@hydromart/order-service run test:cov -- --maxWorkers=3
 ## Merging and deploying
 
 - A merge to `main` deploys to production on its own (CI, then Images, then Deploy to the VPS). Merge only a PR the owner approved in the current task, and by default after 21:00 WIB, when the depots are closed, unless the owner says it can go now.
-- Database migrations do not run on deploy. They run by hand (Actions, Deploy, mode `migrate`) after the new code is already live. So a new column ships one release ahead of the code that reads it: first a PR with only the `migration.sql`, then the PR with `schema.prisma` and the code. Otherwise the new code queries a column that does not exist yet, and checkout can fail for the whole window.
+- Database migrations run on deploy. `scripts/deploy.sh` (block B-20) backs up the databases and applies a merge's new migrations before any container starts on the new code; `DEPLOY_MIGRATE` is unset on the VPS, which means `apply`. A new column still ships one release ahead of the code that reads it: first a PR with only the `migration.sql`, then the PR with `schema.prisma` and the code, so each deploy changes either the schema or the code that depends on it, never both.
+- A failed health check rolls the code back but keeps the schema. So a migration that drops, renames or retypes anything ships a release after the last code that used it, and carries a `-- destructive-migration-approved: <reason>` line, or CI (`scripts/check-destructive-migrations.mjs`) fails it.
 
 ## Time
 
