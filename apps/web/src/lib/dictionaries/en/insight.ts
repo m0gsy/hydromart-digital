@@ -55,6 +55,7 @@ export const insight = {
   sheet: {
     yes: 'Yes',
     no: 'No',
+    depotUnnamed: 'Depot (name could not be read)',
     col: {
       depotId: 'Depot',
       depotName: 'Depot',

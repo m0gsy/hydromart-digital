@@ -492,6 +492,8 @@ export class ReportService {
   /** Rows per `report-table` export, and ids per payment-service cash lookup. */
   private static readonly TABLE_ROWS = 5000;
   private static readonly CASH_BATCH = 500;
+  /** The words depot-service and hr-service already use for a depot they cannot name. */
+  private static readonly DEPOT_UNNAMED = 'Depot (nama tidak terbaca)';
   private readonly logger = new Logger(ReportService.name);
 
   constructor(
@@ -999,7 +1001,10 @@ export class ReportService {
   ): Promise<ReportTable> {
     const cap = ReportService.TABLE_ROWS;
     const names = await this.depotNames();
-    const depot = (id: string | null): string | null => (id ? (names.get(id) ?? id) : null);
+    // A depot the directory could not name (deleted, or depot-service unreachable) reads as
+    // words, never as its id: nobody reading an emailed sheet can do anything with a UUID.
+    const depot = (id: string | null): string | null =>
+      id ? (names.get(id) ?? ReportService.DEPOT_UNNAMED) : null;
 
     if (dataset === 'NEW_VS_REPEAT') {
       const rows = await this.orders.newVsRepeatByDepot(range, cap + 1);
@@ -1030,6 +1035,20 @@ export class ReportService {
     const fetched = await this.orders.ordersForTable(range, cap + 1);
     const shown = fetched.slice(0, cap);
     const cash = await this.cashPaidByOrder(shown.map((o) => o.id));
+    // A label, not a name and not an id, on purpose: this table is emailed to whoever the
+    // schedule lists, with no role check, and some roles may not see who a customer is. One
+    // buyer keeps one number within a sheet, so repeat orders still read as one person; the
+    // order number is the way back to the customer, through a screen that checks the reader.
+    const buyerNumbers = new Map<string, number>();
+    const buyer = (customerId: string): string => {
+      if (customerId === ANONYMOUS_CUSTOMER_ID) return 'Pembeli konter';
+      let n = buyerNumbers.get(customerId);
+      if (n === undefined) {
+        n = buyerNumbers.size + 1;
+        buyerNumbers.set(customerId, n);
+      }
+      return `Pelanggan ke-${n}`;
+    };
     return {
       columns: [
         { key: 'orderNumber', label: 'No. pesanan', type: 'text' },
@@ -1037,7 +1056,7 @@ export class ReportService {
         { key: 'status', label: 'Status', type: 'text' },
         { key: 'channel', label: 'Kanal', type: 'text' },
         { key: 'depot', label: 'Depot', type: 'text' },
-        { key: 'customer', label: 'Pelanggan (ref)', type: 'text' },
+        { key: 'customer', label: 'Pelanggan', type: 'text' },
         { key: 'courier', label: 'Kurir', type: 'text' },
         // Payment METHOD lives in payment-service, not on the order. What this service can
         // truthfully say is the cash that service recorded as PAID; null = it was unreachable.
@@ -1053,9 +1072,7 @@ export class ReportService {
         ORDER_STATUS_LABEL[o.status] ?? o.status,
         o.isWalkIn ? 'Kasir' : o.isPickup ? 'Ambil' : 'Antar',
         depot(o.depotId),
-        // A reference, not a name, on purpose: this table is emailed to whoever the schedule
-        // lists, with no role check, and some roles may not see who a customer is.
-        o.customerId === ANONYMOUS_CUSTOMER_ID ? 'Pembeli konter' : o.customerId,
+        buyer(o.customerId),
         o.driverName,
         cash ? (cash.get(o.id) ?? 0) : null,
         Math.round(o.subtotal),

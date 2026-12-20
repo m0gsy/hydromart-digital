@@ -42,10 +42,19 @@ const PUNCH = {
   payload: { mode: 'in' as const, image: 'data:image/jpeg;base64,AAAA', lat: 1, lng: 2 },
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   post.mockReset();
   vi.resetModules();
-  indexedDB.deleteDatabase('hm.offline');
+  // Awaited, like freshQueue() in the sibling files. fake-indexeddb only queues a delete on the next
+  // setImmediate. A test that installs fake timers before that turn sends its first read through the
+  // fake clock, and on a loaded machine that read reached the old database before the delete did: the
+  // previous test's job came back as a second one.
+  await new Promise<void>((resolve) => {
+    const req = indexedDB.deleteDatabase('hm.offline');
+    req.onsuccess = () => resolve();
+    req.onerror = () => resolve();
+    req.onblocked = () => resolve();
+  });
 });
 
 afterEach(() => {

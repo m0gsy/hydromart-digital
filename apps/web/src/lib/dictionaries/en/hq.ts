@@ -1219,7 +1219,7 @@ export const hq = {
       back: 'Network',
       empty: 'No depots for this month.',
       unavailable: 'The legal entity of each depot could not be read (depot service unavailable), so this report is not shown. Try again later.',
-      nameUnreadHint: 'The name could not be read from the depot service. Legal entity ID:',
+      nameUnreadHint: 'The name could not be read from the depot service. This legal entity is known by its depots below.',
       excludedTitle: 'Left out: changed legal entity mid-month',
       excludedTotals: 'Not included: revenue {revenue}, net profit {net}.',
       excludedHint: 'These depots changed legal entity during the month, so their month belongs to two companies and is counted in neither. See the network P&L for their figures.',

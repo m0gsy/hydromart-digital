@@ -135,7 +135,11 @@ export function exportTable(data: unknown, ctx: ExportContext): ExportTable | nu
       const named = (r: Record<string, unknown>): CsvCell => ctx.depotNames[String(r.depotId)] ?? null;
       // A network row is the depot itself: its own `name` already says which one.
       const repeatsName = list.every((r) => named(r) == null || named(r) === r.name);
-      if (!repeatsName && list.some((r) => named(r) != null)) columns.push({ key, read: named });
+      if (!repeatsName && list.some((r) => named(r) != null)) {
+        // A depot the list cannot name still reads as words: a blank cell looks like "no depot".
+        const unnamed = ctx.t('insight.sheet.depotUnnamed');
+        columns.push({ key, read: (r) => (r.depotId ? (named(r) ?? unnamed) : null) });
+      }
       continue;
     }
     if (isIdColumn(key, list.map((r) => r[key]))) continue;

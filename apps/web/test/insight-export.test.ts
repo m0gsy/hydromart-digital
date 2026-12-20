@@ -161,12 +161,14 @@ describe('exportTable', () => {
       });
     });
 
-    it('leaves a depot out of a row the screen cannot name, and drops the column when none can be named', () => {
+    it('says in words that a depot could not be named, and drops the column when none can be named', () => {
       const some = exportTable(
-        [{ depotId: DEPOT }, { depotId: OTHER }].map((r) => ({ ...r, orderCount: 1 })),
+        [{ depotId: DEPOT }, { depotId: OTHER }, { depotId: null }].map((r) => ({ ...r, orderCount: 1 })),
         ctx({ [DEPOT]: 'Depot Satu' }),
       );
-      expect(some?.rows).toEqual([['Depot Satu', 1], [null, 1]]);
+      // Never a blank for a depot that exists, never its id; a row with no depot stays empty.
+      expect(some?.rows).toEqual([['Depot Satu', 1], ['Depot (nama tidak terbaca)', 1], [null, 1]]);
+      expect(JSON.stringify(some)).not.toContain(OTHER);
       const none = exportTable([{ depotId: DEPOT, orderCount: 1 }], ctx());
       expect(none?.headers).toEqual(['Jumlah pesanan']);
     });
