@@ -8,10 +8,11 @@ import {
 
 /**
  * Awards points on the loyalty-service when an order completes (BR-013). System-to-system
- * call authenticated by the shared INTERNAL_SERVICE_KEY (x-internal-key). Fails OPEN: any
- * error (loyalty down, non-2xx, no key) logs and returns, so completing an order is never
- * blocked by loyalty. Earning is idempotent on the loyalty side, so a retried completion
- * will not double-award.
+ * call authenticated by the shared INTERNAL_SERVICE_KEY (x-internal-key). The award fails
+ * OPEN: any error (loyalty down, non-2xx, no key) logs and answers null, so completing an
+ * order is never blocked by loyalty. Earning is idempotent on the loyalty side, so a retried
+ * completion will not double-award. The reversal throws instead (VOID-1): its outbox row
+ * retries it, and loyalty-service reverses once per order.
  */
 @Injectable()
 export class LoyaltyCoordinationHttpAdapter implements LoyaltyCoordinationPort {
@@ -67,8 +68,7 @@ export class LoyaltyCoordinationHttpAdapter implements LoyaltyCoordinationPort {
   async reversePoints(customerId: string, orderId: string, reason: string): Promise<void> {
     const { internalServiceKey } = this.config;
     if (!internalServiceKey) {
-      this.logger.warn(`No internal service key; skipped loyalty reversal for order ${orderId}`);
-      return;
+      throw new Error(`No internal service key for loyalty reversal of order ${orderId}`);
     }
     const url = `${this.config.loyaltyServiceUrl}/api/v1/loyalty/internal/reverse-earn`;
     const controller = new AbortController();
@@ -85,8 +85,10 @@ export class LoyaltyCoordinationHttpAdapter implements LoyaltyCoordinationPort {
       }
     } catch (error) {
       this.logger.warn(
-        `Loyalty reversal skipped for order ${orderId}: ${(error as Error).message}`,
+        `Loyalty reversal failed for order ${orderId}: ${(error as Error).message}`,
       );
+      // VOID-1: rethrown, so the LOYALTY_REVERSE outbox row retries it; the inline caller ignores it.
+      throw error;
     } finally {
       clearTimeout(timer);
     }

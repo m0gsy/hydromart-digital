@@ -15,8 +15,9 @@ import { InventoryPort, SoldLine } from '../../application/ports/inventory.port'
  *
  * - `reserve` fails CLOSED. It runs *before* the sale is promised, so an unverifiable
  *   result must reject the checkout — see B-6b on the method itself.
- * - `consume` throws to keep its outbox row pending; `restock` and `release` fail open.
- *   All three run after the order state change, so they never undo that state change.
+ * - `consume` and `restock` throw to keep their outbox rows pending (restock's is VOID-1's
+ *   INVENTORY_RESTOCK); `release` fails open. All three run after the order state change, so
+ *   they never undo that state change.
  */
 @Injectable()
 export class InventoryHttpAdapter implements InventoryPort {
@@ -137,7 +138,10 @@ export class InventoryHttpAdapter implements InventoryPort {
     _authorization: string,
   ): Promise<void> {
     const headers = this.internalHeaders();
-    if (!headers || items.length === 0) {
+    if (!headers) {
+      throw new Error(`No internal key for stock restock of order ${orderId}`);
+    }
+    if (items.length === 0) {
       return;
     }
     const url = `${this.config.depotServiceUrl}/api/v1/depots/${depotId}/inventory/restock`;
@@ -154,7 +158,8 @@ export class InventoryHttpAdapter implements InventoryPort {
         throw new Error(`depot-service responded ${res.status}`);
       }
     } catch (error) {
-      this.logger.warn(`Stock restock skipped for order ${orderId}: ${(error as Error).message}`);
+      this.logger.warn(`Stock restock failed for order ${orderId}: ${(error as Error).message}`);
+      throw error;
     } finally {
       clearTimeout(timer);
     }

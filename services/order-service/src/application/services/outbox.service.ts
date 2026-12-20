@@ -8,6 +8,7 @@ import {
   OutboxRepository,
   OutboxStatus,
   OutboxTopic,
+  OWED_BY_UNDONE_ORDER,
 } from '../ports/outbox.repository';
 import { ORDER_TOKENS } from '../tokens';
 
@@ -199,15 +200,9 @@ export class OutboxService {
      * other half: a row a sweep was already holding when the void landed cannot be called
      * back, so the handler has to refuse it here.
      */
-    // PAYMENT_REVERSAL, FRANCHISE_REVENUE_VOID and VOUCHER_RELEASE are the rows a CANCELLED /
-    // VOIDED order exists to be owed.
+    // OWED_BY_UNDONE_ORDER are the rows a CANCELLED / VOIDED order exists to be owed.
     if (
-      message.topic !== 'PAYMENT_REVERSAL' &&
-      message.topic !== 'PAYMENT_REFUND_REQUEST' &&
-      message.topic !== 'VOUCHER_RELEASE' &&
-      message.topic !== 'FRANCHISE_REVENUE_VOID' &&
-      message.topic !== 'REFERRAL_REVERSE' &&
-      message.topic !== 'GALLON_ISSUE_VOID' &&
+      !OWED_BY_UNDONE_ORDER.includes(message.topic) &&
       (order.status === OrderStatus.VOIDED || order.status === OrderStatus.CANCELLED)
     ) {
       return;

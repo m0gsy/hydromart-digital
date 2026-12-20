@@ -420,6 +420,8 @@ export class OrderService {
     this.outboxService.register('PAYMENT_REFUND_REQUEST', (id) => this.reversePayment(id, true));
     this.outboxService.register('FRANCHISE_REVENUE_VOID', (id) => this.voidFranchiseRevenue(id));
     this.outboxService.register('REFERRAL_REVERSE', (id) => this.reverseReferralForVoid(id));
+    this.outboxService.register('LOYALTY_REVERSE', (id) => this.reverseLoyaltyForVoid(id));
+    this.outboxService.register('INVENTORY_RESTOCK', (id) => this.restockForVoid(id));
     // Owner decision 2026-11-20: a cancelled order gives its voucher back. Throws on failure
     // (the adapter does), so the row is retried; promo-service is idempotent per order and
     // still checks the expiry when the voucher is used again.
@@ -431,6 +433,31 @@ export class OrderService {
     if (order && order.customerId !== ANONYMOUS_CUSTOMER_ID) {
       await this.referral.reverse(order.customerId, orderId);
     }
+  }
+
+  /**
+   * VOID-1: takes a voided sale's points back; throws so the outbox retries. loyalty-service
+   * reverses once per order, and with nothing earned yet leaves a tombstone that refuses the
+   * award when it lands.
+   */
+  private async reverseLoyaltyForVoid(orderId: string): Promise<void> {
+    const order = await this.orders.findById(orderId);
+    if (!order || order.customerId === ANONYMOUS_CUSTOMER_ID) return;
+    await this.loyalty.reversePoints(
+      order.customerId,
+      orderId,
+      `Penjualan konter ${order.orderNumber} dibatalkan`,
+    );
+  }
+
+  /**
+   * VOID-1 / INV-1: puts a voided sale's stock back, or releases its hold if the sale never
+   * booked; throws so the outbox retries. depot-service compensates once per (line, order).
+   */
+  private async restockForVoid(orderId: string): Promise<void> {
+    const order = await this.orders.findById(orderId);
+    if (!order?.depotId) return;
+    await this.inventory.restock(order.depotId, orderId, stockLinesFor(order.items), '');
   }
 
   /** Backs a voided counter sale out of the owner's ledger; throws so the outbox retries. */
@@ -1350,10 +1377,15 @@ export class OrderService {
     // W14: keyed by (cashier, key), not (buyer, key) — a retry that added a phone resolves to a
     // different buyer and used to miss the sale already booked, then book a second one.
     const idempotencyKey = OrderService.idempotencyKeyOf(input);
-    const replay = idempotencyKey
-      ? await this.orders.findByCashierIdempotencyKey(user.sub, idempotencyKey)
-      : null;
-    if (replay) {
+    // WALK-1: the same lookup answers the lost race inside reserveThenCreate. Its default there
+    // is keyed by buyer, and an anonymous sale's buyer is the sentinel every till shares, so a
+    // second cashier reusing a key was handed the first cashier's sale (maybe another depot's),
+    // past the basket check below.
+    const counterReplay = async (): Promise<OrderRecord | null> => {
+      const earlier = idempotencyKey
+        ? await this.orders.findByCashierIdempotencyKey(user.sub, idempotencyKey)
+        : null;
+      if (!earlier) return null;
       /**
        * C8: a replay is only a replay if it is the SAME sale.
        *
@@ -1370,13 +1402,15 @@ export class OrderService {
        * passes.
        */
       if (
-        !OrderService.sameBasket(replay, input.lines) ||
-        !OrderService.sameCounterSale(replay, input, customerId)
+        !OrderService.sameBasket(earlier, input.lines) ||
+        !OrderService.sameCounterSale(earlier, input, customerId)
       ) {
         throw new CounterBasketChangedError();
       }
-      return replay;
-    }
+      return earlier;
+    };
+    const replay = await counterReplay();
+    if (replay) return replay;
     // Before anything is priced or held: cash is about to change hands, and it has to land
     // in a drawer somebody has opened in their own name and will count at the end.
     if (!(await this.cashierShift.hasOpenShift(input.depotId, authorization))) {
@@ -1531,6 +1565,7 @@ export class OrderService {
               'COUNTER',
             )
         : undefined,
+      counterReplay,
     );
 
     // Item 5 fase 1: same fire-and-forget audit record as the app checkout path. Sends the
@@ -1645,6 +1680,11 @@ export class OrderService {
       ...(order.depotId && galonQuantity(order.items) > 0
         ? [{ topic: 'GALLON_ISSUE_VOID' as const, orderId }]
         : []),
+      // VOID-1: the stock and the points go back durably too; the inline calls below stay as
+      // the fast path, and the receivers are idempotent per order. Like REFERRAL_REVERSE, the
+      // handlers skip a sale with no depot or no named buyer.
+      { topic: 'INVENTORY_RESTOCK', orderId },
+      { topic: 'LOYALTY_REVERSE', orderId },
     ]);
 
     /*
@@ -1687,7 +1727,7 @@ export class OrderService {
 
     // From here on nothing may fail the call. The money is back and the order is reversed;
     // reporting "gagal membatalkan" now would be a lie the cashier acts on, so a hiccup in
-    // any of these is logged and reconciled (opname for stock, the ledger for the rest).
+    // any of these is swallowed: the outbox rows written with the void retry each one.
     if (order.depotId) {
       await this.inventory
         .restock(
@@ -2123,8 +2163,9 @@ export class OrderService {
    *  2. Write the new depot with a compare-and-set on the depot and status that were read, so
    *     two operators cannot both move it. The loser gives back its own hold and gets a 409.
    *  3. Only then release the old hold, which fails OPEN — the move has already happened, and
-   *     a depot-service blip must not strand the order. Opname reconciles a missed release;
-   *     there is never a moment with NO hold.
+   *     a depot-service blip must not strand the order. depot-service's hourly hold sweep
+   *     (INV-2) releases a hold left on a depot the order moved away from; there is never a
+   *     moment with NO hold.
    */
   async rerouteDepot(
     user: AuthenticatedUser,
@@ -2169,7 +2210,8 @@ export class OrderService {
       throw new StaleOrderStatusError();
     }
     // After the write: the order is at the new depot for certain, so letting go of the old
-    // hold can no longer strand it. Fails open — opname reconciles a missed release.
+    // hold can no longer strand it. Fails open — depot-service's hold sweep (INV-2) releases
+    // a missed one, because the order no longer sits at that depot.
     await this.inventory
       .release(order.depotId, orderId, lines, authorization)
       .catch((err: Error) =>
@@ -3008,6 +3050,7 @@ export class OrderService {
     gifts: CreateOrderItemData[],
     authorization: string,
     burnVoucher?: (orderId: string) => Promise<void>,
+    replay?: () => Promise<OrderRecord | null>,
   ): Promise<{ order: OrderRecord; gifts: CreateOrderItemData[] }> {
     if (gifts.length > 0) {
       try {
@@ -3016,13 +3059,17 @@ export class OrderService {
           { ...data, items: [...data.items, ...gifts] },
           authorization,
           burnVoucher,
+          replay,
         );
         return { order, gifts };
       } catch (error) {
         if (!(error instanceof InsufficientStockError)) throw error;
       }
     }
-    return { order: await this.reserveThenCreate(depotId, data, authorization, burnVoucher), gifts: [] };
+    return {
+      order: await this.reserveThenCreate(depotId, data, authorization, burnVoucher, replay),
+      gifts: [],
+    };
   }
 
   /**
@@ -3037,15 +3084,20 @@ export class OrderService {
    *
    * The order id is generated here rather than by the database, which is what makes the
    * correct order possible: the redemption can be keyed to the order before the order row
-   * exists. If the write then fails, the stock is released and the burn is left as an
-   * orphan redemption — a customer losing one voucher use on a failed checkout, which is
-   * recoverable and rare, versus unlimited reuse of a discount that was never paid for.
+   * exists. If the burn or the write then fails, the stock and the voucher are both handed
+   * back (K2.5, CHK-1).
+   *
+   * `replay` finds the order an earlier attempt with this key already placed, for the two
+   * places below where a lost race is answered with the winner. It defaults to the buyer-keyed
+   * lookup checkout uses; a counter sale passes its own (WALK-1).
    */
   private async reserveThenCreate(
     depotId: string,
     data: Omit<CreateOrderData, 'id'>,
     authorization: string,
     burnVoucher?: (orderId: string) => Promise<void>,
+    replay: () => Promise<OrderRecord | null> = () =>
+      this.findReplay(data.customerId, data.idempotencyKey),
   ): Promise<OrderRecord> {
     const id = randomUUID();
     const lines = stockLinesFor(data.items);
@@ -3058,7 +3110,7 @@ export class OrderService {
        * Nothing was held under this attempt's id, so there is nothing to hand back — only
        * the winner to answer with.
        */
-      const winner = await this.findReplay(data.customerId, data.idempotencyKey);
+      const winner = await replay();
       if (winner) return winner;
       throw error;
     }
@@ -3093,11 +3145,18 @@ export class OrderService {
        * and to support alike.
        *
        * `release` fails OPEN, exactly as it does on a counter void: what the caller must
-       * see is why their checkout failed, never a second failure on the way out. A hold
-       * this attempt never took is not released either — `burned` says whether there is
-       * anything to hand back.
+       * see is why their checkout failed, never a second failure on the way out.
+       *
+       * CHK-1: released whenever a burn was ATTEMPTED, not only when it answered. A redeem
+       * that timed out on this side may still have committed in promo-service, and that
+       * redemption is just as orphaned. Safe when nothing was burned: the release is keyed
+       * by this attempt's own fresh id, so it is a no-op there and can never hand back
+       * another attempt's (the winner's) redemption.
+       * ponytail: a redeem still running inside promo-service when this release lands
+       * commits after it and stays; closing that needs a promo-side tombstone that refuses
+       * a redeem for an order id already released.
        */
-      if (burned) {
+      if (burnVoucher) {
         await this.promo.release(id).catch(() => {});
       }
       // B-13, the in-flight half: two taps got past the pre-check together and the unique
@@ -3107,7 +3166,7 @@ export class OrderService {
       // Also the burn that failed because the winner already spent the voucher: a loser whose
       // error is anything but the unique violation still owes the customer the winner's order.
       if (error instanceof DuplicateCheckoutError || !burned) {
-        const winner = await this.findReplay(data.customerId, data.idempotencyKey);
+        const winner = await replay();
         if (winner) {
           return winner;
         }
@@ -3117,12 +3176,9 @@ export class OrderService {
   }
 
   /**
-   * The order a previous attempt with this key already placed, or null (B-13).
-   *
-   * ponytail: the loser of an in-flight race has already burned a voucher use against an
-   * order id that will never exist — a redemption orphan. That costs the customer one use
-   * of one voucher in a rare double-tap, against the alternative of two whole orders; if
-   * that trade ever stops being acceptable, the fix is claiming the key before the burn.
+   * The order a previous attempt with this key already placed, or null (B-13). The loser of
+   * an in-flight race burned a voucher use against an order id that will never exist;
+   * `reserveThenCreate` hands that redemption back (K2.5).
    */
   private async findReplay(
     customerId: string,

@@ -7,8 +7,8 @@ export interface SoldLine {
 /**
  * Moves stock on the fulfilling depot as an order progresses.
  *
- * `consume` throws so its outbox row retries after the order changes state. `restock`
- * and `release` remain best-effort; `reserve` rejects checkout before the sale is promised.
+ * `consume` and `restock` throw so their outbox rows retry after the order changes state.
+ * `release` remains best-effort; `reserve` rejects checkout before the sale is promised.
  */
 export interface InventoryPort {
   consume(
@@ -31,9 +31,11 @@ export interface InventoryPort {
     authorization: string,
   ): Promise<void>;
   /**
-   * Puts back stock a voided counter sale had already consumed. Fails OPEN:
-   * the buyer has the money back and the goods on the counter, and a depot-service blip must
-   * not leave the order un-voided. Opname reconciles a missed put-back.
+   * Puts back stock a voided counter sale had already consumed (or releases its hold when the
+   * sale never booked). Throws on failure, so the INVENTORY_RESTOCK outbox row written with the
+   * void retries it (VOID-1). The void's inline fast path ignores the error: the buyer has the
+   * money back and the goods on the counter, and a depot-service blip must not leave the order
+   * un-voided.
    */
   restock(
     depotId: string,

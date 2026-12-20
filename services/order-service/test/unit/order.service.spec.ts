@@ -1507,6 +1507,23 @@ describe('OrderService', () => {
       ).rejects.toThrow('db down');
     });
 
+    // CHK-1: a redeem that timed out here may have committed in promo-service. `burned` was only
+    // set once the call answered, so that redemption stood against an order that never existed.
+    it('hands back the voucher of a burn that failed, since promo-service may have kept it (CHK-1)', async () => {
+      await addToCart(20000, 2);
+      promo.quoteDiscount = 5000;
+      jest.spyOn(promo, 'redeem').mockRejectedValueOnce(new Error('promo-service timed out'));
+
+      await expect(
+        service.checkout(customer, { deliveryAddress: address, voucherCode: 'HEMAT10' }),
+      ).rejects.toThrow('promo-service timed out');
+
+      expect(orders.rows).toHaveLength(0);
+      expect(promo.releaseCalls).toHaveLength(1);
+      // Keyed by the failed attempt's own id: the stock hold it took is the one handed back.
+      expect(inventory.releaseCalls.map((c) => c.orderId)).toEqual(promo.releaseCalls);
+    });
+
     it('releases nothing when no voucher was in play', async () => {
       await addToCart(20000, 2);
       jest.spyOn(orders, 'create').mockRejectedValue(new DuplicateCheckoutError());

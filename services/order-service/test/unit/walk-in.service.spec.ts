@@ -14,6 +14,7 @@ import {
   CounterSaleNotYoursError,
   CounterSaleWithCourierError,
   CounterTotalChangedError,
+  DuplicateCheckoutError,
   EmptyCartError,
   InsufficientStockError,
   InvalidStatusTransitionError,
@@ -309,6 +310,72 @@ describe('OrderService.walkInSale', () => {
 
       expect(again.id).toBe(first.id);
       expect(orders.rows).toHaveLength(1);
+    });
+
+    /*
+     * WALK-1: the lost race inside reserveThenCreate looked the winner up by (buyer, key). An
+     * anonymous sale's buyer is the sentinel every till shares, so its unique index makes two
+     * cashiers' equal keys collide, and the second cashier was handed the first one's sale
+     * (maybe another depot's), past the basket check.
+     */
+    describe('WALK-1 · the lost race answers by cashier, like the pre-check', () => {
+      const otherCashier: AuthenticatedUser = { ...operator, sub: 'op-2', phone: '09' };
+
+      it("refuses another cashier's equal key instead of handing over the first cashier's sale", async () => {
+        const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+        const first = await service.walkInSale(operator, {
+          depotId: DEPOT,
+          lines: [{ productId: p.id, quantity: 1 }],
+          idempotencyKey: 'till-shared',
+        });
+        inventory.releaseCalls.length = 0;
+
+        await expect(
+          service.walkInSale(otherCashier, {
+            depotId: DEPOT,
+            lines: [{ productId: p.id, quantity: 3 }],
+            idempotencyKey: 'till-shared',
+          }),
+        ).rejects.toBeInstanceOf(DuplicateCheckoutError);
+
+        expect(orders.rows.map((r) => r.id)).toEqual([first.id]);
+        expect(inventory.releaseCalls).toHaveLength(1); // the loser's own hold went back
+      });
+
+      it('answers a double tap that got past the pre-check with the first sale', async () => {
+        const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+        const sale = {
+          depotId: DEPOT,
+          lines: [{ productId: p.id, quantity: 2 }],
+          idempotencyKey: 'till-tap',
+        };
+        const first = await service.walkInSale(operator, sale);
+        jest.spyOn(orders, 'findByCashierIdempotencyKey').mockResolvedValueOnce(null);
+
+        const again = await service.walkInSale(operator, sale);
+
+        expect(again.id).toBe(first.id);
+        expect(orders.rows).toHaveLength(1);
+      });
+
+      it('still refuses a changed basket when the race is lost (C8)', async () => {
+        const p = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+        await service.walkInSale(operator, {
+          depotId: DEPOT,
+          lines: [{ productId: p.id, quantity: 2 }],
+          idempotencyKey: 'till-edit',
+        });
+        jest.spyOn(orders, 'findByCashierIdempotencyKey').mockResolvedValueOnce(null);
+
+        await expect(
+          service.walkInSale(operator, {
+            depotId: DEPOT,
+            lines: [{ productId: p.id, quantity: 5 }],
+            idempotencyKey: 'till-edit',
+          }),
+        ).rejects.toBeInstanceOf(CounterBasketChangedError);
+        expect(orders.rows).toHaveLength(1);
+      });
     });
 
     it('W14 · the same key with a phone added is refused, not booked as a second sale', async () => {

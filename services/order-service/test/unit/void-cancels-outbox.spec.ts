@@ -210,6 +210,8 @@ describe('a voided counter sale owes nothing (C3)', () => {
       'FRANCHISE_REVENUE_VOID',
       'REFERRAL_REVERSE',
       'GALLON_ISSUE_VOID',
+      'INVENTORY_RESTOCK',
+      'LOYALTY_REVERSE',
     ]);
     expect(franchiseRevenue.voided).toHaveLength(0);
 
@@ -230,6 +232,72 @@ describe('a voided counter sale owes nothing (C3)', () => {
     await outbox.processDue(new Date(now.getTime() + 10 * 60_000));
     expect(row.status).toBe('DONE');
     expect(referral.reversals).toContainEqual({ customerId: order.customerId, orderId: order.id });
+  });
+
+  /*
+   * VOID-1: the points and the stock went back through one inline call each, behind a
+   * swallowed catch. A loyalty or depot blip at the moment of the void left the voided sale's
+   * points with the buyer and its units off the books for good.
+   */
+  it('keeps owing the points and the stock when loyalty and depot are down, and delivers both later', async () => {
+    const { order, now } = await sellWithFailingEffects();
+    orders.onVoidOutbox = (rows) => outboxRepo.enqueue(rows);
+    loyalty.reverseError = new Error('loyalty down');
+    inventory.restockError = new Error('depot down');
+
+    await expect(
+      service.voidCounterSale(operator, order.id, 'Salah ukuran', now, 'Bearer t'),
+    ).resolves.toMatchObject({ status: OrderStatus.VOIDED });
+
+    const row = (topic: string) => outboxRepo.rows.find((r) => r.topic === topic)!;
+    expect(row('LOYALTY_REVERSE').status).toBe('PENDING');
+    expect(row('INVENTORY_RESTOCK').status).toBe('PENDING');
+    expect(loyalty.reversals).toHaveLength(0);
+    expect(inventory.restockCalls).toHaveLength(0);
+
+    loyalty.reverseError = null;
+    inventory.restockError = null;
+    await outbox.processDue(new Date(now.getTime() + 10 * 60_000));
+
+    expect(row('LOYALTY_REVERSE').status).toBe('DONE');
+    expect(row('INVENTORY_RESTOCK').status).toBe('DONE');
+    expect(loyalty.reversals).toEqual([
+      {
+        customerId: order.customerId,
+        orderId: order.id,
+        reason: `Penjualan konter ${order.orderNumber} dibatalkan`,
+      },
+    ]);
+    expect(inventory.restockCalls).toEqual([
+      { depotId: DEPOT, orderId: order.id, items: [{ productId: order.items[0].productId, quantity: 2 }], authorization: '' },
+    ]);
+  });
+
+  it('owes an anonymous sale no points back: the reversal row runs as a no-op', async () => {
+    const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+    const order = await service.walkInSale(operator, {
+      depotId: DEPOT,
+      lines: [{ productId: product.id, quantity: 1 }],
+    });
+    const now = new Date(order.createdAt.getTime() + 60 * 60 * 1000);
+    orders.onVoidOutbox = (rows) => outboxRepo.enqueue(rows);
+    await service.voidCounterSale(operator, order.id, 'Salah ukuran', now, 'Bearer t');
+
+    await outbox.processDue(new Date(now.getTime() + 10 * 60_000));
+
+    expect(outboxRepo.rows.find((r) => r.topic === 'LOYALTY_REVERSE')!.status).toBe('DONE');
+    expect(loyalty.reversals).toHaveLength(0);
+  });
+
+  it('the reversal handlers owe nothing for an order that is gone', async () => {
+    const handlers = service as unknown as {
+      reverseLoyaltyForVoid(id: string): Promise<void>;
+      restockForVoid(id: string): Promise<void>;
+    };
+    await handlers.reverseLoyaltyForVoid(randomUUID());
+    await handlers.restockForVoid(randomUUID());
+    expect(loyalty.reversals).toHaveLength(0);
+    expect(inventory.restockCalls).toHaveLength(0);
   });
 
   it('reverses a credit that landed while the sale was being voided', async () => {

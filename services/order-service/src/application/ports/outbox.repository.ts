@@ -53,11 +53,41 @@ export type OutboxTopic =
   | 'FRANCHISE_REVENUE_VOID'
   | 'REFERRAL_REVERSE'
   /**
+   * VOID-1: a voided counter sale takes its points back. Written with the VOIDED status like
+   * FRANCHISE_REVENUE_VOID (the inline call stays, as the fast path), so a loyalty-service blip
+   * at the void no longer leaves the points standing for good. loyalty-service reverses once
+   * per order and, when nothing was earned yet, leaves a tombstone that refuses the award.
+   */
+  | 'LOYALTY_REVERSE'
+  /**
+   * VOID-1 / INV-1: a voided counter sale puts its stock back, or releases its hold when the
+   * sale never booked. Same shape as LOYALTY_REVERSE; depot-service compensates once per
+   * (line, order), so the inline call and this row landing twice is harmless.
+   */
+  | 'INVENTORY_RESTOCK'
+  /**
    * A cancelled order gives its voucher back (owner decision 2026-11-20). Written with the
    * CANCELLED status, beside PAYMENT_REVERSAL, so a promo-service that is down for a moment
    * cannot keep the voucher burned for good: a CANCELLED order never runs again, the row does.
    */
   | 'VOUCHER_RELEASE';
+
+/**
+ * The rows an order owes BECAUSE it was cancelled or voided. The dispatcher never skips them for
+ * that status, and `cancelForOrder` (a void calling off what the sale no longer owes) never
+ * cancels them. One list, so a new reversal cannot be exempted in one place and forgotten in the
+ * other.
+ */
+export const OWED_BY_UNDONE_ORDER: readonly OutboxTopic[] = [
+  'PAYMENT_REVERSAL',
+  'PAYMENT_REFUND_REQUEST',
+  'VOUCHER_RELEASE',
+  'FRANCHISE_REVENUE_VOID',
+  'REFERRAL_REVERSE',
+  'GALLON_ISSUE_VOID',
+  'LOYALTY_REVERSE',
+  'INVENTORY_RESTOCK',
+];
 
 /**
  * C3: `CANCELLED` is a row the order stopped owing — a voided counter sale. It is not a

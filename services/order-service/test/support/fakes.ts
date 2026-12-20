@@ -110,6 +110,7 @@ import {
   OutboxRepository,
   OutboxStatus,
   OutboxWrite,
+  OWED_BY_UNDONE_ORDER,
 } from '../../src/application/ports/outbox.repository';
 import { OutboxService } from '../../src/application/services/outbox.service';
 import { CartService } from '../../src/application/services/cart.service';
@@ -2146,13 +2147,7 @@ export class InMemoryOutboxRepository implements OutboxRepository {
   async cancelForOrder(orderId: string, reason: string): Promise<number> {
     const owed = this.rows.filter(
       (r) =>
-        r.orderId === orderId &&
-        r.status === 'PENDING' &&
-        r.topic !== 'PAYMENT_REVERSAL' &&
-        r.topic !== 'PAYMENT_REFUND_REQUEST' &&
-        r.topic !== 'FRANCHISE_REVENUE_VOID' &&
-        r.topic !== 'REFERRAL_REVERSE' &&
-        r.topic !== 'GALLON_ISSUE_VOID',
+        r.orderId === orderId && r.status === 'PENDING' && !OWED_BY_UNDONE_ORDER.includes(r.topic),
     );
     for (const row of owed) {
       row.status = 'CANCELLED';
