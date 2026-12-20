@@ -1078,6 +1078,22 @@ describe('PromoHttpAdapter', () => {
     expect((init as { headers: Record<string, string> }).headers['x-internal-key']).toBeTruthy();
   });
 
+  // CHK-1: a failed checkout names the voucher it tried, so promo-service can keep the slot.
+  it('release: sends the tried voucher and buyer along when given', async () => {
+    fetchMock.mockResolvedValue(res({ body: { released: false, discountReturned: 0 } }));
+    await new PromoHttpAdapter(makeConfig()).release('order-1', {
+      code: 'HEMAT10',
+      customerId: 'cust-1',
+    });
+
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(JSON.parse((init as { body: string }).body)).toEqual({
+      orderId: 'order-1',
+      voucherCode: 'HEMAT10',
+      customerId: 'cust-1',
+    });
+  });
+
   // 2026-11-20: release THROWS now, so a cancellation's VOUCHER_RELEASE outbox row retries it;
   // the void and checkout paths that want fail-open catch it themselves.
   it('release: throws on a non-2xx, so the outbox retries', async () => {

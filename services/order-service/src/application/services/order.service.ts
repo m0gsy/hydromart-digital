@@ -359,6 +359,16 @@ const tierLabel = (tier: string): string => tier.charAt(0) + tier.slice(1).toLow
 /** "Rp 50.000", the way the rest of the notices in this file write money. */
 const rupiahLabel = (n: number): string => `Rp ${n.toLocaleString('id-ID')}`;
 
+/**
+ * The voucher a checkout burns before its order row exists (B-6), and the code and buyer it
+ * tried, which a failed checkout names when it hands the burn back (CHK-1).
+ */
+interface VoucherBurn {
+  code: string;
+  customerId: string;
+  burn: (orderId: string) => Promise<unknown>;
+}
+
 @Injectable()
 export class OrderService {
   private static readonly MAX_LIMIT = 100;
@@ -977,18 +987,22 @@ export class OrderService {
       // the order actually received, so a voucher `budgetCap` burned down faster than the
       // money it funded and a redeem could fail on a quote that had just passed.
       voucherCode
-        ? (orderId) =>
-            this.promo.redeem(
-              voucherCode,
-              customerId,
-              orderId,
-              subtotal,
-              shippingFee,
-              authorization,
-              depot.id,
-              voucherLines,
-              'APP',
-            )
+        ? {
+            code: voucherCode,
+            customerId,
+            burn: (orderId) =>
+              this.promo.redeem(
+                voucherCode,
+                customerId,
+                orderId,
+                subtotal,
+                shippingFee,
+                authorization,
+                depot.id,
+                voucherLines,
+                'APP',
+              ),
+          }
         : undefined,
     );
     // Item 5 fase 1: fire-and-forget audit record, same pattern as every other fail-open
@@ -1553,18 +1567,22 @@ export class OrderService {
       // C11 trap: `redeem` gets the SAME shippingFee `quoteFor` was given. If only one of
       // them sees it, the voucher book records a bigger discount than the one handed over.
       voucherCode
-        ? (orderId) =>
-            this.promo.redeem(
-              voucherCode,
-              customerId,
-              orderId,
-              subtotal,
-              shippingFee,
-              authorization,
-              input.depotId,
-              voucherLines,
-              'COUNTER',
-            )
+        ? {
+            code: voucherCode,
+            customerId,
+            burn: (orderId) =>
+              this.promo.redeem(
+                voucherCode,
+                customerId,
+                orderId,
+                subtotal,
+                shippingFee,
+                authorization,
+                input.depotId,
+                voucherLines,
+                'COUNTER',
+              ),
+          }
         : undefined,
       counterReplay,
     );
@@ -3051,7 +3069,7 @@ export class OrderService {
     data: Omit<CreateOrderData, 'id'>,
     gifts: CreateOrderItemData[],
     authorization: string,
-    burnVoucher?: (orderId: string) => Promise<void>,
+    voucher?: VoucherBurn,
     replay?: () => Promise<OrderRecord | null>,
   ): Promise<{ order: OrderRecord; gifts: CreateOrderItemData[] }> {
     if (gifts.length > 0) {
@@ -3060,7 +3078,7 @@ export class OrderService {
           depotId,
           { ...data, items: [...data.items, ...gifts] },
           authorization,
-          burnVoucher,
+          voucher,
           replay,
         );
         return { order, gifts };
@@ -3069,7 +3087,7 @@ export class OrderService {
       }
     }
     return {
-      order: await this.reserveThenCreate(depotId, data, authorization, burnVoucher, replay),
+      order: await this.reserveThenCreate(depotId, data, authorization, voucher, replay),
       gifts: [],
     };
   }
@@ -3097,7 +3115,7 @@ export class OrderService {
     depotId: string,
     data: Omit<CreateOrderData, 'id'>,
     authorization: string,
-    burnVoucher?: (orderId: string) => Promise<void>,
+    voucher?: VoucherBurn,
     replay: () => Promise<OrderRecord | null> = () =>
       this.findReplay(data.customerId, data.idempotencyKey),
   ): Promise<OrderRecord> {
@@ -3118,8 +3136,8 @@ export class OrderService {
     }
     let burned = false;
     try {
-      if (burnVoucher) {
-        await burnVoucher(id);
+      if (voucher) {
+        await voucher.burn(id);
         burned = true;
       }
       return await this.orders.create({
@@ -3153,13 +3171,15 @@ export class OrderService {
        * that timed out on this side may still have committed in promo-service, and that
        * redemption is just as orphaned. Safe when nothing was burned: the release is keyed
        * by this attempt's own fresh id, so it is a no-op there and can never hand back
-       * another attempt's (the winner's) redemption.
-       * ponytail: a redeem still running inside promo-service when this release lands
-       * commits after it and stays; closing that needs a promo-side tombstone that refuses
-       * a redeem for an order id already released.
+       * another attempt's (the winner's) redemption. A redeem still running inside
+       * promo-service when this release lands would commit after it, so the release names
+       * the voucher it tried: finding nothing yet, promo-service keeps this id's slot and
+       * the late redeem burns nothing.
        */
-      if (burnVoucher) {
-        await this.promo.release(id).catch(() => {});
+      if (voucher) {
+        await this.promo
+          .release(id, { code: voucher.code, customerId: voucher.customerId })
+          .catch(() => {});
       }
       // B-13, the in-flight half: two taps got past the pre-check together and the unique
       // index picked a winner. The loser has just handed its stock back and now answers

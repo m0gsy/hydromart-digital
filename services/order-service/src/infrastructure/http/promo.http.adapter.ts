@@ -155,7 +155,7 @@ export class PromoHttpAdapter implements PromoPort {
    * C4: hand the voucher back on a void. Fails OPEN — see the port for why the asymmetry
    * with `redeem` is deliberate rather than an oversight.
    */
-  async release(orderId: string): Promise<void> {
+  async release(orderId: string, attempt?: { code: string; customerId: string }): Promise<void> {
     const { internalServiceKey } = this.config;
     if (!internalServiceKey) {
       this.logger.error(`Voucher for order ${orderId} not released: no internal key`);
@@ -169,7 +169,11 @@ export class PromoHttpAdapter implements PromoPort {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-internal-key': internalServiceKey },
-        body: JSON.stringify({ orderId }),
+        body: JSON.stringify(
+          attempt
+            ? { orderId, voucherCode: attempt.code, customerId: attempt.customerId }
+            : { orderId },
+        ),
         signal: AbortSignal.timeout(PromoHttpAdapter.TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`promo-service responded ${res.status}`);
