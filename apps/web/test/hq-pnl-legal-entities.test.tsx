@@ -63,13 +63,28 @@ describe('the legal-entity P&L screen', () => {
     expect(screen.queryByText('hq.pnl.entities.excludedTitle')).toBeNull();
   });
 
-  it('says in words that the entity name could not be read, with the id small after it', async () => {
-    get.mockResolvedValue(report({ entities: [{ legalEntityId: 'e9', nameUnread: true, name: 'Badan hukum (nama tidak terbaca)', depots: [], totals: totals() }], excluded: [], excludedTotals: null }));
-    render(<HqLegalEntityPnlPage />);
+  it('says in words that the entity name could not be read, and names it by its depots, never its id', async () => {
+    const id = '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90';
+    get.mockResolvedValue(
+      report({
+        entities: [
+          {
+            legalEntityId: id,
+            nameUnread: true,
+            name: 'Badan hukum (nama tidak terbaca)',
+            depots: [{ depotId: 'd1', code: 'BKS-01', name: 'Depot Satu' }],
+            totals: totals(),
+          },
+        ],
+        excluded: [],
+        excludedTotals: null,
+      }),
+    );
+    const { container } = render(<HqLegalEntityPnlPage />);
     expect(await screen.findByText('Badan hukum (nama tidak terbaca)')).toBeTruthy();
-    // The sentence is the answer; the id is only the handle support needs to look it up.
-    expect(screen.getByText('hq.pnl.entities.nameUnreadHint', { exact: false })).toBeTruthy();
-    expect(screen.getByText('e9')).toBeTruthy();
+    expect(screen.getByText('hq.pnl.entities.nameUnreadHint')).toBeTruthy();
+    expect(screen.getByText('Depot Satu')).toBeTruthy();
+    expect(container.textContent).not.toContain(id);
   });
 
   it('shows the fixed-cost unavailable note on an entity', async () => {

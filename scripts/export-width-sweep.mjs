@@ -184,7 +184,11 @@ for (const route of routes) {
       // served from 127.0.0.1 and the gateway's CORS allowlist names :3000. It says nothing
       // about the APK, where the origin is the asset scheme and the gateway is configured for
       // it — so it is filtered, and any OTHER console error still counts.
-      if (!new RegExp(`favicon|ResizeObserver|Download the React|hydration|Failed to fetch|NetworkError|ERR_|CORS policy`, 'i').test(e))
+      // Hydration is filtered too, and was meant to be already: a production build prints React's
+      // hydration errors as a number (#418, #423, #425), never the word, so one recovered mismatch
+      // on a gated page (a spinner, then a redirect, with no session) failed a width check now and
+      // then. React re-renders such a tree on the client; it says nothing about widths.
+      if (!new RegExp(`favicon|ResizeObserver|Download the React|hydration|Minified React error #4(18|23|25)\\b|Failed to fetch|NetworkError|ERR_|CORS policy`, 'i').test(e))
         note(route, 'CONSOLE', e);
     }
   } catch (e) {

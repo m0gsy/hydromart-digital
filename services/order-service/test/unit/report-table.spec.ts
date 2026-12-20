@@ -71,7 +71,8 @@ describe('ReportService.reportTable', () => {
     ]);
     expect(t.rows.every((r) => r.length === t.columns.length)).toBe(true);
     const d = t.rows.find((r) => r[0] === delivery.orderNumber)!;
-    expect(d.slice(3)).toEqual(['Antar', 'Depot A', CUST_A, null, 15000, 12000, 0, 3000, 15000]);
+    expect(d.slice(3)).toEqual(['Antar', 'Depot A', 'Pelanggan ke-1', null, 15000, 12000, 0, 3000, 15000]);
+    expect(t.columns[5].label).toBe('Pelanggan');
     const c = t.rows.find((r) => r[0] === counter.orderNumber)!;
     expect(c.slice(3, 8)).toEqual(['Kasir', null, 'Pembeli konter', null, 0]);
     // The status in the words people read, not the enum.
@@ -89,7 +90,23 @@ describe('ReportService.reportTable', () => {
     expect(channel(counterPickup.orderNumber)).toBe('Kasir');
   });
 
-  it('ORDERS_DETAIL: cash is null (not 0) when payment-service cannot answer, and falls back to the depot id', async () => {
+  it('ORDERS_DETAIL: one buyer keeps one number, and no customer id reaches the emailed sheet', async () => {
+    const repo = new InMemoryOrderRepository();
+    const first = await repo.create(data({ customerId: CUST_A }));
+    const second = await repo.create(data({ customerId: CUST_B }));
+    const again = await repo.create(data({ customerId: CUST_A }));
+    const t = await new ReportService(repo, config).reportTable('ORDERS_DETAIL', {});
+    const buyerOf = (orderNumber: string) => t.rows.find((r) => r[0] === orderNumber)![5];
+    // Numbered in the order the sheet lists them, whichever order that is.
+    const listed = t.rows.map((r) => r[5]);
+    expect([...new Set(listed)]).toEqual(['Pelanggan ke-1', 'Pelanggan ke-2']);
+    expect(buyerOf(first.orderNumber)).toBe(buyerOf(again.orderNumber));
+    expect(buyerOf(second.orderNumber)).not.toBe(buyerOf(first.orderNumber));
+    expect(JSON.stringify(t.rows)).not.toContain(CUST_A);
+    expect(JSON.stringify(t.rows)).not.toContain(CUST_B);
+  });
+
+  it('ORDERS_DETAIL: cash is null (not 0) when payment-service cannot answer, and an unnamed depot reads as words', async () => {
     const repo = new InMemoryOrderRepository();
     await repo.create(data({}));
     const svc = new ReportService(repo, config, undefined, undefined, {
@@ -97,7 +114,8 @@ describe('ReportService.reportTable', () => {
     } as never);
     const t = await svc.reportTable('ORDERS_DETAIL', {});
     expect(t.rows[0][7]).toBeNull();
-    expect(t.rows[0][4]).toBe(DEPOT_A);
+    expect(t.rows[0][4]).toBe('Depot (nama tidak terbaca)');
+    expect(JSON.stringify(t.rows)).not.toContain(DEPOT_A);
     // No cash port at all is the same "unknown".
     const bare = await new ReportService(repo, config).reportTable('ORDERS_DETAIL', {});
     expect(bare.rows[0][7]).toBeNull();
