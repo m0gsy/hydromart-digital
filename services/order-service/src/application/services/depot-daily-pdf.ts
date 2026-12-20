@@ -199,7 +199,7 @@ export function depotDailyPdf(
       cols,
       ['Kasir', 'Nota', 'Omzet'],
       report.perCashier.map((c) => [
-        c.cashierId === null ? 'Tidak tercatat' : clip(c.label ?? c.cashierId, 44),
+        c.cashierId === null ? 'Tidak tercatat' : clip(c.label ?? 'Kasir tanpa nama', 44),
         String(c.orders),
         rupiah(c.revenueIdr),
       ]),

@@ -12,6 +12,8 @@ export const DEPOT_TOKENS = {
   /** CA-2-58: head office's complaint queue. */
   HqComplaint: Symbol('HqComplaint'),
   UntrackedSaleAlert: Symbol('UntrackedSaleAlert'),
+  /** What staff call an order (HM-...), from order-service, for screens that hold only its id. */
+  OrderNumbers: Symbol('OrderNumbers'),
   ProductCatalog: Symbol('ProductCatalog'),
   PricingRuleRepository: Symbol('PricingRuleRepository'),
   GallonReturnRepository: Symbol('GallonReturnRepository'),

@@ -337,7 +337,7 @@ describe('pick-up orders after checkout', () => {
       const result = await h.service.expireAbandoned('system', STAFF_AUTH);
       expect(result).toMatchObject({ cancelled: 1, stalled: 0 });
       expect(stored(order.id).status).toBe(OrderStatus.CANCELLED);
-      expect(stored(order.id).history.at(-1)?.note).toMatch(/not collected/i);
+      expect(stored(order.id).history.at(-1)?.note).toMatch(/tidak diambil tepat waktu/);
       expect(spy).not.toHaveBeenCalled();
       spy.mockRestore();
     });

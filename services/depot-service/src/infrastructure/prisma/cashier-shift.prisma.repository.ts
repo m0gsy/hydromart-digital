@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { labelWithoutPhone } from '@hydromart/platform';
 
 import { CashierShift, CashierShiftStatus } from '../../domain/cashier-shift';
 import { ShiftAlreadyClosedError, ShiftAlreadyOpenError } from '../../domain/errors';
@@ -33,7 +34,13 @@ export class CashierShiftPrismaRepository implements CashierShiftRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   private toRecord(row: ShiftRow): CashierShift {
-    return { ...row, status: row.status as CashierShiftStatus };
+    return {
+      ...row,
+      status: row.status as CashierShiftStatus,
+      // Shifts opened before 2026-12-20 stored the cashier's phone number as the name, and
+      // this line prints on the customer's receipt.
+      cashierName: labelWithoutPhone(row.cashierName),
+    };
   }
 
   async open(data: OpenShiftData): Promise<CashierShift> {

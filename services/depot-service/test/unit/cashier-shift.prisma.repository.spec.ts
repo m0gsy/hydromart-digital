@@ -145,6 +145,18 @@ describe('CashierShiftPrismaRepository', () => {
     expect((await repo.findOpen('depot-1', 'cashier-1'))?.cashierName).toBe('0812');
   });
 
+  // A shift opened before 2026-12-20 holds the phone number as the name; it prints on the
+  // customer's receipt, so it reads with the middle hidden. A real name is left as it is.
+  it('hides the middle of a phone number stored as the cashier name', async () => {
+    const findUnique = jest
+      .fn()
+      .mockResolvedValueOnce(row({ cashierName: '+6281234565678' }))
+      .mockResolvedValueOnce(row({ cashierName: 'Siti Aminah' }));
+    const repo = repoWith({ findUnique });
+    expect((await repo.findById('shift-1'))?.cashierName).toBe('0812****5678');
+    expect((await repo.findById('shift-1'))?.cashierName).toBe('Siti Aminah');
+  });
+
   it('lists open shifts oldest first — whoever has been on longest is at the top', async () => {
     const findMany = jest.fn().mockResolvedValue([row()]);
     const list = await repoWith({ findMany }).listOpen('depot-1');

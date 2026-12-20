@@ -193,6 +193,8 @@ export class DepotDepositLedgerEntryDto {
 export class DepotRecentOrderDto {
   @ApiProperty()
   id!: string;
+  @ApiProperty({ description: 'What staff call the order (HM-...)' })
+  orderNumber!: string;
   @ApiProperty()
   status!: string;
   @ApiProperty()

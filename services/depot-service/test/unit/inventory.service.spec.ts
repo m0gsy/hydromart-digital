@@ -623,6 +623,113 @@ describe('InventoryService', () => {
     });
   });
 
+  /*
+   * Staff call an order by its number, and a depot by its name. A ledger line used to read
+   * "Order 4444…" and a reservation carried only the order's id.
+   */
+  describe('orders and depots read by number and name, not by id', () => {
+    const OTHER_ORDER = '55555555-5555-4555-8555-555555555555';
+    let numbers: { numbersOf: jest.Mock };
+    let named: InventoryService;
+
+    beforeEach(() => {
+      numbers = { numbersOf: jest.fn(async () => new Map([[ORDER, 'HM-20261220-0001']])) };
+      named = new InventoryService(
+        invRepo,
+        depotRepo,
+        alerts,
+        untracked,
+        catalog,
+        approvals,
+        buildTestConfig(),
+        undefined,
+        numbers,
+      );
+    });
+
+    it('gives each reservation its order number, and null where there is none', async () => {
+      const line = await produkLine(PRODUCT_ID, 10);
+      await named.reserveForOrder(depotId, ORDER, [{ productId: PRODUCT_ID, quantity: 3 }], ACTOR);
+      await named.reserveForOrder(depotId, OTHER_ORDER, [{ productId: PRODUCT_ID, quantity: 1 }], ACTOR);
+      const holds = await named.listReservations(line.id);
+      expect(holds.map((h) => [h.orderId, h.orderNumber]).sort()).toEqual([
+        [ORDER, 'HM-20261220-0001'],
+        [OTHER_ORDER, null],
+      ]);
+    });
+
+    it('asks for no numbers when nothing is reserved, and reads null without the port', async () => {
+      const line = await produkLine(PRODUCT_ID, 10);
+      expect(await named.listReservations(line.id)).toEqual([]);
+      expect(numbers.numbersOf).not.toHaveBeenCalled();
+
+      await inventory.reserveForOrder(depotId, ORDER, [{ productId: PRODUCT_ID, quantity: 1 }], ACTOR);
+      const [hold] = await inventory.listReservations(line.id);
+      expect(hold.orderNumber).toBeNull();
+    });
+
+    it('reads a ledger line in words: the order number, the depot name, Indonesian', async () => {
+      const line = await produkLine(PRODUCT_ID, 10);
+      await named.consumeForOrder(depotId, ORDER, [{ productId: PRODUCT_ID, quantity: 2 }], ACTOR);
+      await named.restockForOrder(depotId, ORDER, [{ productId: PRODUCT_ID, quantity: 2 }], ACTOR);
+      await named.adjust(line.id, 1, `Transfer TRF-1 → depot ${depotId}`, ACTOR);
+      await named.adjust(line.id, 1, `Koreksi ${OTHER_ORDER}`, ACTOR);
+
+      const reasons = (await named.movements(line.id)).map((m) => m.reason);
+      expect(reasons).toEqual(
+        expect.arrayContaining([
+          'Saldo awal',
+          'Pesanan HM-20261220-0001',
+          'Pesanan dibatalkan HM-20261220-0001',
+          'Transfer TRF-1 → depot Depot Cikini',
+          'Koreksi (nomor tidak terbaca)',
+        ]),
+      );
+      expect(reasons.join(' ')).not.toMatch(
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/,
+      );
+    });
+
+    // writeMovementOnce finds a void's put-back again by its exact reason; only the reading changes.
+    it('keeps the stored reason as it was written', async () => {
+      const line = await produkLine(PRODUCT_ID, 10);
+      await named.consumeForOrder(depotId, ORDER, [{ productId: PRODUCT_ID, quantity: 2 }], ACTOR);
+      const stored = (await invRepo.listMovements(line.id)).map((m) => m.reason);
+      expect(stored).toEqual(expect.arrayContaining(['Opening balance', `Order ${ORDER}`]));
+    });
+
+    it('reads the depot-wide ledger the same way', async () => {
+      await produkLine(PRODUCT_ID, 10);
+      await named.consumeForOrder(depotId, ORDER, [{ productId: PRODUCT_ID, quantity: 2 }], ACTOR);
+      const page = await named.listMovementsForDepot(depotId, { page: 1, limit: 20 });
+      expect(page.items.map((m) => m.reason)).toEqual(
+        expect.arrayContaining(['Saldo awal', 'Pesanan HM-20261220-0001']),
+      );
+    });
+
+    it('leaves a reason with nothing to read back untouched, and asks nobody', async () => {
+      const line = await produkLine(PRODUCT_ID, 10);
+      await named.adjust(line.id, 1, 'dihitung ulang', ACTOR);
+      const rows = await invRepo.listMovements(line.id);
+      const onlyCounted = rows.filter((r) => r.reason === 'dihitung ulang');
+      jest.spyOn(invRepo, 'listMovements').mockResolvedValueOnce(onlyCounted);
+      const read = await named.movements(line.id);
+      expect(read).toEqual(onlyCounted);
+      expect(read[0]).toBe(onlyCounted[0]);
+      expect(numbers.numbersOf).not.toHaveBeenCalled();
+    });
+
+    it('puts the order number on an untracked-sale warning', async () => {
+      const UNSTOCKED = '88888888-8888-4888-8888-888888888888';
+      await named.consumeForOrder(depotId, ORDER, [{ productId: UNSTOCKED, quantity: 1 }], ACTOR);
+      await named.reserveForOrder(depotId, OTHER_ORDER, [{ productId: UNSTOCKED, quantity: 1 }], ACTOR);
+      expect(untracked.emitted.map((a) => [a.stage, a.orderNumber])).toEqual([
+        ['COMPLETION', 'HM-20261220-0001'],
+        ['CHECKOUT', null],
+      ]);
+    });
+  });
+
   // A line copies the product's name when it is opened, so the catalog has to push its
   // edits here or every depot keeps showing a name the catalog stopped using.
   describe('a catalog change reaches the lines that copied it', () => {
@@ -851,7 +958,8 @@ describe('InventoryService', () => {
     expect(result.consumed).toEqual([PRODUCT_ID]);
     expect(result.skipped).toEqual([]);
     expect((await inventory.get(line.id)).quantity).toBe(97);
-    const moves = await inventory.movements(line.id);
+    // The stored text, which the screen reads back in words (see "orders and depots read…").
+    const moves = await invRepo.listMovements(line.id);
     expect(moves[0].type).toBe(StockMovementType.SALE);
     expect(moves[0].delta).toBe(-3);
     expect(moves[0].reason).toBe('Order order-1');
@@ -896,7 +1004,8 @@ describe('InventoryService', () => {
         ACTOR,
       );
 
-      const moves = await inventory.movements(line.id);
+      // Stored, not as read: a retried void finds its put-back by this exact text.
+      const moves = await invRepo.listMovements(line.id);
       const sale = moves.find((m) => m.type === StockMovementType.SALE);
       const back = moves.find((m) => m.type === StockMovementType.ADJUSTMENT);
       expect(sale?.delta).toBe(-2);
@@ -909,7 +1018,7 @@ describe('InventoryService', () => {
       const items = [{ productId: PRODUCT_ID, quantity: 4 }];
       await inventory.consumeForOrder(depotId, 'order-cr', items, ACTOR);
       await inventory.restockForOrder(depotId, 'order-cr', items, ACTOR);
-      const moves = await inventory.movements(line.id);
+      const moves = await invRepo.listMovements(line.id);
       expect(moves.filter((m) => m.type === StockMovementType.SALE)).toHaveLength(1);
       expect(moves.filter((m) => m.reason === 'Void order order-cr')).toHaveLength(1);
       expect((await inventory.get(line.id)).quantity).toBe(20);
@@ -1697,7 +1806,7 @@ describe('InventoryService', () => {
     expect(moves[0].delta).toBe(0);
   });
 
-  it('names the depot by id when the depot row cannot be read back for the alert', async () => {
+  it('says the depot name could not be read, not its id, when the depot row is gone', async () => {
     const line = await inventory.createLine(
       depotId,
       { ...raw(), quantity: 30, minimumStock: 20 },
@@ -1705,7 +1814,7 @@ describe('InventoryService', () => {
     );
     jest.spyOn(depotRepo, 'findById').mockResolvedValue(null);
     await inventory.adjust(line.id, -15, 'pecah', ACTOR, TOKEN);
-    expect(alerts.emitted.at(-1)?.alert.depotName).toBe(depotId);
+    expect(alerts.emitted.at(-1)?.alert.depotName).toBe('Depot (nama tidak terbaca)');
   });
 
   it('returns a standard page of depot-wide movements', async () => {

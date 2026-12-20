@@ -358,7 +358,13 @@ describe('customer detail: recent orders', () => {
     addresses: [],
     depositLedger: [],
     recentOrders: [
-      { id: 'o1', status: 'DELIVERED', totalIdr: 20000, placedAt: '2026-11-18T02:00:00.000Z' },
+      {
+        id: 'o1',
+        orderNumber: 'HM-20261118-0001',
+        status: 'DELIVERED',
+        totalIdr: 20000,
+        placedAt: '2026-11-18T02:00:00.000Z',
+      },
     ],
   };
 
@@ -371,8 +377,10 @@ describe('customer detail: recent orders', () => {
       ['referral', REFERRAL],
     ]);
     render(<CustomerDetailPage />);
-    await screen.findByText('DELIVERED');
-    expect(hrefOf('DELIVERED')).toBe('/dashboard/orders?order=o1');
+    // The link reads the order's number, the way staff call it; the status sits beside it.
+    await screen.findByText('HM-20261118-0001');
+    expect(hrefOf('HM-20261118-0001')).toBe('/dashboard/orders?order=o1');
+    expect(screen.queryByText('o1')).toBeNull();
   });
 
   it('stays text for HR, which reads the directory but not the order queue', async () => {
@@ -385,8 +393,8 @@ describe('customer detail: recent orders', () => {
       ['referral', REFERRAL],
     ]);
     render(<CustomerDetailPage />);
-    await screen.findByText('DELIVERED');
-    expect(hrefOf('DELIVERED')).toBeNull();
+    await screen.findByText('HM-20261118-0001');
+    expect(hrefOf('HM-20261118-0001')).toBeNull();
   });
 });
 

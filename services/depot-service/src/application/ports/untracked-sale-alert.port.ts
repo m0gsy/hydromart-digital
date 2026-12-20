@@ -26,6 +26,8 @@ export interface UntrackedSaleAlert {
   depotId: string;
   depotName: string;
   orderId: string;
+  /** What staff call the order (HM-...); null when order-service could not say. */
+  orderNumber?: string | null;
   /** Catalog ids sold with no stock line behind them. Never empty. */
   productIds: string[];
   stage: UntrackedSaleStage;

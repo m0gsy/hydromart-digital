@@ -818,9 +818,15 @@ describe('DepotCrmService.getDepotDetail', () => {
       depositHeldIdr: 40_000,
     });
     expect(d.depositLedger).toHaveLength(1);
-    // `orderNumber` is not part of the screen's row shape — it must not leak through.
+    // The number is what staff call the order; the id only links to it.
     expect(d.recentOrders).toEqual([
-      { id: 'o1', status: 'COMPLETED', totalIdr: 50_000, placedAt: '2026-08-02T00:00:00.000Z' },
+      {
+        id: 'o1',
+        orderNumber: 'HM-1',
+        status: 'COMPLETED',
+        totalIdr: 50_000,
+        placedAt: '2026-08-02T00:00:00.000Z',
+      },
     ]);
   });
 
