@@ -1878,6 +1878,8 @@ export class FakePromo implements PromoPort {
   }[] = [];
   /** C4: orders whose voucher was handed back on a void. */
   releaseCalls: string[] = [];
+  /** CHK-1: the voucher each release named, in step with `releaseCalls` (undefined = a void). */
+  releaseAttempts: ({ code: string; customerId: string } | undefined)[] = [];
   /** Set to make the release fail — the void must still complete (fail-open). */
   releaseError: Error | null = null;
 
@@ -1906,9 +1908,10 @@ export class FakePromo implements PromoPort {
     this.quoteForCalls.push({ code, customerId, subtotal, shippingFee, lines });
     return { discount: this.quoteDiscount, discountType: this.quoteDiscountType };
   }
-  async release(orderId: string): Promise<void> {
+  async release(orderId: string, attempt?: { code: string; customerId: string }): Promise<void> {
     if (this.releaseError) throw this.releaseError;
     this.releaseCalls.push(orderId);
+    this.releaseAttempts.push(attempt);
   }
 
   async redeem(

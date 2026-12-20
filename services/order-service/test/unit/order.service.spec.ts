@@ -357,6 +357,8 @@ describe('OrderService', () => {
       const id = await placeOrder();
       await service.cancel(customer, id, 'ganti hari');
       expect(promo.releaseCalls).toEqual([id]);
+      // A cancel hands back a real order's redemption: the order id alone, no slot to keep.
+      expect(promo.releaseAttempts).toEqual([undefined]);
     });
 
     it('when staff cancel it', async () => {
@@ -1522,6 +1524,9 @@ describe('OrderService', () => {
       expect(promo.releaseCalls).toHaveLength(1);
       // Keyed by the failed attempt's own id: the stock hold it took is the one handed back.
       expect(inventory.releaseCalls.map((c) => c.orderId)).toEqual(promo.releaseCalls);
+      // And it names the voucher it tried, so promo-service keeps the id's slot against a
+      // redeem of it that is still running there.
+      expect(promo.releaseAttempts).toEqual([{ code: 'HEMAT10', customerId: customer }]);
     });
 
     it('releases nothing when no voucher was in play', async () => {
