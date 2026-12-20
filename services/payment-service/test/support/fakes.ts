@@ -47,8 +47,12 @@ export class InMemoryPaymentRepository implements PaymentRepository {
     cutoff: Date,
     limit: number,
   ): Promise<{ id: string; proofUrl: string }[]> {
+    // PAY-1: mirrors the real query — a PENDING row keeps its receipt, however old.
     return this.rows
-      .filter((r) => r.proofUrl && (r.paidAt ?? r.createdAt) < cutoff)
+      .filter(
+        (r) =>
+          r.proofUrl && r.status !== PaymentStatus.PENDING && (r.paidAt ?? r.createdAt) < cutoff,
+      )
       .slice(0, limit)
       .map((r) => ({ id: r.id, proofUrl: r.proofUrl as string }));
   }
@@ -101,7 +105,8 @@ export class InMemoryPaymentRepository implements PaymentRepository {
         (r) =>
           r.status === PaymentStatus.PENDING &&
           methods.includes(r.method) &&
-          r.createdAt.getTime() < before.getTime(),
+          r.createdAt.getTime() < before.getTime() &&
+          !r.proofUrl,
       )
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
       .slice(0, limit)
@@ -123,7 +128,8 @@ export class InMemoryPaymentRepository implements PaymentRepository {
           methods.includes(r.method) &&
           r.createdAt.getTime() < before.getTime() &&
           r.createdAt.getTime() >= after.getTime() &&
-          !this.reminded.has(r.id),
+          !this.reminded.has(r.id) &&
+          !r.proofUrl,
       )
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
       .slice(0, limit)
@@ -413,11 +419,12 @@ export class InMemoryPaymentRepository implements PaymentRepository {
     id: string,
     expected: PaymentStatus[],
     patch: PaymentStatusPatch,
-    onlyIf?: { refundApproval?: RefundApproval },
+    onlyIf?: { refundApproval?: RefundApproval; noProof?: boolean },
   ): Promise<PaymentRecord | null> {
     const row = this.rows.find((r) => r.id === id);
     if (!row || !expected.includes(row.status)) return null;
     if (onlyIf?.refundApproval && row.refundApproval !== onlyIf.refundApproval) return null;
+    if (onlyIf?.noProof && row.proofUrl) return null;
     Object.assign(row, patch, { updatedAt: nextDate() });
     return { ...row };
   }

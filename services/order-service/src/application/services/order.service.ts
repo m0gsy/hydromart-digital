@@ -122,6 +122,7 @@ import { FranchiseRevenuePort } from '../ports/franchise-revenue.port';
 import { GallonIssuePort } from '../ports/gallon-issue.port';
 import { CashierShiftPort } from '../ports/cashier-shift.port';
 import { PaymentReversalPort } from '../ports/payment-reversal.port';
+import { OrderPaymentRow, PaymentsOfOrdersPort } from '../ports/outreach-lookups.port';
 import { ForecastCoordinationPort } from '../ports/forecast-coordination.port';
 import { MembershipPort } from '../ports/membership.port';
 import { ResellerDiscountPort } from '../ports/reseller-discount.port';
@@ -157,7 +158,14 @@ export interface AbandonedSweepResult {
    * 2026-08-16 and nothing said that 4 of them were depots that stopped working.
    */
   stalled: number;
-  /** Stale orders left LIVE because their payment could not be settled. */
+  /**
+   * Stale orders left LIVE because the sweep could not do its work on them: the cancel itself
+   * failed, or (PAY-1) payment-service could not say whether the payer had already paid.
+   *
+   * An order left alone ON PURPOSE because its payer has paid and is waiting for staff is neither
+   * `cancelled` nor `failed`: the sweep did what it should, and counting it here would page the
+   * scheduler every hour for as long as staff take to look.
+   */
   failed: number;
   ok: boolean;
 }
@@ -388,6 +396,10 @@ export class OrderService {
     @Inject(ORDER_TOKENS.PaymentReversal)
     private readonly paymentReversal: PaymentReversalPort,
     private readonly outboxService: OutboxService,
+    // PAY-1 (2026-12 audit): the abandoned-order sweep asks it whether a stale order's payer has
+    // already paid. Required, not optional: left out, the sweep would quietly cancel paid orders.
+    @Inject(ORDER_TOKENS.PaymentsOfOrders)
+    private readonly paymentsOfOrders: PaymentsOfOrdersPort,
     // FR-034. Optional, so a deployment (or a test) built without a tax source places orders
     // exactly as it did before: no tax is recorded rather than one being guessed.
     @Optional()
@@ -2529,6 +2541,8 @@ export class OrderService {
    * - CREATED beyond `abandonMinutes` — an order that was placed but never confirmed.
    *   (M4-18: this is NOT an abandoned cart. A cart that was never checked out has no
    *   order row at all and is swept by nothing here.)
+   *   PAY-1 (2026-12 audit): except one whose payment is PENDING with a receipt. That payer has
+   *   paid and is waiting for staff to check it; see `ordersAwaitingStaff`.
    * - CONFIRMED / PREPARING beyond `stalledHours` — the depot accepted it and then
    *   nothing happened. These used to be swept by nothing at all, so an order that was
    *   never paid for held its reservation forever. The window is long and per-depot
@@ -2579,7 +2593,17 @@ export class OrderService {
         undefined,
         this.config.subscriptionSweepExempt,
       );
+      // PAY-1: only the CREATED window. A stalled order was accepted by a depot, so somebody has
+      // already looked at it; whatever its payment holds, payment-service keeps a receipt PENDING.
+      const awaitingStaff = sweep.stalled ? new Set<string>() : await this.ordersAwaitingStaff(stale);
       for (const order of stale) {
+        // PAY-1: payment-service could not say who has paid, so none of these may be cancelled.
+        // Counted like any other order left live (J7): a round that did nothing is not a clean one.
+        if (awaitingStaff === null) {
+          failedCount += 1;
+          continue;
+        }
+        if (awaitingStaff.has(order.id)) continue;
         let cancelled: OrderRecord;
         try {
           // W2: through the shared write, so the customer hears about a cancellation nobody
@@ -2664,6 +2688,48 @@ export class OrderService {
       failed: failedCount,
       ok: failedCount === 0 || cancelledCount > 0,
     };
+  }
+
+  /**
+   * PAY-1 (2026-12 audit): the stale CREATED orders the sweep must leave alone because their
+   * payer has already paid. The latest payment is PENDING and carries a receipt: the money has
+   * probably reached the depot, and cancelling the order would leave it there with no order, no
+   * refund and no flag. They stay CREATED, stock held, until staff confirm or reject the payment;
+   * after a rejection the payment is FAILED and the next round cancels the order as before.
+   *
+   * An order row says nothing about how it is paid (`paymentMethod` lives on imported sales only),
+   * so every candidate is looked up: no payment row, a cash payment and a payment without a
+   * receipt are all answered "not held" and cancelled as they always were.
+   *
+   * Fails CLOSED. Returns null when payment-service cannot answer, and the caller then leaves every
+   * candidate live: not being able to tell is not evidence that nobody paid. Cash orders wait one
+   * round with the rest, because there is no telling them apart without that same answer.
+   *
+   * ponytail: held orders stay candidates every round and the read is the oldest 500, so 500
+   * unattended ones would starve the sweep; add paging to `findStaleIn` if that ever shows.
+   */
+  private async ordersAwaitingStaff(stale: OrderRecord[]): Promise<Set<string> | null> {
+    if (stale.length === 0) return new Set();
+    let latest: Map<string, OrderPaymentRow>;
+    try {
+      latest = await this.paymentsOfOrders.latestByOrder(stale.map((o) => o.id));
+    } catch (error) {
+      this.logger.warn(
+        `Abandoned-order sweep left ${stale.length} order(s) live: payment-service could not say whether they were paid (${(error as Error).message})`,
+      );
+      return null;
+    }
+    const held = new Set<string>();
+    for (const order of stale) {
+      const payment = latest.get(order.id);
+      if (payment?.status === 'PENDING' && payment.hasProof) held.add(order.id);
+    }
+    if (held.size > 0) {
+      this.logger.log(
+        `Abandoned-order sweep left ${held.size} order(s) live: their payment holds a receipt waiting for staff`,
+      );
+    }
+    return held;
   }
 
   /**

@@ -17,6 +17,7 @@ import {
   FakeMembership,
   FakeNotification,
   FakePaymentReversal,
+  FakePaymentsOfOrders,
   FakeProductCatalog,
   FakePromo,
   FakePromoAutoApply,
@@ -106,6 +107,7 @@ describe('staff can close an order stranded at DELIVERED (B1)', () => {
       new FakeCashierShift(),
       new FakePaymentReversal(),
       buildOutbox(orders),
+      new FakePaymentsOfOrders(),
     );
   };
 

@@ -19,6 +19,10 @@ const MAX_ROUNDS = 25;
  * delete succeeds leaves an orphaned object nothing will ever look for again, whereas an
  * object deleted and a pointer left behind is found again on the next tick and finishes.
  *
+ * PAY-1 (2026-12 audit): not the photo of a payment that is still PENDING, however old. That
+ * receipt is what a person has yet to check, and without it the row would fall back under the
+ * expiry sweep, which fails every PENDING row that has none. It goes once somebody has decided.
+ *
  * The cutoff arrives from admin-service's retention policy (`payment_proof`, 12 months);
  * this service owns the rows and never the rule, exactly as proof-of-delivery works.
  */

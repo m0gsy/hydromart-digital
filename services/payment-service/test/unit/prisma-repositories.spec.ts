@@ -118,7 +118,8 @@ describe('PaymentPrismaRepository', () => {
 
   // K2.2: the sweep's read. Bounded and oldest-first on purpose — the backlog on a stack
   // that never had this sweep is unbounded, and CASH must never appear in `methods`.
-  it('findStalePending bounds the batch, takes the oldest first, and filters by method', async () => {
+  // PAY-1 (2026-12 audit): and a row that carries a receipt is never a candidate.
+  it('findStalePending bounds the batch, takes the oldest first, filters by method, and skips a row with a receipt', async () => {
     model.findMany.mockResolvedValue([fullRow()]);
     const before = new Date('2026-08-01T00:00:00.000Z');
     const rows = await repo.findStalePending(before, EXPIRABLE_PENDING_METHODS, 500);
@@ -128,6 +129,7 @@ describe('PaymentPrismaRepository', () => {
         status: PaymentStatus.PENDING,
         method: { in: EXPIRABLE_PENDING_METHODS },
         createdAt: { lt: before },
+        proofUrl: null,
       },
       orderBy: { createdAt: 'asc' },
       take: 500,
@@ -135,7 +137,7 @@ describe('PaymentPrismaRepository', () => {
     expect(EXPIRABLE_PENDING_METHODS).not.toContain(PaymentMethod.CASH);
   });
 
-  it('findReminderDue reads un-reminded PENDING rows between half and full lifetime, oldest first', async () => {
+  it('findReminderDue reads un-reminded PENDING rows without a receipt between half and full lifetime, oldest first', async () => {
     model.findMany.mockResolvedValue([fullRow()]);
     const before = new Date('2026-08-01T12:00:00.000Z');
     const after = new Date('2026-08-01T00:00:00.000Z');
@@ -147,6 +149,7 @@ describe('PaymentPrismaRepository', () => {
         method: { in: EXPIRABLE_PENDING_METHODS },
         createdAt: { lt: before, gte: after },
         reminderSentAt: null,
+        proofUrl: null,
       },
       orderBy: { createdAt: 'asc' },
       take: 500,
@@ -508,7 +511,9 @@ describe('PaymentPrismaRepository', () => {
   });
 
   // UU PDP: the window runs from settlement, and from creation when nobody ever settled it.
-  it('finds receipts past their window by paidAt, falling back to createdAt', async () => {
+  // PAY-1 (2026-12 audit): never from a PENDING row — that receipt is what a person still has to
+  // check, and without it the row would fall back under the expiry sweep.
+  it('finds receipts past their window by paidAt, falling back to createdAt, and never those of a PENDING payment', async () => {
     const cutoff = new Date('2026-01-01T00:00:00.000Z');
     model.findMany.mockResolvedValue([
       { id: 'pay-1', proofUrl: 'https://cdn/payment-proof/a.png' },
@@ -521,6 +526,7 @@ describe('PaymentPrismaRepository', () => {
     expect(model.findMany).toHaveBeenCalledWith({
       where: {
         proofUrl: { not: null },
+        status: { not: PaymentStatus.PENDING },
         OR: [{ paidAt: { lt: cutoff } }, { paidAt: null, createdAt: { lt: cutoff } }],
       },
       select: { id: true, proofUrl: true },

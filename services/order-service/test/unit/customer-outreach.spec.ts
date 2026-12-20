@@ -51,7 +51,7 @@ const build = (
   };
   const accounts = { customerIdByPhone: jest.fn().mockResolvedValue(over.customerId === undefined ? 'c1' : over.customerId) };
   const payments = {
-    latestByOrder: jest.fn(over.payments ?? (async () => new Map([['o1', { orderId: 'o1', method: 'TRANSFER', status: 'PENDING' }]]))),
+    latestByOrder: jest.fn(over.payments ?? (async () => new Map([['o1', { orderId: 'o1', method: 'TRANSFER', status: 'PENDING', hasProof: false }]]))),
   };
   const depots = {
     listContacts: jest.fn(over.contacts ?? (async () => [{ id: 'd1', name: 'Depot Pekayon' }])),
@@ -67,7 +67,7 @@ describe('CustomerOutreachService.statusByPhone (HD-18)', () => {
   it('answers running orders then recent ones with payment, depot and WIB times, and nothing personal', async () => {
     const { service, repo } = build({
       repo: { statusOrders: jest.fn().mockResolvedValue({ running: [row()], recent: [row({ id: 'o2', status: 'COMPLETED', depotId: null, scheduledFor: null })] }) },
-      payments: async () => new Map([['o1', { orderId: 'o1', method: 'QRIS', status: 'PAID' }]]),
+      payments: async () => new Map([['o1', { orderId: 'o1', method: 'QRIS', status: 'PAID', hasProof: false }]]),
     });
     const out = await service.statusByPhone('0812');
     expect(repo.statusOrders).toHaveBeenCalledWith('c1', 3);
@@ -145,7 +145,7 @@ describe('CustomerOutreachService reminders (HD-18)', () => {
     const rows = Array.from({ length: 201 }, (_, i) => ({ id: `o${i}`, customerId: 'c', orderNumber: `n${i}`, total: 1 }));
     const { service, repo } = build({
       repo: { createdOrdersBetween: jest.fn().mockResolvedValue(rows) },
-      payments: async () => new Map(rows.map((r) => [r.id, { orderId: r.id, method: 'QRIS', status: 'PENDING' }])),
+      payments: async () => new Map(rows.map((r) => [r.id, { orderId: r.id, method: 'QRIS', status: 'PENDING', hasProof: false }])),
     });
     const out = await service.unpaidOrders(NOW);
     expect((repo.createdOrdersBetween as jest.Mock).mock.calls[0][2]).toBe(201);
@@ -160,10 +160,10 @@ describe('CustomerOutreachService reminders (HD-18)', () => {
       repo: { createdOrdersBetween: jest.fn().mockResolvedValue([c('a'), c('b'), c('c'), c('d'), c('e')]) },
       payments: async () =>
         new Map<string, OrderPaymentRow>([
-          ['a', { orderId: 'a', method: 'TRANSFER', status: 'PENDING' }],
-          ['b', { orderId: 'b', method: 'QRIS', status: 'PENDING' }],
-          ['c', { orderId: 'c', method: 'CASH', status: 'PENDING' }],
-          ['d', { orderId: 'd', method: 'TRANSFER', status: 'PAID' }],
+          ['a', { orderId: 'a', method: 'TRANSFER', status: 'PENDING', hasProof: false }],
+          ['b', { orderId: 'b', method: 'QRIS', status: 'PENDING', hasProof: false }],
+          ['c', { orderId: 'c', method: 'CASH', status: 'PENDING', hasProof: false }],
+          ['d', { orderId: 'd', method: 'TRANSFER', status: 'PAID', hasProof: false }],
         ]),
     });
     const out = await service.unpaidOrders(NOW);
@@ -173,6 +173,24 @@ describe('CustomerOutreachService reminders (HD-18)', () => {
     expect(out.items.map((i) => i.orderId)).toEqual(['a', 'b']);
     expect(out.truncated).toBe(false);
     expect(out.items[0]).toEqual({ orderId: 'a', customerId: 'c-a', orderNumber: 'HM-a', total: 1000 });
+  });
+
+  // PAY-1 (2026-12 audit): "pay now, unpaid orders are cancelled" is not for a buyer who already
+  // uploaded their receipt: they have paid, and the abandoned sweep leaves their order alone.
+  it('PAY-1: does not remind a buyer whose pending payment carries a receipt, and still reminds the rest', async () => {
+    const c = (id: string) => ({ id, customerId: `c-${id}`, orderNumber: `HM-${id}`, total: 1000 });
+    const { service } = build({
+      repo: { createdOrdersBetween: jest.fn().mockResolvedValue([c('a'), c('b'), c('c'), c('d')]) },
+      payments: async () =>
+        new Map<string, OrderPaymentRow>([
+          ['a', { orderId: 'a', method: 'TRANSFER', status: 'PENDING', hasProof: true }],
+          ['b', { orderId: 'b', method: 'TRANSFER', status: 'PENDING', hasProof: false }],
+          ['c', { orderId: 'c', method: 'QRIS', status: 'PENDING', hasProof: true }],
+          ['d', { orderId: 'd', method: 'QRIS', status: 'PENDING', hasProof: false }],
+        ]),
+    });
+    const out = await service.unpaidOrders(NOW);
+    expect(out.items.map((i) => i.orderId)).toEqual(['b', 'd']);
   });
 
   it('follows a retuned abandon window and fails when payment-service cannot answer', async () => {
@@ -256,10 +274,65 @@ describe('http adapters (HD-18)', () => {
     const adapter = new PaymentsOfOrdersHttpAdapter(config());
     const map = await adapter.latestByOrder(['o1', 'o2']);
     expect([...map.keys()]).toEqual(['o1']);
-    expect(map.get('o1')).toEqual({ orderId: 'o1', method: 'QRIS', status: 'PENDING' });
+    expect(map.get('o1')).toEqual({ orderId: 'o1', method: 'QRIS', status: 'PENDING', hasProof: false });
     expect(f.mock.calls[0][0]).toBe('http://pay:3007/api/v1/payments/for-orders');
     expect((await adapter.latestByOrder([])).size).toBe(0);
     expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  // PAY-1 (2026-12 audit): the sweep needs to know a receipt exists, and must not mistake an empty
+  // string, a null or a field that was never sent for one.
+  it('PAY-1: reports whether the newest payment carries a receipt, and only a real one', async () => {
+    global.fetch = answer([
+      { orderId: 'a', method: 'TRANSFER', status: 'PENDING', proofUrl: 'https://files/payment-proof/a.png' },
+      { orderId: 'b', method: 'TRANSFER', status: 'PENDING', proofUrl: null },
+      { orderId: 'c', method: 'QRIS', status: 'PENDING', proofUrl: '' },
+      { orderId: 'd', method: 'QRIS', status: 'PENDING', proofUrl: 42 },
+      { orderId: 'e', method: 'CASH', status: 'PENDING' },
+    ]) as never;
+    const map = await new PaymentsOfOrdersHttpAdapter(config()).latestByOrder(['a', 'b', 'c', 'd', 'e']);
+    expect([...map.values()].map((r) => [r.orderId, r.hasProof])).toEqual([
+      ['a', true],
+      ['b', false],
+      ['c', false],
+      ['d', false],
+      ['e', false],
+    ]);
+  });
+
+  // payment-service refuses more than 100 ids in one call (400, whole), and the sweep can hold 500.
+  it('PAY-1: asks for at most 100 orders per call and merges the answers', async () => {
+    const f = jest.fn().mockImplementation(async (_url: string, init: { body: string }) => {
+      const asked = (JSON.parse(init.body) as { orderIds: string[] }).orderIds;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => asked.map((orderId) => ({ orderId, method: 'QRIS', status: 'PENDING' })),
+      };
+    });
+    global.fetch = f as never;
+    const ids = Array.from({ length: 250 }, (_, i) => `o${i}`);
+
+    const map = await new PaymentsOfOrdersHttpAdapter(config()).latestByOrder(ids);
+
+    expect(
+      f.mock.calls.map((c) => (JSON.parse(c[1].body) as { orderIds: string[] }).orderIds.length),
+    ).toEqual([100, 100, 50]);
+    expect(map.size).toBe(250);
+    expect(map.get('o249')).toMatchObject({ orderId: 'o249', status: 'PENDING' });
+  });
+
+  it('PAY-1: one refused batch fails the whole read, so nothing is judged on a partial answer', async () => {
+    const f = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => [] })
+      .mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({}) });
+    global.fetch = f as never;
+    const ids = Array.from({ length: 150 }, (_, i) => `o${i}`);
+
+    await expect(new PaymentsOfOrdersHttpAdapter(config()).latestByOrder(ids)).rejects.toThrow(
+      'payment-service responded 400',
+    );
   });
 
   it('refuses a payment answer that is not a list', async () => {
@@ -345,7 +418,7 @@ describe('reminders skip a depot on quality hold (HD-14)', () => {
     const { service } = build({
       active,
       repo: { createdOrdersBetween: jest.fn().mockResolvedValue([o('h', 'd-held'), o('k', 'd-ok'), o('n', null)]) },
-      payments: async () => new Map(['h', 'k', 'n'].map((id) => [id, { orderId: id, method: 'QRIS', status: 'PENDING' }] as [string, OrderPaymentRow])),
+      payments: async () => new Map(['h', 'k', 'n'].map((id) => [id, { orderId: id, method: 'QRIS', status: 'PENDING', hasProof: false }] as [string, OrderPaymentRow])),
     });
     expect((await service.unpaidOrders(NOW)).items.map((i) => i.orderId)).toEqual(['k', 'n']);
   });
@@ -377,7 +450,7 @@ describe('reminders skip a depot on quality hold (HD-14)', () => {
     const { service } = build({
       active: async () => null,
       repo: { subscriptionsDueBetween: jest.fn().mockResolvedValue([sub('a', -6.5)]), createdOrdersBetween: jest.fn().mockResolvedValue([o('a')]) },
-      payments: async () => new Map([['a', { orderId: 'a', method: 'QRIS', status: 'PENDING' } as OrderPaymentRow]]),
+      payments: async () => new Map([['a', { orderId: 'a', method: 'QRIS', status: 'PENDING', hasProof: false } as OrderPaymentRow]]),
     });
     await expect(service.subscriptionsDue(NOW, NOW)).rejects.toThrow('could not be read');
     await expect(service.unpaidOrders(NOW)).rejects.toThrow('could not be read');

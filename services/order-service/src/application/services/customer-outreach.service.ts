@@ -156,6 +156,10 @@ export class CustomerOutreachService {
    * Transfer and QR orders still waiting for their payment inside the reminder window. THROWS
    * when payment-service cannot answer: a reminder for a payment that may have landed is worse
    * than a late one, and crm retries.
+   *
+   * PAY-1 (2026-12 audit): not an order whose payment already carries a receipt. That buyer has
+   * paid and the order waits on staff (the abandoned sweep leaves it alone too), so "pay now or
+   * it is cancelled" would be false.
    */
   async unpaidOrders(now: Date) {
     const abandon = this.config.abandonMinutes;
@@ -178,7 +182,12 @@ export class CustomerOutreachService {
         .filter((o) => !(o.depotId && held.has(o.depotId)))
         .filter((o) => {
           const p = payments.get(o.id);
-          return p?.status === 'PENDING' && (p.method === 'TRANSFER' || p.method === 'QRIS');
+          // PAY-1: a receipt means they have paid; the nudge would tell them they have not.
+          return (
+            p?.status === 'PENDING' &&
+            (p.method === 'TRANSFER' || p.method === 'QRIS') &&
+            !p.hasProof
+          );
         })
         .map((o) => ({ orderId: o.id, customerId: o.customerId, orderNumber: o.orderNumber, total: o.total })),
     };

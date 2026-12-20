@@ -833,12 +833,22 @@ export class PaymentService {
    * importantly when a cash confirmation landed PAID between the caller's read and this write.
    * The blind write it replaces turned that PAID into FAILED: money taken, payment no longer
    * "active", so nothing ever raised a refund. The callers treat null as "re-read and refund".
+   *
+   * `noProof` (PAY-1, 2026-12 audit): the write also declines a row that has a receipt by now, so
+   * a payer who uploads between the caller's read and this write is not failed. Null then means
+   * "re-read": the row is PENDING with a receipt and stays for a human.
    */
-  private async markFailed(id: string, changedBy: string): Promise<PaymentRecord | null> {
-    const failed = await this.payments.updateIfStatus(id, [PaymentStatus.PENDING], {
-      status: PaymentStatus.FAILED,
-      failedAt: new Date(),
-    });
+  private async markFailed(
+    id: string,
+    changedBy: string,
+    noProof = false,
+  ): Promise<PaymentRecord | null> {
+    const failed = await this.payments.updateIfStatus(
+      id,
+      [PaymentStatus.PENDING],
+      { status: PaymentStatus.FAILED, failedAt: new Date() },
+      noProof ? { noProof: true } : undefined,
+    );
     if (failed) this.logger.log(`Payment ${id} marked FAILED by ${changedBy}`);
     return failed;
   }
@@ -859,6 +869,12 @@ export class PaymentService {
    * Bounded per tick, and the write is a compare-and-set on PENDING: a customer who pays
    * in the same instant the sweep reaches their row wins, because their confirm moved the
    * status and `updateIfStatus` then declines to overwrite it.
+   *
+   * PAY-1 (2026-12 audit): a row that carries a receipt is never expired, however old. The payer
+   * says they paid, so the money has probably arrived, and FAILED is a dead end: nothing refunds
+   * it and nothing flags it. It stays PENDING until staff confirm it (and the PAID-on-cancelled
+   * reconciliation returns the money if the order is gone) or reject it. The receipt is part of
+   * the write too (`noProof`), so one that lands after the read keeps the row as well.
    */
   async expireStalePending(now: Date): Promise<PaymentExpirySweepResult> {
     const hours = this.config.pendingPaymentTtlHours;
@@ -878,10 +894,12 @@ export class PaymentService {
     let failed = 0;
     for (const payment of stale) {
       try {
-        const moved = await this.payments.updateIfStatus(payment.id, [PaymentStatus.PENDING], {
-          status: PaymentStatus.FAILED,
-          failedAt: now,
-        });
+        const moved = await this.payments.updateIfStatus(
+          payment.id,
+          [PaymentStatus.PENDING],
+          { status: PaymentStatus.FAILED, failedAt: now },
+          { noProof: true },
+        );
         if (moved) {
           expired += 1;
           // After the compare-and-set, so a payment that landed in the same instant (and so
@@ -917,6 +935,9 @@ export class PaymentService {
    * skipped or failed is made good by the next. `claimReminder` is taken BEFORE the nudge goes
    * out, so two sweeps racing for a row remind it once; ponytail: a send that dies after the
    * claim is not retried - the same lose-rather-than-duplicate rule review requests follow.
+   *
+   * PAY-1 (2026-12 audit): not for a payment that carries a receipt. The message tells the buyer
+   * to finish paying, and this buyer already has; what it waits on is staff.
    */
   async remindStalePending(now: Date): Promise<PaymentReminderSweepResult> {
     const hours = this.config.pendingPaymentTtlHours;
@@ -1357,18 +1378,66 @@ export class PaymentService {
       }
       return null;
     }
-    // Nothing was ever collected, so there is nothing to hand back — but the row must stop
-    // being active, or it goes on blocking the order it belongs to.
     if (active.status === PaymentStatus.PENDING) {
-      const failed = await this.markFailed(active.id, changedBy);
+      // PAY-1 (2026-12 audit): a receipt means the money has probably arrived, so this is not
+      // "nothing collected". See `holdProofForReview`.
+      if (active.proofUrl) return this.holdProofForReview(active, changedBy, reason);
+      // No receipt: nothing was ever collected, so there is nothing to hand back — but the row
+      // must stop being active, or it goes on blocking the order it belongs to.
+      const failed = await this.markFailed(active.id, changedBy, true);
       if (failed) return failed;
+      // Lost the write: re-read what won it.
+      const current = await this.payments.findActiveByOrder(orderId);
+      // A receipt landed between the read and the write.
+      if (current?.status === PaymentStatus.PENDING && current.proofUrl) {
+        return this.holdProofForReview(current, changedBy, reason);
+      }
       // A confirmation landed between the read and the write: the payment is PAID now and
       // must be refunded, not left as revenue on a cancelled order.
-      const current = await this.payments.findActiveByOrder(orderId);
       if (!current || current.status !== PaymentStatus.PAID) return current ?? null;
       return this.refund(current.id, changedBy, reason);
     }
     return this.refund(active.id, changedBy, reason);
+  }
+
+  /**
+   * PAY-1 (2026-12 audit): a cancelled order whose payment is PENDING with a receipt.
+   *
+   * The payer says they paid, so the money has probably reached the depot's account. Failing the
+   * payment here was a dead end: `refund` needs PAID and `reconcileCancelledOrders` only reads
+   * PAID, so the money ended with no order, no refund and no flag. The row stays PENDING and stays
+   * on staff's screens; when they confirm it, it is PAID on a cancelled order and the next
+   * `flagUnconfirmed` round hands it to `refund` (HQ approval above the threshold). When they
+   * reject it, it is FAILED by a person. The trail says why it was left.
+   *
+   * And the depot is paged again, with the same PROOF_UPLOADED push a fresh receipt sends (it opens
+   * the order, where "Konfirmasi lunas" and "Tandai gagal" are). The first push went out when the
+   * receipt arrived, before this cancellation, and a cancelled order drops off the working queue, so
+   * nothing else would put this payment in front of a person.
+   *
+   * The call is not guarded: whatever it throws makes `cancelForOrder` fail, and the PAYMENT_REVERSAL
+   * outbox retries the cancel (idempotent; a replay pings again, which is fine). The HTTP adapter is
+   * fail-open though (a failed push is logged, never thrown), so in production this is best-effort.
+   */
+  private async holdProofForReview(
+    payment: PaymentRecord,
+    changedBy: string,
+    reason: string,
+  ): Promise<PaymentRecord> {
+    this.logger.warn(
+      `Payment ${payment.id} on cancelled order ${payment.orderId} holds a receipt: left PENDING for staff to confirm or reject`,
+    );
+    await this.audit(changedBy, 'payment.cancel.proof_held', payment, {
+      amountIdr: payment.amount,
+      method: payment.method,
+      reason,
+    });
+    await this.orderCoordination.notifyPaymentEvent(
+      payment.orderId,
+      'PROOF_UPLOADED',
+      payment.amount,
+    );
+    return payment;
   }
 
   /**

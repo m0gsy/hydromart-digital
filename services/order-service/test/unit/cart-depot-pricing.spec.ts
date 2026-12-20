@@ -17,6 +17,7 @@ import {
   FakeMembership,
   FakeNotification,
   FakePaymentReversal,
+  FakePaymentsOfOrders,
   FakeProductCatalog,
   FakePromo,
   FakePromoAutoApply,
@@ -117,6 +118,7 @@ describe('cart pricing agrees with checkout (A1/A2/A4)', () => {
       new FakeCashierShift(),
       new FakePaymentReversal(),
       buildOutbox(orders),
+      new FakePaymentsOfOrders(),
     );
   };
 

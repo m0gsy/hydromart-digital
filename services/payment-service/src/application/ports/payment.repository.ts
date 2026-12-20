@@ -151,6 +151,10 @@ export interface PaymentRepository {
    * photograph of somebody's banking app, and it has no other clock. Only rows that STILL hold
    * a proof are returned, which is what makes the sweep resumable: a row leaves this list the
    * moment its pointer is cleared.
+   *
+   * PAY-1 (2026-12 audit): PENDING rows are never returned, however old. The receipt is the only
+   * evidence that unconfirmed money may have arrived; purging it would also put the row back
+   * under the expiry sweep, which fails every PENDING row that has no receipt.
    */
   findProofsSettledBefore(
     cutoff: Date,
@@ -171,6 +175,10 @@ export interface PaymentRepository {
    * one is unbounded by definition, and a first run that tries to walk all of it in one
    * request is how a sweep times out and never completes at all. Whatever it does not
    * reach is still stale on the next tick.
+   *
+   * PAY-1 (2026-12 audit): a row that carries a receipt is never returned. The payer says they
+   * paid, so the money has probably arrived; FAILED is a dead end (nothing refunds it), and only
+   * a human may decide it. Such a row stays PENDING until staff confirm or reject it.
    */
   findStalePending(
     before: Date,
@@ -181,6 +189,9 @@ export interface PaymentRepository {
    * PENDING rows of the given methods created in [after, before) that have not been reminded,
    * oldest first, bounded. Catch-up by design: a payment missed by one sweep is still due on
    * the next, until it ages out at `after` (when the expiry sweep takes it).
+   *
+   * PAY-1 (2026-12 audit): a row that carries a receipt is left out. The reminder asks the buyer to
+   * complete the payment, and this one has already paid and is waiting for staff to check it.
    */
   findReminderDue(
     before: Date,
@@ -343,11 +354,15 @@ export interface PaymentRepository {
    * (status does not move until HQ approves), so "still PAID" cannot tell an approved or
    * rejected request from the pending one the caller read. Without it a reject that read
    * PENDING could write over an approval that had already paid the customer.
+   *
+   * `onlyIf.noProof` (PAY-1, 2026-12 audit) is the same guard for an AUTOMATIC failure: the sweep
+   * and the cancellation read the row before they write it, and a receipt can land in between.
+   * Such a row stays PENDING for a human. A human's own reject never sets it.
    */
   updateIfStatus(
     id: string,
     expected: PaymentStatus[],
     patch: PaymentStatusPatch,
-    onlyIf?: { refundApproval?: RefundApproval },
+    onlyIf?: { refundApproval?: RefundApproval; noProof?: boolean },
   ): Promise<PaymentRecord | null>;
 }

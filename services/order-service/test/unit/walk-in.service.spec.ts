@@ -38,6 +38,7 @@ import {
   FakeGallonIssue,
   FakeCashierShift,
   FakePaymentReversal,
+  FakePaymentsOfOrders,
   FakeMembership,
   FakeResellerDiscount,
   FakeCustomerDirectory,
@@ -133,6 +134,7 @@ describe('OrderService.walkInSale', () => {
       shift,
       paymentReversal,
       buildOutbox(orders),
+      new FakePaymentsOfOrders(),
     );
   });
 
@@ -819,6 +821,7 @@ describe('OrderService.walkInSale', () => {
         shift,
         paymentReversal,
         buildOutbox(orders),
+        new FakePaymentsOfOrders(),
       );
 
       await expect(

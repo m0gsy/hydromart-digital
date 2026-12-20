@@ -1343,6 +1343,25 @@ describe('PaymentService', () => {
       });
     });
 
+    // PAY-1 (2026-12 audit): a receipt means the payer says they paid. FAILED is a dead end
+    // (nothing refunds it, nothing flags it), so only a person may take such a row out of PENDING.
+    it('PAY-1: never expires a payment that carries a receipt, however old, and still expires one without', async () => {
+      const waiting = await seedPending(PaymentMethod.TRANSFER, hoursAgo(24 * 10));
+      await repo.attachProofIfFirst(waiting.id, 'https://files/receipt.jpg');
+      const abandoned = await seedPending(PaymentMethod.QRIS, hoursAgo(30));
+
+      expect(await service.expireStalePending(new Date())).toEqual({
+        expired: 1,
+        failed: 0,
+        ok: true,
+      });
+
+      expect(repo.rows.find((r) => r.id === waiting.id)!.status).toBe(PaymentStatus.PENDING);
+      expect(repo.rows.find((r) => r.id === abandoned.id)!.status).toBe(PaymentStatus.FAILED);
+      // Nobody is told a payment failed that did not.
+      expect(orders.notices.map((n) => n.orderId)).toEqual([abandoned.orderId]);
+    });
+
     it('stays ok when it expired something despite losing a row', async () => {
       await seedPending(PaymentMethod.QRIS, hoursAgo(31));
       await seedPending(PaymentMethod.TRANSFER, hoursAgo(30));
@@ -1461,6 +1480,101 @@ describe('PaymentService', () => {
 
     it('reports null when the order never had an active payment', async () => {
       expect(await service.cancelForOrder(randomUUID(), 'Batal', 'order-service')).toBeNull();
+    });
+
+    /*
+     * PAY-1 (2026-12 audit). The abandoned-order sweep cancels a CREATED order after an hour, and
+     * that reached here as FAILED even when the payer had uploaded their receipt: money in the
+     * depot's account, no order, no refund, no flag. A receipt now keeps the payment PENDING,
+     * which is where staff already look, until a person confirms or rejects it.
+     */
+    describe('a payment that holds a receipt (PAY-1)', () => {
+      const heldPayment = async () => {
+        const orderId = randomUUID();
+        const payment = await initiate(PaymentMethod.TRANSFER, 45000, orderId);
+        await repo.attachProofIfFirst(payment.id, 'https://files/receipt.jpg');
+        return { orderId, payment };
+      };
+      const row = (id: string) => repo.rows.find((r) => r.id === id)!;
+
+      it('stays PENDING instead of failing, says so in the audit trail, and pages the depot once', async () => {
+        const { orderId, payment } = await heldPayment();
+        const audit = jest.spyOn(service as never, 'audit' as never);
+
+        const held = await service.cancelForOrder(orderId, 'Dibatalkan sweep', 'order-service');
+
+        expect(held).toMatchObject({ id: payment.id, status: PaymentStatus.PENDING });
+        expect(row(payment.id)).toMatchObject({ status: PaymentStatus.PENDING, failedAt: null });
+        expect(audit).toHaveBeenCalledWith(
+          'order-service',
+          'payment.cancel.proof_held',
+          expect.objectContaining({ id: payment.id }),
+          expect.objectContaining({ amountIdr: 45000, reason: 'Dibatalkan sweep' }),
+        );
+        // The depot is asked to look at it again, with the amount; nobody is told the payment failed.
+        expect(orders.notices).toEqual([{ orderId, kind: 'PROOF_UPLOADED', amount: 45000 }]);
+        // Still the order's live payment, so nothing else can be opened over it.
+        await expect(initiate(PaymentMethod.CASH, 45000, orderId)).rejects.toBeInstanceOf(
+          PaymentAlreadyExistsError,
+        );
+      });
+
+      // The notice is not swallowed: a notifier that throws fails the cancel, which the order's
+      // PAYMENT_REVERSAL outbox retries. Nothing is failed on the way, and the retry pings the depot.
+      it('lets a failed notice propagate, so the retried cancellation still pages the depot', async () => {
+        const { orderId, payment } = await heldPayment();
+        jest.spyOn(orders, 'notifyPaymentEvent').mockRejectedValueOnce(new Error('order-service down'));
+
+        await expect(
+          service.cancelForOrder(orderId, 'Dibatalkan sweep', 'order-service'),
+        ).rejects.toThrow('order-service down');
+        expect(row(payment.id).status).toBe(PaymentStatus.PENDING);
+        expect(orders.notices).toEqual([]);
+
+        await service.cancelForOrder(orderId, 'Dibatalkan sweep', 'order-service');
+        expect(row(payment.id).status).toBe(PaymentStatus.PENDING);
+        expect(orders.notices).toEqual([{ orderId, kind: 'PROOF_UPLOADED', amount: 45000 }]);
+      });
+
+      it('can still be confirmed by staff after the order was cancelled, and the money then goes back', async () => {
+        const { orderId, payment } = await heldPayment();
+        // Created days ago: the reconciliation reads the day it was SETTLED, not the day it was made.
+        row(payment.id).createdAt = new Date(Date.now() - 5 * 24 * 3_600_000);
+        await service.cancelForOrder(orderId, 'Dibatalkan sweep', 'order-service');
+        orders.orderStatuses.set(orderId, 'CANCELLED');
+
+        const paid = await service.confirm(payment.id, 'kasir-1');
+        expect(paid.status).toBe(PaymentStatus.PAID);
+
+        // PAID on a cancelled order is what the reconciliation hands to the refund path.
+        expect(await service.flagUnconfirmed(new Date())).toMatchObject({ reconciled: 1, failed: 0 });
+        expect(row(payment.id)).toMatchObject({
+          status: PaymentStatus.REFUNDED,
+          refundedAmount: 45000,
+        });
+      });
+
+      it('can still be rejected by staff, and only then is it FAILED', async () => {
+        const { orderId, payment } = await heldPayment();
+        await service.cancelForOrder(orderId, 'Dibatalkan sweep', 'order-service');
+        orders.notices.length = 0; // the hold's own page to the depot
+
+        const failed = await service.fail(payment.id, 'kasir-1');
+
+        expect(failed.status).toBe(PaymentStatus.FAILED);
+        expect(orders.notices).toEqual([
+          { orderId, kind: 'FAILED', amount: 45000, reason: 'REJECTED' },
+        ]);
+      });
+
+      it('is held on a replay too, however often the cancellation is delivered', async () => {
+        const { orderId, payment } = await heldPayment();
+        await service.cancelForOrder(orderId, 'Dibatalkan sweep', 'order-service');
+        const again = await service.cancelForOrder(orderId, 'Dibatalkan sweep', 'order-service');
+
+        expect(again).toMatchObject({ id: payment.id, status: PaymentStatus.PENDING });
+        expect(row(payment.id).status).toBe(PaymentStatus.PENDING);
+      });
     });
   });
 

@@ -19,6 +19,7 @@ import {
   FakeMembership,
   FakeNotification,
   FakePaymentReversal,
+  FakePaymentsOfOrders,
   FakeProductCatalog,
   FakePromo,
   FakePromoAutoApply,
@@ -111,6 +112,7 @@ describe('a status change the customer did not make reaches the customer (W2)', 
       new FakeCashierShift(),
       new FakePaymentReversal(),
       buildOutbox(orders),
+      new FakePaymentsOfOrders(),
     );
   });
 

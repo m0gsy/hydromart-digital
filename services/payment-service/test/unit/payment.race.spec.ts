@@ -155,6 +155,46 @@ describe('PaymentService — lost races on the PENDING transitions', () => {
     expect(await service.voidForOrder(orderId, 'Batal', 'order-service')).toBeNull();
   });
 
+  /*
+   * PAY-1 (2026-12 audit). The receipt is not a status, so the compare-and-set on PENDING alone
+   * could not see it: a payer uploading between the read and the write was failed all the same.
+   * The write now carries "no receipt" with it, on the two automatic paths only.
+   */
+  it('cancelForOrder that loses to a receipt keeps the payment PENDING for staff', async () => {
+    const orderId = randomUUID();
+    const payment = await initiate(PaymentMethod.TRANSFER, orderId);
+    settleFirst(payment.id, { proofUrl: 'https://files/late-receipt.jpg' });
+    const audit = jest.spyOn(service as never, 'audit' as never);
+
+    const held = await service.cancelForOrder(orderId, 'Batal', 'order-service');
+
+    expect(held).toMatchObject({ id: payment.id, status: PaymentStatus.PENDING });
+    expect(repo.rows.find((r) => r.id === payment.id)!.status).toBe(PaymentStatus.PENDING);
+    expect(audit).toHaveBeenCalledWith(
+      'order-service',
+      'payment.cancel.proof_held',
+      expect.objectContaining({ id: payment.id }),
+      expect.anything(),
+    );
+    // Held the same way as a receipt seen at the read: the depot is paged, nobody is told it failed.
+    expect(orders.notices).toEqual([{ orderId, kind: 'PROOF_UPLOADED', amount: 45000 }]);
+  });
+
+  it('the expiry sweep that loses to a receipt leaves the payment PENDING and says nothing', async () => {
+    const payment = await initiate(PaymentMethod.QRIS);
+    repo.rows.find((r) => r.id === payment.id)!.createdAt = new Date(Date.now() - 30 * 3_600_000);
+    settleFirst(payment.id, { proofUrl: 'https://files/late-receipt.jpg' });
+
+    expect(await service.expireStalePending(new Date())).toEqual({
+      expired: 0,
+      failed: 0,
+      ok: true,
+    });
+
+    expect(repo.rows.find((r) => r.id === payment.id)!.status).toBe(PaymentStatus.PENDING);
+    expect(orders.notices).toEqual([]);
+  });
+
   describe('initiate on an order that is already over', () => {
     const open = async (status?: string) => {
       const orderId = randomUUID();

@@ -21,6 +21,7 @@ import {
   FakeMembership,
   FakeNotification,
   FakePaymentReversal,
+  FakePaymentsOfOrders,
   FakeProductCatalog,
   FakePromo,
   FakePromoAutoApply,
@@ -136,6 +137,7 @@ describe('cart preview and checkout agree under dynamic price + promo (cheapest 
       new FakeCashierShift(),
       new FakePaymentReversal(),
       buildOutbox(orders),
+      new FakePaymentsOfOrders(),
     );
   });
 

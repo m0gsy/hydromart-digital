@@ -147,6 +147,9 @@ export class PaymentPrismaRepository implements PaymentRepository {
         status: PaymentStatus.PENDING,
         method: { in: methods as PaymentMethod[] },
         createdAt: { lt: before },
+        // PAY-1 (2026-12 audit): a receipt means the money has probably arrived; only a human
+        // may fail this row.
+        proofUrl: null,
       },
       // Oldest first: the sweep is bounded, so the rows that have been stuck longest are
       // the ones a bounded pass must reach.
@@ -168,6 +171,8 @@ export class PaymentPrismaRepository implements PaymentRepository {
         method: { in: methods as PaymentMethod[] },
         createdAt: { lt: before, gte: after },
         reminderSentAt: null,
+        // PAY-1: the reminder asks the buyer to pay; one who uploaded a receipt already has.
+        proofUrl: null,
       },
       orderBy: { createdAt: 'asc' },
       take: limit,
@@ -603,6 +608,9 @@ export class PaymentPrismaRepository implements PaymentRepository {
     const rows = await this.prisma.payment.findMany({
       where: {
         proofUrl: { not: null },
+        // PAY-1: a PENDING row's receipt is the evidence a human still has to check. Purged, the
+        // row would also fall back under the expiry sweep (which fails every PENDING row with none).
+        status: { not: PaymentStatus.PENDING },
         OR: [{ paidAt: { lt: cutoff } }, { paidAt: null, createdAt: { lt: cutoff } }],
       },
       select: { id: true, proofUrl: true },
@@ -625,7 +633,7 @@ export class PaymentPrismaRepository implements PaymentRepository {
     id: string,
     expected: PaymentStatus[],
     patch: PaymentStatusPatch,
-    onlyIf?: { refundApproval?: RefundApproval },
+    onlyIf?: { refundApproval?: RefundApproval; noProof?: boolean },
   ): Promise<PaymentRecord | null> {
     // updateMany carries the predicate; `update` cannot filter on anything but a unique
     // field, which is exactly why the old write matched on `id` alone (B-9).
@@ -634,6 +642,7 @@ export class PaymentPrismaRepository implements PaymentRepository {
         id,
         status: { in: expected },
         ...(onlyIf?.refundApproval ? { refundApproval: onlyIf.refundApproval } : {}),
+        ...(onlyIf?.noProof ? { proofUrl: null } : {}),
       },
       data: patch,
     });

@@ -35,6 +35,7 @@ import {
 } from '../../src/domain/errors';
 import { OrderStatus } from '../../src/domain/order-status';
 import { DeliveryAddressSnapshot } from '../../src/application/ports/order.repository';
+import { OrderPaymentRow } from '../../src/application/ports/outreach-lookups.port';
 import {
   FakeDepotDirectory,
   FakeDepotPricing,
@@ -46,6 +47,7 @@ import {
   FakeGallonIssue,
   FakeCashierShift,
   FakePaymentReversal,
+  FakePaymentsOfOrders,
   FakeMembership,
   FakeResellerDiscount,
   FakeCustomerDirectory,
@@ -136,6 +138,7 @@ describe('OrderService', () => {
   let service: OrderService;
   let outbox: OutboxService;
   let reversal: FakePaymentReversal;
+  let paymentsOfOrders: FakePaymentsOfOrders;
   const customer = randomUUID();
   // Held rather than passed inline: the express tests need to change what the depot has
   // configured, which is a property of the config, not of the service.
@@ -165,6 +168,7 @@ describe('OrderService', () => {
     outbox = buildOutbox(orders);
     config = buildTestConfig();
     reversal = new FakePaymentReversal();
+    paymentsOfOrders = new FakePaymentsOfOrders();
     service = new OrderService(
       orders,
       cart,
@@ -189,6 +193,7 @@ describe('OrderService', () => {
       new FakeCashierShift(),
       reversal,
       outbox,
+      paymentsOfOrders,
     );
   });
 
@@ -654,6 +659,163 @@ describe('OrderService', () => {
       expect(result.stalled).toBe(0);
       expect(alerted).not.toHaveBeenCalled();
       alerted.mockRestore();
+    });
+
+    /*
+     * PAY-1 (2026-12 audit). An hour after checkout the sweep cancelled every CREATED order, and
+     * a customer who had already transferred and uploaded the receipt lost the order while the
+     * money stayed in the depot's account: payment-service failed the payment and nothing
+     * refunded it. An order row says nothing about how it is paid, so the sweep asks
+     * payment-service, and an order whose payer is waiting for staff is left alone.
+     */
+    describe('the abandoned sweep and an order whose payer has already paid (PAY-1)', () => {
+      const staleOrder = async (): Promise<string> => {
+        const id = await placeOrder();
+        orders.rows.find((r) => r.id === id)!.createdAt = new Date(Date.now() - 90 * 60_000);
+        return id;
+      };
+      /** What payment-service answers for this order: a PENDING TRANSFER with no receipt unless told. */
+      const payment = (id: string, over: Partial<OrderPaymentRow> = {}): void => {
+        paymentsOfOrders.rows.set(id, {
+          orderId: id,
+          method: over.method ?? 'TRANSFER',
+          status: over.status ?? 'PENDING',
+          hasProof: over.hasProof ?? false,
+        });
+      };
+      const status = async (id: string) => (await service.getAny(id)).status;
+      const owed = (id: string) =>
+        orders.outbox!.rows.filter((r) => r.orderId === id).map((r) => r.topic);
+
+      it('leaves a TRANSFER order alone while its payment is PENDING with a receipt, and cancels the rest of the round', async () => {
+        const waiting = await staleOrder();
+        const abandoned = await staleOrder();
+        payment(waiting, { hasProof: true });
+
+        const result = await service.expireAbandoned('system:scheduler');
+
+        // Not cancelled, and not failed either: the sweep did what it should, so the scheduler is not paged.
+        expect(result).toEqual({ cancelled: 1, stalled: 0, failed: 0, ok: true });
+        expect(await status(waiting)).toBe(OrderStatus.CREATED);
+        expect(await status(abandoned)).toBe(OrderStatus.CANCELLED);
+        // Nothing moved for the held one: no refund or voucher owed, no refund call, no stock released.
+        expect(owed(waiting)).not.toContain('PAYMENT_REVERSAL');
+        expect(owed(waiting)).not.toContain('VOUCHER_RELEASE');
+        expect(owed(abandoned)).toContain('PAYMENT_REVERSAL');
+        expect(reversal.cancels.map((c) => c.orderId)).toEqual([abandoned]);
+        expect(inventory.releaseCalls.map((c) => c.orderId)).toEqual([abandoned]);
+        // One question for the whole round.
+        expect(paymentsOfOrders.calls).toEqual([expect.arrayContaining([waiting, abandoned])]);
+        expect(paymentsOfOrders.calls[0]).toHaveLength(2);
+      });
+
+      it('leaves a QRIS order alone too, round after round, until a person decides', async () => {
+        const id = await staleOrder();
+        payment(id, { method: 'QRIS', hasProof: true });
+
+        for (let round = 0; round < 3; round += 1) {
+          expect(await service.expireAbandoned('system:scheduler')).toMatchObject({
+            cancelled: 0,
+            failed: 0,
+            ok: true,
+          });
+        }
+        expect(await status(id)).toBe(OrderStatus.CREATED);
+      });
+
+      it('cancels the same order when its payment has no receipt', async () => {
+        const id = await staleOrder();
+        payment(id, { hasProof: false });
+
+        expect((await service.expireAbandoned('system:scheduler')).cancelled).toBe(1);
+
+        expect(await status(id)).toBe(OrderStatus.CANCELLED);
+        expect(reversal.cancels.map((c) => c.orderId)).toEqual([id]);
+      });
+
+      // After staff reject the receipt the payment is FAILED, and an order nobody will pay for is
+      // abandoned like any other. PAID is not this finding's business: it cancels as it always did.
+      it.each(['FAILED', 'PAID'])('cancels the order once its payment is %s, receipt or not', async (state) => {
+        const id = await staleOrder();
+        payment(id, { status: state, hasProof: true });
+
+        expect((await service.expireAbandoned('system:scheduler')).cancelled).toBe(1);
+        expect(await status(id)).toBe(OrderStatus.CANCELLED);
+      });
+
+      it('cancels a cash-on-delivery order and one with no payment row, as before', async () => {
+        const cod = await staleOrder();
+        const bare = await staleOrder();
+        payment(cod, { method: 'CASH' });
+
+        const result = await service.expireAbandoned('system:scheduler');
+
+        expect(result).toEqual({ cancelled: 2, stalled: 0, failed: 0, ok: true });
+        expect(await status(cod)).toBe(OrderStatus.CANCELLED);
+        expect(await status(bare)).toBe(OrderStatus.CANCELLED);
+      });
+
+      it('does not ask payment-service when nothing is stale', async () => {
+        await placeOrder();
+
+        expect(await service.expireAbandoned('system:scheduler')).toEqual({
+          cancelled: 0,
+          stalled: 0,
+          failed: 0,
+          ok: true,
+        });
+        expect(paymentsOfOrders.calls).toEqual([]);
+      });
+
+      /*
+       * Fails CLOSED. Not being able to tell is not evidence that nobody paid, and the order row
+       * cannot say which of these are cash, so none of this round's CREATED orders is cancelled.
+       * They are counted as failed (J7) so a round that did nothing cannot read as a quiet one.
+       */
+      it('cancels nothing and reports a dead round when payment-service cannot say who has paid', async () => {
+        const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+        const first = await staleOrder();
+        const second = await staleOrder();
+        paymentsOfOrders.error = new Error('payment-service unreachable');
+
+        const result = await service.expireAbandoned('system:scheduler');
+
+        expect(result).toEqual({ cancelled: 0, stalled: 0, failed: 2, ok: false });
+        expect(await status(first)).toBe(OrderStatus.CREATED);
+        expect(await status(second)).toBe(OrderStatus.CREATED);
+        expect(reversal.cancels).toEqual([]);
+        expect(inventory.releaseCalls).toEqual([]);
+        expect(warned).toHaveBeenCalledWith(expect.stringContaining('left 2 order(s) live'));
+        warned.mockRestore();
+
+        // payment-service comes back: the same orders are swept as usual on the next round.
+        paymentsOfOrders.error = null;
+        expect((await service.expireAbandoned('system:scheduler')).cancelled).toBe(2);
+      });
+
+      // A stalled order was accepted by a depot, so it needs no answer from payment-service: it is
+      // swept whatever its payment holds, and a failed lookup for the CREATED window does not stop it.
+      it('still sweeps a stalled order when the CREATED window could not be read, and stays ok', async () => {
+        const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+        const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+        const created = await staleOrder();
+        const stalledId = await placeOrder();
+        const row = orders.rows.find((r) => r.id === stalledId)!;
+        row.status = OrderStatus.PREPARING;
+        row.createdAt = new Date(Date.now() - 48 * 3_600_000);
+        payment(stalledId, { hasProof: true });
+        paymentsOfOrders.error = new Error('payment-service unreachable');
+
+        const result = await service.expireAbandoned('system:scheduler');
+
+        expect(result).toEqual({ cancelled: 1, stalled: 1, failed: 1, ok: true });
+        expect(await status(created)).toBe(OrderStatus.CREATED);
+        expect(await status(stalledId)).toBe(OrderStatus.CANCELLED);
+        // The CREATED window was asked about once; the stalled one never.
+        expect(paymentsOfOrders.calls).toEqual([[created]]);
+        alerted.mockRestore();
+        warned.mockRestore();
+      });
     });
   });
 
@@ -3923,6 +4085,7 @@ describe('OrderService', () => {
         new FakeCashierShift(),
         reversal,
         outbox,
+        paymentsOfOrders,
         taxRate,
       );
     });
@@ -4849,6 +5012,7 @@ describe('OrderService', () => {
       new FakeCashierShift(),
       new FakePaymentReversal(),
       buildOutbox(orders),
+      new FakePaymentsOfOrders(),
     );
     depots.depots = [
       {
@@ -5330,6 +5494,7 @@ describe('OrderService franchise revenue on completion', () => {
         new FakeCashierShift(),
         new FakePaymentReversal(),
         buildOutbox(orders),
+        new FakePaymentsOfOrders(),
       );
     const service = restart();
     const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });

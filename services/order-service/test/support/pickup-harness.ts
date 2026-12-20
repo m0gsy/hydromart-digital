@@ -16,6 +16,7 @@ import {
   FakeMembership,
   FakeNotification,
   FakePaymentReversal,
+  FakePaymentsOfOrders,
   FakeProductCatalog,
   FakePromo,
   FakePromoAutoApply,
@@ -131,6 +132,7 @@ export function buildPickupHarness(configOverrides: Record<string, string> = {})
     shift,
     reversal,
     outbox,
+    new FakePaymentsOfOrders(),
   );
   const customer = randomUUID();
   return {
