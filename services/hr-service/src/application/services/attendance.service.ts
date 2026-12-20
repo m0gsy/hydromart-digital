@@ -22,6 +22,7 @@ import {
 import { Attendance, AttendanceStatus, Employee, Prisma } from '../../../prisma/generated/client';
 import { HrConfigService } from '../../config/hr-config.service';
 import { addDays, depotOn } from '../../domain/depot-on';
+import { calendarDayText } from '../../domain/calendar';
 import { Geofence, geofenceEnabled, isApproximateFix, withinGeofence } from '../../domain/geofence';
 import { latenessFor } from '../../domain/lateness';
 import {
@@ -360,8 +361,8 @@ export class AttendanceService {
         {
           name: employee.fullName,
           minutes: String(lateMinutes),
-          // tz-ok: workDate is the LOCAL day already, stored as UTC midnight (see localParts)
-          date: workDate.toISOString().slice(0, 10),
+          // workDate is the LOCAL day already, stored as UTC midnight (see localParts): read in UTC.
+          date: calendarDayText(workDate),
         },
         employee.authSubjectId,
       );

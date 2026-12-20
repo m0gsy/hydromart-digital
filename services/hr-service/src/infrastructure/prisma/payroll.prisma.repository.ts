@@ -3,6 +3,7 @@ import { depotWhere } from '@hydromart/platform';
 import { Optional } from '@nestjs/common';
 import { PayrollStatus, Prisma } from '../../../prisma/generated/client';
 import { HrConfigService } from '../../config/hr-config.service';
+import { pph21NotWithheld, slipPph21Idr } from '../../domain/statutory';
 
 import {
   PayrollListRow,
@@ -132,6 +133,34 @@ export class PayrollPrismaRepository implements PayrollRepository {
       .catch(rejectStalePayroll);
   }
 
+  approveUnderLock(
+    id: string,
+    employeeId: string,
+    stamp: { approvedBy: string; approvedAt: Date },
+    seenUpdatedAt: Date,
+    guard: () => Promise<void>,
+  ): Promise<PayrollWithItems> {
+    return this.prisma
+      .$transaction(
+        async (tx) => {
+          // HR-9: one lock per employee's pay, held to commit. A second approval of this person
+          // waits here, so its guard reads the loan ledger with the first one's slip already in it.
+          await tx.$executeRaw(
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payroll:${employeeId}`}, 0))`,
+          );
+          await guard();
+          return tx.payroll.update({
+            where: { id, status: 'DRAFT', updatedAt: seenUpdatedAt },
+            data: { status: 'APPROVED', ...stamp },
+            ...withItems,
+          });
+        },
+        // The wait for the lock counts against the timeout; an approver clears slips one by one.
+        { maxWait: 10_000, timeout: 20_000 },
+      )
+      .catch(rejectStalePayroll);
+  }
+
   async deductedBySourceRefBefore(
     employeeId: string | null,
     beforePeriodMonth: string,
@@ -226,23 +255,25 @@ export class PayrollPrismaRepository implements PayrollRepository {
     const coded = new Set(items.filter((i) => i.code).map((i) => i.payrollId));
     const isBpjs = (i: (typeof items)[number]): boolean =>
       coded.has(i.payrollId) ? i.code === 'BPJS' : i.label.startsWith('BPJS ');
-    const isTax = (i: (typeof items)[number]): boolean =>
-      coded.has(i.payrollId) ? i.code === 'PPH21' : i.label === 'PPh 21';
     const total = (lines: typeof items): number => lines.reduce((t, i) => t + Number(i.amount), 0);
     const bpjsIdr = total(items.filter(isBpjs));
-    // HR-7: a slip prints every deduction at its assessed value even when its pay could not carry them
-    // all (net floored at 0, D4), and the tax is the last one to be satisfied. What the pay did not
-    // carry, assessed minus (gross + bonus - net), comes off the PPh 21 line first, so tax that was
-    // never taken is not counted as withheld and December collects it. A slip that was not floored
-    // (every imported one) has no such shortfall and counts in full.
+    // HR-7: tax a floored slip assessed but its pay never carried is not counted as withheld, so
+    // December collects it (pph21NotWithheld). A slip that was not floored (every imported one)
+    // counts in full.
     let withheldIdr = 0;
     for (const p of payrolls) {
-      const uncollected = Math.max(
-        0,
-        Number(p.totalDeduction) - (Number(p.gross) + Number(p.totalBonus) - Number(p.net)),
-      );
-      const tax = total(items.filter((i) => i.payrollId === p.id && isTax(i)));
-      withheldIdr += Math.max(0, tax - uncollected);
+      const tax = slipPph21Idr(items.filter((i) => i.payrollId === p.id));
+      withheldIdr +=
+        tax -
+        pph21NotWithheld(
+          {
+            gross: Number(p.gross),
+            totalBonus: Number(p.totalBonus),
+            totalDeduction: Number(p.totalDeduction),
+            net: Number(p.net),
+          },
+          tax,
+        );
     }
     return {
       // The whole gross, bonus lines included (HR-7): the same base PPh 21 is withheld on.

@@ -6,6 +6,8 @@ import { Badge, Card, ErrorState, Money, SectionHeader, Skeleton } from '@/compo
 import { api, getBlob } from '@/lib/api';
 import { downloadBlob } from '@/lib/csv';
 import { endpoints } from '@/lib/endpoints';
+import { formatIDR } from '@/lib/format';
+import { monthName } from '@/lib/partner-bills';
 import { PAYROLL_STATUS_LABEL, type Payroll, type PayrollStatus } from '@/lib/hr';
 import { useAsync } from '@/lib/use-async';
 import { useQueryParam } from '@/lib/use-query-param';
@@ -30,7 +32,7 @@ const TONE: Record<PayrollStatus, 'neutral' | 'success' | 'brand'> = {
  * ownership rather than by depot.
  */
 export default function MyPayrollDetailPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const id = useQueryParam('id');
   const { toast } = useToast();
 
@@ -41,7 +43,8 @@ export default function MyPayrollDetailPage() {
 
   async function downloadSlip() {
     try {
-      downloadBlob(`slip-${id}.pdf`, await getBlob(endpoints.hr.payrollMeSlip(id)));
+      // Named for the month, never the slip id.
+      downloadBlob(`slip-gaji-${data?.periodMonth ?? 'saya'}.pdf`, await getBlob(endpoints.hr.payrollMeSlip(id)));
     } catch (e) {
       toast(e instanceof Error ? e.message : t('hrFix.myPayrollDetail.downloadFailed'), 'error');
     }
@@ -62,7 +65,7 @@ export default function MyPayrollDetailPage() {
     <div className="mx-auto max-w-md space-y-5 px-4 py-6">
       <HrBack href="/hr/me/payroll" label={t('hrFix.common.back')} />
       <SectionHeader
-        title={t('hrFix.myPayrollDetail.slipTitle', { period: p.periodMonth })}
+        title={t('hrFix.myPayrollDetail.slipTitle', { period: monthName(p.periodMonth, locale) })}
         subtitle={t('hrFix.myPayrollDetail.presentDays', { n: p.presentDays })}
         action={<Badge tone={TONE[p.status]}>{t(PAYROLL_STATUS_LABEL[p.status])}</Badge>}
       />
@@ -89,6 +92,19 @@ export default function MyPayrollDetailPage() {
                 <Money amount={Number(p.net)} />
               </td>
             </tr>
+            {(p.pph21NotWithheld ?? 0) > 0 && (
+              <tr>
+                {/* HR-7: tax the pay could not carry is not lost; December collects it. */}
+                <td colSpan={2} className="pt-2 text-xs text-muted">
+                  {t(
+                    p.periodMonth.endsWith('-12')
+                      ? 'hrFix.payrollDetail.pph21NotWithheldDecember'
+                      : 'hrFix.payrollDetail.pph21NotWithheld',
+                    { amount: formatIDR(p.pph21NotWithheld ?? 0) },
+                  )}
+                </td>
+              </tr>
+            )}
           </tfoot>
         </table>
       </Card>

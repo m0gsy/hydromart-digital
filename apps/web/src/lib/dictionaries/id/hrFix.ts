@@ -2291,6 +2291,9 @@ export const hrFix = {
     approve: 'Setujui',
     presentDays: '{days} hari hadir',
     downloadPdf: 'Unduh PDF',
+    pph21NotWithheld: 'PPh 21 belum terpotong {amount}, ditagih Desember.',
+    pph21NotWithheldDecember: 'PPh 21 belum terpotong {amount}: gaji bulan ini tidak cukup untuk memotongnya.',
+    otherDepot: 'Depot lain',
   },
   loginPage: {
     avgDelivery: 'rata-rata antar',

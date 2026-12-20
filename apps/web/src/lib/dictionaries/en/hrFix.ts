@@ -2271,6 +2271,9 @@ export const hrFix = {
     approve: 'Approve',
     presentDays: '{days} days present',
     downloadPdf: 'Download PDF',
+    pph21NotWithheld: 'PPh 21 not yet withheld: {amount}, collected in December.',
+    pph21NotWithheldDecember: 'PPh 21 not withheld: {amount}. This month\'s pay could not cover it.',
+    otherDepot: 'Another depot',
   },
   loginPage: {
     avgDelivery: 'average delivery',

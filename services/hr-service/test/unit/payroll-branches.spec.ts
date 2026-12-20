@@ -88,6 +88,16 @@ class FakePayrollRepo implements PayrollRepository {
   async setStatus(): Promise<PayrollWithItems> {
     return this.byId as PayrollWithItems;
   }
+  async approveUnderLock(
+    _id: string,
+    _employeeId: string,
+    _stamp: unknown,
+    _seen: Date,
+    guard: () => Promise<void>,
+  ): Promise<PayrollWithItems> {
+    await guard();
+    return this.byId as PayrollWithItems;
+  }
   async list(filter: unknown) {
     this.lastListFilter = filter;
     // PG-01: rows carry the name of the person they pay.

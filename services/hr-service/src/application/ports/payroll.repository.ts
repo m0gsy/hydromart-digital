@@ -89,6 +89,11 @@ export type PayrollWithEmployee = PayrollWithItems & {
    */
   pendingDays: number;
   /**
+   * HR-7: PPh 21 this slip assessed that its pay could not carry (net floored at 0). Set only when
+   * above 0; December's reconciliation collects it, and the slip says so.
+   */
+  pph21NotWithheld?: number;
+  /**
    * HR-05: earlier months of this year still in DRAFT, read live. Set only on a DRAFT
    * December slip with at least one — those months are missing from its year-to-date, so its
    * PPh 21 is short until they are approved and December is regenerated.
@@ -152,6 +157,19 @@ export interface PayrollRepository {
     status: PayrollStatus,
     stamp: { approvedBy?: string | null; approvedAt?: Date | null; paidAt?: Date },
     seenUpdatedAt?: Date,
+  ): Promise<PayrollWithItems>;
+  /**
+   * HR-9: approve a DRAFT slip under a per-employee lock. `guard` (the kasbon check) runs inside
+   * the lock, so two approvals of different months of one employee take turns and the second one's
+   * guard sees what the first took. The write still requires `seenUpdatedAt` (HR-3); a slip moved
+   * on since is a 409, as with `setStatus`.
+   */
+  approveUnderLock(
+    id: string,
+    employeeId: string,
+    stamp: { approvedBy: string; approvedAt: Date },
+    seenUpdatedAt: Date,
+    guard: () => Promise<void>,
   ): Promise<PayrollWithItems>;
   /**
    * IDR already deducted for each `sourceRef` on this employee's payslips BEFORE

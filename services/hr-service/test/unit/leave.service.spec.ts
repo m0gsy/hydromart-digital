@@ -62,6 +62,12 @@ const SUPERVISOR = {
 class FakeLeaveRepo implements LeaveRepository {
   rows: LeaveRequest[] = [];
   balances: LeaveBalance[] = [];
+  /** HR-8: the attendance each approval wrote in its own transaction, one batch per approval. */
+  batches: ManualBatchEntry[][] = [];
+  attendanceWrites: ManualAttendanceInput[] = [];
+  adjustments: { attendanceId: string; reason: string }[] = [];
+  /** HR-8: the LEAVE days each revoke removed in its own transaction. */
+  deletedLeaveDays: string[] = [];
   private seq = 0;
   async create(data: LeaveRequestWrite): Promise<LeaveRequest> {
     const row = {
@@ -106,6 +112,7 @@ class FakeLeaveRepo implements LeaveRepository {
     id: string,
     fromStatus: LeaveStatus,
     decision: LeaveDecision,
+    attendance: readonly ManualBatchEntry[],
   ): Promise<LeaveRequest | null> {
     const row = this.rows.find((r) => r.id === id);
     if (!row) return null;
@@ -118,7 +125,30 @@ class FakeLeaveRepo implements LeaveRepository {
         r.endDate >= row.startDate,
     );
     if (clash) throw new ConflictException('Karyawan ini sudah punya cuti yang disetujui pada tanggal itu');
-    return this.decide(id, fromStatus, decision);
+    const decided = await this.decide(id, fromStatus, decision);
+    // Mirrors the real repository: the days are written with the decision, never without it.
+    if (decided) {
+      this.batches.push([...attendance]);
+      for (const e of attendance) {
+        this.attendanceWrites.push(e.write);
+        if (e.trail) this.adjustments.push(e.trail);
+      }
+    }
+    return decided;
+  }
+  /** One step in the real repository: decision, quota back, LEAVE rows gone. */
+  async revoke(
+    id: string,
+    fromStatus: LeaveStatus,
+    decision: LeaveDecision,
+    giveBack: { year: number; days: number } | null,
+    leaveDays: readonly Date[],
+  ): Promise<LeaveRequest | null> {
+    const decided = await this.decide(id, fromStatus, decision);
+    if (!decided) return null;
+    if (giveBack) await this.releaseUsedDays(decided.employeeId, giveBack.year, giveBack.days);
+    this.deletedLeaveDays.push(...leaveDays.map((d) => d.toISOString().slice(0, 10)));
+    return decided;
   }
   async list(filter: LeaveListFilter) {
     let rows = this.rows;
@@ -187,28 +217,14 @@ function make(
   } = {},
 ) {
   const repo = new FakeLeaveRepo();
-  const attendanceWrites: ManualAttendanceInput[] = [];
-  /** HR-8: every call the approval made to write attendance; there must be one, whatever the days. */
-  const batches: ManualBatchEntry[][] = [];
+  // HR-8: the approval and the revoke write attendance in their own transaction (the repository);
+  // the service only reads the rows that are there.
+  const { attendanceWrites, batches, adjustments, deletedLeaveDays } = repo;
   /** HR-02: rows that already exist for the employee, keyed by YYYY-MM-DD. */
   const existingAttendance = new Map<string, Record<string, unknown>>();
-  const adjustments: { attendanceId: string; reason: string }[] = [];
-  const deletedLeaveDays: string[] = [];
   const attendance = {
-    deleteLeaveDay: async (_employeeId: string, workDate: Date) => {
-      deletedLeaveDays.push(workDate.toISOString().slice(0, 10));
-      return true;
-    },
     findByEmployeeAndDate: async (_employeeId: string, workDate: Date) =>
       (existingAttendance.get(workDate.toISOString().slice(0, 10)) ?? null) as never,
-    // HR-8: an approval's writes arrive as ONE batch, flattened here for the assertions below.
-    upsertManualBatch: async (entries: readonly ManualBatchEntry[]) => {
-      batches.push([...entries]);
-      for (const e of entries) {
-        attendanceWrites.push(e.write);
-        if (e.trail) adjustments.push(e.trail);
-      }
-    },
   } as never;
   /** Read at call time, so a test can close a month after the leave was approved. */
   const slips: Record<string, 'DRAFT' | 'APPROVED' | 'PAID'> = { ...opts.slips };
@@ -513,7 +529,14 @@ describe('LeaveService.submit', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ event: 'LEAVE_SUBMITTED', phone: SUPERVISOR.phone });
     // Flow 6a: leaveId is what the tap opens.
-    expect(sent[0].vars).toMatchObject({ name: 'Budi', from: '2026-07-06', to: '2026-07-10', leaveId: request.id });
+    // Read by a person: the type and days in words, never ANNUAL or 2026-07-06.
+    expect(sent[0].vars).toMatchObject({
+      name: 'Budi',
+      type: 'tahunan',
+      from: '6 Juli 2026',
+      to: '10 Juli 2026',
+      leaveId: request.id,
+    });
   });
 
   // The notification is a courtesy on top of the request; approval rights come from role
@@ -586,7 +609,11 @@ describe('LeaveService approval flow', () => {
       '2026-07-07',
     );
     expect(ctx.adjustments).toEqual([
-      expect.objectContaining({ attendanceId: 'att-absent', reason: expect.stringMatching(/cuti/i) }),
+      expect.objectContaining({
+        attendanceId: 'att-absent',
+        // Which leave, in words a person reads; never the request's id.
+        reason: 'Diubah menjadi cuti (Cuti tahunan 6 Juli 2026 s.d. 10 Juli 2026)',
+      }),
     ]);
   });
 
@@ -684,10 +711,11 @@ describe('LeaveService approval flow', () => {
       await ctx.svc.decideManager(manager(DEPOT_A), req.id, true);
       const real = ctx.repo.approve.bind(ctx.repo);
       // A cancellation (or the other approver) lands between our read and our write. HR-8: an
-      // approval goes through `approve` (decide plus the overlap re-check), not `decide`.
-      jest.spyOn(ctx.repo, 'approve').mockImplementationOnce(async (id, from, decision) => {
+      // approval goes through `approve` (decide, the overlap re-check and the attendance rows in
+      // one transaction), not `decide`.
+      jest.spyOn(ctx.repo, 'approve').mockImplementationOnce(async (id, from, decision, attendance) => {
         ctx.repo.rows.find((r) => r.id === id)!.status = 'CANCELLED';
-        return real(id, from, decision);
+        return real(id, from, decision, attendance);
       });
 
       await expect(ctx.svc.decideHr(hr, req.id, true)).rejects.toThrow(/diputuskan orang lain/);
@@ -872,13 +900,8 @@ describe('LeaveService without optional collaborators', () => {
 
   it('works with no holiday repository and no notification port', async () => {
     const repo = new FakeLeaveRepo();
-    const writes: ManualAttendanceInput[] = [];
-    const attendance = {
-      findByEmployeeAndDate: async () => null,
-      upsertManualBatch: async (entries: readonly ManualBatchEntry[]) => {
-        writes.push(...entries.map((e) => e.write));
-      },
-    } as never;
+    const writes = repo.attendanceWrites;
+    const attendance = { findByEmployeeAndDate: async () => null } as never;
     const employees = {
       getSelf: async () => EMPLOYEE,
       findByIdInternal: async () => EMPLOYEE,
@@ -1113,7 +1136,7 @@ describe('HR-8 LeaveService', () => {
   });
 
   describe('the approval writes its attendance in one go', () => {
-    it('hands every day to one batch, not one write per day', async () => {
+    it('hands every day to the approval itself, in one batch', async () => {
       const ctx = make();
       await approvedRequest(ctx);
       expect(ctx.batches).toHaveLength(1);
