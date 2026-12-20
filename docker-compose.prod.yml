@@ -480,6 +480,10 @@ services:
       # HD-15B: bell + push + email to the depot's Kepala, supervisors and HQ for visit findings and
       # overdue follow-ups. Keep false until the Ops build with the visit screens is on phones.
       VISIT_NOTIFY_ENABLED: ${VISIT_NOTIFY_ENABLED:-false}
+      # INV-2: the hourly hold sweep (scripts/scheduler/crontab) releases stock holds whose order was
+      # cancelled, voided or never written, once the hold is this many minutes old. Floor 10: the hold
+      # is taken just before the order row, so a younger one may belong to a checkout still in flight.
+      DEPOT_HOLD_RECONCILE_MINUTES: ${DEPOT_HOLD_RECONCILE_MINUTES:-60}
       GALLON_DEPOSIT_IDR: ${GALLON_DEPOSIT_IDR:-20000}
       # Object storage for each depot's static QRIS image. It shares the PRODUCT bucket on
       # purpose — the objects are namespaced by the `qris/` key prefix, and reusing the

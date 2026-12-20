@@ -306,6 +306,94 @@ describe('Depot & Inventory HTTP flows (e2e)', () => {
       .expect((r) => expect(r.body.quantity).toBe(46));
   });
 
+  // INV-1, over HTTP and through the real guards: a counter sale voided before its stock consume
+  // landed has nothing to put back, so the checkout hold is released and the shelf count is untouched.
+  it('releases the hold, and puts nothing back, when a sale is voided before its consume landed (INV-1)', async () => {
+    const productId = '77777777-7777-4777-8777-777777777777';
+    const orderId = '88888888-8888-4888-8888-888888888888';
+    const depotId = (
+      await request(server())
+        .post('/api/v1/depots')
+        .set(auth(headOfficeToken))
+        .send({ ...depotBody, code: 'VOID-01' })
+        .expect(201)
+    ).body.id;
+    const oprAt = signStaff(Role.MANAGER, depotId);
+    const itemId = (
+      await request(server())
+        .post(`/api/v1/depots/${depotId}/inventory`)
+        .set(auth(oprAt))
+        .send({
+          itemType: 'PRODUK',
+          productId,
+          label: 'Air RO',
+          unit: 'unit',
+          quantity: 50,
+          minimumStock: 0,
+        })
+        .expect(201)
+    ).body.id;
+    const items = [{ productId, quantity: 4 }];
+
+    await request(server())
+      .post(`/api/v1/depots/${depotId}/inventory/reserve`)
+      .set(internalKey())
+      .send({ orderId, items })
+      .expect(201);
+    await request(server())
+      .get(`/api/v1/inventory/${itemId}`)
+      .set(auth(oprAt))
+      .expect(200)
+      .expect((r) => expect(r.body.reserved).toBe(4));
+
+    await request(server())
+      .post(`/api/v1/depots/${depotId}/inventory/restock`)
+      .set(internalKey())
+      .send({ orderId, items })
+      .expect(201)
+      .expect((r) =>
+        expect(r.body).toEqual({ orderId, depotId, restocked: [], released: [productId], skipped: [] }),
+      );
+    // The consume that was already on its way when the sale was voided takes nothing off the shelf.
+    await request(server())
+      .post(`/api/v1/depots/${depotId}/inventory/consume`)
+      .set(internalKey())
+      .send({ orderId, items })
+      .expect(201);
+
+    await request(server())
+      .get(`/api/v1/inventory/${itemId}`)
+      .set(auth(oprAt))
+      .expect(200)
+      .expect((r) => {
+        expect(r.body.quantity).toBe(50);
+        expect(r.body.reserved).toBe(0);
+      });
+  });
+
+  // INV-2: the scheduler's hourly round answers the internal key only. Nothing old is held here
+  // (the hold above was released), so it is a clean round and never has to reach order-service.
+  it('runs the hold sweep for the internal key only; a round with nothing old is a clean one (INV-2)', async () => {
+    const url = '/api/v1/inventory/internal/reconcile-holds';
+    await request(server()).post(url).expect(401);
+    await request(server()).post(url).set(auth(managerToken)).expect(401);
+    await request(server())
+      .post(url)
+      .set(internalKey())
+      .expect(200)
+      .expect((r) =>
+        expect(r.body).toEqual({
+          orders: 0,
+          released: 0,
+          kept: 0,
+          stuck: 0,
+          failed: 0,
+          capped: false,
+          ok: true,
+        }),
+      );
+  });
+
   it('rejects an unauthenticated adjustment as 400 (bad uuid) only after auth — 401 first', async () => {
     await request(server())
       .post('/api/v1/inventory/11111111-1111-1111-1111-111111111111/adjust')

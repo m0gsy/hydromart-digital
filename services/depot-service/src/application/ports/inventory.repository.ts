@@ -44,6 +44,11 @@ export interface ReservationRecord {
   status: ReservationStatus;
 }
 
+/** INV-2: a hold the sweep looks at, with the depot whose shelf it holds stock on. */
+export interface StaleHoldRecord extends ReservationRecord {
+  depotId: string;
+}
+
 export interface StockMovementRecord {
   id: string;
   itemId: string;
@@ -111,6 +116,9 @@ export interface RecordMovementData {
   orderId?: string | null;
 }
 
+/** What `compensateVoidedLine` did for one line of a voided counter sale (INV-1). */
+export type VoidLineOutcome = 'RESTOCKED' | 'RELEASED' | 'NOTHING';
+
 export interface InventoryRepository {
   create(data: CreateInventoryItemData): Promise<InventoryItemRecord>;
   findById(id: string): Promise<InventoryItemRecord | null>;
@@ -168,6 +176,24 @@ export interface InventoryRepository {
    * callers cannot both write (the reason is not a DB unique).
    */
   applyMovementOnce(itemId: string, movement: RecordMovementData): Promise<InventoryItemRecord | null>;
+  /**
+   * INV-1: undoes one line of a voided counter sale by what actually happened to it, in ONE
+   * transaction under the line's row lock (the lock `applyMovementOnce` takes and the one a SALE
+   * write needs), so a consume racing the void is either seen here or lands after it:
+   *
+   *  - a SALE movement exists for (line, order): writes `adjustment` once, keyed by its type and
+   *    reason, so a replay is a no-op, and answers RESTOCKED;
+   *  - no SALE, but the hold is ACTIVE: releases it, with no quantity change, and answers RELEASED;
+   *  - neither: answers NOTHING (also the answer to a replay of the line above).
+   *
+   * With no SALE, both answers also leave a zero-delta movement carrying the order (once), so a
+   * consume still in flight cannot book a SALE for the voided order after this call.
+   */
+  compensateVoidedLine(
+    itemId: string,
+    orderId: string,
+    adjustment: RecordMovementData,
+  ): Promise<VoidLineOutcome>;
   listMovements(itemId: string): Promise<StockMovementRecord[]>;
   /**
    * How many movements of one type a line has. Asked instead of loading the whole history
@@ -235,6 +261,13 @@ export interface InventoryRepository {
     plans: { itemId: string; quantity: number }[],
     orderId: string,
   ): Promise<{ shortfalls: { itemId: string; requested: number; available: number }[] }>;
+  /**
+   * INV-2: the ACTIVE holds older than `olderThan` that belong to the `maxOrders` oldest orders
+   * holding any, oldest first, each with the depot its stock line belongs to. Only holds that
+   * old: a younger hold of the same order is not listed, so nothing that fresh can be released
+   * by a caller walking this list.
+   */
+  listStaleHolds(olderThan: Date, maxOrders: number): Promise<StaleHoldRecord[]>;
   /** Release an ACTIVE hold (cancel): status -> RELEASED, reserved -= quantity. Idempotent no-op otherwise. */
   releaseReservation(itemId: string, orderId: string): Promise<void>;
   /** Convert an ACTIVE hold on completion: status -> CONSUMED, reserved -= quantity. Idempotent no-op otherwise. */

@@ -3,7 +3,12 @@ import { AuthenticatedUser, Role } from '@hydromart/platform';
 
 import { InventoryService } from '../../src/application/services/inventory.service';
 import { DepotService } from '../../src/application/services/depot.service';
-import { InventoryItemType, OwnershipType, StockMovementType } from '../../src/domain/inventory';
+import {
+  InventoryItemType,
+  OwnershipType,
+  ReservationStatus,
+  StockMovementType,
+} from '../../src/domain/inventory';
 import {
   CatalogProductNotFoundError,
   DepotNotFoundError,
@@ -971,6 +976,163 @@ describe('InventoryService', () => {
       await expect(
         inventory.restockForOrder('11111111-1111-4111-8111-111111111119', 'o', [], ACTOR),
       ).rejects.toBeInstanceOf(DepotNotFoundError);
+    });
+
+    // INV-1. A counter sale voided while its stock consume was still owed: the void cancels the
+    // consume, so no SALE is ever booked and nothing left the shelf. The put-back used to be
+    // written anyway, putting units on the books that never left, and the checkout hold stayed
+    // ACTIVE for good. The restock now follows what happened to each line.
+    describe('a sale voided before its consume landed (INV-1)', () => {
+      const SOLD = [{ productId: PRODUCT_ID, quantity: 4 }];
+      const movementsOf = (itemId: string) => invRepo.moves.filter((m) => m.itemId === itemId);
+
+      it('releases the hold, leaves the shelf count alone and marks the line for the order', async () => {
+        const line = await produkLine(PRODUCT_ID, 20);
+        await inventory.reserveForOrder(depotId, 'order-nc', SOLD, ACTOR);
+        expect((await inventory.get(line.id)).reserved).toBe(4);
+
+        const result = await inventory.restockForOrder(depotId, 'order-nc', SOLD, ACTOR);
+
+        expect(result).toEqual({
+          orderId: 'order-nc',
+          depotId,
+          restocked: [],
+          released: [PRODUCT_ID],
+          skipped: [],
+        });
+        const after = await inventory.get(line.id);
+        expect(after.quantity).toBe(20); // nothing was taken, so nothing is put back
+        expect(after.reserved).toBe(0);
+        expect(invRepo.reservations[0].status).toBe(ReservationStatus.RELEASED);
+        // The opening balance, then only the zero-delta marker: no put-back, no SALE.
+        const moves = movementsOf(line.id);
+        expect(moves.map((m) => m.type)).toEqual([
+          StockMovementType.RECEIPT,
+          StockMovementType.ADJUSTMENT,
+        ]);
+        expect(moves[1]).toMatchObject({
+          delta: 0,
+          orderId: 'order-nc',
+          quantityBefore: 20,
+          quantityAfter: 20,
+          reason: 'Void order order-nc',
+        });
+      });
+
+      it('a consume that lands after the void books no sale and takes nothing off the shelf', async () => {
+        const line = await produkLine(PRODUCT_ID, 20);
+        await inventory.reserveForOrder(depotId, 'order-late', SOLD, ACTOR);
+        await inventory.restockForOrder(depotId, 'order-late', SOLD, ACTOR);
+
+        // The consume that was already on its way when the cashier voided the sale.
+        await inventory.consumeForOrder(depotId, 'order-late', SOLD, ACTOR);
+
+        const after = await inventory.get(line.id);
+        expect(after.quantity).toBe(20);
+        expect(after.reserved).toBe(0);
+        expect(movementsOf(line.id).some((m) => m.type === StockMovementType.SALE)).toBe(false);
+        expect(invRepo.reservations[0].status).toBe(ReservationStatus.RELEASED);
+      });
+
+      it('a replay finds nothing left to undo and releases nothing twice', async () => {
+        const line = await produkLine(PRODUCT_ID, 20);
+        await inventory.reserveForOrder(depotId, 'order-nc', SOLD, ACTOR);
+        await inventory.restockForOrder(depotId, 'order-nc', SOLD, ACTOR);
+
+        const again = await inventory.restockForOrder(depotId, 'order-nc', SOLD, ACTOR);
+
+        expect(again).toMatchObject({ restocked: [], released: [], skipped: [PRODUCT_ID] });
+        const after = await inventory.get(line.id);
+        expect(after.reserved).toBe(0); // not -4: the hold gave its units back once
+        expect(after.quantity).toBe(20);
+        expect(movementsOf(line.id)).toHaveLength(2); // the opening balance and one marker
+      });
+
+      it('with neither a sale nor a hold nothing is undone, and the line is still marked', async () => {
+        const line = await produkLine(PRODUCT_ID, 20);
+
+        const result = await inventory.restockForOrder(depotId, 'order-none', SOLD, ACTOR);
+
+        expect(result).toMatchObject({ restocked: [], released: [], skipped: [PRODUCT_ID] });
+        expect((await inventory.get(line.id)).quantity).toBe(20);
+        const moves = movementsOf(line.id);
+        expect(moves).toHaveLength(2);
+        expect(moves[1]).toMatchObject({ delta: 0, orderId: 'order-none' });
+      });
+
+      it('a booked sale is put back and its settled hold is left alone', async () => {
+        const line = await produkLine(PRODUCT_ID, 20);
+        await inventory.reserveForOrder(depotId, 'order-sold', SOLD, ACTOR);
+        await inventory.consumeForOrder(depotId, 'order-sold', SOLD, ACTOR);
+        expect((await inventory.get(line.id)).quantity).toBe(16);
+
+        const result = await inventory.restockForOrder(depotId, 'order-sold', SOLD, ACTOR);
+
+        expect(result).toMatchObject({ restocked: [PRODUCT_ID], released: [], skipped: [] });
+        const after = await inventory.get(line.id);
+        expect(after.quantity).toBe(20);
+        expect(after.reserved).toBe(0);
+        expect(invRepo.reservations[0].status).toBe(ReservationStatus.CONSUMED);
+      });
+
+      it('decides every line of one order on its own', async () => {
+        const other = '55555555-5555-5555-5555-555555555555';
+        catalog.products.set(other, { id: other, name: 'B', sku: 'B-1', unit: 'unit', active: true });
+        const sold = await produkLine(PRODUCT_ID, 20);
+        const unsold = await inventory.createLine(
+          depotId,
+          {
+            itemType: InventoryItemType.PRODUK,
+            productId: other,
+            label: 'B',
+            unit: 'unit',
+            quantity: 10,
+            minimumStock: 0,
+          },
+          ACTOR,
+        );
+        const items = [
+          { productId: PRODUCT_ID, quantity: 4 },
+          { productId: other, quantity: 2 },
+        ];
+        await inventory.reserveForOrder(depotId, 'order-mix', items, ACTOR);
+        // Only the first line's consume landed.
+        await inventory.consumeForOrder(depotId, 'order-mix', [items[0]], ACTOR);
+
+        const result = await inventory.restockForOrder(depotId, 'order-mix', items, ACTOR);
+
+        expect(result).toMatchObject({ restocked: [PRODUCT_ID], released: [other], skipped: [] });
+        expect((await inventory.get(sold.id)).quantity).toBe(20);
+        const b = await inventory.get(unsold.id);
+        expect(b.quantity).toBe(10);
+        expect(b.reserved).toBe(0);
+      });
+
+      // The decision and the write have to share one lock, so the service must hand each line to
+      // the repository in ONE call and never check-then-write on its own. The reason is the
+      // idempotency key a replay of the SALE path depends on.
+      it('hands each line to the repository as one call, keyed by the same reason as ever', async () => {
+        const line = await produkLine(PRODUCT_ID, 20);
+        const decide = jest.spyOn(invRepo, 'compensateVoidedLine');
+        const write = jest.spyOn(invRepo, 'applyMovementOnce');
+
+        await inventory.restockForOrder(depotId, 'order-key', SOLD, ACTOR);
+
+        expect(decide).toHaveBeenCalledTimes(1);
+        expect(decide).toHaveBeenCalledWith(
+          line.id,
+          'order-key',
+          expect.objectContaining({
+            itemId: line.id,
+            type: StockMovementType.ADJUSTMENT,
+            delta: 4,
+            reason: 'Void order order-key',
+            actorId: ACTOR,
+            orderId: null,
+          }),
+        );
+        expect(write).not.toHaveBeenCalledWith(line.id, expect.anything());
+      });
     });
   });
 

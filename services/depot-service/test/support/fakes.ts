@@ -30,9 +30,11 @@ import {
   InventoryRepository,
   RecordMovementData,
   ReservationRecord,
+  StaleHoldRecord,
   StockMovementRecord,
   StockSnapshotRow,
   UpdateInventoryItemData,
+  VoidLineOutcome,
 } from '../../src/application/ports/inventory.repository';
 import { available, ReservationStatus, StockMovementType } from '../../src/domain/inventory';
 import { LowStockAlert, LowStockAlertPort } from '../../src/application/ports/low-stock-alert.port';
@@ -297,7 +299,7 @@ export class InMemoryDepotRepository implements DepotRepository {
 export class InMemoryInventoryRepository implements InventoryRepository {
   items: InventoryItemRecord[] = [];
   moves: StockMovementRecord[] = [];
-  reservations: (ReservationRecord & { quantity: number })[] = [];
+  reservations: (ReservationRecord & { createdAt: Date })[] = [];
 
   async create(data: CreateInventoryItemData): Promise<InventoryItemRecord> {
     const now = nextDate();
@@ -589,23 +591,72 @@ export class InMemoryInventoryRepository implements InventoryRepository {
         orderId,
         quantity: p.quantity,
         status: ReservationStatus.ACTIVE,
+        createdAt: nextDate(),
       });
     }
     return { shortfalls: [] };
   }
-  private settle(itemId: string, orderId: string, status: ReservationStatus): void {
+  /** True only when this call moved the hold out of ACTIVE, as the real compare-and-set does. */
+  private settle(itemId: string, orderId: string, status: ReservationStatus): boolean {
     const res = this.reservations.find((x) => x.itemId === itemId && x.orderId === orderId);
-    if (!res || res.status !== ReservationStatus.ACTIVE) return;
+    if (!res || res.status !== ReservationStatus.ACTIVE) return false;
     res.status = status;
     const item = this.items.find((x) => x.id === itemId)!;
     item.reserved -= res.quantity;
     item.updatedAt = nextDate();
+    return true;
   }
   async releaseReservation(itemId: string, orderId: string): Promise<void> {
     this.settle(itemId, orderId, ReservationStatus.RELEASED);
   }
   async consumeReservation(itemId: string, orderId: string): Promise<void> {
     this.settle(itemId, orderId, ReservationStatus.CONSUMED);
+  }
+  // The real one runs under the line's row lock. Here nothing awaits between the SALE check and the
+  // write, so on one JS thread no other call can land between them either.
+  async compensateVoidedLine(
+    itemId: string,
+    orderId: string,
+    adjustment: RecordMovementData,
+  ): Promise<VoidLineOutcome> {
+    const sold = this.moves.some(
+      (m) => m.itemId === itemId && m.orderId === orderId && m.type === StockMovementType.SALE,
+    );
+    if (sold) {
+      await this.applyMovementOnce(itemId, adjustment);
+      return 'RESTOCKED';
+    }
+    // The zero-delta marker that takes the (item, order) slot, written once, as the real one does.
+    const line = this.items.find((x) => x.id === itemId);
+    if (line && !this.moves.some((m) => m.itemId === itemId && m.orderId === orderId)) {
+      this.moves.push({
+        ...adjustment,
+        delta: 0,
+        orderId,
+        quantityBefore: line.quantity,
+        quantityAfter: line.quantity,
+        id: randomUUID(),
+        createdAt: nextDate(),
+      });
+    }
+    return this.settle(itemId, orderId, ReservationStatus.RELEASED) ? 'RELEASED' : 'NOTHING';
+  }
+  /** Same contract as the real read: the oldest `maxOrders` orders, only their holds older than `olderThan`. */
+  async listStaleHolds(olderThan: Date, maxOrders: number): Promise<StaleHoldRecord[]> {
+    const stale = this.reservations
+      .filter((r) => r.status === ReservationStatus.ACTIVE && r.createdAt < olderThan)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const orders = [...new Set(stale.map((r) => r.orderId))].slice(0, maxOrders);
+    return stale
+      .filter((r) => orders.includes(r.orderId))
+      .map((r) => ({
+        id: r.id,
+        itemId: r.itemId,
+        orderId: r.orderId,
+        quantity: r.quantity,
+        status: r.status,
+        depotId: this.items.find((i) => i.id === r.itemId)!.depotId,
+      }));
   }
 }
 
@@ -906,6 +957,7 @@ export function buildTestConfig(overrides: Record<string, string> = {}): DepotCo
     RATE_LIMIT_MAX: '100',
     GALLON_DEPOSIT_IDR: '20000',
     APPROVAL_AUTO_PASS_IDR: '100000',
+    DEPOT_HOLD_RECONCILE_MINUTES: '60',
     ...overrides,
   };
   const fake = {

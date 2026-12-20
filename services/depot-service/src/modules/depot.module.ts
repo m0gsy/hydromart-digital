@@ -16,6 +16,7 @@ import { DEPOT_TOKENS } from '../application/tokens';
 import { SETTINGS_REPOSITORY, SettingsRepository } from '../application/ports/settings.repository';
 import { SettingsService } from '../application/services/settings.service';
 import { DepotService } from '../application/services/depot.service';
+import { HoldReconcileService } from '../application/services/hold-reconcile.service';
 import { InventoryService } from '../application/services/inventory.service';
 import { AiStockService } from '../application/services/ai-stock.service';
 import { AI_STOCK_REPOSITORY } from '../application/ports/ai-stock.repository';
@@ -62,6 +63,7 @@ import { CourierCodHttpAdapter } from '../infrastructure/http/courier-cod.http.a
 import { OrderSubscriptionHttpAdapter } from '../infrastructure/http/order-subscription.http.adapter';
 import { MeterVolumeHttpAdapter } from '../infrastructure/http/meter-volume.http.adapter';
 import { OrderLedgerHttpAdapter } from '../infrastructure/http/order-ledger.http.adapter';
+import { OrderStatusHttpAdapter } from '../infrastructure/http/order-status.http.adapter';
 import { DisputeService } from '../application/services/dispute.service';
 import { DisputeRefundHttpAdapter } from '../infrastructure/http/dispute-refund.http.adapter';
 import { MaintenanceService } from '../application/services/maintenance.service';
@@ -125,6 +127,7 @@ import { HIERARCHY_REPOSITORY } from '../application/ports/hierarchy.repository'
 import { HierarchyPrismaRepository } from '../infrastructure/prisma/hierarchy.prisma.repository';
 import { HierarchyService } from '../application/services/hierarchy.service';
 import { DepotInventoryController, InventoryController } from './inventory.controller';
+import { HoldReconcileController } from './hold-reconcile.controller';
 import { PricingController } from './pricing.controller';
 import { GallonReturnController } from './gallon-return.controller';
 import { DriverGallonReturnController } from './driver-gallon-return.controller';
@@ -188,6 +191,8 @@ const providers: Provider[] = [
   DepotService,
   DepotImportService,
   InventoryService,
+  HoldReconcileService,
+  { provide: DEPOT_TOKENS.OrderStatus, useClass: OrderStatusHttpAdapter },
   AiStockService,
   { provide: AI_STOCK_REPOSITORY, useClass: AiStockPrismaRepository },
   AiQueuesService,
@@ -329,6 +334,7 @@ const providers: Provider[] = [
     DepotInventoryController,
     StockTransferController,
     InventoryController,
+    HoldReconcileController,
     PricingController,
     GallonReturnController,
     DriverGallonReturnController,

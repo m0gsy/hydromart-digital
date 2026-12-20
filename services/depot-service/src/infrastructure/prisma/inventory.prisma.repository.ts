@@ -21,9 +21,11 @@ import {
   InventoryRepository,
   RecordMovementData,
   ReservationRecord,
+  StaleHoldRecord,
   StockMovementRecord,
   StockSnapshotRow,
   UpdateInventoryItemData,
+  VoidLineOutcome,
 } from '../../application/ports/inventory.repository';
 import { InventoryQuantityOutOfRangeError, NegativeStockError } from '../../domain/errors';
 import { PrismaService } from './prisma.service';
@@ -228,13 +230,90 @@ export class InventoryPrismaRepository implements InventoryRepository {
   ): Promise<InventoryItemRecord | null> {
     return this.prisma.$transaction(async (tx) => {
       // The row lock is the mutex: a concurrent caller waits here, then sees our movement.
-      await tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${itemId}::uuid FOR UPDATE`;
-      const done = await tx.stockMovement.findFirst({
-        where: { itemId, type: movement.type, reason: movement.reason },
+      await this.lockLine(tx, itemId);
+      return this.writeMovementOnce(tx, itemId, movement);
+    });
+  }
+
+  /**
+   * INV-1. The line's row lock is held from the SALE lookup to the end of the write, and a SALE
+   * write needs the same lock (its UPDATE of the quantity), so the lookup can never go stale
+   * between the check and what it decides: a consume either committed first and is seen, or
+   * waits and lands after. Reasoning about the three answers is on the port.
+   */
+  async compensateVoidedLine(
+    itemId: string,
+    orderId: string,
+    adjustment: RecordMovementData,
+  ): Promise<VoidLineOutcome> {
+    return this.prisma.$transaction(async (tx): Promise<VoidLineOutcome> => {
+      await this.lockLine(tx, itemId);
+      const sale = await tx.stockMovement.findFirst({
+        where: { itemId, orderId, type: StockMovementType.SALE },
         select: { id: true },
       });
-      return done ? null : this.writeMovement(tx, itemId, movement);
+      if (sale) {
+        await this.writeMovementOnce(tx, itemId, adjustment);
+        return 'RESTOCKED';
+      }
+      await this.markVoidedUnsold(tx, itemId, orderId, adjustment);
+      return (await this.settleIn(tx, itemId, orderId, ReservationStatus.RELEASED))
+        ? 'RELEASED'
+        : 'NOTHING';
     });
+  }
+
+  /**
+   * INV-1: the void found no SALE, so nothing left the shelf, and a consume still in flight must
+   * not land after it and take stock for a sale that no longer exists. A zero-delta movement
+   * carrying the order takes the line's unique (item, order) slot: a late consume either sees it
+   * (`itemsWithMovementForOrder`) and writes no SALE, or has its SALE insert refused by the index.
+   * Created directly, not through `writeMovement`: delta 0 changes no quantity, and the
+   * typed-movement floor would refuse it on a line a sale already took negative. The caller holds
+   * the line lock, so a replay finds the marker and writes nothing.
+   */
+  private async markVoidedUnsold(
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    orderId: string,
+    adjustment: RecordMovementData,
+  ): Promise<void> {
+    const marked = await tx.stockMovement.findFirst({
+      where: { itemId, orderId },
+      select: { id: true },
+    });
+    if (marked) return;
+    const line = await tx.inventoryItem.findUnique({
+      where: { id: itemId },
+      select: { quantity: true },
+    });
+    if (!line) return; // deleted since the service read it: no slot left to take
+    await tx.stockMovement.create({
+      data: {
+        ...adjustment,
+        delta: 0,
+        orderId,
+        quantityBefore: line.quantity,
+        quantityAfter: line.quantity,
+      },
+    });
+  }
+
+  private lockLine(tx: Prisma.TransactionClient, itemId: string): Promise<unknown> {
+    return tx.$queryRaw`SELECT "id" FROM "inventory_items" WHERE "id" = ${itemId}::uuid FOR UPDATE`;
+  }
+
+  /** `writeMovement` unless the line already has a movement of this type and reason. The caller holds the lock. */
+  private async writeMovementOnce(
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    movement: RecordMovementData,
+  ): Promise<InventoryItemRecord | null> {
+    const done = await tx.stockMovement.findFirst({
+      where: { itemId, type: movement.type, reason: movement.reason },
+      select: { id: true },
+    });
+    return done ? null : this.writeMovement(tx, itemId, movement);
   }
 
   private async writeMovement(
@@ -560,24 +639,36 @@ export class InventoryPrismaRepository implements InventoryRepository {
     orderId: string,
     status: ReservationStatus.RELEASED | ReservationStatus.CONSUMED,
   ): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      const claimed = await tx.stockReservation.updateMany({
-        where: { itemId, orderId, status: ReservationStatus.ACTIVE },
-        data: { status },
-      });
-      // 0 = never existed, or another transaction already settled it. Either way the units
-      // are not ours to return; returning them again is the oversell.
-      if (claimed.count === 0) return;
+    await this.prisma.$transaction((tx) => this.settleIn(tx, itemId, orderId, status));
+  }
 
-      const res = await tx.stockReservation.findUnique({
-        where: { itemId_orderId: { itemId, orderId } },
-      });
-      if (!res) return; // unreachable in practice: we just updated this row inside the txn
-      await tx.inventoryItem.update({
-        where: { id: itemId },
-        data: { reserved: { decrement: res.quantity } },
-      });
+  /**
+   * The claim and the give-back of `settleReservation`, inside the caller's transaction. True
+   * only when this call moved the hold out of ACTIVE (INV-1 needs the answer).
+   */
+  private async settleIn(
+    tx: Prisma.TransactionClient,
+    itemId: string,
+    orderId: string,
+    status: ReservationStatus.RELEASED | ReservationStatus.CONSUMED,
+  ): Promise<boolean> {
+    const claimed = await tx.stockReservation.updateMany({
+      where: { itemId, orderId, status: ReservationStatus.ACTIVE },
+      data: { status },
     });
+    // 0 = never existed, or another transaction already settled it. Either way the units
+    // are not ours to return; returning them again is the oversell.
+    if (claimed.count === 0) return false;
+
+    const res = await tx.stockReservation.findUnique({
+      where: { itemId_orderId: { itemId, orderId } },
+    });
+    if (!res) return false; // unreachable in practice: we just updated this row inside the txn
+    await tx.inventoryItem.update({
+      where: { id: itemId },
+      data: { reserved: { decrement: res.quantity } },
+    });
+    return true;
   }
 
   async releaseReservation(itemId: string, orderId: string): Promise<void> {
@@ -586,5 +677,28 @@ export class InventoryPrismaRepository implements InventoryRepository {
 
   async consumeReservation(itemId: string, orderId: string): Promise<void> {
     await this.settleReservation(itemId, orderId, ReservationStatus.CONSUMED);
+  }
+
+  async listStaleHolds(olderThan: Date, maxOrders: number): Promise<StaleHoldRecord[]> {
+    const stale = { status: ReservationStatus.ACTIVE, createdAt: { lt: olderThan } };
+    // The oldest orders first, one row each; the holds themselves are read in a second step so
+    // an order with several lines comes back whole.
+    const oldest = await this.prisma.stockReservation.findMany({
+      where: stale,
+      orderBy: { createdAt: 'asc' },
+      distinct: ['orderId'],
+      take: maxOrders,
+      select: { orderId: true },
+    });
+    if (oldest.length === 0) return [];
+    const rows = await this.prisma.stockReservation.findMany({
+      where: { ...stale, orderId: { in: oldest.map((o) => o.orderId) } },
+      orderBy: { createdAt: 'asc' },
+      include: { item: { select: { depotId: true } } },
+    });
+    return rows.map(({ item, ...row }) => ({
+      ...this.toReservation(row as ReservationRow),
+      depotId: item.depotId,
+    }));
   }
 }

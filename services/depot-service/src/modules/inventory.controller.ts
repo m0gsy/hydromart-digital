@@ -29,6 +29,7 @@ import {
 import {
   InventoryService,
   ItemView,
+  RestockResult,
   WastageSummary,
 } from '../application/services/inventory.service';
 import { Page } from '../application/pagination';
@@ -230,12 +231,13 @@ export class DepotInventoryController {
   @ApiSecurity('internal-key')
   @Post('restock')
   @ApiOperation({
-    summary: 'Put back stock a voided counter sale had taken out (internal service auth)',
+    summary:
+      'Undo a voided counter sale: put back stock it took out, or release the hold it never consumed (internal service auth)',
   })
   restock(
     @Param('depotId', ParseUUIDPipe) depotId: string,
     @Body() dto: ConsumeStockDto,
-  ): Promise<{ orderId: string; depotId: string; restocked: string[]; skipped: string[] }> {
+  ): Promise<RestockResult> {
     return this.inventory.restockForOrder(depotId, dto.orderId, dto.items, INVENTORY_ACTOR);
   }
 

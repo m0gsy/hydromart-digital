@@ -182,6 +182,18 @@
 # and a round is one depot-service read plus one order-service call per 500 plans.
 */15 * * * * sh /scripts/sweep.sh subscriptions/internal/rehome depot:3007
 
+# INV-2: give back stock holds no order will ever settle. Checkout holds stock in depot-service BEFORE
+# the order row exists and every release is fail-open, so an order that was cancelled or voided with a
+# lost release, or never written (the reserve committed after order-service had timed out), left its
+# hold ACTIVE for good; each one lowers sellable stock for ever, and nothing gave one back (the 14 Dec
+# outage left two). Hourly at :35, after expire-abandoned (:05) has cancelled and released its own.
+# Asks order-service about every hold older than DEPOT_HOLD_RECONCILE_MINUTES (60), the 500 oldest
+# orders a round, and releases the holds of a CANCELLED or VOIDED order or of one order-service
+# answers it does not have. A DELIVERED/COMPLETED order's hold is never released (the goods left, the
+# consume failed): it is counted and logged. An unreadable answer releases nothing and reads as a
+# failed round. A hold is released by a compare-and-set on ACTIVE, so a double run changes nothing.
+35 * * * * sh /scripts/sweep.sh inventory/internal/reconcile-holds depot:3007
+
 # HD-7: depot-service's own webhook outbox (the first event: a calon mitra submitted a franchise
 # application). Each event is sent once the moment it is saved; this re-sends any admin-service did
 # not take. Every 10 minutes like delivery-service's webhook-outbox job, under its own name: the

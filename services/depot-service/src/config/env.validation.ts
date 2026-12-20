@@ -75,6 +75,10 @@ export const envValidationSchema = Joi.object({
   // Manager approval queue: value changes at/under this rupiah amount auto-pass without a
   // manager decision (mirrors payout's expense auto-approve). Tune per business.
   APPROVAL_AUTO_PASS_IDR: Joi.number().integer().min(0).default(100000),
+  // INV-2: minutes a stock hold must have been ACTIVE before the hourly sweep asks order-service
+  // whether its order still exists. The hold is taken a moment BEFORE the order row is written, so
+  // the floor keeps a checkout still in flight from being read as "no such order".
+  DEPOT_HOLD_RECONCILE_MINUTES: Joi.number().integer().min(10).max(1440).default(60),
   // Shared service-to-service secret authenticating the low-stock alert call to crm's
   // internal notification endpoint. Blank = alerting disabled (fail-open).
   INTERNAL_SERVICE_KEY: internalServiceKey(),
