@@ -401,6 +401,15 @@ export class VoucherPrismaRepository implements VoucherRepository {
     tombstone?: { voucherId: string; voucherCode: string; customerId: string },
   ): Promise<VoucherRedemptionRecord | null> {
     return this.prisma.$transaction(async (tx) => {
+      if (tombstone) {
+        /*
+         * CHK-1: the voucher row first, then the order's slot, the order `redeemAtomic` takes
+         * them in. Taking the slot first deadlocked with a redeem still running: the tombstone
+         * holds the slot while its foreign key waits for the voucher row that redeem has locked
+         * FOR UPDATE, and the redeem waits for the slot. Postgres aborted one of the two.
+         */
+        await tx.$queryRaw`SELECT 1 FROM "vouchers" WHERE "id" = ${tombstone.voucherId} FOR UPDATE`;
+      }
       // Locked the same way `redeemAtomic` locks, and for the same reason: the counter and
       // the row must move together or a concurrent redemption reads a count that disagrees
       // with the rows behind it.

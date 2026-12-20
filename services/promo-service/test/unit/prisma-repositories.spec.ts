@@ -902,7 +902,13 @@ describe('VoucherPrismaRepository', () => {
         skipDuplicates: true,
       });
       expect(tx.voucherRedemption.findUnique).toHaveBeenCalledTimes(1);
-      expect(tx.$queryRaw).not.toHaveBeenCalled();
+      // The voucher row is locked before the slot is taken, the order redeemAtomic takes them in;
+      // the other way round deadlocked with a redeem still running (CI race, 2026-12-20).
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(tx.$queryRaw.mock.calls[0][0].join('')).toContain('FOR UPDATE');
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.voucherRedemption.createMany.mock.invocationCallOrder[0],
+      );
       expect(tx.$executeRaw).not.toHaveBeenCalled();
     });
 
