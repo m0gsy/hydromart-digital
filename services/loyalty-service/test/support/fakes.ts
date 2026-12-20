@@ -10,7 +10,7 @@ import {
   RewardAlreadyGrantedError,
 } from '../../src/domain/errors';
 import { MembershipTier } from '../../src/domain/membership';
-import { PointsTxnType } from '../../src/domain/points';
+import { PointsTxnType, REVERSED_BEFORE_EARN_REASON } from '../../src/domain/points';
 import { CustomerDirectory } from '../../src/application/ports/customer-directory.port';
 import { SettingsRepository } from '../../src/application/ports/settings.repository';
 import {
@@ -126,7 +126,12 @@ export class InMemoryLoyaltyRepository implements LoyaltyRepository {
     return { ...acc };
   }
 
-  async recordEarn(m: EarnMutation): Promise<LoyaltyAccountRecord> {
+  async recordEarn(m: EarnMutation): Promise<LoyaltyAccountRecord | null> {
+    // VOID-1: what the real repository decides under the order lock — an order that already
+    // has its reversal (or the tombstone standing in for one) earns nothing.
+    if (this.txns.some((t) => t.orderId === m.orderId && t.type === PointsTxnType.ADJUST)) {
+      return null;
+    }
     this.txns.push({
       id: randomUUID(),
       customerId: m.customerId,
@@ -174,8 +179,14 @@ export class InMemoryLoyaltyRepository implements LoyaltyRepository {
     page: number,
     limit: number,
   ): Promise<{ items: PointsTransactionRecord[]; total: number }> {
+    // VOID-1: the where-clause of the real query — a customer's history leaves out the
+    // zero-point row an order leaves when it was reversed before it earned.
     const all = this.txns
-      .filter((t) => t.customerId === customerId)
+      .filter(
+        (t) =>
+          t.customerId === customerId &&
+          !(t.type === PointsTxnType.ADJUST && t.orderId !== null && t.points === 0),
+      )
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const start = (page - 1) * limit;
     return { items: all.slice(start, start + limit).map((t) => ({ ...t })), total: all.length };
@@ -203,24 +214,32 @@ export class InMemoryLoyaltyRepository implements LoyaltyRepository {
       .map((t) => ({ ...t }));
   }
 
-  /** LOY-6/LOY-7: one reversal per order, balance floored, lifetime handed back. */
+  /**
+   * LOY-6/LOY-7: one reversal per order, balance floored, lifetime handed back. VOID-1: what the
+   * order earned is read here, as the real repository reads it under the order lock, and an order
+   * with no EARN yet gets the zero-point tombstone and no account change at all.
+   */
   async recordReversal(m: ReversalMutation): Promise<LoyaltyAccountRecord> {
-    const acc = this.accounts.find((x) => x.id === m.accountId)!;
+    const earn = this.txns.find((t) => t.orderId === m.orderId && t.type === PointsTxnType.EARN);
+    const acc = earn
+      ? this.accounts.find((x) => x.customerId === earn.customerId)!
+      : this.accounts.find((x) => x.id === m.accountId)!;
     const already = this.txns.some((t) => t.orderId === m.orderId && t.type === PointsTxnType.ADJUST);
     if (already) return { ...acc };
     this.txns.push({
       id: randomUUID(),
-      customerId: m.customerId,
+      customerId: earn?.customerId ?? m.customerId,
       type: PointsTxnType.ADJUST,
-      points: -m.points,
+      points: earn ? -earn.points : 0,
       orderId: m.orderId,
-      reason: m.reason,
+      reason: earn ? m.reason : REVERSED_BEFORE_EARN_REASON,
       expiresAt: null,
       expired: false,
       createdAt: nextDate(),
     });
-    acc.pointsBalance = Math.max(0, acc.pointsBalance - m.points);
-    acc.lifetimePoints = Math.max(0, acc.lifetimePoints - m.points);
+    if (!earn) return { ...acc };
+    acc.pointsBalance = Math.max(0, acc.pointsBalance - earn.points);
+    acc.lifetimePoints = Math.max(0, acc.lifetimePoints - earn.points);
     acc.updatedAt = nextDate();
     return { ...acc };
   }

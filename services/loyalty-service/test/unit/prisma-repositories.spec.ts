@@ -15,7 +15,7 @@ import {
 } from '../../src/domain/errors';
 import { Prisma } from '../../prisma/generated/client';
 import { MembershipTier } from '../../src/domain/membership';
-import { PointsTxnType } from '../../src/domain/points';
+import { PointsTxnType, REVERSED_BEFORE_EARN_REASON } from '../../src/domain/points';
 
 // Unit-tests the loyalty-service Prisma repositories against per-model jest.fn() mocks of
 // PrismaService. No real database: each test asserts the EXACT prisma call args and the
@@ -110,6 +110,53 @@ describe('LoyaltyPrismaRepository', () => {
     expiresAt: new Date('2026-07-01'),
     expired: false,
     createdAt: new Date('2026-01-01'),
+  });
+  // What the reversal reads for an order that did earn: the EARN row, with its own account.
+  const earnRow = () => ({ ...txnRow(), accountId: 'acc-1', points: 60, orderId: 'ord-9' });
+  const earnInput = {
+    accountId: 'acc-1',
+    customerId: 'cust-1',
+    points: 100,
+    reason: null,
+    lifetimeDelta: 100,
+    orderId: 'ord-1',
+    expiresAt: new Date('2026-07-01'),
+  };
+  const reversalInput = {
+    accountId: 'acc-1',
+    customerId: 'cust-1',
+    orderId: 'ord-9',
+    reason: 'sale voided',
+  };
+
+  /*
+   * VOID-1: an earn and a reversal each run as ONE interactive transaction under the order lock.
+   * `$transaction(fn)` runs `fn` against this double, so a test sees every statement of the
+   * transaction, in order, and what each one answered. `earn` / `adjust` are the rows the
+   * order's EARN / ADJUST lookups find (none when omitted).
+   */
+  function interactiveTx(rows: { earn?: object | null; adjust?: object | null } = {}) {
+    const tx = {
+      $executeRaw: jest.fn(async (..._args: unknown[]) => 1),
+      pointsTransaction: {
+        findUnique: jest.fn(
+          async (args: { where: { orderId_type: { type: string } } }) =>
+            (args.where.orderId_type.type === 'EARN' ? rows.earn : rows.adjust) ?? null,
+        ),
+        create: jest.fn(async (_args: unknown) => ({})),
+        updateMany: jest.fn(async (_args: unknown) => ({ count: 1 })),
+      },
+      loyaltyAccount: { update: jest.fn(async (_args: unknown) => accountRow()) },
+    };
+    $transaction.mockImplementationOnce(async (fn: unknown) =>
+      (fn as (client: typeof tx) => Promise<unknown>)(tx),
+    );
+    return tx;
+  }
+  /** A tagged-template call split back into its SQL (values shown as `?`) and its values. */
+  const sqlOf = (call: unknown[]) => ({
+    text: (call[0] as TemplateStringsArray).join('?'),
+    values: call.slice(1),
   });
 
   beforeEach(() => jest.clearAllMocks());
@@ -248,20 +295,12 @@ describe('LoyaltyPrismaRepository', () => {
   });
 
   it('records an earn atomically: ledger insert + account totals in one transaction', async () => {
-    pointsTransaction.create.mockReturnValue('ledger-op' as never);
-    loyaltyAccount.update.mockReturnValue(accountRow() as never);
-    const out = await repo.recordEarn({
-      accountId: 'acc-1',
-      customerId: 'cust-1',
-      points: 100,
-      reason: null,
-      lifetimeDelta: 100,
-      orderId: 'ord-1',
-      expiresAt: new Date('2026-07-01'),
-    });
-    expect(out.tier).toBe(MembershipTier.GOLD);
+    const tx = interactiveTx();
+    const out = await repo.recordEarn(earnInput);
+    expect(out?.tier).toBe(MembershipTier.GOLD);
     expect($transaction).toHaveBeenCalledTimes(1);
-    expect(pointsTransaction.create).toHaveBeenCalledWith({
+    expect(typeof $transaction.mock.calls[0][0]).toBe('function');
+    expect(tx.pointsTransaction.create).toHaveBeenCalledWith({
       data: {
         accountId: 'acc-1',
         customerId: 'cust-1',
@@ -273,10 +312,50 @@ describe('LoyaltyPrismaRepository', () => {
       },
     });
     // H-2: deltas the database applies, not absolutes computed from a stale read.
-    expect(loyaltyAccount.update).toHaveBeenCalledWith({
+    expect(tx.loyaltyAccount.update).toHaveBeenCalledWith({
       where: { id: 'acc-1' },
       data: { pointsBalance: { increment: 100 }, lifetimePoints: { increment: 100 } },
     });
+  });
+
+  /*
+   * VOID-1. A void that reached loyalty before its award found no EARN, did nothing and left
+   * no trace, so the award — still in flight from the outbox — landed afterwards and kept the
+   * points of a sale that was undone. The void now leaves a tombstone (below); the earn looks
+   * for it under the order lock, in the same transaction as its own write.
+   */
+  it('VOID-1: refuses an earn for an order that was reversed first, and writes nothing', async () => {
+    const tx = interactiveTx({ adjust: { id: 'tomb-1' } });
+    await expect(repo.recordEarn(earnInput)).resolves.toBeNull();
+    // The reversal slot of THIS order — the row a real reversal and a tombstone both occupy.
+    expect(tx.pointsTransaction.findUnique).toHaveBeenCalledWith({
+      where: { orderId_type: { orderId: 'ord-1', type: PointsTxnType.ADJUST } },
+      select: { id: true },
+    });
+    expect(tx.pointsTransaction.create).not.toHaveBeenCalled();
+    expect(tx.loyaltyAccount.update).not.toHaveBeenCalled();
+  });
+
+  // The lock is the whole point: `@@unique([orderId, type])` cannot stop an EARN and the ADJUST
+  // that undoes it, because they are different types. Both paths must contend on the SAME key,
+  // and nothing may be read or written before the lock is held.
+  it('VOID-1: earn and reversal take the same order lock before they read or write anything', async () => {
+    loyaltyAccount.findUniqueOrThrow.mockResolvedValue(accountRow());
+    const earnTx = interactiveTx();
+    await repo.recordEarn({ ...earnInput, orderId: 'ord-9' });
+    const reverseTx = interactiveTx({ earn: earnRow() });
+    await repo.recordReversal(reversalInput);
+
+    const keys = [earnTx, reverseTx].map((tx) => {
+      const lock = sqlOf(tx.$executeRaw.mock.calls[0]);
+      expect(lock.text).toContain('pg_advisory_xact_lock(hashtextextended(?, 0))');
+      const lockedAt = tx.$executeRaw.mock.invocationCallOrder[0];
+      expect(lockedAt).toBeLessThan(tx.pointsTransaction.findUnique.mock.invocationCallOrder[0]);
+      expect(lockedAt).toBeLessThan(tx.pointsTransaction.create.mock.invocationCallOrder[0]);
+      return lock.values;
+    });
+    expect(keys[0]).toEqual(['loyalty-order:ord-9']);
+    expect(keys[1]).toEqual(keys[0]);
   });
 
   /*
@@ -293,17 +372,9 @@ describe('LoyaltyPrismaRepository', () => {
     $transaction.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }));
     loyaltyAccount.findUniqueOrThrow.mockResolvedValue(accountRow() as never);
 
-    const out = await repo.recordEarn({
-      accountId: 'acc-1',
-      customerId: 'cust-1',
-      points: 100,
-      reason: null,
-      lifetimeDelta: 100,
-      orderId: 'ord-1',
-      expiresAt: new Date('2026-07-01'),
-    });
+    const out = await repo.recordEarn(earnInput);
 
-    expect(out.tier).toBe(MembershipTier.GOLD);
+    expect(out?.tier).toBe(MembershipTier.GOLD);
     expect(loyaltyAccount.findUniqueOrThrow).toHaveBeenCalledWith({ where: { id: 'acc-1' } });
   });
 
@@ -388,13 +459,19 @@ describe('LoyaltyPrismaRepository', () => {
     const out = await repo.listTransactions('cust-1', 2, 10);
     expect(out.total).toBe(1);
     expect(out.items[0].type).toBe(PointsTxnType.EARN);
+    // VOID-1: the same where on the page and on its total, so the count never includes a row
+    // the page leaves out.
+    const where = {
+      customerId: 'cust-1',
+      NOT: { type: PointsTxnType.ADJUST, orderId: { not: null }, points: 0 },
+    };
     expect(pointsTransaction.findMany).toHaveBeenCalledWith({
-      where: { customerId: 'cust-1' },
+      where,
       orderBy: { createdAt: 'desc' },
       skip: 10,
       take: 10,
     });
-    expect(pointsTransaction.count).toHaveBeenCalledWith({ where: { customerId: 'cust-1' } });
+    expect(pointsTransaction.count).toHaveBeenCalledWith({ where });
   });
 
   /*
@@ -405,14 +482,12 @@ describe('LoyaltyPrismaRepository', () => {
    */
   it('reverses an order once: ledger row keyed on the order, balance and lifetime both given back', async () => {
     loyaltyAccount.findUniqueOrThrow.mockResolvedValue(accountRow());
-    await repo.recordReversal({
-      accountId: 'acc-1',
-      customerId: 'cust-1',
-      orderId: 'ord-9',
-      points: 60,
-      reason: 'sale voided',
+    const tx = interactiveTx({ earn: earnRow() });
+    await repo.recordReversal(reversalInput);
+    expect(tx.pointsTransaction.findUnique).toHaveBeenCalledWith({
+      where: { orderId_type: { orderId: 'ord-9', type: PointsTxnType.EARN } },
     });
-    expect(pointsTransaction.create).toHaveBeenCalledWith({
+    expect(tx.pointsTransaction.create).toHaveBeenCalledWith({
       data: {
         accountId: 'acc-1',
         customerId: 'cust-1',
@@ -422,28 +497,64 @@ describe('LoyaltyPrismaRepository', () => {
         reason: 'sale voided',
       },
     });
-    const sql = $executeRaw.mock.calls.at(-1)![0].join('');
-    expect(sql).toContain('GREATEST(0, "pointsBalance" -');
-    expect(sql).toContain('GREATEST(0, "lifetimePoints" -');
+    // The debit is the EARN's own points, read under the lock, not a figure the caller supplied.
+    const debit = sqlOf(tx.$executeRaw.mock.calls.at(-1)!);
+    expect(debit.text).toContain('GREATEST(0, "pointsBalance" - ?');
+    expect(debit.text).toContain('GREATEST(0, "lifetimePoints" - ?');
+    expect(debit.values).toEqual([60, 60, 'acc-1']);
   });
 
   // S3: the sweep must never debit a lot the void already took back.
   it('S3: a reversal closes the order EARN lot in the same transaction', async () => {
     loyaltyAccount.findUniqueOrThrow.mockResolvedValue(accountRow());
-    pointsTransaction.updateMany.mockClear();
-    await repo.recordReversal({
-      accountId: 'acc-1',
-      customerId: 'cust-1',
-      orderId: 'ord-9',
-      points: 60,
-      reason: 'sale voided',
-    });
-    expect(pointsTransaction.updateMany).toHaveBeenCalledWith({
+    const tx = interactiveTx({ earn: earnRow() });
+    await repo.recordReversal(reversalInput);
+    expect(tx.pointsTransaction.updateMany).toHaveBeenCalledWith({
       where: { orderId: 'ord-9', type: PointsTxnType.EARN, expired: false },
       data: { expired: true },
     });
-    const ops = $transaction.mock.calls.at(-1)![0] as unknown[];
-    expect(ops).toHaveLength(3);
+    // One interactive transaction holds the ledger row, the lot and the balance together.
+    expect($transaction).toHaveBeenCalledTimes(1);
+    expect(typeof $transaction.mock.calls[0][0]).toBe('function');
+  });
+
+  // LOY-7: the EARN row names its owner. When the void's own look missed an award that landed a
+  // moment ago, the caller's account is the wrong one and must not be debited or answered with.
+  it('LOY-7: debits the account on the EARN row, not the one the caller named', async () => {
+    loyaltyAccount.findUniqueOrThrow.mockResolvedValue(accountRow());
+    const tx = interactiveTx({ earn: earnRow() });
+    await repo.recordReversal({ ...reversalInput, accountId: 'acc-other', customerId: 'cust-other' });
+    expect(tx.pointsTransaction.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ accountId: 'acc-1', customerId: 'cust-1', points: -60 }),
+    });
+    expect(sqlOf(tx.$executeRaw.mock.calls.at(-1)!).values).toEqual([60, 60, 'acc-1']);
+    expect(loyaltyAccount.findUniqueOrThrow).toHaveBeenCalledWith({ where: { id: 'acc-1' } });
+  });
+
+  /*
+   * VOID-1. With no EARN yet the void leaves a tombstone: the same ADJUST row kind a real
+   * reversal writes (so `@@unique([orderId, type])` still keeps it to one row per order and a
+   * replay still collides), carrying zero points and no account change of any kind.
+   */
+  it('VOID-1: with no EARN yet, leaves a zero-point tombstone and touches no account column', async () => {
+    loyaltyAccount.findUniqueOrThrow.mockResolvedValue(accountRow());
+    const tx = interactiveTx({ earn: null });
+    await expect(repo.recordReversal(reversalInput)).resolves.toMatchObject({ id: 'acc-1' });
+    expect(tx.pointsTransaction.create).toHaveBeenCalledTimes(1);
+    expect(tx.pointsTransaction.create).toHaveBeenCalledWith({
+      data: {
+        accountId: 'acc-1',
+        customerId: 'cust-1',
+        type: PointsTxnType.ADJUST,
+        orderId: 'ord-9',
+        points: 0,
+        reason: REVERSED_BEFORE_EARN_REASON,
+      },
+    });
+    // The lock is the only raw statement: no balance, lifetime or tier write, no lot to close.
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.pointsTransaction.updateMany).not.toHaveBeenCalled();
+    expect(tx.loyaltyAccount.update).not.toHaveBeenCalled();
   });
 
   it('treats a repeated void as a no-op and answers with the account as it stands', async () => {
@@ -454,29 +565,29 @@ describe('LoyaltyPrismaRepository', () => {
         clientVersion: 'test',
       }),
     );
-    await expect(
-      repo.recordReversal({
-        accountId: 'acc-1',
-        customerId: 'cust-1',
-        orderId: 'ord-9',
-        points: 60,
-        reason: 'sale voided',
+    await expect(repo.recordReversal(reversalInput)).resolves.toMatchObject({ id: 'acc-1' });
+  });
+
+  // The same replay, met where it really happens: the ADJUST slot of the order is taken, so the
+  // INSERT inside the transaction collides — for a tombstone as much as for a real reversal.
+  it('VOID-1: a replayed tombstone collides inside the transaction and writes nothing more', async () => {
+    loyaltyAccount.findUniqueOrThrow.mockResolvedValue(accountRow());
+    const tx = interactiveTx({ earn: null });
+    tx.pointsTransaction.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('duplicate', {
+        code: 'P2002',
+        clientVersion: 'test',
       }),
-    ).resolves.toMatchObject({ id: 'acc-1' });
+    );
+    await expect(repo.recordReversal(reversalInput)).resolves.toMatchObject({ id: 'acc-1' });
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(loyaltyAccount.findUniqueOrThrow).toHaveBeenCalledWith({ where: { id: 'acc-1' } });
   });
 
   // Anything that is NOT the idempotency collision is a real fault and must surface.
   it('rethrows a write failure that is not the duplicate', async () => {
     $transaction.mockRejectedValueOnce(new Error('connection lost'));
-    await expect(
-      repo.recordReversal({
-        accountId: 'acc-1',
-        customerId: 'cust-1',
-        orderId: 'ord-9',
-        points: 60,
-        reason: 'sale voided',
-      }),
-    ).rejects.toThrow('connection lost');
+    await expect(repo.recordReversal(reversalInput)).rejects.toThrow('connection lost');
   });
 
   // LOY-8: a lot with nothing left to take is still closed, or every sweep finds it again.

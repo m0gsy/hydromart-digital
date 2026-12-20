@@ -188,6 +188,11 @@ export class LoyaltyService {
    * nothing but still reads as handled. `depotId` (the order's depot, when the caller
    * has it) resolves a per-depot override of the earn rate / expiry window; omitted
    * means GLOBAL-only, matching pre-settings behavior.
+   *
+   * VOID-1: an order that was reversed before its points were earned earns nothing. The
+   * award is an outbox delivery and can still be in flight when the void arrives; the
+   * repository refuses it under the order lock, and it answers like a sub-threshold order
+   * (a success with 0 points) so the outbox row is finished rather than retried forever.
    */
   async earnForOrder(
     customerId: string,
@@ -220,6 +225,10 @@ export class LoyaltyService {
       expiresAt: expiryFrom(new Date(), this.config.pointExpiryMonths(depotId)),
       lifetimeDelta: points,
     });
+    if (!updated) {
+      this.logger.warn(`Earn refused: order ${orderId} was reversed before its points were earned`);
+      return { account, pointsEarned: 0, alreadyEarned: false, tierUpgradedTo: null };
+    }
     const retiered = await this.retier(updated);
     return {
       account: retiered,
@@ -241,16 +250,23 @@ export class LoyaltyService {
    * Scoped by order rather than by an amount the caller supplies: this service owns the
    * per-depot earn rate, so it is the only place that knows what the order actually earned,
    * and a caller recomputing it would claw back the wrong number at every depot that
-   * overrode the rate. A sale that never earned (anonymous, or below the threshold) is a
-   * no-op, not an error.
+   * overrode the rate. A sale that never earned (below the threshold) is not an error.
+   *
+   * VOID-1: but "no EARN yet" is not a silent no-op. The award is an outbox delivery and may
+   * still be in flight; a void that left no trace let it land afterwards and keep the points
+   * of a sale that was undone. The repository leaves a zero-point tombstone for the order
+   * instead, and `earnForOrder` refuses an order that has one. A sale that will never earn
+   * gets one too (it looks the same as a late award), hidden from the customer's history.
    */
   async reverseEarnForOrder(
     customerId: string,
     orderId: string,
     reason: string,
   ): Promise<LoyaltyAccountRecord> {
+    // VOID-1: this read only picks the account. `recordReversal` decides what the order
+    // earned again under the order lock, because an award can land in between.
     const earn = await this.repo.findEarnByOrder(orderId);
-    if (!earn || earn.points <= 0) {
+    if (earn && earn.points <= 0) {
       return this.getAccount(customerId);
     }
     /*
@@ -259,9 +275,10 @@ export class LoyaltyService {
      * The caller named both the order and the customer, and nothing checked that they
      * matched — so a call naming somebody else's order debited whoever the body said. The
      * ledger already records who earned those points; it is the only answer that can be
-     * wrong in only one way.
+     * wrong in only one way. With no EARN there is nothing to be wrong about: the caller's
+     * customer is where the tombstone goes.
      */
-    const owner = earn.customerId;
+    const owner = earn?.customerId ?? customerId;
     const account = await this.getAccount(owner);
     /*
      * LOY-6 + LOY-7: one reversal per order, and it undoes the whole of what the sale did.
@@ -277,7 +294,6 @@ export class LoyaltyService {
       accountId: account.id,
       customerId: owner,
       orderId,
-      points: earn.points,
       reason,
     });
     return this.retier(updated);

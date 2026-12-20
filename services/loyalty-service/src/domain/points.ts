@@ -13,6 +13,13 @@ export enum PointsTxnType {
 }
 
 /**
+ * VOID-1: the note on the zero-point ADJUST row an order leaves when it is reversed before its
+ * points were earned. A row for an order with `points: 0` is that tombstone — nothing else
+ * writes one — and `recordEarn` refuses the award that is still on its way.
+ */
+export const REVERSED_BEFORE_EARN_REASON = 'Order reversed before its points were earned';
+
+/**
  * Points earned for an order (BR-013): one point per `earnRateRupiah` of the order
  * subtotal, floored. Only the product subtotal earns — delivery fees do not.
  */

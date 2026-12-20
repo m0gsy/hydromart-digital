@@ -46,14 +46,19 @@ export interface AccountMutation {
   idempotencyKey?: string | null;
 }
 
-/** LOY-6/LOY-7: undoing exactly what one order awarded, once. */
+/**
+ * LOY-6/LOY-7: undoing exactly what one order awarded, once.
+ *
+ * VOID-1: no amount travels here. The repository reads the order's EARN itself, under the order
+ * lock, because the answer it acts on is the one standing at that moment, not the one the
+ * service saw a round trip earlier.
+ */
 export interface ReversalMutation {
+  /** Where the zero-point tombstone goes when the order has not earned yet. An EARN names its own owner. */
   accountId: string;
   customerId: string;
   /** The reversed order. Keys the row, so a retried void is a no-op, not a second debit. */
   orderId: string;
-  /** Positive magnitude of the EARN being taken back. */
-  points: number;
   reason: string | null;
 }
 
@@ -77,7 +82,11 @@ export interface LoyaltyRepository {
   /** Existing EARN entry for an order, used to make earning idempotent (BR-013). */
   findEarnByOrder(orderId: string): Promise<PointsTransactionRecord | null>;
 
-  recordEarn(mutation: EarnMutation): Promise<LoyaltyAccountRecord>;
+  /**
+   * VOID-1: null when the order was reversed before it earned, i.e. its tombstone is on file.
+   * Nothing is written then — the check and the write share one transaction and the order lock.
+   */
+  recordEarn(mutation: EarnMutation): Promise<LoyaltyAccountRecord | null>;
   recordAdjustment(
     mutation: AccountMutation & { type: PointsTxnType },
   ): Promise<LoyaltyAccountRecord>;
@@ -86,6 +95,10 @@ export interface LoyaltyRepository {
    * already spent are a debt the sale created, not a reason to refuse) and lifetime given
    * back with them, so a voided sale stops counting towards a tier. Idempotent on the
    * order: a repeat returns the account untouched.
+   *
+   * VOID-1: an order that has not earned yet gets a zero-point tombstone instead (same ADJUST
+   * row kind, so the same one-per-order index), which touches no account column and which
+   * `recordEarn` then refuses. Which of the two happens is read under the order lock.
    */
   recordReversal(mutation: ReversalMutation): Promise<LoyaltyAccountRecord>;
   /** Void a referral grant once; reserve its key even when the grant is still in flight. */
