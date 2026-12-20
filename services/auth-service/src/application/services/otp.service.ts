@@ -52,6 +52,7 @@ export class OtpService {
     customer: Customer,
     purpose: OtpPurpose,
     deliverTo?: string,
+    requestIp: string | null = null,
   ): Promise<OtpChallengeResult> {
     const policy = this.config.otpPolicy;
     const now = this.clock.now();
@@ -79,11 +80,23 @@ export class OtpService {
     // cannot be raced. A fixed-code number is uncapped: nothing is sent to it, so there is no SMS
     // for the cap to protect, and the Play reviewer (and the deploy smoke test) sign in as often
     // as they like.
+    //
+    // AUTH-1 (20 Dec): and a smaller cap per (number, requesting address), so one address cannot
+    // spend the number's whole day. The column is 64 wide; an address never is, but a header is
+    // whatever the caller sent.
     const issued = await this.otpTokens.issueExclusive(
-      { customerId: customer.id, purpose, codeHash, expiresAt, targetPhone: deliverTo ?? null },
+      {
+        customerId: customer.id,
+        purpose,
+        codeHash,
+        expiresAt,
+        targetPhone: deliverTo ?? null,
+        requestIp: requestIp?.slice(0, 64) || null,
+      },
       policy.resendCooldownSeconds,
       now,
       fixed ? Number.POSITIVE_INFINITY : policy.dailyMaxPerNumber,
+      fixed ? Number.POSITIVE_INFINITY : policy.dailyMaxPerNumberIp,
     );
     if ('cooldownRemaining' in issued) {
       throw new OtpResendCooldownError(issued.cooldownRemaining);

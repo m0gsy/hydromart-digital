@@ -35,6 +35,7 @@ describeRace('OTP resend on real Postgres', () => {
             60,
             now,
             10,
+            10,
           ),
         ),
       );
@@ -69,6 +70,7 @@ describeRace('OTP resend on real Postgres', () => {
           60,
           now,
           2,
+          2,
         ),
       ),
     );
@@ -76,5 +78,53 @@ describeRace('OTP resend on real Postgres', () => {
     expect(outs.filter((o) => 'token' in o)).toHaveLength(2);
     expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(2);
     expect(await prisma.otpToken.count({ where: { customerId: customer.id } })).toBe(2);
+  });
+
+  /*
+   * AUTH-1 (20 Dec). One address asking for all four purposes at once: the per-address count is
+   * read under the same customer lock, so exactly its share gets in, while the per-number cap
+   * still has room for the owner's own address.
+   */
+  it('four purposes at once from one address cannot get past its share', async () => {
+    const customer = await prisma.customer.create({
+      data: { phone: `+62${Math.floor(Math.random() * 1e10)}` },
+    });
+    const now = new Date();
+    const res = await race(
+      Object.values(OtpPurpose).map((purpose) => () =>
+        repo.issueExclusive(
+          {
+            customerId: customer.id,
+            purpose,
+            codeHash: randomUUID(),
+            expiresAt: new Date(now.getTime() + 300_000),
+            requestIp: '203.0.113.9',
+          },
+          60,
+          now,
+          30,
+          2,
+        ),
+      ),
+    );
+    const outs = res.map((r) => (r as PromiseFulfilledResult<Record<string, unknown>>).value);
+    expect(outs.filter((o) => 'token' in o)).toHaveLength(2);
+    expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(2);
+
+    // The owner, from another address, is not locked out by the stranger's two.
+    const own = await repo.issueExclusive(
+      {
+        customerId: customer.id,
+        purpose: OtpPurpose.LOGIN,
+        codeHash: randomUUID(),
+        expiresAt: new Date(now.getTime() + 300_000),
+        requestIp: '198.51.100.4',
+      },
+      0,
+      now,
+      30,
+      2,
+    );
+    expect('token' in own).toBe(true);
   });
 });

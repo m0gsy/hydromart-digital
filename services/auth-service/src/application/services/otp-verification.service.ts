@@ -116,7 +116,7 @@ export class OtpVerificationService {
       throw new CustomerNotFoundError('No account is registered with this phone number.');
     }
 
-    const challenge = await this.otp.issue(customer, command.purpose);
+    const challenge = await this.otp.issue(customer, command.purpose, undefined, command.context.ipAddress);
 
     await this.audit.record({
       customerId: customer.id,
