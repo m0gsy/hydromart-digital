@@ -44,6 +44,11 @@ export interface ReservationRecord {
   status: ReservationStatus;
 }
 
+/** INV-2: a hold the sweep looks at, with the depot whose shelf it holds stock on. */
+export interface StaleHoldRecord extends ReservationRecord {
+  depotId: string;
+}
+
 export interface StockMovementRecord {
   id: string;
   itemId: string;
@@ -258,10 +263,11 @@ export interface InventoryRepository {
   ): Promise<{ shortfalls: { itemId: string; requested: number; available: number }[] }>;
   /**
    * INV-2: the ACTIVE holds older than `olderThan` that belong to the `maxOrders` oldest orders
-   * holding any, oldest first. Only holds that old: a younger hold of the same order is not
-   * listed, so nothing that fresh can be released by a caller walking this list.
+   * holding any, oldest first, each with the depot its stock line belongs to. Only holds that
+   * old: a younger hold of the same order is not listed, so nothing that fresh can be released
+   * by a caller walking this list.
    */
-  listStaleHolds(olderThan: Date, maxOrders: number): Promise<ReservationRecord[]>;
+  listStaleHolds(olderThan: Date, maxOrders: number): Promise<StaleHoldRecord[]>;
   /** Release an ACTIVE hold (cancel): status -> RELEASED, reserved -= quantity. Idempotent no-op otherwise. */
   releaseReservation(itemId: string, orderId: string): Promise<void>;
   /** Convert an ACTIVE hold on completion: status -> CONSUMED, reserved -= quantity. Idempotent no-op otherwise. */

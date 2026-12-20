@@ -21,6 +21,7 @@ import {
   InventoryRepository,
   RecordMovementData,
   ReservationRecord,
+  StaleHoldRecord,
   StockMovementRecord,
   StockSnapshotRow,
   UpdateInventoryItemData,
@@ -678,7 +679,7 @@ export class InventoryPrismaRepository implements InventoryRepository {
     await this.settleReservation(itemId, orderId, ReservationStatus.CONSUMED);
   }
 
-  async listStaleHolds(olderThan: Date, maxOrders: number): Promise<ReservationRecord[]> {
+  async listStaleHolds(olderThan: Date, maxOrders: number): Promise<StaleHoldRecord[]> {
     const stale = { status: ReservationStatus.ACTIVE, createdAt: { lt: olderThan } };
     // The oldest orders first, one row each; the holds themselves are read in a second step so
     // an order with several lines comes back whole.
@@ -693,7 +694,11 @@ export class InventoryPrismaRepository implements InventoryRepository {
     const rows = await this.prisma.stockReservation.findMany({
       where: { ...stale, orderId: { in: oldest.map((o) => o.orderId) } },
       orderBy: { createdAt: 'asc' },
+      include: { item: { select: { depotId: true } } },
     });
-    return rows.map((r) => this.toReservation(r as ReservationRow));
+    return rows.map(({ item, ...row }) => ({
+      ...this.toReservation(row as ReservationRow),
+      depotId: item.depotId,
+    }));
   }
 }

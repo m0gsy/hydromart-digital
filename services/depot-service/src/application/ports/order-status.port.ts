@@ -1,6 +1,13 @@
 /** order-service's `internal/values` refuses more ids than this in one call (its DTO's ArrayMaxSize). */
 export const ORDER_STATUS_BATCH = 500;
 
+/** What order-service says about one order that exists. */
+export interface OrderState {
+  status: string;
+  /** The depot the order sits at now; null while it is routed to none. */
+  depotId: string | null;
+}
+
 /**
  * INV-2: what order-service says about a batch of orders, for the hold sweep.
  *
@@ -10,5 +17,5 @@ export const ORDER_STATUS_BATCH = 500;
  * difference is all that stands between "no such order" and releasing every hold in the network.
  */
 export interface OrderStatusPort {
-  statuses(orderIds: readonly string[]): Promise<Map<string, string> | null>;
+  statuses(orderIds: readonly string[]): Promise<Map<string, OrderState> | null>;
 }

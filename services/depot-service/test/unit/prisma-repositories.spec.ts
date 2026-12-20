@@ -2905,9 +2905,9 @@ describe('InventoryPrismaRepository', () => {
       stockReservation.findMany
         .mockResolvedValueOnce([{ orderId: 'o-1' }, { orderId: 'o-2' }])
         .mockResolvedValueOnce([
-          { id: 'rs-1', itemId: 'it-1', orderId: 'o-1', quantity: 2, status: 'ACTIVE' },
-          { id: 'rs-2', itemId: 'it-2', orderId: 'o-1', quantity: 1, status: 'ACTIVE' },
-          { id: 'rs-3', itemId: 'it-1', orderId: 'o-2', quantity: 3, status: 'ACTIVE' },
+          { id: 'rs-1', itemId: 'it-1', orderId: 'o-1', quantity: 2, status: 'ACTIVE', item: { depotId: 'd-1' } },
+          { id: 'rs-2', itemId: 'it-2', orderId: 'o-1', quantity: 1, status: 'ACTIVE', item: { depotId: 'd-2' } },
+          { id: 'rs-3', itemId: 'it-1', orderId: 'o-2', quantity: 3, status: 'ACTIVE', item: { depotId: 'd-1' } },
         ]);
 
       const out = await repo.listStaleHolds(cutoff, 50);
@@ -2922,12 +2922,15 @@ describe('InventoryPrismaRepository', () => {
       expect(stockReservation.findMany).toHaveBeenNthCalledWith(2, {
         where: { ...stale, orderId: { in: ['o-1', 'o-2'] } },
         orderBy: { createdAt: 'asc' },
+        include: { item: { select: { depotId: true } } },
       });
-      expect(out.map((h) => [h.id, h.orderId, h.quantity, h.status])).toEqual([
-        ['rs-1', 'o-1', 2, ReservationStatus.ACTIVE],
-        ['rs-2', 'o-1', 1, ReservationStatus.ACTIVE],
-        ['rs-3', 'o-2', 3, ReservationStatus.ACTIVE],
+      expect(out.map((h) => [h.id, h.orderId, h.quantity, h.status, h.depotId])).toEqual([
+        ['rs-1', 'o-1', 2, ReservationStatus.ACTIVE, 'd-1'],
+        ['rs-2', 'o-1', 1, ReservationStatus.ACTIVE, 'd-2'],
+        ['rs-3', 'o-2', 3, ReservationStatus.ACTIVE, 'd-1'],
       ]);
+      // The joined line itself does not leak into the record.
+      expect(out[0]).not.toHaveProperty('item');
     });
 
     it('with no stale hold it stops after the first read', async () => {

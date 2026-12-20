@@ -1,6 +1,10 @@
 import { Logger } from '@nestjs/common';
 
-import { OrderStatusPort, ORDER_STATUS_BATCH } from '../../src/application/ports/order-status.port';
+import {
+  OrderState,
+  OrderStatusPort,
+  ORDER_STATUS_BATCH,
+} from '../../src/application/ports/order-status.port';
 import { HoldReconcileService } from '../../src/application/services/hold-reconcile.service';
 import { InventoryItemType, ReservationStatus } from '../../src/domain/inventory';
 import { buildTestConfig, InMemoryInventoryRepository } from '../support/fakes';
@@ -8,15 +12,23 @@ import { buildTestConfig, InMemoryInventoryRepository } from '../support/fakes';
 /** An order-service that answers what the test tells it to, and remembers what it was asked. */
 class FakeOrderStatus implements OrderStatusPort {
   asked: string[][] = [];
-  /** null = unreadable. Otherwise one entry per order that exists; an id left out does not exist. */
+  /** null = unreadable. Otherwise one status per order that exists; an id left out does not exist. */
   answer: Map<string, string> | null = new Map();
+  /** Where an order sits now; one not named here sits at depot-1, where `line` puts stock. */
+  depots = new Map<string, string | null>();
   /** Runs while the sweep is waiting for the answer: whatever else happens in the meantime. */
   meanwhile: () => Promise<void> = async () => undefined;
 
-  async statuses(orderIds: readonly string[]): Promise<Map<string, string> | null> {
+  async statuses(orderIds: readonly string[]): Promise<Map<string, OrderState> | null> {
     this.asked.push([...orderIds]);
     await this.meanwhile();
-    return this.answer;
+    if (!this.answer) return null;
+    return new Map(
+      [...this.answer].map(([id, status]) => [
+        id,
+        { status, depotId: this.depots.has(id) ? (this.depots.get(id) ?? null) : 'depot-1' },
+      ]),
+    );
   }
 }
 
@@ -55,9 +67,9 @@ describe('HoldReconcileService (INV-2)', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  const line = (productId: string) =>
+  const line = (productId: string, depotId = 'depot-1') =>
     repo.create({
-      depotId: 'depot-1',
+      depotId,
       itemType: InventoryItemType.PRODUK,
       productId,
       label: 'Air',
@@ -159,6 +171,77 @@ describe('HoldReconcileService (INV-2)', () => {
     expect(statusOf('o-live')).toEqual([ReservationStatus.ACTIVE]);
     expect(reserved()).toBe(3);
     expect(error).not.toHaveBeenCalled();
+  });
+
+  // A reroute reserves at the new depot, moves the order, then releases the old hold fail-open.
+  // A release lost there leaves the old depot's hold behind, and nothing there will ever settle it.
+  describe('an order rerouted to another depot', () => {
+    let there: string;
+    beforeEach(async () => {
+      there = (await line('p-1', 'depot-2')).id;
+    });
+    const reservedOn = (id: string) => repo.items.find((i) => i.id === id)!.reserved;
+
+    it('releases the hold left on the depot it moved away from, and keeps the one at its new depot', async () => {
+      hold('o-moved', 3, 120);
+      hold('o-moved', 2, 120, there);
+      orders.answer = new Map([['o-moved', 'CONFIRMED']]);
+      orders.depots.set('o-moved', 'depot-2');
+
+      expect(await svc.reconcile(NOW)).toEqual(round({ orders: 1, kept: 1 }));
+
+      expect(statusOf('o-moved')).toEqual([ReservationStatus.RELEASED, ReservationStatus.ACTIVE]);
+      expect(reserved()).toBe(0);
+      expect(reservedOn(there)).toBe(2);
+    });
+
+    // Before this, the old hold of an order completed at its new depot read as "stuck" every hour.
+    it('counts an order with nothing left at its own depot as released, not stuck', async () => {
+      hold('o-moved', 3, 120);
+      orders.answer = new Map([['o-moved', 'COMPLETED']]);
+      orders.depots.set('o-moved', 'depot-2');
+
+      expect(await svc.reconcile(NOW)).toEqual(round({ orders: 1, released: 1 }));
+
+      expect(reserved()).toBe(0);
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('still reports the stale hold at its own depot as stuck once the goods left', async () => {
+      hold('o-moved', 3, 120);
+      hold('o-moved', 2, 120, there);
+      orders.answer = new Map([['o-moved', 'COMPLETED']]);
+      orders.depots.set('o-moved', 'depot-2');
+
+      expect(await svc.reconcile(NOW)).toEqual(round({ orders: 1, stuck: 1 }));
+
+      expect(reserved()).toBe(0);
+      expect(reservedOn(there)).toBe(2);
+      expect(String(error.mock.calls[0][0])).toContain('on 1 line(s)');
+    });
+
+    it('a failed release counts the order as failed and leaves its holds for the next round', async () => {
+      hold('o-moved', 3, 120);
+      orders.answer = new Map([['o-moved', 'CONFIRMED']]);
+      orders.depots.set('o-moved', 'depot-2');
+      jest.spyOn(repo, 'releaseReservation').mockRejectedValueOnce(new Error('connection reset'));
+
+      expect(await svc.reconcile(NOW)).toEqual(round({ orders: 1, failed: 1, ok: false }));
+      expect(reserved()).toBe(3);
+
+      expect(await svc.reconcile(NOW)).toEqual(round({ orders: 1, released: 1 }));
+      expect(reserved()).toBe(0);
+    });
+
+    it('an order routed to no depot is not "away" from anywhere: its holds stay', async () => {
+      hold('o-unrouted', 3, 120);
+      orders.answer = new Map([['o-unrouted', 'CREATED']]);
+      orders.depots.set('o-unrouted', null);
+
+      expect(await svc.reconcile(NOW)).toEqual(round({ orders: 1, kept: 1 }));
+
+      expect(reserved()).toBe(3);
+    });
   });
 
   it('ignores a hold younger than the threshold, and one that is exactly as old as it', async () => {

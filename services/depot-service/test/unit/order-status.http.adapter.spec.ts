@@ -44,12 +44,12 @@ describe('OrderStatusHttpAdapter (INV-2)', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it('asks the batch route with the internal key and maps each existing order to its status', async () => {
+  it('asks the batch route with the internal key and maps each existing order to its status and depot', async () => {
     fetchMock.mockResolvedValue(
       res({
         body: [
           { orderId: A, orderNumber: 'HM-1', totalIdr: 1, depotId: null, customerId: null, status: 'CANCELLED' },
-          { orderId: B, status: 'PREPARING' },
+          { orderId: B, status: 'PREPARING', depotId: 'depot-2' },
         ],
       }),
     );
@@ -58,8 +58,8 @@ describe('OrderStatusHttpAdapter (INV-2)', () => {
 
     expect(out).toEqual(
       new Map([
-        [A, 'CANCELLED'],
-        [B, 'PREPARING'],
+        [A, { status: 'CANCELLED', depotId: null }],
+        [B, { status: 'PREPARING', depotId: 'depot-2' }],
       ]),
     );
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -73,11 +73,11 @@ describe('OrderStatusHttpAdapter (INV-2)', () => {
   });
 
   it('an order the answer leaves out is absent from the map: that is how "no such order" reads', async () => {
-    fetchMock.mockResolvedValue(res({ body: [{ orderId: A, status: 'VOIDED' }] }));
+    fetchMock.mockResolvedValue(res({ body: [{ orderId: A, status: 'VOIDED', depotId: 'depot-1' }] }));
 
     const out = await new OrderStatusHttpAdapter(makeConfig()).statuses([A, B]);
 
-    expect(out).toEqual(new Map([[A, 'VOIDED']]));
+    expect(out).toEqual(new Map([[A, { status: 'VOIDED', depotId: 'depot-1' }]]));
     expect(out?.has(B)).toBe(false);
   });
 
@@ -92,14 +92,14 @@ describe('OrderStatusHttpAdapter (INV-2)', () => {
     fetchMock.mockResolvedValue(
       res({
         body: [
-          { orderId: A, status: 'CREATED' },
-          { orderId: B, status: 'CANCELLED' },
+          { orderId: A, status: 'CREATED', depotId: null },
+          { orderId: B, status: 'CANCELLED', depotId: null },
         ],
       }),
     );
 
     expect(await new OrderStatusHttpAdapter(makeConfig()).statuses([A])).toEqual(
-      new Map([[A, 'CREATED']]),
+      new Map([[A, { status: 'CREATED', depotId: null }]]),
     );
   });
 
@@ -124,12 +124,15 @@ describe('OrderStatusHttpAdapter (INV-2)', () => {
     ['a null body', res({ body: null })],
     ['a row that is null', res({ body: [null] })],
     ['a row that is not an object', res({ body: ['CANCELLED'] })],
-    ['a row without an id', res({ body: [{ status: 'CANCELLED' }] })],
-    ['a row without a status', res({ body: [{ orderId: A }] })],
-    ['a row with a status that is not text', res({ body: [{ orderId: A, status: 3 }] })],
+    ['a row without an id', res({ body: [{ status: 'CANCELLED', depotId: null }] })],
+    ['a row without a status', res({ body: [{ orderId: A, depotId: null }] })],
+    ['a row with a status that is not text', res({ body: [{ orderId: A, status: 3, depotId: null }] })],
+    // The depot decides whether a live order's hold is "away"; a row that cannot say is not trusted.
+    ['a row without a depot', res({ body: [{ orderId: A, status: 'CANCELLED' }] })],
+    ['a row with a depot that is not text', res({ body: [{ orderId: A, status: 'CREATED', depotId: 7 }] })],
     [
       'one good row and one bad one: the answer as a whole is not trusted',
-      res({ body: [{ orderId: A, status: 'CANCELLED' }, { orderId: B }] }),
+      res({ body: [{ orderId: A, status: 'CANCELLED', depotId: null }, { orderId: B }] }),
     ],
   ])('has no answer for %s', async (_label, response) => {
     fetchMock.mockResolvedValue(response);

@@ -30,6 +30,7 @@ import {
   InventoryRepository,
   RecordMovementData,
   ReservationRecord,
+  StaleHoldRecord,
   StockMovementRecord,
   StockSnapshotRow,
   UpdateInventoryItemData,
@@ -641,7 +642,7 @@ export class InMemoryInventoryRepository implements InventoryRepository {
     return this.settle(itemId, orderId, ReservationStatus.RELEASED) ? 'RELEASED' : 'NOTHING';
   }
   /** Same contract as the real read: the oldest `maxOrders` orders, only their holds older than `olderThan`. */
-  async listStaleHolds(olderThan: Date, maxOrders: number): Promise<ReservationRecord[]> {
+  async listStaleHolds(olderThan: Date, maxOrders: number): Promise<StaleHoldRecord[]> {
     const stale = this.reservations
       .filter((r) => r.status === ReservationStatus.ACTIVE && r.createdAt < olderThan)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
@@ -654,6 +655,7 @@ export class InMemoryInventoryRepository implements InventoryRepository {
         orderId: r.orderId,
         quantity: r.quantity,
         status: r.status,
+        depotId: this.items.find((i) => i.id === r.itemId)!.depotId,
       }));
   }
 }
