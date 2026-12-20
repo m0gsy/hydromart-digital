@@ -19,6 +19,7 @@ import {
   FakeMembership,
   FakeNotification,
   FakePaymentReversal,
+  FakePaymentsOfOrders,
   FakeProductCatalog,
   FakePromo,
   FakePromoAutoApply,
@@ -108,6 +109,7 @@ describe('a voided counter sale owes nothing (C3)', () => {
       shift,
       new FakePaymentReversal(),
       outbox,
+      new FakePaymentsOfOrders(),
     );
   });
 

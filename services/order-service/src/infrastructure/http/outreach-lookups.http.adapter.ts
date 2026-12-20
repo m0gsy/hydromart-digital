@@ -8,6 +8,8 @@ import {
 import { OrderConfigService } from '../../config/order-config.service';
 
 const TIMEOUT_MS = 5000;
+/** payment-service's `for-orders` refuses more than this many ids in one call (its ArrayMaxSize). */
+const PAYMENTS_BATCH = 100;
 
 async function postInternal(base: string, key: string, path: string, body: unknown, what: string): Promise<unknown> {
   if (!base || !key) throw new Error(`${what}: URL or internal key missing`);
@@ -45,19 +47,28 @@ export class PaymentsOfOrdersHttpAdapter implements PaymentsOfOrdersPort {
 
   async latestByOrder(orderIds: string[]): Promise<Map<string, OrderPaymentRow>> {
     const out = new Map<string, OrderPaymentRow>();
-    if (orderIds.length === 0) return out;
-    const rows = await postInternal(
-      this.config.paymentServiceUrl,
-      this.config.internalServiceKey,
-      '/api/v1/payments/for-orders',
-      { orderIds },
-      'payment-service',
-    );
-    if (!Array.isArray(rows)) throw new Error('payment-service answered something malformed');
-    for (const r of rows as (Record<string, unknown> | null)[]) {
-      // Newest first: the first row seen for an order is its current payment.
-      if (r && typeof r.orderId === 'string' && typeof r.method === 'string' && typeof r.status === 'string' && !out.has(r.orderId)) {
-        out.set(r.orderId, { orderId: r.orderId, method: r.method, status: r.status });
+    // Batches, because one call over the limit is refused whole (400), and a refused read is a
+    // read that says nothing about ANY of the orders in it. One batch failing fails the lot.
+    for (let i = 0; i < orderIds.length; i += PAYMENTS_BATCH) {
+      const rows = await postInternal(
+        this.config.paymentServiceUrl,
+        this.config.internalServiceKey,
+        '/api/v1/payments/for-orders',
+        { orderIds: orderIds.slice(i, i + PAYMENTS_BATCH) },
+        'payment-service',
+      );
+      if (!Array.isArray(rows)) throw new Error('payment-service answered something malformed');
+      for (const r of rows as (Record<string, unknown> | null)[]) {
+        // Newest first: the first row seen for an order is its current payment.
+        if (r && typeof r.orderId === 'string' && typeof r.method === 'string' && typeof r.status === 'string' && !out.has(r.orderId)) {
+          out.set(r.orderId, {
+            orderId: r.orderId,
+            method: r.method,
+            status: r.status,
+            // PAY-1: only a real receipt; a payment-service that does not send the field has none.
+            hasProof: typeof r.proofUrl === 'string' && r.proofUrl.length > 0,
+          });
+        }
       }
     }
     return out;

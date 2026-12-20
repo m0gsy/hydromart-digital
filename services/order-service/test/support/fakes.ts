@@ -78,6 +78,10 @@ import { DepotPrice, DepotPricingPort } from '../../src/application/ports/depot-
 import { CashierShiftPort, OpenShift } from '../../src/application/ports/cashier-shift.port';
 import { PaymentReversalPort } from '../../src/application/ports/payment-reversal.port';
 import {
+  OrderPaymentRow,
+  PaymentsOfOrdersPort,
+} from '../../src/application/ports/outreach-lookups.port';
+import {
   LoyaltyCoordinationPort,
   PointsAward,
 } from '../../src/application/ports/loyalty-coordination.port';
@@ -1504,6 +1508,26 @@ export class FakePaymentReversal implements PaymentReversalPort {
   async requestRefundForOrder(orderId: string, reason: string): Promise<void> {
     if (this.cancelError) throw this.cancelError;
     this.refundRequests.push({ orderId, reason });
+  }
+}
+
+/**
+ * PAY-1: the payment-service read the abandoned-order sweep makes. Empty = no order has a payment
+ * row, which is what every test written before it existed assumes.
+ */
+export class FakePaymentsOfOrders implements PaymentsOfOrdersPort {
+  /** orderId -> its newest payment. */
+  rows = new Map<string, OrderPaymentRow>();
+  /** When set, the read throws it — payment-service unreachable while the sweep runs. */
+  error: Error | null = null;
+  /** Every read made, in order, by the ids it asked about. */
+  calls: string[][] = [];
+  async latestByOrder(orderIds: string[]): Promise<Map<string, OrderPaymentRow>> {
+    this.calls.push(orderIds);
+    if (this.error) throw this.error;
+    return new Map(
+      orderIds.filter((id) => this.rows.has(id)).map((id) => [id, this.rows.get(id)!]),
+    );
   }
 }
 

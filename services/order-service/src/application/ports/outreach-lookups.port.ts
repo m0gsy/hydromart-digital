@@ -7,9 +7,17 @@ export interface OrderPaymentRow {
   orderId: string;
   method: string;
   status: string;
+  /**
+   * PAY-1 (2026-12 audit): the payer uploaded a receipt, so money may have arrived whatever the
+   * status says. A PENDING payment with one is waiting for staff, not abandoned.
+   */
+  hasProof: boolean;
 }
 
-/** HD-18: the newest payment of each order (payment-service). THROWS when it cannot answer. */
+/**
+ * HD-18: the newest payment of each order (payment-service). THROWS when it cannot answer.
+ * Any number of ids: the adapter splits them to what payment-service accepts per call.
+ */
 export interface PaymentsOfOrdersPort {
   latestByOrder(orderIds: string[]): Promise<Map<string, OrderPaymentRow>>;
 }

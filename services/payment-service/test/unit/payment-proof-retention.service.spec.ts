@@ -32,6 +32,7 @@ describe('PaymentProofRetentionService', () => {
     proofUrl: string | null;
     paidAt?: Date | null;
     createdAt?: Date;
+    status?: PaymentStatus;
   }): Promise<string> => {
     const created = await repo.create({
       orderId: '00000000-0000-4000-8000-000000000001',
@@ -44,7 +45,7 @@ describe('PaymentProofRetentionService', () => {
     });
     // `create` hands back a copy; the row under test is the one the repository holds.
     const row = repo.rows.find((r) => r.id === created.id) as (typeof repo.rows)[number];
-    row.status = PaymentStatus.PAID;
+    row.status = over.status ?? PaymentStatus.PAID;
     row.proofUrl = over.proofUrl;
     row.paidAt = over.paidAt === undefined ? OLD : over.paidAt;
     if (over.createdAt) row.createdAt = over.createdAt;
@@ -83,6 +84,30 @@ describe('PaymentProofRetentionService', () => {
     });
 
     await expect(service.purgeOlderThan(CUTOFF)).resolves.toEqual({ purged: 1 });
+  });
+
+  // PAY-1 (2026-12 audit): the receipt of a payment still waiting for staff is the evidence they
+  // have to check, however old. A rejected one (FAILED) has been decided, so its photo goes.
+  it('PAY-1: keeps the receipt of a PENDING payment, however old, and still purges a rejected one', async () => {
+    const pending = await seed({
+      proofUrl: 'https://nos.example/payment-proof/waiting.jpg',
+      status: PaymentStatus.PENDING,
+      paidAt: null,
+      createdAt: OLD,
+    });
+    const rejected = await seed({
+      proofUrl: 'https://nos.example/payment-proof/rejected.jpg',
+      status: PaymentStatus.FAILED,
+      paidAt: null,
+      createdAt: OLD,
+    });
+
+    await expect(service.purgeOlderThan(CUTOFF)).resolves.toEqual({ purged: 1 });
+
+    expect(storage.remove).toHaveBeenCalledTimes(1);
+    expect(storage.remove).toHaveBeenCalledWith('payment-proof/rejected.jpg');
+    expect(repo.rows.find((r) => r.id === pending)?.proofUrl).not.toBeNull();
+    expect(repo.rows.find((r) => r.id === rejected)?.proofUrl).toBeNull();
   });
 
   it('ignores payments that hold no receipt at all', async () => {

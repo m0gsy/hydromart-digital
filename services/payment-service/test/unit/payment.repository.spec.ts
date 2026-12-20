@@ -99,6 +99,32 @@ describe('PaymentPrismaRepository.updateIfStatus — refund claim', () => {
     });
   });
 
+  // PAY-1 (2026-12 audit): an automatic failure also declines a row whose payer has uploaded a
+  // receipt since it was read; a human's own reject does not set this and is not narrowed.
+  it('adds the no-receipt predicate when an automatic failure asks for it, and only then', async () => {
+    const payment = {
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUnique: jest.fn().mockResolvedValue(row),
+    };
+    const repo = new PaymentPrismaRepository({ payment } as never);
+
+    await repo.updateIfStatus('pay-1', ['PENDING'] as never, { status: 'FAILED' } as never, {
+      noProof: true,
+    });
+    expect(payment.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'pay-1', status: { in: ['PENDING'] }, proofUrl: null },
+      data: { status: 'FAILED' },
+    });
+
+    await repo.updateIfStatus('pay-1', ['PENDING'] as never, { status: 'FAILED' } as never, {
+      noProof: false,
+    });
+    expect(payment.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'pay-1', status: { in: ['PENDING'] } },
+      data: { status: 'FAILED' },
+    });
+  });
+
   it('returns null when another caller already moved the row', async () => {
     const payment = {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),

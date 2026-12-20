@@ -22,6 +22,7 @@ import {
   FakeGallonIssue,
   FakeCashierShift,
   FakePaymentReversal,
+  FakePaymentsOfOrders,
   FakeInventory,
   FakeLoyaltyCoordination,
   FakeMembership,
@@ -114,6 +115,7 @@ describe('SubscriptionService', () => {
       new FakeCashierShift(),
       new FakePaymentReversal(),
       buildOutbox(orders),
+      new FakePaymentsOfOrders(),
     );
     service = new SubscriptionService(
       subs,

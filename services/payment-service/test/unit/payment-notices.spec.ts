@@ -265,6 +265,19 @@ describe('payment notices', () => {
       expect(orders.notices).toHaveLength(1);
     });
 
+    // PAY-1 (2026-12 audit): the reminder reads "finish your payment". A buyer who uploaded their
+    // receipt has paid; what that payment waits on is staff, so nudging the buyer is wrong.
+    it('PAY-1: does not remind a payment that carries a receipt', async () => {
+      const row = await seedPending(PaymentMethod.TRANSFER, hoursAgo(13));
+      await repo.attachProofIfFirst(row.id, 'https://files/receipt.jpg');
+      expect(await service.remindStalePending(new Date())).toEqual({
+        reminded: 0,
+        failed: 0,
+        ok: true,
+      });
+      expect(orders.notices).toHaveLength(0);
+    });
+
     it('catches up on a payment a skipped sweep never reached', async () => {
       await seedPending(PaymentMethod.QRIS, hoursAgo(20)); // long past half, not yet expired
       expect((await service.remindStalePending(new Date())).reminded).toBe(1);
