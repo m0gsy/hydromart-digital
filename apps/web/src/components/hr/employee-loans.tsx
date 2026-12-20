@@ -8,11 +8,12 @@ import { Badge, Button, Card, Field, Input, LoadError, Money, Skeleton } from '@
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { currentPeriod, type LoanView } from '@/lib/hr';
+import { monthName } from '@/lib/partner-bills';
 import { useAsync } from '@/lib/use-async';
 
 /** Employee loans / kasbon — auto-deducted from payroll. Shows computed remaining balance. */
 export function EmployeeLoans({ employeeId, isAdmin }: { employeeId: string; isAdmin: boolean }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { toast: notify } = useToast();
   const [principal, setPrincipal] = useState('');
   const [installment, setInstallment] = useState('');
@@ -89,7 +90,7 @@ export function EmployeeLoans({ employeeId, isAdmin }: { employeeId: string; isA
                   </Badge>
                 </div>
                 <p className="text-sm text-muted">
-                  {t('hrFix.loans.terms', { period: l.startPeriod })}{' '}
+                  {t('hrFix.loans.terms', { period: monthName(l.startPeriod, locale) })}{' '}
                   <Money amount={Number(l.installmentAmount)} /> · {t('hrFix.loans.remaining')}{' '}
                   <Money amount={l.remaining} />
                   {l.note ? ` · ${l.note}` : ''}

@@ -44,7 +44,8 @@ export function PayrollShareEditor({ payroll, onSaved }: { payroll: Payroll; onS
   );
   const balanced = diff.gross === 0 && diff.bonus === 0 && diff.deduction === 0;
   const free = depots.filter((d) => !rows.some((r) => r.depotId === d.id));
-  const name = (id: string) => depots.find((d) => d.id === id)?.name ?? id.slice(0, 8);
+  const name = (id: string) =>
+    depots.find((d) => d.id === id)?.name ?? t('hrFix.common.depotUnnamed');
 
   function setCell(i: number, col: Col, value: string) {
     const n = Math.max(0, Math.round(Number(value) || 0));

@@ -98,7 +98,7 @@ describe('CA-1-83 the advance card', () => {
   it('reuses the terms wording from /hr/loans rather than a second copy', async () => {
     get.mockResolvedValue([loan({})]);
     render(<EmployeeLoans employeeId="e1" isAdmin />);
-    await waitFor(() => expect(screen.getByText(/hrFix\.loans\.terms:2026-01/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/hrFix\.loans\.terms:Januari 2026/)).toBeTruthy());
     expect(screen.getByText(/hrFix\.loans\.remaining/)).toBeTruthy();
     expect(screen.queryByText(/Cicilan/)).toBeNull();
   });

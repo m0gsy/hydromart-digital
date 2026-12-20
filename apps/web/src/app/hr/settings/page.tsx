@@ -35,7 +35,8 @@ export default function HrSettingsPage() {
   const [depotId, setDepotId] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const picked = scope === 'DEPOT' ? depots.find((d) => d.id === depotId) : undefined;
-  const depotName = (id: string) => depots.find((d) => d.id === id)?.name ?? id.slice(0, 8);
+  const depotName = (id: string) =>
+    depots.find((d) => d.id === id)?.name ?? t('hrFix.common.depotUnnamed');
 
   const effDepot = scope === 'DEPOT' && depotId ? depotId : undefined;
   const { data, error, loading, reload } = useAsync<SettingsSchema>(

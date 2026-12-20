@@ -163,7 +163,7 @@ export async function run(ctx) {
     const lines = csv.split(String.fromCharCode(10)).map((l) => l.replace(String.fromCharCode(13), '')).filter((l) => l.trim() !== '');
     const cols = (lines[0] ?? '').replace(/^﻿/, '').split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
     const rows = lines.slice(1);
-    const wanted = ['workDate', 'employeeCode', 'fullName', 'status'];
+    const wanted = ['Tanggal', 'Kode karyawan', 'Nama', 'Status'];
     return r.status === 200 && wanted.every((c) => cols.includes(c))
       ? pass(`HTTP 200; ${rows.length} rows; columns: ${cols.join(',')}`)
       : r.status === 200

@@ -14,8 +14,17 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { api } from '@/lib/api';
+import { useDepot } from '@/lib/depot-context';
 import { endpoints } from '@/lib/endpoints';
-import { auditChanges, fmtDate, fmtTime, type AuditLog, type HrPage } from '@/lib/hr';
+import {
+  auditChangeLines,
+  auditEntityLabel,
+  fmtDate,
+  fmtTime,
+  type AuditLog,
+  type HrPage,
+  type ReadableContext,
+} from '@/lib/hr';
 import { useDebounce } from '@/lib/use-debounce';
 import { usePagedList } from '@/lib/use-paged-list';
 
@@ -35,7 +44,8 @@ const ACTION_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> 
 };
 
 export default function AuditPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
+  const { depots } = useDepot();
   const [entity, setEntity] = useState('');
   // CA-1-75: one authenticated 100-row page per keystroke, on the audit trail of all things.
   const debouncedEntity = useDebounce(entity);
@@ -51,6 +61,14 @@ export default function AuditPage() {
     [debouncedEntity],
   );
   const { error, loading, reload } = list;
+  // What a change line says for a depot: its name, or words when this account cannot see it.
+  const readable: ReadableContext = {
+    t,
+    locale,
+    depotName: (depotId) =>
+      depots.find((d) => d.id === depotId)?.name ?? t('hrFix.common.depotUnnamed'),
+  };
+  const changes = (l: AuditLog) => auditChangeLines(l, readable);
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -98,29 +116,30 @@ export default function AuditPage() {
                 <Badge tone={ACTION_TONE[l.action] ?? 'neutral'}>
                   <span className="[overflow-wrap:anywhere]">{actionLabel(l.action, t)}</span>
                 </Badge>
+                {/* What the row is about, in words: the record's own id says nothing to a reader. */}
                 <span className="min-w-0 flex-1 truncate">
-                  <b>{l.entity}</b>
-                  {l.entityId ? ` · ${l.entityId.slice(0, 8)}…` : ''}
+                  <b>{auditEntityLabel(l.entity, t)}</b>
                 </span>
                 <span className="whitespace-nowrap text-xs text-muted">
                   {fmtDate(l.at)} {fmtTime(l.at)}
                 </span>
               </div>
               <p className="text-xs text-muted">
-                {/* The actor id rather than a name: this is an AUTH user id and hr-service
-                    holds no directory to resolve it against. An id somebody can look up
-                    beats a blank where the person should be. */}
+                {/* hr-service names the actor (auth-service holds the accounts). An account it
+                    could not name reads as such, not as the start of its id. */}
                 {t('hrFix.audit.actor')}{' '}
-                <span className="font-mono">
-                  {l.actorId ? l.actorId.slice(0, 8) : t('hrFix.audit.actorSystem')}
+                <span>
+                  {l.actorName ??
+                    (l.actorId ? t('hrFix.audit.actorUnknown') : t('hrFix.audit.actorSystem'))}
                 </span>
                 {l.ip ? ` · ${l.ip}` : ''}
               </p>
-              {auditChanges(l).length > 0 && (
+              {changes(l).length > 0 && (
                 <ul className="flex flex-col gap-0.5 text-xs text-muted">
-                  {auditChanges(l).map((c) => (
+                  {changes(l).map((c) => (
                     <li key={c.key} className="truncate">
-                      <span className="font-semibold">{c.key}</span>: {c.from} → {c.to}
+                      <span className="font-semibold">{c.label}</span>
+                      {c.from !== undefined && `: ${c.from} → ${c.to}`}
                     </li>
                   ))}
                 </ul>
