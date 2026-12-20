@@ -225,11 +225,11 @@ fi
 # so production ran the Joi defaults and an operator editing .env during an incident changed
 # nothing whatsoever.
 RL_MISSING=''
-for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX; do
+for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX RATE_LIMIT_OTP_WINDOW_SECONDS; do
   grep -qE "^      $V:" docker-compose.prod.yml || RL_MISSING="$RL_MISSING $V"
 done
 if [ -z "$RL_MISSING" ]; then
-  ok "all four rate-limit knobs reach the gateway"
+  ok "all five rate-limit knobs reach the gateway"
 else
   bad "rate-limit knobs the gateway never receives:$RL_MISSING - turning them in .env would do nothing"
 fi
@@ -251,12 +251,12 @@ fi
 # a warning on every single deploy and buys nothing.
 #
 # This is the ZENZIVA_BASE_URL lesson (#384) a second time, and I caused it a second time: the
-# first deploy after the compose passthrough landed printed six such keys at once. All four
-# rate-limit knobs default to exactly what production runs, and COURIER_HOTLINE blank correctly
-# hides both buttons. Their reference lives in .env.production.example, which is the operator's
-# document and is not compared against anything.
+# first deploy after the compose passthrough landed printed six such keys at once. All five
+# rate-limit knobs (and OTP_DAILY_MAX_PER_NUMBER, AUTH-1) default to exactly what production
+# runs, and COURIER_HOTLINE blank correctly hides both buttons. Their reference lives in
+# .env.production.example, which is the operator's document and is not compared against anything.
 NOISE=''
-for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX COURIER_HOTLINE; do
+for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX RATE_LIMIT_OTP_WINDOW_SECONDS OTP_DAILY_MAX_PER_NUMBER COURIER_HOTLINE; do
   grep -qE "^$V=" .env.example && NOISE="$NOISE $V"
 done
 if [ -z "$NOISE" ]; then
@@ -275,7 +275,7 @@ fi
 
 # And the reference the operator actually reads must carry all of them.
 MISSING=''
-for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX COURIER_HOTLINE SENTRY_DSN; do
+for V in RATE_LIMIT_TTL_SECONDS RATE_LIMIT_MAX RATE_LIMIT_BURST_MAX RATE_LIMIT_OTP_MAX RATE_LIMIT_OTP_WINDOW_SECONDS OTP_DAILY_MAX_PER_NUMBER COURIER_HOTLINE SENTRY_DSN; do
   grep -qE "^$V=" .env.production.example || MISSING="$MISSING $V"
 done
 if [ -z "$MISSING" ]; then

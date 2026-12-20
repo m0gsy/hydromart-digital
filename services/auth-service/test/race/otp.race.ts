@@ -34,6 +34,7 @@ describeRace('OTP resend on real Postgres', () => {
             },
             60,
             now,
+            10,
           ),
         ),
       );
@@ -44,5 +45,36 @@ describeRace('OTP resend on real Postgres', () => {
         await prisma.otpToken.count({ where: { customerId: customer.id, consumedAt: null } }),
       ).toBe(1);
     }
+  });
+
+  /*
+   * AUTH-1. The daily cap counts every purpose, and `/auth/otp/resend` lets the caller choose the
+   * purpose, so all four can arrive together. With a lock per (customer, purpose) each of them
+   * reads the same count and every one gets in; the lock is the customer's, so exactly the cap does.
+   */
+  it('four purposes at once cannot get past the daily cap together', async () => {
+    const customer = await prisma.customer.create({
+      data: { phone: `+62${Math.floor(Math.random() * 1e10)}` },
+    });
+    const now = new Date();
+    const res = await race(
+      Object.values(OtpPurpose).map((purpose) => () =>
+        repo.issueExclusive(
+          {
+            customerId: customer.id,
+            purpose,
+            codeHash: randomUUID(),
+            expiresAt: new Date(now.getTime() + 300_000),
+          },
+          60,
+          now,
+          2,
+        ),
+      ),
+    );
+    const outs = res.map((r) => (r as PromiseFulfilledResult<Record<string, unknown>>).value);
+    expect(outs.filter((o) => 'token' in o)).toHaveLength(2);
+    expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(2);
+    expect(await prisma.otpToken.count({ where: { customerId: customer.id } })).toBe(2);
   });
 });

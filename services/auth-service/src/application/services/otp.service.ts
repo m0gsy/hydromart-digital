@@ -5,6 +5,7 @@ import { Customer } from '../../domain/customer/customer.entity';
 import { OtpPurpose } from '../../domain/otp/otp-purpose.enum';
 import { OtpGatewayRejectedError } from '../ports/otp-delivery.port';
 import {
+  OtpDailyLimitError,
   OtpDeliveryUnavailableError,
   OtpExpiredError,
   OtpInvalidError,
@@ -37,7 +38,8 @@ export class OtpService {
 
   /**
    * Issue (or re-issue) an OTP challenge for a customer and deliver it. Enforces
-   * the resend cooldown and invalidates any previously outstanding code.
+   * the resend cooldown and the daily cap per number (AUTH-1), and invalidates any
+   * previously outstanding code.
    *
    * K1.4: `deliverTo` sends the code somewhere other than the account's own number, and
    * records where. That is a phone CHANGE and nothing else — a code proving control of a
@@ -72,13 +74,23 @@ export class OtpService {
 
     // The cooldown gate and the insert are one locked step: two resends at once used to both
     // pass the gate, store two live codes and send two SMS.
+    //
+    // AUTH-1: the daily cap rides in the same step, so it is checked before anything is sent and
+    // cannot be raced. A fixed-code number is uncapped: nothing is sent to it, so there is no SMS
+    // for the cap to protect, and the Play reviewer (and the deploy smoke test) sign in as often
+    // as they like.
     const issued = await this.otpTokens.issueExclusive(
       { customerId: customer.id, purpose, codeHash, expiresAt, targetPhone: deliverTo ?? null },
       policy.resendCooldownSeconds,
       now,
+      fixed ? Number.POSITIVE_INFINITY : policy.dailyMaxPerNumber,
     );
     if ('cooldownRemaining' in issued) {
       throw new OtpResendCooldownError(issued.cooldownRemaining);
+    }
+    if ('dailyLimitReached' in issued) {
+      this.logger.warn(`OTP daily cap reached for ${OtpService.maskPhone(customer.phone)}`);
+      throw new OtpDailyLimitError();
     }
 
     // A reviewer number is not sent its code: whoever uses it already has it from the Play

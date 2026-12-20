@@ -87,6 +87,9 @@ describe('Gateway rate limit is per client, not per deployment (e2e)', () => {
       RATE_LIMIT_TTL_SECONDS: '60',
       RATE_LIMIT_MAX: String(LIMIT),
       RATE_LIMIT_OTP_MAX: String(OTP_LIMIT),
+      // AUTH-1: what the OTP limit is spent over. Named here, not left to the default, because
+      // the Retry-After assertion below is about THIS number reaching the bucket.
+      RATE_LIMIT_OTP_WINDOW_SECONDS: '3600',
       // With a token bucket the thing that refuses a BURST is the capacity, and
       // RATE_LIMIT_MAX only sets how fast it refills. Both are LIMIT here so the refill over
       // the few milliseconds these requests take is negligible, and the assertions below
@@ -245,6 +248,12 @@ describe('Gateway rate limit is per client, not per deployment (e2e)', () => {
        * so it is the screen where an untranslated sentence was most likely to be read.
        */
       expect(refused.body).toMatchObject({ code: 'RATE_LIMITED_OTP' });
+      /*
+       * AUTH-1. The wait for the next code comes from the OTP window, not the general 60 s:
+       * 2 codes an hour is 1,800 s a code. On the old refill this answered 30. A bound rather
+       * than the exact figure, because the bucket has refilled a few milliseconds by now.
+       */
+      expect(Number(refused.headers['retry-after'])).toBeGreaterThan(600);
     },
   );
 

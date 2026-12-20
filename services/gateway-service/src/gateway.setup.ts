@@ -203,6 +203,31 @@ export function isOtpIssuingPath(path: string): boolean {
   return /^\/auth\/api\/v\d+\/auth\/(register|login|otp\/resend)$/.test(normalised);
 }
 
+/**
+ * AUTH-1 — the OTP tier: `otpLimit` code requests per `otpWindowSeconds`, per address.
+ *
+ * It refilled over the general limiter's `RATE_LIMIT_TTL_SECONDS` (60), so "20" meant a paid SMS
+ * every 3 seconds for as long as a script ran, about 1,200 an hour from one address. The window is
+ * its own setting now, an hour by default, so 20 means 20 an hour. `now` is for tests, like the
+ * bucket's own.
+ */
+export function otpTier(
+  rateLimit: Pick<GatewayConfigService['rateLimit'], 'otpLimit' | 'otpWindowSeconds'>,
+  now?: () => number,
+) {
+  return tokenBucket({
+    capacity: rateLimit.otpLimit,
+    refillPerSecond: rateLimit.otpLimit / rateLimit.otpWindowSeconds,
+    keyGenerator: (req) => `otp:${req.ip}`,
+    skip: (req) => !isOtpIssuingPath(req.path),
+    message: 'Too many verification requests',
+    // CA-3-36: its own code, so the OTP screen keeps the specific sentence this tier
+    // deliberately chose rather than falling back to the general one.
+    code: 'RATE_LIMITED_OTP',
+    now,
+  });
+}
+
 const PRIVATE_V4 = [/^10\./, /^127\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./];
 
 /**
@@ -310,20 +335,11 @@ export function configureGateway(app: INestApplication, config: GatewayConfigSer
    * one script, and every request past the ceiling is a paid message to a stranger's handset.
    *
    * Keyed by address because these callers hold no credential yet, and deliberately strict:
-   * a human registering needs three calls, so twenty is roughly seven honest attempts.
+   * a human registering needs three calls, so twenty an hour (RATE_LIMIT_OTP_MAX over
+   * RATE_LIMIT_OTP_WINDOW_SECONDS) is roughly seven honest attempts an hour. AUTH-1: that hour
+   * is the OTP tier's own window; it used to borrow the general limiter's minute.
    */
-  app.use(
-    tokenBucket({
-      capacity: config.rateLimit.otpLimit,
-      refillPerSecond: config.rateLimit.otpLimit / config.rateLimit.ttlSeconds,
-      keyGenerator: (req) => `otp:${req.ip}`,
-      skip: (req) => !isOtpIssuingPath(req.path),
-      message: 'Too many verification requests',
-      // CA-3-36: its own code, so the OTP screen keeps the specific sentence this tier
-      // deliberately chose rather than falling back to the general one.
-      code: 'RATE_LIMITED_OTP',
-    }),
-  );
+  app.use(otpTier(config.rateLimit));
 
   /*
    * The general limiter. One bucket, not two windows.

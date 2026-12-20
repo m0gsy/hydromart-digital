@@ -8,9 +8,14 @@ describe('AuthConfigService', () => {
       length: 6,
       maxAttempts: 5,
       resendCooldownSeconds: 60,
+      dailyMaxPerNumber: 10,
     });
     expect(config.tokenPolicy.accessTtlSeconds).toBe(900);
     expect(config.tokenPolicy.refreshTtlSeconds).toBe(2592000);
+  });
+
+  it('AUTH-1: reads the daily cap per number as a number', () => {
+    expect(buildTestConfig({ OTP_DAILY_MAX_PER_NUMBER: '25' }).otpPolicy.dailyMaxPerNumber).toBe(25);
   });
 
   it('parses CORS origins into a trimmed list', () => {

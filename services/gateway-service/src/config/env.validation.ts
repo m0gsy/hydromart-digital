@@ -44,10 +44,15 @@ export const envValidationSchema = Joi.object({
   RATE_LIMIT_MAX: Joi.number().integer().positive().default(600),
   // The OTP tier. Separate from RATE_LIMIT_MAX because it is sized by a different
   // question: not "what should the API serve" but "how many paid SMS is one IP allowed to
-  // cause". A human registering needs three calls; twenty a minute is seven honest
-  // attempts. RATE_LIMIT_MAX cannot substitute for it — at 600 an attacker walks 600
-  // distinct phone numbers a minute and every one of them is invoiced.
+  // cause". A human registering needs three calls; twenty is seven honest attempts.
+  // RATE_LIMIT_MAX cannot substitute for it — at 600 an attacker walks 600 distinct phone
+  // numbers a minute and every one of them is invoiced.
   RATE_LIMIT_OTP_MAX: Joi.number().integer().positive().default(20),
+  // AUTH-1: what RATE_LIMIT_OTP_MAX is spent over, an hour. Only the OTP tier reads it. That tier
+  // used to refill over RATE_LIMIT_TTL_SECONDS, the general limiter's 60, so "20" meant a paid SMS
+  // every 3 seconds for as long as a script ran: ~1,200 an hour from one address. The general
+  // limiter keeps RATE_LIMIT_TTL_SECONDS, so changing that one could never have fixed this.
+  RATE_LIMIT_OTP_WINDOW_SECONDS: Joi.number().integer().positive().default(3600),
   // The BURST allowance: the token bucket's CAPACITY, i.e. the most one caller may spend at
   // once. RATE_LIMIT_MAX above is the sustained rate, i.e. how fast the bucket refills.
   //

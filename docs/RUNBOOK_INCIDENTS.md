@@ -238,6 +238,23 @@ dikembalikan, stack yang jalan tidak disentuh), cek kesehatan gagal (rollback ot
 tidak pernah dibiarkan setengah-baru tanpa dikembalikan; lihat pesan `[deploy]` terakhir dan
 `cat .deploy/last-good-sha`.
 
+## OtpSmsVolumeHigh
+
+Lebih dari 60 SMS kode OTP keluar dalam satu jam (dihitung dari respons 2xx di lima rute yang mengirim kode:
+`register`, `login`, `otp/resend`, `me/phone`, `totp/enrolment`). Tiap SMS ditagih Zenziva, dan hari biasa hanya
+satu digit sampai belasan **per hari** untuk seluruh platform.
+
+```bash
+bash scripts/check-zenziva-balance.sh                    # saldo yang sedang terkuras
+$DC logs --since 1h auth | grep "OTP daily cap reached"  # nomor yang sudah kena batas 10 per 24 jam
+```
+
+Dua batas sudah ada, dan alert ini menyala justru ketika keduanya diam: per **alamat** (`RATE_LIMIT_OTP_MAX` per
+`RATE_LIMIT_OTP_WINDOW_SECONDS`, 20 per jam) dan per **nomor** (`OTP_DAILY_MAX_PER_NUMBER`, 10 per 24 jam). Lonjakan
+yang melewati keduanya berarti banyak alamat **dan** banyak nomor — atau kampanye yang sah (cek dulu dengan pemilik: promo,
+pendaftaran massal). Kalau penyalahgunaan: turunkan `RATE_LIMIT_OTP_MAX` di `.env`, lalu `$DC up -d gateway`
+(`up -d`, bukan `restart`: env berubah). Kalau sah, tidak ada yang perlu diubah selain menjaga saldo.
+
 ## OTP tak sampai (tak ada yang bisa daftar/masuk)
 
 `$DC logs --tail 100 auth | grep -i zenziva`. Penyebab yang paling sering bukan kode: **saldo Zenziva habis**

@@ -25,6 +25,7 @@ import {
 } from '../../src/application/ports/otp-delivery.port';
 import {
   CreateOtpTokenData,
+  OtpIssueOutcome,
   OtpTokenRecord,
   OtpTokenRepository,
 } from '../../src/application/ports/otp-token.repository';
@@ -292,7 +293,15 @@ export class InMemoryOtpTokenRepository implements OtpTokenRepository {
     data: CreateOtpTokenData,
     cooldownSeconds: number,
     now: Date,
-  ): Promise<{ cooldownRemaining: number } | { token: OtpTokenRecord }> {
+    dailyMax: number,
+  ): Promise<OtpIssueOutcome> {
+    // AUTH-1: the same rule as the Prisma repository, in the same order: the customer's challenges
+    // of ANY purpose in the 24 hours before `now`, counted before anything is written.
+    const since = now.getTime() - 24 * 60 * 60 * 1000;
+    const issuedToday = this.rows.filter(
+      (r) => r.customerId === data.customerId && r.createdAt.getTime() > since,
+    ).length;
+    if (issuedToday >= dailyMax) return { dailyLimitReached: true };
     const existing = await this.findActive(data.customerId, data.purpose);
     if (existing) {
       const remaining = Math.ceil(cooldownSeconds - (now.getTime() - existing.createdAt.getTime()) / 1000);
@@ -474,6 +483,7 @@ export function buildTestConfig(overrides: Record<string, string> = {}): AuthCon
     OTP_LENGTH: '6',
     OTP_MAX_ATTEMPTS: '5',
     OTP_RESEND_COOLDOWN_SECONDS: '60',
+    OTP_DAILY_MAX_PER_NUMBER: '10',
     OTP_DELIVERY_CHANNEL: 'console',
     OTP_PEPPER: 'test-otp-pepper-value',
     CORS_ALLOWED_ORIGINS: 'http://localhost:3000',

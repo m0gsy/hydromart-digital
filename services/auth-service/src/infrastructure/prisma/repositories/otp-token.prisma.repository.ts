@@ -3,11 +3,15 @@ import { Injectable } from '@nestjs/common';
 import { OtpPurpose } from '../../../domain/otp/otp-purpose.enum';
 import {
   CreateOtpTokenData,
+  OtpIssueOutcome,
   OtpTokenRecord,
   OtpTokenRepository,
 } from '../../../application/ports/otp-token.repository';
 import { PrismaService } from '../prisma.service';
 import { toDomainOtpPurpose, toPrismaOtpPurpose } from '../mappers';
+
+/** AUTH-1: the window the daily cap counts over. */
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface OtpTokenRow {
   id: string;
@@ -56,10 +60,22 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
     data: CreateOtpTokenData,
     cooldownSeconds: number,
     now: Date,
-  ): Promise<{ cooldownRemaining: number } | { token: OtpTokenRecord }> {
+    dailyMax: number,
+  ): Promise<OtpIssueOutcome> {
     const purpose = toPrismaOtpPurpose(data.purpose);
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`otp:${data.customerId}:${purpose}`}, 0))`;
+    return this.prisma.$transaction(async (tx): Promise<OtpIssueOutcome> => {
+      // AUTH-1: one lock per customer, not per purpose. The daily count below spans every purpose,
+      // and a lock narrower than the count lets two purposes at once both read N-1 and both get in.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`otp:${data.customerId}`}, 0))`;
+      // AUTH-1: counted by customer, which is one phone number (customers.phone is unique) and is
+      // the leading column of the (customerId, purpose) index. Rows are never purged inside the
+      // window: the purge clamps its cutoff to a day before now and compares expiresAt, which is
+      // never earlier than createdAt. Checked before anything is written, so a refusal leaves the
+      // code already on the customer's phone valid.
+      const issuedToday = await tx.otpToken.count({
+        where: { customerId: data.customerId, createdAt: { gt: new Date(now.getTime() - DAY_MS) } },
+      });
+      if (issuedToday >= dailyMax) return { dailyLimitReached: true };
       const existing = await tx.otpToken.findFirst({
         where: { customerId: data.customerId, purpose, consumedAt: null },
         orderBy: { createdAt: 'desc' },

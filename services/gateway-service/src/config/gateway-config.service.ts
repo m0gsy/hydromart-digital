@@ -176,6 +176,7 @@ export class GatewayConfigService {
     ttlSeconds: number;
     limit: number;
     otpLimit: number;
+    otpWindowSeconds: number;
     burstLimit: number;
   } {
     return {
@@ -184,6 +185,9 @@ export class GatewayConfigService {
       // Its own ceiling because it protects a different thing: every request past it is a
       // paid SMS, not a wasted CPU cycle.
       otpLimit: this.num('RATE_LIMIT_OTP_MAX'),
+      // AUTH-1: the window that ceiling is spent over. Not `ttlSeconds`, which is the general
+      // limiter's and is a minute.
+      otpWindowSeconds: this.num('RATE_LIMIT_OTP_WINDOW_SECONDS'),
       // Ten-second ceiling; see env.validation.ts for why a second window exists at all.
       burstLimit: this.num('RATE_LIMIT_BURST_MAX'),
     };

@@ -5,6 +5,8 @@ import { alertServerError } from '@hydromart/platform';
 import { AllExceptionsFilter } from '../../src/common/filters/all-exceptions.filter';
 import {
   ExternalTokensOffError,
+  OtpDailyLimitError,
+  OtpResendCooldownError,
   PhoneAlreadyRegisteredError,
   PhoneHeldByUnusedCustomerError,
   TotpOffError,
@@ -95,6 +97,28 @@ describe('AllExceptionsFilter', () => {
   it('pages on a real 5xx', () => {
     filter.catch(new Error('boom'), mockHost().host);
     expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  /*
+   * AUTH-1. The daily cap is a business rule like the resend cooldown: 429, its own code, and NO
+   * Retry-After — the mocked response here has no `setHeader` at all, so a filter that tried to
+   * send one would throw. The web client retries a 429 that carries the header, and waiting does
+   * not lift a daily cap.
+   */
+  it.each([
+    [new OtpDailyLimitError(), 'AUTH_OTP_DAILY_LIMIT'],
+    [new OtpResendCooldownError(30), 'AUTH_OTP_COOLDOWN'],
+  ])('answers an OTP refusal with 429 and its own code, and pages nobody (%p)', (error, code) => {
+    const { host, captured } = mockHost();
+    filter.catch(error, host);
+
+    expect(captured.status).toBe(429);
+    expect(captured.body).toMatchObject({
+      statusCode: 429,
+      code,
+      path: '/api/v1/auth/register',
+    });
+    expect(alert).not.toHaveBeenCalled();
   });
 
   // 2026-11-22: probes of the switched-off token routes rang Discord four times overnight.

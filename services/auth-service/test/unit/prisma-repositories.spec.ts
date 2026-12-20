@@ -115,6 +115,7 @@ describe('OtpTokenPrismaRepository', () => {
     update: jest.fn(),
     updateMany: jest.fn(),
     deleteMany: jest.fn(),
+    count: jest.fn(),
   };
   const prisma = { otpToken: model } as unknown as PrismaService;
   const repo = new OtpTokenPrismaRepository(prisma);
@@ -143,9 +144,12 @@ describe('OtpTokenPrismaRepository', () => {
       expiresAt: new Date('2026-10-30T10:05:00Z'),
     };
 
+    // AUTH-1: nobody in these has used up the day.
+    beforeEach(() => model.count.mockResolvedValue(0));
+
     it('takes the lock, and answers the remaining cooldown without writing', async () => {
       model.findFirst.mockResolvedValue({ ...otpRow, createdAt: new Date(now.getTime() - 20_000) });
-      const out = await locked.issueExclusive(data, 60, now);
+      const out = await locked.issueExclusive(data, 60, now, 10);
       expect(out).toEqual({ cooldownRemaining: 40 });
       expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
       expect(model.create).not.toHaveBeenCalled();
@@ -154,7 +158,7 @@ describe('OtpTokenPrismaRepository', () => {
     it('invalidates the old challenge once the cooldown has passed, then stores the new one', async () => {
       model.findFirst.mockResolvedValue({ ...otpRow, createdAt: new Date(now.getTime() - 90_000) });
       model.create.mockResolvedValue(otpRow);
-      const out = await locked.issueExclusive(data, 60, now);
+      const out = await locked.issueExclusive(data, 60, now, 10);
       expect('token' in out).toBe(true);
       expect(model.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({ data: { consumedAt: now } }),
@@ -164,11 +168,47 @@ describe('OtpTokenPrismaRepository', () => {
     it('just stores the first challenge when none is outstanding', async () => {
       model.findFirst.mockResolvedValue(null);
       model.create.mockResolvedValue(otpRow);
-      await locked.issueExclusive({ ...data, targetPhone: '+62812' }, 60, now);
+      await locked.issueExclusive({ ...data, targetPhone: '+62812' }, 60, now, 10);
       expect(model.updateMany).not.toHaveBeenCalled();
       expect(model.create).toHaveBeenCalledWith({
         data: expect.objectContaining({ targetPhone: '+62812' }),
       });
+    });
+
+    /*
+     * AUTH-1. The daily cap counts the customer's challenges of EVERY purpose over the 24 hours
+     * before `now`, inside the same locked step as the insert, and the lock is the customer's —
+     * a lock per purpose would let two purposes at once both read N-1 and both get in.
+     */
+    it('counts the customer across purposes over the last 24 hours, under one lock per customer', async () => {
+      model.findFirst.mockResolvedValue(null);
+      model.create.mockResolvedValue(otpRow);
+      await locked.issueExclusive(data, 60, now, 10);
+      expect(model.count).toHaveBeenCalledWith({
+        where: { customerId: 'cust-1', createdAt: { gt: new Date('2026-10-29T10:00:00Z') } },
+      });
+      expect(tx.$executeRaw).toHaveBeenCalledWith(expect.anything(), 'otp:cust-1');
+    });
+
+    it('lets the N-th challenge in and refuses the N+1-th', async () => {
+      model.findFirst.mockResolvedValue(null);
+      model.create.mockResolvedValue(otpRow);
+      model.count.mockResolvedValue(9);
+      expect('token' in (await locked.issueExclusive(data, 60, now, 10))).toBe(true);
+
+      model.count.mockResolvedValue(10);
+      await expect(locked.issueExclusive(data, 60, now, 10)).resolves.toEqual({
+        dailyLimitReached: true,
+      });
+    });
+
+    it('writes nothing when it refuses, so the code already on the phone stays valid', async () => {
+      // An old challenge whose cooldown is over: a request that got in would consume it.
+      model.findFirst.mockResolvedValue({ ...otpRow, createdAt: new Date(now.getTime() - 90_000) });
+      model.count.mockResolvedValue(10);
+      await locked.issueExclusive(data, 60, now, 10);
+      expect(model.updateMany).not.toHaveBeenCalled();
+      expect(model.create).not.toHaveBeenCalled();
     });
   });
 
