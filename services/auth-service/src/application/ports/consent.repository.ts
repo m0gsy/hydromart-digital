@@ -55,6 +55,16 @@ export interface ConsentLagTotals {
 export interface ConsentLagCustomer {
   /** Named `id` so `nextCursor()` from @hydromart/platform can key the page off it. */
   id: string;
+  /**
+   * Who the PDP desk is looking at: the account's name, or null for an account that never gave one.
+   * The desk already sees these people by name in the request queue; the id alone told it nothing.
+   */
+  customerName: string | null;
+  /**
+   * The phone, masked by the reader: the stand-in for a nameless account. The whole number never
+   * crosses this port, so nothing above it can print it by mistake.
+   */
+  phoneMasked: string | null;
   neverAsked: ConsentPurpose[];
   refused: ConsentPurpose[];
   outdated: ConsentPurpose[];

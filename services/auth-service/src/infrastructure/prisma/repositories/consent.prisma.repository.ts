@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { nextCursor } from '@hydromart/platform';
+import { maskPhone, nextCursor } from '@hydromart/platform';
 
 import { ConsentPurpose, ConsentRecord } from '../../../domain/data-subject/consent';
 import {
@@ -30,6 +30,8 @@ type LagRow = {
   present: string[];
   refused: string[];
   outdated: string[];
+  fullName: string | null;
+  phone: string | null;
 };
 
 @Injectable()
@@ -121,9 +123,9 @@ export class ConsentPrismaRepository implements ConsentRepository, ConsentLagRea
     // Only accounts that owe something reach the page; the totals still count everyone,
     // which is what makes "N of M" answerable from one response.
     const behind = Prisma.sql`
-      cardinality(present) < ${owed}
-      OR cardinality(refused) > 0
-      OR cardinality(outdated) > 0`;
+      cardinality(per."present") < ${owed}
+      OR cardinality(per."refused") > 0
+      OR cardinality(per."outdated") > 0`;
     const after = query.cursor ? Prisma.sql`AND per."id" > ${query.cursor}::uuid` : Prisma.empty;
 
     const [totals, rows] = await Promise.all([
@@ -141,10 +143,15 @@ export class ConsentPrismaRepository implements ConsentRepository, ConsentLagRea
                (count(*) FILTER (WHERE cardinality(refused) > 0))::int AS "refused",
                (count(*) FILTER (WHERE cardinality(outdated) > 0))::int AS "outdated"
         FROM per`,
+      // The name and phone ride on this statement only; the totals query is untouched. The join is
+      // on the primary key and `per` is built from `customers`, so every row has its match: no row
+      // is added or dropped, and the order and the keyset cursor are exactly what they were.
       this.prisma.$queryRaw<LagRow[]>`
         ${base}
-        SELECT per."id", per."present", per."refused", per."outdated"
+        SELECT per."id", per."present", per."refused", per."outdated",
+               cu."fullName", cu."phone"
         FROM per
+        JOIN "customers" cu ON cu."id" = per."id"
         WHERE (${behind}) ${after}
         ORDER BY per."id"
         LIMIT ${query.limit}`,
@@ -154,6 +161,10 @@ export class ConsentPrismaRepository implements ConsentRepository, ConsentLagRea
       totals: totals[0],
       items: rows.map((row) => ({
         id: row.id,
+        // For the PDP desk, who see these people by name in the request queue. A nameless
+        // account is told apart by its MASKED phone; the whole number stops here.
+        customerName: row.fullName?.trim() || null,
+        phoneMasked: row.phone ? maskPhone(row.phone) : null,
         // The gap is the complement of what the ledger holds — computed here rather than
         // in SQL so it can never be confused with `refused`, which is a row that says no.
         neverAsked: query.purposes.filter((p) => !row.present.includes(p)),

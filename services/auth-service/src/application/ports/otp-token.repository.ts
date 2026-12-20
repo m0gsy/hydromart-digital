@@ -59,6 +59,15 @@ export interface OtpTokenRepository {
    * lock the owner out; now one address spends at most `dailyMaxPerIp` of them, and the owner,
    * asking from their own address, still gets in. A request with no address is counted only
    * against the per-number cap.
+   *
+   * AUTH-1 (21 Dec): the per-number cap has one exception, because it still let anybody with many
+   * addresses spend the owner's whole day from the outside. When it is reached, a request whose
+   * `requestIp` is an address this customer signed in from in the 30 days before `now` (a
+   * `refresh_tokens` row with that `ipAddress`, whether minted at login or at a refresh) is still
+   * let in; any other request, and one with no address, is refused. The per-address cap above
+   * applies to that request all the same, so a known address is bounded and a stranger on a
+   * shared one (carrier NAT) cannot spend more than its share. The refresh tokens are read only
+   * when the per-number cap is reached.
    */
   issueExclusive(
     data: CreateOtpTokenData,

@@ -78,9 +78,11 @@ function build(opts: {
   }));
   const repo = { list, findById: jest.fn(async (id: string) => opts.slips?.[id] ?? null) };
   const employees = {
-    getById: jest.fn(async () => {
+    getById: jest.fn(async (_user: unknown, employeeId: string) => {
       if (opts.employeeThrows) throw opts.employeeThrows;
       return {
+        // The code a person reads in the file; the uuid the API keys on is `emp-<slip>`.
+        employeeCode: employeeId.replace('emp-', 'KRY-'),
         depotId: opts.depotId === undefined ? 'd1' : opts.depotId,
         homeDepotId: opts.homeDepotId ?? null,
       };
@@ -122,19 +124,24 @@ describe('PayrollService.salesBonusShortfallReport', () => {
     });
     const out = await t.svc.salesBonusShortfallReport(user, '2026-07');
     expect(out.headers).toEqual([
-      'periodMonth',
-      'employeeId',
-      'name',
-      'status',
-      'rules',
-      'paidBonus',
-      'correctBonus',
-      'difference',
+      'Periode',
+      'Kode karyawan',
+      'Nama',
+      'Status',
+      'Aturan',
+      'Bonus dibayar',
+      'Bonus seharusnya',
+      'Selisih',
     ]);
+    // Words, not API names: the month as a person reads it, the employee by code, the status in
+    // Indonesian.
     expect(out.rows.slice(0, -1)).toEqual([
-      ['2026-07', 'emp-a', 'Budi', 'PAID', 1, 0, 100_000, 100_000],
-      ['2026-07', 'emp-c', '', 'APPROVED', 1, 100_000, 100_000, 0],
+      ['Juli 2026', 'KRY-a', 'Budi', 'Dibayar', 1, 0, 100_000, 100_000],
+      ['Juli 2026', 'KRY-c', '', 'Disetujui', 1, 100_000, 100_000, 0],
     ]);
+    // Every row, the trailing note included, has a cell for every column, and no uuid is in it.
+    expect(out.rows.every((r) => r.length === out.headers.length)).toBe(true);
+    expect(JSON.stringify(out.rows)).not.toMatch(/emp-|2026-07|PAID|APPROVED/);
     // the whole WIB month, asked once per depot
     expect(t.sales.depotSales).toHaveBeenCalledTimes(1);
     expect(t.sales.depotSales).toHaveBeenCalledWith(
@@ -152,7 +159,7 @@ describe('PayrollService.salesBonusShortfallReport', () => {
       sales: null,
     });
     expect(await data(t)).toEqual([
-      ['2026-07', 'emp-a', 'Budi', 'PAID', 1, 100_000, '', ''],
+      ['Juli 2026', 'KRY-a', 'Budi', 'Dibayar', 1, 100_000, '', ''],
     ]);
   });
 
@@ -191,7 +198,7 @@ describe('PayrollService.salesBonusShortfallReport', () => {
       sales: 9,
     });
     expect(await data(t)).toEqual([
-      ['2026-07', 'emp-a', 'Budi', 'PAID', 1, 100_000, '', ''],
+      ['Juli 2026', 'KRY-a', 'Budi', 'Dibayar', 1, 100_000, '', ''],
     ]);
     expect(t.sales.depotSales).not.toHaveBeenCalled();
   });
@@ -216,7 +223,7 @@ describe('PayrollService.salesBonusShortfallReport', () => {
 
   it('blanks a depot whose sales call fails, skips an unreadable employee, and says so in the note', async () => {
     const down = build({ pages: [[slip('a', 'PAID')]], slips: { a: full(100_000) }, salesRejects: true });
-    expect(await data(down)).toEqual([['2026-07', 'emp-a', 'Budi', 'PAID', 1, 100_000, '', '']]);
+    expect(await data(down)).toEqual([['Juli 2026', 'KRY-a', 'Budi', 'Dibayar', 1, 100_000, '', '']]);
 
     const gone = build({ pages: [[slip('a', 'PAID'), slip('b', 'PAID')]], employeeThrows: new NotFoundException() });
     const out = await gone.svc.salesBonusShortfallReport(user, '2026-07');

@@ -12,9 +12,10 @@ import { api, ApiError } from '@/lib/api';
 import { downloadBlob } from '@/lib/csv';
 import { endpoints } from '@/lib/endpoints';
 import { pdpDeadline, pdpOverdue } from '@/lib/pdp-sla';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, slugify } from '@/lib/format';
 import { useT } from '@/lib/locale-context';
 import { useAsync } from '@/lib/use-async';
+import { todayWib } from '@/lib/wib';
 import type { ConsentLagReport, DataSubjectRequest } from '@/lib/types';
 
 /**
@@ -49,7 +50,9 @@ export default function HqPdpPage() {
       );
       if (result.export) {
         downloadBlob(
-          `pdp-export-${row.customerId}.json`,
+          // Whose data it is and the WIB day, in words: an id means nothing to whoever has to find
+          // this file in a downloads folder.
+          `data-pribadi-${slugify(row.customerName ?? '') || 'pelanggan'}-${todayWib()}.json`,
           new Blob([JSON.stringify(result.export, null, 2)], { type: 'application/json' }),
         );
         toast(t('hq.pdp.exportReady'), 'success');
@@ -313,9 +316,12 @@ function ConsentLagCard() {
                   key={row.customerId}
                   className="flex flex-wrap items-center gap-2 rounded-xl border border-app px-3 py-2 text-xs"
                 >
-                  {/* Id only — the server sends no name or phone, and a compliance count is
-                      not a reason to build a second identified roster of the customer base. */}
-                  <span className="font-mono font-semibold">{row.customerId.slice(0, 8)}</span>
+                  {/* A name, or failing that the masked phone: the PDP desk that opens this page
+                      is the same people who approve each request above, by name, and an id
+                      fragment told them nothing. The server never sends the whole phone. */}
+                  <span className="font-semibold">
+                    {row.customerName || row.phoneMasked || t('hq.pdp.customerNoName')}
+                  </span>
                   {row.neverAsked.map((p) => (
                     <Chip key={`n-${p}`} tone="outline">
                       {t('hq.consentLag.neverAsked')}: {t(`account.consents.purpose.${p}`)}

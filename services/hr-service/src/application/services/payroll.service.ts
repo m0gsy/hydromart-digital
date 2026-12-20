@@ -102,6 +102,7 @@ import {
   PayrollWithEmployee,
   PayrollWithItems,
 } from '../ports/payroll.repository';
+import { PAYROLL_STATUS_WORD, wordOf } from '../../domain/report-words';
 import { salesWindow } from '../../domain/sales-window';
 import { EmployeeService } from './employee.service';
 
@@ -1733,15 +1734,17 @@ export class PayrollService {
     user: AuthenticatedUser,
     periodMonth: string,
   ): Promise<{ headers: string[]; rows: (string | number)[][] }> {
+    // Read like the other HR exports (report-words): the words a person reads, the month as
+    // "Desember 2026", the employee by code rather than the uuid the API keys on.
     const headers = [
-      'periodMonth',
-      'employeeId',
-      'name',
-      'status',
-      'rules',
-      'paidBonus',
-      'correctBonus',
-      'difference',
+      'Periode',
+      'Kode karyawan',
+      'Nama',
+      'Status',
+      'Aturan',
+      'Bonus dibayar',
+      'Bonus seharusnya',
+      'Selisih',
     ];
     let skipped = 0;
     const rows: (string | number)[][] = [];
@@ -1825,10 +1828,10 @@ export class PayrollService {
               );
         if (paid === 0 && !correct) continue;
         rows.push([
-          periodMonth,
-          slip.employeeId,
+          periodLabel(periodMonth),
+          loaded.employeeCode,
           slip.employeeName ?? '',
-          slip.status,
+          wordOf(PAYROLL_STATUS_WORD, slip.status),
           rules.length,
           paid,
           correct ?? '',

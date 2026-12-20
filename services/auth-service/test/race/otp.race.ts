@@ -130,4 +130,58 @@ describeRace('OTP resend on real Postgres', () => {
     );
     expect('token' in own).toBe(true);
   });
+
+  /*
+   * AUTH-1 (21 Dec). Strangers on two addresses have spent the number's whole day (4 of 4). The
+   * owner's address has a session in `refresh_tokens`, so it is let past the per-number cap, and
+   * the per-address count read under the same lock still holds it to two even when all four
+   * purposes arrive at once. A stranger's fresh address gets nothing.
+   */
+  it('a known address passes the per-number cap, within its share, and a stranger does not', async () => {
+    const customer = await prisma.customer.create({
+      data: { phone: `+62${Math.floor(Math.random() * 1e10)}` },
+    });
+    const expiresAt = new Date(Date.now() + 300_000);
+    for (const requestIp of ['203.0.113.1', '203.0.113.1', '203.0.113.2', '203.0.113.2']) {
+      await prisma.otpToken.create({
+        data: {
+          customerId: customer.id,
+          purpose: 'LOGIN',
+          codeHash: randomUUID(),
+          requestIp,
+          expiresAt,
+          consumedAt: new Date(),
+        },
+      });
+    }
+    await prisma.refreshToken.create({
+      data: {
+        customerId: customer.id,
+        tokenHash: randomUUID(),
+        familyId: randomUUID(),
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        ipAddress: '198.51.100.4',
+      },
+    });
+
+    const ask = (purpose: OtpPurpose, requestIp: string, at: Date) =>
+      repo.issueExclusive(
+        { customerId: customer.id, purpose, codeHash: randomUUID(), expiresAt, requestIp },
+        60,
+        at,
+        4,
+        2,
+      );
+    // createdAt is the database's now(): ask a moment later so the seeded rows are not in the future.
+    const later = new Date(Date.now() + 120_000);
+
+    expect(await ask(OtpPurpose.LOGIN, '203.0.113.3', later)).toEqual({ dailyLimitReached: true });
+
+    const res = await race(
+      Object.values(OtpPurpose).map((purpose) => () => ask(purpose, '198.51.100.4', later)),
+    );
+    const outs = res.map((r) => (r as PromiseFulfilledResult<Record<string, unknown>>).value);
+    expect(outs.filter((o) => 'token' in o)).toHaveLength(2);
+    expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(2);
+  });
 });

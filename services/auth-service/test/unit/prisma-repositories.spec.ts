@@ -133,7 +133,8 @@ describe('OtpTokenPrismaRepository', () => {
   beforeEach(() => jest.clearAllMocks());
 
   describe('issueExclusive', () => {
-    const tx = { $executeRaw: jest.fn(), otpToken: model };
+    const refreshModel = { findFirst: jest.fn() };
+    const tx = { $executeRaw: jest.fn(), otpToken: model, refreshToken: refreshModel };
     const $transaction = jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx));
     const locked = new OtpTokenPrismaRepository({ $transaction } as unknown as PrismaService);
     const now = new Date('2026-10-30T10:00:00Z');
@@ -144,8 +145,11 @@ describe('OtpTokenPrismaRepository', () => {
       expiresAt: new Date('2026-10-30T10:05:00Z'),
     };
 
-    // AUTH-1: nobody in these has used up the day.
-    beforeEach(() => model.count.mockResolvedValue(0));
+    // AUTH-1: nobody in these has used up the day, and no address is known.
+    beforeEach(() => {
+      model.count.mockResolvedValue(0);
+      refreshModel.findFirst.mockResolvedValue(null);
+    });
 
     it('takes the lock, and answers the remaining cooldown without writing', async () => {
       model.findFirst.mockResolvedValue({ ...otpRow, createdAt: new Date(now.getTime() - 20_000) });
@@ -247,6 +251,108 @@ describe('OtpTokenPrismaRepository', () => {
       expect(model.count).toHaveBeenCalledTimes(1);
       expect(model.create).toHaveBeenCalledWith({
         data: expect.objectContaining({ requestIp: null }),
+      });
+    });
+
+    /*
+     * AUTH-1 (21 Dec): the per-number cap has one exception, an address this customer has signed
+     * in from (a refresh_tokens row) in the 30 days before `now`. Strangers on many addresses can
+     * spend the number's day, but not the owner's way back in. The refresh-token mock answers the
+     * way the query reads, so the customer, the address and the cutoff in its `where` all count.
+     */
+    describe('once the per-number cap is reached', () => {
+      const OWNER_IP = '198.51.100.4';
+      const owner = { ...data, requestIp: OWNER_IP };
+      const DAY = 24 * 60 * 60 * 1000;
+      type SignIn = { id: string; customerId: string; ipAddress: string; createdAt: Date };
+      type SignInWhere = { customerId: string; ipAddress: string; createdAt: { gt: Date } };
+      const signIn = (
+        over: { customerId?: string; ipAddress?: string; ageDays?: number } = {},
+      ): SignIn => ({
+        id: 'rt-1',
+        customerId: over.customerId ?? 'cust-1',
+        ipAddress: over.ipAddress ?? OWNER_IP,
+        createdAt: new Date(now.getTime() - (over.ageDays ?? 1) * DAY),
+      });
+      /** `rows` are the sign-ins on file; the number is at 30 of 30, this address at `perAddress`. */
+      const given = (rows: SignIn[], perAddress = 2) => {
+        model.findFirst.mockResolvedValue(null);
+        model.create.mockResolvedValue(otpRow);
+        model.count.mockImplementation(async ({ where }: { where: { requestIp?: string } }) =>
+          where.requestIp ? perAddress : 30,
+        );
+        refreshModel.findFirst.mockImplementation(
+          async ({ where }: { where: SignInWhere }) =>
+            rows.find(
+              (r) =>
+                r.customerId === where.customerId &&
+                r.ipAddress === where.ipAddress &&
+                r.createdAt > where.createdAt.gt,
+            ) ?? null,
+        );
+      };
+
+      it('still issues to an address the account signed in from in the last 30 days', async () => {
+        given([signIn({ ageDays: 29 })]);
+        expect('token' in (await locked.issueExclusive(owner, 60, now, 30, 10))).toBe(true);
+        expect(refreshModel.findFirst).toHaveBeenCalledWith({
+          where: {
+            customerId: 'cust-1',
+            ipAddress: OWNER_IP,
+            createdAt: { gt: new Date('2026-09-30T10:00:00Z') },
+          },
+          select: { id: true },
+        });
+        expect(model.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({ requestIp: OWNER_IP }),
+        });
+      });
+
+      it('refuses when the only sign-in from that address is older than 30 days', async () => {
+        given([signIn({ ageDays: 31 })]);
+        await expect(locked.issueExclusive(owner, 60, now, 30, 10)).resolves.toEqual({
+          dailyLimitReached: true,
+        });
+        expect(model.create).not.toHaveBeenCalled();
+        expect(model.updateMany).not.toHaveBeenCalled();
+      });
+
+      it('refuses an address this account never signed in from', async () => {
+        given([
+          // Another address of this account, and this address on somebody else's account.
+          signIn({ ipAddress: '203.0.113.7' }),
+          signIn({ customerId: 'cust-2' }),
+        ]);
+        await expect(locked.issueExclusive(owner, 60, now, 30, 10)).resolves.toEqual({
+          dailyLimitReached: true,
+        });
+        expect(model.create).not.toHaveBeenCalled();
+      });
+
+      it('refuses a request with no address without looking for one', async () => {
+        given([signIn()]);
+        await expect(locked.issueExclusive(data, 60, now, 30, 10)).resolves.toEqual({
+          dailyLimitReached: true,
+        });
+        expect(refreshModel.findFirst).not.toHaveBeenCalled();
+        expect(model.create).not.toHaveBeenCalled();
+      });
+
+      it('still holds a known address to its own share', async () => {
+        given([signIn()], 10);
+        await expect(locked.issueExclusive(owner, 60, now, 30, 10)).resolves.toEqual({
+          dailyLimitReached: true,
+        });
+        expect(model.create).not.toHaveBeenCalled();
+      });
+
+      it('does not read the refresh tokens while the per-number cap has room', async () => {
+        given([signIn()]);
+        model.count.mockImplementation(async ({ where }: { where: { requestIp?: string } }) =>
+          where.requestIp ? 2 : 29,
+        );
+        expect('token' in (await locked.issueExclusive(owner, 60, now, 30, 10))).toBe(true);
+        expect(refreshModel.findFirst).not.toHaveBeenCalled();
       });
     });
   });
