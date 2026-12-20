@@ -16,6 +16,10 @@ node_modules — the Docker images boot fine — so it is NOT a product defect.
 `stack.mjs` is kept for reference but is not the runtime.
 
 Runtime: `docker compose -f docker-compose.yml -f docker-compose.prod.yml`
+Since DB-1 the prod overlay connects every service as its own Postgres role (`hd_<service>`), and compose
+refuses to run until `.env` holds their passwords: run `bash scripts/ensure-db-roles.sh` once before the first
+compose command (it writes the lines, then stops because Postgres is not up yet), and again after the migrations
+(it makes the roles). `stack.mjs migrate` would migrate as those roles and fail: another reason it is not the runtime.
 Images are rebuilt **one service at a time** (`../buildall.sh`); parallel builds blow
 the 8 GB Docker VM ("session healthcheck failed fatally").
 
