@@ -8,6 +8,7 @@ import { PaymentSettle, useOrderCourierId } from '@/components/dashboard/order-d
 import { EntityLink } from '@/components/entity-link';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { paymentMethodLabel, paymentStatusLabel } from '@/lib/code-labels';
 import { can } from '@/lib/roles';
 import { endpoints } from '@/lib/endpoints';
 import { ANONYMOUS_CUSTOMER_ID, entityHref } from '@/lib/entity-href';
@@ -214,7 +215,7 @@ export default function HqOrderDetailPage() {
               <PaymentSettle order={o} />
             ) : payment ? (
               <div className="flex items-center justify-between gap-3 text-sm">
-                <span className="font-medium">{payment.method}</span>
+                <span className="font-medium">{paymentMethodLabel(t, payment.method)}</span>
                 <Badge
                   tone={
                     payment.status === 'PAID'
@@ -224,7 +225,7 @@ export default function HqOrderDetailPage() {
                         : 'neutral'
                   }
                 >
-                  {payment.status}
+                  {paymentStatusLabel(t, payment.status)}
                 </Badge>
               </div>
             ) : payments.error ? (

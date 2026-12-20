@@ -4,6 +4,7 @@ import { Sheet } from '@/components/overlay';
 import { useT } from '@/lib/locale-context';
 import { Badge, ErrorState, Money, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
+import { ownershipLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { useAsync } from '@/lib/use-async';
 import type { DepotAdmin, InventoryItem } from '@/lib/types';
@@ -34,7 +35,7 @@ export function DepotDetail({ depot, onClose }: { depot: DepotAdmin; onClose: ()
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-muted">
-            {depot.code} · {depot.ownershipType}
+            {depot.code} · {ownershipLabel(t, depot.ownershipType)}
           </p>
           <Badge tone={depot.active ? 'success' : 'neutral'}>{depot.active ? t('hrFix.depotDetail.active') : t('hrFix.depotDetail.inactive')}</Badge>
         </div>

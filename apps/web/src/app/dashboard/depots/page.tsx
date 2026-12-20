@@ -11,6 +11,7 @@ import { OwnersEditor } from '@/components/hq/owners-editor';
 import { RequireAuth } from '@/components/require-auth';
 import { Badge, Button, Card, CenterState, ErrorState, Field, Input, Money, Skeleton } from '@/components/ui';
 import { api, ApiError, uploadFile } from '@/lib/api';
+import { ownershipLabel } from '@/lib/code-labels';
 import {
   EMPTY_DEPOT_FORM,
   ownerRowsFromDepot,
@@ -249,8 +250,8 @@ function DepotEditor({ depot, onDone, onCancel }: { depot: DepotAdmin | null; on
             className={inputClass}
             disabled={ownershipLocked}
           >
-            <option value="HKP">HKP</option>
-            <option value="WARALABA">WARALABA</option>
+            <option value="HKP">{ownershipLabel(t, 'HKP')}</option>
+            <option value="WARALABA">{ownershipLabel(t, 'WARALABA')}</option>
           </select>
         </Field>
         {form.ownershipType === 'WARALABA' && !ownershipLocked && (
@@ -396,7 +397,7 @@ function DepotCard({
         <div>
           <p className="font-semibold">{depot.name}</p>
           <p className="text-xs text-muted">
-            {depot.code} · {depot.city} · {depot.ownershipType}
+            {depot.code} · {depot.city} · {ownershipLabel(t, depot.ownershipType)}
           </p>
         </div>
         <Badge tone={depot.active ? 'success' : 'neutral'}>{depot.active ? t('dashboard.depots.active') : t('dashboard.depots.inactive')}</Badge>

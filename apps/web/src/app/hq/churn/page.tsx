@@ -7,6 +7,7 @@ import { HqPageHeader } from '@/components/hq/page-header';
 import { Button, Card, ErrorState, Skeleton } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import { api, ApiError } from '@/lib/api';
+import { churnRiskLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { useT } from '@/lib/locale-context';
 import { useAsync } from '@/lib/use-async';
@@ -90,7 +91,7 @@ export default function HqChurnPage() {
             <Card key={c.key} className="flex flex-col gap-3 p-5">
               <h2 className="flex items-center gap-2 font-semibold">
                 <span className={`h-2.5 w-2.5 rounded-full ${c.accent}`} />
-                {t(`insight.customers.risk.${c.key}`)}
+                {churnRiskLabel(t, c.key)}
                 <span className="text-sm font-normal text-muted">({c.rows.length})</span>
               </h2>
               {c.rows.length === 0 ? (

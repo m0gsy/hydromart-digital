@@ -85,6 +85,34 @@ describe('quality page', () => {
     expect(screen.queryByText('dashB.quality.end')).toBeNull();
   });
 
+  // The card said "HOLD"/"OK" in English, the retest list printed the raw role ("KEPALA_DEPOT") and
+  // the sample day as "2026-11-21", and the permit list the expiry the same way.
+  it('says the hold in words, the role as a role and the days as dates', async () => {
+    serve({
+      holds: [HOLD],
+      tests: [{ ...PASS, recordedByRole: 'KEPALA_DEPOT', createdAt: '2026-11-21T02:00:00.000Z' }],
+      permits: [{ id: 'p1', depotId: 'd-1', kind: 'SLHS', number: '9', validUntil: '2026-12-31' }],
+    });
+    render(<QualityPage />);
+
+    expect(await screen.findByText('dashB.quality.badgeHold')).toBeTruthy();
+    expect(screen.queryByText('HOLD')).toBeNull();
+    const pick = (await screen.findByLabelText('dashB.quality.endPick')) as HTMLSelectElement;
+    const option = pick.options[1]!.text;
+    expect(option).toContain('21 Nov 2026');
+    expect(option).toContain('hq.roles.KEPALA_DEPOT');
+    expect(option).not.toContain('2026-11-21');
+    expect(screen.getByText(/31 Des 2026/)).toBeTruthy();
+    expect(screen.queryByText(/2026-12-31/)).toBeNull();
+  });
+
+  it('says a depot with no hold is normal, in words', async () => {
+    serve();
+    render(<QualityPage />);
+    expect(await screen.findByText('dashB.quality.badgeOk')).toBeTruthy();
+    expect(screen.queryByText('OK')).toBeNull();
+  });
+
   it('adds a lab test and a permit', async () => {
     serve({ tests: [PASS], permits: [{ id: 'p1', depotId: 'd-1', kind: 'SLHS', number: '9', validUntil: '2020-01-01' }] });
     render(<QualityPage />);

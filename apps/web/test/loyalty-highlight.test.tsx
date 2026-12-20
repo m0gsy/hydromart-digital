@@ -76,8 +76,9 @@ describe('W3 — Home loyalty card and a tier ladder that discounts nothing', ()
     await draw();
 
     expect(screen.queryAllByText(/0\s*%/)).toHaveLength(0);
-    expect(screen.queryByText(/SILVER/)).toBeNull();
-    expect(screen.queryByText(/PLATINUM/)).toBeNull();
+    // The tier words, not the codes: the ladder shows "Perak" and "Platinum", never "SILVER".
+    expect(screen.queryByText(/Perak/)).toBeNull();
+    expect(screen.queryByText(/Platinum/)).toBeNull();
     // The card itself stays: points still accrue and still redeem, so the sign-up CTA
     // is still an honest offer.
     expect(screen.getByText(/Daftar gratis/)).toBeInTheDocument();
@@ -87,9 +88,11 @@ describe('W3 — Home loyalty card and a tier ladder that discounts nothing', ()
     serve([tier('SILVER', 500, 0), tier('GOLD', 2_000, 0.05)], null);
     await draw();
 
-    expect(screen.getByText(/GOLD/)).toBeInTheDocument();
+    // "Emas", the word for GOLD, and never the code itself.
+    expect(screen.getByText(/Emas/)).toBeInTheDocument();
+    expect(screen.queryByText(/GOLD/)).toBeNull();
     expect(screen.getByText(/5\s*%/)).toBeInTheDocument();
-    expect(screen.queryByText(/SILVER/)).toBeNull();
+    expect(screen.queryByText(/Perak/)).toBeNull();
   });
 
   it('states no member discount to a signed-in member whose tier gives none', async () => {

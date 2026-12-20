@@ -36,6 +36,7 @@ import {
 } from '@/components/ui';
 import { api, ApiError, uploadFile } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
+import { paymentMethodLabel, paymentStatusLabel } from '@/lib/code-labels';
 import { formatSchedule, isExpressWindow } from '@/lib/delivery-schedule';
 import { formatAddress, formatDate, formatDateTime, formatIDR, mediaUrl } from '@/lib/format';
 import { compressImage } from '@/lib/image';
@@ -521,7 +522,7 @@ function OrderDetailInner({ id }: { id: string }) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold">
-                    {t('order.detail.payment')} · {payment.method}
+                    {t('order.detail.payment')} · {paymentMethodLabel(t, payment.method)}
                   </p>
                   {payment.instruction && (
                     <p className="mt-0.5 text-[12.5px] text-muted">{payment.instruction}</p>
@@ -529,7 +530,7 @@ function OrderDetailInner({ id }: { id: string }) {
                   <span
                     className={`mt-2 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${PAY_BADGE[payment.status]}`}
                   >
-                    {payment.status}
+                    {paymentStatusLabel(t, payment.status)}
                   </span>
                   {/* The refund, in the customer's terms: where it is, and the 1-3 working-day
                       promise the FAQ makes. Read from the same payment row — nothing new is

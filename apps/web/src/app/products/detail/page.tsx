@@ -32,6 +32,7 @@ import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/lib/cart-context';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
+import { tierLabel } from '@/lib/code-labels';
 import { useLocation } from '@/lib/location-context';
 import { cartDepotId } from '@/lib/location-store';
 import { currentPath, setPendingAdd } from '@/lib/pending-add';
@@ -300,7 +301,7 @@ export default function ProductDetailPage() {
               <div className="flex items-center gap-2 rounded-xl bg-[color:var(--warning-bg)] px-3.5 py-2.5 text-[13px] text-[color:var(--warning)]">
                 <Trophy size={16} weight="fill" />
                 <span>
-                  <span className="font-extrabold">{account.tier}</span>
+                  <span className="font-extrabold">{tierLabel(t, account.tier)}</span>
                   {' · '}
                   {t('shop.pdp.memberDiscount', {
                     percent: Math.round(account.discountRate * 100),

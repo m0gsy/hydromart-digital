@@ -71,7 +71,7 @@ export function PromoRoiCard({ ctx }: { ctx: InsightCtx }) {
                   return (
                     <tr key={r.promoRuleId}>
                       <th scope="row" className="p-2 text-left font-semibold">
-                        {nameOf.get(r.promoRuleId) ?? r.promoRuleId.slice(0, 8)}
+                        {nameOf.get(r.promoRuleId) ?? t('labels.unnamed.promo')}
                       </th>
                       <td className="p-2 text-right tabular-nums">{r.orders}</td>
                       <td className="p-2 text-right tabular-nums">{formatIDR(r.totalDiscount)}</td>

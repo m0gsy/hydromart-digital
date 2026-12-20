@@ -7,6 +7,7 @@ import { Card, CenterState, Chip, LoadError, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
+import { tierLabel } from '@/lib/code-labels';
 import { useDepot } from '@/lib/depot-context';
 import { useT } from '@/lib/locale-context';
 import { canUseManagerConsole } from '@/lib/roles';
@@ -80,7 +81,7 @@ function LoyaltyBody() {
       : t('dashB.loyalty.rangeTop', { from: tier.threshold.toLocaleString('id-ID') });
     const count = s?.tiers?.[tier.tier as keyof DepotLoyaltySummary['tiers']];
     return {
-      label: tier.tier,
+      label: tierLabel(t, tier.tier),
       range,
       members: count != null ? t('dashB.loyalty.memberCount', { n: count.toLocaleString('id-ID') }) : '—',
       icon: i === ladder.length - 1 ? 'gold' : i === 0 ? 'bronze' : 'silver',

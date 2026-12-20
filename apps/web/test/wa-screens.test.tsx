@@ -272,10 +272,22 @@ describe('/hq/whatsapp', () => {
     expect(await screen.findByText('wa.hq.problemsEmpty')).toBeTruthy();
   });
 
-  it('shows a plain status for a refusal without a skip reason', async () => {
+  it('shows a plain status word for a refusal without a skip reason', async () => {
     serve({ '/hq/overview': overview({ problems: [{ id: 'p2', status: 'FAILED', skipReason: null, templateName: 'x', createdAt: 'now' }] }) });
     render(<HqWhatsappPage />);
-    expect(await screen.findByText('FAILED')).toBeTruthy();
+    // The word the promo results panel uses for it, not the code. A time that is not a date ("now")
+    // is shown as it came rather than breaking the list.
+    expect(await screen.findByText('wa.mkt.results.failed')).toBeTruthy();
+    expect(screen.queryByText('FAILED')).toBeNull();
+    expect(screen.getByText('now')).toBeTruthy();
+  });
+
+  it('shows when a refusal happened in WIB, not as the raw instant', async () => {
+    serve({ '/hq/overview': overview() });
+    render(<HqWhatsappPage />);
+    // 2026-11-28T01:00:00Z is 08.00 WIB.
+    expect(await screen.findByText(/28 Nov 2026,? 08[.:]00/)).toBeTruthy();
+    expect(screen.queryByText('2026-11-28T01:00:00Z')).toBeNull();
   });
 
   it('errors with a retry when the overview cannot be read', async () => {

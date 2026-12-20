@@ -48,6 +48,27 @@ export const errors = {
     CUSTOMER_PRIMARY_ADDRESS_CONFLICT: 'Alamat utama baru saja diubah. Coba lagi.',
     ORDER_OUT_OF_SERVICE_AREA: 'Alamat ini di luar jangkauan semua depot kami.',
     ORDER_DEPOT_UNAVAILABLE: 'Depot itu sedang tidak tersedia. Pilih depot lain, atau coba lagi nanti.',
+    // The server names the product by its id, so this is the sentence for a screen that cannot
+    // look the id up. Checkout can, and says which product (order.checkout.stockShortNamed).
+    ORDER_INSUFFICIENT_STOCK:
+      'Stok sebagian barang di depot belum cukup. Kurangi jumlahnya atau coba lagi nanti.',
+    ORDER_PRODUCT_UNAVAILABLE:
+      'Salah satu produk di keranjangmu sudah tidak tersedia. Hapus produk itu, lalu coba lagi.',
+    // Staff meet this one too (a screen that only undoes a wrong input), so no "hubungi depot".
+    ORDER_NOT_CANCELLABLE: 'Pesanan ini sudah diproses lebih jauh, jadi tidak bisa dibatalkan lagi.',
+    ORDER_NOT_REVIEWABLE: 'Pesanan ini belum bisa diulas. Ulasan dibuka setelah pesanan tiba.',
+    // Voucher refusals the promo service words in English. The ones it already words in
+    // Indonesian (wrong depot, not for this product, app only…) are left to say their own.
+    // The minimum spend is only inside the English sentence, not in a field of its own, so this
+    // one cannot name the amount.
+    VOUCHER_NOT_FOUND: 'Voucher tidak ditemukan. Periksa lagi kodenya.',
+    VOUCHER_INACTIVE: 'Voucher ini sudah tidak aktif.',
+    VOUCHER_NOT_STARTED: 'Voucher ini belum berlaku.',
+    VOUCHER_EXPIRED: 'Voucher ini sudah kedaluwarsa.',
+    VOUCHER_MIN_SPEND: 'Belanjamu belum mencapai minimum untuk voucher ini.',
+    VOUCHER_USAGE_EXCEEDED: 'Kuota voucher ini sudah habis.',
+    VOUCHER_CUSTOMER_LIMIT: 'Kamu sudah memakai voucher ini sebanyak batas maksimalnya.',
+    VOUCHER_BUDGET_EXHAUSTED: 'Anggaran diskon voucher ini sudah habis.',
   },
   // E3: a detail screen opened without its `?id=` used to build a URL with a hole in it
   // and show the server's 404, which reads as "this record was deleted" rather than

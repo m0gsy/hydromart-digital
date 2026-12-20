@@ -74,6 +74,13 @@ export const opsFix = {
     unknownDepartmentCode: 'unknown department code "{value}"',
     unknownShift: 'unknown shift "{value}"',
     nik16Digits: '"{value}" must be 16 digits',
+    rowLine: 'Row {n}',
+    rowStatus: {
+      created: 'Created',
+      updated: 'Updated',
+      skipped: 'Skipped',
+      failed: 'Failed',
+    },
   },
   wastage: {
     allDepots: 'All depots',
@@ -102,7 +109,6 @@ export const opsFix = {
     perGallonHint: 'variance gallons x today’s average selling price per gallon, after order discounts',
   },
   commission: {
-    unnamedCourier: 'Courier {id}',
     periodReady: 'period {month} · ready to pay',
   },
   common: {
@@ -182,6 +188,8 @@ export const opsFix = {
     ADJUSTMENT: 'Adjustment',
     OPNAME: 'Stock count',
     SALE: 'Sold',
+    TRANSFER_OUT: 'Transferred out',
+    TRANSFER_IN: 'Transferred in',
   },
   ledger: {
     title: 'Stock movements',

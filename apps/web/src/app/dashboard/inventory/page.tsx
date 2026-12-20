@@ -18,6 +18,7 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { itemTypeLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { formatDateTime } from '@/lib/format';
 import { computeEffective } from '@/lib/pricing';
@@ -63,7 +64,7 @@ function MovementLog({ item }: { item: InventoryItem }) {
       {log.data.map((m) => (
         <li key={m.id} className="flex items-center justify-between gap-3 text-sm">
           <div className="min-w-0">
-            <span className="font-medium">{t(`opsFix.movementType.${m.type}`)}</span>
+            <span className="font-medium">{moveLabel(t, m.type)}</span>
             {m.reason && <span className="text-muted"> · {m.reason}</span>}
             <p className="text-xs text-muted">{formatDateTime(m.createdAt)}</p>
           </div>
@@ -450,7 +451,7 @@ function StockRow({
           aria-expanded={expanded}
         >
           <span className="shrink-0 rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-700">
-            {item.itemType}
+            {itemTypeLabel(t, item.itemType)}
           </span>
           <span className="truncate text-sm font-semibold">{item.label}</span>
         </button>
@@ -553,7 +554,26 @@ const MOVE_TONE: Record<StockMovementType, { bg: string; fg: string }> = {
   ADJUSTMENT: { bg: 'bg-amber-50', fg: 'text-amber-700' },
   OPNAME: { bg: 'bg-indigo-50', fg: 'text-indigo-700' },
   SALE: { bg: 'bg-[color:var(--surface-soft)]', fg: 'text-[color:var(--text-muted)]' },
+  TRANSFER_OUT: { bg: 'bg-rose-50', fg: 'text-rose-700' },
+  TRANSFER_IN: { bg: 'bg-sky-50', fg: 'text-sky-700' },
 };
+// A type this screen has not been taught yet: the server may add one, and an unknown key used to
+// throw while the ledger drew (`MOVE_TONE[type].bg` on undefined) — blanking the whole page.
+const MOVE_TONE_UNKNOWN = MOVE_TONE.SALE;
+
+/** The tone of a movement type; the neutral one for a type this screen does not know. */
+function moveTone(type: string): { bg: string; fg: string } {
+  return Object.prototype.hasOwnProperty.call(MOVE_TONE, type)
+    ? MOVE_TONE[type as StockMovementType]
+    : MOVE_TONE_UNKNOWN;
+}
+
+/** The word for a movement type; a type this screen does not know reads as itself, not as a key. */
+function moveLabel(t: (key: string) => string, type: string): string {
+  return Object.prototype.hasOwnProperty.call(MOVE_TONE, type)
+    ? t(`opsFix.movementType.${type}`)
+    : type;
+}
 
 function DepotMovementLedger({ depotId }: { depotId: string }) {
   const { t } = useT();
@@ -589,7 +609,15 @@ function DepotMovementLedger({ depotId }: { depotId: string }) {
     setSeen(rows);
     setPage((p) => p + 1);
   }
-  const types: (StockMovementType | 'all')[] = ['all', 'RECEIPT', 'ADJUSTMENT', 'OPNAME', 'SALE'];
+  const types: (StockMovementType | 'all')[] = [
+    'all',
+    'RECEIPT',
+    'ADJUSTMENT',
+    'OPNAME',
+    'SALE',
+    'TRANSFER_OUT',
+    'TRANSFER_IN',
+  ];
 
   return (
     <div className="flex flex-col gap-3">
@@ -597,7 +625,7 @@ function DepotMovementLedger({ depotId }: { depotId: string }) {
       <div className="flex flex-wrap gap-2">
         {types.map((ty) => (
           <Chip key={ty} active={filter === ty} onClick={() => changeFilter(ty)}>
-            {ty === 'all' ? t('opsFix.ledger.all') : t(`opsFix.movementType.${ty}`)}
+            {ty === 'all' ? t('opsFix.ledger.all') : moveLabel(t, ty)}
           </Chip>
         ))}
       </div>
@@ -612,16 +640,16 @@ function DepotMovementLedger({ depotId }: { depotId: string }) {
       ) : (
         <Card className="flex flex-col divide-y divide-[color:var(--border)] p-0">
           {rows.map((m) => {
-            const tone = MOVE_TONE[m.type];
+            const tone = moveTone(m.type);
             return (
               <div key={m.id} className="flex items-center gap-3 px-4 py-3">
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold uppercase ${tone.bg} ${tone.fg}`}>
-                  {t(`opsFix.movementType.${m.type}`).slice(0, 3)}
+                  {moveLabel(t, m.type).slice(0, 3)}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{m.itemLabel}</p>
                   <p className="truncate text-xs text-muted">
-                    {t(`opsFix.movementType.${m.type}`)}
+                    {moveLabel(t, m.type)}
                     {m.reason ? ` · ${m.reason}` : ''} · {formatDateTime(m.createdAt)}
                   </p>
                 </div>

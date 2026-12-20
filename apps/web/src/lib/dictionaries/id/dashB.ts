@@ -121,6 +121,9 @@ export const dashB = {
     gateTitle: 'Tidak tersedia untuk peran Anda',
     gateBody: 'Hubungi kantor pusat bila Anda membutuhkan halaman ini.',
     holdTitle: 'Quality hold',
+    // The badge beside the title: the depot is held, or it is selling as usual.
+    badgeHold: 'Ditahan',
+    badgeOk: 'Normal',
     holdOff: 'Depot menjual seperti biasa.',
     holdOn: 'Ditahan sejak {time}: pesanan online, penjualan konter, kampanye, dan promosi dihentikan.',
     reason: 'Alasan',

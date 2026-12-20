@@ -48,9 +48,6 @@ const STATUS_TONE: Record<ApprovalStatus, 'brand' | 'success' | 'danger' | 'warn
 
 const num = (v: unknown) => Number(v ?? 0);
 
-/** Eight characters is enough to tell two rows apart when a name cannot be had. */
-const shortId = (id: string) => id.slice(0, 8);
-
 function TriStat({ label, value, tone }: { label: string; value: string; tone?: 'danger' }) {
   return (
     <div className="px-2 py-4 text-center">
@@ -181,7 +178,8 @@ function Detail({ id }: { id: string }) {
     // already does that — but not one that resolved to something which is not a list, and
     // `.find` on that blanks a screen whose stated rule is that it renders either way.
     const found = (Array.isArray(namesQ.data) ? namesQ.data : []).find((c) => c.id === id);
-    return found ? found.fullName || found.phone : shortId(id);
+    // Words, not a piece of the id: the row says who asked or decided, and an id fragment says nothing.
+    return found ? found.fullName || found.phone : t('labels.unnamed.staff');
   };
   const [busy, setBusy] = useState<'APPROVE' | 'REJECT' | 'HOLD' | null>(null);
   const [error, setError] = useState<string | null>(null);

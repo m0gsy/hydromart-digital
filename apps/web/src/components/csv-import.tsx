@@ -9,6 +9,7 @@ import { CheckCircle, DownloadSimple, UploadSimple, Warning } from '@phosphor-ic
 
 import { Badge, Button, Card } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { importRowLabel } from '@/lib/code-labels';
 import { downloadBlob, downloadCsv, parseCsvRecords, toCsv, type CsvRecord } from '@/lib/csv';
 import { buildTemplateXlsx, classifyImportFile, parseXlsxRecords, toXlsxBlob } from '@/lib/xlsx';
 
@@ -503,7 +504,8 @@ export function CsvImport({
               .filter((r) => r.status !== 'created')
               .map((r) => (
                 <li key={r.row} className="text-muted">
-                  Baris {r.row} — <span className="font-semibold">{r.status}</span>
+                  {t('opsFix.import.rowLine', { n: r.row })} —{' '}
+                  <span className="font-semibold">{importRowLabel(t, r.status)}</span>
                   {r.message ? `: ${r.message}` : ''}
                 </li>
               ))}

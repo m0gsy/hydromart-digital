@@ -175,7 +175,7 @@ function UnreadList({ versionId, depotName }: { versionId: string; depotName: Ma
           {head.byDepot.map((d) => (
             <li key={d.depotId ?? 'none'}>
               <Badge tone="warning">
-                {d.depotId ? (depotName.get(d.depotId) ?? d.depotId.slice(0, 8)) : t('hq.sop.noDepot')} · {d.unread}
+                {d.depotId ? (depotName.get(d.depotId) ?? t('labels.unnamed.depot')) : t('hq.sop.noDepot')} · {d.unread}
               </Badge>
             </li>
           ))}

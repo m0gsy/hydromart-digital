@@ -224,7 +224,7 @@ export function StockTab({ ctx }: { ctx: InsightCtx }) {
                     {d.map((i) => (
                       <tr key={i.productId}>
                         <th scope="row" className="p-2 text-left font-semibold">
-                          {i.name ?? i.productId.slice(0, 8)}
+                          {i.name ?? t('labels.unnamed.product')}
                         </th>
                         <td className="p-2 text-right tabular-nums">
                           {formatQty(i.avgDaily)}

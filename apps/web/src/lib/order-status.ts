@@ -22,8 +22,11 @@ export function isPickupOrder(order: { isPickup?: boolean }): boolean {
  * The status words live in the dictionaries (`order.status.*`) so a translator sees them. This
  * module is not a component and cannot hold a hook, so it reads the same dictionary through
  * `translate`, which follows the reader's locale once the provider has mounted.
+ *
+ * Takes a plain string as well: the depot's customer summary hands its recent orders' status over as
+ * `string`, and every status the order service writes is an `OrderStatus` all the same.
  */
-export function statusLabel(status: OrderStatus): string {
+export function statusLabel(status: OrderStatus | string): string {
   return translate(`order.status.${status}`);
 }
 

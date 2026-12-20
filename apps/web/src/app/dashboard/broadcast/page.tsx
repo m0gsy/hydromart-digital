@@ -17,6 +17,7 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { campaignStatusLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { formatDateTime } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
@@ -282,7 +283,7 @@ function MyCampaigns({ version }: { version: number }) {
           <Card key={c.id} className="p-3.5">
             <div className="flex items-center gap-2">
               <span className="text-[12.5px] font-extrabold">{c.name}</span>
-              <Chip tone="tint">{c.status}</Chip>
+              <Chip tone="tint">{campaignStatusLabel(t, c.status)}</Chip>
             </div>
             <p className="mt-1 text-[11px] text-[color:var(--text-muted)]">
               {t('dashA.broadcast.myCampaignCounts', { total: c.totalRecipients, sent: c.sentCount, failed: c.failedCount })}

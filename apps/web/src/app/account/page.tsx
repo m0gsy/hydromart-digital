@@ -55,6 +55,7 @@ import { api, ApiError } from '@/lib/api';
 import { downloadBlob } from '@/lib/csv';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
+import { tierLabel } from '@/lib/code-labels';
 import { useLocation } from '@/lib/location-context';
 import { useT } from '@/lib/locale-context';
 import { useTheme } from '@/lib/theme-context';
@@ -1129,9 +1130,7 @@ export default function AccountPage() {
   const opsHref = canViewDashboard(customer.role) ? '/dashboard' : consoleHome(customer.role);
   const showOps = isStaff(customer.role);
   const tier = loyalty?.tier;
-  const memberSub = tier
-    ? `${tier.charAt(0)}${tier.slice(1).toLowerCase()} member`
-    : customer.phone;
+  const memberSub = tier ? t('account.memberTier', { tier: tierLabel(t, tier) }) : customer.phone;
 
   // One list, two presentations: rows below `lg:`, the sidebar above it. Two arrays would
   // drift the first time a destination is added.

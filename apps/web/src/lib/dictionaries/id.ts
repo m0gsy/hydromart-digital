@@ -31,6 +31,7 @@ import { mgrFix } from './id/mgrFix';
 import { hrFix } from './id/hrFix';
 import { settings } from './id/settings';
 import { errors } from './id/errors';
+import { labels } from './id/labels';
 import type { wa } from './id/wa';
 
 export const id = {
@@ -127,6 +128,8 @@ export const id = {
     guestTitle: 'Masuk ke akunmu',
     guestBody: 'Masuk untuk melihat pesanan, alamat, dan poin rewards-mu.',
     version: 'Hydromart v{v}',
+    // The line under the name on /account: the tier word (labels.tier) after "member".
+    memberTier: 'Member {tier}',
     nav: {
       profile: 'Profil',
       authenticator: 'Autentikator web AI',
@@ -280,6 +283,7 @@ export const id = {
   hrFix,
   settings,
   errors,
+  labels,
 };
 
 /**

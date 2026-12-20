@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useConfirm } from '@/components/confirm';
 import { DeliveryDetail } from '@/components/dashboard/delivery-detail';
+import { DELIVERY_STATUS_LABEL } from '@/components/driver/status';
 import { Clock, Lock, NavigationArrow, Truck, User } from '@phosphor-icons/react';
 
 import { RequireAuth } from '@/components/require-auth';
@@ -129,7 +130,7 @@ function DeliveryCard({
           <p className="truncate text-xs text-muted">{d.destinationAddress}</p>
         </div>
         <Badge tone={d.status === 'ON_DELIVERY' ? 'brand' : d.status === 'FAILED' ? 'danger' : 'neutral'}>
-          {d.status}
+          {t(DELIVERY_STATUS_LABEL[d.status] ?? d.status)}
         </Badge>
       </div>
 
@@ -143,7 +144,7 @@ function DeliveryCard({
             <User size={16} weight="fill" />
           </span>
           <span className="font-medium">
-            {courierName ?? (d.driverId ? t('dashC.tracking.courier', { id: d.driverId.slice(0, 6) }) : t('opsFix.tracking.courierUnknown'))}
+            {courierName ?? (d.driverId ? t('labels.unnamed.courier') : t('opsFix.tracking.courierUnknown'))}
           </span>
         </span>
         {hasEta && (
@@ -235,13 +236,13 @@ function TrackingBody() {
     [],
   );
   // 1c: resolve courier display names from the active-driver roster (delivery records carry
-  // only driverId). Fail-soft — a roster miss falls back to the short id in the card.
+  // only driverId). Fail-soft — a roster miss falls back to words in the card, not an id fragment.
   const driversEndpoint = useDriversUrl();
   const { customer: viewer } = useAuth();
   const rosterReadable = canReadRoster(viewer?.role);
   const drivers = useAsync<Customer[]>(
     // A supervisor may watch the map without being allowed the courier list; skip the read that
-    // would only 403 and let the card fall back to the short id, as it does for any miss.
+    // would only 403 and let the card fall back to words, as it does for any miss.
     () =>
       rosterReadable
         ? whenRosterScoped(driversEndpoint, (u) => api.get<Customer[]>(u, true))

@@ -170,6 +170,63 @@ describe('E6 · named server errors are answered in Indonesian', () => {
       'This number is registered but not verified yet.',
       'Nomor ini sudah terdaftar tapi belum diverifikasi. Kami kirim ulang kodenya.',
     ],
+    /*
+     * The order and voucher refusals a customer reads at checkout, which the services word in
+     * English: a product named by its uuid, a status named by its code, a minimum spend as a
+     * bare number.
+     */
+    [
+      'ORDER_INSUFFICIENT_STOCK',
+      422,
+      'Insufficient stock at the fulfilling depot: 3f2a9c1e-5b7d-4e21-9a40-0c8d2b6e1f77 (need 3, have 1).',
+      'Stok sebagian barang di depot belum cukup. Kurangi jumlahnya atau coba lagi nanti.',
+    ],
+    [
+      'ORDER_PRODUCT_UNAVAILABLE',
+      422,
+      'Product 3f2a9c1e-5b7d-4e21-9a40-0c8d2b6e1f77 is no longer available.',
+      'Salah satu produk di keranjangmu sudah tidak tersedia. Hapus produk itu, lalu coba lagi.',
+    ],
+    [
+      'ORDER_NOT_CANCELLABLE',
+      409,
+      'An order in status DRIVER_ASSIGNED can no longer be cancelled.',
+      'Pesanan ini sudah diproses lebih jauh, jadi tidak bisa dibatalkan lagi.',
+    ],
+    [
+      'ORDER_NOT_REVIEWABLE',
+      409,
+      'An order in status CREATED cannot be reviewed yet.',
+      'Pesanan ini belum bisa diulas. Ulasan dibuka setelah pesanan tiba.',
+    ],
+    ['VOUCHER_NOT_FOUND', 404, 'Voucher not found.', 'Voucher tidak ditemukan. Periksa lagi kodenya.'],
+    ['VOUCHER_INACTIVE', 422, 'This voucher is no longer active.', 'Voucher ini sudah tidak aktif.'],
+    ['VOUCHER_NOT_STARTED', 422, 'This voucher is not valid yet.', 'Voucher ini belum berlaku.'],
+    ['VOUCHER_EXPIRED', 422, 'This voucher has expired.', 'Voucher ini sudah kedaluwarsa.'],
+    [
+      'VOUCHER_MIN_SPEND',
+      422,
+      'Your order must be at least 50000 to use this voucher.',
+      'Belanjamu belum mencapai minimum untuk voucher ini.',
+    ],
+    [
+      'VOUCHER_USAGE_EXCEEDED',
+      422,
+      'This voucher has reached its usage limit.',
+      'Kuota voucher ini sudah habis.',
+    ],
+    [
+      'VOUCHER_CUSTOMER_LIMIT',
+      422,
+      'You have already used this voucher the maximum number of times.',
+      'Kamu sudah memakai voucher ini sebanyak batas maksimalnya.',
+    ],
+    [
+      'VOUCHER_BUDGET_EXHAUSTED',
+      422,
+      'This voucher has spent its full discount budget.',
+      'Anggaran diskon voucher ini sudah habis.',
+    ],
   ];
 
   it.each(cases)('%s is translated', async (code, status, english, indonesian) => {
@@ -183,6 +240,32 @@ describe('E6 · named server errors are answered in Indonesian', () => {
       mockFetch(429, { statusCode: 429, code: 'AUTH_OTP_COOLDOWN', message: 'Please wait 60s.' }),
     );
     await expect(api.get('/x')).rejects.toHaveProperty('code', 'AUTH_OTP_COOLDOWN');
+  });
+
+  // A screen that has to pull one fact out of the server's sentence (checkout names the product
+  // a stock refusal points at by its id) needs it after the wording for the code has replaced it.
+  it("keeps the service's own sentence beside the translated one", async () => {
+    const english =
+      'Insufficient stock at the fulfilling depot: 3f2a9c1e-5b7d-4e21-9a40-0c8d2b6e1f77 (need 3, have 1).';
+    vi.stubGlobal(
+      'fetch',
+      mockFetch(422, { statusCode: 422, code: 'ORDER_INSUFFICIENT_STOCK', message: english }),
+    );
+    const err = await api.get('/x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).message).toBe(
+      'Stok sebagian barang di depot belum cukup. Kurangi jumlahnya atau coba lagi nanti.',
+    );
+    expect((err as ApiError).serverMessage).toBe(english);
+  });
+
+  it('carries the sentence of an unmapped code too, and nothing when the body has none', async () => {
+    vi.stubGlobal('fetch', mockFetch(422, { code: 'ORDER_SOMETHING_ELSE', message: 'Pesanan ditolak.' }));
+    await expect(api.get('/x')).rejects.toMatchObject({ serverMessage: 'Pesanan ditolak.' });
+
+    vi.stubGlobal('fetch', mockFetch(503, {}));
+    const err = await api.get('/x').catch((e: unknown) => e);
+    expect((err as ApiError).serverMessage).toBeUndefined();
   });
 
   it('leaves an unmapped code showing whatever the server said', async () => {

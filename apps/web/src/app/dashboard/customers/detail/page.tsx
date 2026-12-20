@@ -19,6 +19,7 @@ import { RemoteImage } from '@/components/remote-image';
 import { RequireAuth } from '@/components/require-auth';
 import { Badge, Button, Card, CenterState, Chip, ErrorState, LinkButton, Money, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
+import { churnRiskLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { entityHref } from '@/lib/entity-href';
 import { formatAddress, formatDateTime, formatIDR, mediaUrl } from '@/lib/format';
@@ -195,7 +196,7 @@ function DetailBody({ id }: { id: string }) {
                       {t('dashA.customerDetail.churnBody')}
                     </p>
                   </div>
-                  <Badge tone={CHURN_TONE[profile.churnRisk]}>{profile.churnRisk}</Badge>
+                  <Badge tone={CHURN_TONE[profile.churnRisk]}>{churnRiskLabel(t, profile.churnRisk)}</Badge>
                 </Card>
               )}
 

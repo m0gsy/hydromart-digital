@@ -77,7 +77,7 @@ describe('approval detail (CA-2-66)', () => {
    * A decision screen has to render whether or not the staff directory answers. An
    * unresolved id is still an answer; an empty row is not.
    */
-  it('falls back to a short id rather than an empty row', async () => {
+  it('falls back to words rather than an empty row or a piece of the id', async () => {
     get.mockImplementation(async (url: string) =>
       String(url).includes('/approvals') ? APPROVAL : null,
     );
@@ -85,7 +85,10 @@ describe('approval detail (CA-2-66)', () => {
 
     render(<ApprovalDetailPage />);
 
-    await waitFor(() => expect(screen.getByText('11111111')).toBeTruthy());
+    // The asker and the decider are both unnamed: the same words twice, never "11111111".
+    await waitFor(() => expect(screen.getAllByText('labels.unnamed.staff')).toHaveLength(2));
+    expect(screen.queryByText('11111111')).toBeNull();
+    expect(screen.queryByText('22222222')).toBeNull();
   });
 });
 
