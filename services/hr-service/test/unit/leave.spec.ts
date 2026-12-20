@@ -1,11 +1,12 @@
 import {
   BLOCKING_STATUSES,
   deductsQuota,
+  leaveLabel,
   leaveWorkingDays,
   nextStatus,
   rangesOverlap,
 } from '../../src/domain/leave';
-import { workingDaysInMonth, workingDaysInRange } from '../../src/domain/calendar';
+import { calendarDayText, workingDaysInMonth, workingDaysInRange } from '../../src/domain/calendar';
 
 const NONE = new Set<string>();
 const NO_OFF = new Set<number>();
@@ -128,5 +129,24 @@ describe('nextStatus', () => {
 describe('BLOCKING_STATUSES', () => {
   it('holds the days while pending or approved, and only those', () => {
     expect([...BLOCKING_STATUSES]).toEqual(['PENDING_MANAGER', 'PENDING_HR', 'APPROVED']);
+  });
+});
+
+describe('leaveLabel', () => {
+  // A trail line names the leave as a person reads it, never by its id.
+  it('names the type and the days, one date for a one-day leave', () => {
+    const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+    expect(leaveLabel('ANNUAL', day('2026-07-06'), day('2026-07-10'))).toBe(
+      'Cuti tahunan 6 Juli 2026 s.d. 10 Juli 2026',
+    );
+    expect(leaveLabel('SICK', day('2026-12-31'), day('2026-12-31'))).toBe('Sakit 31 Desember 2026');
+  });
+});
+
+describe('calendarDayText', () => {
+  it('reads a stored day or its YYYY-MM-DD as words, and leaves anything else as it came', () => {
+    expect(calendarDayText(new Date('2026-07-06T00:00:00.000Z'))).toBe('6 Juli 2026');
+    expect(calendarDayText('2026-12-31')).toBe('31 Desember 2026');
+    expect(calendarDayText('besok')).toBe('besok');
   });
 });

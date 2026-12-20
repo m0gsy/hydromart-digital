@@ -289,6 +289,9 @@ export class InMemoryVoucherRepository implements VoucherRepository {
   ): Promise<VoucherRedemptionRecord> {
     const voucher = this.vouchers.find((x) => x.id === input.voucherId);
     if (!voucher) throw new VoucherNotFoundError();
+    // @@unique([orderId]): the real insert meets the index and reads the row back (P2002).
+    const taken = this.redemptions.find((r) => r.orderId === input.orderId);
+    if (taken) return { ...taken };
     // PRM-8: released rows count against nobody and burned nothing.
     const forVoucher = this.redemptions.filter(
       (r) => r.voucherId === input.voucherId && !r.releasedAt,
@@ -313,8 +316,23 @@ export class InMemoryVoucherRepository implements VoucherRepository {
    * C4 + PRM-8: mirrors `releaseAtomic` — the row STAYS and is stamped, so the burn that was
    * returned can still be reconciled, and a replayed void wins nothing the second time.
    */
-  async releaseAtomic(orderId: string): Promise<VoucherRedemptionRecord | null> {
+  async releaseAtomic(
+    orderId: string,
+    tombstone?: { voucherId: string; voucherCode: string; customerId: string },
+  ): Promise<VoucherRedemptionRecord | null> {
     const redemption = this.redemptions.find((r) => r.orderId === orderId);
+    if (!redemption && tombstone) {
+      // CHK-1: the order's slot is kept, released and worth nothing.
+      this.redemptions.push({
+        id: randomUUID(),
+        ...tombstone,
+        orderId,
+        discountApplied: 0,
+        createdAt: nextDate(),
+        releasedAt: nextDate(),
+      });
+      return null;
+    }
     if (!redemption || redemption.releasedAt) return null;
     redemption.releasedAt = nextDate();
     const voucher = this.vouchers.find((x) => x.id === redemption.voucherId);

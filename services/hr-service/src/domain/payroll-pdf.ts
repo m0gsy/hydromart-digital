@@ -45,11 +45,48 @@ export interface SlipData {
   status: string;
   lines: { label: string; amount: number; deduction: boolean }[];
   net: number;
+  /**
+   * HR-7: PPh 21 assessed but not taken because the pay could not carry it (net floored at 0).
+   * 0 or absent prints nothing.
+   */
+  pph21NotWithheld?: number;
   /** Only with the per-depot split on and a whole slip: who carries which part. */
   depotShares?: { name: string; days: number; gross: number; deduction: number; net: number }[];
 }
 
 const idr = (n: number): string => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
+
+/** The words the web shows for a slip's status (hrFix.map.payrollStatus), never the enum. */
+const STATUS_LABEL: Record<string, string> = {
+  DRAFT: 'Draft',
+  APPROVED: 'Disetujui',
+  PAID: 'Dibayar',
+};
+
+const MONTH_LABEL = new Intl.DateTimeFormat('id-ID', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** "2026-12" read as "Desember 2026"; anything else is printed as it came. */
+export function periodLabel(periodMonth: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(periodMonth);
+  if (!match) return periodMonth;
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return periodMonth;
+  return MONTH_LABEL.format(new Date(Date.UTC(Number(match[1]), month - 1, 1)));
+}
+
+/**
+ * HR-7: the line a slip prints under its net when PPh 21 went untaken. Outside December the
+ * reconciliation collects it; a December slip says only why it was not taken.
+ */
+export function pph21NotWithheldNote(periodMonth: string, amount: number): string {
+  return periodMonth.endsWith('-12')
+    ? `PPh 21 belum terpotong ${idr(amount)}: gaji bulan ini tidak cukup untuk memotongnya.`
+    : `PPh 21 belum terpotong ${idr(amount)}, ditagih Desember.`;
+}
 
 /** Render a one-page salary-slip PDF. Resolves to the finished PDF bytes. */
 export function payrollSlipPdf(data: SlipData): Promise<Buffer> {
@@ -60,8 +97,8 @@ export function payrollSlipPdf(data: SlipData): Promise<Buffer> {
   doc.fontSize(18).text('Slip Gaji — Hydromart', { align: 'center' });
   doc.moveDown();
   doc.fontSize(11).text(`Karyawan : ${data.employeeName} (${data.employeeCode})`);
-  doc.text(`Periode  : ${data.periodMonth}`);
-  doc.text(`Status   : ${data.status}`);
+  doc.text(`Periode  : ${periodLabel(data.periodMonth)}`);
+  doc.text(`Status   : ${STATUS_LABEL[data.status] ?? data.status}`);
   doc.moveDown();
   for (const line of data.lines) {
     doc.text(`${line.deduction ? '−' : ' '} ${line.label}`, { continued: true });
@@ -70,6 +107,10 @@ export function payrollSlipPdf(data: SlipData): Promise<Buffer> {
   doc.moveDown();
   doc.fontSize(13).text('Gaji Bersih (Net)', { continued: true });
   doc.text(idr(data.net), { align: 'right' });
+  if (data.pph21NotWithheld && data.pph21NotWithheld > 0) {
+    doc.moveDown(0.5);
+    doc.fontSize(10).text(pph21NotWithheldNote(data.periodMonth, data.pph21NotWithheld));
+  }
   if (data.depotShares && data.depotShares.length > 0) {
     doc.moveDown();
     doc.fontSize(11).text('Pembagian per depot');

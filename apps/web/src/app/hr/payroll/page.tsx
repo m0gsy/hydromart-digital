@@ -31,6 +31,7 @@ import {
   type Payroll,
   type PayrollStatus,
 } from '@/lib/hr';
+import { monthName } from '@/lib/partner-bills';
 import type { GenerateBatchResult } from '@/lib/types';
 import { canRunPayroll } from '@/lib/roles';
 import { usePagedList } from '@/lib/use-paged-list';
@@ -49,7 +50,7 @@ const TONE: Record<PayrollStatus, 'neutral' | 'success' | 'brand'> = {
 };
 
 function PayrollInner() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { customer } = useAuth();
   const { depots } = useDepot();
   const { toast } = useToast();
@@ -284,7 +285,7 @@ function PayrollInner() {
                 </p>
                 <p className="text-xs text-muted">
                   {t('hrFix.payroll.periodPresentCreated', {
-                    period: p.periodMonth,
+                    period: monthName(p.periodMonth, locale),
                     days: p.presentDays,
                     at: fmtDate(p.createdAt),
                   })}

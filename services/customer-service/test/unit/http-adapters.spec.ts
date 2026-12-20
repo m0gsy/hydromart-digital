@@ -465,7 +465,8 @@ describe('ResellerNotificationHttpAdapter (K4.2)', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).event).toBe('RESELLER_DEACTIVATED');
   });
 
-  it('sends an empty name rather than the word undefined when the account has none', async () => {
+  // Never "undefined", and never "Halo , harga agen…": the word WhatsApp falls back to as well.
+  it('greets a nameless account as Pelanggan', async () => {
     fetchMock.mockResolvedValue(res({ ok: true }));
 
     await new ResellerNotificationHttpAdapter(
@@ -473,7 +474,7 @@ describe('ResellerNotificationHttpAdapter (K4.2)', () => {
       identity('62811', null as unknown as string),
     ).priceChanged(notice);
 
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body).vars.name).toBe('');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).vars.name).toBe('Pelanggan');
   });
 
   it('skips when crm is not configured, without asking auth-service for anything', async () => {

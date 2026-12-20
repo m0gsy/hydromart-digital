@@ -93,7 +93,7 @@ describe('PayrollService slip print', () => {
     await svc.slip(hq, 'p1');
     expect(spy.mock.calls[0][0].depotShares).toEqual([
       { name: 'Galaksi', days: 20, gross: 80, deduction: 0, net: 80 },
-      { name: AWAY.slice(0, 8), days: 10, gross: 20, deduction: 0, net: 20 },
+      { name: 'Depot (nama tidak terbaca)', days: 10, gross: 20, deduction: 0, net: 20 },
     ]);
     await svc.selfSlip({ sub: 'e1' } as never, 'p1');
     expect(spy.mock.calls[1][0].depotShares).toHaveLength(2);
@@ -105,7 +105,7 @@ describe('PayrollService slip print', () => {
     await build({ shares: two, noFind: true }).slip(hq, 'p1');
     for (const call of spy.mock.calls) expect(call[0]).not.toHaveProperty('depotShares');
     await build({ shares: two, names: null }).slip(hq, 'p1');
-    expect(spy.mock.calls[3][0].depotShares[0].name).toBe(HOME.slice(0, 8));
+    expect(spy.mock.calls[3][0].depotShares[0].name).toBe('Depot (nama tidak terbaca)');
   });
 });
 

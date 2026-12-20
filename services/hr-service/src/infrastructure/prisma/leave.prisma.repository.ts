@@ -11,6 +11,8 @@ import {
   LeaveRepository,
   LeaveRequestWrite,
 } from '../../application/ports/leave.repository';
+import { ManualBatchEntry } from '../../application/ports/attendance.repository';
+import { createAdjustmentRow, upsertAttendanceRow } from './attendance.prisma.repository';
 import { PrismaService } from './prisma.service';
 
 /**
@@ -22,6 +24,19 @@ function lockEmployee(tx: Prisma.TransactionClient, employeeId: string): Promise
   return tx.$executeRaw(
     Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`leave:${employeeId}`}, 0))`,
   );
+}
+
+/** Days back to a year's balance, never below 0; on whichever client the caller holds. */
+function releaseDays(
+  db: Prisma.TransactionClient,
+  employeeId: string,
+  year: number,
+  days: number,
+): Promise<number> {
+  return db.$executeRaw`
+    UPDATE leave_balances
+    SET "usedDays" = GREATEST("usedDays" - ${days}::int, 0), "updatedAt" = now()
+    WHERE "employeeId" = ${employeeId}::uuid AND "year" = ${year}::int`;
 }
 
 @Injectable()
@@ -73,33 +88,77 @@ export class LeavePrismaRepository implements LeaveRepository {
     id: string,
     fromStatus: LeaveStatus,
     decision: LeaveDecision,
+    attendance: readonly ManualBatchEntry[],
+  ): Promise<LeaveRequest | null> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const request = await tx.leaveRequest.findUnique({ where: { id } });
+        if (!request) return null;
+        await lockEmployee(tx, request.employeeId);
+        // Another leave of theirs already approved over these days: approving this one too would
+        // settle the same days twice and charge their quota twice.
+        const clash = await tx.leaveRequest.findFirst({
+          where: {
+            employeeId: request.employeeId,
+            id: { not: id },
+            status: 'APPROVED',
+            startDate: { lte: request.endDate },
+            endDate: { gte: request.startDate },
+          },
+          select: { id: true },
+        });
+        if (clash) {
+          throw new ConflictException(
+            'Karyawan ini sudah punya cuti yang disetujui pada tanggal itu. Tolak pengajuan ini, atau cabut cuti yang lain dulu.',
+          );
+        }
+        const { count } = await tx.leaveRequest.updateMany({
+          where: { id, status: fromStatus },
+          data: decision,
+        });
+        if (count === 0) return null;
+        // The days land with the approval: payroll counts LEAVE rows, so an approval without them
+        // would read as absence.
+        for (const entry of attendance) {
+          await upsertAttendanceRow(tx, entry.write);
+          if (entry.trail) await createAdjustmentRow(tx, entry.trail);
+        }
+        return tx.leaveRequest.findUnique({ where: { id } });
+      },
+      // A leave may run up to 366 days, one upsert each: past the 5 s default on a long one.
+      { timeout: 30_000 },
+    );
+  }
+
+  revoke(
+    id: string,
+    fromStatus: LeaveStatus,
+    decision: LeaveDecision,
+    giveBack: { year: number; days: number } | null,
+    leaveDays: readonly Date[],
   ): Promise<LeaveRequest | null> {
     return this.prisma.$transaction(async (tx) => {
       const request = await tx.leaveRequest.findUnique({ where: { id } });
       if (!request) return null;
       await lockEmployee(tx, request.employeeId);
-      // Another leave of theirs already approved over these days: approving this one too would
-      // settle the same days twice and charge their quota twice.
-      const clash = await tx.leaveRequest.findFirst({
-        where: {
-          employeeId: request.employeeId,
-          id: { not: id },
-          status: 'APPROVED',
-          startDate: { lte: request.endDate },
-          endDate: { gte: request.startDate },
-        },
-        select: { id: true },
-      });
-      if (clash) {
-        throw new ConflictException(
-          'Karyawan ini sudah punya cuti yang disetujui pada tanggal itu. Tolak pengajuan ini, atau cabut cuti yang lain dulu.',
-        );
-      }
       const { count } = await tx.leaveRequest.updateMany({
         where: { id, status: fromStatus },
         data: decision,
       });
-      return count === 0 ? null : tx.leaveRequest.findUnique({ where: { id } });
+      if (count === 0) return null;
+      if (giveBack) await releaseDays(tx, request.employeeId, giveBack.year, giveBack.days);
+      if (leaveDays.length > 0) {
+        // Only LEAVE rows nobody punched into: a day somebody worked since stays worked.
+        await tx.attendance.deleteMany({
+          where: {
+            employeeId: request.employeeId,
+            workDate: { in: [...leaveDays] },
+            status: 'LEAVE',
+            checkInAt: null,
+          },
+        });
+      }
+      return tx.leaveRequest.findUnique({ where: { id } });
     });
   }
 
@@ -177,9 +236,6 @@ export class LeavePrismaRepository implements LeaveRepository {
   }
 
   async releaseUsedDays(employeeId: string, year: number, days: number): Promise<void> {
-    await this.prisma.$executeRaw`
-      UPDATE leave_balances
-      SET "usedDays" = GREATEST("usedDays" - ${days}::int, 0), "updatedAt" = now()
-      WHERE "employeeId" = ${employeeId}::uuid AND "year" = ${year}::int`;
+    await releaseDays(this.prisma, employeeId, year, days);
   }
 }

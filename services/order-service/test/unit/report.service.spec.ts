@@ -1378,6 +1378,37 @@ describe('ReportService', () => {
       ]);
     });
 
+    // Owner decision 2026-12-20: the report names who rang the sale by account. Labels stored
+    // before that held the phone number, or the account id when the token had no phone.
+    it('names each cashier by account, hides a stored phone, and never shows an account id', async () => {
+      const r = new InMemoryOrderRepository();
+      const names = { nameOf: jest.fn(async (id: string) => (id === 'c-budi' ? 'Budi Santoso' : null)) };
+      const svc = new ReportService(
+        r,
+        reportTestConfig(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        names,
+      );
+      const depot = randomUUID();
+      // The release day: one cashier rang sales under the old label and under the new one.
+      await counter(r, depot, 40000, { id: 'c-budi', label: '+6281111112222' });
+      await counter(r, depot, 10000, { id: 'c-budi', label: '0811****2222' });
+      await counter(r, depot, 20000, { id: 'c-sari', label: '+6282233334444' });
+      await counter(r, depot, 5000, { id: 'c-anon', label: 'c-anon' });
+
+      const rep = await svc.depotDaily(depot, day);
+      expect(rep.perCashier).toEqual([
+        { cashierId: 'c-budi', label: 'Budi Santoso', orders: 2, revenueIdr: 50000, newBuyers: 2 },
+        { cashierId: 'c-sari', label: '0822****4444', orders: 1, revenueIdr: 20000, newBuyers: 1 },
+        { cashierId: 'c-anon', label: 'Kasir tanpa nama', orders: 1, revenueIdr: 5000, newBuyers: 1 },
+      ]);
+    });
+
     it('keeps sales rung before the order carried a cashier as their own "not recorded" line', async () => {
       const r = new InMemoryOrderRepository();
       const svc = new ReportService(r, reportTestConfig());

@@ -1147,12 +1147,36 @@ export class DeliveryService {
       delivery.recipientPhone,
       {
         orderNumber: delivery.orderNumber,
-        rescheduledFor: input.rescheduledFor.toISOString(),
-        slot: input.slot ?? '',
+        // The customer reads this: a WIB day, never "2026-12-21T03:00:00.000Z".
+        rescheduledFor: this.rescheduleDay(input.rescheduledFor),
+        // Meta refuses an empty template parameter, so a reschedule without a slot label never
+        // reached WhatsApp at all. The agreed clock time stands in for the missing label.
+        slot: input.slot?.trim() || `pukul ${this.rescheduleClock(input.rescheduledFor)} WIB`,
         note: input.note ?? '',
       },
       delivery.customerId ?? null,
     );
+  }
+
+  /** "Senin, 21 Desember 2026" in the business zone. */
+  private rescheduleDay(at: Date): string {
+    return new Intl.DateTimeFormat('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: this.config.businessTimeZone,
+    }).format(at);
+  }
+
+  /** "10.00" in the business zone. */
+  private rescheduleClock(at: Date): string {
+    return new Intl.DateTimeFormat('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: this.config.businessTimeZone,
+    }).format(at);
   }
 
   private noShowPolicy(depotId: string | null): NoShowPolicy {

@@ -235,11 +235,18 @@ export interface VoucherRepository {
    * so a single-use voucher was spent on a sale that never happened. There was no reversal
    * method on the port at all, so nothing downstream could even try.
    *
-   * In ONE transaction, and in the same order as the redemption it undoes: delete the row,
-   * decrement the counter. Returns null when there is nothing to release — a void of a sale
-   * that used no voucher is not an error, it is the common case.
+   * In ONE transaction, and in the same order as the redemption it undoes: stamp the row
+   * released, decrement the counter. Returns null when there is nothing to release — a void of
+   * a sale that used no voucher is not an error, it is the common case.
+   *
+   * CHK-1: with `tombstone` (a failed checkout naming the voucher it tried), finding nothing
+   * leaves a released, zero-discount row in the order's slot, so a redeem of that order still
+   * in flight cannot burn the voucher afterwards. Returns null then too.
    */
-  releaseAtomic(orderId: string): Promise<VoucherRedemptionRecord | null>;
+  releaseAtomic(
+    orderId: string,
+    tombstone?: { voucherId: string; voucherCode: string; customerId: string },
+  ): Promise<VoucherRedemptionRecord | null>;
 
   redeemAtomic(
     input: { voucherId: string; voucherCode: string; customerId: string; orderId: string },

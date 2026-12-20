@@ -283,6 +283,27 @@ describe('CashierShiftService', () => {
     });
   });
 
+  // Owner decision 2026-12-20: the receipt and the cash book say the cashier's name. The
+  // name the controller hands over is only the fallback for when auth-service cannot say.
+  it('opens under the account name, and under the fallback when there is none', async () => {
+    const names = jest.fn(async (ids: string[]) =>
+      new Map(ids.filter((id) => id === CASHIER.id).map((id) => [id, 'Siti Aminah'])),
+    );
+    const named = new CashierShiftService(
+      shifts,
+      cashbook as never,
+      depotCash,
+      depots as never,
+      undefined,
+      names,
+    );
+    const mine = await named.open({ depotId: DEPOT, openingFloat: 0 }, { id: CASHIER.id, name: 'Kasir' });
+    expect(mine.cashierName).toBe('Siti Aminah');
+    expect(names).toHaveBeenCalledWith([CASHIER.id]);
+    const other = await named.open({ depotId: DEPOT, openingFloat: 0 }, { id: 'cashier-2', name: 'Kasir' });
+    expect(other.cashierName).toBe('Kasir');
+  });
+
   it('refuses to open a shift at a depot that does not exist', async () => {
     depots.findById.mockResolvedValueOnce(null);
     await expect(openShift()).rejects.toBeInstanceOf(DepotNotFoundError);

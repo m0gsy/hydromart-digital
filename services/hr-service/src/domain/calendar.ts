@@ -61,3 +61,20 @@ export function parseWeeklyOffDays(csv: string): Set<number> {
   }
   return out;
 }
+
+// Calendar days are stored at 00:00 UTC, so they are read in UTC: no zone shift.
+const DAY_TEXT = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/**
+ * A calendar day as a person reads it: "6 Juli 2026", never "2026-07-06". Takes the stored
+ * Date or its YYYY-MM-DD; anything unreadable comes back as it came.
+ */
+export function calendarDayText(day: Date | string): string {
+  const at = typeof day === 'string' ? new Date(`${day}T00:00:00.000Z`) : day;
+  return Number.isNaN(at.getTime()) ? String(day) : DAY_TEXT.format(at);
+}

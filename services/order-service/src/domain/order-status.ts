@@ -28,6 +28,20 @@ export enum OrderStatus {
   VOIDED = 'VOIDED',
 }
 
+/** The status as a person reads it, in the same words the web app uses (dictionaries/id/order). */
+export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
+  [OrderStatus.CREATED]: 'Dipesan',
+  [OrderStatus.CONFIRMED]: 'Dikonfirmasi',
+  [OrderStatus.PREPARING]: 'Disiapkan',
+  [OrderStatus.DRIVER_ASSIGNED]: 'Kurir ditugaskan',
+  [OrderStatus.PICKED_UP]: 'Diambil kurir',
+  [OrderStatus.ON_DELIVERY]: 'Dalam perjalanan',
+  [OrderStatus.DELIVERED]: 'Tiba',
+  [OrderStatus.COMPLETED]: 'Selesai',
+  [OrderStatus.CANCELLED]: 'Dibatalkan',
+  [OrderStatus.VOIDED]: 'Dibatalkan di kasir',
+};
+
 /** Legal next states for each status. Empty array = terminal. */
 const TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   [OrderStatus.CREATED]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],

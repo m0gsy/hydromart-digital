@@ -531,7 +531,8 @@ export class LoanRequestService {
     await this.notifications.notify(
       'LOAN_REQUEST_SUBMITTED',
       decider.phone,
-      { name, amount: String(amount) },
+      // "Rp{{amount}}" in the copy: "Rp500.000", never "Rp500000".
+      { name, amount: Math.round(amount).toLocaleString('id-ID') },
       decider.authSubjectId,
     );
   }
@@ -548,7 +549,7 @@ export class LoanRequestService {
       phone,
       {
         name,
-        amount: String(Number(request.amount)),
+        amount: Math.round(Number(request.amount)).toLocaleString('id-ID'),
         reason: request.decisionNote ?? '-',
       },
       authSubjectId,

@@ -6,6 +6,7 @@ import {
   MeterReadingNotOpenedError,
 } from '../../src/domain/errors';
 import { AccountNamesPort } from '../../src/application/ports/account-names.port';
+import { DepotDirectoryPort } from '../../src/application/ports/depot-directory.port';
 import { MeterReading } from '../../src/domain/meter-reading';
 import {
   MeterReadingRepository,
@@ -153,6 +154,7 @@ function build(
     toleranceLiters?: number;
     tankCapacityLiters?: number;
     accountNames?: AccountNamesPort;
+    depotDirectory?: DepotDirectoryPort;
   } = {},
 ): {
   service: MeterService;
@@ -176,7 +178,7 @@ function build(
       orders as unknown as OrderRepository,
       notifications,
       config,
-      undefined,
+      opts.depotDirectory,
       opts.accountNames,
     ),
     repo,
@@ -393,9 +395,25 @@ describe('MeterService variance alert', () => {
     expect(notifications.calls).toHaveLength(1);
     expect(notifications.calls[0].event).toBe('METER_VARIANCE');
     expect(notifications.calls[0].vars.variance).toBe('7570');
+    // No directory wired: words, never the depot id; the day in words, never "2026-08-02".
+    expect(notifications.calls[0].vars.depot).toBe('(nama depot tidak terbaca)');
+    expect(notifications.calls[0].vars.date).toBe('2 Agustus 2026');
     // Addressed to the depot, so crm can push it to that depot's staff.
     expect(notifications.calls[0].depotId).toBe(DEPOT);
     expect(repo.alerted).toEqual([`${DEPOT}|${DATE}`]);
+  });
+
+  it('names the depot in the alert', async () => {
+    const depotDirectory = {
+      listContacts: jest.fn(async () => [{ id: DEPOT, name: 'Galaksi' }]),
+    } as unknown as DepotDirectoryPort;
+    const { service, repo, notifications } = build({ depotDirectory });
+    repo.seed({ openingM3: wideGap.openingM3 });
+    await service.save(
+      { depotId: DEPOT, date: DATE, actorId: 'staff-2', authorization: '', closingM3: wideGap.closingM3 },
+      SEEDED_AT,
+    );
+    expect(notifications.calls[0].vars.depot).toBe('Galaksi');
   });
 
   it('does not fire again when the operator corrects a typo and saves once more', async () => {

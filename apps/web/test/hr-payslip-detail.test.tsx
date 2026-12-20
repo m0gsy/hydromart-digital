@@ -50,6 +50,7 @@ vi.mock('@/lib/depot-context', () => ({
 }));
 
 import PayrollDetailPage from '@/app/hr/payroll/detail/page';
+import MyPayrollDetailPage from '@/app/hr/me/payroll/detail/page';
 import MyAttendancePage from '@/app/hr/me/attendance/page';
 import RulesPage from '@/app/hr/rules/page';
 
@@ -208,5 +209,28 @@ describe('HR-11: a DRAFT slip priced with no PTKP status', () => {
     get.mockResolvedValueOnce({ ...PAYROLL, status: 'DRAFT' });
     render(<PayrollDetailPage />);
     await waitFor(() => expect(screen.queryByText(/ptkpMissing/)).toBeNull());
+  });
+});
+
+describe('HR-7: PPh 21 a floored slip could not take', () => {
+  it('says under net that December collects it, on the HR slip and on the employee own slip', async () => {
+    get.mockResolvedValueOnce({ ...PAYROLL, pph21NotWithheld: 150_000 });
+    const hr = render(<PayrollDetailPage />);
+    expect(await screen.findByText(/^hrFix\.payrollDetail\.pph21NotWithheld:Rp/)).toBeTruthy();
+    hr.unmount();
+
+    get.mockResolvedValueOnce({ ...PAYROLL, periodMonth: '2026-12', pph21NotWithheld: 150_000 });
+    const mine = render(<MyPayrollDetailPage />);
+    expect(await screen.findByText(/^hrFix\.payrollDetail\.pph21NotWithheldDecember:Rp/)).toBeTruthy();
+    // The month is a word, never "2026-12".
+    expect(screen.getByText('hrFix.myPayrollDetail.slipTitle:Desember 2026')).toBeTruthy();
+    mine.unmount();
+  });
+
+  it('prints nothing on a slip whose pay carried its tax, and names the month', async () => {
+    get.mockResolvedValueOnce({ ...PAYROLL });
+    render(<PayrollDetailPage />);
+    expect(await screen.findByText(/slipTitle:Agustus 2026/)).toBeTruthy();
+    expect(screen.queryByText(/pph21NotWithheld/)).toBeNull();
   });
 });

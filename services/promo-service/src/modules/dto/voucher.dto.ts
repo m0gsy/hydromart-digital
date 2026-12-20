@@ -487,6 +487,23 @@ export class ReleaseVoucherDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   orderId!: string;
+
+  /**
+   * CHK-1: the code a failed checkout tried to redeem against this order id, with the buyer.
+   * Given both, a release that finds no redemption keeps the order's slot, so a redeem still
+   * running here cannot burn the voucher after the checkout gave up on it.
+   */
+  @ApiPropertyOptional({ example: 'HEMAT10', description: 'Code the failed checkout tried.' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  voucherCode?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Buyer of the failed checkout.' })
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
 }
 
 /** C4: whether anything was actually given back, and how much. */

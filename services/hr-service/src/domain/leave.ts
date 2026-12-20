@@ -1,7 +1,7 @@
 // Leave rules. Pure, no Nest/Prisma — every policy question about leave is answered here so
 // a change in policy is a change in one file with tests around it.
 
-import { workingDaysInRange } from './calendar';
+import { calendarDayText, workingDaysInRange } from './calendar';
 
 export type LeaveType = 'ANNUAL' | 'SICK' | 'PERMISSION' | 'EMERGENCY';
 export type LeaveStatus = 'PENDING_MANAGER' | 'PENDING_HR' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
@@ -27,6 +27,29 @@ export function leaveWorkingDays(
   weeklyOffDays: ReadonlySet<number>,
 ): string[] {
   return workingDaysInRange(startIso, endIso, holidays, weeklyOffDays);
+}
+
+/** How a person reads each type: the same words as the web's labels (hrFix.map.leaveType). */
+export const LEAVE_TYPE_LABEL: Record<LeaveType, string> = {
+  ANNUAL: 'Cuti tahunan',
+  SICK: 'Sakit',
+  PERMISSION: 'Izin',
+  EMERGENCY: 'Darurat',
+};
+
+/** The type as a word after "cuti" ("cuti tahunan", "cuti sakit"), for notices and queue titles. */
+export const LEAVE_TYPE_WORD: Record<LeaveType, string> = {
+  ANNUAL: 'tahunan',
+  SICK: 'sakit',
+  PERMISSION: 'izin',
+  EMERGENCY: 'darurat',
+};
+
+/** "Cuti tahunan 6 Juli 2026 s.d. 8 Juli 2026": a leave as text a person reads, never its id. */
+export function leaveLabel(type: LeaveType, start: Date, end: Date): string {
+  const from = calendarDayText(start);
+  const to = calendarDayText(end);
+  return `${LEAVE_TYPE_LABEL[type]} ${from === to ? from : `${from} s.d. ${to}`}`;
 }
 
 /** Two inclusive date ranges touch at all. */

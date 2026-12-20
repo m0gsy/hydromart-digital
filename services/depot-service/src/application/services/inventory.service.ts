@@ -13,6 +13,7 @@ import {
   InventoryItemType,
   MAX_STOCK_UNITS,
   OwnershipType,
+  ReservationStatus,
   StockMovementType,
   available,
   isLowStock,
@@ -47,11 +48,17 @@ import { EventRelayService } from './event-relay.service';
 import { LowStockAlertPort } from '../ports/low-stock-alert.port';
 import { ProductCatalogPort } from '../ports/product-catalog.port';
 import { UntrackedSaleAlertPort } from '../ports/untracked-sale-alert.port';
+import { OrderNumbersPort } from '../ports/order-numbers.port';
 import { DEPOT_TOKENS } from '../tokens';
 import { Approval, ApprovalType, needsApproval } from '../../domain/approval';
 import { ApprovalService } from './approval.service';
 import { DepotConfigService } from '../../config/depot-config.service';
 import { OPNAME_REVERSAL_REASON } from '../../domain/stock-reasons';
+
+/** An order or depot id inside a ledger reason. */
+const UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+/** The English words the stored reasons carry (kept: see readableReasons). */
+const OLD_REASON = /^(Opening balance$|Void order |Order )/;
 
 export interface CreateLineInput {
   itemType: InventoryItemType;
@@ -124,6 +131,8 @@ export class InventoryService {
     private readonly approvals: ApprovalService,
     private readonly config: DepotConfigService,
     @Optional() private readonly events?: EventRelayService,
+    // Optional: without it a reservation or a ledger line says "(nomor tidak terbaca)".
+    @Optional() @Inject(DEPOT_TOKENS.OrderNumbers) private readonly orderNumbers?: OrderNumbersPort,
   ) {
     // DEP-05: a rejected opname variance puts the shelf count back (see reverseOpnameVariance).
     this.approvals.registerReversal(ApprovalType.OPNAME_VARIANCE, (approval, decidedBy) =>
@@ -189,7 +198,7 @@ export class InventoryService {
     await this.lowStockAlert.emit(
       {
         depotId: line.depotId,
-        depotName: depot?.name ?? line.depotId,
+        depotName: depot?.name ?? 'Depot (nama tidak terbaca)',
         label: line.label,
         quantity: availableAfter,
         minimum: line.minimumStock,
@@ -380,10 +389,56 @@ export class InventoryService {
     await this.inventory.deleteLine(itemId);
   }
 
-  /** Who is holding this line's reserved units — the orders behind the "dipesan" column. */
-  async listReservations(itemId: string, user?: AuthenticatedUser): Promise<ReservationRecord[]> {
+  /**
+   * Who is holding this line's reserved units — the orders behind the "dipesan" column, by the
+   * number staff call them, not by id.
+   */
+  async listReservations(
+    itemId: string,
+    user?: AuthenticatedUser,
+  ): Promise<(ReservationRecord & { orderNumber: string | null })[]> {
     await this.require(itemId, user);
-    return this.inventory.listReservations(itemId);
+    const holds = await this.inventory.listReservations(itemId);
+    const numbers = await this.numbersOf(holds.map((h) => h.orderId));
+    return holds.map((h) => ({ ...h, orderNumber: numbers.get(h.orderId) ?? null }));
+  }
+
+  private async numbersOf(orderIds: readonly string[]): Promise<Map<string, string>> {
+    if (!this.orderNumbers || orderIds.length === 0) return new Map();
+    return this.orderNumbers.numbersOf(orderIds);
+  }
+
+  /**
+   * A ledger line's reason as a person reads it. The stored text names orders and depots by id
+   * ("Order <id>", "Transfer TRF-1 → depot <id>") and is partly English; each id reads back as
+   * the order number or the depot name, an id that cannot be read says so in words, and the
+   * English words read in Indonesian.
+   *
+   * Only the reading changes: the stored text stays as it is, because a void's put-back is found
+   * again by its exact reason (`writeMovementOnce`), and a retry must still recognise one written
+   * before this change.
+   */
+  private async readableReasons<T extends StockMovementRecord>(rows: T[]): Promise<T[]> {
+    const ids = new Set<string>();
+    for (const r of rows) for (const id of r.reason?.match(UUID_IN_TEXT) ?? []) ids.add(id);
+    if (ids.size === 0 && !rows.some((r) => r.reason && OLD_REASON.test(r.reason))) return rows;
+    const [numbers, depots] = await Promise.all([
+      this.numbersOf([...ids]),
+      ids.size > 0 ? this.depots.findManyByIds([...ids], false) : Promise.resolve([]),
+    ]);
+    const depotNames = new Map(depots.map((d) => [d.id, d.name]));
+    return rows.map((r) => {
+      if (!r.reason) return r;
+      const words = r.reason
+        .replace(/^Opening balance$/, 'Saldo awal')
+        .replace(/^Void order /, 'Pesanan dibatalkan ')
+        .replace(/^Order /, 'Pesanan ');
+      const reason = words.replace(
+        UUID_IN_TEXT,
+        (id) => numbers.get(id) ?? depotNames.get(id) ?? '(nomor tidak terbaca)',
+      );
+      return reason === r.reason ? r : { ...r, reason };
+    });
   }
 
   async listForDepot(depotId: string, filter: InventoryListFilter): Promise<ItemView[]> {
@@ -608,12 +663,15 @@ export class InventoryService {
    * products the depot does not stock are skipped (never block checkout). If any
    * stocked product lacks enough sellable stock (quantity - reserved), the whole
    * reservation is rejected (InsufficientStockError) before any hold is written.
-   * Idempotent per order: a line already reserved for this order is a no-op.
+   * Idempotent per order: a line already reserved for this order is a no-op. A hold the
+   * order gave back (RELEASED: rerouted away and now back, or released by a failed checkout
+   * attempt before its retry) is not a hold, so it is taken again under the same check.
    *
    * INV-2: two concurrent checkouts cannot both take the last unit. `reserveAtomic` locks every
    * line FOR UPDATE, re-checks availability under the lock and writes all holds in one
    * transaction. The `findReservation` pre-check above only spares a retry the work; a retry
-   * that slips past it still cannot hold twice (the unique (item, order) hold rolls it back).
+   * that slips past it still cannot hold twice (the unique (item, order) hold rolls it back,
+   * and taking back a released hold is a compare-and-set on RELEASED).
    */
   async reserveForOrder(
     depotId: string,
@@ -634,6 +692,7 @@ export class InventoryService {
       productId: string;
       quantity: number;
       line: InventoryItemRecord;
+      retake: boolean;
     }[] = [];
 
     const lines = await this.lineIndex(depotId, items);
@@ -646,19 +705,22 @@ export class InventoryService {
         skipped.push(productId);
         continue;
       }
-      // Already held for this order (retry) — report reserved, don't double-hold.
-      if (await this.inventory.findReservation(line.id, orderId)) {
+      // Already held for this order (retry), or already sold under it — report reserved, don't
+      // double-hold. A RELEASED row is neither: the order gave that hold back, so it is planned
+      // again and `reserveAtomic` re-activates the row instead of inserting a second one.
+      const held = await this.inventory.findReservation(line.id, orderId);
+      if (held && held.status !== ReservationStatus.RELEASED) {
         reserved.push(productId);
         continue;
       }
-      plans.push({ itemId: line.id, productId, quantity, line });
+      plans.push({ itemId: line.id, productId, quantity, line, retake: held !== null });
     }
 
     if (plans.length > 0) {
       // The availability re-check + all holds happen in one serializable, row-locked
       // transaction, so concurrent orders can't both claim the last unit (all-or-nothing).
       const { shortfalls } = await this.inventory.reserveAtomic(
-        plans.map((p) => ({ itemId: p.itemId, quantity: p.quantity })),
+        plans.map((p) => ({ itemId: p.itemId, quantity: p.quantity, retake: p.retake })),
         orderId,
       );
       if (shortfalls.length > 0) {
@@ -702,8 +764,9 @@ export class InventoryService {
         await this.untrackedSaleAlert.emit(
           {
             depotId,
-            depotName: depot?.name ?? depotId,
+            depotName: depot?.name ?? 'Depot (nama tidak terbaca)',
             orderId,
+            orderNumber: (await this.numbersOf([orderId])).get(orderId) ?? null,
             productIds: skipped,
             stage: 'CHECKOUT',
           },
@@ -849,7 +912,14 @@ export class InventoryService {
       // partly happened. The warning is a consequence of the sale, never a condition.
       try {
         await this.untrackedSaleAlert.emit(
-          { depotId, depotName: depot.name, orderId, productIds: skipped, stage: 'COMPLETION' },
+          {
+            depotId,
+            depotName: depot.name,
+            orderId,
+            orderNumber: (await this.numbersOf([orderId])).get(orderId) ?? null,
+            productIds: skipped,
+            stage: 'COMPLETION',
+          },
           authorization,
         );
       } catch (error) {
@@ -1088,7 +1158,7 @@ export class InventoryService {
 
   async movements(itemId: string, user?: AuthenticatedUser): Promise<StockMovementRecord[]> {
     await this.require(itemId, user);
-    return this.inventory.listMovements(itemId);
+    return this.readableReasons(await this.inventory.listMovements(itemId));
   }
 
   async listMovementsForDepot(
@@ -1102,7 +1172,7 @@ export class InventoryService {
       depotId,
       filter,
     );
-    return buildPage(items, total, filter.page, filter.limit, nextCursor);
+    return buildPage(await this.readableReasons(items), total, filter.page, filter.limit, nextCursor);
   }
 
   /**

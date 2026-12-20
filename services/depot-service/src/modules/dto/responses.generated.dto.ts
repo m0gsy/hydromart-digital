@@ -889,6 +889,8 @@ export class ReservationResponseDto {
   itemId!: string;
   @ApiProperty({ type: String })
   orderId!: string;
+  @ApiProperty({ type: String, nullable: true, description: 'What staff call the order (HM-...); null when order-service could not say.' })
+  orderNumber!: string | null;
   @ApiProperty({ type: Number })
   quantity!: number;
   @ApiProperty({ enum: ['ACTIVE', 'RELEASED', 'CONSUMED'] })

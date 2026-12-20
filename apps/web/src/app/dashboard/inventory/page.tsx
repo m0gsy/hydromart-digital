@@ -350,7 +350,11 @@ function ReservationList({ item }: { item: InventoryItem }) {
     <ul className="flex flex-col gap-1">
       {rows.map((r) => (
         <li key={r.id} className="flex items-center justify-between gap-3 text-sm">
-          <span className="min-w-0 truncate">{t('opsFix.inv.reservedOrder', { order: r.orderId })}</span>
+          <span className="min-w-0 truncate">
+            {r.orderNumber
+              ? t('opsFix.inv.reservedOrder', { order: r.orderNumber })
+              : t('opsFix.inv.reservedOrderUnread')}
+          </span>
           <span className="shrink-0 tabular-nums font-medium">
             {r.quantity} {item.unit}
           </span>

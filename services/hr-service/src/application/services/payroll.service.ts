@@ -63,6 +63,8 @@ import {
   bpjsEmployerCosts,
   pph21December,
   pph21Monthly,
+  pph21NotWithheld,
+  slipPph21Idr,
 } from '../../domain/statutory';
 import { payrollSlipPdf, type SlipData } from '../../domain/payroll-pdf';
 import { DAILY_GALLON_BONUS_LABEL, bonusForDay, parseTiers } from '../../domain/daily-sales-bonus';
@@ -881,13 +883,13 @@ export class PayrollService {
         );
       }
     }
-    await this.assertLoanLinesFit(payroll);
-    return this.repo.setStatus(
+    // HR-9: the kasbon check and the write take turns per employee (see assertLoanLinesFit).
+    return this.repo.approveUnderLock(
       id,
-      payroll.status,
-      'APPROVED',
+      payroll.employeeId,
       { approvedBy: user.sub, approvedAt: new Date() },
       new Date(seenUpdatedAt),
+      () => this.assertLoanLinesFit(payroll),
     );
   }
 
@@ -901,10 +903,9 @@ export class PayrollService {
    * here; regenerating it now sees the first and comes out short by exactly that, so the pair
    * ends at the principal whichever is approved first.
    *
-   * ponytail: two approvals of different months of one employee landing in the same instant
-   * can both read the balance before either writes and both pass. Closing that takes a
-   * per-employee advisory lock around this read and the status write; add it if it ever
-   * matters (an approver clears slips one by one, so it has not).
+   * Runs inside `approveUnderLock`, under a per-employee lock held until the approval commits:
+   * two approvals of different months of one employee landing in the same instant used to both
+   * read the balance before either wrote, and both passed.
    */
   private async assertLoanLinesFit(payroll: PayrollWithItems): Promise<void> {
     if (!this.loans) return;
@@ -1114,6 +1115,7 @@ export class PayrollService {
       ...payroll,
       employeeName: employee.fullName ?? null,
       pendingDays,
+      ...PayrollService.notWithheldField(payroll),
       ...(unapprovedEarlierMonths > 0 ? { unapprovedEarlierMonths } : {}),
       ...(payroll.status === 'DRAFT' && !pricedPtkp ? { ptkpMissing: true as const } : {}),
       ...(shares.length > 0 ? { shares } : {}),
@@ -1130,8 +1132,33 @@ export class PayrollService {
    * A payroll belonging to somebody else 404s, not 403: a colleague's payroll id is not
    * something an employee should be able to confirm the existence of.
    */
-  async getSelfById(user: AuthenticatedUser, id: string): Promise<PayrollWithItems> {
-    return (await this.loadSelf(user, id)).payroll;
+  async getSelfById(
+    user: AuthenticatedUser,
+    id: string,
+  ): Promise<PayrollWithItems & { pph21NotWithheld?: number }> {
+    const { payroll } = await this.loadSelf(user, id);
+    return { ...payroll, ...PayrollService.notWithheldField(payroll) };
+  }
+
+  /**
+   * HR-7: the PPh 21 this slip assessed that its pay could not carry, as the detail reads carry
+   * it: present only when above 0, the same figure December's reconciliation leaves uncounted.
+   */
+  private static notWithheldField(payroll: PayrollWithItems): { pph21NotWithheld?: number } {
+    const amount = PayrollService.notWithheldOf(payroll);
+    return amount > 0 ? { pph21NotWithheld: amount } : {};
+  }
+
+  private static notWithheldOf(payroll: PayrollWithItems): number {
+    return pph21NotWithheld(
+      {
+        gross: Number(payroll.gross),
+        totalBonus: Number(payroll.totalBonus),
+        totalDeduction: Number(payroll.totalDeduction),
+        net: Number(payroll.net),
+      },
+      slipPph21Idr(payroll.items.filter((i) => i.kind === 'DEDUCTION')),
+    );
   }
 
   /** The same slip PDF as `slip`, for the employee's own payroll only. */
@@ -1177,7 +1204,8 @@ export class PayrollService {
     if (shares.length < 2) return undefined;
     const names = (await this.directory?.names(shares.map((s) => s.depotId))) ?? new Map();
     return shares.map((s) => ({
-      name: names.get(s.depotId) ?? s.depotId.slice(0, 8),
+      // Never the id: a reader cannot do anything with eight hex characters.
+      name: names.get(s.depotId) ?? 'Depot (nama tidak terbaca)',
       days: s.days,
       gross: s.gross,
       deduction: s.deduction,
@@ -1203,6 +1231,7 @@ export class PayrollService {
         deduction: i.kind === 'DEDUCTION',
       })),
       net: Number(payroll.net),
+      pph21NotWithheld: PayrollService.notWithheldOf(payroll),
     });
   }
 

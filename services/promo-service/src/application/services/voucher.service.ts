@@ -30,7 +30,7 @@ import {
   VoucherRepository,
 } from '../ports/voucher.repository';
 import { PROMO_TOKENS } from '../tokens';
-import { BUSINESS_TIME_ZONE, assertFresh, localDayKey } from '@hydromart/platform';
+import { BUSINESS_TIME_ZONE, assertFresh } from '@hydromart/platform';
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -223,7 +223,13 @@ export class VoucherService {
         await this.notifications.notify('VOUCHER_EXPIRING', contact.phone, grant.customerId, {
           name: contact.name,
           code: grant.code,
-          expires: localDayKey(grant.validUntil, BUSINESS_TIME_ZONE),
+          // The customer reads this: "25 Oktober 2026" in WIB, never "2026-10-25".
+          expires: new Intl.DateTimeFormat('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+            timeZone: BUSINESS_TIME_ZONE,
+          }).format(grant.validUntil),
         });
         notified += 1;
       } catch (error) {
@@ -547,11 +553,27 @@ export class VoucherService {
    * already gone. That matters — a void retried after a timeout must not decrement the
    * counter twice and hand out a use that was never taken.
    */
-  async release(orderId: string): Promise<{ released: boolean; discountReturned: number }> {
+  async release(
+    orderId: string,
+    attempt?: { code: string; customerId: string },
+  ): Promise<{ released: boolean; discountReturned: number }> {
     // PLP-02: the SAME void/cancel also hands back the rule-based promotions that order carried.
     // They are independent of any voucher, so this runs first and whatever the voucher says.
     await this.rules?.releaseApplications(orderId, new Date());
-    const released = await this.repo.releaseAtomic(orderId);
+    /*
+     * CHK-1: a checkout that gave up on its redeem (a timeout on order-service's side) releases
+     * against its own fresh order id while that redeem may still be queued on the voucher lock
+     * here. With nothing in the order's slot, the redeem then commits and the voucher stays
+     * burned for an order that never existed. Told which code it tried, the release leaves a
+     * released row in that slot instead. A code that does not exist burns nothing anyway.
+     */
+    const voucher = attempt ? await this.repo.findByCode(attempt.code.toUpperCase()) : null;
+    const released = await this.repo.releaseAtomic(
+      orderId,
+      voucher && attempt
+        ? { voucherId: voucher.id, voucherCode: voucher.code, customerId: attempt.customerId }
+        : undefined,
+    );
     if (!released) return { released: false, discountReturned: 0 };
     this.logger.log(`Voucher ${released.voucherCode} released for order ${orderId}`);
     return { released: true, discountReturned: released.discountApplied };

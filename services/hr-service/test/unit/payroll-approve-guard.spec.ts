@@ -11,12 +11,19 @@ const GENERATED = new Date('2026-10-02T03:00:00.000Z');
 const SEEN = GENERATED.toISOString();
 
 function build(opts: { moved?: boolean; flag?: boolean; noGuard?: boolean }) {
-  const setStatus = jest.fn(async (id: string) => ({ id, status: 'APPROVED' }));
+  // HR-9: the approval is one write under the employee's pay lock, its kasbon guard run inside it.
+  const approveUnderLock = jest.fn(
+    async (id: string, _employeeId: string, _stamp: unknown, _seen: Date, guard: () => Promise<void>) => {
+      await guard();
+      return { id, status: 'APPROVED' };
+    },
+  );
   const repo = {
     findById: async () => ({
       id: 'p1', employeeId: 'e1', periodMonth: '2026-09', status: 'DRAFT', updatedAt: GENERATED,
+      items: [],
     }),
-    setStatus,
+    approveUnderLock,
   };
   const movedSince = jest.fn(async () => opts.moved === true);
   const ledger: Record<string, unknown> = { movedSince };
@@ -31,29 +38,29 @@ function build(opts: { moved?: boolean; flag?: boolean; noGuard?: boolean }) {
     undefined, undefined, undefined, undefined, undefined, undefined,
     ledger as never,
   );
-  return { svc, setStatus, movedSince };
+  return { svc, approveUnderLock, movedSince };
 }
 
 describe('approving a slip whose depot ledger moved after it was generated', () => {
   it('is refused with a way out: regenerate first', async () => {
-    const { svc, setStatus, movedSince } = build({ moved: true });
+    const { svc, approveUnderLock, movedSince } = build({ moved: true });
     await expect(svc.approve(hq, 'p1', SEEN)).rejects.toBeInstanceOf(ConflictException);
     await expect(svc.approve(hq, 'p1', SEEN)).rejects.toThrow(/Hitung ulang/);
-    expect(setStatus).not.toHaveBeenCalled();
+    expect(approveUnderLock).not.toHaveBeenCalled();
     // asked about the days up to the END of the slip's month, since the slip was written
     expect(movedSince).toHaveBeenCalledWith('e1', GENERATED, new Date('2026-09-30T00:00:00.000Z'));
   });
 
   it('goes through when nothing moved', async () => {
-    const { svc, setStatus } = build({ moved: false });
+    const { svc, approveUnderLock } = build({ moved: false });
     await expect(svc.approve(hq, 'p1', SEEN)).resolves.toMatchObject({ status: 'APPROVED' });
     // HR-3: and the write itself requires the version the approver saw.
-    expect(setStatus).toHaveBeenCalledWith(
+    expect(approveUnderLock).toHaveBeenCalledWith(
       'p1',
-      'DRAFT',
-      'APPROVED',
+      'e1',
       { approvedBy: 'hr-1', approvedAt: expect.any(Date) },
       GENERATED,
+      expect.any(Function),
     );
   });
 
@@ -68,12 +75,12 @@ describe('approving a slip whose depot ledger moved after it was generated', () 
   // HR-3: a regenerate keeps the slip DRAFT and gives it new numbers. The approver who opened the
   // slip before it is told so (409 STALE_WRITE), and the ledger question is not even reached.
   it('refuses the version the approver saw once the slip has been rewritten since', async () => {
-    const { svc, setStatus, movedSince } = build({ moved: false });
+    const { svc, approveUnderLock, movedSince } = build({ moved: false });
     await expect(svc.approve(hq, 'p1', '2026-10-02T02:59:00.000Z')).rejects.toMatchObject({
       code: 'STALE_WRITE',
       status: 409,
     });
-    expect(setStatus).not.toHaveBeenCalled();
+    expect(approveUnderLock).not.toHaveBeenCalled();
     expect(movedSince).not.toHaveBeenCalled();
   });
 });

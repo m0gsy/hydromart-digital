@@ -138,7 +138,7 @@ describeRace('hr on real Postgres — concurrent deciders', () => {
 
     const results = await race(
       [first, second].map((r) => () =>
-        leave.approve(r.id, 'PENDING_HR', { status: 'APPROVED', hrDecidedBy: randomUUID() }),
+        leave.approve(r.id, 'PENDING_HR', { status: 'APPROVED', hrDecidedBy: randomUUID() }, []),
       ),
     );
 

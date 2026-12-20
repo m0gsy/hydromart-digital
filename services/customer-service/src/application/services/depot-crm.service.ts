@@ -110,6 +110,8 @@ export interface DepotDepositLedgerEntry {
 
 export interface DepotRecentOrder {
   id: string;
+  /** What staff call the order (HM-...); the id only links to it. */
+  orderNumber: string;
   status: string;
   totalIdr: number;
   placedAt: string;
@@ -549,6 +551,7 @@ export class DepotCrmService {
       depositLedger: ledger,
       recentOrders: orders.map((o) => ({
         id: o.id,
+        orderNumber: o.orderNumber,
         status: o.status,
         totalIdr: o.totalIdr,
         placedAt: o.placedAt,

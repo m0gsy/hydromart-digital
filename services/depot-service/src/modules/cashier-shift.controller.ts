@@ -1,7 +1,14 @@
 import { Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
-import { Can, CurrentUser, AuthenticatedUser, InternalAuthGuard, Public } from '@hydromart/platform';
+import {
+  Can,
+  CurrentUser,
+  AuthenticatedUser,
+  InternalAuthGuard,
+  Public,
+  maskedPhoneLabel,
+} from '@hydromart/platform';
 import { can } from '@hydromart/access';
 
 import { CashierShiftService } from '../application/services/cashier-shift.service';
@@ -35,9 +42,13 @@ export class CashierShiftController {
   @Post()
   @ApiOperation({ summary: 'Open a shift with the drawer float' })
   open(@Body() dto: OpenShiftDto, @CurrentUser() user: AuthenticatedUser): Promise<CashierShift> {
-    // The token carries no display name, and the shift row must still say who was at the
-    // counter months later — the phone is the identifier a depot actually recognises.
-    return this.shifts.open(dto, { id: user.sub, name: user.phone ?? user.sub });
+    // The token carries no display name, so the service asks auth-service for the account's.
+    // This is what the shift says only when that lookup fails, and it is never the whole
+    // number: the cashier line prints on the customer's receipt (owner decision 2026-12-20).
+    return this.shifts.open(dto, {
+      id: user.sub,
+      name: (user.phone && maskedPhoneLabel(user.phone)) || 'Kasir',
+    });
   }
 
   @ApiOkResponse({ type: CashierShiftResponseDto })

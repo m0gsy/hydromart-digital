@@ -82,6 +82,17 @@ class FakePayrollRepo implements PayrollRepository {
     this.seenUpdatedAt = seenUpdatedAt;
     return { ...(this.byId as PayrollWithItems), status };
   }
+  /** HR-9: the real one takes the employee's lock first; here the guard simply runs before the write. */
+  async approveUnderLock(
+    id: string,
+    _employeeId: string,
+    stamp: unknown,
+    seenUpdatedAt: Date,
+    guard: () => Promise<void>,
+  ): Promise<PayrollWithItems> {
+    await guard();
+    return this.setStatus(id, 'DRAFT' as never, 'APPROVED' as never, stamp, seenUpdatedAt);
+  }
   /** D4: no earlier payslip took anything, unless a test says otherwise. */
   repaid = new Map<string, number>();
   async deductedBySourceRefBefore(): Promise<Map<string, number>> {
@@ -141,8 +152,6 @@ function build(opts: {
     findByEmployeeAndDate: async () => null,
     findById: async () => null,
     upsertManual: async () => ({}) as never,
-    upsertManualBatch: async () => undefined,
-    deleteLeaveDay: async () => false,
     patchStatus: async () => ({}) as never,
     // CA-1-24: the correction trail is readable now; payroll never asks for it.
     listAdjustments: async () => [],
@@ -1138,6 +1147,7 @@ describe('PayrollService.list depot scoping (D1)', () => {
       employeeId: 'e1',
       status: 'DRAFT',
       periodMonth: '2026-07',
+      items: [] as PayrollWithItems['items'],
     } as PayrollWithItems;
     await expect(svc.getById(manager(['dA']), 'p1')).resolves.toMatchObject({
       employeeName: null,
@@ -1153,6 +1163,7 @@ describe('PayrollService.list depot scoping (D1)', () => {
       employeeId: 'e1',
       status: 'DRAFT',
       periodMonth: '2026-07',
+      items: [] as PayrollWithItems['items'],
     } as PayrollWithItems;
 
     const slip = await svc.getById(manager(['dA']), 'p1');
@@ -1182,9 +1193,28 @@ describe('PayrollService.list depot scoping (D1)', () => {
       employeeId: 'e1',
       status: 'DRAFT',
       periodMonth: '2026-07',
+      items: [] as PayrollWithItems['items'],
     } as PayrollWithItems;
 
     await expect(svc.getById(manager(['dA']), 'p1')).resolves.toMatchObject({ pendingDays: 3 });
+  });
+
+  // HR-7: the detail read says how much PPh 21 the pay could not carry, so the slip can say so.
+  it('reports the PPh 21 a floored slip did not take (HR-7)', async () => {
+    const { repo, svc } = build({ employee: { id: 'e1', fullName: 'Sari' } });
+    repo.byId = {
+      id: 'p1',
+      employeeId: 'e1',
+      status: 'DRAFT',
+      periodMonth: '2026-07',
+      gross: '1000000',
+      totalBonus: '0',
+      totalDeduction: '1200000',
+      net: '0',
+      items: [{ kind: 'DEDUCTION', code: 'PPH21', label: 'PPh 21', amount: '150000' }],
+    } as unknown as PayrollWithItems;
+
+    await expect(svc.getById(manager(['dA']), 'p1')).resolves.toMatchObject({ pph21NotWithheld: 150_000 });
   });
 
   it('still approves with days undecided — wages do not wait on a queue (CA-1-42)', async () => {
@@ -1197,6 +1227,7 @@ describe('PayrollService.list depot scoping (D1)', () => {
       employeeId: 'e1',
       status: 'DRAFT',
       periodMonth: '2026-07',
+      items: [] as PayrollWithItems['items'],
     } as PayrollWithItems;
 
     await expect(svc.approve(manager(['dA']), 'p1', SEEN)).resolves.toBeDefined();
@@ -1567,7 +1598,7 @@ describe('PayrollService.generate snapshot (HR-06)', () => {
 // HR-05: the December warning reaches the screen. Read live when the slip opens, like
 // `pendingDays`, and only on a DRAFT December slip — the one that can still be corrected.
 describe('PayrollService.getById unapprovedEarlierMonths (HR-05)', () => {
-  const draftDec = { id: 'p1', employeeId: 'e1', status: 'DRAFT', periodMonth: '2025-12' };
+  const draftDec = { id: 'p1', employeeId: 'e1', status: 'DRAFT', periodMonth: '2025-12', items: [] as PayrollWithItems['items'] };
 
   it('reports earlier DRAFT months on a DRAFT December slip', async () => {
     const { repo, svc } = build({ employee: {} });
@@ -1592,7 +1623,7 @@ describe('PayrollService.getById unapprovedEarlierMonths (HR-05)', () => {
 // HR-11: with no PTKP on file PPh 21 is 0 by design (the data is missing, not the tax), but the
 // slip said nothing, so the zero read as a computed result. The detail read now flags it.
 describe('PayrollService.getById ptkpMissing (HR-11)', () => {
-  const draft = { id: 'p1', employeeId: 'e1', status: 'DRAFT', periodMonth: '2025-11' };
+  const draft = { id: 'p1', employeeId: 'e1', status: 'DRAFT', periodMonth: '2025-11', items: [] as PayrollWithItems['items'] };
 
   it('flags a DRAFT slip priced without a PTKP status', async () => {
     const { repo, svc } = build({ employee: { ptkpStatus: null } });

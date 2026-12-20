@@ -873,6 +873,102 @@ describe('VoucherPrismaRepository', () => {
     expect(tx.$queryRaw).not.toHaveBeenCalled();
   });
 
+  /*
+   * CHK-1: a failed checkout names the voucher it tried. Finding no redemption, the release
+   * keeps the order's slot with a released, zero-discount row, so a redeem still in flight
+   * meets the unique index instead of burning the voucher.
+   */
+  describe('releaseAtomic with a tombstone (CHK-1)', () => {
+    const tombstone = { voucherId: 'v-1', voucherCode: 'HEMAT10', customerId: 'c-1' };
+
+    it('keeps the slot when nothing was redeemed, and touches no counter', async () => {
+      const tx = {
+        voucherRedemption: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          createMany: jest.fn().mockResolvedValue({ count: 1 }),
+          updateMany: jest.fn(),
+        },
+        $queryRaw: jest.fn(),
+        $executeRaw: jest.fn(),
+      };
+      $transaction.mockImplementationOnce(async (fn: (t: unknown) => unknown) => fn(tx));
+
+      await expect(repo.releaseAtomic('o-9', tombstone)).resolves.toBeNull();
+
+      expect(tx.voucherRedemption.createMany).toHaveBeenCalledWith({
+        data: [
+          { ...tombstone, orderId: 'o-9', discountApplied: 0, releasedAt: expect.any(Date) },
+        ],
+        skipDuplicates: true,
+      });
+      expect(tx.voucherRedemption.findUnique).toHaveBeenCalledTimes(1);
+      // The voucher row is locked before the slot is taken, the order redeemAtomic takes them in;
+      // the other way round deadlocked with a redeem still running (CI race, 2026-12-20).
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(tx.$queryRaw.mock.calls[0][0].join('')).toContain('FOR UPDATE');
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.voucherRedemption.createMany.mock.invocationCallOrder[0],
+      );
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
+    });
+
+    it('releases the redeem that committed while the slot was being kept', async () => {
+      const red = { id: 'r-1', voucherId: 'v-1', orderId: 'o-9', discountApplied: 2_500 };
+      const tx = {
+        voucherRedemption: {
+          findUnique: jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(red),
+          createMany: jest.fn().mockResolvedValue({ count: 0 }),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        $executeRaw: jest.fn().mockResolvedValue(1),
+      };
+      $transaction.mockImplementationOnce(async (fn: (t: unknown) => unknown) => fn(tx));
+
+      const out = await repo.releaseAtomic('o-9', tombstone);
+
+      expect(out?.id).toBe('r-1');
+      expect(tx.voucherRedemption.updateMany).toHaveBeenCalledWith({
+        where: { orderId: 'o-9', releasedAt: null },
+        data: { releasedAt: expect.any(Date) },
+      });
+      expect(tx.$executeRaw.mock.calls[0][0].join('')).toContain('GREATEST(0, "usedCount" - 1)');
+    });
+
+    it('answers null when the conflicting row cannot be read back', async () => {
+      const tx = {
+        voucherRedemption: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          createMany: jest.fn().mockResolvedValue({ count: 0 }),
+          updateMany: jest.fn(),
+        },
+        $queryRaw: jest.fn(),
+        $executeRaw: jest.fn(),
+      };
+      $transaction.mockImplementationOnce(async (fn: (t: unknown) => unknown) => fn(tx));
+
+      await expect(repo.releaseAtomic('o-9', tombstone)).resolves.toBeNull();
+      expect(tx.voucherRedemption.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves an existing redemption to the usual release, with no insert', async () => {
+      const red = { id: 'r-1', voucherId: 'v-1', orderId: 'o-9', discountApplied: 2_500 };
+      const tx = {
+        voucherRedemption: {
+          findUnique: jest.fn().mockResolvedValue(red),
+          createMany: jest.fn(),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        $executeRaw: jest.fn().mockResolvedValue(1),
+      };
+      $transaction.mockImplementationOnce(async (fn: (t: unknown) => unknown) => fn(tx));
+
+      expect((await repo.releaseAtomic('o-9', tombstone))?.id).toBe('r-1');
+      expect(tx.voucherRedemption.createMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findExpiringGrants', () => {
     const FROM = new Date('2026-10-26T03:00:00Z');
     const TO = new Date('2026-10-26T04:00:00Z');

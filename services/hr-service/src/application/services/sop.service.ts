@@ -13,6 +13,7 @@ import { AuthenticatedUser, SNIFFED_MIME, depotScopeIds, localDayKey, sniffFileT
 
 import { can } from '@hydromart/access';
 import { audienceMatches, resolveAudience } from '../../domain/announcement';
+import { calendarDayText } from '../../domain/calendar';
 import { audienceTargets, currentVersion, dayKeyOf, inForce } from '../../domain/sop';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
 import { EMPLOYEE_REPOSITORY, EmployeeRepository } from '../ports/employee.repository';
@@ -427,7 +428,7 @@ export class SopService {
     if (!this.notifications) return;
     const vars = {
       title: `SOP baru: ${title} (versi ${versionNo})`,
-      body: `Berlaku mulai ${effectiveFrom}. Buka menu SOP, baca, lalu tandai sudah dibaca.`,
+      body: `Berlaku mulai ${calendarDayText(effectiveFrom)}. Buka menu SOP, baca, lalu tandai sudah dibaca.`,
       level: 'INFO',
     };
     const notifications = this.notifications;

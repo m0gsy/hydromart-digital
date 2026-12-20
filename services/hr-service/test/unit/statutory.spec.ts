@@ -9,7 +9,9 @@ import {
   bpjsEmployeeDeductions,
   pph21December,
   pph21Monthly,
+  pph21NotWithheld,
   progressiveTax,
+  slipPph21Idr,
   statutoryDeductions,
   terCategoryFor,
   terRate,
@@ -406,5 +408,36 @@ describe('December reconciliation', () => {
     // Four months of pay, so four months of biaya jabatan — not eleven.
     expect(out.annualTaxableIdr).toBeLessThan(40_000_000);
     expect(out.monthlyIdr).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('PPh 21 a floored slip did not take (HR-7)', () => {
+  it('reads the PPH21-coded lines, or the "PPh 21" label on a slip from before the code column', () => {
+    const coded = [
+      { code: 'PPH21', label: 'PPh 21', amount: '150000' },
+      { code: 'BPJS', label: 'BPJS Kesehatan', amount: 40_000 },
+      // A manual deduction whose note reads "PPh 21" on a coded slip is not tax.
+      { code: null, label: 'PPh 21', amount: 9_000 },
+    ];
+    expect(slipPph21Idr(coded)).toBe(150_000);
+    const uncoded = [
+      { code: null, label: 'PPh 21', amount: '80000' },
+      { code: null, label: 'BPJS Kesehatan', amount: 20_000 },
+    ];
+    expect(slipPph21Idr(uncoded)).toBe(80_000);
+    expect(slipPph21Idr([])).toBe(0);
+  });
+
+  it('is 0 on a slip whose pay carried every deduction', () => {
+    const slip = { gross: 5_000_000, totalBonus: 0, totalDeduction: 300_000, net: 4_700_000 };
+    expect(pph21NotWithheld(slip, 150_000)).toBe(0);
+  });
+
+  it('takes what the pay could not carry off the PPh 21 line first, never past it', () => {
+    // 1.2 jt assessed on 1 jt of pay: 200k uncarried, the whole 150k PPh 21 among it.
+    expect(pph21NotWithheld({ gross: 1_000_000, totalBonus: 0, totalDeduction: 1_200_000, net: 0 }, 150_000)).toBe(150_000);
+    // Only 50k uncarried: 50k of the tax was not taken, the other 100k was.
+    expect(pph21NotWithheld({ gross: 1_100_000, totalBonus: 50_000, totalDeduction: 1_200_000, net: 0 }, 150_000)).toBe(50_000);
+    expect(pph21NotWithheld({ gross: 1_000_000, totalBonus: 0, totalDeduction: 1_200_000, net: 0 }, 0)).toBe(0);
   });
 });

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { DeliveryConfigService } from '../../config/delivery-config.service';
+import { IncidentCategory, IncidentSeverity } from '../../domain/incident';
 import {
   OpsIncidentAlert,
   OpsSettlementAlert,
@@ -12,6 +13,24 @@ import {
 function idr(n: number): string {
   return `${n < 0 ? '-' : ''}Rp ${Math.abs(Math.round(n)).toLocaleString('id-ID')}`;
 }
+
+/**
+ * The words staff read for an incident (the web shows the same: dashB.incidents), never the enum.
+ * Keyed on the enums, so a new category fails to compile here until it has a word.
+ */
+const SEVERITY_WORD: Record<IncidentSeverity, string> = {
+  [IncidentSeverity.HIGH]: 'BERAT',
+  [IncidentSeverity.MEDIUM]: 'SEDANG',
+  [IncidentSeverity.LOW]: 'RINGAN',
+};
+const CATEGORY_WORD: Record<IncidentCategory, string> = {
+  [IncidentCategory.ACCIDENT]: 'Kecelakaan',
+  [IncidentCategory.VEHICLE_BREAKDOWN]: 'Kendaraan mogok',
+  [IncidentCategory.THEFT_OR_THREAT]: 'Pencurian / ancaman',
+  [IncidentCategory.CUSTOMER_DISPUTE]: 'Selisih dengan pelanggan',
+  [IncidentCategory.PRODUCT_DAMAGE]: 'Barang rusak',
+  [IncidentCategory.OTHER]: 'Lainnya',
+};
 
 /**
  * Pushes operational alerts to crm-service's internal notification endpoint — they land
@@ -39,8 +58,8 @@ export class OpsNotifierHttpAdapter implements OpsNotifierPort {
     await this.post('COURIER_INCIDENT', alert.depotId, {
       // Flow 6a: an id for crm's destination, never copy (no template names it).
       incidentId: alert.incidentId,
-      severity: alert.severity,
-      category: alert.category,
+      severity: SEVERITY_WORD[alert.severity],
+      category: CATEGORY_WORD[alert.category],
       note: alert.description,
     });
   }

@@ -169,6 +169,7 @@ export const opsFix = {
     reservedBy: 'Held by orders',
     reservedNone: 'No order is holding this stock.',
     reservedOrder: 'Order {order}',
+    reservedOrderUnread: 'Order (number unavailable)',
     deleteLine: 'Delete line',
     deleteConfirm: 'Delete this stock line? Only an empty line that never sold anything can go.',
     deleteError: 'Could not delete the stock line.',

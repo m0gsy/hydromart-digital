@@ -168,19 +168,19 @@ describe('CashierShiftController', () => {
     expect(svc.varianceInWindow).toHaveBeenCalledWith(DEPOT, new Date('2026-10-31T17:00:00.000Z'), new Date('2026-11-30T17:00:00.000Z'));
   });
 
-  // The token has no display name, so the shift row records the phone — the identifier a
-  // depot will still recognise months later when the drawer is questioned.
-  it('opens under the caller phone, falling back to their id', async () => {
+  // The token has no display name: the service looks the account's up. The fallback the
+  // controller hands it prints on a customer's receipt, so it never carries the whole number.
+  it('opens with a fallback name that hides the caller phone', async () => {
     await c.open(
       { depotId: DEPOT, openingFloat: 100 } as never,
       {
         sub: 'user-1',
-        phone: '0812',
+        phone: '+6281234565678',
       } as never,
     );
     expect(svc.open).toHaveBeenCalledWith(
       { depotId: DEPOT, openingFloat: 100 },
-      { id: 'user-1', name: '0812' },
+      { id: 'user-1', name: '0812****5678' },
     );
     await c.open(
       { depotId: DEPOT, openingFloat: 100 } as never,
@@ -189,7 +189,7 @@ describe('CashierShiftController', () => {
         phone: null,
       } as never,
     );
-    expect(svc.open).toHaveBeenLastCalledWith(expect.anything(), { id: 'user-1', name: 'user-1' });
+    expect(svc.open).toHaveBeenLastCalledWith(expect.anything(), { id: 'user-1', name: 'Kasir' });
   });
 
   it('asks for the caller own shift, never the depot at large', async () => {

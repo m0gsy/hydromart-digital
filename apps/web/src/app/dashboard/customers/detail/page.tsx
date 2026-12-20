@@ -13,6 +13,7 @@ import {
 
 import { OverdueGallons } from '@/components/dashboard/overdue-gallons';
 import { EntityLink } from '@/components/entity-link';
+import { StatusBadge } from '@/components/order-views';
 import { ExternalLink } from '@/components/external-link';
 import { RemoteImage } from '@/components/remote-image';
 import { RequireAuth } from '@/components/require-auth';
@@ -37,7 +38,7 @@ import { canOpenRoute } from '@/lib/route-access';
 import { CustomerReferralCard } from '@/components/dashboard/customer-referral-card';
 import { useAsync } from '@/lib/use-async';
 import type { Reseller } from '@/lib/reseller';
-import type { Delivery, DepotCustomerDetail, Page } from '@/lib/types';
+import type { Delivery, DepotCustomerDetail, OrderStatus, Page } from '@/lib/types';
 import { useQueryParam } from '@/lib/use-query-param';
 
 function initials(name: string | null): string {
@@ -251,10 +252,12 @@ function DetailBody({ id }: { id: string }) {
                       {recentOrders.map((o) => (
                         <li key={o.id} className="flex items-center justify-between gap-3 text-sm">
                           <div>
-                            <span className="font-medium">
+                            <span className="flex items-center gap-2 font-medium">
                               <EntityLink href={entityHref('order', o.id, 'dashboard', customer?.role)}>
-                                {o.status}
+                                {/* Absent while customer-service is a release behind the web. */}
+                                {o.orderNumber || t('opsFix.inv.reservedOrderUnread')}
                               </EntityLink>
+                              <StatusBadge status={o.status as OrderStatus} />
                             </span>
                             <p className="text-xs text-[color:var(--text-muted)]">{formatDateTime(o.placedAt)}</p>
                           </div>
