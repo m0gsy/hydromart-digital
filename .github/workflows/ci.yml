@@ -468,6 +468,14 @@ jobs:
       - name: Index build cannot lock production
         run: node scripts/check-index-concurrency.mjs
 
+      # Audit OPS-1: deploy applies migrations before the new code starts, and a failed
+      # health check rolls the code back but not the schema. A migration that drops, renames
+      # or retypes something therefore needs a "-- destructive-migration-approved:" line.
+      - name: Destructive migrations are approved
+        run: node scripts/check-destructive-migrations.mjs
+      - name: Destructive-migration gate self-check
+        run: bash scripts/check-destructive-migrations.test.sh
+
       # PR-8 translated 478 strings and the scanner then said "clean" twice while the whole
       # console navigation was still hardcoded — it never read object literals, which is
       # where every nav label lives. A browser pass found it. This is that scanner, widened

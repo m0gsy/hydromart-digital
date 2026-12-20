@@ -27,7 +27,8 @@ Dates and reports:
 
 Database:
 
-- A PR that adds a column does not also ship code that reads it, because migrations run by hand after the new code is live.
+- A PR that adds a column does not also ship code that reads it. Deploy applies migrations before the new code starts, and each deploy changes either the schema or the code that depends on it, not both.
+- A migration that drops, renames or retypes a column or table comes a release after the last code that used it and carries a `-- destructive-migration-approved:` line, because a failed health check rolls the code back but keeps the schema.
 
 Screens and messages:
 
