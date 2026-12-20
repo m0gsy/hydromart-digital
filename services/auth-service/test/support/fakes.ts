@@ -272,7 +272,14 @@ export class InMemoryOtpTokenRepository implements OtpTokenRepository {
 
   // Mirrors the DB's now()-generated createdAt. Accepts a clock so tests that use a
   // FakeClock keep createdAt consistent with the time the service reasons about.
-  constructor(private readonly now: () => Date = () => new Date()) {}
+  //
+  // `sessions` is the refresh-token fake to read "an address this account signed in from" off, as
+  // the Prisma repository reads `refresh_tokens`. Left out, no address is known and the per-number
+  // cap has no exception.
+  constructor(
+    private readonly now: () => Date = () => new Date(),
+    private readonly sessions: Pick<InMemoryRefreshTokenRepository, 'rows'> | null = null,
+  ) {}
 
   async create(data: CreateOtpTokenData): Promise<OtpTokenRecord> {
     const record: OtpTokenRecord = {
@@ -299,12 +306,23 @@ export class InMemoryOtpTokenRepository implements OtpTokenRepository {
   ): Promise<OtpIssueOutcome> {
     // AUTH-1: the same rule as the Prisma repository, in the same order: the customer's challenges
     // of ANY purpose in the 24 hours before `now`, counted before anything is written; then the
-    // ones asked for from this address.
+    // ones asked for from this address. At the per-number cap, only an address the customer has a
+    // session from in the last 30 days is let past it.
     const since = now.getTime() - 24 * 60 * 60 * 1000;
     const today = this.rows.filter(
       (r) => r.customerId === data.customerId && r.createdAt.getTime() > since,
     );
-    if (today.length >= dailyMax) return { dailyLimitReached: true };
+    if (today.length >= dailyMax) {
+      const knownSince = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+      const known = this.sessions?.rows.some(
+        (s) =>
+          s.customerId === data.customerId &&
+          !!data.requestIp &&
+          s.ipAddress === data.requestIp &&
+          s.createdAt.getTime() > knownSince,
+      );
+      if (!known) return { dailyLimitReached: true };
+    }
     if (data.requestIp && today.filter((r) => r.requestIp === data.requestIp).length >= dailyMaxPerIp) {
       return { dailyLimitReached: true };
     }

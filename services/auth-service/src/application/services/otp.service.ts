@@ -84,6 +84,12 @@ export class OtpService {
     // AUTH-1 (20 Dec): and a smaller cap per (number, requesting address), so one address cannot
     // spend the number's whole day. The column is 64 wide; an address never is, but a header is
     // whatever the caller sent.
+    //
+    // AUTH-1 (21 Dec): the per-number cap still has an exception, so strangers on many addresses
+    // cannot lock the owner out for a day: once it is reached, an address the number has signed in
+    // from in the last 30 days still gets a code, within its own per-address share. The lookup is
+    // in `issueExclusive`, under the same lock. Fixed-code numbers pass infinity for both caps, so
+    // it never applies to them.
     const issued = await this.otpTokens.issueExclusive(
       {
         customerId: customer.id,

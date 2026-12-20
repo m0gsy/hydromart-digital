@@ -305,8 +305,22 @@ describe('ConsentService.fleetLag', () => {
   const page = (over: Partial<ConsentLagPage> = {}): ConsentLagPage => ({
     totals: { population: 4, current: 1, neverAsked: 1, refused: 1, outdated: 1 },
     items: [
-      { id: 'cust-1', neverAsked: ['TERMS'], refused: [], outdated: [] },
-      { id: 'cust-2', neverAsked: [], refused: ['PRIVACY'], outdated: ['TERMS'] },
+      {
+        id: 'cust-1',
+        customerName: 'Budi Fiktif',
+        phoneMasked: '+6281******890',
+        neverAsked: ['TERMS'],
+        refused: [],
+        outdated: [],
+      },
+      {
+        id: 'cust-2',
+        customerName: null,
+        phoneMasked: '+6281******891',
+        neverAsked: [],
+        refused: ['PRIVACY'],
+        outdated: ['TERMS'],
+      },
     ],
     nextCursor: null,
     ...over,
@@ -348,6 +362,8 @@ describe('ConsentService.fleetLag', () => {
     const report = await serviceWith(readerOf()).fleetLag({});
     expect(report.items[0]).toEqual({
       id: 'cust-1',
+      customerName: 'Budi Fiktif',
+      phoneMasked: '+6281******890',
       neverAsked: ['TERMS'],
       refused: [],
       outdated: [],
@@ -435,7 +451,16 @@ describe('ConsentController — the two questions W10 opened', () => {
   it('hands head office a paginated fleet report', async () => {
     const mandatoryLag = jest.fn().mockResolvedValue({
       totals: { population: 2, current: 0, neverAsked: 1, refused: 0, outdated: 1 },
-      items: [{ id: 'cust-9', neverAsked: [], refused: [], outdated: ['TERMS'] }],
+      items: [
+        {
+          id: 'cust-9',
+          customerName: null,
+          phoneMasked: '+6281******890',
+          neverAsked: [],
+          refused: [],
+          outdated: ['TERMS'],
+        },
+      ],
       nextCursor: 'cust-9',
     } satisfies ConsentLagPage);
     const controller = new ConsentController(
@@ -449,9 +474,21 @@ describe('ConsentController — the two questions W10 opened', () => {
     expect(report).toEqual({
       documentVersion: CONSENT_DOCUMENT_VERSION,
       totals: { population: 2, current: 0, neverAsked: 1, refused: 0, outdated: 1 },
-      items: [{ customerId: 'cust-9', neverAsked: [], refused: [], outdated: ['TERMS'] }],
+      // The name, or failing that the masked phone: what the PDP desk reads in place of an id.
+      // The whole phone has no field to ride in.
+      items: [
+        {
+          customerId: 'cust-9',
+          customerName: null,
+          phoneMasked: '+6281******890',
+          neverAsked: [],
+          refused: [],
+          outdated: ['TERMS'],
+        },
+      ],
       nextCursor: 'cust-9',
     });
+    expect(Object.keys(report.items[0] ?? {})).not.toContain('phone');
   });
 
   it('reads the page bounds off a query string, where every value arrives as text', () => {
@@ -492,6 +529,10 @@ describe('ConsentPrismaRepository.mandatoryLag', () => {
     limit: 2,
   };
   const totalsRow = { population: 3, current: 1, neverAsked: 1, refused: 1, outdated: 1 };
+  // What the page statement hands back for the account's name and phone, and what the repository
+  // makes of them. The phone is a made-up number.
+  const budi = { fullName: 'Budi Fiktif', phone: '+6281234567890' };
+  const budiOut = { customerName: 'Budi Fiktif', phoneMasked: '+6281******890' };
   const repoWith = (rows: unknown[]) => {
     const $queryRaw = jest.fn().mockResolvedValueOnce([totalsRow]).mockResolvedValueOnce(rows);
     return {
@@ -502,16 +543,16 @@ describe('ConsentPrismaRepository.mandatoryLag', () => {
 
   it('derives "never asked" from the purposes the ledger holds no row for', async () => {
     const { repo, $queryRaw } = repoWith([
-      { id: 'cust-1', present: ['TERMS'], refused: [], outdated: ['TERMS'] },
-      { id: 'cust-2', present: [], refused: [], outdated: [] },
+      { id: 'cust-1', present: ['TERMS'], refused: [], outdated: ['TERMS'], ...budi },
+      { id: 'cust-2', present: [], refused: [], outdated: [], ...budi },
     ]);
 
     const page = await repo.mandatoryLag(query);
     expect(page.items).toEqual([
       // Asked about TERMS under retired wording, never asked about PRIVACY at all — two
       // different facts about one account, and neither of them is a "no".
-      { id: 'cust-1', neverAsked: ['PRIVACY'], refused: [], outdated: ['TERMS'] },
-      { id: 'cust-2', neverAsked: ['TERMS', 'PRIVACY'], refused: [], outdated: [] },
+      { id: 'cust-1', ...budiOut, neverAsked: ['PRIVACY'], refused: [], outdated: ['TERMS'] },
+      { id: 'cust-2', ...budiOut, neverAsked: ['TERMS', 'PRIVACY'], refused: [], outdated: [] },
     ]);
     expect(page.totals).toEqual(totalsRow);
     // Two statements: the fleet totals, and one bounded page. Not one per customer.
@@ -520,14 +561,57 @@ describe('ConsentPrismaRepository.mandatoryLag', () => {
 
   it('reports an explicit refusal as a refusal, never folded into the gap', async () => {
     const { repo } = repoWith([
-      { id: 'cust-3', present: ['TERMS'], refused: ['TERMS'], outdated: [] },
+      { id: 'cust-3', present: ['TERMS'], refused: ['TERMS'], outdated: [], ...budi },
     ]);
     expect((await repo.mandatoryLag(query)).items[0]).toEqual({
       id: 'cust-3',
+      ...budiOut,
       neverAsked: ['PRIVACY'],
       refused: ['TERMS'],
       outdated: [],
     });
+  });
+
+  /*
+   * What the PDP desk reads in place of an id: the name, and for an account with none the phone
+   * with its middle hidden. The whole number stops at the repository.
+   */
+  it('names each account, falls back to the masked phone, and never returns the whole phone', async () => {
+    const row = (id: string, fullName: string | null, phone: string) => ({
+      id,
+      present: [],
+      refused: [],
+      outdated: [],
+      fullName,
+      phone,
+    });
+    const { repo } = repoWith([
+      row('a', null, '+6281234567890'),
+      row('b', '  ', '+6281234567891'),
+      row('c', ' Siti Fiktif ', '+6281234567892'),
+    ]);
+
+    const { items } = await repo.mandatoryLag({ ...query, limit: 3 });
+    expect(items.map((i) => [i.customerName, i.phoneMasked])).toEqual([
+      [null, '+6281******890'],
+      [null, '+6281******891'],
+      ['Siti Fiktif', '+6281******892'],
+    ]);
+    // Neither the number nor a field that could carry it comes out.
+    const out = JSON.stringify(items);
+    expect(out).not.toContain('+6281234567890');
+    expect(out).not.toContain('"phone"');
+  });
+
+  it('reads the name and phone on the page statement only, and keeps the keyset order', async () => {
+    const { repo, $queryRaw } = repoWith([]);
+    await repo.mandatoryLag({ ...query, cursor: encodeCursor('cust-1') });
+
+    const sqlOf = (call: number) => ($queryRaw.mock.calls[call][0] as string[]).join('?');
+    expect(sqlOf(0)).not.toContain('"fullName"'); // the totals statement is left as it was
+    expect(sqlOf(1)).toContain('cu."fullName"');
+    expect(sqlOf(1)).toContain('cu."phone"');
+    expect(sqlOf(1)).toContain('ORDER BY per."id"');
   });
 
   it('hands back a cursor only while the page is full', async () => {

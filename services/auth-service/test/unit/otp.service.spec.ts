@@ -16,6 +16,7 @@ import {
   FakeCrypto,
   FakeOtpDelivery,
   InMemoryOtpTokenRepository,
+  InMemoryRefreshTokenRepository,
   buildTestConfig,
 } from '../support/fakes';
 
@@ -737,5 +738,101 @@ describe('OtpService · AUTH-1 · daily share per requesting address', () => {
     const customer = activeCustomer('+6281111111111');
     for (let i = 0; i < 4; i += 1) await from(reviewer, customer, STRANGER);
     expect(otpRepo.rows).toHaveLength(4);
+  });
+});
+
+/*
+ * AUTH-1 (21 Dec). Strangers on many addresses can still spend a number's whole day between them,
+ * each within its own share. The owner, asking from an address the account signed in from in the
+ * last 30 days, still gets a code; nobody else does.
+ */
+describe('OtpService · AUTH-1 · a known address after strangers spend the number cap', () => {
+  const OWNER = '198.51.100.4';
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  let otpRepo: InMemoryOtpTokenRepository;
+  let sessions: InMemoryRefreshTokenRepository;
+  let delivery: FakeOtpDelivery;
+  let clock: FakeClock;
+  let service: OtpService;
+  let customer: Customer;
+
+  /** One code from `ip`, past the previous one's cooldown. */
+  const from = async (ip: string) => {
+    const out = await service.issue(customer, OtpPurpose.LOGIN, undefined, ip);
+    clock.advance(61);
+    return out;
+  };
+
+  /** A session the account minted from `ip`, `ageDays` ago. */
+  const signedInFrom = (ip: string, ageDays: number) =>
+    sessions.create({
+      customerId: customer.id,
+      tokenHash: `hash-${ip}-${ageDays}`,
+      familyId: 'fam-1',
+      expiresAt: new Date(clock.now().getTime() + 30 * DAY_MS),
+      userAgent: null,
+      ipAddress: ip,
+      createdAt: new Date(clock.now().getTime() - ageDays * DAY_MS),
+    });
+
+  /** Two addresses, two codes each: the whole number cap of four, spent by strangers. */
+  const strangersSpendTheDay = async () => {
+    await from('203.0.113.1');
+    await from('203.0.113.1');
+    await from('203.0.113.2');
+    await from('203.0.113.2');
+    await expect(from('203.0.113.3')).rejects.toBeInstanceOf(OtpDailyLimitError);
+    expect(delivery.sent).toHaveLength(4);
+  };
+
+  beforeEach(() => {
+    delivery = new FakeOtpDelivery();
+    clock = new FakeClock();
+    sessions = new InMemoryRefreshTokenRepository();
+    otpRepo = new InMemoryOtpTokenRepository(() => clock.now(), sessions);
+    customer = activeCustomer();
+    service = new OtpService(
+      otpRepo,
+      delivery,
+      new FakeCrypto(),
+      clock,
+      buildTestConfig({ OTP_DAILY_MAX_PER_NUMBER: '4', OTP_DAILY_MAX_PER_NUMBER_IP: '2' }),
+    );
+  });
+
+  it('still gives the owner a code, from an address with a recent session', async () => {
+    await signedInFrom(OWNER, 3);
+    await strangersSpendTheDay();
+
+    await expect(from(OWNER)).resolves.toBeDefined();
+    expect(delivery.sent).toHaveLength(5);
+  });
+
+  it('keeps that address to its own share', async () => {
+    await signedInFrom(OWNER, 3);
+    await strangersSpendTheDay();
+    await from(OWNER);
+    await from(OWNER);
+
+    await expect(from(OWNER)).rejects.toBeInstanceOf(OtpDailyLimitError);
+    expect(delivery.sent).toHaveLength(6);
+  });
+
+  it('does not open for a session older than 30 days', async () => {
+    await signedInFrom(OWNER, 31);
+    await strangersSpendTheDay();
+
+    await expect(from(OWNER)).rejects.toBeInstanceOf(OtpDailyLimitError);
+  });
+
+  it('does not open for an address the account never signed in from, or for no address', async () => {
+    await signedInFrom('198.51.100.99', 1);
+    await strangersSpendTheDay();
+
+    await expect(from(OWNER)).rejects.toBeInstanceOf(OtpDailyLimitError);
+    await expect(
+      service.issue(customer, OtpPurpose.LOGIN, undefined, null),
+    ).rejects.toBeInstanceOf(OtpDailyLimitError);
+    expect(delivery.sent).toHaveLength(4);
   });
 });

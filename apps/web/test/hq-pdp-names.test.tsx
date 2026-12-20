@@ -1,17 +1,25 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * The personal-data request queue names the customer in each row: the name the server sent, or
- * words, never the first characters of the customer id. (The consent-lag list further down the
- * same page is id-only on purpose, by privacy design, and is not touched here.)
+ * The PDP desk's page names people in words wherever it lists them: the request queue by the name
+ * the server sent, the consent-lag list by name or, for a nameless account, the masked phone, and
+ * the export file by name and day. Never the first characters of a customer id.
  */
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, post, downloadBlob } = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  downloadBlob: vi.fn(),
+}));
 
 vi.mock('@/lib/api', () => ({
-  api: { get, getCached: get, post: vi.fn() },
+  api: { get, getCached: get, post },
   ApiError: class extends Error {},
+}));
+vi.mock('@/lib/csv', async (original) => ({
+  ...(await original<typeof import('@/lib/csv')>()),
+  downloadBlob,
 }));
 vi.mock('@/components/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/components/confirm', () => ({
@@ -38,14 +46,29 @@ const request = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-beforeEach(() => get.mockReset());
-afterEach(() => vi.clearAllMocks());
+const lagRow = (over: Record<string, unknown>) => ({
+  customerId: ID,
+  neverAsked: ['PRIVACY'],
+  refused: [],
+  outdated: [],
+  ...over,
+});
 
-/** The queue answers `rows`; the consent-lag report below it answers an empty page. */
-const open = (rows: unknown[]) => {
+beforeEach(() => {
+  get.mockReset();
+  post.mockReset();
+  downloadBlob.mockReset();
+});
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+/** The queue answers `rows`; the consent-lag report below it answers `lag`. */
+const open = (rows: unknown[], lag: unknown[] = []) => {
   get.mockImplementation(async (url: string) =>
     String(url).includes('/consents/report')
-      ? { documentVersion: '1', totals: {}, items: [], nextCursor: null }
+      ? { documentVersion: '1', totals: {}, items: lag, nextCursor: null }
       : rows,
   );
   return render(<HqPdpPage />, { wrapper: LocaleProvider });
@@ -61,5 +84,53 @@ describe('hq/pdp request queue', () => {
     open([request({})]);
     expect(await screen.findByText(/Pelanggan tanpa nama/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('3f2a9c1e');
+  });
+});
+
+describe('hq/pdp consent-lag list', () => {
+  it('shows the name, or the masked phone for a nameless account, never an id fragment', async () => {
+    open(
+      [],
+      [
+        lagRow({ customerName: 'Siti Fiktif', phoneMasked: '+6281******111' }),
+        lagRow({ customerId: 'bbbbbbbb-0000-4000-8000-00000000000b', phoneMasked: '+6281******222' }),
+      ],
+    );
+    expect(await screen.findByText('Siti Fiktif')).toBeTruthy();
+    expect(screen.getByText('+6281******222')).toBeTruthy();
+    // A named account does not also print its phone, and nobody prints an id.
+    expect(screen.queryByText('+6281******111')).toBeNull();
+    expect(document.body.textContent).not.toContain('3f2a9c1e');
+    expect(document.body.textContent).not.toContain('bbbbbbbb');
+  });
+
+  it('says so in words when the server sent neither, as an older auth-service does', async () => {
+    open([], [lagRow({})]);
+    expect(await screen.findByText('tanpa nama')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('3f2a9c1e');
+  });
+});
+
+describe('hq/pdp export download', () => {
+  // 03:00 on the 21st in WIB, still the 20th in UTC: the day in the name is the business day.
+  const approveAt = async (row: Record<string, unknown>) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T20:00:00.000Z') });
+    post.mockResolvedValue({ export: { ok: true } });
+    open([request(row)]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Setujui' }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+    return downloadBlob.mock.calls[0]?.[0] as string;
+  };
+
+  it('is named after the person and the WIB day, not the customer id', async () => {
+    const name = await approveAt({ customerName: 'Budi Fiktif' });
+    expect(name).toBe('data-pribadi-budi-fiktif-2026-12-21.json');
+    expect(name).not.toContain('3f2a9c1e');
+  });
+
+  it('says "pelanggan" when the account has no name', async () => {
+    const name = await approveAt({});
+    expect(name).toBe('data-pribadi-pelanggan-2026-12-21.json');
+    expect(name).not.toContain('3f2a9c1e');
   });
 });

@@ -148,15 +148,32 @@ export class ConsentLagTotalsDto implements ConsentLagTotals {
 
 export class ConsentLagCustomerDto {
   @ApiProperty({ format: 'uuid' }) customerId!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The account name; null for an account that never gave one.',
+  })
+  customerName!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The phone with its middle hidden, the stand-in for an account with no name. ' +
+      'The whole number is never sent.',
+  })
+  phoneMasked!: string | null;
   @ApiProperty({ enum: CONSENT_PURPOSES, isArray: true }) neverAsked!: ConsentPurpose[];
   @ApiProperty({ enum: CONSENT_PURPOSES, isArray: true }) refused!: ConsentPurpose[];
   @ApiProperty({ enum: CONSENT_PURPOSES, isArray: true }) outdated!: ConsentPurpose[];
 
   static from(row: ConsentLagCustomer): ConsentLagCustomerDto {
-    // Id only, no name or phone: this is a compliance count, and a report that carries a
-    // roster of identified people is a second copy of the customer base to leak.
+    // A name, or failing that the masked phone: the PDP desk (`pdpRequests`, the same people who
+    // approve each request and see the requester by name) has to tell these accounts apart, and
+    // an id fragment told it nothing. Never the whole phone. Still a page of at most 100 rows.
     return {
       customerId: row.id,
+      customerName: row.customerName,
+      phoneMasked: row.phoneMasked,
       neverAsked: row.neverAsked,
       refused: row.refused,
       outdated: row.outdated,

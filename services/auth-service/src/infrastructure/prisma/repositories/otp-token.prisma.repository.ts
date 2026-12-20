@@ -13,6 +13,14 @@ import { toDomainOtpPurpose, toPrismaOtpPurpose } from '../mappers';
 /** AUTH-1: the window the daily cap counts over. */
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * AUTH-1 (21 Dec): how far back a sign-in vouches for the address it came from. A session lives
+ * 30 days (`JWT_REFRESH_TTL`) and each refresh-token row keeps the address it was minted from, so
+ * a row younger than this is an address the account really used.
+ */
+// ponytail: not configurable. It is the session lifetime, not a tuning knob; move it with the TTL.
+const TRUSTED_ADDRESS_MS = 30 * DAY_MS;
+
 interface OtpTokenRow {
   id: string;
   customerId: string;
@@ -80,9 +88,30 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
       const issuedToday = await tx.otpToken.count({
         where: { customerId: data.customerId, createdAt: { gt: since } },
       });
-      if (issuedToday >= dailyMax) return { dailyLimitReached: true };
+      if (issuedToday >= dailyMax) {
+        // AUTH-1 (21 Dec): the per-number cap alone lets a stranger on many addresses spend the
+        // whole day and lock the owner out. So once it is reached, an address this account has
+        // signed in from within `TRUSTED_ADDRESS_MS` still gets a code, and everyone else is
+        // refused. "Signed in from" is `refresh_tokens.ipAddress`: the request address when the
+        // session was minted (OTP verify) or rotated (refresh); revoked rows count, they still
+        // happened. The address comes from `getRequestContext`, which believes X-Forwarded-For
+        // only from a private socket peer (Caddy -> gateway), so a caller cannot claim one. It is
+        // read only here, so the common path pays nothing. Bounded by the per-address cap below.
+        const knownAddress = data.requestIp
+          ? await tx.refreshToken.findFirst({
+              where: {
+                customerId: data.customerId,
+                ipAddress: data.requestIp,
+                createdAt: { gt: new Date(now.getTime() - TRUSTED_ADDRESS_MS) },
+              },
+              select: { id: true },
+            })
+          : null;
+        if (!knownAddress) return { dailyLimitReached: true };
+      }
       // AUTH-1 (20 Dec): and the share of them one address may spend, so a stranger cannot spend
-      // the owner's whole day. Same lock, same window, same customer rows.
+      // the owner's whole day. Same lock, same window, same customer rows. It holds for a known
+      // address too: a shared one (carrier NAT, a depot's Wi-Fi) vouches for less than a device.
       if (data.requestIp) {
         const fromThisIp = await tx.otpToken.count({
           where: { customerId: data.customerId, requestIp: data.requestIp, createdAt: { gt: since } },

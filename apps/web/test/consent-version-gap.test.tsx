@@ -243,6 +243,8 @@ describe('/hq/pdp · fleet-wide consent lag', () => {
     items: [
       {
         customerId: 'cccccccc-3333-4333-8333-333333333333',
+        customerName: 'Citra Fiktif',
+        phoneMasked: '+6281******333',
         neverAsked: [],
         refused: [],
         outdated: ['PRIVACY'],
@@ -324,7 +326,9 @@ describe('/hq/pdp · fleet-wide consent lag', () => {
         ),
       ).toBe(true),
     );
-    expect(await screen.findByText('cccccccc')).toBeTruthy();
+    // The desk reads a name, not the first characters of an id.
+    expect(await screen.findByText('Citra Fiktif')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('cccccccc');
 
     // nextCursor is null on the last page, and the pager has to believe it.
     await waitFor(() =>

@@ -251,7 +251,8 @@ $DC logs --since 1h auth | grep "OTP daily cap reached"  # nomor yang sudah kena
 
 Dua batas sudah ada, dan alert ini menyala justru ketika keduanya diam: per **alamat** (`RATE_LIMIT_OTP_MAX` per
 `RATE_LIMIT_OTP_WINDOW_SECONDS`, 20 per jam) dan per **nomor** (`OTP_DAILY_MAX_PER_NUMBER`, 30 per 24 jam, dan paling
-banyak 10 di antaranya dari satu alamat: `OTP_DAILY_MAX_PER_NUMBER_IP`). Lonjakan
+banyak 10 di antaranya dari satu alamat: `OTP_DAILY_MAX_PER_NUMBER_IP`; setelah 30 habis, alamat yang pernah dipakai
+nomor itu masuk dalam 30 hari terakhir tetap dilayani, dalam jatah 10 itu). Lonjakan
 yang melewati keduanya berarti banyak alamat **dan** banyak nomor — atau kampanye yang sah (cek dulu dengan pemilik: promo,
 pendaftaran massal). Kalau penyalahgunaan: turunkan `RATE_LIMIT_OTP_MAX` di `.env`, lalu `$DC up -d gateway`
 (`up -d`, bukan `restart`: env berubah). Kalau sah, tidak ada yang perlu diubah selain menjaga saldo.

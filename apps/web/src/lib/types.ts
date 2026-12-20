@@ -755,8 +755,9 @@ export interface ConsentPending {
 }
 
 /**
- * One account's lag, for the fleet report. Id only, no name or phone: the server refuses to
- * build a second identified copy of the customer base for a compliance count.
+ * One account's lag, for the fleet report, read by the PDP desk only. The name, or for a nameless
+ * account the masked phone, so the desk can tell the rows apart; never the whole phone. Both are
+ * optional because during a deploy the web can meet the older auth-service, which sends neither.
  *
  * The three lists are not exclusive — an account can be behind on TERMS and never have been
  * asked about PRIVACY — and "never asked" is not "refused". Both facts are kept apart here
@@ -764,6 +765,8 @@ export interface ConsentPending {
  */
 export interface ConsentLagCustomer {
   customerId: string;
+  customerName?: string | null;
+  phoneMasked?: string | null;
   neverAsked: ConsentPurpose[];
   refused: ConsentPurpose[];
   outdated: ConsentPurpose[];
