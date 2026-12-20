@@ -9,6 +9,7 @@ import { Badge, Card, Chip, ErrorState, Money, Skeleton } from '@/components/ui'
 import { useConfirm } from '@/components/confirm';
 import { useToast } from '@/components/toast';
 import { api, ApiError } from '@/lib/api';
+import { paymentMethodLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { entityHref } from '@/lib/entity-href';
 import { formatDate, formatIDR } from '@/lib/format';
@@ -137,7 +138,7 @@ export default function HqRefundsPage() {
                       {r.orderNumber ?? r.orderId.slice(0, 8)}
                     </EntityLink>
                   </span>
-                  <Chip tone="outline">{r.method}</Chip>
+                  <Chip tone="outline">{paymentMethodLabel(t, r.method)}</Chip>
                 </div>
                 <p className="mt-1 text-sm">{r.refundReason ?? '—'}</p>
                 {r.refundRequestedBy && (

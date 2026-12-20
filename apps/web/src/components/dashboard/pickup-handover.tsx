@@ -8,6 +8,7 @@ import { useToast } from '@/components/toast';
 import { Button, Field, FormError, Input, LoadError, Money } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { paymentMethodLabel } from '@/lib/code-labels';
 import {
   settleCounterPayment,
   type CounterMethod,
@@ -234,7 +235,7 @@ function HandoverPanel({
         title: t('pickupOps.recordConfirmTitle'),
         message: t('pickupOps.recordConfirmMessage', {
           order: order.orderNumber,
-          method: method === 'CASH' ? t('pickupOps.cash') : (method ?? ''),
+          method: paymentMethodLabel(t, method),
           amount: formatIDR(order.total),
         }),
         confirmLabel: t('pickupOps.recordAction'),
@@ -296,7 +297,7 @@ function HandoverPanel({
       {pending && (
         <div className="flex flex-col gap-2">
           <p className="text-[color:var(--warning)]">
-            {t('pickupOps.pendingNote', { method: pending.method })}
+            {t('pickupOps.pendingNote', { method: paymentMethodLabel(t, pending.method) })}
           </p>
           <Button
             variant="secondary"

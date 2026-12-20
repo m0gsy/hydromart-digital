@@ -19,6 +19,7 @@ import { depotOwnerIds } from '@/lib/depots';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useT } from '@/lib/locale-context';
+import { statusLabel } from '@/lib/order-status';
 import { canManageDepotLifecycle, canManageDepots } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import type {
@@ -413,7 +414,7 @@ export default function HqDepotDetailPage() {
                 <li key={o.id} className="flex items-center justify-between gap-2 py-2 text-sm">
                   <span className="min-w-0">
                     <span className="block font-mono text-xs">{o.orderNumber}</span>
-                    <span className="block text-xs text-muted">{o.status}</span>
+                    <span className="block text-xs text-muted">{statusLabel(o.status)}</span>
                   </span>
                   <Money amount={o.total} className="font-medium" />
                 </li>

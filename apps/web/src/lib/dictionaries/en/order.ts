@@ -96,6 +96,10 @@ export const order: typeof base = {
     placeOrderError: 'Could not place the order.',
     paymentStartFailed:
       'Your order is placed, but the payment could not be started. Press again to retry — it reuses the same order rather than making a new one.',
+    stockShortNamed:
+      'The depot does not have enough stock of {items}. Lower the quantity in your cart, then try again.',
+    stockShortLine: '{name} (need {need}, {have} available)',
+    productGone: '{name} is no longer available. Remove it from your cart, then try again.',
   },
   list: {
     title: 'Your orders',

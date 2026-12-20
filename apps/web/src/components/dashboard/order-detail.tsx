@@ -11,6 +11,7 @@ import { RemoteImage } from '@/components/remote-image';
 import { Sheet } from '@/components/overlay';
 import { Badge, Button, Field, Input, LoadError, Money } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { paymentMethodLabel, paymentStatusLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { entityHref } from '@/lib/entity-href';
 import { formatAddress, formatDateTime, mediaUrl, parseIdr } from '@/lib/format';
@@ -169,10 +170,10 @@ export function PaymentSettle({ order }: { order: Order }) {
     <div className="flex flex-col gap-2 rounded-2xl border border-app p-3 text-sm">
       <div className="flex items-center justify-between gap-3">
         <span className="font-medium">
-          {t('hrFix.orderDetail.paymentMethod', { method: payment.method })}
+          {t('hrFix.orderDetail.paymentMethod', { method: paymentMethodLabel(t, payment.method) })}
         </span>
         <Badge tone={payment.status === 'PAID' ? 'success' : pending ? 'warning' : 'neutral'}>
-          {payment.status}
+          {paymentStatusLabel(t, payment.status)}
         </Badge>
       </div>
       {error && (

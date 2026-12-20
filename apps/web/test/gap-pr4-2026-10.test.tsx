@@ -14,7 +14,11 @@ vi.mock('@/lib/auth-context', () => ({
 vi.mock('@/lib/depot-context', () => ({
   useDepot: () => ({ scopedId: 'depot-a', selected: null, depots: [], ready: true }),
 }));
-vi.mock('@/lib/locale-context', () => ({ useT: () => ({ t: (k: string) => k }) }));
+vi.mock('@/lib/locale-context', () => ({
+  useT: () => ({ t: (k: string) => k }),
+  // statusLabel() reads the status word through translate(); the mock has to offer it.
+  translate: (k: string) => k,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/',

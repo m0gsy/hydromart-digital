@@ -58,6 +58,7 @@ import { servingDepot } from '@/lib/depots';
 import { currentPosition, geoReason } from '@/lib/geo';
 import { getLocation } from '@/lib/location-store';
 import { DEPOT_OPEN_LABEL, depotOpenState } from '@/lib/opening-hours';
+import { checkoutRefusalText } from '@/lib/order-refusal';
 import { formatAddress, formatIDR } from '@/lib/format';
 import { offeredMethods, PAYMENT_METHODS, rememberedMethod, rememberMethod } from '@/lib/payments';
 import { haptic } from '@/lib/platform';
@@ -992,7 +993,12 @@ function CheckoutInner() {
       // placed=1 triggers the one-time success banner on the order page (spec 5b).
       router.replace(`/orders/detail?id=${order.id}&placed=1`);
     } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : t('order.checkout.placeOrderError'));
+      // A stock or availability refusal names a product by id: say which cart line it is.
+      setSubmitError(
+        err instanceof ApiError
+          ? checkoutRefusalText(err, cart?.items ?? [], t)
+          : t('order.checkout.placeOrderError'),
+      );
       setSubmitting(false);
     }
   }

@@ -88,6 +88,21 @@ describe('printReceipt', () => {
     expect(html).not.toContain('Kembali');
   });
 
+  // The method line carried the code the till sent ("TRANSFER", "CASH") straight onto the paper.
+  it('says the method as a word on the struk, not as the code', () => {
+    const transfer = capture(undefined, 'TRANSFER');
+    expect(transfer).toContain('Transfer bank');
+    expect(transfer).not.toContain('TRANSFER');
+
+    const cash = capture({ cashReceived: 50000, change: 10000 }, 'CASH');
+    expect(cash).toContain('Tunai');
+    expect(cash).not.toContain('CASH');
+  });
+
+  it('prints a method it does not know as it came, never blank', () => {
+    expect(capture(undefined, 'OVO')).toContain('OVO');
+  });
+
   // The counter screen branches on this: a blocked popup has to be reported to the cashier,
   // who otherwise watches the sale succeed with no struk to hand over.
   it('reports a blocked popup instead of failing silently', () => {

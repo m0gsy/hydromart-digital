@@ -2264,7 +2264,15 @@ export interface StockReservation {
 }
 
 // One row in a stock line's append-only movement ledger (10b).
-export type StockMovementType = 'RECEIPT' | 'ADJUSTMENT' | 'OPNAME' | 'SALE';
+// TRANSFER_OUT / TRANSFER_IN: the two halves of a stock transfer between depots (depot-service writes
+// them); a depot that never transferred stock never sees them, which is how they went unlisted here.
+export type StockMovementType =
+  | 'RECEIPT'
+  | 'ADJUSTMENT'
+  | 'OPNAME'
+  | 'SALE'
+  | 'TRANSFER_OUT'
+  | 'TRANSFER_IN';
 
 export interface StockMovement {
   id: string;

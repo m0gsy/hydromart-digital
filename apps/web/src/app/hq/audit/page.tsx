@@ -13,6 +13,7 @@ import { endpoints } from '@/lib/endpoints';
 import { agoLabel } from '@/lib/hq/stubs';
 import { actionLabel } from '@/lib/audit-action';
 import { auditChanges } from '@/lib/audit-changes';
+import { roleLabel } from '@/lib/custom-role';
 import { useT } from '@/lib/locale-context';
 import { fetchAllPages, TooManyPagesError } from '@/lib/fetch-all-pages';
 import { usePagedList } from '@/lib/use-paged-list';
@@ -212,7 +213,9 @@ export default function HqAuditPage() {
                   <td className="px-4 py-2.5 font-semibold">
                     {r.actorName || r.actorEmail || t('hq.audit.system')}
                   </td>
-                  <td className="px-4 py-2.5 text-muted">{r.actorRole ?? '—'}</td>
+                  <td className="px-4 py-2.5 text-muted">
+                    {r.actorRole ? roleLabel(t, r.actorRole) : '—'}
+                  </td>
                   <td className="px-4 py-2.5">{r.target ?? '—'}</td>
                   <td className="px-4 py-2.5" title={r.action}>
                     {actionLabel(r.action, t)}

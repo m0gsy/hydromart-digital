@@ -29,6 +29,7 @@ import { mgrFix } from './en/mgrFix';
 import { hrFix } from './en/hrFix';
 import { settings } from './en/settings';
 import { errors } from './en/errors';
+import { labels } from './en/labels';
 import { wa } from './en/wa';
 
 // English — mirrors the shape of id.ts (the source of truth for keys).
@@ -125,6 +126,7 @@ export const en: Dictionary = {
     guestTitle: 'Sign in to your account',
     guestBody: 'Sign in to see your orders, addresses, and reward points.',
     version: 'Hydromart v{v}',
+    memberTier: '{tier} member',
     nav: {
       profile: 'Profile',
       authenticator: 'AI web authenticator',
@@ -252,5 +254,6 @@ export const en: Dictionary = {
   hrFix,
   settings,
   errors,
+  labels,
   wa,
 };

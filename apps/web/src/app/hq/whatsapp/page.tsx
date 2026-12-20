@@ -9,8 +9,9 @@ import { useToast } from '@/components/toast';
 import { Badge, Button, Card, ErrorState, Field, Input, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { eventLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
-import { formatIDR } from '@/lib/format';
+import { formatDateTime, formatIDR } from '@/lib/format';
 import { useT, useWaStrings } from '@/lib/locale-context';
 import { can } from '@/lib/roles';
 import type { WaOverview, WaTemplateStatus } from '@/lib/types';
@@ -18,6 +19,30 @@ import { useAsync } from '@/lib/use-async';
 
 const STATUSES: WaTemplateStatus[] = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'PAUSED'];
 const STATE_TONE = { ON: 'success', OFF: 'neutral', PAUSED: 'warning', INCOMPLETE: 'warning' } as const;
+
+// What a sent message can be, in the words the promo results panel already uses. A status this
+// list does not have yet reads as itself.
+const MESSAGE_STATUS: Record<string, string> = {
+  QUEUED: 'wa.mkt.results.queued',
+  SENT: 'wa.mkt.results.sent',
+  DELIVERED: 'wa.mkt.results.delivered',
+  READ: 'wa.mkt.results.read',
+  FAILED: 'wa.mkt.results.failed',
+  CANCELLED: 'wa.mkt.results.cancelled',
+  SKIPPED: 'wa.mkt.results.skipped',
+};
+
+function messageStatusLabel(t: (key: string) => string, status: string): string {
+  const key = Object.prototype.hasOwnProperty.call(MESSAGE_STATUS, status)
+    ? MESSAGE_STATUS[status]
+    : undefined;
+  return key ? t(key) : status;
+}
+
+/** The WIB date and time of an ISO instant; text that is not a date is shown as it came. */
+function whenLabel(iso: string): string {
+  return Number.isNaN(Date.parse(iso)) ? iso : formatDateTime(iso);
+}
 
 type Row = WaOverview['categories'][number];
 
@@ -223,7 +248,7 @@ export default function HqWhatsappPage() {
             <tbody>
               {o.templates.map((tpl) => (
                 <tr key={tpl.id} className="border-t border-app">
-                  <td className="py-2 pr-3">{tpl.event ?? '-'}</td>
+                  <td className="py-2 pr-3">{tpl.event ? eventLabel(t, tpl.event) : '-'}</td>
                   <td className="py-2 pr-3 font-mono text-xs">{tpl.name}</td>
                   <td className="py-2 pr-3">
                     {editable ? (
@@ -260,8 +285,10 @@ export default function HqWhatsappPage() {
             {o.problems.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="font-mono text-xs">{p.templateName}</span>
-                <span>{p.skipReason ? t(`wa.hq.skip.${p.skipReason}`) : p.status}</span>
-                <span className="text-xs text-muted">{p.createdAt}</span>
+                <span>
+                  {p.skipReason ? t(`wa.hq.skip.${p.skipReason}`) : messageStatusLabel(t, p.status)}
+                </span>
+                <span className="text-xs text-muted">{whenLabel(p.createdAt)}</span>
               </li>
             ))}
           </ul>

@@ -382,7 +382,8 @@ describe('one SOP', () => {
     expect(screen.getByText('Sari')).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/sops/api/v1/sops/versions/ver-1/unread?page=1&pageSize=50', true);
     expect(screen.getByText('JKT-01 · Jakarta · 2')).toBeTruthy();
-    expect(screen.getByText('00000000 · 1')).toBeTruthy();
+    // A depot the directory does not know is said in words, never as a piece of its id.
+    expect(screen.getByText('labels.unnamed.depot · 1')).toBeTruthy();
     expect(screen.getByText('hq.sop.noDepot · 1')).toBeTruthy();
 
     await user.click(screen.getByText('hq.sop.more'));

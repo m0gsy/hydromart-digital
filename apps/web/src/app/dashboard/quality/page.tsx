@@ -8,7 +8,8 @@ import { RequireAuth } from '@/components/require-auth';
 import { Badge, Button, Card, CenterState, ErrorState, Field, Input, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
-import { formatDateTime } from '@/lib/format';
+import { roleLabel } from '@/lib/custom-role';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { can } from '@/lib/roles';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
@@ -59,7 +60,11 @@ function HoldCard({ depotId, tests, onChanged }: { depotId: string; tests: Depot
     <Card className="flex flex-col gap-3 p-4">
       <div className="flex items-center justify-between gap-3">
         <p className="font-semibold">{t('dashB.quality.holdTitle')}</p>
-        {history.data && <Badge tone={active ? 'danger' : 'success'}>{active ? 'HOLD' : 'OK'}</Badge>}
+        {history.data && (
+          <Badge tone={active ? 'danger' : 'success'}>
+            {active ? t('dashB.quality.badgeHold') : t('dashB.quality.badgeOk')}
+          </Badge>
+        )}
       </div>
       {history.loading ? (
         <Skeleton className="h-16 w-full" />
@@ -82,7 +87,7 @@ function HoldCard({ depotId, tests, onChanged }: { depotId: string; tests: Depot
                     <option value="" />
                     {eligible.map((x) => (
                       <option key={x.id} value={x.id}>
-                        {x.takenOn} · {t(`dashB.quality.${x.kind}`)} · {x.labName} · {x.reportNo} · {t('dashB.quality.recordedBy', { who: x.recordedByRole || '?', time: formatDateTime(x.createdAt) })}
+                        {formatDate(x.takenOn)} · {t(`dashB.quality.${x.kind}`)} · {x.labName} · {x.reportNo} · {t('dashB.quality.recordedBy', { who: x.recordedByRole ? roleLabel(t, x.recordedByRole) : '?', time: formatDateTime(x.createdAt) })}
                       </option>
                     ))}
                   </select>
@@ -185,7 +190,7 @@ function LabTests({ depotId, tests, reload }: { depotId: string; tests: DepotLab
           {tests.map((x) => (
             <li key={x.id} className="flex items-center justify-between gap-2">
               <span>
-                {x.takenOn} · {t(`dashB.quality.${x.kind}`)} · {x.labName} · {x.reportNo}
+                {formatDate(x.takenOn)} · {t(`dashB.quality.${x.kind}`)} · {x.labName} · {x.reportNo}
               </span>
               <Badge tone={x.result === 'PASS' ? 'success' : 'danger'}>{t(`dashB.quality.${x.result}`)}</Badge>
             </li>
@@ -271,7 +276,7 @@ function Permits({ depotId }: { depotId: string }) {
           {(list.data ?? []).map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-2">
               <span>
-                {p.kind} {p.number} · {t('dashB.quality.validUntil')} {p.validUntil}
+                {p.kind} {p.number} · {t('dashB.quality.validUntil')} {formatDate(p.validUntil)}
               </span>
               {p.validUntil < today && <Badge tone="danger">!</Badge>}
             </li>

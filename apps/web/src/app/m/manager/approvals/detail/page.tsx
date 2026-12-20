@@ -26,9 +26,6 @@ const KIND_LABEL: Record<ApprovalType, string> = {
 
 const num = (v: unknown) => Number(v ?? 0);
 
-/** Same fallback the desktop approval screen uses when the directory cannot answer. */
-const shortId = (id: string) => id.slice(0, 8);
-
 export default function ApprovalDetailPage() {
   const { t } = useT();
   const { confirm } = useConfirm();
@@ -161,8 +158,9 @@ export default function ApprovalDetailPage() {
      */
     const rows = Array.isArray(names.data) ? names.data : [];
     const found = rows.find((c) => c.id === uid);
-    // An unresolved id is still an answer; an empty row is not (same rule as the desktop).
-    return found ? found.fullName || found.phone : shortId(uid);
+    // An unresolved id is still an answer; an empty row is not (same rule as the desktop), and
+    // the answer is words, not a piece of the id.
+    return found ? found.fullName || found.phone : t('labels.unnamed.staff');
   };
   const p = a.payload ?? {};
   const pending = a.status === 'PENDING' || a.status === 'HELD';

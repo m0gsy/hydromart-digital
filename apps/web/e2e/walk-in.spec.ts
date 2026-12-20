@@ -263,7 +263,9 @@ test('records a cash sale at the counter and prints a receipt', async ({ page, c
 
   const receipt = await popup;
   expect(receipt, 'the receipt window never opened').not.toBeNull();
-  await expect(receipt!.getByText(/Tunai/)).toBeVisible({ timeout: 10_000 });
+  // Twice: the method in words (never the code CASH) and the cash handed over.
+  await expect(receipt!.getByText(/Tunai/)).toHaveCount(2, { timeout: 10_000 });
+  await expect(receipt!.getByText(/CASH/)).toHaveCount(0);
   await expect(receipt!.getByText(/Kembali/)).toBeVisible();
   await receipt!.close();
 

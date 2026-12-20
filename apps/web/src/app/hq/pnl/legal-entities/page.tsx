@@ -107,7 +107,11 @@ function Body({ data }: { data: LegalEntityPnl }) {
         <Card key={e.legalEntityId ?? 'none'} className="overflow-x-auto p-0">
           <div className="border-b border-app px-3 py-2">
             <h2 className="font-semibold">{e.name}</h2>
-            {e.nameUnread && <p className="text-xs text-muted">{e.legalEntityId}</p>}
+            {e.nameUnread && (
+              <p className="text-xs text-muted">
+                {t('hq.pnl.entities.nameUnreadHint')} <span className="font-mono">{e.legalEntityId}</span>
+              </p>
+            )}
             <p className="text-xs text-muted">{e.depots.map((d) => d.name).join(', ')}</p>
           </div>
           <table className="w-full min-w-[640px] text-sm">

@@ -1224,6 +1224,8 @@ export const hq = {
       back: 'Jaringan',
       empty: 'Tidak ada depot untuk bulan ini.',
       unavailable: 'Badan hukum tiap depot belum bisa dibaca (layanan depot sedang tidak tersedia), jadi laporan ini tidak ditampilkan. Coba lagi nanti.',
+      // Said in words first; the id after it is only the handle support needs to look the entity up.
+      nameUnreadHint: 'Nama belum terbaca dari layanan depot. ID badan hukum:',
       excludedTitle: 'Tidak dimasukkan: pindah badan hukum di tengah bulan',
       excludedTotals: 'Tidak dimasukkan: omzet {revenue}, laba bersih {net}.',
       excludedHint: 'Depot ini berpindah badan hukum selama bulan ini, jadi bulannya milik dua perusahaan dan tidak dihitung ke badan hukum mana pun. Lihat laba rugi jaringan untuk angkanya.',

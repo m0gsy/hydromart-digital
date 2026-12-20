@@ -8,6 +8,7 @@ import { Button, Card, ErrorState, Field, Input, Skeleton } from '@/components/u
 import { useToast } from '@/components/toast';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
+import { tierLabel } from '@/lib/code-labels';
 import { useLoyaltyRules } from '@/lib/loyalty-rules';
 import { formatIDR } from '@/lib/format';
 import { useT } from '@/lib/locale-context';
@@ -112,7 +113,7 @@ export default function HqLoyaltyPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {ladder.map((tier) => (
               <div key={tier.tier} className="flex flex-col gap-1 rounded-xl border border-app p-4">
-                <span className="text-sm font-bold">{tier.tier}</span>
+                <span className="text-sm font-bold">{tierLabel(t, tier.tier)}</span>
                 <span className="text-xs text-muted">
                   {t('hq.loyalty.threshold')}: {tier.threshold.toLocaleString('id-ID')}
                 </span>

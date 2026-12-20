@@ -128,7 +128,7 @@ export const dashboard = {
     gateBody: 'Dynamic pricing is available to depot managers and head office.',
     editTitle: 'Edit pricing rule',
     newTitle: 'New pricing rule',
-    productLabel: 'Product id',
+    productLabel: 'Product',
     productHint: 'Blank = applies to every product in this depot',
     productPlaceholder: 'Blank = all products',
     adjustTypeLabel: 'Adjustment type',

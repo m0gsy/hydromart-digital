@@ -400,7 +400,6 @@ export const dashC = {
     minsAgo: '{n} mnt lalu',
     hoursAgo: '{n} jam lalu',
     orderLabel: 'Order {n}',
-    courier: 'Kurir #{id}',
     eta: 'ETA {minutes} mnt · {time}',
     awaitingPosition: 'Menunggu posisi driver',
     heading: 'Live tracking',

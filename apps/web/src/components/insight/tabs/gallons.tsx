@@ -129,7 +129,7 @@ export function GallonsTab({ ctx }: { ctx: InsightCtx }) {
                     {rows.map((r) => (
                       <tr key={r.depotId}>
                         <th scope="row" className="p-2 text-left font-semibold">
-                          {depotNames[r.depotId] ?? r.depotId.slice(0, 8)}
+                          {depotNames[r.depotId] ?? t('labels.unnamed.depot')}
                         </th>
                         {columns.map((c) => (
                           <td key={c.key} className="p-2 text-right tabular-nums">

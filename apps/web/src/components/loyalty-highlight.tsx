@@ -6,6 +6,7 @@ import { Trophy } from '@phosphor-icons/react';
 import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
+import { tierLabel } from '@/lib/code-labels';
 import { useAsync } from '@/lib/use-async';
 import { useT } from '@/lib/locale-context';
 import { useLocation } from '@/lib/location-context';
@@ -62,7 +63,7 @@ export function LoyaltyHighlight() {
           <h2 className="flex items-center gap-2.5 text-[17px] font-extrabold">
             <Trophy size={22} weight="fill" className="text-amber-600" /> {t('home.loyalty.membership')}
           </h2>
-          <Chip tone="amber">{account.tier}</Chip>
+          <Chip tone="amber">{tierLabel(t, account.tier)}</Chip>
         </div>
         <p>
           <span className="text-[32px] font-extrabold tabular-nums tracking-tight text-[color:var(--text)]">
@@ -85,7 +86,7 @@ export function LoyaltyHighlight() {
               {t('home.loyalty.toNextPre', {
                 points: (next.threshold - account.lifetimePoints).toLocaleString('id-ID'),
               })}
-              <span className="font-extrabold text-[color:var(--text)]">{next.tier}</span>
+              <span className="font-extrabold text-[color:var(--text)]">{tierLabel(t, next.tier)}</span>
               {/* "1.500 poin lagi menuju GOLD" is a whole sentence; the rise is the extra. */}
               {next.discountRate > 0 &&
                 t('home.loyalty.toNextPost', { n: Math.round(next.discountRate * 100) })}
@@ -124,7 +125,7 @@ export function LoyaltyHighlight() {
         <div className="flex flex-wrap gap-2">
           {discounting.map((tier) => (
             <Chip key={tier.tier} tone="outline">
-              {tier.tier} · {Math.round(tier.discountRate * 100)}%
+              {tierLabel(t, tier.tier)} · {Math.round(tier.discountRate * 100)}%
             </Chip>
           ))}
         </div>

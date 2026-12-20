@@ -12,6 +12,8 @@ vi.mock('@/components/confirm', () => ({ useConfirm: () => ({ confirm: confirmMo
 vi.mock('@/components/require-auth', () => ({ RequireAuth: ({ children }: { children: unknown }) => children }));
 vi.mock('@/lib/locale-context', () => ({
   useT: () => ({ t: (k: string, v?: Record<string, unknown>) => (v ? `${k}:${Object.values(v).join('/')}` : k), locale: 'id' }),
+  // statusLabel() reads the status word through translate(); the mock has to offer it.
+  translate: (k: string) => k,
 }));
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ customer: { id: 'u1', role: role.value }, ready: true }) }));
 vi.mock('@/lib/depot-context', () => ({ useDepot: () => ({ depots: [], selected: null, scopedId: 'd-1', ready: true }) }));

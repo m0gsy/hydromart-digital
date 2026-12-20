@@ -94,6 +94,28 @@ describe('the tracking board reads every in-flight delivery', () => {
   });
 });
 
+describe('the tracking board speaks in words', () => {
+  it('names the delivery status, and a courier the roster cannot name, instead of a code and an id', async () => {
+    paged('/deliveries/api/v1/deliveries', 1, (i) => ({
+      id: `dl-${i}`,
+      orderId: `o-${i}`,
+      orderNumber: `HM-${i}`,
+      status: 'ON_DELIVERY',
+      driverId: '3f2a9c1e-5b7d-4e21-9a40-0c8d2b6e1f77',
+      destinationAddress: `Jl. ${i}`,
+      assignedAt: '2026-11-20T01:00:00Z',
+    }));
+    render(<TrackingPage />);
+    await screen.findByText(/"HM-0"/);
+    // The six courier-facing delivery words, not "ON_DELIVERY"…
+    expect(screen.getByText('courierFix.deliveryStatus.ON_DELIVERY')).toBeTruthy();
+    expect(screen.queryByText('ON_DELIVERY')).toBeNull();
+    // …and "Kurir (nama tidak tersedia)", not "Kurir #3f2a9c".
+    expect(screen.getByText('labels.unnamed.courier')).toBeTruthy();
+    expect(screen.queryByText(/3f2a9c/)).toBeNull();
+  });
+});
+
 describe('fetchAllByCursor', () => {
   it('walks the cursor to the end and keeps each row once', async () => {
     const { fetchAllByCursor } = await import('@/lib/fetch-all-pages');

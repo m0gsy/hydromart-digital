@@ -74,6 +74,14 @@ const opsFixShared = {
     unknownDepartmentCode: 'kode departemen "{value}" tidak dikenal',
     unknownShift: 'shift "{value}" tidak dikenal',
     nik16Digits: '"{value}" harus 16 digit angka',
+    // The result list after an import: what happened to each row that was not simply created.
+    rowLine: 'Baris {n}',
+    rowStatus: {
+      created: 'Dibuat',
+      updated: 'Diperbarui',
+      skipped: 'Dilewati',
+      failed: 'Gagal',
+    },
   },
   wastage: {
     allDepots: 'Semua depot',
@@ -102,7 +110,6 @@ const opsFixShared = {
     perGallonHint: 'galon selisih x harga jual rata-rata per galon hari ini, setelah diskon pesanan',
   },
   commission: {
-    unnamedCourier: 'Kurir {id}',
     periodReady: 'periode {month} · siap dibayar',
   },
   common: {
@@ -182,6 +189,9 @@ const opsFixShared = {
     ADJUSTMENT: 'Penyesuaian',
     OPNAME: 'Opname',
     SALE: 'Terjual',
+    // The two halves of a transfer between depots: the sender's book and the receiver's.
+    TRANSFER_OUT: 'Transfer keluar',
+    TRANSFER_IN: 'Transfer masuk',
   },
   ledger: {
     title: 'Pergerakan stok',

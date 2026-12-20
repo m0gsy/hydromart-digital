@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useT } from '@/lib/locale-context';
+import { statusLabel } from '@/lib/order-status';
 import { can, isStaff } from '@/lib/roles';
 import { canOpenRoute } from '@/lib/route-access';
 import { useAsync } from '@/lib/use-async';
@@ -250,7 +251,7 @@ function SearchBody() {
                 <Card className="flex items-center justify-between gap-3 p-3.5 transition-colors hover:border-brand-600">
                   <div>
                     <p className="font-semibold">{o.orderNumber}</p>
-                    <p className="text-xs text-muted">{o.status}</p>
+                    <p className="text-xs text-muted">{statusLabel(o.status)}</p>
                   </div>
                   <Money amount={o.total} className="font-semibold" />
                 </Card>

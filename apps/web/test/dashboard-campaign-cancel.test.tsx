@@ -24,6 +24,7 @@ import { id as idDict } from '@/lib/dictionaries/id';
 import { LocaleProvider } from '@/lib/locale-context';
 
 const C = idDict.dashboard.campaigns;
+const STATUS = idDict.labels.campaignStatus;
 
 const campaign = (id: string, name: string, status: string) => ({
   id,
@@ -69,9 +70,11 @@ describe('dashboard/campaigns · cancel (CRM-04)', () => {
     draw();
     await screen.findByText('Draf Promo');
     expect(screen.getAllByRole('button', { name: C.cancelCampaign })).toHaveLength(2);
-    // The new states render with their own label.
-    expect(screen.getByText('CANCELLED')).toBeTruthy();
-    expect(screen.getByText('COMPLETED_WITH_FAILURES')).toBeTruthy();
+    // The new states render with their own word, not the code. The campaign named "Dibatalkan"
+    // is the first match; the badge is the second.
+    expect(screen.getAllByText(STATUS.CANCELLED)).toHaveLength(2);
+    expect(screen.getByText(STATUS.COMPLETED_WITH_FAILURES)).toBeTruthy();
+    expect(screen.queryByText('COMPLETED_WITH_FAILURES')).toBeNull();
   });
 
   it('asks first, then posts the cancel for that campaign and reloads', async () => {

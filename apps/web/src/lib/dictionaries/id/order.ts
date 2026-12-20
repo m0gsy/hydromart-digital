@@ -95,6 +95,11 @@ export const order = {
     placeOrderError: 'Tidak bisa membuat pesanan.',
     paymentStartFailed:
       'Pesanan sudah dibuat, tapi pembayarannya belum bisa dimulai. Tekan lagi untuk mencoba — pesanan yang sama yang dipakai, bukan pesanan baru.',
+    // The depot's refusals name a product by its id; checkout knows the cart, so it says which.
+    stockShortNamed:
+      'Stok {items} di depot belum cukup. Kurangi jumlahnya di keranjang, lalu coba lagi.',
+    stockShortLine: '{name} (butuh {need}, tersedia {have})',
+    productGone: '{name} sudah tidak tersedia. Hapus dari keranjang, lalu coba lagi.',
   },
   list: {
     title: 'Pesanan kamu',

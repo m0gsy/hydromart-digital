@@ -11,6 +11,7 @@ import { Sheet } from '@/components/overlay';
 import { useToast } from '@/components/toast';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { tierLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { entityHref } from '@/lib/entity-href';
 import { formatDateTime } from '@/lib/format';
@@ -215,7 +216,7 @@ export default function HqCustomersPage() {
                 <dl className="grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <dt className="text-xs text-muted">{t('hq.customers.loyaltyTier')}</dt>
-                    <dd className="font-bold text-brand-700">{loyalty.tier}</dd>
+                    <dd className="font-bold text-brand-700">{tierLabel(t, loyalty.tier)}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted">{t('hq.customers.loyaltyPoints')}</dt>

@@ -31,14 +31,14 @@ const STATUS_LABEL: Record<SettlementStatus, string> = {
 const TIME = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' });
 const DAY = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' });
 
-const shortId = (id: string) => id.slice(0, 8);
-const initials = (id: string) => id.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
+// From the name the row shows, not from the id: two letters of a UUID are not initials.
+const initials = (name: string) => name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase();
 
 /**
  * G-2: the courier's NAME. Three places on this screen rendered `driverId.slice(0, 8)` —
  * an id fragment as a person — while `endpoints.auth.drivers` is one cached read away.
- * `dashboard/commission` already builds this exact id→name map. Falls back to the short id
- * when the roster cannot be read, which is what the screen showed before.
+ * `dashboard/commission` already builds this exact id→name map. Says so in words when the
+ * roster cannot be read, rather than showing a fragment of the id.
  */
 function useDriverNames(): (id: string) => string {
   const { t } = useT();
@@ -50,7 +50,7 @@ function useDriverNames(): (id: string) => string {
   );
   return useMemo(() => {
     const byId = new Map((drivers.data ?? []).map((d) => [d.id, d.fullName || d.phone]));
-    return (id: string) => byId.get(id) ?? t('opsFix.commission.unnamedCourier', { id: shortId(id) });
+    return (id: string) => byId.get(id) ?? t('labels.unnamed.courier');
   }, [drivers.data, t]);
 }
 
@@ -142,7 +142,7 @@ function SettlementRow({
             aria-hidden
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-800"
           >
-            {initials(s.driverId)}
+            {initials(driverName(s.driverId))}
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-bold">

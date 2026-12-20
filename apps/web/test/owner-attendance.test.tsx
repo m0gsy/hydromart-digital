@@ -28,6 +28,7 @@ import { ApiError } from '@/lib/api';
 import OwnerAttendancePage from '@/app/dashboard/franchise/attendance/page';
 import { loadSessionCapabilities, canViewOwnAttendance } from '@/lib/roles';
 import { LocaleProvider } from '@/lib/locale-context';
+import { id as idDict } from '@/lib/dictionaries/id';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -90,9 +91,10 @@ describe('owner attendance screen', () => {
   it('shows the summary per depot with a network total, and the log', async () => {
     wrap();
     await screen.findByText('Depot Dago', { selector: 'p' });
-    // Per-depot figures, the second depot named by its short id because depot-service had no name.
+    // Per-depot figures, the second depot said in words because depot-service had no name for it.
     expect(screen.getAllByText('10').length).toBeGreaterThan(0);
-    expect(screen.getByText(B.slice(0, 8), { selector: 'p' })).toBeTruthy();
+    expect(screen.getByText(idDict.labels.unnamed.depot, { selector: 'p' })).toBeTruthy();
+    expect(screen.queryByText(B.slice(0, 8), { selector: 'p' })).toBeNull();
     await screen.findByText('Budi Santoso');
     expect(screen.getByText('+5m')).toBeTruthy();
     // It asked ONLY the owner routes.
@@ -145,7 +147,8 @@ describe('owner attendance screen', () => {
   it('a row with no face score offers no photo', async () => {
     route({ list: { rows: [row({ checkInScore: null, employeeName: null })], total: 1, page: 1, pageSize: 50 } });
     wrap();
-    await screen.findByText(/nama tidak tersedia|name unavailable/);
+    // The person's fallback, not the depot's: the depot filter can now say "nama tidak tersedia" too.
+    await screen.findByText(idDict.hrFix.ownerAttendance.unnamed);
     expect(screen.queryByRole('button', { name: /Foto|photo/ })).toBeNull();
   });
 

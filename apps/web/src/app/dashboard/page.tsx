@@ -13,6 +13,7 @@ import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
+import { periodLabel } from '@/lib/insight/label';
 import { useT } from '@/lib/locale-context';
 import { dashboardLandingView } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
@@ -190,7 +191,7 @@ function ActiveCouriersWidget() {
 function TopListsWidgets({ data }: { data: ExecutiveDashboard }) {
   const { t } = useT();
   const { depots } = useDepot();
-  const depotName = (id: string) => depots.find((d) => d.id === id)?.name ?? id;
+  const depotName = (id: string) => depots.find((d) => d.id === id)?.name ?? t('labels.unnamed.depot');
   const customers = data.topCustomers?.items ?? [];
   const topDepots = data.topDepots?.items ?? [];
 
@@ -249,7 +250,7 @@ function TopListsWidgets({ data }: { data: ExecutiveDashboard }) {
 
 function DashboardBody({ view }: { view: 'manager' | 'executive' }) {
   const bands = useSlaBands();
-  const { t } = useT();
+  const { t, locale } = useT();
   // Manager gets an ops-first KPI set (spec 1a: Order · Pendapatan · Galon · SLA); the other
   // dashboard-capable roles (HEAD_OFFICE/SUPER_ADMIN) keep the exec latency view.
   const isManager = view === 'manager';
@@ -354,7 +355,7 @@ function DashboardBody({ view }: { view: 'manager' | 'executive' }) {
           <ul className="flex flex-col gap-2">
             {sales.buckets.map((b) => (
               <li key={b.period} className="flex items-center gap-3 text-sm">
-                <span className="w-24 shrink-0 text-muted">{b.period}</span>
+                <span className="w-24 shrink-0 text-muted">{periodLabel(b.period, locale)}</span>
                 <span className="h-2 flex-1 overflow-hidden rounded-full bg-[color:var(--surface-muted)]">
                   <span
                     className="block h-full rounded-full bg-brand-600"

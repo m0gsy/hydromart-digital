@@ -213,7 +213,8 @@ describe('what the payments read decides', () => {
     await settled();
 
     expect(button('Serahkan').disabled).toBe(true);
-    expect(screen.getByText(/TRANSFER masih menunggu konfirmasi/)).toBeTruthy();
+    // The method as a word ("Transfer bank"), not the code the payment row carries.
+    expect(screen.getByText(/Transfer bank masih menunggu konfirmasi/)).toBeTruthy();
     expect(screen.getByText(/panel pembayaran di atas/)).toBeTruthy();
     // Nothing to collect while a payment is in flight: no method choice.
     expect(screen.queryByText('Cara bayar')).toBeNull();

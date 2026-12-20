@@ -18,7 +18,11 @@ vi.mock('@/lib/auth-context', () => ({
     signOut: vi.fn(),
   }),
 }));
-vi.mock('@/lib/locale-context', () => ({ useT: () => ({ t: (k: string) => k, locale: 'id' }) }));
+vi.mock('@/lib/locale-context', () => ({
+  useT: () => ({ t: (k: string) => k, locale: 'id' }),
+  // statusLabel() reads the status word through translate(); the mock has to offer it.
+  translate: (k: string) => k,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => who.path,
