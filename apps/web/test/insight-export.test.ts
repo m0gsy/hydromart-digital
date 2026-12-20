@@ -21,6 +21,28 @@ const DEPOT = '3f2a9c1e-0000-4000-8000-00000000000a';
 const OTHER = '9d8c7b6a-0000-4000-8000-00000000000b';
 
 describe('exportTable', () => {
+  it('leaves out how to reach or find a person: phone, address, email and coordinates', () => {
+    const sheet = exportTable(
+      [
+        {
+          status: 'PICKED_UP',
+          recipientName: 'Budi Fiktif',
+          recipientPhone: '081200000000',
+          destinationAddress: 'Jl. Contoh No. 1',
+          destinationLat: -6.2,
+          destinationLng: 106.8,
+          email: 'budi@example.com',
+        },
+      ],
+      ctx(),
+    );
+    expect(sheet?.headers).toHaveLength(2);
+    const text = JSON.stringify(sheet);
+    for (const leaked of ['081200000000', 'Jl. Contoh', '-6.2', '106.8', 'budi@example.com']) {
+      expect(text).not.toContain(leaked);
+    }
+  });
+
   it('exports a list of records, and the first list of records inside an object', () => {
     expect(
       exportTable(

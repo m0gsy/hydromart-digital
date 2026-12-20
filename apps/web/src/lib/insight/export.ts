@@ -31,6 +31,12 @@ const ENUM_CODE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
 /** An id of a person or a thing that has a name: never printed, whatever shape the id has. */
 const NAMED_THING_ID =
   /^(customer|courier|driver|product|cashier|operator|account|user|staff|owner)Ids?$/;
+/**
+ * How to reach or find a person: never in a sheet, whoever opens the widget. A card can carry the
+ * deliveries in couriers' hands, recipient phone and address included; the screen does not print
+ * them, and a file someone can forward must not either.
+ */
+const PERSONAL_KEY = /(phone|address|email|lat|lng|latitude|longitude|coordinates?)$/i;
 /** Free text and identifiers a person typed or was given: "AIR19L" is a SKU, not a code to translate. */
 const WRITTEN_KEY = /(name|number|sku|code|label|note|reason|reference|area|unit|address)$/i;
 
@@ -121,6 +127,7 @@ export function exportTable(data: unknown, ctx: ExportContext): ExportTable | nu
   ];
   const columns: { key: string; read: (r: Record<string, unknown>) => CsvCell }[] = [];
   for (const key of keys) {
+    if (PERSONAL_KEY.test(key)) continue;
     if (key === 'depotId') {
       // A row that already names its depot in words needs nothing more; otherwise the depot list
       // the screen holds turns the id into a name (and a column of unknown depots is left out).
