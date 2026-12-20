@@ -63,6 +63,7 @@ describe('RegistrationService', () => {
     expect(created?.status).toBe(CustomerStatus.PENDING_VERIFICATION);
     expect(created?.role).toBe(Role.CUSTOMER);
     expect(audit.actions()).toContain(AuditAction.REGISTER_REQUESTED);
+    expect(otpTokens.rows.at(-1)?.requestIp).toBe('127.0.0.1');
   });
 
   // HD-8: where the customer came from, on the account's first row only.

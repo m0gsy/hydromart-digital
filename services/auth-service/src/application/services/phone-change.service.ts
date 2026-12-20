@@ -77,7 +77,7 @@ export class PhoneChangeService {
       throw new PhoneAlreadyRegisteredError();
     }
 
-    const challenge = await this.otp.issue(customer, OtpPurpose.PHONE_CHANGE, phone);
+    const challenge = await this.otp.issue(customer, OtpPurpose.PHONE_CHANGE, phone, context.ipAddress);
 
     await this.audit.record({
       customerId,

@@ -163,5 +163,6 @@ describe('OtpVerificationService', () => {
     });
     expect(result.expiresInSeconds).toBe(300);
     expect(audit.actions()).toContain(AuditAction.OTP_RESENT);
+    expect(otpTokens.rows.at(-1)?.requestIp).toBe('127.0.0.1');
   });
 });

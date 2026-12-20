@@ -141,9 +141,11 @@ services:
       OTP_RESEND_COOLDOWN_SECONDS: 60
       # AUTH-1: codes one phone number may be sent in any 24 hours, whatever they were for. The
       # cooldown above is a minute per purpose, no ceiling on a day. Real volume is 1-18 a day for
-      # the whole platform, so 10 a number touches nobody. A knob, because raising it during an
-      # incident should not need a release.
-      OTP_DAILY_MAX_PER_NUMBER: ${OTP_DAILY_MAX_PER_NUMBER:-10}
+      # the whole platform, so 30 a number touches nobody. A knob, because raising it during an
+      # incident should not need a release. 20 Dec (owner): one requesting address may spend 10
+      # of the 30, so a stranger who knows the number cannot spend the owner's whole day.
+      OTP_DAILY_MAX_PER_NUMBER: ${OTP_DAILY_MAX_PER_NUMBER:-30}
+      OTP_DAILY_MAX_PER_NUMBER_IP: ${OTP_DAILY_MAX_PER_NUMBER_IP:-10}
       # `console` only prints the code to the container log — real customers can
       # never receive it, and anyone who can read logs can sign in as anyone. The
       # service refuses to boot on it in production: set OTP_DELIVERY_CHANNEL to
