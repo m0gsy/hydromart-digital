@@ -40,7 +40,10 @@ export class UntrackedSaleAlertHttpAdapter implements UntrackedSaleAlertPort {
           depotId: alert.depotId,
           vars: {
             depot: alert.depotName,
-            order: alert.orderId,
+            // The operator reads this on a phone: the order number, never the id. At checkout
+            // the stock is held before the order is written, so a new order has no number yet.
+            order:
+              alert.orderNumber ?? (alert.stage === 'CHECKOUT' ? 'baru' : '(nomor tidak terbaca)'),
             count: String(alert.productIds.length),
             // K2.6: the words, not the enum. This lands in a WhatsApp message an operator
             // reads on a phone, and 'COMPLETION' means nothing to them.

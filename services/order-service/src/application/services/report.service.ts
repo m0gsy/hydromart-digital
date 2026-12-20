@@ -3,13 +3,15 @@ import {
   addLocalDays,
   addLocalMonths,
   dayStartUtc,
+  labelWithoutPhone,
   localDayKey,
   localHour,
 } from '@hydromart/platform';
 
 import { ANONYMOUS_CUSTOMER_ID } from '../../domain/anonymous';
-import { OrderStatus } from '../../domain/order-status';
+import { ORDER_STATUS_LABEL, OrderStatus } from '../../domain/order-status';
 import {
+  CashierSales,
   CustomerSales,
   DepotSales,
   DepotRating,
@@ -28,6 +30,7 @@ import {
 } from '../ports/order.repository';
 import { depotDailyPdf } from './depot-daily-pdf';
 import { revenueExportPdf, type RevenueExportPdfInput } from './revenue-export-pdf';
+import { AccountNamesPort } from '../ports/account-names.port';
 import { DepotDirectoryPort } from '../ports/depot-directory.port';
 import { NotificationPort } from '../ports/notification.port';
 import { PaymentCashPort } from '../ports/payment-cash.port';
@@ -518,6 +521,10 @@ export class ReportService {
      */
     @Optional()
     private readonly salesImport?: SalesImportService,
+    // The cashier's name on the day report. Optional: without it the stored label is shown.
+    @Optional()
+    @Inject(ORDER_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNamesPort,
   ) {}
 
   async sales(
@@ -1043,10 +1050,12 @@ export class ReportService {
       rows: shown.map((o) => [
         o.orderNumber,
         o.createdAt.toISOString(),
-        o.status,
+        ORDER_STATUS_LABEL[o.status] ?? o.status,
         o.isWalkIn ? 'Kasir' : o.isPickup ? 'Ambil' : 'Antar',
         depot(o.depotId),
-        o.customerId === ANONYMOUS_CUSTOMER_ID ? 'Walk-in' : o.customerId,
+        // A reference, not a name, on purpose: this table is emailed to whoever the schedule
+        // lists, with no role check, and some roles may not see who a customer is.
+        o.customerId === ANONYMOUS_CUSTOMER_ID ? 'Pembeli konter' : o.customerId,
         o.driverName,
         cash ? (cash.get(o.id) ?? 0) : null,
         Math.round(o.subtotal),
@@ -1163,15 +1172,47 @@ export class ReportService {
         .length,
       perCourier: ReportService.perCourier(rows, cashBy),
       byHour: this.hourBuckets(live),
-      perCashier: cashiers.map((c) => ({
+      perCashier: await this.namedCashiers(cashiers, newBuyersBy),
+      refillSplit,
+    };
+  }
+
+  /**
+   * The counter's takings per cashier, under the cashier's account name (owner decision
+   * 2026-12-20). A sale keeps only a fallback label, and sales rung before that date kept the
+   * cashier's phone number (or their account id), so the name is read now; when it cannot be
+   * had, a phone label reads with its middle hidden and an id is never shown. One cashier whose
+   * stored label changed within the day (the release day) is still one row.
+   */
+  private async namedCashiers(
+    cashiers: readonly CashierSales[],
+    newBuyersBy: ReadonlyMap<string | null, number>,
+  ): Promise<CashierDaily[]> {
+    const byCashier = new Map<string | null, CashierDaily>();
+    for (const c of cashiers) {
+      const seen = byCashier.get(c.cashierId);
+      if (seen) {
+        seen.orders += c.orderCount;
+        seen.revenueIdr += Math.round(c.revenue);
+        continue;
+      }
+      const stored = c.cashierLabel && c.cashierLabel !== c.cashierId ? c.cashierLabel : null;
+      byCashier.set(c.cashierId, {
         cashierId: c.cashierId,
-        label: c.cashierLabel,
+        label: stored && labelWithoutPhone(stored),
         orders: c.orderCount,
         revenueIdr: Math.round(c.revenue),
         newBuyers: c.cashierId ? (newBuyersBy.get(c.cashierId) ?? 0) : 0,
-      })),
-      refillSplit,
-    };
+      });
+    }
+    const rows = [...byCashier.values()];
+    const names = await Promise.all(
+      rows.map((r) => (r.cashierId && this.accountNames ? this.accountNames.nameOf(r.cashierId) : null)),
+    );
+    rows.forEach((r, i) => {
+      if (r.cashierId) r.label = names[i] ?? r.label ?? 'Kasir tanpa nama';
+    });
+    return rows.sort((a, b) => b.revenueIdr - a.revenueIdr);
   }
 
   /**

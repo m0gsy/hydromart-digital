@@ -159,19 +159,27 @@ describe('OrderService.walkInSale', () => {
         cashierLabel?: string | null;
       };
 
-    it('records the auth subject and the label the shift screen shows for that person', async () => {
-      const order = await sell();
+    // The label is only a fallback (the reports name the cashier by account), and it never
+    // holds the whole phone number: it used to print on the depot's daily PDF.
+    it('records the auth subject and a fallback label that hides the phone', async () => {
+      const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      const order = await service.walkInSale(
+        { ...operator, phone: '+6281234565678' },
+        { depotId: DEPOT, lines: [{ productId: product.id, quantity: 1 }] },
+      );
       expect(stored(order.id).cashierId).toBe('op-1');
-      expect(stored(order.id).cashierLabel).toBe('08');
+      expect(stored(order.id).cashierLabel).toBe('0812****5678');
     });
 
-    it('falls back to the subject when the token carries no phone', async () => {
+    it('stores no label, never the account id, when the token has no usable phone', async () => {
       const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });
       const order = await service.walkInSale(
         { ...operator, phone: null },
         { depotId: DEPOT, lines: [{ productId: product.id, quantity: 1 }] },
       );
-      expect(stored(order.id).cashierLabel).toBe('op-1');
+      expect(stored(order.id).cashierLabel).toBeNull();
+      // Too short to be a number at all (a test token): still no label rather than an empty one.
+      expect(stored((await sell()).id).cashierLabel).toBeNull();
     });
   });
 

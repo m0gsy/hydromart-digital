@@ -2257,6 +2257,8 @@ export interface StockReservation {
   id: string;
   itemId: string;
   orderId: string;
+  /** The number staff call the order by; null when order-service could not say. */
+  orderNumber?: string | null;
   quantity: number;
   status: 'ACTIVE' | 'RELEASED' | 'CONSUMED';
 }
@@ -3073,6 +3075,7 @@ export interface DepotDepositLedgerEntry {
 
 export interface DepotRecentOrder {
   id: string;
+  orderNumber: string;
   status: string;
   totalIdr: number;
   placedAt: string;

@@ -155,7 +155,7 @@ describe('depotDailyPdf', () => {
         report({
           byHour,
           perCashier: [
-            { cashierId: 'c1', label: '+62811', orders: 3, revenueIdr: 120000, newBuyers: 1 },
+            { cashierId: 'c1', label: 'Budi Santoso', orders: 3, revenueIdr: 120000, newBuyers: 1 },
             { cashierId: 'c2', label: null, orders: 1, revenueIdr: 40000, newBuyers: 0 },
             { cashierId: null, label: null, orders: 2, revenueIdr: 80000, newBuyers: 0 },
           ],
@@ -168,9 +168,11 @@ describe('depotDailyPdf', () => {
       ),
     );
     expect(full).toEqual(
-      expect.arrayContaining(['Penjualan konter per kasir', '+62811', 'Rp120.000']),
+      expect.arrayContaining(['Penjualan konter per kasir', 'Budi Santoso', 'Rp120.000']),
     );
-    expect(full).toContain('c2'); // no label recorded: the id stands in
+    // No name and no label: a word, never the account id.
+    expect(full).toContain('Kasir tanpa nama');
+    expect(full).not.toContain('c2');
     expect(full).toContain('Tidak tercatat');
     expect(full).toEqual(expect.arrayContaining(['Jam pesanan', '09:00', '4', 'Rp160.000']));
     expect(full).toEqual(expect.arrayContaining(['Ringkasan kurir', 'Agus', 'Dedi']));
