@@ -384,7 +384,8 @@ describe('approval detail: the subject opens the nearest list', () => {
       subjectRef: 'shift:3f2a9c1e-0000-4000-8000-00000000000a',
       subjectLabel: 'Shift kasir · 20 Des 2026',
     });
-    expect(hrefOf('Shift kasir · 20 Des 2026')).toBeNull();
+    // No link, so the words share the date's line: matched inside it.
+    expect(hrefOf(/Shift kasir · 20 Des 2026/)).toBeNull();
     expect(document.body.textContent).not.toContain('shift:');
   });
 

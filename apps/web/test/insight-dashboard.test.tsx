@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, getCached, downloadCsv, downloadXlsx } = vi.hoisted(() => ({
@@ -1904,7 +1904,13 @@ describe('the card menu', () => {
     const card = screen.getByText('Galon beredar per depot').closest('div')!.parentElement!;
     fireEvent.click(card.querySelector('button[aria-label="Menu kartu"]') as HTMLElement);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Lihat data' }));
-    expect(screen.getByRole('columnheader', { name: 'depotId' })).toBeTruthy();
+    const sheet = within(
+      screen.getByRole('columnheader', { name: 'Galon dipinjamkan' }).closest('table')!,
+    );
+    expect(sheet.getByRole('columnheader', { name: 'Depot' })).toBeTruthy();
+    // The depot reads by its name, never by its id.
+    expect(sheet.getByRole('cell', { name: 'Depot Satu' })).toBeTruthy();
+    expect(sheet.queryByRole('cell', { name: 'd1' })).toBeNull();
 
     fireEvent.click(card.querySelector('button[aria-label="Menu kartu"]') as HTMLElement);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Unduh CSV' }));
@@ -2168,8 +2174,9 @@ describe('the Excel export', () => {
       string,
     ];
     expect(name).toMatch(/^galon-beredar-per-depot-\d{4}-\d{2}-\d{2}\.xlsx$/);
-    expect(headers).toContain('depotId');
-    expect(rows.length).toBeGreaterThan(0);
+    expect(headers).toContain('Depot');
+    expect(rows[0]?.[headers.indexOf('Depot')]).toBe('Depot Satu');
+    expect(rows.flat()).not.toContain('d1');
     expect(sheet).toBe('Galon beredar per depot');
   });
 
