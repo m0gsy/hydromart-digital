@@ -396,12 +396,31 @@ export class VoucherPrismaRepository implements VoucherRepository {
       });
   }
 
-  async releaseAtomic(orderId: string): Promise<VoucherRedemptionRecord | null> {
+  async releaseAtomic(
+    orderId: string,
+    tombstone?: { voucherId: string; voucherCode: string; customerId: string },
+  ): Promise<VoucherRedemptionRecord | null> {
     return this.prisma.$transaction(async (tx) => {
       // Locked the same way `redeemAtomic` locks, and for the same reason: the counter and
       // the row must move together or a concurrent redemption reads a count that disagrees
       // with the rows behind it.
-      const redemption = await tx.voucherRedemption.findUnique({ where: { orderId } });
+      let redemption = await tx.voucherRedemption.findUnique({ where: { orderId } });
+      if (!redemption && tombstone) {
+        /*
+         * CHK-1: nothing redeemed yet, but a redeem of this order may still be running. A
+         * released row with no discount now holds the order's slot, so that redeem meets the
+         * unique index, rolls back and reads this row back: nothing is burned. Every reader
+         * of redemptions skips released rows, so it counts against no cap or report. If the
+         * redeem is mid-commit, the insert waits for it on the index and skips; the row it
+         * committed is read back below and released like any other.
+         */
+        const { count } = await tx.voucherRedemption.createMany({
+          data: [{ ...tombstone, orderId, discountApplied: 0, releasedAt: new Date() }],
+          skipDuplicates: true,
+        });
+        if (count === 1) return null;
+        redemption = await tx.voucherRedemption.findUnique({ where: { orderId } });
+      }
       if (!redemption) return null;
 
       await tx.$queryRaw`SELECT "usedCount" FROM "vouchers" WHERE "id" = ${redemption.voucherId} FOR UPDATE`;

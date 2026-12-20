@@ -242,7 +242,11 @@ export class VoucherController {
   release(
     @Body() dto: ReleaseVoucherDto,
   ): Promise<{ released: boolean; discountReturned: number }> {
-    return this.vouchers.release(dto.orderId);
+    const attempt =
+      dto.voucherCode && dto.customerId
+        ? { code: dto.voucherCode, customerId: dto.customerId }
+        : undefined;
+    return this.vouchers.release(dto.orderId, attempt);
   }
 
   @ApiOkResponse({ type: VoucherResponseDto })
