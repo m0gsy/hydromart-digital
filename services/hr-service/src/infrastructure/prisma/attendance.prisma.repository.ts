@@ -34,40 +34,7 @@ export class AttendancePrismaRepository implements AttendanceRepository {
   }
 
   upsertManual(input: ManualAttendanceInput): Promise<Attendance> {
-    return this.upsertOf(input);
-  }
-
-  /** The one upsert `upsertManual` and `upsertManualBatch` both run (not awaited, so a batch can hold it). */
-  private upsertOf(input: ManualAttendanceInput) {
-    const { employeeId, depotId, workDate, status, lateMinutes, checkInAt, checkOutAt, workingMinutes } =
-      input;
-    const patch = {
-      status,
-      ...(lateMinutes !== undefined ? { lateMinutes } : {}),
-      ...(checkInAt !== undefined ? { checkInAt } : {}),
-      ...(checkOutAt !== undefined ? { checkOutAt } : {}),
-      ...(workingMinutes !== undefined ? { workingMinutes } : {}),
-    };
-    return this.prisma.attendance.upsert({
-      where: { employeeId_workDate: { employeeId, workDate } },
-      create: { employeeId, depotId, workDate, lateMinutes: lateMinutes ?? 0, ...patch },
-      update: patch,
-    });
-  }
-
-  async upsertManualBatch(entries: readonly ManualBatchEntry[]): Promise<void> {
-    if (entries.length === 0) return;
-    // HR-8: one transaction, so a failure half-way writes nothing instead of some of the days.
-    await this.prisma.$transaction(
-      entries.flatMap((e) => [this.upsertOf(e.write), ...(e.trail ? [this.adjustmentOf(e.trail)] : [])]),
-    );
-  }
-
-  async deleteLeaveDay(employeeId: string, workDate: Date): Promise<boolean> {
-    const { count } = await this.prisma.attendance.deleteMany({
-      where: { employeeId, workDate, status: 'LEAVE', checkInAt: null },
-    });
-    return count === 1;
+    return upsertAttendanceRow(this.prisma, input);
   }
 
   async listAdjustments(attendanceId: string) {
@@ -88,32 +55,8 @@ export class AttendancePrismaRepository implements AttendanceRepository {
     }));
   }
 
-  async recordAdjustment(data: {
-    attendanceId: string;
-    reason: string;
-    before: unknown;
-    after: unknown;
-    approvedBy: string | null;
-  }): Promise<void> {
-    await this.adjustmentOf(data);
-  }
-
-  private adjustmentOf(data: {
-    attendanceId: string;
-    reason: string;
-    before: unknown;
-    after: unknown;
-    approvedBy: string | null;
-  }) {
-    return this.prisma.attendanceAdjustment.create({
-      data: {
-        attendanceId: data.attendanceId,
-        reason: data.reason,
-        before: (data.before ?? Prisma.JsonNull) as Prisma.InputJsonValue,
-        after: (data.after ?? Prisma.JsonNull) as Prisma.InputJsonValue,
-        approvedBy: data.approvedBy,
-      },
-    });
+  async recordAdjustment(data: AttendanceTrail): Promise<void> {
+    await createAdjustmentRow(this.prisma, data);
   }
 
   create(input: CreateAttendanceInput): Promise<Attendance> {
@@ -318,4 +261,41 @@ export class AttendancePrismaRepository implements AttendanceRepository {
     for (const row of people) entry(row.depotId).employees += 1;
     return [...out.values()];
   }
+}
+
+/** A trail line of a correction: what changed on one attendance row, and why. */
+type AttendanceTrail = NonNullable<ManualBatchEntry['trail']>;
+
+/**
+ * The one attendance upsert, on whichever client the caller holds: this repository's own, or a
+ * leave approval's transaction (HR-8), so the approval and its days commit together.
+ */
+export function upsertAttendanceRow(db: Prisma.TransactionClient, input: ManualAttendanceInput) {
+  const { employeeId, depotId, workDate, status, lateMinutes, checkInAt, checkOutAt, workingMinutes } =
+    input;
+  const patch = {
+    status,
+    ...(lateMinutes !== undefined ? { lateMinutes } : {}),
+    ...(checkInAt !== undefined ? { checkInAt } : {}),
+    ...(checkOutAt !== undefined ? { checkOutAt } : {}),
+    ...(workingMinutes !== undefined ? { workingMinutes } : {}),
+  };
+  return db.attendance.upsert({
+    where: { employeeId_workDate: { employeeId, workDate } },
+    create: { employeeId, depotId, workDate, lateMinutes: lateMinutes ?? 0, ...patch },
+    update: patch,
+  });
+}
+
+/** The adjustment-trail insert, on whichever client the caller holds (see upsertAttendanceRow). */
+export function createAdjustmentRow(db: Prisma.TransactionClient, data: AttendanceTrail) {
+  return db.attendanceAdjustment.create({
+    data: {
+      attendanceId: data.attendanceId,
+      reason: data.reason,
+      before: (data.before ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+      after: (data.after ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+      approvedBy: data.approvedBy,
+    },
+  });
 }

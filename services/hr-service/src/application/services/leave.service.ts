@@ -24,12 +24,14 @@ import {
   LeaveStatus,
   LeaveType,
 } from '../../../prisma/generated/client';
-import { parseWeeklyOffDays } from '../../domain/calendar';
+import { calendarDayText, parseWeeklyOffDays } from '../../domain/calendar';
 import { annualLeaveQuotaFor } from '../../domain/tenure';
 import {
   BLOCKING_STATUSES,
+  LEAVE_TYPE_WORD,
   LeaveAction,
   deductsQuota,
+  leaveLabel,
   leaveWorkingDays,
   nextStatus,
   rangesOverlap,
@@ -249,17 +251,17 @@ export class LeaveService {
       throw new ConflictException('Semua hari cuti ini sudah lewat, tidak ada yang bisa dicabut');
     }
     await this.assertSlipsOpen(request.employeeId, ahead, 'mencabut cuti');
-    const updated = await this.repo.decide(request.id, request.status, {
-      status: 'CANCELLED',
-      decisionNote: `Dicabut HR: ${why}`,
-    });
+    // HR-8: the decision, the quota back and the LEAVE rows gone are one transaction.
+    const updated = await this.repo.revoke(
+      request.id,
+      request.status,
+      { status: 'CANCELLED', decisionNote: `Dicabut HR: ${why}` },
+      deductsQuota(request.type)
+        ? { year: request.startDate.getUTCFullYear(), days: ahead.length }
+        : null,
+      ahead.map((d) => new Date(`${d}T00:00:00.000Z`)),
+    );
     if (!updated) throw new ConflictException('Pengajuan ini sudah diputuskan orang lain');
-    if (deductsQuota(request.type)) {
-      await this.repo.releaseUsedDays(request.employeeId, request.startDate.getUTCFullYear(), ahead.length);
-    }
-    for (const d of ahead) {
-      await this.attendance.deleteLeaveDay(request.employeeId, new Date(`${d}T00:00:00.000Z`));
-    }
     await this.notifyEmployee(updated, 'REJECTED');
     return updated;
   }
@@ -395,16 +397,17 @@ export class LeaveService {
      * and the decision only lands if the request is still where we read it. A loser hands
      * its claimed days back and changes nothing else.
      */
-    let days: string[] = [];
     let claimed = 0;
+    let attendance: ManualBatchEntry[] = [];
     if (status === 'APPROVED') {
-      days = await this.workingDaysFor(
+      const days = await this.workingDaysFor(
         request.depotId,
         ISO_DAY(request.startDate),
         ISO_DAY(request.endDate),
       );
       // Before anything is claimed or written: a closed month is refused with nothing to undo.
       await this.assertSlipsOpen(request.employeeId, days, 'menyetujui cuti');
+      attendance = await this.attendanceFor(request, days);
       if (deductsQuota(request.type)) {
         claimed = days.length;
         await this.claimQuota(request, claimed);
@@ -421,7 +424,7 @@ export class LeaveService {
       // already approved over these days; a refusal there throws, so the claim goes back like a loss.
       updated =
         status === 'APPROVED'
-          ? await this.repo.approve(request.id, request.status, decision)
+          ? await this.repo.approve(request.id, request.status, decision, attendance)
           : await this.repo.decide(request.id, request.status, decision);
     } catch (error) {
       await this.giveBack(request, claimed);
@@ -432,7 +435,6 @@ export class LeaveService {
       throw new ConflictException('Pengajuan ini sudah diputuskan orang lain');
     }
 
-    if (status === 'APPROVED') await this.settleAttendance(updated, days);
     await this.notifyEmployee(updated);
     return updated;
   }
@@ -484,9 +486,10 @@ export class LeaveService {
    * An approval is only real once the days exist in attendance: payroll counts leaveDays
    * from there, and the depot roster reads the same rows. The quota is claimed in
    * `applyDecision`, never on submit — a pending request must not cost anyone a day that
-   * was later refused.
+   * was later refused. HR-8: this only reads; the approval writes the rows in its own
+   * transaction, so the leave and its days commit together.
    */
-  private async settleAttendance(request: LeaveRequest, days: string[]): Promise<void> {
+  private async attendanceFor(request: LeaveRequest, days: string[]): Promise<ManualBatchEntry[]> {
     const entries: ManualBatchEntry[] = [];
     for (const day of days) {
       const workDate = new Date(`${day}T00:00:00.000Z`);
@@ -507,7 +510,8 @@ export class LeaveService {
           ? {
               trail: {
                 attendanceId: existing.id,
-                reason: `Diubah menjadi cuti (pengajuan ${request.id})`,
+                // The person reading the trail is told which leave, never its id.
+                reason: `Diubah menjadi cuti (${leaveLabel(request.type, request.startDate, request.endDate)})`,
                 before: { status: existing.status },
                 after: { status: 'LEAVE' },
                 approvedBy: null,
@@ -516,9 +520,7 @@ export class LeaveService {
           : {}),
       });
     }
-    // HR-8: one transaction for every day. Written one by one, a failure part-way left some days LEAVE
-    // and the rest as they were, under a request already APPROVED with its quota charged.
-    await this.attendance.upsertManualBatch(entries);
+    return entries;
   }
 
   private async workingDaysFor(
@@ -583,9 +585,10 @@ export class LeaveService {
       supervisor.phone,
       {
         name: employee.fullName,
-        type: request.type,
-        from: ISO_DAY(request.startDate),
-        to: ISO_DAY(request.endDate),
+        // People read these: "cuti tahunan … 6 Juli 2026", never ANNUAL or 2026-07-06.
+        type: LEAVE_TYPE_WORD[request.type],
+        from: calendarDayText(request.startDate),
+        to: calendarDayText(request.endDate),
         // Flow 6a: crm opens this request (an id, never copy: no template names it).
         leaveId: request.id,
       },
@@ -608,9 +611,10 @@ export class LeaveService {
       employee.phone,
       {
         name: employee.fullName,
-        type: request.type,
-        from: ISO_DAY(request.startDate),
-        to: ISO_DAY(request.endDate),
+        // People read these: "cuti tahunan … 6 Juli 2026", never ANNUAL or 2026-07-06.
+        type: LEAVE_TYPE_WORD[request.type],
+        from: calendarDayText(request.startDate),
+        to: calendarDayText(request.endDate),
         reason: request.decisionNote ?? '-',
         leaveId: request.id,
       },

@@ -549,7 +549,8 @@ describe('SopService', () => {
       expect(notify).toHaveBeenCalledWith(
         'HR_ANNOUNCEMENT',
         '08-e1',
-        expect.objectContaining({ title: 'SOP baru: SOP baru (versi 1)', level: 'INFO', body: expect.stringContaining('2026-12-01') }),
+        // The date in words, not 2026-12-01: a person reads this on their phone.
+        expect.objectContaining({ title: 'SOP baru: SOP baru (versi 1)', level: 'INFO', body: expect.stringContaining('1 Desember 2026') }),
         'auth-e1',
       );
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('crm down'));

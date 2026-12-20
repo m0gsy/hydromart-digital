@@ -91,6 +91,21 @@ describe('self-scoped reads', () => {
       await expect(build(null).getSelfById(user, 'p9')).rejects.toBeInstanceOf(NotFoundException);
     });
 
+    // HR-7: the employee sees the PPh 21 their pay could not carry, as HR does.
+    it('carries the PPh 21 a floored slip did not take, and nothing on a whole one', async () => {
+      const floored = {
+        ...payroll,
+        gross: '1000000',
+        totalBonus: '0',
+        totalDeduction: '1200000',
+        net: '0',
+        items: [{ kind: 'DEDUCTION', code: 'PPH21', label: 'PPh 21', amount: '150000' }],
+      };
+      await expect(build(floored).getSelfById(user, 'p1')).resolves.toMatchObject({ pph21NotWithheld: 150_000 });
+      const whole = { ...floored, totalDeduction: '150000', net: '850000' };
+      expect(await build(whole).getSelfById(user, 'p1')).not.toHaveProperty('pph21NotWithheld');
+    });
+
     it('applies the same ownership rule to the slip PDF', async () => {
       const other = { ...payroll, id: 'p2', employeeId: 'e2' };
       await expect(build(other).selfSlip(user, 'p2')).rejects.toBeInstanceOf(NotFoundException);

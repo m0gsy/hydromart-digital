@@ -21,6 +21,7 @@ import {
   type Payroll,
   type PayrollStatus,
 } from '@/lib/hr';
+import { monthName } from '@/lib/partner-bills';
 import { useAsync } from '@/lib/use-async';
 
 const TONE: Record<PayrollStatus, 'neutral' | 'success' | 'brand'> = {
@@ -30,7 +31,7 @@ const TONE: Record<PayrollStatus, 'neutral' | 'success' | 'brand'> = {
 };
 
 export default function MyPayrollPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { data, error, loading, reload } = useAsync<HrPage<Payroll>>(
     () => api.get<HrPage<Payroll>>(endpoints.hr.payrollMe({ pageSize: 24 }), true),
     [],
@@ -61,7 +62,7 @@ export default function MyPayrollPage() {
               className="flex items-center justify-between gap-2 p-4 hover:bg-brand-50"
             >
               <div>
-                <p className="font-semibold tabular-nums">{p.periodMonth}</p>
+                <p className="font-semibold">{monthName(p.periodMonth, locale)}</p>
                 <p className="text-xs text-muted">
                   {t('hrFix.myPayroll.daysAndDate', {
                     days: p.presentDays,

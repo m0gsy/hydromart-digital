@@ -287,9 +287,11 @@ function make(
     },
   };
   const sent: { event: string; subjectId: string }[] = [];
+  const sentVars: Record<string, string>[] = [];
   const notifications = {
-    notify: async (event: string, _p: string, _v: unknown, subjectId: string) => {
+    notify: async (event: string, _p: string, vars: Record<string, string>, subjectId: string) => {
       sent.push({ event, subjectId });
+      sentVars.push(vars);
     },
   };
   return {
@@ -297,6 +299,7 @@ function make(
     lookups,
     created,
     sent,
+    sentVars,
     employee,
     svc: new LoanRequestService(repo, employees, loans, supervision, notifications),
   };
@@ -342,10 +345,12 @@ describe('addWorkingDays and monthlyBasePay', () => {
 
 describe('LoanRequestService.submit', () => {
   it('files a request and tells the person who decides it', async () => {
-    const { svc, sent } = make();
+    const { svc, sent, sentVars } = make();
     const r = await svc.submit(staff, APPLY);
     expect(r).toMatchObject({ status: 'PENDING', depotId: DEPOT_A, loanId: null });
     expect(sent).toEqual([{ event: 'LOAN_REQUEST_SUBMITTED', subjectId: ASV }]);
+    // The copy reads "Rp{{amount}}": "Rp500.000", never "Rp500000".
+    expect(sentVars[0].amount).toBe('500.000');
   });
 
   /*

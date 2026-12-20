@@ -475,3 +475,32 @@ export function pph21December(
     overWithheldIdr: rupiah(Math.max(0, -due)),
   };
 }
+
+/**
+ * HR-7: the PPh 21 one slip carries — its PPH21-coded deduction lines, or, on a slip from before
+ * the code column existed (no coded deduction at all), the lines this file labelled "PPh 21". A
+ * manual deduction whose note happens to read "PPh 21" on a coded slip is not tax.
+ */
+export function slipPph21Idr(
+  deductions: readonly { code: string | null; label: string; amount: unknown }[],
+): number {
+  const coded = deductions.some((d) => d.code);
+  return deductions
+    .filter((d) => (coded ? d.code === 'PPH21' : d.label === 'PPh 21'))
+    .reduce((total, d) => total + Number(d.amount), 0);
+}
+
+/**
+ * HR-7: the PPh 21 a slip assessed that its pay could not carry. A slip prints every deduction at
+ * its assessed value even when net is floored at 0 (D4), and the tax is the last one satisfied, so
+ * what the pay did not carry (assessed minus gross + bonus - net) comes off the PPh 21 line first.
+ * December's reconciliation does not count it as withheld, so December collects it; the slip says
+ * so. 0 on a slip that was not floored.
+ */
+export function pph21NotWithheld(
+  slip: { gross: number; totalBonus: number; totalDeduction: number; net: number },
+  pph21Idr: number,
+): number {
+  const notCarried = Math.max(0, slip.totalDeduction - (slip.gross + slip.totalBonus - slip.net));
+  return Math.min(Math.max(0, pph21Idr), notCarried);
+}

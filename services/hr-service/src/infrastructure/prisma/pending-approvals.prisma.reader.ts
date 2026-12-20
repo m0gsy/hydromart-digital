@@ -8,14 +8,10 @@ import {
   PendingSummary,
 } from '../../application/ports/pending-approvals.reader';
 import { PrismaService } from './prisma.service';
+import { LEAVE_TYPE_WORD } from '../../domain/leave';
 
 // HD-AK3a: the title is built from the leave type and the day count only, never from the reason.
-const LEAVE_LABEL: Record<string, string> = {
-  ANNUAL: 'tahunan',
-  SICK: 'sakit',
-  PERMISSION: 'izin',
-  EMERGENCY: 'darurat',
-};
+// (words from LEAVE_TYPE_WORD, the same the leave notices use)
 
 @Injectable()
 export class PendingApprovalsPrismaReader implements PendingApprovalsReader {
@@ -54,7 +50,7 @@ export class PendingApprovalsPrismaReader implements PendingApprovalsReader {
       items: rows.map(
         (r): PendingItem => ({
           id: r.id,
-          title: `Cuti ${LEAVE_LABEL[r.type]}, ${r.workingDays} hari kerja`,
+          title: `Cuti ${LEAVE_TYPE_WORD[r.type]}, ${r.workingDays} hari kerja`,
           amountRp: null,
           requesterRole: null, // the application records the employee, not their role
           createdAt: r.createdAt.toISOString(),
