@@ -256,9 +256,15 @@ export interface InventoryRepository {
    * lock (closes the last-unit TOCTOU), then all-or-nothing — if any line is short,
    * nothing is written and its shortfall is returned; otherwise every line gets
    * `reserved += quantity` and a reservation row.
+   *
+   * `retake`: the order already has a RELEASED row on that line (it was rerouted away and is
+   * back, or a checkout attempt gave the hold up before its retry). That row becomes ACTIVE
+   * again, with the new quantity and a fresh `createdAt`, under the same availability check.
+   * If another call took it back first, the whole reservation throws `ReservationChangedError`
+   * and writes nothing.
    */
   reserveAtomic(
-    plans: { itemId: string; quantity: number }[],
+    plans: { itemId: string; quantity: number; retake?: boolean }[],
     orderId: string,
   ): Promise<{ shortfalls: { itemId: string; requested: number; available: number }[] }>;
   /**

@@ -27,7 +27,11 @@ import {
   UpdateInventoryItemData,
   VoidLineOutcome,
 } from '../../application/ports/inventory.repository';
-import { InventoryQuantityOutOfRangeError, NegativeStockError } from '../../domain/errors';
+import {
+  InventoryQuantityOutOfRangeError,
+  NegativeStockError,
+  ReservationChangedError,
+} from '../../domain/errors';
 import { PrismaService } from './prisma.service';
 
 interface ItemRow {
@@ -571,7 +575,7 @@ export class InventoryPrismaRepository implements InventoryRepository {
   }
 
   async reserveAtomic(
-    plans: { itemId: string; quantity: number }[],
+    plans: { itemId: string; quantity: number; retake?: boolean }[],
     orderId: string,
   ): Promise<{ shortfalls: { itemId: string; requested: number; available: number }[] }> {
     if (plans.length === 0) return { shortfalls: [] };
@@ -611,9 +615,29 @@ export class InventoryPrismaRepository implements InventoryRepository {
           ordered.map((p) => Prisma.sql`(${p.itemId}::uuid, ${p.quantity}::int)`),
         )}) AS v("id", "qty")
         WHERE i."id" = v."id"`);
-      await tx.stockReservation.createMany({
-        data: ordered.map((p) => ({ itemId: p.itemId, orderId, quantity: p.quantity })),
-      });
+      const fresh = ordered.filter((p) => !p.retake);
+      if (fresh.length > 0) {
+        await tx.stockReservation.createMany({
+          data: fresh.map((p) => ({ itemId: p.itemId, orderId, quantity: p.quantity })),
+        });
+      }
+      /*
+       * A hold this order gave back becomes its hold again: rerouted A -> B -> A, the order is
+       * back at A, where its row has said RELEASED since it left. The unique (item, order) index
+       * leaves no room for a second row, and counting the RELEASED row as held (as the caller's
+       * pre-check used to) left the order at A with no hold at all. The flip is conditional like
+       * every settle: if another call already took the row back, this one must not count the
+       * units a second time, so it throws and the increment above rolls back with it.
+       * `createdAt` restarts, because the hold sweep (INV-2) ages a hold from when it was taken.
+       */
+      for (const p of ordered) {
+        if (!p.retake) continue;
+        const { count } = await tx.stockReservation.updateMany({
+          where: { itemId: p.itemId, orderId, status: ReservationStatus.RELEASED },
+          data: { status: ReservationStatus.ACTIVE, quantity: p.quantity, createdAt: new Date() },
+        });
+        if (count !== 1) throw new ReservationChangedError();
+      }
       return { shortfalls: [] };
     });
   }
