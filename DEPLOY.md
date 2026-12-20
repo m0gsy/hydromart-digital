@@ -63,6 +63,10 @@ cp .env.production.example .env
 Compose auto-loads `./.env`. The prod overlay uses `${VAR:?...}` for every
 secret, so `up` fails fast with a clear message if any required value is unset.
 
+The database passwords of the services (`HD_DB_<SERVICE>_PASSWORD`, DB-1) are not typed in: run
+`bash scripts/ensure-db-roles.sh` once now. It writes the 17 lines to `.env`, then stops at "cannot reach the
+Postgres container", which is expected before step 3. The roles themselves are made at the end of step 4.
+
 ---
 
 ## 3. Build + start everything
@@ -169,6 +173,13 @@ the block. Both halves now read the same `.env` value.
 
 Watch it with `docker compose logs -f scheduler`; disable with
 `... up -d --scale scheduler=0`.
+
+Last, with the tables in place, make the service roles (DB-1) and let the services log in as them:
+
+```bash
+bash scripts/ensure-db-roles.sh
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
 
 ---
 
@@ -301,7 +312,8 @@ write every database. [`scripts/ensure-db-roles.sh`](scripts/ensure-db-roles.sh)
 (`hd_auth`, `hd_order`, ... 16 in all, row privileges on its own database only) and `hd_exporter` (`pg_monitor`)
 for the Postgres exporter.
 
-- **Every deploy** runs it, after the migration block and before the first compose call. It makes each
+- **Every deploy** runs it, after the migration block and before the new release's images are pulled and started.
+  It makes each
   `HD_DB_<SERVICE>_PASSWORD` (and `HD_DB_EXPORTER_PASSWORD`) in `.env` when its line is absent or blank (64 hex,
   through `env-set.sh`, never printed; a non-blank value is never touched and must be URL-safe), then pipes
   [`infra/db/service-roles.sql`](infra/db/service-roles.sql) to `psql` as the superuser, handing it the password
@@ -311,12 +323,18 @@ for the Postgres exporter.
   that fails the run if any `hd_` role is a superuser, bypasses row security or owns a database. A failure aborts the
   deploy before anything is touched (tree restored, alert). By hand: `bash scripts/ensure-db-roles.sh`; to look:
   `docker exec hydromart-postgres psql -U hydromart -d postgres -c '\du hd_*'`.
-- **Two releases.** This step only makes the roles: `docker-compose.prod.yml` still connects every service and the
-  exporter as `hydromart`. A deploy runs the previous release's `deploy.sh` (the ONE-RELEASE LAG note at its top), so
-  the first deploy to make them is the one after the release that adds the step; switching the compose URLs is a
-  later release.
+- **Services connect as these roles.** `docker-compose.prod.yml` gives each service
+  `postgresql://hd_<service>:${HD_DB_<SERVICE>_PASSWORD:?...}@postgres:5432/hydromart_<service>` and the exporter
+  `hd_exporter`. The `:?` makes compose refuse to run while a password line is missing, rather than start a service
+  with an empty password: `bash scripts/ensure-db-roles.sh` puts the line back and sets the role to it. On a new box:
+  Postgres up, migrations, this script, and only then the services, the order `deploy.sh` keeps.
+- **Restores.** `backup-db.sh` dumps with `pg_dumpall`, which carries the roles with their password hashes and every
+  grant, so a restore brings them back with the passwords `.env` holds (the script never changes a password that is
+  set). After restoring a dump older than the roles, run `bash scripts/ensure-db-roles.sh` before starting the
+  services.
 - Migrations, `backup-db.sh` and the deploy's own probes stay on the superuser. The previous release's `deploy.sh`
-  calls the script by path, so never delete or rename it: to withdraw the roles, make it `exit 0`.
+  calls the script by path, so never delete or rename it. To withdraw the roles, point the compose URLs back at the
+  superuser first, then make the script `exit 0`.
 - The CI test stack (`docker-compose.test.yml`) already connects as these roles, with throwaway passwords made by
   `test/integration/db-roles.mjs`, so the e2e suite proves the grants before production uses them.
 

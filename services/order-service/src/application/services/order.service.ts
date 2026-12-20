@@ -6,6 +6,7 @@ import {
   alertServerError,
   assertDepotAccess,
   localDayKey,
+  maskedPhoneLabel,
   money,
 } from '@hydromart/platform';
 
@@ -489,7 +490,7 @@ export class OrderService {
     const order = await this.orders.findById(orderId);
     if (!order) return;
     const cancellation = [...order.history].reverse().find((h) => h.status === OrderStatus.CANCELLED);
-    const reason = cancellation?.note || 'Order cancelled';
+    const reason = cancellation?.note || 'Pesanan dibatalkan';
     if (requestOnly) await this.paymentReversal.requestRefundForOrder(order.id, reason);
     else await this.paymentReversal.cancelForOrder(order.id, reason);
   }
@@ -1518,11 +1519,11 @@ export class OrderService {
         status: wantsDelivery ? OrderStatus.CONFIRMED : OrderStatus.COMPLETED,
         isWalkIn: true,
         isPickup: !wantsDelivery,
-        // Same label the shift screen prints for this person (cashier-shift.controller
-        // opens the shift with `user.phone ?? user.sub`), so a cashier reads the same
-        // everywhere the two reports name them.
+        // Only a fallback: the reports name the cashier by account (cashierId), read when the
+        // report is built (owner decision 2026-12-20). Never the whole number, which used to
+        // print on the depot's daily PDF.
         cashierId: user.sub,
-        cashierLabel: user.phone ?? user.sub,
+        cashierLabel: (user.phone && maskedPhoneLabel(user.phone)) || null,
         emptiesReturned: input.emptiesReturned ?? null,
         counterNote: input.counterNote ?? null,
         idempotencyKey,
@@ -2623,12 +2624,13 @@ export class OrderService {
       {
         statuses: [OrderStatus.CREATED],
         before: new Date(now - minutes * 60_000),
-        note: 'Auto-cancelled: order abandoned before confirmation.',
+        // The customer reads these notes on the order timeline, so they are in Indonesian.
+        note: 'Dibatalkan otomatis: pesanan tidak dikonfirmasi dalam batas waktu.',
       },
       {
         statuses: [OrderStatus.CONFIRMED, OrderStatus.PREPARING],
         before: new Date(now - this.config.stalledHours * 3_600_000),
-        note: 'Auto-cancelled: order stalled at the depot with no progress.',
+        note: 'Dibatalkan otomatis: pesanan tidak diproses depot dalam batas waktu.',
         stalled: true,
       },
     ];
@@ -2680,7 +2682,7 @@ export class OrderService {
             // A pick-up that nobody collected is the customer's no-show, not a depot that
             // stalled; the timeline says which, because staff and customer both read it.
             order.isPickup && sweep.stalled
-              ? 'Auto-cancelled: the pick-up was not collected in time.'
+              ? 'Dibatalkan otomatis: pesanan ambil sendiri tidak diambil tepat waktu.'
               : sweep.note,
             authorization,
             undefined,

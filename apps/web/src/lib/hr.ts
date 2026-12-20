@@ -212,6 +212,11 @@ export interface Payroll {
   unapprovedEarlierMonths?: number;
   /** HR-11: a DRAFT slip priced with no PTKP status, so its PPh 21 is 0 for want of data. */
   ptkpMissing?: boolean;
+  /**
+   * HR-7: PPh 21 this slip assessed that its pay could not carry (net floored at 0). Detail reads
+   * only, absent when 0. The December reconciliation collects it, and the slip says so.
+   */
+  pph21NotWithheld?: number;
   approvedAt: string | null;
   paidAt: string | null;
   createdAt: string;

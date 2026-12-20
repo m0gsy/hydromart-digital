@@ -149,7 +149,7 @@ describe('OtpTokenPrismaRepository', () => {
 
     it('takes the lock, and answers the remaining cooldown without writing', async () => {
       model.findFirst.mockResolvedValue({ ...otpRow, createdAt: new Date(now.getTime() - 20_000) });
-      const out = await locked.issueExclusive(data, 60, now, 10);
+      const out = await locked.issueExclusive(data, 60, now, 10, 10);
       expect(out).toEqual({ cooldownRemaining: 40 });
       expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
       expect(model.create).not.toHaveBeenCalled();
@@ -158,7 +158,7 @@ describe('OtpTokenPrismaRepository', () => {
     it('invalidates the old challenge once the cooldown has passed, then stores the new one', async () => {
       model.findFirst.mockResolvedValue({ ...otpRow, createdAt: new Date(now.getTime() - 90_000) });
       model.create.mockResolvedValue(otpRow);
-      const out = await locked.issueExclusive(data, 60, now, 10);
+      const out = await locked.issueExclusive(data, 60, now, 10, 10);
       expect('token' in out).toBe(true);
       expect(model.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({ data: { consumedAt: now } }),
@@ -168,7 +168,7 @@ describe('OtpTokenPrismaRepository', () => {
     it('just stores the first challenge when none is outstanding', async () => {
       model.findFirst.mockResolvedValue(null);
       model.create.mockResolvedValue(otpRow);
-      await locked.issueExclusive({ ...data, targetPhone: '+62812' }, 60, now, 10);
+      await locked.issueExclusive({ ...data, targetPhone: '+62812' }, 60, now, 10, 10);
       expect(model.updateMany).not.toHaveBeenCalled();
       expect(model.create).toHaveBeenCalledWith({
         data: expect.objectContaining({ targetPhone: '+62812' }),
@@ -183,7 +183,7 @@ describe('OtpTokenPrismaRepository', () => {
     it('counts the customer across purposes over the last 24 hours, under one lock per customer', async () => {
       model.findFirst.mockResolvedValue(null);
       model.create.mockResolvedValue(otpRow);
-      await locked.issueExclusive(data, 60, now, 10);
+      await locked.issueExclusive(data, 60, now, 10, 10);
       expect(model.count).toHaveBeenCalledWith({
         where: { customerId: 'cust-1', createdAt: { gt: new Date('2026-10-29T10:00:00Z') } },
       });
@@ -194,10 +194,10 @@ describe('OtpTokenPrismaRepository', () => {
       model.findFirst.mockResolvedValue(null);
       model.create.mockResolvedValue(otpRow);
       model.count.mockResolvedValue(9);
-      expect('token' in (await locked.issueExclusive(data, 60, now, 10))).toBe(true);
+      expect('token' in (await locked.issueExclusive(data, 60, now, 10, 10))).toBe(true);
 
       model.count.mockResolvedValue(10);
-      await expect(locked.issueExclusive(data, 60, now, 10)).resolves.toEqual({
+      await expect(locked.issueExclusive(data, 60, now, 10, 10)).resolves.toEqual({
         dailyLimitReached: true,
       });
     });
@@ -206,9 +206,48 @@ describe('OtpTokenPrismaRepository', () => {
       // An old challenge whose cooldown is over: a request that got in would consume it.
       model.findFirst.mockResolvedValue({ ...otpRow, createdAt: new Date(now.getTime() - 90_000) });
       model.count.mockResolvedValue(10);
-      await locked.issueExclusive(data, 60, now, 10);
+      await locked.issueExclusive(data, 60, now, 10, 10);
       expect(model.updateMany).not.toHaveBeenCalled();
       expect(model.create).not.toHaveBeenCalled();
+    });
+    /*
+     * AUTH-1 (20 Dec): a second count, of the codes this address asked for, against the smaller
+     * cap. One address spends at most its share; the owner, asking from their own, still gets in.
+     */
+    it('counts the codes this address asked for, and refuses past its share', async () => {
+      model.findFirst.mockResolvedValue(null);
+      model.create.mockResolvedValue(otpRow);
+      model.count.mockResolvedValueOnce(12).mockResolvedValueOnce(9);
+      const withIp = { ...data, requestIp: '203.0.113.7' };
+      expect('token' in (await locked.issueExclusive(withIp, 60, now, 30, 10))).toBe(true);
+      expect(model.count).toHaveBeenLastCalledWith({
+        where: {
+          customerId: 'cust-1',
+          requestIp: '203.0.113.7',
+          createdAt: { gt: new Date('2026-10-29T10:00:00Z') },
+        },
+      });
+      expect(model.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ requestIp: '203.0.113.7' }),
+      });
+
+      model.count.mockResolvedValueOnce(12).mockResolvedValueOnce(10);
+      model.create.mockClear();
+      await expect(locked.issueExclusive(withIp, 60, now, 30, 10)).resolves.toEqual({
+        dailyLimitReached: true,
+      });
+      expect(model.create).not.toHaveBeenCalled();
+    });
+
+    it('counts a request with no address against the per-number cap only', async () => {
+      model.findFirst.mockResolvedValue(null);
+      model.create.mockResolvedValue(otpRow);
+      model.count.mockResolvedValue(12);
+      expect('token' in (await locked.issueExclusive(data, 60, now, 30, 10))).toBe(true);
+      expect(model.count).toHaveBeenCalledTimes(1);
+      expect(model.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ requestIp: null }),
+      });
     });
   });
 

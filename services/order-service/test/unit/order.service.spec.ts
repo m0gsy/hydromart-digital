@@ -620,7 +620,7 @@ describe('OrderService', () => {
     /*
      * A depot that takes an order and then stops is an operational failure, and until now it
      * reached nobody. Production, 2026-08-16: six orders auto-cancelled in one pass, and FOUR
-     * of them carried `Auto-cancelled: order stalled at the depot with no progress.` — orders
+     * of them carried the "stalled at the depot" auto-cancel note — orders
      * a depot had accepted and left sitting for over a day. Both sweeps landed in one
      * `cancelled` count, so nothing anywhere said which kind they were.
      *
@@ -3466,7 +3466,12 @@ describe('OrderService', () => {
     const result = await service.expireAbandoned('admin', 'Bearer tok', 60);
 
     expect(result.cancelled).toBe(1);
-    expect((await service.getAny(order.id)).status).toBe(OrderStatus.CANCELLED);
+    const swept = await service.getAny(order.id);
+    expect(swept.status).toBe(OrderStatus.CANCELLED);
+    // The customer reads this note on the timeline.
+    expect(swept.history.at(-1)?.note).toBe(
+      'Dibatalkan otomatis: pesanan tidak diproses depot dalam batas waktu.',
+    );
     expect(inventory.releaseCalls).toHaveLength(1);
   });
 

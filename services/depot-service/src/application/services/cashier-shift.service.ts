@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { AuthenticatedUser, assertDepotAccess } from '@hydromart/platform';
+import { AccountNameResolver, AuthenticatedUser, assertDepotAccess } from '@hydromart/platform';
 
 import { CashierShift, expectedCash, variance } from '../../domain/cashier-shift';
 import { CashDirection } from '../../domain/cashbook';
@@ -43,6 +43,8 @@ export class CashierShiftService {
     @Inject(DEPOT_TOKENS.DepotRepository) private readonly depots: DepotRepository,
     // DEP-22: optional so a build that wires no approvals still closes shifts.
     @Optional() private readonly approvals?: ApprovalService,
+    // Optional so a build without the auth lookup still opens shifts, under the fallback name.
+    @Optional() @Inject(DEPOT_TOKENS.AccountNames) private readonly accountNames?: AccountNameResolver,
   ) {
     // DEP-05: a rejected cash variance becomes the cashier's liability (see below).
     this.approvals?.registerReversal(ApprovalType.COD_VARIANCE, (approval) =>
@@ -112,7 +114,9 @@ export class CashierShiftService {
       await this.shifts.open({
         depotId: input.depotId,
         cashierId: cashier.id,
-        cashierName: cashier.name,
+        // The account's own name for the receipt and the cash book (owner decision 2026-12-20);
+        // the caller's fallback only when auth-service cannot say. The resolver never throws.
+        cashierName: (await this.accountNames?.([cashier.id]))?.get(cashier.id) ?? cashier.name,
         openingFloat: input.openingFloat,
       }),
     );

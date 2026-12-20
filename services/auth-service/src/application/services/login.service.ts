@@ -102,6 +102,8 @@ export class LoginService {
     const challenge = await this.otp.issue(
       customer,
       registering ? OtpPurpose.REGISTRATION : OtpPurpose.LOGIN,
+      undefined,
+      command.context.ipAddress,
     );
 
     const metadata = {

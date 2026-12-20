@@ -73,7 +73,9 @@ describe('ReportService.reportTable', () => {
     const d = t.rows.find((r) => r[0] === delivery.orderNumber)!;
     expect(d.slice(3)).toEqual(['Antar', 'Depot A', CUST_A, null, 15000, 12000, 0, 3000, 15000]);
     const c = t.rows.find((r) => r[0] === counter.orderNumber)!;
-    expect(c.slice(3, 8)).toEqual(['Kasir', null, 'Walk-in', null, 0]);
+    expect(c.slice(3, 8)).toEqual(['Kasir', null, 'Pembeli konter', null, 0]);
+    // The status in the words people read, not the enum.
+    expect(d[2]).toBe('Dipesan');
   });
 
   it('ORDERS_DETAIL: an app order collected at the depot is "Ambil", a counter pick-up stays "Kasir"', async () => {

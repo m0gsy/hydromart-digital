@@ -131,7 +131,7 @@ services:
     environment:
       <<: *shared
       AUTH_SERVICE_PORT: 3001
-      AUTH_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_auth?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      AUTH_DATABASE_URL: postgresql://hd_auth:${HD_DB_AUTH_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_auth?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET (min 32 chars)}
       JWT_ACCESS_TTL: 900
       JWT_REFRESH_TTL: 2592000
@@ -141,9 +141,11 @@ services:
       OTP_RESEND_COOLDOWN_SECONDS: 60
       # AUTH-1: codes one phone number may be sent in any 24 hours, whatever they were for. The
       # cooldown above is a minute per purpose, no ceiling on a day. Real volume is 1-18 a day for
-      # the whole platform, so 10 a number touches nobody. A knob, because raising it during an
-      # incident should not need a release.
-      OTP_DAILY_MAX_PER_NUMBER: ${OTP_DAILY_MAX_PER_NUMBER:-10}
+      # the whole platform, so 30 a number touches nobody. A knob, because raising it during an
+      # incident should not need a release. 20 Dec (owner): one requesting address may spend 10
+      # of the 30, so a stranger who knows the number cannot spend the owner's whole day.
+      OTP_DAILY_MAX_PER_NUMBER: ${OTP_DAILY_MAX_PER_NUMBER:-30}
+      OTP_DAILY_MAX_PER_NUMBER_IP: ${OTP_DAILY_MAX_PER_NUMBER_IP:-10}
       # `console` only prints the code to the container log — real customers can
       # never receive it, and anyone who can read logs can sign in as anyone. The
       # service refuses to boot on it in production: set OTP_DELIVERY_CHANNEL to
@@ -227,7 +229,7 @@ services:
     environment:
       <<: *shared
       CUSTOMER_SERVICE_PORT: 3002
-      CUSTOMER_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_customer?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      CUSTOMER_DATABASE_URL: postgresql://hd_customer:${HD_DB_CUSTOMER_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_customer?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       MAX_ADDRESSES_PER_CUSTOMER: 20
       LOYALTY_SERVICE_URL: http://loyalty:3009
       PRODUCT_SERVICE_URL: http://product:3003
@@ -278,7 +280,7 @@ services:
     environment:
       <<: *shared
       PRODUCT_SERVICE_PORT: 3003
-      PRODUCT_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_product?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      PRODUCT_DATABASE_URL: postgresql://hd_product:${HD_DB_PRODUCT_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_product?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # DEPOT_SERVICE_URL comes from *shared (http://depot:3007) — product-service pushes
       # renames/deactivations there so depot stock lines that copied a name follow it.
       # Object storage for product images. BiznetGio NEO (S3-compatible); per-bucket
@@ -303,7 +305,7 @@ services:
     environment:
       <<: *shared
       ORDER_SERVICE_PORT: 3004
-      ORDER_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_order?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      ORDER_DATABASE_URL: postgresql://hd_order:${HD_DB_ORDER_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_order?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       PRODUCT_SERVICE_URL: http://product:3003
       DEPOT_SERVICE_URL: http://depot:3007
       LOYALTY_SERVICE_URL: http://loyalty:3009
@@ -345,7 +347,7 @@ services:
     environment:
       <<: *shared
       PAYMENT_SERVICE_PORT: 3005
-      PAYMENT_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_payment?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      PAYMENT_DATABASE_URL: postgresql://hd_payment:${HD_DB_PAYMENT_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_payment?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # Blank in dev/self-hosted = online charges fail closed until a real gateway is wired.
       PAYMENT_GATEWAY_BASE_URL: ${PAYMENT_GATEWAY_BASE_URL:-}
       PAYMENT_GATEWAY_API_KEY: ${PAYMENT_GATEWAY_API_KEY:-}
@@ -390,7 +392,7 @@ services:
     environment:
       <<: *shared
       DELIVERY_SERVICE_PORT: 3006
-      DELIVERY_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_delivery?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      DELIVERY_DATABASE_URL: postgresql://hd_delivery:${HD_DB_DELIVERY_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_delivery?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       ORDER_SERVICE_URL: http://order:3004
       DEPOT_SERVICE_URL: http://depot:3007
       # PAID-cash total for COD settlement (design 2d, fail-closed).
@@ -434,7 +436,7 @@ services:
     environment:
       <<: *shared
       DEPOT_SERVICE_PORT: 3007
-      DEPOT_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_depot?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      DEPOT_DATABASE_URL: postgresql://hd_depot:${HD_DB_DEPOT_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_depot?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       CRM_SERVICE_URL: http://crm:3012
       # The gallon-return reminder sweep addresses each overdue customer by name and phone,
       # read from customer-service. Unset it and every overdue customer counts as "no number":
@@ -542,7 +544,7 @@ services:
     environment:
       <<: *shared
       LOYALTY_SERVICE_PORT: 3009
-      LOYALTY_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_loyalty?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      LOYALTY_DATABASE_URL: postgresql://hd_loyalty:${HD_DB_LOYALTY_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_loyalty?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       LOYALTY_EARN_RATE_RUPIAH: 1000
       LOYALTY_POINT_EXPIRY_MONTHS: 12
       # Depot-scoped loyalty summary resolves a depot's customers via customer-service
@@ -561,7 +563,7 @@ services:
     environment:
       <<: *shared
       PROMO_SERVICE_PORT: 3010
-      PROMO_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_promo?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      PROMO_DATABASE_URL: postgresql://hd_promo:${HD_DB_PROMO_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_promo?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       ORDER_SERVICE_URL: http://order:3004
       # Outbound for the "voucher baru" grant notification (spec 5h). INTERNAL_SERVICE_KEY
       # comes from *shared; blank URLs → grant succeeds, notification is skipped (fail-open).
@@ -590,7 +592,7 @@ services:
     environment:
       <<: *shared
       REFERRAL_SERVICE_PORT: 3011
-      REFERRAL_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_referral?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      REFERRAL_DATABASE_URL: postgresql://hd_referral:${HD_DB_REFERRAL_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_referral?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       LOYALTY_SERVICE_URL: http://loyalty:3009
       CUSTOMER_SERVICE_URL: http://customer:3002
       ORDER_SERVICE_URL: http://order:3004
@@ -618,7 +620,7 @@ services:
       LOYALTY_SERVICE_URL: http://loyalty:3009
       # AI-26: the weekly Sales report email links to this AI web origin. Blank = that notice fails 503.
       AI_WEB_URL: ${AI_WEB_URL:-}
-      CRM_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_crm?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      CRM_DATABASE_URL: postgresql://hd_crm:${HD_DB_CRM_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_crm?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       CUSTOMER_SERVICE_URL: http://customer:3002
       # The ACTIVITY half of a broadcast segment (lapsed / new / frequent / ordered-at-depot)
       # is resolved from order-service under the shared internal key. Blank = an activity
@@ -662,7 +664,7 @@ services:
     environment:
       <<: *shared
       RECOMMENDATION_SERVICE_PORT: 3013
-      RECOMMENDATION_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_recommendation?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      RECOMMENDATION_DATABASE_URL: postgresql://hd_recommendation:${HD_DB_RECOMMENDATION_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_recommendation?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       ORDER_SERVICE_URL: http://order:3004
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:3013/api/v1/health"]
@@ -677,7 +679,7 @@ services:
     environment:
       <<: *shared
       FORECAST_SERVICE_PORT: 3014
-      FORECAST_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_forecast?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      FORECAST_DATABASE_URL: postgresql://hd_forecast:${HD_DB_FORECAST_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_forecast?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       CHURN_WINDOW_DAYS: 45
       DEPOT_SERVICE_URL: http://depot:3007
       # A rebuild reads completed orders from order-service; without this it ingests nothing.
@@ -695,7 +697,7 @@ services:
     environment:
       <<: *shared
       PAYOUT_SERVICE_PORT: 3016
-      PAYOUT_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_payout?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      PAYOUT_DATABASE_URL: postgresql://hd_payout:${HD_DB_PAYOUT_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_payout?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # Where a courier expense receipt is allowed to come from. It is the SAME bucket the
       # courier app uploads to (delivery-service serves proof photos from it), because that
       # upload is what produces the URL — a receipt this service will trust is one this
@@ -723,7 +725,7 @@ services:
     environment:
       <<: *shared
       ADMIN_SERVICE_PORT: 3017
-      ADMIN_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_admin?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      ADMIN_DATABASE_URL: postgresql://hd_admin:${HD_DB_ADMIN_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_admin?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # Scheduled-report email, and the email channel of staff notifications (the "Lamaran waralaba
       # baru" email to head office). Host/port are the company mail server (cPanel/Exim, cert
       # *.hydromart.id); the mailbox and password live only in the box .env (ENV_SET_BLOCK). Blank
@@ -768,7 +770,7 @@ services:
     environment:
       <<: *shared
       HR_SERVICE_PORT: 3018
-      HR_DATABASE_URL: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/hydromart_hr?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
+      HR_DATABASE_URL: postgresql://hd_hr:${HD_DB_HR_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_hr?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # Provisions the staff login behind each imported employee row.
       AUTH_SERVICE_URL: http://auth:3001
       # HR notifications (leave decisions, announcements) ride crm's internal endpoint.
@@ -1087,7 +1089,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     environment:
-      DATA_SOURCE_NAME: postgresql://hydromart:${POSTGRES_PASSWORD}@postgres:5432/postgres?sslmode=disable
+      DATA_SOURCE_NAME: postgresql://hd_exporter:${HD_DB_EXPORTER_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/postgres?sslmode=disable
 
   # Containers: per-container memory, CPU and — the one that matters here — the OOM kill
   # counter. H-34 gives every container a ceiling; this is what tells you one was hit.

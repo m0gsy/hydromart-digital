@@ -273,6 +273,18 @@ export class InsufficientStockError extends DomainError {
   }
 }
 
+/**
+ * Two reserves of one order took back the same released hold at once. The first one's hold
+ * stands; this one wrote nothing, so its caller retries or answers with the first.
+ */
+export class ReservationChangedError extends DomainError {
+  readonly code = 'INVENTORY_RESERVATION_CHANGED';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('The stock hold for this order changed while it was being placed. Try again.');
+  }
+}
+
 /** CA-2-54: the transfer exists, but not in a state this act applies to. */
 export class TransferNotPendingError extends DomainError {
   readonly code = 'TRANSFER_NOT_PENDING';

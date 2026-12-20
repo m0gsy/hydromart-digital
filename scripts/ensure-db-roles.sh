@@ -14,11 +14,10 @@
 #      with \getenv. Idempotent: every deploy puts back a role attribute, a grant or a password that drifted.
 #
 # Called by deploy.sh after its migration block (a table that block just made is covered at once) and
-# before its first compose call. PR-A of two: nothing connects as these roles yet. A deploy runs the
-# PREVIOUS release's deploy.sh (see its ONE-RELEASE LAG note), so the first deploy to run this is the one
-# after the release that ships it, and docker-compose.prod.yml switches over only after that.
+# before its first compose call: docker-compose.prod.yml connects every service and the exporter as these
+# roles, and refuses to start while a password line is missing.
 # deploy.sh calls this file by path, and so does the release before the next one: never delete or rename
-# it, neutralise it (exit 0) if the roles are ever withdrawn.
+# it. To withdraw the roles, point the compose URLs back at the superuser first, then neutralise it (exit 0).
 #
 # Prints names and counts, never a value. Env: PG_CONTAINER, PG_USER (as migrate-prod.sh reads them).
 # Exit: 0 roles in place, 1 no .env / no container / a password that cannot go in a URL / psql failed.

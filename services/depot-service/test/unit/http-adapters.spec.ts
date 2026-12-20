@@ -8,6 +8,7 @@ import { ProductCatalogHttpAdapter } from '../../src/infrastructure/http/product
 import { OrderSubscriptionHttpAdapter } from '../../src/infrastructure/http/order-subscription.http.adapter';
 import { HqComplaintHttpAdapter } from '../../src/infrastructure/http/hq-complaint.http.adapter';
 import { OrderLedgerHttpAdapter } from '../../src/infrastructure/http/order-ledger.http.adapter';
+import { OrderNumbersHttpAdapter } from '../../src/infrastructure/http/order-numbers.http.adapter';
 
 // Exercises the REAL HTTP adapter code (skip branches, URL/header/body building, res.ok
 // branch, fail-open catch) against a mocked global.fetch — the unit the e2e's Fake* stand-in
@@ -120,16 +121,39 @@ describe('UntrackedSaleAlertHttpAdapter', () => {
     },
   );
 
-  it('posts STOCK_UNTRACKED with the number of untracked products', async () => {
+  it('posts STOCK_UNTRACKED with the order number and the number of untracked products', async () => {
     fetchMock.mockResolvedValue(res({ ok: true }));
-    await new UntrackedSaleAlertHttpAdapter(makeConfig()).emit(sale(), 'Bearer x');
+    await new UntrackedSaleAlertHttpAdapter(makeConfig()).emit(
+      { ...sale(), orderNumber: 'HM-20261220-0007' },
+      'Bearer x',
+    );
     const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body);
     expect(body).toMatchObject({
       event: 'STOCK_UNTRACKED',
       phone: '628123456789',
       depotId: sale().depotId,
-      vars: { depot: 'Depot Pusat', order: 'o-9', count: '2' },
+      vars: { depot: 'Depot Pusat', order: 'HM-20261220-0007', count: '2' },
     });
+  });
+
+  // The order's id means nothing to the person reading the WhatsApp message.
+  it('says the number could not be read rather than sending the order id', async () => {
+    fetchMock.mockResolvedValue(res({ ok: true }));
+    await new UntrackedSaleAlertHttpAdapter(makeConfig()).emit({ ...sale(), orderNumber: null }, '');
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body);
+    expect(body.vars.order).toBe('(nomor tidak terbaca)');
+    expect(JSON.stringify(body)).not.toContain('o-9');
+  });
+
+  // Checkout holds the stock before order-service writes the order: there is no number yet.
+  it('calls an order still being placed a new order', async () => {
+    fetchMock.mockResolvedValue(res({ ok: true }));
+    await new UntrackedSaleAlertHttpAdapter(makeConfig()).emit(
+      { ...sale(), stage: 'CHECKOUT', orderNumber: null },
+      '',
+    );
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body);
+    expect(body.vars).toMatchObject({ order: 'baru', stage: 'Saat pesanan masuk' });
   });
 
   // The sale is already recorded by the time this runs; a failed warning must not surface
@@ -610,5 +634,65 @@ describe('AccountRolesHttpAdapter', () => {
     expect(await new AccountRolesHttpAdapter(cfg()).rolesOf(['a', 'c'])).toEqual(new Map([['c', 'MANAGER']]));
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ not: 'a list' }) } as never);
     expect(await new AccountRolesHttpAdapter(cfg()).rolesOf(['a'])).toEqual(new Map());
+  });
+});
+
+describe('OrderNumbersHttpAdapter', () => {
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+  const cfg = (over: Partial<Record<string, unknown>> = {}) =>
+    makeConfig({ orderServiceUrl: 'http://orders:3004', ...over });
+
+  it('reads each order number through internal/values with the internal key', async () => {
+    fetchMock.mockResolvedValue(
+      jsonRes(200, [
+        { orderId: A, orderNumber: 'HM-1' },
+        { orderId: B, orderNumber: 'HM-2' },
+      ]),
+    );
+    const out = await new OrderNumbersHttpAdapter(cfg()).numbersOf([A, B, A]);
+    expect([...out]).toEqual([
+      [A, 'HM-1'],
+      [B, 'HM-2'],
+    ]);
+    const [url, init] = fetchMock.mock.calls[0] as [string, { headers: Record<string, string>; body: string }];
+    expect(url).toBe('http://orders:3004/api/v1/orders/internal/values');
+    expect(init.headers['x-internal-key']).toBe(KEY);
+    // Distinct ids only: the route refuses a list with repeats.
+    expect(JSON.parse(init.body)).toEqual({ orderIds: [A, B] });
+  });
+
+  it('asks for nothing when there is no id worth asking about, or no way to ask', async () => {
+    expect((await new OrderNumbersHttpAdapter(cfg()).numbersOf(['not-an-id'])).size).toBe(0);
+    expect((await new OrderNumbersHttpAdapter(cfg({ orderServiceUrl: '' })).numbersOf([A])).size).toBe(0);
+    expect((await new OrderNumbersHttpAdapter(cfg({ internalServiceKey: '' })).numbersOf([A])).size).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('asks in batches of 500, the most the route takes', async () => {
+    const ids = Array.from({ length: 501 }, (_, i) => `${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`);
+    fetchMock.mockResolvedValue(jsonRes(200, []));
+    await new OrderNumbersHttpAdapter(cfg()).numbersOf(ids);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const sizes = fetchMock.mock.calls.map((c) => JSON.parse((c[1] as { body: string }).body).orderIds.length);
+    expect(sizes).toEqual([500, 1]);
+  });
+
+  // A number is a label: a refused, unreachable or odd answer leaves the label out, never the screen.
+  it.each([
+    ['a refusal', () => fetchMock.mockResolvedValue(jsonRes(503))],
+    ['an unreachable order-service', () => fetchMock.mockRejectedValue(new Error('ECONNREFUSED'))],
+    ['an answer that is not a list', () => fetchMock.mockResolvedValue(jsonRes(200, { rows: [] }))],
+  ])('returns no numbers on %s', async (_label, arrange) => {
+    arrange();
+    await expect(new OrderNumbersHttpAdapter(cfg()).numbersOf([A])).resolves.toEqual(new Map());
+  });
+
+  it('skips a row without a usable number', async () => {
+    fetchMock.mockResolvedValue(
+      jsonRes(200, [null, { orderId: A, orderNumber: '' }, { orderId: 7, orderNumber: 'HM-7' }, { orderId: B, orderNumber: 'HM-2' }]),
+    );
+    const out = await new OrderNumbersHttpAdapter(cfg()).numbersOf([A, B]);
+    expect([...out]).toEqual([[B, 'HM-2']]);
   });
 });

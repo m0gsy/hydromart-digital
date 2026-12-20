@@ -101,6 +101,18 @@ export class MeterService {
     private readonly accountNames?: AccountNamesPort,
   ) {}
 
+  /** "2026-12-20" as "20 Desember 2026"; a calendar day, so read in UTC (no zone shift). */
+  private static dayInWords(day: string): string {
+    const at = new Date(`${day}T00:00:00.000Z`);
+    if (Number.isNaN(at.getTime())) return day;
+    return new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(at);
+  }
+
   /** Today's WIB calendar day (the default end of the history window). */
   today(now: Date = new Date()): string {
     return localDayKey(now, this.config.businessTimeZone);
@@ -411,12 +423,16 @@ export class MeterService {
       return;
     }
     try {
+      // Staff read this: the depot by name and the day in words, never an id or "2026-12-20".
+      const depotName = ((await this.depotDirectory?.listContacts()) ?? []).find(
+        (d) => d.id === reading.depotId,
+      )?.name;
       await this.notifications.notify(
         'METER_VARIANCE',
         phone,
         {
-          depot: reading.depotId,
-          date: reading.date,
+          depot: depotName ?? '(nama depot tidak terbaca)',
+          date: MeterService.dayInWords(reading.date),
           variance: String(result.varianceLiters),
           gallons: String(result.varianceGallons),
         },

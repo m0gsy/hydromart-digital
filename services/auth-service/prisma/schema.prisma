@@ -162,6 +162,8 @@ model OtpToken {
   /// onto a different one — the code proves control of whatever it was delivered to, and
   /// this is the only record of where that was.
   targetPhone String?
+  /// AUTH-1: the client IP the code was requested from, for the per-IP daily count only.
+  requestIp  String?    @db.VarChar(64)
   expiresAt  DateTime
   attempts   Int        @default(0)
   consumedAt DateTime?

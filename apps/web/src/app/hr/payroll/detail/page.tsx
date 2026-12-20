@@ -16,6 +16,7 @@ import { api, ApiError, getBlob } from '@/lib/api';
 import { downloadBlob } from '@/lib/csv';
 import { endpoints } from '@/lib/endpoints';
 import { formatIDR } from '@/lib/format';
+import { monthName } from '@/lib/partner-bills';
 import { PAYROLL_STATUS_LABEL, fmtDate, type Payroll, type PayrollStatus } from '@/lib/hr';
 import { entityHref } from '@/lib/entity-href';
 import { canManageHr, canRunPayroll } from '@/lib/roles';
@@ -38,7 +39,7 @@ function monthDays(period: string): { from: string; to: string } {
 }
 
 export default function PayrollDetailPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const id = useQueryParam('id');
   const { customer } = useAuth();
   const { depots } = useDepot();
@@ -105,7 +106,9 @@ export default function PayrollDetailPage() {
 
   async function downloadSlip() {
     try {
-      downloadBlob(`slip-${id}.pdf`, await getBlob(endpoints.hr.payrollSlip(id)));
+      // Named for the person and the month, never the slip id; no character a file name refuses.
+      const who = (data?.employeeName ?? 'karyawan').replace(/[\\/:*?"<>|\s]+/g, '-');
+      downloadBlob(`slip-gaji-${data?.periodMonth ?? ''}-${who}.pdf`, await getBlob(endpoints.hr.payrollSlip(id)));
     } catch (e) {
       toast(e instanceof Error ? e.message : t('hrFix.payrollDetail.downloadFailed'), 'error');
     }
@@ -136,7 +139,7 @@ export default function PayrollDetailPage() {
             {p.employeeName ?? t('hrFix.payroll.unnamedEmployee')}
           </EntityLink>
         }
-        subtitle={`${t('hrFix.myPayrollDetail.slipTitle', { period: p.periodMonth })} · ${t('hrFix.payrollDetail.presentDays', { days: p.presentDays })}`}
+        subtitle={`${t('hrFix.myPayrollDetail.slipTitle', { period: monthName(p.periodMonth, locale) })} · ${t('hrFix.payrollDetail.presentDays', { days: p.presentDays })}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" onClick={downloadSlip}>
@@ -169,6 +172,19 @@ export default function PayrollDetailPage() {
                 <Money amount={Number(p.net)} />
               </td>
             </tr>
+            {(p.pph21NotWithheld ?? 0) > 0 && (
+              <tr>
+                {/* HR-7: tax the pay could not carry is not lost; December collects it. */}
+                <td colSpan={2} className="pt-2 text-xs text-muted">
+                  {t(
+                    p.periodMonth.endsWith('-12')
+                      ? 'hrFix.payrollDetail.pph21NotWithheldDecember'
+                      : 'hrFix.payrollDetail.pph21NotWithheld',
+                    { amount: formatIDR(p.pph21NotWithheld ?? 0) },
+                  )}
+                </td>
+              </tr>
+            )}
           </tfoot>
         </table>
       </Card>
@@ -181,7 +197,7 @@ export default function PayrollDetailPage() {
             {(p.shares ?? []).map((sh) => (
               <li key={sh.depotId} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="font-medium">
-                  {depots.find((d) => d.id === sh.depotId)?.name ?? sh.depotId.slice(0, 8)}
+                  {depots.find((d) => d.id === sh.depotId)?.name ?? t('hrFix.payrollDetail.otherDepot')}
                   <span className="text-muted"> · {t('hrFix.payrollDetail.allocationDays', { days: sh.days })}</span>
                 </span>
                 <Money amount={sh.net} className="font-bold" />

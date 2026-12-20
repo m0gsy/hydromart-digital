@@ -1,4 +1,8 @@
-import { httpAccountNameResolver } from './account-name-resolver';
+import {
+  httpAccountNameResolver,
+  labelWithoutPhone,
+  maskedPhoneLabel,
+} from './account-name-resolver';
 
 describe('httpAccountNameResolver', () => {
   const cfg = { authServiceUrl: 'http://auth:3001/', internalKey: 'k' };
@@ -17,18 +21,23 @@ describe('httpAccountNameResolver', () => {
       return new Response(
         JSON.stringify([
           { id: 'c1', fullName: 'Budi' },
-          // No name on the account (a PENDING invite): left out, so the caller's own
-          // fallback wins instead of rendering an empty cell.
+          // No name and no number: left out, so the caller's own fallback wins instead of
+          // rendering an empty cell.
           { id: 'c2', fullName: null },
+          // No name, but a number (registered with the phone only): the number, masked.
+          { id: 'c3', fullName: null, phone: '+6281234565678' },
           { id: '', fullName: 'ignored' },
         ]),
       );
     }) as typeof fetch;
 
-    const out = await httpAccountNameResolver(cfg)(['c1', 'c1', '', 'c2']);
+    const out = await httpAccountNameResolver(cfg)(['c1', 'c1', '', 'c2', 'c3']);
 
-    expect(sent).toEqual([{ ids: ['c1', 'c2'] }]);
-    expect([...out]).toEqual([['c1', 'Budi']]);
+    expect(sent).toEqual([{ ids: ['c1', 'c2', 'c3'] }]);
+    expect([...out]).toEqual([
+      ['c1', 'Budi'],
+      ['c3', '0812****5678'],
+    ]);
   });
 
   it('never calls out when unconfigured or given nothing to resolve', async () => {
@@ -87,5 +96,27 @@ describe('httpAccountNameResolver', () => {
 
     expect(batches).toEqual([200, 50]);
     expect(out.size).toBe(250);
+  });
+});
+
+describe('maskedPhoneLabel', () => {
+  it('writes the number the local way and hides its middle', () => {
+    expect(maskedPhoneLabel('+6281234565678')).toBe('0812****5678');
+    expect(maskedPhoneLabel('6281234565678')).toBe('0812****5678');
+    expect(maskedPhoneLabel('0812-3456-5678')).toBe('0812****5678');
+    // Too short to have a middle: only the last two digits, never the whole number.
+    expect(maskedPhoneLabel('12345')).toBe('****45');
+    expect(maskedPhoneLabel('')).toBe('');
+  });
+});
+
+describe('labelWithoutPhone', () => {
+  it('hides the middle of a label that is only a phone number, and leaves a name alone', () => {
+    expect(labelWithoutPhone('+6281234565678')).toBe('0812****5678');
+    expect(labelWithoutPhone('0812 3456 5678')).toBe('0812****5678');
+    expect(labelWithoutPhone('Siti Aminah')).toBe('Siti Aminah');
+    // A name with a number in it is still a name.
+    expect(labelWithoutPhone('Kasir 2')).toBe('Kasir 2');
+    expect(labelWithoutPhone('0812')).toBe('0812');
   });
 });

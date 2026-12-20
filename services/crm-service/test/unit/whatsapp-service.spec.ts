@@ -140,7 +140,7 @@ describe('WhatsappService (send path)', () => {
     const events = notify.mock.calls.map((c) => c[0]);
     expect(events.filter((e) => e === NotificationEvent.WA_CAP_WARNING)).toHaveLength(1);
     expect(events.filter((e) => e === NotificationEvent.WA_CAP_REACHED)).toHaveLength(1);
-    expect(notify.mock.calls[0]).toEqual([NotificationEvent.WA_CAP_WARNING, '', { category: 'UTILITY', used: '3', cap: '3', pct: '100' }, null, null, `WA_CAP_WARNING:1:${MONTH}:UTILITY`]);
+    expect(notify.mock.calls[0]).toEqual([NotificationEvent.WA_CAP_WARNING, '', { category: 'pesan utilitas', used: '3', cap: '3', pct: '100' }, null, null, `WA_CAP_WARNING:1:${MONTH}:UTILITY`]);
   });
 
   it('a failing alert never costs the message', async () => {

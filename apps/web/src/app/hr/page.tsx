@@ -20,6 +20,7 @@ import {
   type HrDashboard,
   type PayrollStatus,
 } from '@/lib/hr';
+import { monthName } from '@/lib/partner-bills';
 import { useAsync } from '@/lib/use-async';
 import { useAuth } from '@/lib/auth-context';
 import { can } from '@/lib/roles';
@@ -151,7 +152,7 @@ function EndingEmployments({ rows, today }: { rows: EndingEmployment[]; today: s
 }
 
 export default function HrDashboardPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { customer } = useAuth();
   // Pay figures: payrollRead only (2026-11-19). Without it the server zeroes the block, and a
   // "Rp 0" payroll would read as a real one.
@@ -223,7 +224,7 @@ export default function HrDashboardPage() {
             {/* CA-1-87: a translator could not reach this heading, though `nav.payroll`
                 beside it has always been a key. */}
             <h3 className="font-bold">
-              {t('hrFix.home.payrollPeriod', { period: data.periodMonth })}
+              {t('hrFix.home.payrollPeriod', { period: monthName(data.periodMonth, locale) })}
             </h3>
             <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               <div>

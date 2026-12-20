@@ -331,7 +331,47 @@ describe('LeavePrismaRepository', () => {
       const repo = new LeavePrismaRepository(asService(p));
       const decision = { status: 'APPROVED' as const, hrDecidedBy: 'hr-1' };
 
-      await expect(repo.approve('lv1', 'PENDING_HR', decision)).resolves.toBe(out);
+      const d1 = new Date('2026-07-06T00:00:00.000Z');
+      const d2 = new Date('2026-07-07T00:00:00.000Z');
+      const upsert = m(p, 'attendance').upsert.mockResolvedValue({});
+      const trail = m(p, 'attendanceAdjustment').create.mockResolvedValue({});
+
+      await expect(
+        repo.approve('lv1', 'PENDING_HR', decision, [
+          { write: { employeeId: 'e1', depotId: 'd1', workDate: d1, status: 'LEAVE' } },
+          {
+            write: { employeeId: 'e1', depotId: 'd1', workDate: d2, status: 'LEAVE' },
+            trail: {
+              attendanceId: 'a2',
+              reason: 'Diubah menjadi cuti (Cuti tahunan 6 Juli 2026 s.d. 7 Juli 2026)',
+              before: { status: 'ABSENT' },
+              after: { status: 'LEAVE' },
+              approvedBy: null,
+            },
+          },
+        ]),
+      ).resolves.toBe(out);
+
+      // HR-8: the days are written inside the approval's own transaction, after the decision.
+      expect(tx(p)).toHaveBeenCalledTimes(1);
+      expect(upsert).toHaveBeenCalledTimes(2);
+      expect(upsert).toHaveBeenCalledWith({
+        where: { employeeId_workDate: { employeeId: 'e1', workDate: d1 } },
+        create: { employeeId: 'e1', depotId: 'd1', workDate: d1, lateMinutes: 0, status: 'LEAVE' },
+        update: { status: 'LEAVE' },
+      });
+      expect(trail).toHaveBeenCalledWith({
+        data: {
+          attendanceId: 'a2',
+          reason: 'Diubah menjadi cuti (Cuti tahunan 6 Juli 2026 s.d. 7 Juli 2026)',
+          before: { status: 'ABSENT' },
+          after: { status: 'LEAVE' },
+          approvedBy: null,
+        },
+      });
+      expect(m(p, 'leaveRequest').updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        upsert.mock.invocationCallOrder[0] as number,
+      );
 
       expect(lockOf(p).values).toEqual(['leave:e1']);
       expect(m(p, 'leaveRequest').findFirst).toHaveBeenCalledWith({
@@ -358,7 +398,7 @@ describe('LeavePrismaRepository', () => {
       const repo = new LeavePrismaRepository(asService(p));
 
       await expect(
-        repo.approve('lv1', 'PENDING_HR', { status: 'APPROVED' }),
+        repo.approve('lv1', 'PENDING_HR', { status: 'APPROVED' }, []),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(m(p, 'leaveRequest').updateMany).not.toHaveBeenCalled();
     });
@@ -367,14 +407,82 @@ describe('LeavePrismaRepository', () => {
       const p = makePrisma();
       const repo = new LeavePrismaRepository(asService(p));
 
+      const day = {
+        write: { employeeId: 'e1', depotId: 'd1', workDate: new Date('2026-07-06'), status: 'LEAVE' as const },
+      };
       m(p, 'leaveRequest').findUnique.mockResolvedValueOnce(null);
-      await expect(repo.approve('nope', 'PENDING_HR', { status: 'APPROVED' })).resolves.toBeNull();
+      await expect(repo.approve('nope', 'PENDING_HR', { status: 'APPROVED' }, [day])).resolves.toBeNull();
       expect((p as unknown as { $executeRaw: jest.Mock }).$executeRaw).not.toHaveBeenCalled();
 
       m(p, 'leaveRequest').findUnique.mockResolvedValueOnce({ ...write, id: 'lv1' });
       m(p, 'leaveRequest').findFirst.mockResolvedValue(null);
       m(p, 'leaveRequest').updateMany.mockResolvedValue({ count: 0 });
-      await expect(repo.approve('lv1', 'PENDING_HR', { status: 'APPROVED' })).resolves.toBeNull();
+      await expect(repo.approve('lv1', 'PENDING_HR', { status: 'APPROVED' }, [day])).resolves.toBeNull();
+      // Lost to another decider: none of the days is written.
+      expect(m(p, 'attendance').upsert).not.toHaveBeenCalled();
+    });
+
+    // HR-17 + HR-8: the decision, the quota back and the LEAVE rows gone, in one transaction.
+    it('revoke locks, decides, gives the days back and removes the unpunched LEAVE rows', async () => {
+      const p = makePrisma();
+      const out = sentinel();
+      m(p, 'leaveRequest').findUnique.mockResolvedValueOnce({ ...write, id: 'lv1' }).mockResolvedValue(out);
+      m(p, 'leaveRequest').updateMany.mockResolvedValue({ count: 1 });
+      m(p, 'attendance').deleteMany.mockResolvedValue({ count: 2 });
+      const repo = new LeavePrismaRepository(asService(p));
+      const days = [new Date('2026-07-08T00:00:00.000Z'), new Date('2026-07-09T00:00:00.000Z')];
+      const decision = { status: 'CANCELLED' as const, decisionNote: 'Dicabut HR: salah input' };
+
+      await expect(
+        repo.revoke('lv1', 'APPROVED', decision, { year: 2026, days: 2 }, days),
+      ).resolves.toBe(out);
+
+      expect(tx(p)).toHaveBeenCalledTimes(1);
+      const raw = (p as unknown as { $executeRaw: jest.Mock }).$executeRaw.mock.calls;
+      expect(lockOf(p).values).toEqual(['leave:e1']);
+      expect(m(p, 'leaveRequest').updateMany).toHaveBeenCalledWith({
+        where: { id: 'lv1', status: 'APPROVED' },
+        data: decision,
+      });
+      // The quota statement: floored at 0, for that employee and year.
+      expect((raw[1][0] as string[]).join('?')).toContain('GREATEST("usedDays" -');
+      expect(raw[1].slice(1)).toEqual([2, 'e1', 2026]);
+      expect(m(p, 'attendance').deleteMany).toHaveBeenCalledWith({
+        where: { employeeId: 'e1', workDate: { in: days }, status: 'LEAVE', checkInAt: null },
+      });
+    });
+
+    it('revoke of a leave that charged no quota and has no days ahead writes only the decision', async () => {
+      const p = makePrisma();
+      m(p, 'leaveRequest').findUnique.mockResolvedValue({ ...write, id: 'lv1' });
+      m(p, 'leaveRequest').updateMany.mockResolvedValue({ count: 1 });
+      const repo = new LeavePrismaRepository(asService(p));
+
+      await repo.revoke('lv1', 'APPROVED', { status: 'CANCELLED' }, null, []);
+
+      // Only the lock: no quota statement, and no delete.
+      expect((p as unknown as { $executeRaw: jest.Mock }).$executeRaw).toHaveBeenCalledTimes(1);
+      expect(m(p, 'attendance').deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('revoke changes nothing for a request that is gone, or that somebody decided first', async () => {
+      const p = makePrisma();
+      const repo = new LeavePrismaRepository(asService(p));
+
+      m(p, 'leaveRequest').findUnique.mockResolvedValueOnce(null);
+      await expect(
+        repo.revoke('nope', 'APPROVED', { status: 'CANCELLED' }, { year: 2026, days: 1 }, []),
+      ).resolves.toBeNull();
+      expect((p as unknown as { $executeRaw: jest.Mock }).$executeRaw).not.toHaveBeenCalled();
+
+      m(p, 'leaveRequest').findUnique.mockResolvedValueOnce({ ...write, id: 'lv1' });
+      m(p, 'leaveRequest').updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        repo.revoke('lv1', 'APPROVED', { status: 'CANCELLED' }, { year: 2026, days: 1 }, [new Date()]),
+      ).resolves.toBeNull();
+      // The lock only: the quota and the rows are left alone.
+      expect((p as unknown as { $executeRaw: jest.Mock }).$executeRaw).toHaveBeenCalledTimes(1);
+      expect(m(p, 'attendance').deleteMany).not.toHaveBeenCalled();
     });
   });
 
@@ -1762,19 +1870,6 @@ describe('AttendancePrismaRepository', () => {
     expect(m(p, 'attendance').findUnique).toHaveBeenCalledWith({ where: { id: 'a1' } });
   });
 
-  // HR-17: only an unpunched LEAVE row is removed.
-  it('deleteLeaveDay removes a LEAVE row nobody punched into', async () => {
-    const p = makePrisma();
-    const wd = new Date('2026-12-01');
-    m(p, 'attendance').deleteMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
-    const repo = new AttendancePrismaRepository(asService(p));
-    expect(await repo.deleteLeaveDay('e1', wd)).toBe(true);
-    expect(m(p, 'attendance').deleteMany).toHaveBeenCalledWith({
-      where: { employeeId: 'e1', workDate: wd, status: 'LEAVE', checkInAt: null },
-    });
-    expect(await repo.deleteLeaveDay('e1', wd)).toBe(false);
-  });
-
   it('upsertManual with full patch builds create+update', async () => {
     const p = makePrisma();
     const wd = new Date('2026-07-01');
@@ -1839,56 +1934,6 @@ describe('AttendancePrismaRepository', () => {
         approvedBy: 'hr',
       },
     });
-  });
-
-  // HR-8: an approved leave writes a row per day; they all land in one transaction or none do.
-  it('upsertManualBatch runs every upsert and trail line in ONE transaction', async () => {
-    const p = makePrisma();
-    const d1 = new Date('2026-07-06');
-    const d2 = new Date('2026-07-07');
-    const upsert = m(p, 'attendance').upsert.mockReturnValue('upsert-op');
-    const trail = m(p, 'attendanceAdjustment').create.mockReturnValue('trail-op');
-    const repo = new AttendancePrismaRepository(asService(p));
-
-    await repo.upsertManualBatch([
-      { write: { employeeId: 'e1', depotId: 'd1', workDate: d1, status: 'LEAVE' } },
-      {
-        write: { employeeId: 'e1', depotId: 'd1', workDate: d2, status: 'LEAVE' },
-        trail: {
-          attendanceId: 'a2',
-          reason: 'Diubah menjadi cuti',
-          before: { status: 'ABSENT' },
-          after: { status: 'LEAVE' },
-          approvedBy: null,
-        },
-      },
-    ]);
-
-    // One array handed to $transaction, in order: the write, then the write and its trail line.
-    expect(tx(p)).toHaveBeenCalledTimes(1);
-    expect(tx(p).mock.calls[0][0]).toEqual(['upsert-op', 'upsert-op', 'trail-op']);
-    expect(upsert).toHaveBeenCalledTimes(2);
-    expect(upsert).toHaveBeenCalledWith({
-      where: { employeeId_workDate: { employeeId: 'e1', workDate: d1 } },
-      create: { employeeId: 'e1', depotId: 'd1', workDate: d1, lateMinutes: 0, status: 'LEAVE' },
-      update: { status: 'LEAVE' },
-    });
-    expect(trail).toHaveBeenCalledTimes(1);
-    expect(trail).toHaveBeenCalledWith({
-      data: {
-        attendanceId: 'a2',
-        reason: 'Diubah menjadi cuti',
-        before: { status: 'ABSENT' },
-        after: { status: 'LEAVE' },
-        approvedBy: null,
-      },
-    });
-  });
-
-  it('upsertManualBatch with nothing to write opens no transaction', async () => {
-    const p = makePrisma();
-    await new AttendancePrismaRepository(asService(p)).upsertManualBatch([]);
-    expect(tx(p)).not.toHaveBeenCalled();
   });
 
   it('create → attendance.create({ data })', async () => {
@@ -3496,6 +3541,59 @@ describe('PayrollPrismaRepository', () => {
     const repo = new PayrollPrismaRepository(asService(p));
     await expect(
       repo.setStatus('pr1', 'DRAFT', 'APPROVED', {}, new Date('2026-12-01T03:00:00.000Z')),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  /*
+   * HR-9: an approval takes the employee's payroll lock first, runs the kasbon guard under it, and
+   * writes under it, so two approvals of different months of one person take turns.
+   */
+  it('approveUnderLock locks the employee, runs the guard, then writes the guarded approval', async () => {
+    const p = makePrisma();
+    const out = sentinel();
+    const approvedAt = new Date();
+    const seenUpdatedAt = new Date('2026-12-01T03:00:00.000Z');
+    m(p, 'payroll').update.mockResolvedValue(out);
+    const guard = jest.fn().mockResolvedValue(undefined);
+    const repo = new PayrollPrismaRepository(asService(p));
+
+    await expect(
+      repo.approveUnderLock('pr1', 'e1', { approvedBy: 'hr', approvedAt }, seenUpdatedAt, guard),
+    ).resolves.toBe(out);
+
+    const raw = (p as unknown as { $executeRaw: jest.Mock }).$executeRaw;
+    const lock = raw.mock.calls[0][0] as { strings: string[]; values: unknown[] };
+    expect(lock.strings.join('?')).toContain('pg_advisory_xact_lock');
+    expect(lock.values).toEqual(['payroll:e1']);
+    expect(raw.mock.invocationCallOrder[0]).toBeLessThan(guard.mock.invocationCallOrder[0] as number);
+    expect(guard.mock.invocationCallOrder[0]).toBeLessThan(
+      m(p, 'payroll').update.mock.invocationCallOrder[0] as number,
+    );
+    expect(m(p, 'payroll').update).toHaveBeenCalledWith({
+      where: { id: 'pr1', status: 'DRAFT', updatedAt: seenUpdatedAt },
+      data: { status: 'APPROVED', approvedBy: 'hr', approvedAt },
+      include: { items: true },
+    });
+  });
+
+  it('approveUnderLock writes nothing when the guard refuses', async () => {
+    const p = makePrisma();
+    const repo = new PayrollPrismaRepository(asService(p));
+    const refusal = new ConflictException('kasbon');
+    await expect(
+      repo.approveUnderLock('pr1', 'e1', { approvedBy: 'hr', approvedAt: new Date() }, new Date(), () =>
+        Promise.reject(refusal),
+      ),
+    ).rejects.toBe(refusal);
+    expect(m(p, 'payroll').update).not.toHaveBeenCalled();
+  });
+
+  it('approveUnderLock reports a slip moved on since it was read as a conflict', async () => {
+    const p = makePrisma();
+    m(p, 'payroll').update.mockRejectedValue(Object.assign(new Error('no row'), { code: 'P2025' }));
+    const repo = new PayrollPrismaRepository(asService(p));
+    await expect(
+      repo.approveUnderLock('pr1', 'e1', { approvedBy: 'hr', approvedAt: new Date() }, new Date(), async () => {}),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 

@@ -351,6 +351,6 @@ groups:
             {{ $value | printf "%.0f" }} OTP codes went out in the last hour, against a normal day of a
             handful. Each one is a paid Zenziva SMS. A campaign can do this; so can somebody asking for
             codes in bulk, spread over several addresses and numbers so that the per-address limit
-            (RATE_LIMIT_OTP_MAX, 20 an hour) and the per-number cap (OTP_DAILY_MAX_PER_NUMBER, 10 a day)
+            (RATE_LIMIT_OTP_MAX, 20 an hour) and the per-number cap (OTP_DAILY_MAX_PER_NUMBER, 30 a day)
             each stay quiet. Check the Zenziva balance, and the auth log for "OTP daily cap reached".
             docs/RUNBOOK_INCIDENTS.md#otpsmsvolumehigh.

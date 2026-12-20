@@ -134,13 +134,15 @@ describe('auth env validation — OTP channel credentials', () => {
   });
 });
 
-// AUTH-1: the cooldown is a minute per purpose, which is no ceiling on a day. 10 is several
-// times what a person needs (real volume is 1-18 codes a DAY across the whole platform).
+// AUTH-1: the cooldown is a minute per purpose, which is no ceiling on a day. 30 is several
+// times what a person needs (real volume is 1-18 codes a DAY across the whole platform), and one
+// requesting address may spend 10 of them (owner, 20 Dec).
 describe('auth env validation — the daily OTP cap per number', () => {
-  it('defaults to 10 and needs no setting', () => {
+  it('defaults to 30 a number and 10 from one address, and needs no setting', () => {
     const { error, value } = validate({ ...BASE });
     expect(error).toBeUndefined();
-    expect(value.OTP_DAILY_MAX_PER_NUMBER).toBe(10);
+    expect(value.OTP_DAILY_MAX_PER_NUMBER).toBe(30);
+    expect(value.OTP_DAILY_MAX_PER_NUMBER_IP).toBe(10);
   });
 
   it('takes an override, as a number', () => {
@@ -153,5 +155,10 @@ describe('auth env validation — the daily OTP cap per number', () => {
   it.each(['0', '-3', '2.5', 'ten'])('refuses %s', (bad) => {
     const { error } = validate({ ...BASE, OTP_DAILY_MAX_PER_NUMBER: bad });
     expect(error?.message).toContain('OTP_DAILY_MAX_PER_NUMBER');
+  });
+
+  it.each(['0', '-3', '2.5', 'ten'])('refuses %s as the share of one address', (bad) => {
+    const { error } = validate({ ...BASE, OTP_DAILY_MAX_PER_NUMBER_IP: bad });
+    expect(error?.message).toContain('OTP_DAILY_MAX_PER_NUMBER_IP');
   });
 });

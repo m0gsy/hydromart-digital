@@ -115,6 +115,7 @@ import { LowStockAlertHttpAdapter } from '../infrastructure/http/low-stock-alert
 import { PriceOverrideAlertHttpAdapter } from '../infrastructure/http/price-override-alert.http.adapter';
 import { ProductCatalogHttpAdapter } from '../infrastructure/http/product-catalog.http.adapter';
 import { UntrackedSaleAlertHttpAdapter } from '../infrastructure/http/untracked-sale-alert.http.adapter';
+import { OrderNumbersHttpAdapter } from '../infrastructure/http/order-numbers.http.adapter';
 import { DepotCashHttpAdapter } from '../infrastructure/http/depot-cash.http.adapter';
 import { CashierShiftPrismaRepository } from '../infrastructure/prisma/cashier-shift.prisma.repository';
 import { LocalDiskStorageAdapter } from '../infrastructure/storage/local-disk-storage.adapter';
@@ -308,6 +309,7 @@ const providers: Provider[] = [
   { provide: DEPOT_TOKENS.PriceOverrideAlert, useClass: PriceOverrideAlertHttpAdapter },
   { provide: DEPOT_TOKENS.HqComplaint, useClass: HqComplaintHttpAdapter },
   { provide: DEPOT_TOKENS.UntrackedSaleAlert, useClass: UntrackedSaleAlertHttpAdapter },
+  { provide: DEPOT_TOKENS.OrderNumbers, useClass: OrderNumbersHttpAdapter },
   { provide: DEPOT_TOKENS.ProductCatalog, useClass: ProductCatalogHttpAdapter },
   { provide: DEPOT_TOKENS.DepotCash, useClass: DepotCashHttpAdapter },
   {

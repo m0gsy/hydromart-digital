@@ -80,7 +80,8 @@ describe('payroll slip allocation block', () => {
     expect(screen.getByText(/hrFix\.payrollDetail\.allocationDays:20/)).toBeInTheDocument();
   });
 
-  it('falls back to a short id for a depot the console cannot name', async () => {
+  // A depot the console cannot name reads as words, never as a piece of its id.
+  it('names a depot the console cannot name in words, not by its id', async () => {
     get.mockResolvedValue(
       slip([
         { depotId: 'dep-g', days: 20, gross: 2, bonus: 0, deduction: 0, shortfall: 0, net: 2 },
@@ -88,7 +89,8 @@ describe('payroll slip allocation block', () => {
       ]),
     );
     render(<PayrollDetailPage />);
-    expect(await screen.findByText(/unknown-/)).toBeInTheDocument();
+    expect(await screen.findByText(/hrFix\.payrollDetail\.otherDepot/)).toBeInTheDocument();
+    expect(screen.queryByText(/unknown-/)).toBeNull();
   });
 
   it('shows nothing extra for an ordinary slip, or a slip with a single carrier', async () => {

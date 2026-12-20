@@ -736,7 +736,7 @@ tests:
           - exp_labels: { severity: warning, service: auth-service }
             exp_annotations:
               summary: 'More than 60 OTP SMS in the last hour'
-              description: '120 OTP codes went out in the last hour, against a normal day of a handful. Each one is a paid Zenziva SMS. A campaign can do this; so can somebody asking for codes in bulk, spread over several addresses and numbers so that the per-address limit (RATE_LIMIT_OTP_MAX, 20 an hour) and the per-number cap (OTP_DAILY_MAX_PER_NUMBER, 10 a day) each stay quiet. Check the Zenziva balance, and the auth log for "OTP daily cap reached". docs/RUNBOOK_INCIDENTS.md#otpsmsvolumehigh.'
+              description: '120 OTP codes went out in the last hour, against a normal day of a handful. Each one is a paid Zenziva SMS. A campaign can do this; so can somebody asking for codes in bulk, spread over several addresses and numbers so that the per-address limit (RATE_LIMIT_OTP_MAX, 20 an hour) and the per-number cap (OTP_DAILY_MAX_PER_NUMBER, 30 a day) each stay quiet. Check the Zenziva balance, and the auth log for "OTP daily cap reached". docs/RUNBOOK_INCIDENTS.md#otpsmsvolumehigh.'
 
   - interval: 1m
     name: forty-five codes in an hour is a busy morning, not an incident
@@ -771,7 +771,7 @@ tests:
           - exp_labels: { severity: warning, service: auth-service }
             exp_annotations:
               summary: 'More than 60 OTP SMS in the last hour'
-              description: '70 OTP codes went out in the last hour, against a normal day of a handful. Each one is a paid Zenziva SMS. A campaign can do this; so can somebody asking for codes in bulk, spread over several addresses and numbers so that the per-address limit (RATE_LIMIT_OTP_MAX, 20 an hour) and the per-number cap (OTP_DAILY_MAX_PER_NUMBER, 10 a day) each stay quiet. Check the Zenziva balance, and the auth log for "OTP daily cap reached". docs/RUNBOOK_INCIDENTS.md#otpsmsvolumehigh.'
+              description: '70 OTP codes went out in the last hour, against a normal day of a handful. Each one is a paid Zenziva SMS. A campaign can do this; so can somebody asking for codes in bulk, spread over several addresses and numbers so that the per-address limit (RATE_LIMIT_OTP_MAX, 20 an hour) and the per-number cap (OTP_DAILY_MAX_PER_NUMBER, 30 a day) each stay quiet. Check the Zenziva balance, and the auth log for "OTP daily cap reached". docs/RUNBOOK_INCIDENTS.md#otpsmsvolumehigh.'
 
   - interval: 1m
     name: refusals, provider failures and code checks send no SMS, so they are not counted

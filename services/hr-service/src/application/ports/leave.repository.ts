@@ -4,6 +4,7 @@ import {
   LeaveStatus,
   LeaveType,
 } from '../../../prisma/generated/client';
+import { ManualBatchEntry } from './attendance.repository';
 
 export const LEAVE_REPOSITORY = Symbol('LEAVE_REPOSITORY');
 
@@ -63,8 +64,32 @@ export interface LeaveRepository {
    * takes, it first checks that no OTHER request of theirs is already APPROVED over these days, and
    * throws a 409 when one is, so two requests that got filed over the same days (before the lock
    * existed) cannot both be approved. Null, as in `decide`, when somebody decided it first.
+   *
+   * The leave's attendance (`attendance`, one entry per day to mark LEAVE, with its trail line)
+   * is written in the same transaction: an approval and its days land together or not at all.
+   * They used to be a second write after the approval, so a failure in between left an APPROVED
+   * leave with its quota charged and no LEAVE days, which payroll read as absence.
    */
-  approve(id: string, fromStatus: LeaveStatus, decision: LeaveDecision): Promise<LeaveRequest | null>;
+  approve(
+    id: string,
+    fromStatus: LeaveStatus,
+    decision: LeaveDecision,
+    attendance: readonly ManualBatchEntry[],
+  ): Promise<LeaveRequest | null>;
+  /**
+   * HR-17 + HR-8: take back an APPROVED leave in one transaction, under the employee lock: the
+   * request moves out of `fromStatus` (null, with nothing changed, when somebody decided it
+   * first), `giveBack` days return to that year's balance, and the LEAVE rows of `leaveDays`
+   * that nobody punched into are removed. These were three separate writes, and a failure part-way
+   * left a CANCELLED leave still holding its days or its quota.
+   */
+  revoke(
+    id: string,
+    fromStatus: LeaveStatus,
+    decision: LeaveDecision,
+    giveBack: { year: number; days: number } | null,
+    leaveDays: readonly Date[],
+  ): Promise<LeaveRequest | null>;
   /**
    * PG-06 — the approval queue, with the name of the person asking on every row.
    *

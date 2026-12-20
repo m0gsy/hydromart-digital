@@ -127,6 +127,18 @@ class LedgerRepo {
     return asSlip(row);
   }
 
+  /** HR-9: the kasbon guard, then the same compare-and-set, as the real write runs them under the lock. */
+  async approveUnderLock(
+    id: string,
+    _employeeId: string,
+    stamp: unknown,
+    seenUpdatedAt: Date,
+    guard: () => Promise<void>,
+  ) {
+    await guard();
+    return this.setStatus(id, 'DRAFT', 'APPROVED', stamp, seenUpdatedAt);
+  }
+
   async deductedBySourceRefElsewhere(
     employeeId: string,
     periodMonth: string,

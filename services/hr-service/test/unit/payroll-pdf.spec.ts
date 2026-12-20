@@ -82,6 +82,55 @@ describe('payrollSlipPdf', () => {
   });
 });
 
+describe('payroll slip words (HR-7)', () => {
+  afterEach(() => jest.resetModules());
+
+  /** Render a slip through the fake document and hand back every line it was asked to write. */
+  async function linesOf(data: SlipData): Promise<string[]> {
+    const docs: FakePdfDoc[] = [];
+    class Capturing extends FakePdfDoc {
+      constructor(opts?: Record<string, unknown>) {
+        super(opts);
+        docs.push(this);
+      }
+    }
+    let out: Promise<Buffer> | undefined;
+    jest.isolateModules(() => {
+      jest.doMock('pdfkit', () => Capturing);
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { payrollSlipPdf } = require('../../src/domain/payroll-pdf');
+      out = payrollSlipPdf(data);
+    });
+    await out;
+    return docs[0].written;
+  }
+
+  it('prints the period and the status as a person reads them, never "2026-07" or APPROVED', async () => {
+    const lines = await linesOf({ ...slip, status: 'APPROVED' });
+    expect(lines).toContain('Periode  : Juli 2026');
+    expect(lines).toContain('Status   : Disetujui');
+    expect(lines.some((l) => l.startsWith('PPh 21'))).toBe(false);
+  });
+
+  it('says under net that untaken PPh 21 is collected in December, and why on a December slip', async () => {
+    const july = await linesOf({ ...slip, pph21NotWithheld: 150_000 });
+    expect(july).toContain('PPh 21 belum terpotong Rp 150.000, ditagih Desember.');
+    const december = await linesOf({ ...slip, periodMonth: '2026-12', pph21NotWithheld: 150_000 });
+    expect(december).toContain('Periode  : Desember 2026');
+    expect(december).toContain(
+      'PPh 21 belum terpotong Rp 150.000: gaji bulan ini tidak cukup untuk memotongnya.',
+    );
+  });
+
+  it('prints a period it cannot read as it came', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { periodLabel } = require('../../src/domain/payroll-pdf');
+    expect(periodLabel('2026-13')).toBe('2026-13');
+    expect(periodLabel('2026-00')).toBe('2026-00');
+    expect(periodLabel('Juli')).toBe('Juli');
+  });
+});
+
 describe('tableReportPdf (C4)', () => {
   afterEach(() => jest.resetModules());
 
