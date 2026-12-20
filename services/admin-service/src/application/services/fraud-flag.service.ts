@@ -1,6 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import type { AccountNameResolver } from '@hydromart/platform';
 
 import { FraudStatus } from '../../domain/fraud';
+import { accountNamesOf, readableRef } from '../account-names';
 import { FraudFlagNotFoundError } from '../../domain/errors';
 import {
   CreateFraudFlagData,
@@ -12,12 +14,41 @@ import { AccountSuspensionPort } from '../ports/account-suspension.port';
 import { FraudEntityType } from '../../domain/fraud';
 import { ADMIN_TOKENS } from '../tokens';
 
+/** A flag plus what the review queue calls it, so the screen never prints a bare id. */
+export type LabelledFraudFlag = FraudFlagRecord & { entityLabel: string | null };
+
 @Injectable()
 export class FraudFlagService {
   constructor(
     @Inject(ADMIN_TOKENS.FraudFlagRepository) private readonly repo: FraudFlagRepository,
     @Inject(ADMIN_TOKENS.AccountSuspension) private readonly accounts: AccountSuspensionPort,
+    // Names the flagged account. Optional and fail-soft: no name, not no queue.
+    @Optional()
+    @Inject(ADMIN_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNameResolver,
   ) {}
+
+  /**
+   * What the review queue calls each flag.
+   *
+   * An ACCOUNT flag's `entityRef` is the customer's account id, which the reviewer cannot
+   * read: it is replaced by the account's name (the masked phone when the account has none).
+   * Any other flag keeps the reference it already carries when that is readable (an order
+   * number), and is null when it is only an id: the screen then says what kind of thing it is.
+   */
+  async withLabels(flags: readonly FraudFlagRecord[]): Promise<LabelledFraudFlag[]> {
+    const names = await accountNamesOf(
+      this.accountNames,
+      flags.filter((f) => f.entityType === FraudEntityType.ACCOUNT).map((f) => f.entityRef),
+    );
+    return flags.map((f) => ({
+      ...f,
+      entityLabel:
+        f.entityType === FraudEntityType.ACCOUNT
+          ? (names.get(f.entityRef) ?? null)
+          : readableRef(f.entityRef),
+    }));
+  }
 
   /** Fraud flags (Design 15b), highest-score-then-newest first, optionally filtered. */
   list(filter: ListFraudFlagsFilter): Promise<FraudFlagRecord[]> {

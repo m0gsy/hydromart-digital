@@ -159,6 +159,14 @@ export class PriceChangeResponseDto {
   @ApiProperty({ format: 'uuid', description: 'The staff account that made the change.' })
   changedBy!: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'That staff member by name (the masked phone when the account has none). Null when auth-service could not name the account.',
+  })
+  changedByName!: string | null;
+
   @ApiProperty({ example: 20000, description: 'Base price before the change, in IDR.' })
   fromPrice!: number;
 

@@ -102,11 +102,11 @@ describe('a cancelled order’s refund cannot be refused (CA-2-34)', () => {
 });
 
 describe('who asked for a refund is shown, and gates nothing', () => {
-  const serveRequester = (who: string | null) => {
+  const serveRequester = (who: string | null, name: string | null = null) => {
     const answer = (url: string) =>
       String(url).includes('refunds/queue')
         ? Promise.resolve({
-            items: [{ ...row('DELIVERED'), refundRequestedBy: who }],
+            items: [{ ...row('DELIVERED'), refundRequestedBy: who, refundRequestedByName: name }],
             total: 1,
             page: 1,
             limit: 100,
@@ -116,17 +116,33 @@ describe('who asked for a refund is shown, and gates nothing', () => {
     getCached.mockReset().mockImplementation(answer);
   };
 
-  it('names a cancellation as the system, and a person by a short id', async () => {
+  it('names a cancellation as the system, and a person by name, never by id', async () => {
     serveRequester('order-service');
     const first = render(<HqRefundsPage />, { wrapper: Wrap });
     expect(await screen.findByText(/Sistem \(pembatalan pesanan\)/)).toBeTruthy();
     first.unmount();
 
-    serveRequester('aaaaaaaa-1111-4111-8111-111111111111');
-    render(<HqRefundsPage />, { wrapper: Wrap });
-    expect(await screen.findByText(/Diminta aaaaaaaa/)).toBeTruthy();
+    serveRequester('aaaaaaaa-1111-4111-8111-111111111111', 'Budi Fiktif');
+    const second = render(<HqRefundsPage />, { wrapper: Wrap });
+    expect(await screen.findByText('Diminta Budi Fiktif')).toBeTruthy();
+    expect(screen.queryByText(/aaaaaaaa/)).toBeNull();
     // Information only: both actions are still on offer.
     expect(screen.getByRole('button', { name: /setujui/i })).toBeTruthy();
+    second.unmount();
+
+    // An account auth-service could not name: words, not the start of its id.
+    serveRequester('bbbbbbbb-2222-4222-8222-222222222222');
+    render(<HqRefundsPage />, { wrapper: Wrap });
+    expect(await screen.findByText('Diminta Pengguna tidak dikenal')).toBeTruthy();
+    expect(screen.queryByText(/bbbbbbbb/)).toBeNull();
+  });
+
+  it('shows the payment method in words, not the enum code', async () => {
+    serveRequester(null);
+    render(<HqRefundsPage />, { wrapper: Wrap });
+    expect(await screen.findByText(/HM-260904-001/)).toBeTruthy();
+    expect(screen.queryByText('TRANSFER')).toBeNull();
+    expect(screen.getByText('Transfer bank')).toBeTruthy();
   });
 
   it('flags a refund past its 3 working-day promise as overdue', async () => {

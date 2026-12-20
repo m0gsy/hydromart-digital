@@ -36,6 +36,10 @@ export class ProductConfigService {
   get depotServiceUrl(): string {
     return this.config.get<string>('DEPOT_SERVICE_URL', '').replace(/\/+$/, '');
   }
+  /** auth-service, which owns the accounts: asked for names, so a screen never prints an id. */
+  get authServiceUrl(): string {
+    return this.config.get<string>('AUTH_SERVICE_URL', '').replace(/\/+$/, '');
+  }
   get internalServiceKey(): string {
     return this.config.get<string>('INTERNAL_SERVICE_KEY', '');
   }

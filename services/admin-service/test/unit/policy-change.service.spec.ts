@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { PolicyChangeService } from '../../src/application/services/policy-change.service';
 import {
   IdleLimitOutOfRangeError,
@@ -19,7 +21,7 @@ describe('PolicyChangeService (AAS-14)', () => {
 
   let repo: InMemoryPolicyChangeRepository;
   let security: { validate: jest.Mock; save: jest.Mock };
-  let retention: { validate: jest.Mock; updatePolicy: jest.Mock };
+  let retention: { validate: jest.Mock; updatePolicy: jest.Mock; listPolicies?: jest.Mock };
   let service: PolicyChangeService;
 
   beforeEach(() => {
@@ -116,6 +118,42 @@ describe('PolicyChangeService (AAS-14)', () => {
     security.save.mockRejectedValue(new Error('db down'));
     jest.spyOn(repo, 'reopen').mockRejectedValue(new Error('also down'));
     await expect(service.approve(req.id, BOB, null)).rejects.toThrow('db down');
+  });
+
+  // The queue printed the requester's account id and the retention policy's id.
+  describe('withNames', () => {
+    it('names the requester and the targeted retention policy', async () => {
+      const budi = randomUUID();
+      const asked: string[][] = [];
+      const named = new PolicyChangeService(repo as never, security as never, retention as never, async (ids) => {
+        asked.push(ids);
+        return new Map([[budi, 'Budi Fiktif']]);
+      });
+      retention.listPolicies = jest.fn().mockResolvedValue([
+        { id: 'r-7', dataset: 'audit_logs' },
+        { id: 'r-8', dataset: 'proof_of_delivery' },
+      ]);
+      const security1 = await named.requestSecurityChange(SECURITY, budi);
+      const retention1 = await named.requestRetentionChange('r-7', { windowLabel: '5 tahun', windowDays: 1825 }, ALICE);
+      const gone = await named.requestRetentionChange('r-404', { windowLabel: '1 tahun', windowDays: 365 }, ALICE);
+
+      const [a, b, c] = await named.withNames([security1, retention1, gone]);
+
+      expect(a).toMatchObject({ requestedByName: 'Budi Fiktif', targetName: null });
+      // ALICE is not an account id and auth-service knows nobody by that name: null, shown as words.
+      expect(b).toMatchObject({ requestedByName: null, targetName: 'audit_logs' });
+      // A policy that no longer exists reads as null, never as its id.
+      expect(c.targetName).toBeNull();
+      expect(asked).toEqual([[budi]]);
+    });
+
+    it('does not read the retention policies when no request targets one, and copes with no resolver', async () => {
+      retention.listPolicies = jest.fn();
+      const req = await service.requestSecurityChange(SECURITY, ALICE);
+      const [view] = await service.withNames([req]);
+      expect(view).toMatchObject({ requestedByName: null, targetName: null });
+      expect(retention.listPolicies).not.toHaveBeenCalled();
+    });
   });
 
   it('lists newest requests, optionally by status', async () => {

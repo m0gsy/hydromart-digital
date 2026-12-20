@@ -8,6 +8,7 @@ import {
   RolesGuard,
   DepotScopeGuard,
   SettingsCache,
+  httpAccountNameResolver,
 } from '@hydromart/platform';
 
 import { PayoutConfigService } from '../config/payout-config.service';
@@ -87,6 +88,17 @@ const providers: Provider[] = [
   { provide: PAYOUT_TOKENS.PartnerBillRepository, useClass: PartnerBillPrismaRepository },
   { provide: PAYOUT_TOKENS.PartnerBillSources, useClass: PartnerBillSourcesHttpAdapter },
   { provide: PAYOUT_TOKENS.PartnerBillNotifier, useClass: PartnerBillNotifierHttpAdapter },
+  // The release queue and the transfer worklist name people: auth-service owns the accounts,
+  // so the name is asked for, not stored.
+  {
+    provide: PAYOUT_TOKENS.AccountNames,
+    inject: [PayoutConfigService],
+    useFactory: (config: PayoutConfigService) =>
+      httpAccountNameResolver({
+        authServiceUrl: config.authServiceUrl,
+        internalKey: config.internalServiceKey,
+      }),
+  },
   { provide: AUDIT_MUTATION_SINK, useClass: PayoutAuditSink },
   { provide: APP_GUARD, useClass: JwtAuthGuard },
   { provide: APP_GUARD, useClass: RolesGuard },

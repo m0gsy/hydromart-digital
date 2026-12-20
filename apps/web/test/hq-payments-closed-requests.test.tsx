@@ -41,8 +41,13 @@ const request = {
   createdAt: '2026-11-01T00:00:00Z',
 };
 
+// Returns nothing: a function returned from a hook is run by vitest as its teardown.
+const serve = (row: Record<string, unknown>): void => {
+  get.mockReset().mockImplementation(async (path: string) => (path.includes('release-requests') ? [row] : []));
+};
+
 beforeEach(() => {
-  get.mockReset().mockImplementation(async (path: string) => (path.includes('release-requests') ? [request] : []));
+  serve(request);
 });
 
 describe('release requests filed before the royalty bill', () => {
@@ -51,5 +56,25 @@ describe('release requests filed before the royalty bill', () => {
     expect(await screen.findByText(/tidak dapat disetujui lagi/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /tolak/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /setujui & rilis/i })).toBeNull();
+  });
+});
+
+/*
+ * `requestedBy` is a FINANCE or HQ account, not a franchise owner, and the screen's lookup only
+ * holds franchise owners: it printed "#u-2" for every request. The server names the requester.
+ */
+describe('who filed a release request', () => {
+  it('is shown by name, never by the start of the account id', async () => {
+    serve({ ...request, requestedBy: '3f2a9c1e-5b7d-4e8a-9c0b-1d2e3f4a5b6c', requestedByName: 'Dewi Fiktif' });
+    render(<HqPaymentsPage />, { wrapper: Wrap });
+    expect(await screen.findByText('Diajukan oleh Dewi Fiktif')).toBeTruthy();
+    expect(screen.queryByText(/3f2a9c1e/)).toBeNull();
+  });
+
+  it('is said in words when auth-service could not name the account', async () => {
+    serve({ ...request, requestedBy: '3f2a9c1e-5b7d-4e8a-9c0b-1d2e3f4a5b6c', requestedByName: null });
+    render(<HqPaymentsPage />, { wrapper: Wrap });
+    expect(await screen.findByText('Diajukan oleh Pengguna tidak dikenal')).toBeTruthy();
+    expect(screen.queryByText(/3f2a9c1e/)).toBeNull();
   });
 });

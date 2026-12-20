@@ -199,6 +199,14 @@ export class ReleaseRequestResponseDto {
   @ApiProperty({ type: String, nullable: true }) bankAccountRef!: string | null;
   @ApiProperty() amountAtRequest!: number;
   @ApiProperty({ format: 'uuid' }) requestedBy!: string;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Who filed the request, by name (the masked phone when the account has none). Null when auth-service ' +
+      'could not name the account. Carried by the queue list only; the approve/reject/request answers omit it.',
+  })
+  requestedByName?: string | null;
   @ApiProperty({ enum: ['PENDING', 'APPROVED', 'REJECTED'] }) status!: string;
   @ApiProperty({ type: String, nullable: true }) decidedBy!: string | null;
   @ApiProperty({ type: Date, nullable: true }) decidedAt!: Date | null;

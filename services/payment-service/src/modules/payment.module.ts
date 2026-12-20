@@ -6,6 +6,7 @@ import {
   JwtAuthGuard,
   RolesGuard,
   DepotScopeGuard,
+  httpAccountNameResolver,
   httpFeatureFlagReader,
 } from '@hydromart/platform';
 
@@ -54,6 +55,16 @@ const providers: Provider[] = [
     inject: [PaymentConfigService],
     useFactory: (config: PaymentConfigService) =>
       httpFeatureFlagReader({ adminServiceUrl: config.adminServiceUrl }),
+  },
+  // The refund queue names who asked: auth-service owns the accounts, so the name is asked for.
+  {
+    provide: PAYMENT_TOKENS.AccountNames,
+    inject: [PaymentConfigService],
+    useFactory: (config: PaymentConfigService) =>
+      httpAccountNameResolver({
+        authServiceUrl: config.authServiceUrl,
+        internalKey: config.internalServiceKey,
+      }),
   },
   // C2: which drawer a counter payment lands in, asked with the cashier's own token.
   { provide: CASHIER_SHIFT_PORT, useClass: CashierShiftHttpAdapter },

@@ -5,7 +5,27 @@
 // open-ended (the mutation interceptor derives a code from any route), so a closed list would go
 // stale the day a route is added; an unknown token still reads as words, and the raw code stays
 // available on the row's title attribute for anyone who needs to grep for it.
+import { roleLabel } from './custom-role';
+
 type T = (key: string) => string;
+
+const BARE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * An audit row's target as a person can read it. The server records the first id in the request
+ * path, so most rows carry a bare UUID: it says nothing a person can use (the action and the entity
+ * already say what happened), so it is dropped. A number or a code stays as it is.
+ */
+export function readableTarget(target: string | null | undefined): string {
+  const text = target?.trim() ?? '';
+  return BARE_ID.test(text) ? '' : text;
+}
+
+/** The actor's role in words. A role the dictionary does not know is printed as it came, never as a missing key. */
+export function auditRoleLabel(role: string, t: T): string {
+  const word = roleLabel(t, role);
+  return word === `hq.roles.${role}` ? role : word;
+}
 
 export function actionLabel(code: string, t: T): string {
   if (!code) return code;

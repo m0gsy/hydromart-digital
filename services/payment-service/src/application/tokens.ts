@@ -11,4 +11,6 @@ export const PAYMENT_TOKENS = {
   CourierDeposit: Symbol('CourierDeposit'),
   /** HD-11: the count behind the AI web's "waiting for your decision". */
   PendingApprovalsReader: Symbol('PendingApprovalsReader'),
+  /** Account id -> name, from auth-service. Decorates the refund queue; never gates it. */
+  AccountNames: Symbol('AccountNameResolver'),
 } as const;

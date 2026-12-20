@@ -21,9 +21,31 @@ interface PolicyChange {
   payload: Record<string, unknown>;
   status: 'PENDING' | 'APPLIED' | 'REJECTED';
   requestedBy: string;
+  /** Who filed it, by name; null when auth-service could not name the account. */
+  requestedByName?: string | null;
+  /** The targeted retention policy by name (its dataset); null for the security policy. */
+  targetName?: string | null;
   requestedAt: string;
   decidedBy: string | null;
   decisionNote: string | null;
+}
+
+type T = (key: string) => string;
+
+/** A dictionary word for `key`, or `fallback` when the dictionary has none (t() echoes a missing key). */
+function wordOr(t: T, key: string, fallback: string): string {
+  const word = t(key);
+  return word === key ? fallback : word;
+}
+
+/** A payload value in words: yes/no, a list joined, a dash for nothing, a class by its name. */
+function valueText(t: T, field: string, value: unknown): string {
+  if (typeof value === 'boolean') return t(value ? 'hqFix.policyFields.yes' : 'hqFix.policyFields.no');
+  if (Array.isArray(value)) return value.length === 0 ? t('hqFix.policyFields.none') : value.join(', ');
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'object') return JSON.stringify(value);
+  const text = String(value);
+  return field === 'dataClass' ? wordOr(t, `hqFix.policyFields.dataClasses.${text}`, text) : text;
 }
 
 export default function HqPolicyChangesPage() {
@@ -78,15 +100,20 @@ export default function HqPolicyChangesPage() {
               </Badge>
               <span className="font-semibold">
                 {t(c.kind === 'SECURITY_POLICY' ? 'hq.policyChanges.kindSecurity' : 'hq.policyChanges.kindRetention')}
-                {c.targetId ? ` - ${c.targetId}` : ''}
+                {c.targetName ? ` - ${wordOr(t, `hq.retention.datasets.${c.targetName}`, c.targetName)}` : ''}
               </span>
               <span className="text-xs text-muted">{new Date(c.requestedAt).toLocaleString('id-ID')}</span>
             </div>
-            <pre className="overflow-x-auto rounded-md bg-black/5 p-2 text-xs">
-              {JSON.stringify(c.payload, null, 2)}
-            </pre>
+            <ul className="space-y-0.5 rounded-md bg-black/5 p-2 text-xs">
+              {Object.entries(c.payload).map(([field, value]) => (
+                <li key={field}>
+                  <span className="font-semibold">{wordOr(t, `hqFix.policyFields.${field}`, field)}:</span>{' '}
+                  {valueText(t, field, value)}
+                </li>
+              ))}
+            </ul>
             <p className="text-xs text-muted">
-              {t('hq.policyChanges.requestedBy')}: {c.requestedBy}
+              {t('hq.policyChanges.requestedBy')}: {c.requestedByName ?? t('hqFix.names.unknownUser')}
               {c.decisionNote ? ` · ${c.decisionNote}` : ''}
             </p>
             {c.status === 'PENDING' && (

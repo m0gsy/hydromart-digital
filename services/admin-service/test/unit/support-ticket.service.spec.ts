@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { SupportTicketNotFoundError } from '../../src/domain/errors';
 import { TicketAuthorType, TicketPriority, TicketStatus } from '../../src/domain/ticket';
 import { SupportTicketService } from '../../src/application/services/support-ticket.service';
@@ -108,6 +110,33 @@ describe('SupportTicketService', () => {
     expect(assigned.assigneeId).toBe('staff-1');
     const resolved = await service.resolve(t.id);
     expect(resolved.status).toBe(TicketStatus.RESOLVED);
+  });
+
+  // The console printed the assignee as a 36-character account id.
+  describe('assigneeNames', () => {
+    it('reads the assignees of a page of tickets in one lookup', async () => {
+      const budi = randomUUID();
+      const asked: string[][] = [];
+      const named = new SupportTicketService(repo, async (ids) => {
+        asked.push(ids);
+        return new Map([[budi, 'Budi Fiktif']]);
+      });
+
+      const names = await named.assigneeNames([
+        makeSupportTicket({ assigneeId: budi }),
+        makeSupportTicket({ assigneeId: null }),
+        makeSupportTicket({ assigneeId: 'staff-1' }),
+      ]);
+
+      expect(names.get(budi)).toBe('Budi Fiktif');
+      // Unassigned and non-UUID assignees are not account ids: never sent to auth-service.
+      expect(asked).toEqual([[budi]]);
+    });
+
+    it('is empty when no resolver is wired', async () => {
+      const names = await service.assigneeNames([makeSupportTicket({ assigneeId: randomUUID() })]);
+      expect(names.size).toBe(0);
+    });
   });
 
   it('throws SupportTicketNotFoundError for unknown ids', async () => {

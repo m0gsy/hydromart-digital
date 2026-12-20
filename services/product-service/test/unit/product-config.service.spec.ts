@@ -42,6 +42,11 @@ describe('ProductConfigService', () => {
     expect(svc.rateLimit).toEqual({ ttlSeconds: 30, limit: 50 });
   });
 
+  it('reads auth-service, trimming trailing slashes, and is blank when unset', () => {
+    expect(make({ AUTH_SERVICE_URL: 'http://auth:3001//' }).authServiceUrl).toBe('http://auth:3001');
+    expect(make({}).authServiceUrl).toBe('');
+  });
+
   it('assembles the s3 config, applying the region default', () => {
     const svc = make({
       STORAGE_S3_ENDPOINT: 'https://nos.jkt-1.neo.id',

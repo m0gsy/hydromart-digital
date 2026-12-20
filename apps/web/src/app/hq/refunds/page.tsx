@@ -145,7 +145,7 @@ export default function HqRefundsPage() {
                   <p className="mt-0.5 text-xs text-muted">
                     {r.refundRequestedBy === 'order-service'
                       ? t('hq.refunds.bySystem')
-                      : t('hq.refunds.by', { who: r.refundRequestedBy.slice(0, 8) })}
+                      : t('hq.refunds.by', { who: r.refundRequestedByName ?? t('hqFix.names.unknownUser') })}
                   </p>
                 )}
                 <p className="mt-0.5 text-xs text-muted">

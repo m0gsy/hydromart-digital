@@ -182,6 +182,12 @@ export class SupportTicketDto {
   status!: TicketStatus;
   @ApiProperty({ nullable: true })
   assigneeId!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The assignee by name. Null when unassigned, unreadable, or on a customer-facing route.',
+  })
+  assigneeName!: string | null;
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: string;
   @ApiProperty({ type: String, format: 'date-time', nullable: true, description: 'When staff first answered.' })
@@ -191,7 +197,19 @@ export class SupportTicketDto {
   @ApiProperty({ type: [TicketMessageDto] })
   messages!: TicketMessageDto[];
 
+  /** The shape every route used before names: handed to `.map`, so it takes ONE argument. */
   static from(record: SupportTicketRecord): SupportTicketDto {
+    return SupportTicketDto.withNames(record, new Map());
+  }
+
+  /**
+   * The staff console's shape, the assignee read by name. The customer-facing routes use
+   * `from`, so a customer never receives a staff member's name.
+   */
+  static withNames(
+    record: SupportTicketRecord,
+    assigneeNames: ReadonlyMap<string, string>,
+  ): SupportTicketDto {
     return {
       id: record.id,
       subject: record.subject,
@@ -202,6 +220,7 @@ export class SupportTicketDto {
       priority: record.priority,
       status: record.status,
       assigneeId: record.assigneeId,
+      assigneeName: (record.assigneeId && assigneeNames.get(record.assigneeId)) || null,
       createdAt: record.createdAt.toISOString(),
       firstResponseAt: record.firstResponseAt?.toISOString() ?? null,
       resolvedAt: record.resolvedAt?.toISOString() ?? null,

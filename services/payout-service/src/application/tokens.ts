@@ -16,4 +16,6 @@ export const PAYOUT_TOKENS = {
   PartnerBillRepository: Symbol('PartnerBillRepository'),
   PartnerBillSources: Symbol('PartnerBillSources'),
   PartnerBillNotifier: Symbol('PartnerBillNotifier'),
+  /** Account id -> name, from auth-service. Decorates the release queue and the transfer worklist; never gates them. */
+  AccountNames: Symbol('AccountNameResolver'),
 } as const;

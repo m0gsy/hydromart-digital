@@ -2,7 +2,12 @@ import { Module, Provider } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 
-import { DepotScopeGuard, JwtAuthGuard, RolesGuard } from '@hydromart/platform';
+import {
+  DepotScopeGuard,
+  JwtAuthGuard,
+  RolesGuard,
+  httpAccountNameResolver,
+} from '@hydromart/platform';
 
 import { ProductConfigService } from '../config/product-config.service';
 import { PRODUCT_TOKENS } from '../application/tokens';
@@ -27,6 +32,17 @@ const providers: Provider[] = [
   { provide: PRODUCT_TOKENS.ProductRepository, useClass: ProductPrismaRepository },
   { provide: PRODUCT_TOKENS.CategoryRepository, useClass: CategoryPrismaRepository },
   { provide: PRODUCT_TOKENS.StockNotifier, useClass: StockNotifierHttpAdapter },
+  // The price history names who moved a price: auth-service owns the accounts, so the name is
+  // asked for, not stored.
+  {
+    provide: PRODUCT_TOKENS.AccountNames,
+    inject: [ProductConfigService],
+    useFactory: (config: ProductConfigService) =>
+      httpAccountNameResolver({
+        authServiceUrl: config.authServiceUrl,
+        internalKey: config.internalServiceKey,
+      }),
+  },
   {
     provide: PRODUCT_TOKENS.Storage,
     inject: [ProductConfigService],

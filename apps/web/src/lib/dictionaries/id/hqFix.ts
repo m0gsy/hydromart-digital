@@ -99,6 +99,33 @@ export const hqFix = {
     unknownDepot: 'depot tidak dikenal',
     depotsIncomplete: 'Daftar depot tidak lengkap, jadi nama depot di bawah bisa kosong. Id depot ditampilkan apa adanya.',
   },
+  /*
+   * Orang dan benda yang tidak bisa dinamai: kata, bukan id. Server mengirim `xName` kosong
+   * bila akun tidak ditemukan atau auth-service tidak menjawab.
+   */
+  names: {
+    unknownUser: 'Pengguna tidak dikenal',
+    unnamedAccount: 'Akun tanpa nama',
+    unnamedOrder: 'Pesanan tanpa nomor',
+  },
+  // Isi permintaan perubahan kebijakan, dibaca sebagai "bidang: nilai".
+  policyFields: {
+    idleTimeoutMinutes: 'Batas idle akun kantor pusat (menit, 0 = mati)',
+    require2fa: 'Wajib 2FA',
+    ipAllowlist: 'IP allowlist',
+    windowLabel: 'Label masa simpan',
+    windowDays: 'Masa simpan (hari)',
+    dataClass: 'Kelas data',
+    yes: 'Ya',
+    no: 'Tidak',
+    none: 'Kosong',
+    dataClasses: {
+      FINANCIAL: 'Keuangan',
+      OPERATIONAL: 'Operasional',
+      HR: 'SDM',
+      MARKETING: 'Pemasaran',
+    },
+  },
   toggleCol: 'Beri/cabut semua kapabilitas untuk peran ini',
   roleDetail: 'Lihat rincian hak peran ini',
   roleDetailShort: 'rincian',

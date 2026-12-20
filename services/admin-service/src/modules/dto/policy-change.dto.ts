@@ -36,12 +36,26 @@ export class PolicyChangeDto {
   @ApiProperty({ type: Object }) payload!: Record<string, unknown>;
   @ApiProperty({ enum: ['PENDING', 'APPLIED', 'REJECTED'] }) status!: string;
   @ApiProperty() requestedBy!: string;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'Who filed it, by name. Null when auth-service could not name the account.',
+  })
+  requestedByName!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'The targeted retention policy by name (its dataset). Null for the security policy.',
+  })
+  targetName!: string | null;
   @ApiProperty({ format: 'date-time', type: String }) requestedAt!: Date;
   @ApiProperty({ nullable: true, type: String }) decidedBy!: string | null;
   @ApiProperty({ nullable: true, format: 'date-time', type: String }) decidedAt!: Date | null;
   @ApiProperty({ nullable: true, type: String }) decisionNote!: string | null;
 
-  static from(r: PolicyChangeRecord): PolicyChangeDto {
-    return { ...r };
+  static from(
+    r: PolicyChangeRecord & { requestedByName?: string | null; targetName?: string | null },
+  ): PolicyChangeDto {
+    return { ...r, requestedByName: r.requestedByName ?? null, targetName: r.targetName ?? null };
   }
 }

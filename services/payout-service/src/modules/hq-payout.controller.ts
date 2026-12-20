@@ -18,7 +18,7 @@ import { CourierPayoutService } from '../application/services/courier-payout.ser
 import { CourierWithdrawalRecord } from '../application/ports/courier-withdrawal.repository';
 import { PayoutService, PendingPayout } from '../application/services/payout.service';
 import { HqPayoutExportService } from '../application/services/hq-payout-export.service';
-import { HqReleaseService } from '../application/services/hq-release.service';
+import { HqReleaseService, ReleaseRequestView } from '../application/services/hq-release.service';
 import { PayoutBankAccountService } from '../application/services/bank-account.service';
 import { PayoutBankAccountRecord } from '../application/ports/bank-account.repository';
 import { ReleaseRequestRecord } from '../application/ports/release-request.repository';
@@ -138,7 +138,7 @@ export class HqPayoutController {
   @Can('hqPayoutRead')
   @Get('release-requests')
   @ApiOperation({ summary: 'Release requests waiting for approval, oldest first' })
-  releaseRequests(): Promise<ReleaseRequestRecord[]> {
+  releaseRequests(): Promise<ReleaseRequestView[]> {
     return this.releases.listPending();
   }
 

@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swa
 
 import { AuditMutationsInterceptor, AuthenticatedUser, Can, CurrentUser } from '@hydromart/platform';
 
+import { PolicyChangeRecord } from '../application/ports/policy-change.repository';
 import { PolicyChangeService } from '../application/services/policy-change.service';
 import {
   DecidePolicyChangeDto,
@@ -21,11 +22,18 @@ import {
 export class PolicyChangeController {
   constructor(private readonly changes: PolicyChangeService) {}
 
+  /** A decided request, read back with the same names the queue showed for it. */
+  private async named(record: PolicyChangeRecord): Promise<PolicyChangeDto> {
+    const [view] = await this.changes.withNames([record]);
+    return PolicyChangeDto.from(view);
+  }
+
   @ApiOkResponse({ type: PolicyChangeDto, isArray: true })
   @Get()
   @ApiOperation({ summary: 'List policy change requests (newest first)' })
   async list(@Query() query: ListPolicyChangesQueryDto): Promise<PolicyChangeDto[]> {
-    return (await this.changes.list(query.status)).map(PolicyChangeDto.from);
+    const rows = await this.changes.list(query.status);
+    return (await this.changes.withNames(rows)).map((r) => PolicyChangeDto.from(r));
   }
 
   @ApiOkResponse({ type: PolicyChangeDto })
@@ -37,7 +45,7 @@ export class PolicyChangeController {
     @Body() dto: DecidePolicyChangeDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<PolicyChangeDto> {
-    return PolicyChangeDto.from(await this.changes.approve(id, user.sub, dto.note ?? null));
+    return this.named(await this.changes.approve(id, user.sub, dto.note ?? null));
   }
 
   @ApiOkResponse({ type: PolicyChangeDto })
@@ -49,6 +57,6 @@ export class PolicyChangeController {
     @Body() dto: DecidePolicyChangeDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<PolicyChangeDto> {
-    return PolicyChangeDto.from(await this.changes.reject(id, user.sub, dto.note ?? null));
+    return this.named(await this.changes.reject(id, user.sub, dto.note ?? null));
   }
 }

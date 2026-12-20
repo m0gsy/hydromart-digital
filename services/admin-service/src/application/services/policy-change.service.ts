@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type { AccountNameResolver } from '@hydromart/platform';
 
 import {
   PolicyChangeNotFoundError,
@@ -11,9 +12,17 @@ import {
   PolicyChangeRepository,
   PolicyChangeStatus,
 } from '../ports/policy-change.repository';
+import { accountNamesOf } from '../account-names';
 import { ADMIN_TOKENS } from '../tokens';
 import { RetentionService } from './retention.service';
 import { SecurityPolicyService } from './security-policy.service';
+
+/** A request plus who filed it and which dataset it targets, by name, for the console. */
+export type PolicyChangeView = PolicyChangeRecord & {
+  requestedByName: string | null;
+  /** The retention policy's dataset; null for the security policy or an unknown policy. */
+  targetName: string | null;
+};
 
 /**
  * AAS-14 (owner decision 2026-11-09): four-eyes for the two policies that can switch off a
@@ -37,7 +46,30 @@ export class PolicyChangeService {
     @Inject(ADMIN_TOKENS.PolicyChangeRepository) private readonly repo: PolicyChangeRepository,
     private readonly security: SecurityPolicyService,
     private readonly retention: RetentionService,
+    // Names whoever filed the request. Optional and fail-soft: no name, not no queue.
+    @Optional()
+    @Inject(ADMIN_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNameResolver,
   ) {}
+
+  /**
+   * The requester's name and the targeted retention policy's name, so the queue never prints
+   * a person's account id or a policy's id. The policies are in this service's own database,
+   * so that half costs one query, and only when some request targets one.
+   */
+  async withNames(records: readonly PolicyChangeRecord[]): Promise<PolicyChangeView[]> {
+    const names = await accountNamesOf(
+      this.accountNames,
+      records.map((r) => r.requestedBy),
+    );
+    const policies = records.some((r) => r.targetId) ? await this.retention.listPolicies() : [];
+    const datasetOf = new Map(policies.map((p) => [p.id, p.dataset]));
+    return records.map((r) => ({
+      ...r,
+      requestedByName: names.get(r.requestedBy) ?? null,
+      targetName: (r.targetId && datasetOf.get(r.targetId)) || null,
+    }));
+  }
 
   /** Record a security-policy change for approval. Validates first. */
   async requestSecurityChange(

@@ -21,6 +21,7 @@ vi.mock('@/lib/csv', async (orig) => ({
 }));
 vi.mock('@/components/toast', () => ({ useToast: () => ({ toast }) }));
 
+import { formatDateTime } from '@/lib/format';
 import { LocaleProvider } from '@/lib/locale-context';
 import HqAuditPage from '@/app/hq/audit/page';
 import HqChurnPage from '@/app/hq/churn/page';
@@ -65,7 +66,10 @@ describe('hq/audit export', () => {
     expect(downloadXlsx).toHaveBeenCalledTimes(1);
     const [fileName, , body] = downloadXlsx.mock.calls[0] ?? [];
     expect(String(fileName)).toMatch(/\.xlsx$/);
-    expect(body).toEqual([['Sari', 'SUPER_ADMIN', 'depot-1', 'depot.update', '', ENTRY.createdAt]]);
+    // Words and the WIB clock, not the role code and the UTC ISO string.
+    expect(body).toEqual([
+      ['Sari', 'Super admin', 'depot-1', 'depot.update', '', formatDateTime(ENTRY.createdAt)],
+    ]);
   });
 
   // The prod 4 Dec row: a promo switched on. The screen read "Promo · rule diubah · PB" and no more.
@@ -105,8 +109,66 @@ describe('hq/audit export', () => {
     const [, headers, body] = downloadXlsx.mock.calls[0] ?? [];
     expect(headers).toEqual(['Pelaku', 'Peran', 'Objek', 'Aksi', 'Perubahan', 'Waktu']);
     expect(body).toEqual([
-      ['Sari', 'SUPER_ADMIN', 'Jatiwaringin · PB', 'promo.rule.updated', 'Nama: PB → PB2; Status: Nonaktif → Aktif', ENTRY.createdAt],
+      [
+        'Sari',
+        'Super admin',
+        'Jatiwaringin · PB',
+        'promo.rule.updated',
+        'Nama: PB → PB2; Status: Nonaktif → Aktif',
+        formatDateTime(ENTRY.createdAt),
+      ],
     ]);
+  });
+
+  // The server records the first id in the request path, so most rows carry a bare UUID.
+  const BARE_ID = '3f2a9c1e-5b7d-4e8a-9c0b-1d2e3f4a5b6c';
+
+  it('reads the role in words and drops a bare-id target on screen, keeping a code', async () => {
+    get.mockResolvedValue({
+      items: [
+        { ...ENTRY, id: 'a-1', target: BARE_ID },
+        { ...ENTRY, id: 'a-2', actorName: 'Dewi', actorRole: 'HEAD_OFFICE', target: 'HM-261220-001' },
+      ],
+      total: 2,
+      page: 1,
+      limit: 100,
+    });
+    renderPage(<HqAuditPage />);
+
+    expect(await screen.findByText('HM-261220-001')).toBeTruthy();
+    expect(screen.queryByText(BARE_ID)).toBeNull();
+    expect(screen.getByText('Super admin')).toBeTruthy();
+    expect(screen.getByText('Head office')).toBeTruthy();
+    expect(screen.queryByText('SUPER_ADMIN')).toBeNull();
+    expect(screen.queryByText('HEAD_OFFICE')).toBeNull();
+  });
+
+  it('keeps the target id in the file, where an investigator greps for it', async () => {
+    get.mockResolvedValue({ items: [{ ...ENTRY, target: BARE_ID }], total: 1, page: 1, limit: 100 });
+    const user = userEvent.setup();
+    renderPage(<HqAuditPage />);
+
+    await user.click(await screen.findByRole('button', { name: /Ekspor|Export/i }));
+
+    expect(downloadXlsx.mock.calls[0]?.[2]?.[0]?.[2]).toBe(BARE_ID);
+  });
+
+  it('writes the time on the WIB clock, not as a UTC ISO string', async () => {
+    // 01:03 UTC is 08:03 WIB.
+    get.mockResolvedValue({
+      items: [{ ...ENTRY, createdAt: '2026-12-20T01:03:00.000Z' }],
+      total: 1,
+      page: 1,
+      limit: 100,
+    });
+    const user = userEvent.setup();
+    renderPage(<HqAuditPage />);
+
+    await user.click(await screen.findByRole('button', { name: /Ekspor|Export/i }));
+
+    const time = String(downloadXlsx.mock.calls[0]?.[2]?.[0]?.[5]);
+    expect(time).not.toContain('T01:03');
+    expect(time).toMatch(/08[.:]03/);
   });
 
   // An export of nothing is a file the reader has to open to discover is empty.

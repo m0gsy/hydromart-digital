@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type { AccountNameResolver } from '@hydromart/platform';
 
 import {
   InvalidWithdrawalAmountError,
@@ -8,6 +9,7 @@ import {
   WithdrawalBelowMinimumError,
 } from '../../domain/errors';
 import { PayoutConfigService } from '../../config/payout-config.service';
+import { accountNamesOf } from '../account-names';
 import { LedgerRepository } from '../ports/ledger.repository';
 import {
   ReleaseRequestRecord,
@@ -15,6 +17,9 @@ import {
 } from '../ports/release-request.repository';
 import { PAYOUT_TOKENS } from '../tokens';
 import { PayoutService } from './payout.service';
+
+/** A release request plus who filed it, by name, for the queue screen. */
+export type ReleaseRequestView = ReleaseRequestRecord & { requestedByName: string | null };
 
 /**
  * PYO-2 — maker-checker for HQ releases (owner decision 2026-09-17).
@@ -34,6 +39,10 @@ export class HqReleaseService {
     @Inject(PAYOUT_TOKENS.LedgerRepository) private readonly ledger: LedgerRepository,
     private readonly payout: PayoutService,
     private readonly config: PayoutConfigService,
+    // Names whoever filed the request. Optional and fail-soft: no name, not no queue.
+    @Optional()
+    @Inject(PAYOUT_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNameResolver,
   ) {}
 
   async request(
@@ -61,8 +70,17 @@ export class HqReleaseService {
     return created;
   }
 
-  listPending(limit = 100): Promise<ReleaseRequestRecord[]> {
-    return this.requests.listByStatus('PENDING', limit);
+  /**
+   * The queue, each row with the requester's name. `requestedBy` is a FINANCE or HQ account,
+   * which is why the screen's list of franchise owners could never name it.
+   */
+  async listPending(limit = 100): Promise<ReleaseRequestView[]> {
+    const rows = await this.requests.listByStatus('PENDING', limit);
+    const names = await accountNamesOf(
+      this.accountNames,
+      rows.map((r) => r.requestedBy),
+    );
+    return rows.map((r) => ({ ...r, requestedByName: names.get(r.requestedBy) ?? null }));
   }
 
   async approve(id: string, approverId: string): Promise<ReleaseRequestRecord> {
