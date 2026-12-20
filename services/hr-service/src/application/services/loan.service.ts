@@ -13,6 +13,7 @@ import { loanRemainingAfter, loanIsSettled, nextPeriod } from '../../domain/loan
 import { HrConfigService } from '../../config/hr-config.service';
 import { LOAN_REPOSITORY, LoanListRow, LoanRepository } from '../ports/loan.repository';
 import { PAYROLL_REPOSITORY, PayrollRepository } from '../ports/payroll.repository';
+import { assertNotSelf } from './assert-not-self';
 import { EmployeeService } from './employee.service';
 
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -69,7 +70,10 @@ export class LoanService {
       note?: string;
     },
   ): Promise<Loan> {
-    await this.employees.getById(user, input.employeeId); // 404 + depot check
+    const employee = await this.employees.getById(user, input.employeeId); // 404 + depot check
+    // HR-1: the terms of a debt (principal, instalment) are never set by the person who owes it,
+    // whatever their role. Reached by the bulk import and the kasbon approval too.
+    assertNotSelf(user, employee, undefined, 'mencatat kasbon');
     if (input.principal <= 0) throw new BadRequestException('principal harus > 0');
     if (input.installmentAmount <= 0) throw new BadRequestException('installmentAmount harus > 0');
     if (!PERIOD_RE.test(input.startPeriod))
@@ -114,7 +118,9 @@ export class LoanService {
   async deactivate(user: AuthenticatedUser, id: string): Promise<Loan> {
     const loan = await this.repo.findById(id);
     if (!loan) throw new NotFoundException('Pinjaman tidak ditemukan');
-    await this.employees.getById(user, loan.employeeId); // depot check
+    const employee = await this.employees.getById(user, loan.employeeId); // depot check
+    // HR-1: forgiving a debt is the clearest way to pay yourself; never your own, whatever your role.
+    assertNotSelf(user, employee, undefined, 'menonaktifkan kasbon');
     return this.repo.update(id, { active: false });
   }
 

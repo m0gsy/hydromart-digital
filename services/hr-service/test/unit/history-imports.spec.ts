@@ -21,13 +21,15 @@ const config = { timeZone: 'Asia/Jakarta', depotAssignmentEnabled: false } as ne
 
 describe('attendance history import', () => {
   const employee = { id: 'e1', employeeCode: 'E-1', depotId: DEPOT, homeDepotId: DEPOT };
-  function build(opts: { existing?: boolean; unknown?: boolean; slip?: string } = {}) {
+  function build(opts: { existing?: boolean; unknown?: boolean; slip?: string; own?: boolean } = {}) {
     const repo = {
       findByEmployeeAndDate: jest.fn(async () => (opts.existing ? { id: 'old' } : null)),
       upsertManual: jest.fn(async (i: Record<string, unknown>) => ({ id: 'a1', ...i })),
       recordAdjustment: jest.fn(async () => undefined),
     };
-    const employees = { findByEmployeeCode: jest.fn(async () => (opts.unknown ? null : employee)) };
+    // `own`: the employee behind E-1 is the caller (login hr-1), HR-1.
+    const person = opts.own ? { ...employee, authSubjectId: 'hr-1' } : employee;
+    const employees = { findByEmployeeCode: jest.fn(async () => (opts.unknown ? null : person)) };
     const payrolls = { findByEmployeeAndPeriod: jest.fn(async () => (opts.slip ? { status: opts.slip } : null)) };
     const svc = new AttendanceService(
       repo as never,
@@ -98,16 +100,36 @@ describe('attendance history import', () => {
     await svc.importHistory(hr, [{ employeeCode: 'E-1', workDate: '2026-09-02', status: 'PRESENT', lateMinutes: 30 }]);
     expect(repo.upsertManual).toHaveBeenCalledWith(expect.objectContaining({ lateMinutes: 0 }));
   });
+
+  // HR-1: a day typed into the caller's own history is a day of their own pay, whatever their role.
+  it('fails the caller’s own row, a SUPER_ADMIN included, and loads the same file for anybody else', async () => {
+    const own = build({ own: true });
+    const rows = [{ employeeCode: 'E-1', workDate: '2026-09-01', status: 'PRESENT' as const }];
+    const refused = await own.svc.importHistory(hr, rows);
+    expect(refused.results[0]).toMatchObject({
+      status: 'failed',
+      message: 'Anda tidak boleh mengimpor riwayat absensi Anda sendiri',
+    });
+    const root = { sub: 'hr-1', role: 'SUPER_ADMIN' } as never;
+    expect((await own.svc.importHistory(root, rows)).failed).toBe(1);
+    expect(own.repo.upsertManual).not.toHaveBeenCalled();
+
+    const other = { sub: 'somebody-else', role: 'SUPER_ADMIN' } as never;
+    expect(await own.svc.importHistory(other, rows)).toMatchObject({ created: 1, failed: 0 });
+  });
 });
 
 describe('payroll history import', () => {
-  function build(opts: { existing?: boolean } = {}) {
+  function build(opts: { existing?: boolean; own?: boolean } = {}) {
     const repo = {
       findByEmployeeAndPeriod: jest.fn(async () => (opts.existing ? { id: 'p0' } : null)),
       create: jest.fn(async (d: Record<string, unknown>) => ({ id: 'p1', ...d })),
       setStatus: jest.fn(async (id: string, _from: string, _to: string, _stamp: unknown) => ({ id })),
     };
-    const employees = { getByCode: jest.fn(async () => ({ id: 'e1' })) };
+    // `own`: the employee behind E-1 is the caller (login hr-1), HR-1.
+    const employees = {
+      getByCode: jest.fn(async () => ({ id: 'e1', authSubjectId: opts.own ? 'hr-1' : null })),
+    };
     const svc = new PayrollService(repo as never, {} as never, {} as never, {} as never, employees as never, config);
     return { svc, repo };
   }
@@ -171,11 +193,30 @@ describe('payroll history import', () => {
     ]);
     expect(dup.results[0]).toMatchObject({ status: 'skipped' });
   });
+
+  // HR-1: this writes a slip that is approved and paid in one go, so it is never the caller's own.
+  it('fails the caller’s own row, a SUPER_ADMIN included, and writes nothing', async () => {
+    const { svc, repo } = build({ own: true });
+    const rows = [{ employeeCode: 'E-1', periodMonth: '2026-08', gross: 3_000_000 }];
+    const refused = await svc.importHistory(hr, rows);
+    expect(refused.results[0]).toMatchObject({
+      status: 'failed',
+      message: 'Anda tidak boleh mengimpor riwayat gaji Anda sendiri',
+    });
+    const root = { sub: 'hr-1', role: 'SUPER_ADMIN' } as never;
+    expect((await svc.importHistory(root, rows)).failed).toBe(1);
+    expect(repo.create).not.toHaveBeenCalled();
+    // The same file from somebody else goes through.
+    const other = { sub: 'somebody-else', role: 'SUPER_ADMIN' } as never;
+    expect(await svc.importHistory(other, rows)).toMatchObject({ created: 1, failed: 0 });
+  });
 });
 
 describe('shift history import', () => {
   const day = (k: string) => new Date(`${k}T00:00:00.000Z`);
-  function build(opts: { assignments?: { shiftId: string; effectiveFrom: Date }[]; shifts?: unknown[] } = {}) {
+  function build(
+    opts: { assignments?: { shiftId: string; effectiveFrom: Date }[]; shifts?: unknown[]; own?: boolean } = {},
+  ) {
     const repo = {
       list: jest.fn(async () =>
         opts.shifts ?? [
@@ -187,7 +228,10 @@ describe('shift history import', () => {
       listAssignments: jest.fn(async () => opts.assignments ?? []),
       assign: jest.fn(async (d: Record<string, unknown>) => ({ id: 'as-1', ...d })),
     };
-    const employees = { getByCode: jest.fn(async () => ({ id: 'e1', depotId: DEPOT })) };
+    // `own`: the employee behind E-1 is the caller (login hr-1), HR-1.
+    const employees = {
+      getByCode: jest.fn(async () => ({ id: 'e1', depotId: DEPOT, authSubjectId: opts.own ? 'hr-1' : null })),
+    };
     return { svc: new ShiftService(repo as never, employees as never), repo };
   }
 
@@ -217,6 +261,20 @@ describe('shift history import', () => {
     const { svc, repo } = build({ shifts: [{ id: 's-net', name: 'Pagi', depotId: null, active: true }] });
     await svc.importAssignments(hr, [{ employeeCode: 'E-1', shiftName: 'Pagi', effectiveFrom: '2026-03-01' }]);
     expect(repo.assign).toHaveBeenCalledWith(expect.objectContaining({ shiftId: 's-net' }));
+  });
+
+  // HR-1: the shift decides who is late and which days pay overtime, so nobody loads their own.
+  it('fails the caller’s own row, a SUPER_ADMIN included, and writes nothing', async () => {
+    const { svc, repo } = build({ own: true });
+    const rows = [{ employeeCode: 'E-1', shiftName: 'Pagi', effectiveFrom: '2026-03-01' }];
+    const refused = await svc.importAssignments(hr, rows);
+    expect(refused.results[0]).toMatchObject({
+      status: 'failed',
+      message: 'Anda tidak boleh mengimpor riwayat shift Anda sendiri',
+    });
+    const root = { sub: 'hr-1', role: 'SUPER_ADMIN' } as never;
+    expect((await svc.importAssignments(root, rows)).failed).toBe(1);
+    expect(repo.assign).not.toHaveBeenCalled();
   });
 });
 

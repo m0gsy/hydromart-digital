@@ -19,6 +19,11 @@ export const envValidationSchema = Joi.object({
     .pattern(/^\d{2}:\d{2}$/)
     .default('08:00'),
   HR_LATE_TOLERANCE_MINUTES: Joi.number().integer().min(0).default(15),
+  // HR-2: a check-out more than this many hours after its check-in waits for HR (PENDING) instead of being
+  // paid as worked time and overtime. Measured on production since 1 Nov 2026: real shifts run 13-14 hours,
+  // a forgotten check-out closed the next morning 19-24, so 18 separates them. Bounded below so a typo cannot
+  // hold ordinary shifts, and above at 24, the longest an open row can still be closed.
+  HR_MAX_SHIFT_HOURS: Joi.number().integer().min(12).max(24).default(18),
   // Q-13 statutory payroll defaults. Percentages ×100 so the settings store stays
   // integer-only. These must mirror config/setting-defs.ts envDefault values.
   HR_BPJS_HEALTH_EMPLOYEE_PCT_X100: Joi.number().integer().min(0).default(100),

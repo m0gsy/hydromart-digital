@@ -283,7 +283,9 @@ async function main() {
   check('borrowing manager reads only its share: no lines, its own amount, no split', awayView.status === 200 && awayView.body.items?.length === 0 && Number(awayView.body.net) === byDepot[P].net && awayView.body.shares === undefined, JSON.stringify(awayView.body).slice(0, 200));
   const strangerView = await api('GET', `/payroll/api/v1/payroll/${pid}`, undefined, manager(X));
   check('a depot with no part in it is refused (403)', strangerView.status === 403, String(strangerView.status));
-  const approveAway = await api('POST', `/payroll/api/v1/payroll/${pid}/approve`, {}, manager(P));
+  // HR-3: an approval names the slip version it was read at. Sent so the 403 below is the depot rule
+  // answering, not the 400 for a missing version (validation runs before the service).
+  const approveAway = await api('POST', `/payroll/api/v1/payroll/${pid}/approve`, { seenUpdatedAt: gen.body?.updatedAt }, manager(P));
   check('the borrowing manager cannot approve (403)', approveAway.status === 403, String(approveAway.status));
   const slipAway = await api('GET', `/payroll/api/v1/payroll/${pid}/slip`, undefined, manager(P));
   check('and the PDF it can download is only its share (200)', slipAway.status === 200);
@@ -352,7 +354,9 @@ async function followUps({ emp, e2, pid, period }) {
   check('HR may start a loan in the past (201)', back.status === 201, JSON.stringify(back.body).slice(0, 200));
   const farBack = await api('POST', BASE, { employeeId: old.body.id, kind: 'LOAN', depotId: P, startDate: dayIn(-200), endDate: dayIn(-190) }, HR_TOKEN);
   check('more than 92 days back is refused (400)', farBack.status === 400 && /terlalu lampau/.test(JSON.stringify(farBack.body)), JSON.stringify(farBack.body).slice(0, 200));
-  const ap = await api('POST', `/payroll/api/v1/payroll/${pid}/approve`, {}, HR_TOKEN);
+  // HR-3: the slip was regenerated in step 6, so read it again for the version to approve.
+  const slipNow = await api('GET', `/payroll/api/v1/payroll/${pid}`, undefined, HR_TOKEN);
+  const ap = await api('POST', `/payroll/api/v1/payroll/${pid}/approve`, { seenUpdatedAt: slipNow.body?.updatedAt }, HR_TOKEN);
   check('HR approves the split slip', ap.status === 201 || ap.status === 200, String(ap.status));
   const [[y, mo]] = rows(`SELECT split_part('${period}', '-', 1), split_part('${period}', '-', 2)`);
   const closedDay = `${y}-${mo}-05`;
@@ -627,12 +631,16 @@ async function hardening() {
   const lateLoan = await api('POST', '/depot-assignments/api/v1/depot-assignments', { employeeId: stale.body.id, kind: 'LOAN', depotId: P, startDate: monthStart, endDate: `${stalePeriod}-12` }, HR_TOKEN);
   check('HR backdates a loan into that month', lateLoan.status === 201, JSON.stringify(lateLoan.body).slice(0, 160));
   sweep(); // applies the loan and its end in one round, with the ORIGINAL dates
-  const stale409 = await api('POST', `/payroll/api/v1/payroll/${staleSlip.body.id}/approve`, {}, HR_TOKEN);
+  // The slip itself was not rewritten (its version is current), so the 409 is still the LEDGER having
+  // moved since it was generated, which is what this step is about; an old version would answer
+  // STALE_WRITE instead.
+  const stale409 = await api('POST', `/payroll/api/v1/payroll/${staleSlip.body.id}/approve`, { seenUpdatedAt: staleSlip.body.updatedAt }, HR_TOKEN);
   check('approving the stale slip is refused (409, regenerate first)', stale409.status === 409 && /Hitung ulang/.test(JSON.stringify(stale409.body)), `${stale409.status} ${JSON.stringify(stale409.body).slice(0, 160)}`);
   const regen2 = await api('POST', `/payroll/api/v1/payroll/${staleSlip.body.id}/regenerate`, {}, HR_TOKEN);
   const staleParts = rows(`SELECT count(*), coalesce(sum(days),0) FROM payroll_depot_shares WHERE "payrollId" = '${staleSlip.body.id}'`)[0];
   check('regenerating picks the loan up: two depots, 3 days away', [200, 201].includes(regen2.status) && staleParts[0] === '2', `${regen2.status} ${staleParts}`);
-  const ok2 = await api('POST', `/payroll/api/v1/payroll/${staleSlip.body.id}/approve`, {}, HR_TOKEN);
+  // Regenerating rewrote the slip, so the version to approve is the one it just returned.
+  const ok2 = await api('POST', `/payroll/api/v1/payroll/${staleSlip.body.id}/approve`, { seenUpdatedAt: regen2.body?.updatedAt }, HR_TOKEN);
   check('and now it can be approved', [200, 201].includes(ok2.status), `${ok2.status} ${JSON.stringify(ok2.body).slice(0, 120)}`);
 
   // ---- 8d. the company's own BPJS cost is a report, never a payslip line

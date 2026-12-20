@@ -91,6 +91,8 @@ function make() {
   const employees = {
     findByAuthSubjectId: async () =>
       ({ id: 'e1', depotId: 'd1', status: 'ACTIVE', fullName: 'Budi', faceConsentAt }) as Employee,
+    // HR-1: deciding a held punch looks the day's employee up by id, to refuse the caller's own.
+    findById: async () => ({ id: 'e1', depotId: 'd1', status: 'ACTIVE', fullName: 'Budi' }) as Employee,
   } as unknown as EmployeeRepository;
   const config = {
     timeZone: 'Asia/Jakarta',

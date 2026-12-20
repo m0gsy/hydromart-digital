@@ -697,8 +697,9 @@ describe('PayrollController', () => {
     });
     c.generate({ employeeId: 'e1', periodMonth: '2026-07', refreshSnapshot: true } as never, user);
     expect(payroll.generate).toHaveBeenLastCalledWith(user, 'e1', '2026-07', { refreshSnapshot: true });
-    c.approve('p1', user);
-    expect(payroll.approve).toHaveBeenCalledWith(user, 'p1');
+    // HR-3: the version the approver saw travels with the approval.
+    c.approve('p1', { seenUpdatedAt: '2026-08-03T02:00:00.000Z' }, user);
+    expect(payroll.approve).toHaveBeenCalledWith(user, 'p1', '2026-08-03T02:00:00.000Z');
     c.pay('p1', user);
     expect(payroll.markPaid).toHaveBeenCalledWith(user, 'p1');
   });

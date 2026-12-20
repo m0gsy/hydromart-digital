@@ -58,6 +58,14 @@ export class HrConfigService {
   get timeZone(): string {
     return this.config.get<string>('PRICING_TZ', 'Asia/Jakarta');
   }
+  /**
+   * HR-2: the longest check-in to check-out gap paid as a shift. Past it the day is held PENDING for
+   * HR. A plain env value (12-24, validated at boot), not a per-depot tunable: it guards against a
+   * forgotten check-out, which is the same mistake in every depot.
+   */
+  get maxShiftHours(): number {
+    return Number(this.config.get<number | string>('HR_MAX_SHIFT_HOURS', 18));
+  }
 
   // --- Attendance / payroll effective business values (per depot) ---
   workStartTime(depotId: string | null = null): string {

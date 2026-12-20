@@ -5,8 +5,9 @@ import { SalesPort } from '../../application/ports/sales.port';
 
 /**
  * Fetches per-depot fulfilled sales from order-service's internal endpoint. Fails SOFT:
- * any error / missing config → null, so a payroll run never blocks and SALES rules simply
- * don't fire on an unknown figure (never a fabricated 0).
+ * any error / missing config → null (never a fabricated 0). A month with no sales is a real
+ * answer (0, or an empty map), so null only ever means "could not read" — and payroll then
+ * refuses to write a slip that needs the figure instead of locking in one without its bonus (HR-4).
  */
 @Injectable()
 export class OrderSalesHttpAdapter implements SalesPort {

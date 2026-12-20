@@ -108,6 +108,25 @@ describe('PPh 21 monthly withholding', () => {
     expect(pph21Monthly(input, bpjs, RATES)).toEqual({ monthlyIdr: 0, annualTaxableIdr: 0 });
   });
 
+  // HR-7: a wage under PTKP plus a THR of one month's pay. The year with the THR added ONCE
+  // (52,000,000 before costs) is still under PTKP, and December agrees. Treating the THR month
+  // as if it came every month (96,000,000 a year) would withhold 147,000 that payroll can never
+  // hand back.
+  it('taxes irregular income once, never as if it came every month', () => {
+    const input = employee({ grossIdr: 4_000_000, irregularIdr: 4_000_000 });
+    const bpjs = bpjsEmployeeDeductions(input, RATES).reduce((s, l) => s + l.amountIdr, 0);
+    expect(bpjs).toBe(160_000); // on the wage alone
+    expect(pph21Monthly(input, bpjs, RATES)).toEqual({ monthlyIdr: 0, annualTaxableIdr: 0 });
+  });
+
+  // 5,000,000 a month owes 30,000 a year (2,500 a month, the case above). A 5,000,000 bonus
+  // added once: 65,000,000 - biaya jabatan 3,250,000 - BPJS 2,400,000 - PTKP 54,000,000 =
+  // 5,350,000 taxable, 267,500 tax. The month withholds its 2,500 plus the bonus's 237,500.
+  it('withholds the tax the irregular income adds to the year, in the month it is paid', () => {
+    const out = pph21Monthly(employee({ irregularIdr: 5_000_000 }), 200_000, RATES);
+    expect(out).toEqual({ monthlyIdr: 240_000, annualTaxableIdr: 5_350_000 });
+  });
+
   // Withholding an invented amount from someone's pay is worse than withholding none:
   // it takes money the company cannot justify. The missing status is a data-entry gap.
   it('withholds nothing when no PTKP status is on file', () => {
@@ -210,6 +229,13 @@ describe('TER (PMK 168/2023)', () => {
   it('withholds a flat rate on the month gross, with no PTKP subtraction', () => {
     const out = pph21Monthly(employee({ grossIdr: 10_000_000 }), 300_000, RATES, TER);
     expect(out.monthlyIdr).toBe(200_000); // 2% of 10,000,000 — the table carries the PTKP
+  });
+
+  it('reads the rate off the wage plus the month irregular income (HR-7)', () => {
+    const wage = employee({ grossIdr: 5_000_000 });
+    expect(pph21Monthly(wage, 200_000, RATES, TER).monthlyIdr).toBe(0);
+    const withBonus = pph21Monthly({ ...wage, irregularIdr: 5_000_000 }, 200_000, RATES, TER);
+    expect(withBonus.monthlyIdr).toBe(200_000); // 2% of 10,000,000, the same as a 10,000,000 wage
   });
 
   it('still adds the no-NPWP surcharge', () => {
@@ -352,6 +378,18 @@ describe('December reconciliation', () => {
     );
     expect(out.monthlyIdr).toBe(0); // one month of pay is far under PTKP
     expect(out.overWithheldIdr).toBe(0);
+  });
+
+  it("counts December's irregular income in the year, like the months before it (HR-7)", () => {
+    const split = pph21December(
+      employee({ grossIdr: 10_000_000, irregularIdr: 10_000_000 }),
+      ytd(),
+      300_000,
+      RATES,
+    );
+    const plain = pph21December(employee({ grossIdr: 10_000_000 }), ytd(), 300_000, RATES);
+    expect(split).toEqual(pph21December(employee({ grossIdr: 20_000_000 }), ytd(), 300_000, RATES));
+    expect(split.monthlyIdr).toBeGreaterThan(plain.monthlyIdr);
   });
 
   it('withholds nothing without a PTKP status on file, exactly like the monthly path', () => {

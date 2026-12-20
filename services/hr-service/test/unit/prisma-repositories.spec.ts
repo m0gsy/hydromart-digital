@@ -268,6 +268,116 @@ describe('LeavePrismaRepository', () => {
     expect(m(p, 'leaveRequest').findUnique).not.toHaveBeenCalled();
   });
 
+  /*
+   * HR-8: filing and approving take the same advisory lock on the employee, and what they check
+   * and what they write happen under it, in one transaction. The lock call must come FIRST: a
+   * check made before it is the read-then-write race this closes.
+   */
+  describe('the employee lock (HR-8)', () => {
+    const lockOf = (p: FakePrisma) =>
+      (p as unknown as { $executeRaw: jest.Mock }).$executeRaw.mock.calls[0][0] as {
+        strings: string[];
+        values: unknown[];
+      };
+    const holding = ['PENDING_MANAGER', 'PENDING_HR', 'APPROVED'] as const;
+
+    it('createUnlessOverlapping locks, looks for a clash over the same days, then inserts', async () => {
+      const p = makePrisma();
+      const out = sentinel();
+      m(p, 'leaveRequest').findFirst.mockResolvedValue(null);
+      m(p, 'leaveRequest').create.mockResolvedValue(out);
+      const repo = new LeavePrismaRepository(asService(p));
+
+      await expect(repo.createUnlessOverlapping(write, holding)).resolves.toBe(out);
+
+      expect(tx(p)).toHaveBeenCalledTimes(1);
+      const lock = lockOf(p);
+      expect(lock.strings.join('?')).toContain('pg_advisory_xact_lock');
+      expect(lock.values).toEqual(['leave:e1']);
+      // Two inclusive ranges overlap when each starts on or before the other ends, and only the
+      // statuses that still hold days count.
+      expect(m(p, 'leaveRequest').findFirst).toHaveBeenCalledWith({
+        where: {
+          employeeId: 'e1',
+          status: { in: [...holding] },
+          startDate: { lte: write.endDate },
+          endDate: { gte: write.startDate },
+        },
+        select: { id: true },
+      });
+      expect(m(p, 'leaveRequest').create).toHaveBeenCalledWith({ data: write });
+      const order = (fn: jest.Mock) => fn.mock.invocationCallOrder[0];
+      const executeRaw = (p as unknown as { $executeRaw: jest.Mock }).$executeRaw;
+      expect(order(executeRaw)).toBeLessThan(order(m(p, 'leaveRequest').findFirst));
+      expect(order(m(p, 'leaveRequest').findFirst)).toBeLessThan(order(m(p, 'leaveRequest').create));
+    });
+
+    it('createUnlessOverlapping writes nothing when something holds those days', async () => {
+      const p = makePrisma();
+      m(p, 'leaveRequest').findFirst.mockResolvedValue({ id: 'other' });
+      const repo = new LeavePrismaRepository(asService(p));
+
+      await expect(repo.createUnlessOverlapping(write, holding)).resolves.toBeNull();
+      expect(m(p, 'leaveRequest').create).not.toHaveBeenCalled();
+    });
+
+    it('approve locks on the requester, checks no OTHER leave is approved over the same days, then decides', async () => {
+      const p = makePrisma();
+      const out = sentinel();
+      const request = { ...write, id: 'lv1' };
+      m(p, 'leaveRequest').findUnique.mockResolvedValueOnce(request).mockResolvedValue(out);
+      m(p, 'leaveRequest').findFirst.mockResolvedValue(null);
+      m(p, 'leaveRequest').updateMany.mockResolvedValue({ count: 1 });
+      const repo = new LeavePrismaRepository(asService(p));
+      const decision = { status: 'APPROVED' as const, hrDecidedBy: 'hr-1' };
+
+      await expect(repo.approve('lv1', 'PENDING_HR', decision)).resolves.toBe(out);
+
+      expect(lockOf(p).values).toEqual(['leave:e1']);
+      expect(m(p, 'leaveRequest').findFirst).toHaveBeenCalledWith({
+        where: {
+          employeeId: 'e1',
+          id: { not: 'lv1' },
+          status: 'APPROVED',
+          startDate: { lte: write.endDate },
+          endDate: { gte: write.startDate },
+        },
+        select: { id: true },
+      });
+      // The same status guard as `decide`: of two concurrent deciders only one matches.
+      expect(m(p, 'leaveRequest').updateMany).toHaveBeenCalledWith({
+        where: { id: 'lv1', status: 'PENDING_HR' },
+        data: decision,
+      });
+    });
+
+    it('approve throws a 409, and decides nothing, when another leave is already approved there', async () => {
+      const p = makePrisma();
+      m(p, 'leaveRequest').findUnique.mockResolvedValue({ ...write, id: 'lv1' });
+      m(p, 'leaveRequest').findFirst.mockResolvedValue({ id: 'lv0' });
+      const repo = new LeavePrismaRepository(asService(p));
+
+      await expect(
+        repo.approve('lv1', 'PENDING_HR', { status: 'APPROVED' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(m(p, 'leaveRequest').updateMany).not.toHaveBeenCalled();
+    });
+
+    it('approve answers null for a request that is gone, and when somebody decided it first', async () => {
+      const p = makePrisma();
+      const repo = new LeavePrismaRepository(asService(p));
+
+      m(p, 'leaveRequest').findUnique.mockResolvedValueOnce(null);
+      await expect(repo.approve('nope', 'PENDING_HR', { status: 'APPROVED' })).resolves.toBeNull();
+      expect((p as unknown as { $executeRaw: jest.Mock }).$executeRaw).not.toHaveBeenCalled();
+
+      m(p, 'leaveRequest').findUnique.mockResolvedValueOnce({ ...write, id: 'lv1' });
+      m(p, 'leaveRequest').findFirst.mockResolvedValue(null);
+      m(p, 'leaveRequest').updateMany.mockResolvedValue({ count: 0 });
+      await expect(repo.approve('lv1', 'PENDING_HR', { status: 'APPROVED' })).resolves.toBeNull();
+    });
+  });
+
   it('list builds the where from the filter and paginates in one transaction', async () => {
     const p = makePrisma();
     const rows = [sentinel()];
@@ -1262,6 +1372,24 @@ describe('AnalyticsPrismaRepository', () => {
     expect(m(p, 'attendance').groupBy).not.toHaveBeenCalled();
   });
 
+  // HR-2: a day held PENDING (a check-out past the shift cap, among other holds) pays no worked
+  // time and no overtime, because payroll reads worked minutes off PRESENT and LATE rows only.
+  it('listWorkedMinutes reads PRESENT and LATE days only, never a PENDING one', async () => {
+    const p = makePrisma();
+    const rows = [{ workDate: new Date('2026-07-06'), workingMinutes: 600, lateMinutes: 0, depotId: 'd1' }];
+    m(p, 'attendance').findMany.mockResolvedValue(rows);
+    const from = new Date('2026-07-01');
+    const to = new Date('2026-07-31');
+    const repo = new AttendancePrismaRepository(asService(p));
+
+    await expect(repo.listWorkedMinutes('e1', from, to)).resolves.toBe(rows);
+    expect(m(p, 'attendance').findMany).toHaveBeenCalledWith({
+      where: { employeeId: 'e1', workDate: { gte: from, lte: to }, status: { in: ['PRESENT', 'LATE'] } },
+      select: { workDate: true, workingMinutes: true, lateMinutes: true, depotId: true },
+      orderBy: { workDate: 'asc' },
+    });
+  });
+
   it('depotSummaryFacts answers every depot in three queries, keyed by depot', async () => {
     const p = makePrisma();
     const wd = new Date('2026-07-01');
@@ -1711,6 +1839,56 @@ describe('AttendancePrismaRepository', () => {
         approvedBy: 'hr',
       },
     });
+  });
+
+  // HR-8: an approved leave writes a row per day; they all land in one transaction or none do.
+  it('upsertManualBatch runs every upsert and trail line in ONE transaction', async () => {
+    const p = makePrisma();
+    const d1 = new Date('2026-07-06');
+    const d2 = new Date('2026-07-07');
+    const upsert = m(p, 'attendance').upsert.mockReturnValue('upsert-op');
+    const trail = m(p, 'attendanceAdjustment').create.mockReturnValue('trail-op');
+    const repo = new AttendancePrismaRepository(asService(p));
+
+    await repo.upsertManualBatch([
+      { write: { employeeId: 'e1', depotId: 'd1', workDate: d1, status: 'LEAVE' } },
+      {
+        write: { employeeId: 'e1', depotId: 'd1', workDate: d2, status: 'LEAVE' },
+        trail: {
+          attendanceId: 'a2',
+          reason: 'Diubah menjadi cuti',
+          before: { status: 'ABSENT' },
+          after: { status: 'LEAVE' },
+          approvedBy: null,
+        },
+      },
+    ]);
+
+    // One array handed to $transaction, in order: the write, then the write and its trail line.
+    expect(tx(p)).toHaveBeenCalledTimes(1);
+    expect(tx(p).mock.calls[0][0]).toEqual(['upsert-op', 'upsert-op', 'trail-op']);
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(upsert).toHaveBeenCalledWith({
+      where: { employeeId_workDate: { employeeId: 'e1', workDate: d1 } },
+      create: { employeeId: 'e1', depotId: 'd1', workDate: d1, lateMinutes: 0, status: 'LEAVE' },
+      update: { status: 'LEAVE' },
+    });
+    expect(trail).toHaveBeenCalledTimes(1);
+    expect(trail).toHaveBeenCalledWith({
+      data: {
+        attendanceId: 'a2',
+        reason: 'Diubah menjadi cuti',
+        before: { status: 'ABSENT' },
+        after: { status: 'LEAVE' },
+        approvedBy: null,
+      },
+    });
+  });
+
+  it('upsertManualBatch with nothing to write opens no transaction', async () => {
+    const p = makePrisma();
+    await new AttendancePrismaRepository(asService(p)).upsertManualBatch([]);
+    expect(tx(p)).not.toHaveBeenCalled();
   });
 
   it('create → attendance.create({ data })', async () => {
@@ -3100,6 +3278,30 @@ describe('PayrollPrismaRepository', () => {
     items: [{ kind: 'BASE' as const, label: 'Base', amount: 5000000, sourceRef: null }],
   };
 
+  /**
+   * A stored payslip row as `pph21YearToDate` reads it (HR-7). Whole by default: its pay carried every
+   * deduction, so `net` is what is left of gross and bonus. Pass `net` to describe a floored slip.
+   */
+  const slip = (o: {
+    id: string;
+    gross: number;
+    status: string;
+    bonus?: number;
+    deduction?: number;
+    net?: number;
+  }) => {
+    const bonus = o.bonus ?? 0;
+    const deduction = o.deduction ?? 0;
+    return {
+      id: o.id,
+      gross: o.gross,
+      totalBonus: bonus,
+      totalDeduction: deduction,
+      net: o.net ?? o.gross + bonus - deduction,
+      status: o.status,
+    };
+  };
+
   it('findByEmployeeAndPeriod includes items', async () => {
     const p = makePrisma();
     m(p, 'payroll').findUnique.mockResolvedValue(null);
@@ -3268,6 +3470,35 @@ describe('PayrollPrismaRepository', () => {
     });
   });
 
+  // HR-3: a regenerate leaves the slip DRAFT, so the status guard alone cannot tell the approver's
+  // copy from the new one. The version they saw is part of the WHERE too.
+  it('setStatus with the version the caller saw also requires that updatedAt', async () => {
+    const p = makePrisma();
+    const out = sentinel();
+    const approvedAt = new Date();
+    const seenUpdatedAt = new Date('2026-12-01T03:00:00.000Z');
+    m(p, 'payroll').update.mockResolvedValue(out);
+    const repo = new PayrollPrismaRepository(asService(p));
+    await expect(
+      repo.setStatus('pr1', 'DRAFT', 'APPROVED', { approvedBy: 'hr', approvedAt }, seenUpdatedAt),
+    ).resolves.toBe(out);
+    expect(m(p, 'payroll').update).toHaveBeenCalledWith({
+      where: { id: 'pr1', status: 'DRAFT', updatedAt: seenUpdatedAt },
+      data: { status: 'APPROVED', approvedBy: 'hr', approvedAt },
+      include: { items: true },
+    });
+  });
+
+  it('setStatus loses to a slip regenerated since the caller read it: a 409, nothing approved', async () => {
+    const p = makePrisma();
+    // The where clause matches no row once `updatedAt` has moved: Prisma answers P2025.
+    m(p, 'payroll').update.mockRejectedValue(Object.assign(new Error('no row'), { code: 'P2025' }));
+    const repo = new PayrollPrismaRepository(asService(p));
+    await expect(
+      repo.setStatus('pr1', 'DRAFT', 'APPROVED', {}, new Date('2026-12-01T03:00:00.000Z')),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
   it('setStatus reports a lost status guard as a conflict, not a 500', async () => {
     const p = makePrisma();
     m(p, 'payroll').update.mockRejectedValue(Object.assign(new Error('no row'), { code: 'P2025' }));
@@ -3304,8 +3535,13 @@ describe('PayrollPrismaRepository', () => {
       where: {
         kind: 'DEDUCTION',
         sourceRef: { in: ['l1', 'l2'] },
-        // "YYYY-MM" sorts as it dates, so `lt` is every earlier period.
-        payroll: { employeeId: 'e1', periodMonth: { lt: '2026-09' } },
+        // "YYYY-MM" sorts as it dates, so `lt` is every earlier period. HR-9: and only a slip
+        // somebody approved has taken anything: a DRAFT nobody signed off is not a repayment.
+        payroll: {
+          employeeId: 'e1',
+          periodMonth: { lt: '2026-09' },
+          status: { in: ['APPROVED', 'PAID'] },
+        },
       },
       _sum: { amount: true },
     });
@@ -3318,8 +3554,8 @@ describe('PayrollPrismaRepository', () => {
   it('pph21YearToDate sums gross, BPJS and PPh 21 off the earlier approved payslips', async () => {
     const p = makePrisma();
     m(p, 'payroll').findMany.mockResolvedValue([
-      { id: 'pr1', gross: 10_000_000, status: 'APPROVED' },
-      { id: 'pr2', gross: 12_000_000, status: 'PAID' },
+      slip({ id: 'pr1', gross: 10_000_000, deduction: 700_000, status: 'APPROVED' }),
+      slip({ id: 'pr2', gross: 12_000_000, status: 'PAID' }),
     ]);
     m(p, 'payrollItem').findMany.mockResolvedValue([
       // Legacy slips (no item carries a code): matched by the labels statutory.ts wrote.
@@ -3343,7 +3579,79 @@ describe('PayrollPrismaRepository', () => {
         // The year, up to but not including the month being computed.
         periodMonth: { gte: '2026-01', lt: '2026-12' },
       },
-      select: { id: true, gross: true, status: true },
+      // HR-7: the bonus, and what the pay could carry of the deductions, are read off the slip too.
+      select: {
+        id: true,
+        gross: true,
+        totalBonus: true,
+        totalDeduction: true,
+        net: true,
+        status: true,
+      },
+    });
+  });
+
+  // HR-7: the tax base is the month's whole gross, so December accumulates the bonus lines too.
+  it('pph21YearToDate counts the bonus lines in the gross it accumulates', async () => {
+    const p = makePrisma();
+    m(p, 'payroll').findMany.mockResolvedValue([
+      slip({ id: 'pr1', gross: 5_000_000, bonus: 1_000_000, status: 'APPROVED' }),
+      slip({ id: 'pr2', gross: 5_000_000, bonus: 250_000, status: 'PAID' }),
+    ]);
+    m(p, 'payrollItem').findMany.mockResolvedValue([]);
+    const repo = new PayrollPrismaRepository(asService(p));
+    await expect(repo.pph21YearToDate('e1', 2026, '2026-12')).resolves.toMatchObject({
+      grossIdr: 11_250_000,
+      months: 2,
+    });
+  });
+
+  /*
+   * HR-7: a slip whose pay could not carry its deductions prints them all at full value and floors
+   * net at 0 (D4). The shortfall comes off the PPh 21 line first, so tax that was never taken is
+   * not counted as withheld, and December collects it.
+   */
+  describe('pph21YearToDate on a slip whose net was floored (HR-7)', () => {
+    const year = async (slips: ReturnType<typeof slip>[]) => {
+      const p = makePrisma();
+      m(p, 'payroll').findMany.mockResolvedValue(slips);
+      m(p, 'payrollItem').findMany.mockResolvedValue([
+        { payrollId: 'pr1', code: 'BPJS', label: 'BPJS JHT (karyawan)', amount: 20_000 },
+        { payrollId: 'pr1', code: 'PPH21', label: 'PPh 21', amount: 100_000 },
+        { payrollId: 'pr2', code: 'PPH21', label: 'PPh 21', amount: 100_000 },
+      ]);
+      return new PayrollPrismaRepository(asService(p)).pph21YearToDate('e1', 2026, '2026-12');
+    };
+
+    it('does not count tax the pay could not carry', async () => {
+      // 1.000.000 earned, 1.150.000 assessed: 150.000 uncollected, more than the whole 100.000 of tax,
+      // so none of it was taken. A slip that was whole beside it still counts in full.
+      const floored = slip({ id: 'pr1', gross: 1_000_000, deduction: 1_150_000, net: 0, status: 'APPROVED' });
+      const whole = slip({ id: 'pr2', gross: 5_000_000, deduction: 100_000, status: 'PAID' });
+      await expect(year([floored, whole])).resolves.toMatchObject({
+        withheldIdr: 100_000,
+        // BPJS stays as printed: only the tax is held to what was taken.
+        bpjsIdr: 20_000,
+        grossIdr: 6_000_000,
+      });
+    });
+
+    it('counts the part of the tax the shortfall did not reach', async () => {
+      // 60.000 uncollected: the tax comes off first, so 40.000 of the 100.000 was taken.
+      const floored = slip({ id: 'pr1', gross: 1_000_000, deduction: 1_060_000, net: 0, status: 'APPROVED' });
+      await expect(year([floored])).resolves.toMatchObject({ withheldIdr: 40_000 });
+    });
+
+    it('never counts a negative tax, however large the shortfall', async () => {
+      const floored = slip({ id: 'pr1', gross: 100_000, deduction: 900_000, net: 0, status: 'APPROVED' });
+      await expect(year([floored])).resolves.toMatchObject({ withheldIdr: 0 });
+    });
+
+    it('counts a slip from before the floor, whose negative net was the whole deduction, in full', async () => {
+      // net = gross + bonus - deduction exactly, so nothing was left uncollected.
+      const legacy = slip({ id: 'pr1', gross: 100_000, deduction: 900_000, status: 'PAID' });
+      expect(legacy.net).toBe(-800_000);
+      await expect(year([legacy])).resolves.toMatchObject({ withheldIdr: 100_000 });
     });
   });
 
@@ -3352,8 +3660,8 @@ describe('PayrollPrismaRepository', () => {
   it('pph21YearToDate trusts codes on coded slips and counts DRAFT months apart', async () => {
     const p = makePrisma();
     m(p, 'payroll').findMany.mockResolvedValue([
-      { id: 'pr1', gross: 10_000_000, status: 'APPROVED' },
-      { id: 'pr2', gross: 99_000_000, status: 'DRAFT' },
+      slip({ id: 'pr1', gross: 10_000_000, deduction: 1_227_000, status: 'APPROVED' }),
+      slip({ id: 'pr2', gross: 99_000_000, status: 'DRAFT' }),
     ]);
     m(p, 'payrollItem').findMany.mockResolvedValue([
       { payrollId: 'pr1', code: 'BPJS', label: 'BPJS Kesehatan (karyawan)', amount: 100_000 },
@@ -3404,8 +3712,8 @@ describe('PayrollPrismaRepository', () => {
       where: {
         kind: 'DEDUCTION',
         sourceRef: { in: ['l1'] },
-        // No `employeeId` at all — the period bound is the only narrowing left.
-        payroll: { periodMonth: { lt: '2026-09' } },
+        // No `employeeId` at all — the period and the status are the only narrowing left.
+        payroll: { periodMonth: { lt: '2026-09' }, status: { in: ['APPROVED', 'PAID'] } },
       },
       _sum: { amount: true },
     });
@@ -3415,6 +3723,45 @@ describe('PayrollPrismaRepository', () => {
     const p = makePrisma();
     const repo = new PayrollPrismaRepository(asService(p));
     await expect(repo.deductedBySourceRefBefore('e1', '2026-09', [])).resolves.toEqual(new Map());
+    expect(m(p, 'payrollItem').groupBy).not.toHaveBeenCalled();
+  });
+
+  // HR-9: the generate side prices a loan line against what EVERY other period's approved slips
+  // took, so two DRAFT slips near a loan's tail cannot each take the last instalment.
+  it('deductedBySourceRefElsewhere sums APPROVED/PAID slips of every other period', async () => {
+    const p = makePrisma();
+    m(p, 'payrollItem').groupBy.mockResolvedValue([
+      { sourceRef: 'l1', _sum: { amount: 300_000 } },
+      { sourceRef: 'l2', _sum: { amount: null } },
+    ]);
+    const repo = new PayrollPrismaRepository(asService(p));
+    await expect(repo.deductedBySourceRefElsewhere('e1', '2026-09', ['l1', 'l2'])).resolves.toEqual(
+      new Map([
+        ['l1', 300_000],
+        ['l2', 0],
+      ]),
+    );
+    expect(m(p, 'payrollItem').groupBy).toHaveBeenCalledWith({
+      by: ['sourceRef'],
+      where: {
+        kind: 'DEDUCTION',
+        sourceRef: { in: ['l1', 'l2'] },
+        // `not`, not `lt`: a LATER period's approved slip took its share too. Only the slip being
+        // priced (its own period) is left out, and a DRAFT nobody approved has taken nothing.
+        payroll: {
+          employeeId: 'e1',
+          periodMonth: { not: '2026-09' },
+          status: { in: ['APPROVED', 'PAID'] },
+        },
+      },
+      _sum: { amount: true },
+    });
+  });
+
+  it('deductedBySourceRefElsewhere asks the database nothing when there are no loans', async () => {
+    const p = makePrisma();
+    const repo = new PayrollPrismaRepository(asService(p));
+    await expect(repo.deductedBySourceRefElsewhere('e1', '2026-09', [])).resolves.toEqual(new Map());
     expect(m(p, 'payrollItem').groupBy).not.toHaveBeenCalled();
   });
 

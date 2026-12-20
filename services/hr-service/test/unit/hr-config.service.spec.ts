@@ -64,6 +64,14 @@ describe('HrConfigService', () => {
     expect(svc.rateLimit).toEqual({ ttlSeconds: 60, limit: 100 });
   });
 
+  // HR-2: a plain env value (the schema holds it to 12-24), 18 where the deploy says nothing.
+  it('reads the shift cap from HR_MAX_SHIFT_HOURS, 18 hours when it is not set', () => {
+    const cap = (env: Record<string, string> = {}) =>
+      new HrConfigService(config(env), new SettingsCache(new FakeSource([]))).maxShiftHours;
+    expect(cap()).toBe(18);
+    expect(cap({ HR_MAX_SHIFT_HOURS: '20' })).toBe(20);
+  });
+
   it('reads NEO connection + liveness settings, with liveness OFF and a known path by default', () => {
     const svc = new HrConfigService(config(), new SettingsCache(new FakeSource([])));
     expect(svc.neoFr).toEqual({

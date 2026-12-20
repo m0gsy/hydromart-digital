@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 
 import { depotWhere } from '@hydromart/platform';
 
-import { LeaveBalance, LeaveRequest, LeaveStatus } from '../../../prisma/generated/client';
+import { LeaveBalance, LeaveRequest, LeaveStatus, Prisma } from '../../../prisma/generated/client';
 
 import {
   LeaveDecision,
@@ -13,6 +13,16 @@ import {
 } from '../../application/ports/leave.repository';
 import { PrismaService } from './prisma.service';
 
+/**
+ * HR-8: one lock per employee, held to the end of the transaction. Filing and approving leave for the
+ * same person take turns on it, so "is anything in the way?" and what follows it are one step. Taken
+ * with `$executeRaw`: the lock function answers `void`, which a raw query cannot read back.
+ */
+function lockEmployee(tx: Prisma.TransactionClient, employeeId: string): Promise<number> {
+  return tx.$executeRaw(
+    Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`leave:${employeeId}`}, 0))`,
+  );
+}
 
 @Injectable()
 export class LeavePrismaRepository implements LeaveRepository {
@@ -20,6 +30,26 @@ export class LeavePrismaRepository implements LeaveRepository {
 
   create(data: LeaveRequestWrite): Promise<LeaveRequest> {
     return this.prisma.leaveRequest.create({ data });
+  }
+
+  createUnlessOverlapping(
+    data: LeaveRequestWrite,
+    holding: readonly LeaveStatus[],
+  ): Promise<LeaveRequest | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await lockEmployee(tx, data.employeeId);
+      // Two inclusive ranges overlap when each starts on or before the other ends.
+      const clash = await tx.leaveRequest.findFirst({
+        where: {
+          employeeId: data.employeeId,
+          status: { in: [...holding] },
+          startDate: { lte: data.endDate },
+          endDate: { gte: data.startDate },
+        },
+        select: { id: true },
+      });
+      return clash ? null : tx.leaveRequest.create({ data });
+    });
   }
 
   findById(id: string): Promise<LeaveRequest | null> {
@@ -37,6 +67,40 @@ export class LeavePrismaRepository implements LeaveRepository {
       data: decision,
     });
     return count === 0 ? null : this.prisma.leaveRequest.findUnique({ where: { id } });
+  }
+
+  approve(
+    id: string,
+    fromStatus: LeaveStatus,
+    decision: LeaveDecision,
+  ): Promise<LeaveRequest | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const request = await tx.leaveRequest.findUnique({ where: { id } });
+      if (!request) return null;
+      await lockEmployee(tx, request.employeeId);
+      // Another leave of theirs already approved over these days: approving this one too would
+      // settle the same days twice and charge their quota twice.
+      const clash = await tx.leaveRequest.findFirst({
+        where: {
+          employeeId: request.employeeId,
+          id: { not: id },
+          status: 'APPROVED',
+          startDate: { lte: request.endDate },
+          endDate: { gte: request.startDate },
+        },
+        select: { id: true },
+      });
+      if (clash) {
+        throw new ConflictException(
+          'Karyawan ini sudah punya cuti yang disetujui pada tanggal itu. Tolak pengajuan ini, atau cabut cuti yang lain dulu.',
+        );
+      }
+      const { count } = await tx.leaveRequest.updateMany({
+        where: { id, status: fromStatus },
+        data: decision,
+      });
+      return count === 0 ? null : tx.leaveRequest.findUnique({ where: { id } });
+    });
   }
 
   async list(filter: LeaveListFilter): Promise<{ rows: LeaveListRow[]; total: number }> {

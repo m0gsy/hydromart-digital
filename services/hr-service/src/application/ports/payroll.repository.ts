@@ -140,12 +140,18 @@ export interface PayrollRepository {
    * approve, markPaid and regenerate all read the payroll, check its status, then write.
    * Run together they each passed a check none of them still held — an approval landing
    * after a payment stamped APPROVED over PAID, and the money was already out the door.
+   *
+   * HR-3: with `seenUpdatedAt` the write also requires the slip to still carry that
+   * `updatedAt`, so a regenerate that rewrote the numbers after the approver opened the slip
+   * (it stays DRAFT, so `from` alone cannot tell) is a 409 instead of an approval of figures
+   * nobody looked at.
    */
   setStatus(
     id: string,
     from: PayrollStatus,
     status: PayrollStatus,
     stamp: { approvedBy?: string | null; approvedAt?: Date | null; paidAt?: Date },
+    seenUpdatedAt?: Date,
   ): Promise<PayrollWithItems>;
   /**
    * IDR already deducted for each `sourceRef` on this employee's payslips BEFORE
@@ -155,6 +161,10 @@ export interface PayrollRepository {
    * period collected in full. Once a period can collect less than the installment (net is
    * floored at 0), that assumption silently forgives the difference. This is what was
    * actually taken, so the remainder keeps being asked for.
+   *
+   * HR-9: only APPROVED and PAID slips count as taken. A DRAFT nobody approved (regenerated
+   * away, or abandoned) has taken nothing from anyone, and counting it understated what was
+   * still owed.
    */
   /**
    * `employeeId: null` means "whoever the loan belongs to" — CA-1-34's network-wide list
@@ -164,6 +174,21 @@ export interface PayrollRepository {
   deductedBySourceRefBefore(
     employeeId: string | null,
     beforePeriodMonth: string,
+    sourceRefs: readonly string[],
+  ): Promise<Map<string, number>>;
+  /**
+   * HR-9: IDR the APPROVED/PAID slips of every OTHER period took for each `sourceRef`.
+   *
+   * `deductedBySourceRefBefore` only looks backwards, so two DRAFT slips of consecutive
+   * periods near a loan's tail each saw the same untouched balance and each took the last
+   * instalment: whichever was approved second collected past the principal. Pricing a slip
+   * against what every other period took (earlier AND later) makes the slip generated after
+   * the first approval come out short by exactly that, and `PayrollService.approve` refuses
+   * a slip whose loan line no longer fits, so the pair converges in either approval order.
+   */
+  deductedBySourceRefElsewhere(
+    employeeId: string,
+    periodMonth: string,
     sourceRefs: readonly string[],
   ): Promise<Map<string, number>>;
   /**
@@ -177,6 +202,10 @@ export interface PayrollRepository {
    * Only APPROVED and PAID payslips count. A DRAFT is a proposal; reconciling against
    * money that was never approved would withhold December against a number that may still
    * change.
+   *
+   * HR-7: `grossIdr` is the whole gross the tax was reckoned on (base + allowances + bonus
+   * lines), and `withheldIdr` is the tax a slip's pay actually carried: what a floored slip
+   * (net 0) could not collect comes off its PPh 21 line, so December collects it.
    */
   pph21YearToDate(
     employeeId: string,

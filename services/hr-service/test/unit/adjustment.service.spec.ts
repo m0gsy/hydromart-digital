@@ -85,20 +85,30 @@ class FakePayrolls {
   }
 }
 
-/** Employee stub: resolves for the known id, else 404; cross-depot manager → Forbidden. */
-function fakeEmployees(): EmployeeService {
+/**
+ * Employee stub: resolves for the known ids, else 404; cross-depot manager → Forbidden. `e1` is
+ * the login `selfOf` when given (the caller's own record, HR-1); `e2` is always somebody else.
+ */
+function fakeEmployees(selfOf: string | null = null): EmployeeService {
+  const people: Record<string, { id: string; depotId: string; authSubjectId: string | null }> = {
+    e1: { id: 'e1', depotId: DEPOT_A, authSubjectId: selfOf },
+    e2: { id: 'e2', depotId: DEPOT_A, authSubjectId: 'someone-else' },
+  };
   return {
     getById: async (user: AuthenticatedUser, id: string) => {
-      if (id !== 'e1') throw new NotFoundException('Karyawan tidak ditemukan');
+      const person = people[id];
+      if (!person) throw new NotFoundException('Karyawan tidak ditemukan');
       if (user.role === ('MANAGER' as never) && user.depotId !== DEPOT_A) {
         throw new ForbiddenException('depot');
       }
-      return { id: 'e1', depotId: DEPOT_A } as never;
+      return person as never;
     },
+    getByCode: async (_user: AuthenticatedUser, code: string) =>
+      (code === 'E-2' ? people.e2 : people.e1) as never,
   } as unknown as EmployeeService;
 }
 
-function make() {
+function make(selfOf: string | null = null) {
   const bonuses = new FakeBonusRepo();
   const deductions = new FakeDeductionRepo();
   const payrolls = new FakePayrolls();
@@ -109,7 +119,7 @@ function make() {
     svc: new AdjustmentService(
       bonuses,
       deductions,
-      fakeEmployees(),
+      fakeEmployees(selfOf),
       payrolls as unknown as PayrollRepository,
     ),
   };
@@ -287,5 +297,69 @@ describe('AdjustmentService — deleting a row typed by mistake (CA-1-09)', () =
       depotId: '99999999-9999-9999-9999-999999999999',
     };
     await expect(svc.removeBonus(stranger, b.id)).rejects.toThrow(ForbiddenException);
+  });
+});
+
+// HR-1 — what somebody is paid is set by somebody else. The person behind e1 is the caller here
+// (the same login), and no role is exempt: a SUPER_ADMIN is refused on their own record too.
+describe('AdjustmentService — never on the caller’s own record (HR-1)', () => {
+  const root: AuthenticatedUser = { ...hr, role: 'SUPER_ADMIN' as never };
+
+  it('refuses a bonus and a deduction for yourself, naming what was refused, and writes nothing', async () => {
+    const { bonuses, deductions, svc } = make('hr-1');
+    await expect(svc.addBonus(hr, bonusInput)).rejects.toThrow(ForbiddenException);
+    await expect(svc.addBonus(hr, bonusInput)).rejects.toThrow(
+      'Anda tidak boleh menambah bonus Anda sendiri',
+    );
+    await expect(svc.addDeduction(hr, deductionInput)).rejects.toThrow(
+      'Anda tidak boleh menambah potongan Anda sendiri',
+    );
+    expect(bonuses.rows).toHaveLength(0);
+    expect(deductions.rows).toHaveLength(0);
+  });
+
+  it('refuses deleting your own bonus or deduction, and leaves the rows alone', async () => {
+    const { bonuses, deductions, svc } = make('hr-1');
+    bonuses.rows.push({ id: 'b-1', employeeId: 'e1', periodMonth: '2026-07' } as unknown as Bonus);
+    deductions.rows.push({ id: 'd-1', employeeId: 'e1', periodMonth: '2026-07' } as unknown as Deduction);
+    await expect(svc.removeBonus(hr, 'b-1')).rejects.toThrow(
+      'Anda tidak boleh menghapus bonus Anda sendiri',
+    );
+    await expect(svc.removeDeduction(hr, 'd-1')).rejects.toThrow(
+      'Anda tidak boleh menghapus potongan Anda sendiri',
+    );
+    expect(bonuses.rows).toHaveLength(1);
+    expect(deductions.rows).toHaveLength(1);
+  });
+
+  it('has no exception for a SUPER_ADMIN', async () => {
+    const { bonuses, deductions, svc } = make('hr-1');
+    await expect(svc.addBonus(root, bonusInput)).rejects.toThrow(ForbiddenException);
+    await expect(svc.addDeduction(root, deductionInput)).rejects.toThrow(ForbiddenException);
+    expect(bonuses.rows).toHaveLength(0);
+    expect(deductions.rows).toHaveLength(0);
+  });
+
+  it('still lets the same caller work on somebody else’s record', async () => {
+    const { bonuses, deductions, svc } = make('hr-1');
+    await svc.addBonus(hr, { ...bonusInput, employeeId: 'e2' });
+    await svc.addDeduction(root, { ...deductionInput, employeeId: 'e2' });
+    expect(bonuses.rows).toHaveLength(1);
+    expect(deductions.rows).toHaveLength(1);
+  });
+
+  it('a deductions file fails the caller’s own row and still writes the rest', async () => {
+    const { deductions, svc } = make('hr-1');
+    const out = await svc.importDeductions(hr, [
+      { employeeCode: 'E-1', type: 'MANUAL' as DeductionType, amount: 1_000, periodMonth: '2026-07' },
+      { employeeCode: 'E-2', type: 'MANUAL' as DeductionType, amount: 2_000, periodMonth: '2026-07' },
+    ]);
+    expect(out).toMatchObject({ created: 1, failed: 1 });
+    expect(out.results[0]).toMatchObject({
+      status: 'failed',
+      message: 'Anda tidak boleh menambah potongan Anda sendiri',
+    });
+    expect(deductions.rows).toHaveLength(1);
+    expect(deductions.rows[0]).toMatchObject({ employeeId: 'e2' });
   });
 });

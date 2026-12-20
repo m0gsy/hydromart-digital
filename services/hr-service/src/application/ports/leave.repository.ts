@@ -41,6 +41,16 @@ export interface LeaveListFilter {
 
 export interface LeaveRepository {
   create(data: LeaveRequestWrite): Promise<LeaveRequest>;
+  /**
+   * HR-8: files the request unless this employee already has one in `holding` over any of the same
+   * days, and answers null (nothing written) when they do. The check and the insert are ONE
+   * transaction behind an advisory lock on the employee: read and write apart, two submits racing
+   * each saw "nothing in the way" and both landed, and the same days were approved twice.
+   */
+  createUnlessOverlapping(
+    data: LeaveRequestWrite,
+    holding: readonly LeaveStatus[],
+  ): Promise<LeaveRequest | null>;
   findById(id: string): Promise<LeaveRequest | null>;
   /**
    * Moves a request out of `fromStatus` — and only if it is still there; null when somebody
@@ -48,6 +58,13 @@ export interface LeaveRepository {
    * passed it, both ran the settlement, and the quota was charged twice.
    */
   decide(id: string, fromStatus: LeaveStatus, decision: LeaveDecision): Promise<LeaveRequest | null>;
+  /**
+   * HR-8: `decide` for the approval itself. Under the same employee lock `createUnlessOverlapping`
+   * takes, it first checks that no OTHER request of theirs is already APPROVED over these days, and
+   * throws a 409 when one is, so two requests that got filed over the same days (before the lock
+   * existed) cannot both be approved. Null, as in `decide`, when somebody decided it first.
+   */
+  approve(id: string, fromStatus: LeaveStatus, decision: LeaveDecision): Promise<LeaveRequest | null>;
   /**
    * PG-06 — the approval queue, with the name of the person asking on every row.
    *

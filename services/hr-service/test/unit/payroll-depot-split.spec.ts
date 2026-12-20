@@ -229,12 +229,24 @@ describe('flag on', () => {
     expect(sales.depotDailyGallons).toHaveBeenCalledWith(P, '2026-09-01', '2026-09-30');
   });
 
-  it('unknown gallons at another depot invent nothing', async () => {
+  // HR-4: the day at Pekayon is judged by Pekayon's gallons. If they could not be read the day cannot
+  // be judged, and a slip written without it would be locked in once approved: refused, not invented.
+  it('unknown gallons at another depot refuse the slip rather than invent a zero day', async () => {
     const worked = [{ workDate: new Date('2026-09-17T00:00:00.000Z'), workingMinutes: 480, lateMinutes: 0, depotId: P }];
     const { svc, written, sales } = build({ salaryType: 'DAILY', presentDays: 1, worked, tiers: '100:20000', gallons: { [G]: {} } });
     sales.depotDailyGallons.mockImplementation(async (d: string) => (d === P ? (null as never) : new Map()));
+    await expect(svc.generate(USER, 'emp_1', PERIOD)).rejects.toThrow(/Data pesanan depot belum bisa dibaca/);
+    expect(written.create).toBeUndefined();
+  });
+
+  it('home gallons that could not be read do not matter when every day was worked elsewhere', async () => {
+    const worked = [{ workDate: new Date('2026-09-17T00:00:00.000Z'), workingMinutes: 480, lateMinutes: 0, depotId: P }];
+    const { svc, written, sales } = build({ salaryType: 'DAILY', presentDays: 1, worked, tiers: '100:20000' });
+    sales.depotDailyGallons.mockImplementation(async (d: string) =>
+      d === P ? new Map([['2026-09-17', 150]]) : (null as never),
+    );
     await svc.generate(USER, 'emp_1', PERIOD);
-    expect(written.create!.items.some((i) => i.label.startsWith('Bonus target'))).toBe(false);
+    expect(written.create!.items.find((i) => i.label.startsWith('Bonus target'))).toMatchObject({ amount: 20_000 });
   });
 
   it('regenerating replaces the split', async () => {
@@ -278,5 +290,31 @@ describe('the payroll batch', () => {
     await off.svc.generateBatch(USER, G, PERIOD);
     const offCall = (off.svc as unknown as { employees: { list: jest.Mock } }).employees.list.mock.calls[0];
     expect(offCall[1].byHome).toBe(false);
+  });
+
+  // HR-4: whoever's order figures could not be read is named in the failed list with the way out
+  // (generate again), and no slip is written for them.
+  it('lists an employee whose order data could not be read as failed, and writes nothing for them', async () => {
+    const worked = [{ workDate: new Date('2026-09-17T00:00:00.000Z'), workingMinutes: 480, lateMinutes: 0, depotId: P }];
+    const { svc, written, sales } = build({ salaryType: 'DAILY', presentDays: 1, worked, tiers: '100:20000' });
+    sales.depotDailyGallons.mockImplementation(async (d: string) => (d === P ? (null as never) : new Map()));
+    (svc as unknown as { employees: { list: jest.Mock } }).employees.list.mockResolvedValue({
+      rows: [{ id: 'emp_1', fullName: 'Budi' }],
+      total: 1,
+      page: 1,
+      pageSize: 500,
+    });
+
+    const out = await svc.generateBatch(USER, G, PERIOD);
+
+    expect(out.generated).toBe(0);
+    expect(out.failed).toEqual([
+      {
+        employeeId: 'emp_1',
+        name: 'Budi',
+        reason: expect.stringMatching(/Data pesanan depot belum bisa dibaca.*Buat ulang/),
+      },
+    ]);
+    expect(written.create).toBeUndefined();
   });
 });

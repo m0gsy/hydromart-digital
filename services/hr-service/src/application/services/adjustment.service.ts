@@ -9,9 +9,13 @@ import {
   DeductionRepository,
 } from '../ports/adjustment.repository';
 import { PAYROLL_REPOSITORY, PayrollRepository } from '../ports/payroll.repository';
+import { assertNotSelf } from './assert-not-self';
 import { EmployeeService } from './employee.service';
 
-/** Bonus + deduction entry (both feed the payroll engine). Depot-checked via the employee. */
+/**
+ * Bonus + deduction entry (both feed the payroll engine). Depot-checked via the employee, and
+ * (HR-1) never on the caller's own record, whatever their role: nobody sets their own pay.
+ */
 @Injectable()
 export class AdjustmentService {
   constructor(
@@ -53,7 +57,8 @@ export class AdjustmentService {
       note?: string;
     },
   ): Promise<Bonus> {
-    await this.employees.getById(user, input.employeeId); // 404 + depot check
+    const employee = await this.employees.getById(user, input.employeeId); // 404 + depot check
+    assertNotSelf(user, employee, undefined, 'menambah bonus'); // HR-1
     await this.assertPeriodOpen(input.employeeId, input.periodMonth);
     return this.bonuses.create({
       employeeId: input.employeeId,
@@ -84,7 +89,8 @@ export class AdjustmentService {
       note?: string;
     },
   ): Promise<Deduction> {
-    await this.employees.getById(user, input.employeeId);
+    const employee = await this.employees.getById(user, input.employeeId);
+    assertNotSelf(user, employee, undefined, 'menambah potongan'); // HR-1
     await this.assertPeriodOpen(input.employeeId, input.periodMonth);
     return this.deductions.create({
       employeeId: input.employeeId,
@@ -139,7 +145,8 @@ export class AdjustmentService {
   async removeBonus(user: AuthenticatedUser, id: string): Promise<void> {
     const row = await this.bonuses.findById(id);
     if (!row) throw new NotFoundException('Bonus tidak ditemukan');
-    await this.employees.getById(user, row.employeeId); // 404 + depot check
+    const employee = await this.employees.getById(user, row.employeeId); // 404 + depot check
+    assertNotSelf(user, employee, undefined, 'menghapus bonus'); // HR-1
     await this.assertPeriodOpen(row.employeeId, row.periodMonth);
     await this.bonuses.delete(id);
   }
@@ -148,7 +155,8 @@ export class AdjustmentService {
   async removeDeduction(user: AuthenticatedUser, id: string): Promise<void> {
     const row = await this.deductions.findById(id);
     if (!row) throw new NotFoundException('Potongan tidak ditemukan');
-    await this.employees.getById(user, row.employeeId);
+    const employee = await this.employees.getById(user, row.employeeId);
+    assertNotSelf(user, employee, undefined, 'menghapus potongan'); // HR-1
     await this.assertPeriodOpen(row.employeeId, row.periodMonth);
     await this.deductions.delete(id);
   }

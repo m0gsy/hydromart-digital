@@ -205,6 +205,23 @@ describe('CA-1-63 / CA-1-64 the employee detail', () => {
             toValue: null,
             effectiveDate: '2026-08-02T00:00:00.000Z',
           },
+          // HR-6: the salary account, as hr-service logs it (the number already masked).
+          {
+            id: 'h3',
+            employeeId: 'e1',
+            changeType: 'bankName',
+            fromValue: { value: 'BCA' },
+            toValue: { value: 'Mandiri' },
+            effectiveDate: '2026-08-03T00:00:00.000Z',
+          },
+          {
+            id: 'h4',
+            employeeId: 'e1',
+            changeType: 'bankAccount',
+            fromValue: { value: '••••7890' },
+            toValue: { value: '••••3210' },
+            effectiveDate: '2026-08-03T00:00:00.000Z',
+          },
         ]);
       if (u.includes('/employees/e1')) return Promise.resolve(EMPLOYEE);
       return Promise.resolve([]);
@@ -224,6 +241,16 @@ describe('CA-1-63 / CA-1-64 the employee detail', () => {
     await waitFor(() =>
       expect(screen.getByText('hrFix.map.historyChange.monthlyRate')).toBeTruthy(),
     );
+  });
+
+  // HR-6: a redirected wage is on the history, so it must read "Nomor rekening", not "bankAccount".
+  it('names the salary account fields and shows the masked number as sent', async () => {
+    render(<EmployeeDetailPage />);
+    await waitFor(() => expect(screen.getByText('hrFix.map.historyChange.bankName')).toBeTruthy());
+    expect(screen.getByText('hrFix.map.historyChange.bankAccount')).toBeTruthy();
+    expect(screen.queryByText('bankName')).toBeNull();
+    expect(screen.queryByText('bankAccount')).toBeNull();
+    expect(document.body.textContent).toContain('••••7890 → ••••3210');
   });
 
   it('falls back to the raw name for a field nobody has mapped yet', async () => {

@@ -116,10 +116,15 @@ class FakeRepo implements ShiftRepository {
   }
 }
 
-function make() {
+/** `selfOf`: the login behind employee e1, i.e. the caller's own record (HR-1). */
+function make(selfOf: string | null = null) {
   const repo = new FakeRepo();
   const employees = {
-    getById: jest.fn(async (_u: AuthenticatedUser, id: string) => ({ id, depotId: DEPOT_A })),
+    getById: jest.fn(async (_u: AuthenticatedUser, id: string) => ({
+      id,
+      depotId: DEPOT_A,
+      authSubjectId: id === 'e1' ? selfOf : null,
+    })),
   } as unknown as EmployeeService;
   return { repo, employees, svc: new ShiftService(repo, employees) };
 }
@@ -345,6 +350,22 @@ describe('ShiftService rotations & assignments (C3)', () => {
     await expect(
       svc.assign(hr, { employeeId: 'e1', shiftId: s.id, effectiveFrom: 'besok-pagi' }),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  // HR-1: the shift decides who is late and which days pay overtime, so nobody sets their own,
+  // whatever their role.
+  it('refuses to put the caller on a shift themselves, a SUPER_ADMIN included, and writes nothing', async () => {
+    const { svc, repo } = make('hr-1');
+    const s = await shift(svc);
+    const own = { employeeId: 'e1', shiftId: s.id, effectiveFrom: '2026-08-01' };
+    await expect(svc.assign(hr, own)).rejects.toThrow('Anda tidak boleh mengatur shift Anda sendiri');
+    await expect(svc.assign({ ...hr, role: 'SUPER_ADMIN' as never }, own)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(repo.assignments).toHaveLength(0);
+    // The same caller still rosters everybody else.
+    await svc.assign(hr, { ...own, employeeId: 'e2' });
+    expect(repo.assignments).toHaveLength(1);
   });
 });
 

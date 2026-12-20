@@ -215,6 +215,11 @@ export interface Payroll {
   approvedAt: string | null;
   paidAt: string | null;
   createdAt: string;
+  /**
+   * HR-3: the version of the slip this screen shows. Approving sends it back as `seenUpdatedAt`,
+   * so a slip regenerated since is refused (409 STALE_WRITE) instead of approved unseen.
+   */
+  updatedAt: string;
   items?: PayrollItem[];
 }
 
@@ -711,6 +716,9 @@ export const HISTORY_CHANGE_LABEL: Record<string, string> = {
   dailyRate: 'hrFix.map.historyChange.dailyRate',
   monthlyRate: 'hrFix.map.historyChange.monthlyRate',
   depotId: 'hrFix.map.historyChange.depotId',
+  // HR-6: where the pay goes is tracked like the wage; the account arrives masked from the service.
+  bankName: 'hrFix.map.historyChange.bankName',
+  bankAccount: 'hrFix.map.historyChange.bankAccount',
 };
 
 /** The label for one history row, falling back to the raw field name. */

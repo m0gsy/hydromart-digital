@@ -1026,6 +1026,7 @@ export type NotificationEvent =
   | 'HR_ANNOUNCEMENT'
   | 'PAYSLIP_READY'
   | 'ATTENDANCE_LATE'
+  | 'HR_BANK_ACCOUNT_CHANGED'
   | 'BROADCAST';
 
 /**
@@ -1089,6 +1090,7 @@ export const OPS_EVENTS = [
   'SHIFT_REMINDER',
   'PAYSLIP_READY',
   'ATTENDANCE_LATE',
+  'HR_BANK_ACCOUNT_CHANGED',
 ] as const satisfies readonly NotificationEvent[];
 
 // A row from the customer's notification feed (crm-service audit trail).

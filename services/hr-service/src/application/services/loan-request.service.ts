@@ -15,7 +15,7 @@ import {
   localDayKey,
 } from '@hydromart/platform';
 
-import { Loan, LoanRequest } from '../../../prisma/generated/client';
+import { LoanRequest } from '../../../prisma/generated/client';
 import {
   LOAN_REQUEST_REPOSITORY,
   loanNoteFor,
@@ -429,24 +429,38 @@ export class LoanRequestService {
     });
     if (!claimed) throw new ConflictException('Pengajuan ini sudah diputuskan.');
 
-    let loan: Loan;
+    let loanId: string;
     try {
-      loan = await this.loans.create(user, {
-        employeeId: request.employeeId,
-        principal: Number(request.amount),
-        installmentAmount: installmentAmount as number,
-        startPeriod: input.startPeriod,
-        note: loanNoteFor(id),
-      });
+      loanId = (
+        await this.loans.create(user, {
+          employeeId: request.employeeId,
+          principal: Number(request.amount),
+          installmentAmount: installmentAmount as number,
+          startPeriod: input.startPeriod,
+          note: loanNoteFor(id),
+        })
+      ).id;
     } catch (error) {
-      await this.repo.reopen(id).catch((reopenError) =>
-        this.logger.error(
-          `Kasbon request ${id} is APPROVED but its loan failed and it could not be reopened: ${(reopenError as Error).message}`,
-        ),
+      /*
+       * HR-9: `create` can fail AFTER its row committed (the reply lost on the way back). Reopening
+       * then lets the next approval create a second loan, and the employee is deducted twice. So
+       * look for this approval's loan first, the way the sweep does, and link it instead.
+       */
+      const committed = await this.repo.findLoanForApproval(id).catch(() => null);
+      if (!committed) {
+        await this.repo.reopen(id).catch((reopenError) =>
+          this.logger.error(
+            `Kasbon request ${id} is APPROVED but its loan failed and it could not be reopened: ${(reopenError as Error).message}`,
+          ),
+        );
+        throw error;
+      }
+      this.logger.warn(
+        `Kasbon request ${id}: creating the loan failed (${(error as Error).message}) but loan ${committed} exists; linked, not reopened`,
       );
-      throw error;
+      loanId = committed;
     }
-    const decided = await this.repo.attachLoan(id, loan.id);
+    const decided = await this.repo.attachLoan(id, loanId);
     await this.notifyApplicant(decided, employee.fullName, employee.phone, employee.authSubjectId);
     return decided;
   }

@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AuthenticatedUser } from '@hydromart/platform';
 
 import { Attendance, Employee } from '../../prisma/generated/client';
@@ -22,7 +22,7 @@ const row = {
   checkOutAt: null,
 } as Attendance;
 
-function build() {
+function build(person: Employee = employee) {
   const adjustments: { before: unknown; after: unknown; reason: string }[] = [];
   let lastUpsert: ManualAttendanceInput | undefined;
   const repo = {
@@ -35,7 +35,7 @@ function build() {
     recordAdjustment: async (d: { before: unknown; after: unknown; reason: string }) =>
       void adjustments.push(d),
   } as unknown as AttendanceRepository;
-  const employees = { findById: async () => employee } as unknown as EmployeeRepository;
+  const employees = { findById: async () => person } as unknown as EmployeeRepository;
   const svc = new AttendanceService(repo, {} as never, {} as never, employees, {} as never);
   return { svc, adjustments, upsert: () => lastUpsert };
 }
@@ -233,5 +233,124 @@ describe('AttendanceService manual override', () => {
     expect(out.status).toBe('HOLIDAY');
     expect(upsert()?.employeeId).toBe('e1');
     expect(adjustments).toHaveLength(1);
+  });
+
+  // HR-1: a day's status and times are what a slip is made of, so nobody corrects or fills in
+  // their OWN attendance, whatever their role. `user.sub` ('hr') is the login behind this employee.
+  describe('never the caller’s own attendance (HR-1)', () => {
+    const mine = { ...employee, authSubjectId: 'hr' } as Employee;
+    const root: AuthenticatedUser = { ...user, role: 'SUPER_ADMIN' as never };
+
+    it('refuses to correct it, a SUPER_ADMIN included, and writes nothing', async () => {
+      const { svc, adjustments, upsert } = build(mine);
+      await expect(svc.adjust(user, 'a1', { status: 'LEAVE', reason: 'x' })).rejects.toThrow(
+        'Anda tidak boleh mengoreksi absensi Anda sendiri',
+      );
+      await expect(svc.adjust(root, 'a1', { status: 'LEAVE', reason: 'x' })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(upsert()).toBeUndefined();
+      expect(adjustments).toHaveLength(0);
+    });
+
+    it('refuses a manual entry for it, a SUPER_ADMIN included, and writes nothing', async () => {
+      const { svc, adjustments, upsert } = build(mine);
+      const input = { employeeId: 'e1', workDate: '2026-07-02', status: 'HOLIDAY' as const, reason: 'x' };
+      await expect(svc.createManual(user, input)).rejects.toThrow(
+        'Anda tidak boleh mengisi absensi manual Anda sendiri',
+      );
+      await expect(svc.createManual(root, input)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(upsert()).toBeUndefined();
+      expect(adjustments).toHaveLength(0);
+    });
+
+    it('still lets the same caller correct and fill in somebody else’s', async () => {
+      const { svc, upsert } = build({ ...mine, authSubjectId: 'somebody-else' } as Employee);
+      await svc.adjust(user, 'a1', { status: 'LEAVE', reason: 'cuti disetujui' });
+      expect(upsert()?.status).toBe('LEAVE');
+      await svc.createManual(root, { employeeId: 'e1', workDate: '2026-07-02', status: 'HOLIDAY', reason: 'x' });
+      expect(upsert()?.status).toBe('HOLIDAY');
+    });
+  });
+});
+
+/*
+ * HR-2, the manual path: HR_MAX_SHIFT_HOURS holds a counted day whose shift is longer than the cap
+ * until HR decides. A correction that moves the times and leaves a day that long is held the same
+ * way, so one mistyped date cannot pay a day of overtime; naming the status is HR deciding.
+ */
+describe('AttendanceService.adjust past the shift cap (HR-2)', () => {
+  const IN = '2026-07-01T01:00:00.000Z';
+  const after = (hours: number, minutes = 0) =>
+    new Date(Date.parse(IN) + (hours * 60 + minutes) * 60_000).toISOString();
+  const day = (over: Partial<Attendance>) =>
+    ({ ...row, status: 'PRESENT', checkInAt: new Date(IN), ...over }) as Attendance;
+  const make = (existing: Attendance) => {
+    let last: ManualAttendanceInput | undefined;
+    const repo = {
+      findById: async () => existing,
+      upsertManual: async (i: ManualAttendanceInput) => {
+        last = i;
+        return { ...existing, status: i.status } as Attendance;
+      },
+      recordAdjustment: async () => undefined,
+    } as unknown as AttendanceRepository;
+    const employees = { findById: async () => employee } as unknown as EmployeeRepository;
+    const svc = new AttendanceService(repo, {} as never, {} as never, employees, {
+      maxShiftHours: 18,
+    } as never);
+    return { svc, last: () => last };
+  };
+
+  it('holds a counted day whose corrected check-out makes the shift longer than the cap', async () => {
+    const { svc, last } = make(day({}));
+    const out = await svc.adjust(user, 'a1', { reason: 'salah tanggal', checkOutAt: after(18, 1) });
+    expect(last()).toMatchObject({ status: 'PENDING', workingMinutes: 1081 });
+    expect(out.status).toBe('PENDING');
+  });
+
+  it('lets exactly the cap, and anything shorter, keep the day’s status', async () => {
+    const exact = make(day({}));
+    await exact.svc.adjust(user, 'a1', { reason: 'x', checkOutAt: after(18) });
+    expect(exact.last()).toMatchObject({ status: 'PRESENT', workingMinutes: 1080 });
+
+    const late = make(day({ status: 'LATE' }));
+    await late.svc.adjust(user, 'a1', { reason: 'x', checkOutAt: after(9) });
+    expect(late.last()).toMatchObject({ status: 'LATE', workingMinutes: 540 });
+  });
+
+  it('holds a LATE day too', async () => {
+    const { svc, last } = make(day({ status: 'LATE' }));
+    await svc.adjust(user, 'a1', { reason: 'x', checkOutAt: after(20) });
+    expect(last()?.status).toBe('PENDING');
+  });
+
+  it('does not override a status HR names itself: that is their decision', async () => {
+    const { svc, last } = make(day({}));
+    await svc.adjust(user, 'a1', { reason: 'shift malam 19 jam, benar', status: 'PRESENT', checkOutAt: after(19) });
+    expect(last()).toMatchObject({ status: 'PRESENT', workingMinutes: 1140 });
+  });
+
+  it('leaves a day that is not counted as it is: PENDING already waits, ABSENT stays rejected', async () => {
+    const pending = make(day({ status: 'PENDING' }));
+    await pending.svc.adjust(user, 'a1', { reason: 'x', checkOutAt: after(20) });
+    expect(pending.last()?.status).toBe('PENDING');
+
+    const absent = make(day({ status: 'ABSENT' }));
+    await absent.svc.adjust(user, 'a1', { reason: 'x', checkOutAt: after(20) });
+    expect(absent.last()?.status).toBe('ABSENT');
+  });
+
+  it('resolves a held day: HR sets the true check-out and the status, and the minutes follow', async () => {
+    const { svc, last } = make(day({ status: 'PENDING', checkOutAt: new Date(after(23)) }));
+    await svc.adjust(user, 'a1', { reason: 'lupa absen pulang', status: 'PRESENT', checkOutAt: after(9) });
+    expect(last()).toMatchObject({ status: 'PRESENT', workingMinutes: 540 });
+  });
+
+  it('asks nothing of a patch that moves no time', async () => {
+    const { svc, last } = make(day({ checkOutAt: new Date(after(20)) }));
+    await svc.adjust(user, 'a1', { reason: 'x', lateMinutes: 5 });
+    expect(last()?.status).toBe('PRESENT');
+    expect(last()?.workingMinutes).toBeUndefined();
   });
 });

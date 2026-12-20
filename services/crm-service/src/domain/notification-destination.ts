@@ -175,6 +175,9 @@ export function destinationFor(
       return vars.payrollId ? withId('/hr/me/payroll/detail', vars.payrollId) : '/hr/me/payroll';
     case NotificationEvent.ATTENDANCE_LATE:
       return '/hr/me/attendance';
+    // HR-6: no self-service page shows the salary account, so the tap opens the employee's own HR hub.
+    case NotificationEvent.HR_BANK_ACCOUNT_CHANGED:
+      return '/hr/me';
     // The reminder is about punching in, so it opens the check-in screen.
     case NotificationEvent.SHIFT_REMINDER:
       return '/hr/me/check-in';

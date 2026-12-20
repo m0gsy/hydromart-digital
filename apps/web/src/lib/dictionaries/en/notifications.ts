@@ -87,6 +87,7 @@ export const notifications = {
     LEAVE_REJECTED: 'Leave rejected',
     PAYSLIP_READY: 'Payslip ready',
     ATTENDANCE_LATE: 'Late check-in',
+    HR_BANK_ACCOUNT_CHANGED: 'Salary account changed',
     HR_ANNOUNCEMENT: 'HR announcement',
   } satisfies Record<NotificationEvent, string>,
 };

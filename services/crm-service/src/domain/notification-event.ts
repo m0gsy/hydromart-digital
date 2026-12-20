@@ -247,6 +247,10 @@ export enum NotificationEvent {
   PAYSLIP_READY = 'PAYSLIP_READY',
   // To the employee only: their check-in was recorded late. Tokens: {{name}}, {{minutes}}, {{date}}.
   ATTENDANCE_LATE = 'ATTENDANCE_LATE',
+  // HR-6: to the employee only, whoever made the change (HR or the employee themselves): the salary
+  // account on file was changed. Tokens: {{bank}}, {{account}}. The account arrives masked (last
+  // four digits), so the notice can never become a place the full number is stored.
+  HR_BANK_ACCOUNT_CHANGED = 'HR_BANK_ACCOUNT_CHANGED',
   // Marketing broadcast (Module 12). The one event whose copy is NOT owned here: staff
   // author the whole message in the HQ broadcast console, so the template is a bare
   // passthrough. It still goes through the same path as every other notification — an
@@ -355,6 +359,9 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
     'Halo {{name}}, slip gaji {{period}} sudah tersedia. Buka menu Gaji saya untuk melihatnya.',
   [NotificationEvent.ATTENDANCE_LATE]:
     'Halo {{name}}, absen masuk Anda pada {{date}} tercatat terlambat {{minutes}} menit.',
+  // Names both fields whatever changed: a change to the number alone still reads whole.
+  [NotificationEvent.HR_BANK_ACCOUNT_CHANGED]:
+    'Rekening gaji Anda diubah. Bank: {{bank}}, nomor rekening: {{account}}. Jika Anda tidak meminta perubahan ini, segera hubungi HR.',
   [NotificationEvent.ORDER_CONFIRMED]:
     'Halo {{name}}! Pesanan {{orderNumber}} sudah kami konfirmasi dan sedang kami siapkan. Terima kasih sudah memesan di Hydromart 💧',
   [NotificationEvent.ORDER_ON_DELIVERY]:
@@ -502,10 +509,12 @@ export const OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.LOAN_REQUEST_APPROVED,
   NotificationEvent.LOAN_REQUEST_REJECTED,
   NotificationEvent.HR_ANNOUNCEMENT,
-  // Personal to the employee (salary period, their own lateness): see PERSONAL_OPS_EVENTS.
+  // Personal to the employee (salary period, their own lateness, their salary account): see
+  // PERSONAL_OPS_EVENTS.
   NotificationEvent.SHIFT_REMINDER,
   NotificationEvent.PAYSLIP_READY,
   NotificationEvent.ATTENDANCE_LATE,
+  NotificationEvent.HR_BANK_ACCOUNT_CHANGED,
 ];
 
 /**
@@ -640,6 +649,8 @@ export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.SHIFT_REMINDER,
   NotificationEvent.PAYSLIP_READY,
   NotificationEvent.ATTENDANCE_LATE,
+  // HR-6: the masked salary account belongs to its employee alone, never to a depot's feed.
+  NotificationEvent.HR_BANK_ACCOUNT_CHANGED,
   // AI-9: counts for one recipient, shown to that recipient only.
   NotificationEvent.MORNING_SUMMARY,
   // AI-7c: one person who can grant AI access; the request names a requester, so for them only.
@@ -757,6 +768,8 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
     'Hi {{name}}, your {{period}} payslip is ready. Open My Payroll to view it.',
   [NotificationEvent.ATTENDANCE_LATE]:
     'Hi {{name}}, your check-in on {{date}} was recorded {{minutes}} minutes late.',
+  [NotificationEvent.HR_BANK_ACCOUNT_CHANGED]:
+    'Your salary account was changed. Bank: {{bank}}, account number: {{account}}. If you did not ask for this change, contact HR right away.',
   [NotificationEvent.ORDER_CONFIRMED]:
     'Hi {{name}}! Order {{orderNumber}} is confirmed and we are preparing it. Thank you for ordering from Hydromart 💧',
   [NotificationEvent.ORDER_ON_DELIVERY]:

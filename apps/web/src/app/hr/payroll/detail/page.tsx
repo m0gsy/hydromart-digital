@@ -58,16 +58,29 @@ export default function PayrollDetailPage() {
    * left the bank. Neither has an undo on this screen, and the two sit side by side in
    * the same place, so a mis-tap on a phone is one pixel of travel from the right button.
    */
-  async function act(path: string, ok: string, question: string, confirmLabel: string) {
+  async function act(
+    path: string,
+    ok: string,
+    question: string,
+    confirmLabel: string,
+    body?: unknown,
+  ) {
     if (!(await confirm({ title: confirmLabel, message: question, tone: 'primary', confirmLabel })))
       return;
     setBusy(true);
     try {
-      await api.post(path, undefined, true);
+      await api.post(path, body, true);
       toast(ok);
       reload();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('hrFix.payrollDetail.failed'), 'error');
+      if (e instanceof ApiError && e.code === 'STALE_WRITE') {
+        // HR-3: the slip changed after this screen loaded it. Showing it again IS the answer: what
+        // was about to be approved is no longer what was on screen.
+        toast(t('hrFix.payrollDetail.approveStale'), 'error');
+        reload();
+      } else {
+        toast(e instanceof ApiError ? e.message : t('hrFix.payrollDetail.failed'), 'error');
+      }
     } finally {
       setBusy(false);
     }
@@ -313,6 +326,8 @@ export default function PayrollDetailPage() {
                       })
                     : t('hrFix.payrollDetail.approveConfirm', { net: formatIDR(Number(p.net)) }),
                   t('hrFix.payrollDetail.approve'),
+                  // HR-3: approve what is on screen, not whatever the slip has become since.
+                  { seenUpdatedAt: p.updatedAt },
                 )
               }
               loading={busy}

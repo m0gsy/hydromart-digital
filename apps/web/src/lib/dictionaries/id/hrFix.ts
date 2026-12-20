@@ -93,6 +93,8 @@ export const hrFix = {
       dailyRate: 'Upah harian',
       monthlyRate: 'Gaji bulanan',
       depotId: 'Depot',
+      bankName: 'Nama bank',
+      bankAccount: 'Nomor rekening',
     },
     salaryType: { DAILY: 'Harian', MONTHLY: 'Bulanan' },
     bonusType: {
@@ -2270,6 +2272,8 @@ export const hrFix = {
       'Masih ada {n} bulan sebelumnya di tahun ini yang belum disetujui, jadi PPh 21 Desember dihitung tanpa bulan itu dan bisa kurang. Setujui bulan-bulan itu, lalu buat ulang slip Desember.',
     approveConfirmPending:
       'Setujui pembayaran {net}? Masih ada {n} hari kehadiran yang belum diputuskan; selisihnya harus dicatat di periode berikutnya.',
+    approveStale:
+      'Slip ini sudah berubah sejak Anda membukanya, jadi belum disetujui. Layar dimuat ulang — periksa angkanya, lalu setujui lagi kalau sudah sesuai.',
     failed: 'Gagal',
     downloadFailed: 'Gagal unduh',
     netPay: 'Gaji Bersih (Net)',

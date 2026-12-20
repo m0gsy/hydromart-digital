@@ -105,6 +105,7 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   SHIFT_REMINDER: 'hr',
   PAYSLIP_READY: 'hr',
   ATTENDANCE_LATE: 'hr',
+  HR_BANK_ACCOUNT_CHANGED: 'hr',
 };
 
 /** Pure: apply the chip filter. `read` decides unread-ness (server receipt + local overlay). */

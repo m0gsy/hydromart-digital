@@ -476,6 +476,21 @@ describe('F8 — an ops alert that can wake somebody', () => {
       expect(pushDisabled).not.toHaveBeenCalled();
       expect(sent).toEqual(['emp-1']);
     });
+
+    // HR-6: a changed salary account is a security notice, so no preference may mute it.
+    it('never filters the notice that the salary account changed', async () => {
+      const pushDisabled = jest.fn(async (_ids: string[], _toggle: string) => new Set(['emp-1']));
+      const { service, sent } = buildWithPrefs(pushDisabled);
+      await service.notify(
+        NotificationEvent.HR_BANK_ACCOUNT_CHANGED,
+        '+628000000000',
+        { bank: 'BCA', account: '••••7890' },
+        'emp-1',
+      );
+      await flush();
+      expect(pushDisabled).not.toHaveBeenCalled();
+      expect(sent).toEqual(['emp-1']);
+    });
   });
 
   describe('supervisors and managers above the depot', () => {

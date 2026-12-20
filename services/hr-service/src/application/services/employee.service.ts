@@ -35,6 +35,7 @@ import {
   EmployeeRepository,
 } from '../ports/employee.repository';
 import { IDENTITY_PORT, IdentityPort, StaffRole } from '../ports/identity.port';
+import { NOTIFICATION_PORT, NotificationPort } from '../ports/notification.port';
 import { SUPERVISION_PORT, SupervisionPort } from '../ports/supervision.port';
 import { STORAGE_PORT, StoragePort } from '../ports/storage.port';
 import { HrConfigService } from '../../config/hr-config.service';
@@ -93,7 +94,21 @@ const TRACKED: readonly (keyof Employee)[] = [
   'dailyRate',
   'monthlyRate',
   'depotId',
+  // HR-6: where the pay goes. Redirecting it to another account is the quietest way to take a
+  // colleague's wage, so a change is logged with who made it (the number itself is masked below).
+  'bankName',
+  'bankAccount',
 ];
+
+/**
+ * HR-6: the history is read by many people and keeps for years, so it never holds a whole account
+ * number: the last four digits say "it changed" and "to which kind of account", nothing more. A
+ * value of four characters or fewer is hidden entirely, since showing it would show all of it.
+ */
+function maskedAccount(value: unknown): string {
+  const account = String(value).trim();
+  return `••••${account.length > 4 ? account.slice(-4) : ''}`;
+}
 
 export interface CreateEmployeeInput {
   /** Supplied only by an import carrying codes from an older system; otherwise minted here. */
@@ -188,6 +203,8 @@ export class EmployeeService {
     @Optional()
     @Inject(DEPOT_ASSIGNMENT_REPOSITORY)
     private readonly assignments?: DepotAssignmentRepository,
+    // Last again (HR-6). Absent (specs), a changed salary account is logged but nobody is told.
+    @Optional() @Inject(NOTIFICATION_PORT) private readonly notifications?: NotificationPort,
   ) {}
 
   /**
@@ -1051,7 +1068,44 @@ export class EmployeeService {
     }
 
     const history = this.diffHistory(current, data, actorId(user.sub));
-    return this.repo.update(id, data, history, depotMove?.move);
+    const updated = await this.repo.update(id, data, history, depotMove?.move);
+    // The history has a row only for a value that really changed, so a form re-saved with the same
+    // account does not wake the employee.
+    if (history.some((h) => h.changeType === 'bankName' || h.changeType === 'bankAccount')) {
+      await this.notifyBankChange(updated);
+    }
+    return updated;
+  }
+
+  /**
+   * HR-6: tell the employee their salary account changed, whoever changed it (HR, or the employee
+   * on their own record). Redirecting the pay is the quietest way to take a colleague's wage, and
+   * the person it is taken from should hear about it from the system rather than from the payslip.
+   *
+   * After the commit and fail-soft: the change is already made and logged, so a crm outage must not
+   * fail or undo it. Only the masked account goes out; the full number never leaves this service in
+   * a notice, which crm keeps in an inbox row. An employee with no login has nowhere to receive it.
+   */
+  private async notifyBankChange(employee: Employee): Promise<void> {
+    if (!this.notifications) return;
+    if (!employee.authSubjectId) {
+      this.logger.log(`Salary account of ${employee.id} changed; no login linked, no notice sent`);
+      return;
+    }
+    try {
+      await this.notifications.notify(
+        'HR_BANK_ACCOUNT_CHANGED',
+        employee.phone,
+        {
+          // Both fields every time, so a change to the number alone still reads whole.
+          bank: employee.bankName?.trim() || '-',
+          account: employee.bankAccount?.trim() ? maskedAccount(employee.bankAccount) : '-',
+        },
+        employee.authSubjectId,
+      );
+    } catch (e) {
+      this.logger.warn(`Salary account notice for ${employee.id} failed: ${(e as Error).message}`);
+    }
   }
 
   /**
@@ -1233,10 +1287,12 @@ export class EmployeeService {
       // Decimal/Date compare by string so a value-equal update logs nothing.
       if (before != null && String(before) === String(next)) continue;
       if (before == null && next == null) continue;
+      // Equality above is on the real values, so two accounts ending in the same four digits still log.
+      const shown = (v: unknown): string => (field === 'bankAccount' ? maskedAccount(v) : String(v));
       rows.push({
         changeType: String(field),
-        fromValue: before == null ? Prisma.JsonNull : { value: String(before) },
-        toValue: next == null ? Prisma.JsonNull : { value: String(next) },
+        fromValue: before == null ? Prisma.JsonNull : { value: shown(before) },
+        toValue: next == null ? Prisma.JsonNull : { value: shown(next) },
         effectiveDate: this.businessDate(),
         createdBy: actor,
       });

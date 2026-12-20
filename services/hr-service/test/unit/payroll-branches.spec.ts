@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AuthenticatedUser } from '@hydromart/platform';
 
 // pdfkit is a runtime dep not installed in dev/CI node_modules — virtual-mock it so slip()
@@ -93,9 +93,13 @@ class FakePayrollRepo implements PayrollRepository {
     // PG-01: rows carry the name of the person they pay.
     return { rows: [] as (Payroll & { employeeName: string | null })[], total: 0 };
   }
-  /** What earlier payslips actually took for each loan (D4). Empty = nothing collected yet. */
+  /** What other periods' approved slips actually took for each loan (D4). Empty = nothing collected yet. */
   repaid = new Map<string, number>();
   async deductedBySourceRefBefore(): Promise<Map<string, number>> {
+    return this.repaid;
+  }
+  // HR-9: generate prices the loan line against every OTHER period, not only earlier ones.
+  async deductedBySourceRefElsewhere(): Promise<Map<string, number>> {
     return this.repaid;
   }
 }
@@ -108,7 +112,7 @@ function build(opts: {
   summary?: AttendanceSummary;
   rules?: Partial<BonusRule>[];
   loans?: Partial<Loan>[];
-  /** D4: IDR already taken for each loan id in earlier periods. */
+  /** D4: IDR already taken for each loan id by the approved slips of other periods. */
   repaid?: Record<string, number>;
   ladder?: string;
   /** Per-day absence fine; 0 (the default) means no fine line is produced at all. */
@@ -352,6 +356,52 @@ describe('PayrollService auto-bonus rules (Rule-F)', () => {
     });
     await svc.generate(user, 'e1', '2026-07');
     expect(repo.lastWrite!.totalBonus).toBe(0);
+  });
+
+  // HR-4: a sales figure that could not be read is unknown, not zero. The slip locks once it is
+  // approved, so the bonus is not skipped in silence: no slip is written until the read answers.
+  describe('a SALES rule whose figure could not be read (HR-4)', () => {
+    const salesRule = {
+      id: 'r2',
+      name: 'Bonus Sales',
+      metric: 'SALES_TOTAL',
+      op: 'GTE',
+      threshold: 1 as never,
+      rewardKind: 'FIXED',
+      rewardValue: 25_000 as never,
+    };
+    const staff = { salaryType: 'DAILY' as const, dailyRate: 100_000 as never };
+
+    it('writes no slip, and says to generate again', async () => {
+      const { repo, svc } = build({ employee: staff, rules: [salesRule], sales: null });
+      await expect(svc.generate(user, 'e1', '2026-07')).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      await expect(svc.generate(user, 'e1', '2026-07')).rejects.toThrow(
+        /Data pesanan depot belum bisa dibaca.*slip 2026-07 belum dibuat.*Buat ulang/,
+      );
+      expect(repo.lastWrite).toBeUndefined();
+    });
+
+    it('still generates a month with no sales: 0 is an answer, the rule is simply not met', async () => {
+      const { repo, svc } = build({
+        employee: staff,
+        rules: [{ ...salesRule, threshold: 1_000_000 as never }],
+        sales: 0,
+      });
+      await svc.generate(user, 'e1', '2026-07');
+      expect(repo.lastWrite!.totalBonus).toBe(0);
+    });
+
+    it('needs no read for somebody with no depot to attribute sales to', async () => {
+      const { repo, svc } = build({
+        employee: { ...staff, depotId: null },
+        rules: [salesRule],
+        sales: null,
+      });
+      await svc.generate(user, 'e1', '2026-07');
+      expect(repo.lastWrite!.totalBonus).toBe(0);
+    });
   });
 });
 

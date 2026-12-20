@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import { AuthenticatedUser } from '@hydromart/platform';
 
 import { Employee, EmploymentHistory, Prisma } from '../../prisma/generated/client';
@@ -7,6 +7,7 @@ import {
   EmployeeRepository,
   EmployeeListFilter,
 } from '../../src/application/ports/employee.repository';
+import { NotificationPort } from '../../src/application/ports/notification.port';
 import { EmployeeService } from '../../src/application/services/employee.service';
 import { fakeIdentity } from './support/identity';
 
@@ -182,7 +183,7 @@ function unlink(repo: FakeRepo, id: string): void {
   if (row) row.authSubjectId = null;
 }
 
-function make() {
+function make(notifications?: NotificationPort) {
   const repo = new FakeRepo();
   const identity = fakeIdentity();
   // depot-service's supervision table, where a reporting line lives now.
@@ -203,7 +204,16 @@ function make() {
     repo,
     identity,
     supervision,
-    svc: new EmployeeService(repo, identity, undefined, supervision),
+    svc: new EmployeeService(
+      repo,
+      identity,
+      undefined,
+      supervision,
+      undefined,
+      undefined,
+      undefined,
+      notifications,
+    ),
   };
 }
 
@@ -964,6 +974,84 @@ describe('EmployeeService (M1)', () => {
     await svc.update(hr, e.id, { position: 'Kurir', fullName: 'Budi Baru' });
     expect(repo.history).toHaveLength(0);
   });
+
+  // HR-6: where the pay goes is tracked like the wage, so redirecting it leaves a trail. The
+  // history is read widely and kept for years, so it never holds a whole account number.
+  describe('HR-6: a change of salary account', () => {
+    const banked = { ...baseInput, bankName: 'BCA', bankAccount: '1234567890' };
+    const byType = (rows: { changeType: string }[]) =>
+      Object.fromEntries(rows.map((h) => [h.changeType, h]));
+
+    it('is logged with the bank as it is and the account masked to its last four digits', async () => {
+      const { repo, svc } = make();
+      const e = await svc.create(hr, banked);
+      repo.history = [];
+      await svc.update(hr, e.id, { bankName: 'Mandiri', bankAccount: '9876543210' });
+
+      const rows = byType(repo.history);
+      expect(rows.bankName).toMatchObject({
+        fromValue: { value: 'BCA' },
+        toValue: { value: 'Mandiri' },
+      });
+      expect(rows.bankAccount).toMatchObject({
+        fromValue: { value: '••••7890' },
+        toValue: { value: '••••3210' },
+      });
+      // Neither the old nor the new number is anywhere in what was stored.
+      const stored = JSON.stringify(repo.history);
+      expect(stored).not.toContain('1234567890');
+      expect(stored).not.toContain('9876543210');
+    });
+
+    it('logs a change between two accounts that end in the same four digits', async () => {
+      const { repo, svc } = make();
+      const e = await svc.create(hr, { ...banked, bankAccount: '1111222233334444' });
+      repo.history = [];
+      await svc.update(hr, e.id, { bankAccount: '9999888877774444' });
+      // Compared on the real numbers, so the two masks being equal does not swallow the change.
+      expect(repo.history).toHaveLength(1);
+      expect(repo.history[0]).toMatchObject({
+        changeType: 'bankAccount',
+        fromValue: { value: '••••4444' },
+        toValue: { value: '••••4444' },
+      });
+    });
+
+    it('logs nothing when the same account is sent again', async () => {
+      const { repo, svc } = make();
+      const e = await svc.create(hr, banked);
+      repo.history = [];
+      await svc.update(hr, e.id, { bankName: 'BCA', bankAccount: '1234567890' });
+      expect(repo.history).toHaveLength(0);
+    });
+
+    it('logs a first account with no earlier value, and shows nothing of a short one', async () => {
+      const { repo, svc } = make();
+      const e = await svc.create(hr, baseInput);
+      repo.history = [];
+      await svc.update(hr, e.id, { bankAccount: '1234' });
+      expect(repo.history[0]).toMatchObject({ changeType: 'bankAccount', toValue: { value: '••••' } });
+      expect(repo.history[0]!.fromValue).toBe(Prisma.JsonNull);
+      // Five characters is the shortest that shows anything: the last four.
+      await svc.update(hr, e.id, { bankAccount: '12345' });
+      expect(repo.history[1]).toMatchObject({
+        fromValue: { value: '••••' },
+        toValue: { value: '••••2345' },
+      });
+    });
+
+    it('logs clearing the account, with nothing of it left', async () => {
+      const { repo, svc } = make();
+      const e = await svc.create(hr, banked);
+      repo.history = [];
+      await svc.update(hr, e.id, { bankAccount: '' });
+      expect(repo.history[0]).toMatchObject({
+        changeType: 'bankAccount',
+        fromValue: { value: '••••7890' },
+        toValue: { value: '••••' },
+      });
+    });
+  });
 });
 
 describe('EmployeeService.importMany', () => {
@@ -1625,6 +1713,117 @@ describe('EmployeeService.update self-edit guard (HR-13)', () => {
 
     await expect(svc.update(self, e.id, { dailyRate: 90_000 })).rejects.toThrow(/sendiri/);
     await expect(svc.update(self, e.id, { bankName: 'BCA' })).resolves.toBeDefined();
+  });
+});
+
+// HR-6: the person whose pay is redirected hears about it from the system, not from a payslip.
+describe('EmployeeService.update salary-account notice (HR-6)', () => {
+  const banked = { ...baseInput, bankName: 'BCA', bankAccount: '1234567890' };
+  const notifier = () => {
+    const notify = jest.fn(async (..._args: unknown[]) => undefined);
+    return { notify, port: { notify } as unknown as NotificationPort };
+  };
+  const spyOnLogger = (method: 'log' | 'warn') =>
+    jest.spyOn(Logger.prototype, method).mockImplementation(() => undefined);
+  afterEach(() => jest.restoreAllMocks());
+
+  it('tells the employee, with the account masked and the full number nowhere in it', async () => {
+    const { notify, port } = notifier();
+    const { svc } = make(port);
+    const e = await svc.create(hr, banked);
+
+    await svc.update(hr, e.id, { bankName: 'Mandiri', bankAccount: '9876543210' });
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(
+      'HR_BANK_ACCOUNT_CHANGED',
+      baseInput.phone,
+      { bank: 'Mandiri', account: '••••3210' },
+      e.authSubjectId,
+    );
+    const sent = JSON.stringify(notify.mock.calls);
+    expect(sent).not.toContain('9876543210');
+    expect(sent).not.toContain('1234567890');
+  });
+
+  it('names the bank on file when only the number changed', async () => {
+    const { notify, port } = notifier();
+    const { svc } = make(port);
+    const e = await svc.create(hr, banked);
+
+    await svc.update(hr, e.id, { bankAccount: '5555666677' });
+
+    expect(notify.mock.calls[0]![2]).toEqual({ bank: 'BCA', account: '••••6677' });
+  });
+
+  it('shows a dash for whatever was cleared rather than an empty gap', async () => {
+    const { notify, port } = notifier();
+    const { svc } = make(port);
+    const e = await svc.create(hr, banked);
+
+    await svc.update(hr, e.id, { bankName: '', bankAccount: '' });
+
+    expect(notify.mock.calls[0]![2]).toEqual({ bank: '-', account: '-' });
+  });
+
+  it('lets the employee editing their own account hear it too', async () => {
+    const { notify, port } = notifier();
+    const { svc } = make(port);
+    const e = await svc.create(hr, banked);
+    const self = { ...hr, sub: e.authSubjectId! };
+
+    await svc.update(self, e.id, { bankAccount: '9876543210' });
+
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing when the bank fields did not change', async () => {
+    const { notify, port } = notifier();
+    const { svc } = make(port);
+    const e = await svc.create(hr, banked);
+
+    await svc.update(hr, e.id, { fullName: 'Budi Baru', position: 'Operator' });
+    // Sent again unchanged: the history has no row for it, so the employee is not woken.
+    await svc.update(hr, e.id, { bankName: 'BCA', bankAccount: '1234567890' });
+
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('never fails or undoes the update when the notice cannot be sent', async () => {
+    const warn = spyOnLogger('warn');
+    const notify = jest.fn(async (..._args: unknown[]) => {
+      throw new Error('crm down');
+    });
+    const { repo, svc } = make({ notify } as unknown as NotificationPort);
+    const e = await svc.create(hr, banked);
+
+    await expect(svc.update(hr, e.id, { bankAccount: '9876543210' })).resolves.toMatchObject({
+      bankAccount: '9876543210',
+    });
+
+    expect(repo.rows[0]!.bankAccount).toBe('9876543210');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('crm down'));
+  });
+
+  it('skips an employee with no login, and logs that it did', async () => {
+    const log = spyOnLogger('log');
+    const { notify, port } = notifier();
+    const { repo, svc } = make(port);
+    const e = await svc.create(hr, banked);
+    unlink(repo, e.id);
+
+    await expect(svc.update(hr, e.id, { bankAccount: '9876543210' })).resolves.toBeDefined();
+
+    expect(notify).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('no login linked'));
+  });
+
+  it('still saves the change where no notifier is wired', async () => {
+    const { svc } = make();
+    const e = await svc.create(hr, banked);
+    await expect(svc.update(hr, e.id, { bankAccount: '9876543210' })).resolves.toMatchObject({
+      bankAccount: '9876543210',
+    });
   });
 });
 

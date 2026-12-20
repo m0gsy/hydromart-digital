@@ -267,6 +267,7 @@ describe('wave-1 events are routed where their recipient will see them', () => {
     NotificationEvent.SHIFT_REMINDER,
     NotificationEvent.PAYSLIP_READY,
     NotificationEvent.ATTENDANCE_LATE,
+    NotificationEvent.HR_BANK_ACCOUNT_CHANGED,
   ];
 
   it.each([...DEPOT, ...PERSONAL])('%s is an ops event, never a customer-inbox row', (event) => {
@@ -295,6 +296,25 @@ describe('COURIER_SHIFT_AUTO_CLOSED', () => {
 
   it('cannot be muted by the courier', () => {
     expect(STAFF_TOGGLE_FOR_EVENT[NotificationEvent.COURIER_SHIFT_AUTO_CLOSED]).toBeUndefined();
+  });
+});
+
+// HR-6: the employee hears that their salary account changed, whoever changed it.
+describe('HR_BANK_ACCOUNT_CHANGED', () => {
+  const vars = { bank: 'BCA', account: '••••7890' };
+
+  it.each(['id', 'en'] as const)('renders both fields with no token left over (%s)', (locale) => {
+    const message = renderMessage(templateFor(NotificationEvent.HR_BANK_ACCOUNT_CHANGED, locale), vars);
+    expect(message).not.toMatch(/\{\{/);
+    expect(message).toContain('BCA');
+    expect(message).toContain('••••7890');
+    expect(message).toContain(locale === 'id' ? 'hubungi HR' : 'contact HR');
+  });
+
+  it('is shown to its employee only, and an employee cannot switch it off', () => {
+    expect(OPS_EVENTS).toContain(NotificationEvent.HR_BANK_ACCOUNT_CHANGED);
+    expect(PERSONAL_OPS_EVENTS).toContain(NotificationEvent.HR_BANK_ACCOUNT_CHANGED);
+    expect(STAFF_TOGGLE_FOR_EVENT[NotificationEvent.HR_BANK_ACCOUNT_CHANGED]).toBeUndefined();
   });
 });
 
