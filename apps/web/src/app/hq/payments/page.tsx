@@ -445,7 +445,10 @@ export default function HqPaymentsPage() {
                   <span className="min-w-0">
                     <span className="truncate font-medium">{ownerName(r.franchiseOwnerId)}</span>
                     <span className="mt-0.5 block truncate text-xs text-muted">
-                      {t('hq.payments.release.requestedBy', { actor: ownerName(r.requestedBy) })}
+                      {t('hq.payments.release.requestedBy', {
+                        // A FINANCE or HQ account, not a franchise owner: the owner directory cannot name it.
+                        actor: r.requestedByName ?? t('hqFix.names.unknownUser'),
+                      })}
                     </span>
                     <Money
                       amount={r.amountAtRequest}

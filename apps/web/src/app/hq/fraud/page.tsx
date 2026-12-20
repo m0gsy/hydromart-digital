@@ -43,6 +43,10 @@ export default function HqFraudPage() {
   const chips: Filter[] = ['all', 'OPEN', 'REVIEWED', 'BLOCKED', 'CLEARED'];
   const label = (f: Filter) => (f === 'all' ? t('hq.fraud.all') : t(`hq.fraud.status.${f}`));
 
+  // The flagged thing in words: the server's label, else what kind of thing it is. Never its id.
+  const subjectOf = (r: FraudFlag) =>
+    r.entityLabel ?? t(r.entityType === 'ACCOUNT' ? 'hqFix.names.unnamedAccount' : 'hqFix.names.unnamedOrder');
+
   async function act(r: FraudFlag, action: 'review' | 'block' | 'clear') {
     // Blocking and clearing decide about a person or an account: they say why, and it is
     // kept in the audit trail. A plain review is a bookkeeping mark and stays one tap.
@@ -50,7 +54,7 @@ export default function HqFraudPage() {
     if (action !== 'review') {
       reason = await askReason({
         title: t(action === 'block' ? 'hrFix.decisionGap.fraudBlockTitle' : 'hrFix.decisionGap.fraudClearTitle'),
-        message: t('hrFix.decisionGap.fraudMessage', { subject: r.entityRef }),
+        message: t('hrFix.decisionGap.fraudMessage', { subject: subjectOf(r) }),
         label: t('hrFix.decisionGap.reason'),
         placeholder: t('hrFix.decisionGap.reasonHint'),
         confirmLabel: t(action === 'block' ? 'hrFix.decisionGap.fraudBlockConfirm' : 'hrFix.decisionGap.fraudClearConfirm'),
@@ -62,7 +66,7 @@ export default function HqFraudPage() {
     try {
       await api.post(endpoints.admin.fraud[action](r.id), reason ? { reason } : {}, true);
       const key = action === 'block' ? 'blocked' : action === 'clear' ? 'cleared' : 'reviewed';
-      toast(t(`hq.fraud.${key}`, { subject: r.entityRef }), action === 'block' ? 'error' : 'success');
+      toast(t(`hq.fraud.${key}`, { subject: subjectOf(r) }), action === 'block' ? 'error' : 'success');
       query.reload();
     } catch (err) {
       toast(err instanceof ApiError ? err.message : t('hq.fraud.saveError'), 'error');
@@ -105,7 +109,7 @@ export default function HqFraudPage() {
             <Card key={r.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-semibold">{r.entityRef}</span>
+                  <span className="font-semibold">{subjectOf(r)}</span>
                   <Chip tone="outline">{t(`hq.fraud.type.${r.entityType}`)}</Chip>
                   <Badge tone={scoreTone(r.score)}>
                     {t('hq.fraud.score')} {r.score}

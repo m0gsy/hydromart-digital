@@ -828,6 +828,54 @@ describe('PaymentService', () => {
     expect((await service.listRefundQueue({})).items[0].orderNumber).toBeNull();
   });
 
+  // The queue said who asked as eight characters of an id. HQ reads a name.
+  it('names who filed each queued refund, and never asks about a system request', async () => {
+    const budi = randomUUID();
+    const stranger = randomUUID();
+    const asked: string[][] = [];
+    const named = new PaymentService(
+      repo,
+      gateway,
+      orders,
+      buildTestConfig(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      async (ids) => {
+        asked.push(ids);
+        return new Map([[budi, 'Budi Fiktif']]);
+      },
+    );
+    const a = await paidOver(150_000);
+    await service.refund(a.id, budi, 'galon bocor');
+    const b = await paidOver(150_000);
+    await service.refund(b.id, stranger, 'galon bocor');
+    const c = await paidOver(150_000);
+    await service.refund(c.id, 'order-service', 'pesanan dibatalkan');
+    // A row from before the column existed has no requester at all.
+    const d = await paidOver(150_000);
+    await service.refund(d.id, budi, 'galon bocor');
+    repo.rows.find((r) => r.id === d.id)!.refundRequestedBy = null;
+
+    const rows = (await named.listRefundQueue({})).items;
+    const nameOf = (id: string) => rows.find((r) => r.id === id)?.refundRequestedByName;
+    expect(nameOf(d.id)).toBeNull();
+    expect(nameOf(a.id)).toBe('Budi Fiktif');
+    // Auth-service did not know this account: null, so the screen says so in words.
+    expect(nameOf(b.id)).toBeNull();
+    // A system request is not an account, and one non-UUID would make auth-service refuse the batch.
+    expect(nameOf(c.id)).toBeNull();
+    expect(asked).toEqual([expect.arrayContaining([budi, stranger])]);
+    expect(asked[0]).toHaveLength(2);
+  });
+
+  it('lists the queue with no requester names when no resolver is wired', async () => {
+    const payment = await paidOver(150_000);
+    await service.refund(payment.id, randomUUID(), 'galon bocor');
+    expect((await service.listRefundQueue({})).items[0].refundRequestedByName).toBeNull();
+  });
+
   // A second request for a refund that is already waiting on HQ used to re-queue it: the
   // promised due date (refundDueAt, what the customer was told) slid forward each time and the
   // audit trail grew a "requested" row per click. The first request is the request.

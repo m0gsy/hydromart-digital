@@ -21,6 +21,7 @@ import {
   Public,
 } from '@hydromart/platform';
 
+import { SupportTicketRecord } from '../application/ports/support-ticket.repository';
 import { SupportTicketService } from '../application/services/support-ticket.service';
 import { PdpErasedResponseDto } from './dto/responses.generated.dto';
 import {
@@ -43,6 +44,11 @@ import {
 @Controller({ path: 'tickets', version: '1' })
 export class SupportTicketsController {
   constructor(private readonly tickets: SupportTicketService) {}
+
+  /** A staff-console row: the assignee read by name, so the screen never prints an account id. */
+  private async named(row: SupportTicketRecord): Promise<SupportTicketDto> {
+    return SupportTicketDto.withNames(row, await this.tickets.assigneeNames([row]));
+  }
 
   /*
    * UU PDP item 13 — forget one person's complaints.
@@ -105,7 +111,8 @@ export class SupportTicketsController {
       priority: query.priority,
       depotRef: query.depotRef,
     });
-    return rows.map(SupportTicketDto.from);
+    const names = await this.tickets.assigneeNames(rows);
+    return rows.map((r) => SupportTicketDto.withNames(r, names));
   }
 
   /*
@@ -127,21 +134,21 @@ export class SupportTicketsController {
   @Get(':id')
   @ApiOperation({ summary: 'Get one ticket with its message thread' })
   async get(@Param('id') id: string): Promise<SupportTicketDto> {
-    return SupportTicketDto.from(await this.tickets.get(id));
+    return this.named(await this.tickets.get(id));
   }
 
   @ApiOkResponse({ type: SupportTicketDto })
   @Post(':id/reply')
   @ApiOperation({ summary: 'Append a staff reply to a ticket' })
   async reply(@Param('id') id: string, @Body() dto: ReplyTicketDto): Promise<SupportTicketDto> {
-    return SupportTicketDto.from(await this.tickets.reply(id, dto.body));
+    return this.named(await this.tickets.reply(id, dto.body));
   }
 
   @ApiOkResponse({ type: SupportTicketDto })
   @Post(':id/assign')
   @ApiOperation({ summary: 'Assign a ticket to a staff member' })
   async assign(@Param('id') id: string, @Body() dto: AssignTicketDto): Promise<SupportTicketDto> {
-    return SupportTicketDto.from(await this.tickets.assign(id, dto.assigneeId));
+    return this.named(await this.tickets.assign(id, dto.assigneeId));
   }
 
   @ApiOkResponse({ type: SupportTicketDto })
@@ -151,6 +158,6 @@ export class SupportTicketsController {
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<SupportTicketDto> {
-    return SupportTicketDto.from(await this.tickets.resolve(id, user.sub));
+    return this.named(await this.tickets.resolve(id, user.sub));
   }
 }

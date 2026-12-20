@@ -16,8 +16,8 @@ import { useAsync } from '@/lib/use-async';
 import type { DepotAdmin, Page, SupportTicket, TicketPriority, TicketStatus } from '@/lib/types';
 
 // Design 15a — support tickets. Real admin-service track: HEAD_OFFICE + SUPER_ADMIN. List
-// with message threads; reply / assign / resolve mutate a ticket. `assigneeId` is the raw
-// account id (no staff-directory join yet).
+// with message threads; reply / assign / resolve mutate a ticket. The assignee is shown by
+// `assigneeName` (auth-service resolves it); `assigneeId` is only the "is it assigned" flag.
 type Filter = 'all' | TicketStatus;
 
 const PRIORITY_TONE: Record<TicketPriority, 'danger' | 'warning' | 'neutral'> = {
@@ -193,7 +193,7 @@ export default function HqTicketsPage() {
               </div>
               <p className="text-xs text-muted">
                 {tk.customerRef} · {tk.customerPhone} ·{' '}
-                {tk.assigneeId ? t('hq.tickets.assignedTo', { who: tk.assigneeId }) : t('hq.tickets.unassigned')}
+                {tk.assigneeId ? t('hq.tickets.assignedTo', { who: tk.assigneeName ?? t('hqFix.names.unknownUser') }) : t('hq.tickets.unassigned')}
               </p>
               {/*
                 Opened on demand, and re-read rather than expanded from the row: the row is

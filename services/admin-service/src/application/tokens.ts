@@ -25,4 +25,6 @@ export const ADMIN_TOKENS = {
   AdminNotificationPrefRepository: Symbol('AdminNotificationPrefRepository'),
   OnboardingStateRepository: Symbol('OnboardingStateRepository'),
   SweepRunRepository: Symbol('SweepRunRepository'),
+  /** Account id -> name, from auth-service. Decorates the consoles' lists; never gates them. */
+  AccountNames: Symbol('AccountNameResolver'),
 } as const;

@@ -88,6 +88,11 @@ export class PayoutConfigService {
     return this.config.get<string>('OPS_ALERT_PHONE', '');
   }
 
+  /** auth-service, which owns the accounts: asked for names, so a screen never prints an id. */
+  get authServiceUrl(): string {
+    return this.config.get<string>('AUTH_SERVICE_URL', '').replace(/\/+$/, '');
+  }
+
   /** The shared internal-service key, the same one every peer route is guarded with. */
   get internalServiceKey(): string {
     return this.config.get<string>('INTERNAL_SERVICE_KEY', '');

@@ -100,7 +100,7 @@ function PriceHistory({ productId }: { productId: string }) {
                 {formatIDR(c.fromPrice)} → <strong>{formatIDR(c.toPrice)}</strong>
               </span>
               <span className="text-muted">
-                {formatDateTime(c.changedAt)} · {c.changedBy.slice(0, 8)}
+                {formatDateTime(c.changedAt)} · {c.changedByName ?? t('hqFix.names.unknownUser')}
               </span>
             </li>
           ))}

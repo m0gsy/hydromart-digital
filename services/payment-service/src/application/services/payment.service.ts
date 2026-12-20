@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { Inject, Injectable, Logger, Optional, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import {
+  AccountNameResolver,
   AuthenticatedUser,
   FeatureFlagReader,
   Role as PlatformRole,
@@ -159,9 +160,17 @@ export interface WebhookPayload {
   signature: string;
 }
 
+/**
+ * auth-service's by-ids route takes v4 UUIDs only and refuses the whole batch for one other
+ * value, and a refund can be filed by a system name ('order-service'), not an account.
+ */
+const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 /** A refund-queue row plus the order's human-readable number (§G-3). */
 export type RefundQueueRow = PaymentRecord & {
   orderNumber: string | null;
+  /** Who filed the refund, by name; null for a system request or when auth-service is silent. */
+  refundRequestedByName: string | null;
   /**
    * CA-2-34: the order's status, or null when order-service could not be read.
    *
@@ -265,6 +274,10 @@ export class PaymentService {
     @Optional()
     @Inject(PAYMENT_TOKENS.CourierDeposit)
     private readonly courierDeposit?: CourierDepositPort,
+    // Names the person who filed a queued refund. Optional and fail-soft: no name, not no queue.
+    @Optional()
+    @Inject(PAYMENT_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNameResolver,
   ) {}
 
   /**
@@ -1527,14 +1540,19 @@ export class PaymentService {
      * on offer, instead of drawing a button and letting the server refuse it. Same batch
      * route as the numbers, so this is one extra field, not one extra round trip.
      */
-    const [numbers, statuses] = await Promise.all([
+    const requesters = items.flatMap((i) =>
+      i.refundRequestedBy && ACCOUNT_ID.test(i.refundRequestedBy) ? [i.refundRequestedBy] : [],
+    );
+    const [numbers, statuses, names] = await Promise.all([
       this.orderCoordination.getOrderNumbers(ids),
       this.orderCoordination.getOrderStatuses(ids),
+      this.accountNames?.(requesters) ?? new Map<string, string>(),
     ]);
     const decorated = items.map((i) => ({
       ...i,
       orderNumber: numbers.get(i.orderId) ?? null,
       orderStatus: statuses.get(i.orderId) ?? null,
+      refundRequestedByName: (i.refundRequestedBy && names.get(i.refundRequestedBy)) || null,
     }));
     return buildPage(decorated, total, page, limit);
   }

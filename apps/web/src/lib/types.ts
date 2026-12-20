@@ -2484,6 +2484,8 @@ export interface RefundQueueItem {
   refundReason: string | null;
   /** Who raised it: a user id, `order-service` for a cancellation, or null for older rows. */
   refundRequestedBy?: string | null;
+  /** That person's name (the masked phone when the account has no name); null for a system request or an unreadable account. */
+  refundRequestedByName?: string | null;
   /** The 1-3 working-day refund promise falls due here; null for older rows. */
   refundDueAt?: string | null;
   refundApproval: RefundApproval;
@@ -2556,6 +2558,8 @@ export interface ReleaseRequest {
   bankAccountRef: string | null;
   amountAtRequest: number;
   requestedBy: string;
+  /** Who filed the request, by name; null when auth-service could not name the account. */
+  requestedByName?: string | null;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   decidedBy: string | null;
   decidedAt: string | null;
@@ -2774,6 +2778,8 @@ export interface SupportTicket {
   priority: TicketPriority;
   status: TicketStatus;
   assigneeId: string | null;
+  /** The assignee by name; null when unassigned or auth-service could not name the account. */
+  assigneeName?: string | null;
   createdAt: string;
   messages: TicketMessage[];
 }
@@ -2786,6 +2792,11 @@ export interface FraudFlag {
   id: string;
   entityType: FraudEntityType;
   entityRef: string;
+  /**
+   * What the reviewer reads instead of `entityRef`: the account's name (the masked phone when it has
+   * none) or a readable order reference. Null when only an id exists.
+   */
+  entityLabel?: string | null;
   score: number;
   level: FraudLevel;
   signals: string[];
@@ -3723,6 +3734,8 @@ export interface PriceChange {
   productId: string;
   /** The staff account that made the change. */
   changedBy: string;
+  /** That staff member by name; null when auth-service could not name the account. */
+  changedByName?: string | null;
   fromPrice: number;
   toPrice: number;
   changedAt: string;

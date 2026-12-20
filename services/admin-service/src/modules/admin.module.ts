@@ -8,6 +8,7 @@ import {
   DepotScopeGuard,
   JwtAuthGuard,
   RolesGuard,
+  httpAccountNameResolver,
 } from '@hydromart/platform';
 
 import { AdminAuditSink } from '../infrastructure/http/audit.sink';
@@ -130,6 +131,17 @@ const providers: Provider[] = [
   { provide: ADMIN_TOKENS.SupportTicketRepository, useClass: SupportTicketPrismaRepository },
   { provide: ADMIN_TOKENS.FraudFlagRepository, useClass: FraudFlagPrismaRepository },
   { provide: ADMIN_TOKENS.FraudSignals, useClass: FraudSignalsHttpAdapter },
+  // The consoles name people (an assignee, a flagged account, who asked): auth-service owns
+  // the accounts, so the name is asked for, not stored.
+  {
+    provide: ADMIN_TOKENS.AccountNames,
+    inject: [AdminConfigService],
+    useFactory: (config: AdminConfigService) =>
+      httpAccountNameResolver({
+        authServiceUrl: config.authServiceUrl,
+        internalKey: config.internalServiceKey,
+      }),
+  },
   { provide: ADMIN_TOKENS.IncidentRepository, useClass: IncidentPrismaRepository },
   { provide: ADMIN_TOKENS.SlaPolicyRepository, useClass: SlaPolicyPrismaRepository },
   { provide: ADMIN_TOKENS.RetentionRepository, useClass: RetentionPrismaRepository },

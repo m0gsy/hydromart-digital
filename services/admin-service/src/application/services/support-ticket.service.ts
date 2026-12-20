@@ -1,7 +1,9 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
+import type { AccountNameResolver } from '@hydromart/platform';
 
 import { SupportTicketNotFoundError } from '../../domain/errors';
 import { TicketStatus } from '../../domain/ticket';
+import { accountNamesOf } from '../account-names';
 import {
   CreateSupportTicketData,
   ListSupportTicketsFilter,
@@ -16,7 +18,19 @@ export class SupportTicketService {
   constructor(
     @Inject(ADMIN_TOKENS.SupportTicketRepository)
     private readonly repo: SupportTicketRepository,
+    // Names the assignee on the console's rows. Optional and fail-soft: no name, not no list.
+    @Optional()
+    @Inject(ADMIN_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNameResolver,
   ) {}
+
+  /** The assignees' names, keyed by account id, for the rows a console is about to draw. */
+  assigneeNames(rows: readonly Pick<SupportTicketRecord, 'assigneeId'>[]): Promise<Map<string, string>> {
+    return accountNamesOf(
+      this.accountNames,
+      rows.map((r) => r.assigneeId),
+    );
+  }
 
   /**
    * UU PDP item 13: scrub one person from the complaint queue.

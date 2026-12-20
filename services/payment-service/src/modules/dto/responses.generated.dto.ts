@@ -127,6 +127,10 @@ export class RefundQueueRowResponseDto extends PaymentResponseDto {
   @ApiProperty({ type: String, nullable: true })
   orderNumber!: string | null;
 
+  /** Who filed the refund, by name (the masked phone for an account with no name). Null for a system request. */
+  @ApiProperty({ type: String, nullable: true })
+  refundRequestedByName!: string | null;
+
   /**
    * CA-2-34: the order's status. `CANCELLED` (or null, meaning unreadable) is why the
    * console must not offer to REJECT the refund — a cancelled order that was paid gets

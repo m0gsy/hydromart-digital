@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { FraudEntityType, FraudLevel, FraudStatus } from '../../src/domain/fraud';
 import { FraudFlagAlreadyOpenError, FraudFlagNotFoundError } from '../../src/domain/errors';
 import { FraudFlagService } from '../../src/application/services/fraud-flag.service';
@@ -17,6 +19,43 @@ describe('FraudFlagService', () => {
     repo = new InMemoryFraudFlagRepository();
     accounts = new FakeAccountSuspension();
     service = new FraudFlagService(repo, accounts);
+  });
+
+  // The review queue printed an ACCOUNT flag as the customer's 36-character account id.
+  describe('withLabels', () => {
+    it('names an ACCOUNT flag, keeps a readable order reference, and drops a bare id', async () => {
+      const budi = randomUUID();
+      const stranger = randomUUID();
+      const asked: string[][] = [];
+      const named = new FraudFlagService(repo, accounts, async (ids) => {
+        asked.push(ids);
+        return new Map([[budi, 'Budi Fiktif']]);
+      });
+
+      const [byName, unknown, orderNumber, orderId] = await named.withLabels([
+        makeFraudFlag({ entityType: FraudEntityType.ACCOUNT, entityRef: budi }),
+        makeFraudFlag({ entityType: FraudEntityType.ACCOUNT, entityRef: stranger }),
+        makeFraudFlag({ entityType: FraudEntityType.ORDER, entityRef: 'HM-260909-001' }),
+        makeFraudFlag({ entityType: FraudEntityType.ORDER, entityRef: randomUUID() }),
+      ]);
+
+      expect(byName.entityLabel).toBe('Budi Fiktif');
+      // auth-service did not know this account: null, so the screen says so in words.
+      expect(unknown.entityLabel).toBeNull();
+      expect(orderNumber.entityLabel).toBe('HM-260909-001');
+      expect(orderId.entityLabel).toBeNull();
+      // Only the account flags go to auth-service; an order reference is not an account id.
+      expect(asked).toEqual([[budi, stranger]]);
+      // The flag itself comes back untouched.
+      expect(byName.entityRef).toBe(budi);
+    });
+
+    it('labels nothing about accounts when no resolver is wired', async () => {
+      const [flag] = await service.withLabels([
+        makeFraudFlag({ entityType: FraudEntityType.ACCOUNT, entityRef: randomUUID() }),
+      ]);
+      expect(flag.entityLabel).toBeNull();
+    });
   });
 
   it('ingests a flag with the supplied score/level/signals', async () => {

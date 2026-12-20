@@ -79,6 +79,30 @@ export const hqFix = {
     unknownDepot: 'unknown depot',
     depotsIncomplete: 'The depot list is incomplete, so depot names below may be blank. Depot ids are shown as they are.',
   },
+  // People and things that cannot be named: words, not ids. See the Indonesian side.
+  names: {
+    unknownUser: 'Unknown user',
+    unnamedAccount: 'Unnamed account',
+    unnamedOrder: 'Order without a number',
+  },
+  // The body of a policy change request, read as "field: value".
+  policyFields: {
+    idleTimeoutMinutes: 'Head-office idle limit (minutes, 0 = off)',
+    require2fa: '2FA required',
+    ipAllowlist: 'IP allowlist',
+    windowLabel: 'Retention label',
+    windowDays: 'Retention window (days)',
+    dataClass: 'Data class',
+    yes: 'Yes',
+    no: 'No',
+    none: 'None',
+    dataClasses: {
+      FINANCIAL: 'Financial',
+      OPERATIONAL: 'Operational',
+      HR: 'HR',
+      MARKETING: 'Marketing',
+    },
+  },
   toggleCol: 'Grant/clear every capability for this role',
   roleDetail: 'See every capability this role holds',
   roleDetailShort: 'detail',

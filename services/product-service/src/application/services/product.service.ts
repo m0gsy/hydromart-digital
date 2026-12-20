@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import { CategoryNotFoundError, DuplicateSkuError, ProductNotFoundError } from '../../domain/errors';
 import { Page, buildPage } from '../pagination';
@@ -6,7 +6,16 @@ import { CreateProductData, PriceChangeRecord, ProductRecord, ProductRepository,
 import { CategoryRepository } from '../ports/category.repository';
 import { StockNotifierPort } from '../ports/stock-notifier.port';
 import { PRODUCT_TOKENS } from '../tokens';
-import { ImportSummary, assertFresh, runImport } from '@hydromart/platform';
+import { AccountNameResolver, ImportSummary, assertFresh, runImport } from '@hydromart/platform';
+
+/**
+ * auth-service's by-ids route takes v4 UUIDs only and refuses the WHOLE batch for one other
+ * value, so anything that is not an account id is never sent.
+ */
+const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** A recorded price move plus the name of the staff member who made it. */
+export type PriceChangeView = PriceChangeRecord & { changedByName: string | null };
 
 export interface BrowseInput {
   page?: number;
@@ -24,6 +33,10 @@ export class ProductService {
     @Inject(PRODUCT_TOKENS.ProductRepository) private readonly products: ProductRepository,
     @Inject(PRODUCT_TOKENS.CategoryRepository) private readonly categories: CategoryRepository,
     @Inject(PRODUCT_TOKENS.StockNotifier) private readonly stockNotifier: StockNotifierPort,
+    // Names whoever moved a price. Optional and fail-soft: no name, not no history.
+    @Optional()
+    @Inject(PRODUCT_TOKENS.AccountNames)
+    private readonly accountNames?: AccountNameResolver,
   ) {}
 
   private readonly logger = new Logger(ProductService.name);
@@ -164,10 +177,13 @@ export class ProductService {
     return updated;
   }
 
-  /** PRD-1: the recorded price moves for one product, newest first. */
-  async priceHistory(id: string, limit = 50): Promise<PriceChangeRecord[]> {
+  /** PRD-1: the recorded price moves for one product, newest first, each with who made it by name. */
+  async priceHistory(id: string, limit = 50): Promise<PriceChangeView[]> {
     await this.get(id, false); // 404 for a product that does not exist
-    return this.products.listPriceChanges(id, Math.min(Math.max(limit, 1), 200));
+    const changes = await this.products.listPriceChanges(id, Math.min(Math.max(limit, 1), 200));
+    const accounts = changes.map((c) => c.changedBy).filter((by) => ACCOUNT_ID.test(by));
+    const names = (await this.accountNames?.(accounts)) ?? new Map<string, string>();
+    return changes.map((c) => ({ ...c, changedByName: names.get(c.changedBy) ?? null }));
   }
 
   /** Soft delete. */

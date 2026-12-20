@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { HqReleaseService } from '../../src/application/services/hq-release.service';
 import { PayoutService } from '../../src/application/services/payout.service';
 import type {
@@ -116,6 +118,44 @@ describe('HqReleaseService', () => {
       { releaseForOwner } as unknown as PayoutService,
       CONFIG,
     );
+  });
+
+  // `requestedBy` is a FINANCE or HQ account, not a franchise owner, so the screen's list of
+  // owners could never name it and printed "#3f2a9c1e".
+  describe('listPending names who filed each request', () => {
+    const build = (resolver?: (ids: string[]) => Promise<Map<string, string>>) =>
+      new HqReleaseService(
+        requests,
+        { balanceFor: jest.fn(async () => 250_000) } as never,
+        { releaseForOwner } as unknown as PayoutService,
+        CONFIG,
+        resolver,
+      );
+
+    it('carries the requester by name, and null when auth-service cannot name them', async () => {
+      const budi = randomUUID();
+      const stranger = randomUUID();
+      const asked: string[][] = [];
+      const named = build(async (ids) => {
+        asked.push(ids);
+        return new Map([[budi, 'Budi Fiktif']]);
+      });
+      await named.request('owner-1', undefined, budi);
+      await named.request('owner-2', undefined, stranger);
+      await named.request('owner-3', undefined, FINANCE);
+
+      const rows = await named.listPending();
+
+      expect(rows.map((r) => r.requestedByName)).toEqual(['Budi Fiktif', null, null]);
+      // Only account ids go to auth-service: one non-UUID would make it refuse the batch.
+      expect(asked).toEqual([[budi, stranger]]);
+    });
+
+    it('lists the queue with no names when no resolver is wired', async () => {
+      const bare = build();
+      await bare.request('owner-1', undefined, randomUUID());
+      expect((await bare.listPending())[0].requestedByName).toBeNull();
+    });
   });
 
   // Owner decision 2026-10-14: the floor is Rp50.000. It used to be enforced only when the

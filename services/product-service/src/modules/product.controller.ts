@@ -15,8 +15,8 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swa
 
 import { AuthenticatedUser, Can, CurrentUser, ImportSummary, Public } from '@hydromart/platform';
 
-import { ProductService } from '../application/services/product.service';
-import { PriceChangeRecord, ProductRecord } from '../application/ports/product.repository';
+import { PriceChangeView, ProductService } from '../application/services/product.service';
+import { ProductRecord } from '../application/ports/product.repository';
 import { Page } from '../application/pagination';
 import {
   BrowseProductsQueryDto,
@@ -140,7 +140,7 @@ export class ProductController {
   @Can('catalogWrite')
   @Get(':id/price-history')
   @ApiOperation({ summary: 'Recorded base-price changes for a product (admin)' })
-  priceHistory(@Param('id', ParseUUIDPipe) id: string): Promise<PriceChangeRecord[]> {
+  priceHistory(@Param('id', ParseUUIDPipe) id: string): Promise<PriceChangeView[]> {
     return this.products.priceHistory(id);
   }
 

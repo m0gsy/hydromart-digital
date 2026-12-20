@@ -25,6 +25,11 @@ const make = (map: Record<string, string>) =>
   new PayoutConfigService(new FakeConfig(map) as unknown as ConfigService, emptyCache());
 
 describe('PayoutConfigService', () => {
+  it('reads auth-service, trimming trailing slashes, and is blank when unset', () => {
+    expect(make({ AUTH_SERVICE_URL: 'http://auth:3001//' }).authServiceUrl).toBe('http://auth:3001');
+    expect(make({}).authServiceUrl).toBe('');
+  });
+
   it('reads numeric settings via getOrThrow', () => {
     const cfg = make({
       PAYOUT_SERVICE_PORT: '3016',

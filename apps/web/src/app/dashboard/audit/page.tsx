@@ -10,7 +10,7 @@ import { endpoints } from '@/lib/endpoints';
 import { formatDateTime } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
-import { actionLabel } from '@/lib/audit-action';
+import { actionLabel, readableTarget } from '@/lib/audit-action';
 import { auditChanges } from '@/lib/audit-changes';
 import { useT } from '@/lib/locale-context';
 import { canViewAudit } from '@/lib/roles';
@@ -123,7 +123,7 @@ function AuditBody() {
                     </div>
                     <p className="text-sm text-muted" title={r.action}>
                       {actionLabel(r.action, t)}
-                      {r.target ? ` · ${r.target}` : ''}
+                      {readableTarget(r.target) ? ` · ${readableTarget(r.target)}` : ''}
                     </p>
                     {auditChanges(r.action, r.metadata, t).map((l) => (
                       <p key={l} className="text-xs text-muted">

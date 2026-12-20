@@ -10,8 +10,9 @@ import { api } from '@/lib/api';
 import { downloadXlsx } from '@/lib/xlsx';
 import type { CsvCell } from '@/lib/csv';
 import { endpoints } from '@/lib/endpoints';
+import { formatDateTime } from '@/lib/format';
 import { agoLabel } from '@/lib/hq/stubs';
-import { actionLabel } from '@/lib/audit-action';
+import { actionLabel, auditRoleLabel, readableTarget } from '@/lib/audit-action';
 import { auditChanges } from '@/lib/audit-changes';
 import { useT } from '@/lib/locale-context';
 import { fetchAllPages, TooManyPagesError } from '@/lib/fetch-all-pages';
@@ -95,15 +96,17 @@ export default function HqAuditPage() {
       t('hq.audit.changes'),
       t('hq.audit.time'),
     ];
-    // The raw timestamp, not the "3 jam lalu" the table shows: a relative label is read
-    // against the moment the file is opened, which is never the moment it was written.
+    // The WIB clock time, not the "3 jam lalu" the table shows (a relative label is read against
+    // the moment the file is opened, which is never the moment it was written) and not the UTC
+    // ISO string either, which reads seven hours early. The target id stays: the file is what an
+    // investigator greps for an id.
     const body: CsvCell[][] = all.map((r) => [
       r.actorName || r.actorEmail || t('hq.audit.system'),
-      r.actorRole ?? '',
+      r.actorRole ? auditRoleLabel(r.actorRole, t) : '',
       r.target ?? '',
       r.action,
       auditChanges(r.action, r.metadata, t).join('; '),
-      r.createdAt,
+      formatDateTime(r.createdAt),
     ]);
     try {
       await downloadXlsx(`audit-${todayWib()}.xlsx`, headers, body, 'Audit');
@@ -212,8 +215,10 @@ export default function HqAuditPage() {
                   <td className="px-4 py-2.5 font-semibold">
                     {r.actorName || r.actorEmail || t('hq.audit.system')}
                   </td>
-                  <td className="px-4 py-2.5 text-muted">{r.actorRole ?? '—'}</td>
-                  <td className="px-4 py-2.5">{r.target ?? '—'}</td>
+                  <td className="px-4 py-2.5 text-muted">
+                    {r.actorRole ? auditRoleLabel(r.actorRole, t) : '—'}
+                  </td>
+                  <td className="px-4 py-2.5">{readableTarget(r.target) || '—'}</td>
                   <td className="px-4 py-2.5" title={r.action}>
                     {actionLabel(r.action, t)}
                   </td>

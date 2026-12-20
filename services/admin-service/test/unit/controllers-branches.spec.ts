@@ -11,6 +11,7 @@ import { ScheduledReportsController } from '../../src/modules/scheduled-reports.
 import { SecurityPolicyController } from '../../src/modules/security-policy.controller';
 import { SlaPolicyController } from '../../src/modules/sla-policy.controller';
 import { SupportTicketsController } from '../../src/modules/support-tickets.controller';
+import { SupportTicketDto } from '../../src/modules/dto/support-ticket.dto';
 import { WebhooksController } from '../../src/modules/webhooks.controller';
 
 import { ApiKeyService } from '../../src/application/services/api-key.service';
@@ -221,13 +222,19 @@ describe('FraudFlagsController', () => {
     block: jest.fn(),
     clear: jest.fn(),
     ingest: jest.fn(),
+    withLabels: jest.fn(),
   };
   const scanner = { run: jest.fn() };
   const controller = new FraudFlagsController(
     fraud as unknown as FraudFlagService,
     scanner as unknown as FraudScanService,
   );
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fraud.withLabels.mockImplementation(async (rows: object[]) =>
+      rows.map((r) => ({ ...r, entityLabel: null })),
+    );
+  });
 
   // The scan route exists so the scheduler can fire it; the controller's only job is to
   // hand back what the scan reports, including that it could not read anything.
@@ -243,6 +250,35 @@ describe('FraudFlagsController', () => {
     fraud.list.mockResolvedValue([makeFraudFlag()]);
     await controller.list({ level: FraudLevel.HIGH, status: FraudStatus.OPEN });
     expect(fraud.list).toHaveBeenCalledWith({ level: FraudLevel.HIGH, status: FraudStatus.OPEN });
+  });
+
+  // The queue printed an account flag as the customer's account id.
+  it('carries the label on the list and on every decision it answers', async () => {
+    const flag = makeFraudFlag({ entityType: FraudEntityType.ACCOUNT, entityRef: 'acc-1' });
+    fraud.withLabels.mockImplementation(async (rows: object[]) =>
+      rows.map((r) => ({ ...r, entityLabel: 'Budi Fiktif' })),
+    );
+    fraud.list.mockResolvedValue([flag]);
+    fraud.review.mockResolvedValue(flag);
+    fraud.block.mockResolvedValue(flag);
+    fraud.clear.mockResolvedValue(flag);
+
+    expect((await controller.list({}))[0]).toMatchObject({ entityRef: 'acc-1', entityLabel: 'Budi Fiktif' });
+    expect((await controller.review('f-1', {})).entityLabel).toBe('Budi Fiktif');
+    expect((await controller.block('f-1', {})).entityLabel).toBe('Budi Fiktif');
+    expect((await controller.clear('f-1', {})).entityLabel).toBe('Budi Fiktif');
+  });
+
+  it('answers an ingested flag without a label: the scoring job does not read it', async () => {
+    fraud.ingest.mockResolvedValue(makeFraudFlag());
+    const out = await controller.ingest({
+      entityType: FraudEntityType.ORDER,
+      entityRef: 'ORD-1',
+      score: 90,
+      level: FraudLevel.HIGH,
+      signals: ['velocity'],
+    });
+    expect(out.entityLabel).toBeNull();
   });
 
   it('review/block/clear delegate by id', async () => {
@@ -624,6 +660,7 @@ describe('SupportTicketsController', () => {
     resolve: jest.fn(),
     erasePerson: jest.fn(),
     create: jest.fn(),
+    assigneeNames: jest.fn(),
   };
   const controller = new SupportTicketsController(tickets as unknown as SupportTicketService);
   const withMessage = makeSupportTicket({
@@ -637,7 +674,10 @@ describe('SupportTicketsController', () => {
       },
     ],
   });
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    tickets.assigneeNames.mockResolvedValue(new Map());
+  });
 
   /*
    * UU PDP item 13. `@Public()` + InternalAuthGuard on the route OVERRIDES the class-level
@@ -718,6 +758,32 @@ describe('SupportTicketsController', () => {
     expect(tickets.create).toHaveBeenCalledWith(
       expect.objectContaining({ orderRef: null, depotRef: 'depot-1' }),
     );
+  });
+
+  // The console printed the assignee as an account id; it now carries the name too.
+  it('names the assignee on the list and on every single-ticket answer', async () => {
+    const assigned = makeSupportTicket({ assigneeId: 'staff-1', status: TicketStatus.ASSIGNED });
+    const unassigned = makeSupportTicket({ assigneeId: null });
+    tickets.assigneeNames.mockResolvedValue(new Map([['staff-1', 'Budi Fiktif']]));
+    tickets.list.mockResolvedValue([assigned, unassigned]);
+    tickets.get.mockResolvedValue(assigned);
+    tickets.reply.mockResolvedValue(assigned);
+    tickets.assign.mockResolvedValue(assigned);
+    tickets.resolve.mockResolvedValue(assigned);
+
+    const rows = await controller.list({});
+    expect(rows.map((r) => r.assigneeName)).toEqual(['Budi Fiktif', null]);
+    expect((await controller.get('t-1')).assigneeName).toBe('Budi Fiktif');
+    expect((await controller.reply('t-1', { body: 'hi' })).assigneeName).toBe('Budi Fiktif');
+    expect((await controller.assign('t-1', { assigneeId: 'staff-1' })).assigneeName).toBe('Budi Fiktif');
+    expect((await controller.resolve('t-1', { sub: 'staff-1' } as never)).assigneeName).toBe('Budi Fiktif');
+    // An assignee auth-service could not name stays null: the screen then says so in words.
+    tickets.assigneeNames.mockResolvedValue(new Map());
+    expect((await controller.get('t-1')).assigneeName).toBeNull();
+  });
+
+  it('never carries a staff name on the customer-facing shape', () => {
+    expect(SupportTicketDto.from(makeSupportTicket({ assigneeId: 'staff-1' })).assigneeName).toBeNull();
   });
 
   it('get/reply/assign/resolve delegate', async () => {

@@ -86,6 +86,14 @@ export class FraudFlagDto {
   entityType!: FraudEntityType;
   @ApiProperty()
   entityRef!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'What the reviewer reads in place of entityRef: the account name (masked phone when it has none) ' +
+      'or a readable order reference. Null when only an id exists, or on a route that does not look it up.',
+  })
+  entityLabel!: string | null;
   @ApiProperty({ minimum: 0, maximum: 100 })
   score!: number;
   @ApiProperty({ enum: FraudLevel })
@@ -99,11 +107,12 @@ export class FraudFlagDto {
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: string;
 
-  static from(record: FraudFlagRecord): FraudFlagDto {
+  static from(record: FraudFlagRecord & { entityLabel?: string | null }): FraudFlagDto {
     return {
       id: record.id,
       entityType: record.entityType,
       entityRef: record.entityRef,
+      entityLabel: record.entityLabel ?? null,
       score: record.score,
       level: record.level,
       signals: record.signals,

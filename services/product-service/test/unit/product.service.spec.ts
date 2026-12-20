@@ -117,6 +117,40 @@ describe('ProductService', () => {
       ]);
     });
 
+    // The catalog screen printed who moved a price as eight characters of an account id.
+    it('names who moved each price, and says null for an account it cannot name', async () => {
+      const budi = randomUUID();
+      const stranger = randomUUID();
+      const asked: string[][] = [];
+      const named = new ProductService(products, categories, notifier, async (ids) => {
+        asked.push(ids);
+        return new Map([[budi, 'Budi Fiktif']]);
+      });
+      const p = await named.create(base());
+      await named.update(p.id, { basePrice: 22000 }, p.updatedAt.toISOString(), budi);
+      const second = await named.get(p.id, false);
+      await named.update(p.id, { basePrice: 24000 }, second.updatedAt.toISOString(), stranger);
+      const third = await named.get(p.id, false);
+      await named.update(p.id, { basePrice: 26000 }, third.updatedAt.toISOString(), 'staff-1');
+
+      const history = await named.priceHistory(p.id);
+
+      expect(Object.fromEntries(history.map((h) => [h.changedBy, h.changedByName]))).toEqual({
+        [budi]: 'Budi Fiktif',
+        [stranger]: null,
+        'staff-1': null,
+      });
+      // Only account ids go to auth-service: one non-UUID would make it refuse the whole batch.
+      expect(asked).toHaveLength(1);
+      expect(asked[0].sort()).toEqual([budi, stranger].sort());
+    });
+
+    it('lists the history with no names when no resolver is wired', async () => {
+      const p = await service.create(base());
+      await service.update(p.id, { basePrice: 22000 }, p.updatedAt.toISOString(), randomUUID());
+      expect((await service.priceHistory(p.id))[0].changedByName).toBeNull();
+    });
+
     // A PATCH that re-saves the same number is not a price change, and padding the trail
     // with it makes the real ones harder to find.
     it('records nothing when the price does not actually move', async () => {
