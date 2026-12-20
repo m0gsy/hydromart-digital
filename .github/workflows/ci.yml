@@ -169,6 +169,12 @@ jobs:
       - name: Prospect key box step self-check
         run: bash scripts/ensure-prospect-key.test.sh
 
+      # DB-1: the box step that makes one Postgres login role per service and the exporter's: psql gets the
+      # password NAMES, never a value; the SQL grants each service its own database and nothing else; the
+      # deploy runs the step after the migrations and aborts, tree restored, when it fails.
+      - name: Database roles box step self-check
+        run: bash scripts/ensure-db-roles.test.sh
+
       # An unparseable workflow fails in the quietest way GitHub has: the run appears, is
       # marked failed, has ZERO jobs, and Actions lists the workflow by its PATH instead of
       # its name. Nothing says "invalid YAML" anywhere a person looks first — three red
@@ -1447,6 +1453,10 @@ jobs:
             sleep 5
           done
           [ "$ok" = 1 ] || { echo "db:migrate failed after retries" >&2; exit 1; }
+          # DB-1: docker-compose.test.yml connects every service as its own role (hd_<service>). The
+          # migrations above ran as the superuser; the roles are made now, from the same
+          # infra/db/service-roles.sql production runs, so this suite proves the grants.
+          node test/integration/db-roles.mjs
           # Build in batches of three rather than letting compose build all seventeen at
           # once. Every image runs a full-monorepo `npm ci` against one shared BuildKit
           # cache, so building them together is seventeen cold downloads in the same

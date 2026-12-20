@@ -4,6 +4,7 @@
 //   node test/integration/run.mjs --keep --boot-only  (stack only; the Load workflow's boot)
 // Requires Docker running. On Windows the docker binary may not be on PATH; this adds it.
 import { spawnSync } from 'node:child_process';
+import { createServiceRoles } from './db-roles.mjs';
 
 const KEEP = process.argv.includes('--keep');
 const win = process.platform === 'win32';
@@ -110,6 +111,9 @@ async function main() {
     await sleep(5000);
   }
   if (!migrated) throw new Error('db:migrate failed after 5 attempts');
+  // DB-1: docker-compose.test.yml connects every service as its own login role. The migrations above ran
+  // as the superuser; the roles are made now, once the tables exist and before any service starts.
+  if (createServiceRoles(COMPOSE)) throw new Error('creating the service database roles failed');
   // Build in small batches instead of letting compose start all 15 at once.
   //
   // Every image runs a FULL-monorepo `npm ci`, and all of them share one BuildKit cache

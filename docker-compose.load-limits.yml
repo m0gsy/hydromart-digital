@@ -14,6 +14,9 @@
 # under test is the app under prod-shaped resources, not the throttler.
 #
 # scripts/check-load-limits.mjs fails CI if a service in docker-compose.test.yml is missing here.
+#
+# DB-1: each *_DATABASE_URL below re-declares the one in docker-compose.test.yml, so it names the same
+# per-service role (hd_<service>), not the superuser: the load run measures what production will run.
 services:
   postgres:
     mem_limit: 2g
@@ -27,97 +30,97 @@ services:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      AUTH_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_auth?schema=public&connection_limit=5&pool_timeout=10
+      AUTH_DATABASE_URL: postgresql://hd_auth:itest-hd-auth-password@postgres:5432/hydromart_auth?schema=public&connection_limit=5&pool_timeout=10
 
   customer:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      CUSTOMER_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_customer?schema=public&connection_limit=5&pool_timeout=10
+      CUSTOMER_DATABASE_URL: postgresql://hd_customer:itest-hd-customer-password@postgres:5432/hydromart_customer?schema=public&connection_limit=5&pool_timeout=10
 
   product:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      PRODUCT_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_product?schema=public&connection_limit=5&pool_timeout=10
+      PRODUCT_DATABASE_URL: postgresql://hd_product:itest-hd-product-password@postgres:5432/hydromart_product?schema=public&connection_limit=5&pool_timeout=10
 
   order:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      ORDER_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_order?schema=public&connection_limit=5&pool_timeout=10
+      ORDER_DATABASE_URL: postgresql://hd_order:itest-hd-order-password@postgres:5432/hydromart_order?schema=public&connection_limit=5&pool_timeout=10
 
   payment:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      PAYMENT_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_payment?schema=public&connection_limit=5&pool_timeout=10
+      PAYMENT_DATABASE_URL: postgresql://hd_payment:itest-hd-payment-password@postgres:5432/hydromart_payment?schema=public&connection_limit=5&pool_timeout=10
 
   delivery:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      DELIVERY_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_delivery?schema=public&connection_limit=5&pool_timeout=10
+      DELIVERY_DATABASE_URL: postgresql://hd_delivery:itest-hd-delivery-password@postgres:5432/hydromart_delivery?schema=public&connection_limit=5&pool_timeout=10
 
   depot:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      DEPOT_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_depot?schema=public&connection_limit=5&pool_timeout=10
+      DEPOT_DATABASE_URL: postgresql://hd_depot:itest-hd-depot-password@postgres:5432/hydromart_depot?schema=public&connection_limit=5&pool_timeout=10
 
   loyalty:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      LOYALTY_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_loyalty?schema=public&connection_limit=5&pool_timeout=10
+      LOYALTY_DATABASE_URL: postgresql://hd_loyalty:itest-hd-loyalty-password@postgres:5432/hydromart_loyalty?schema=public&connection_limit=5&pool_timeout=10
 
   promo:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      PROMO_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_promo?schema=public&connection_limit=5&pool_timeout=10
+      PROMO_DATABASE_URL: postgresql://hd_promo:itest-hd-promo-password@postgres:5432/hydromart_promo?schema=public&connection_limit=5&pool_timeout=10
 
   referral:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      REFERRAL_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_referral?schema=public&connection_limit=5&pool_timeout=10
+      REFERRAL_DATABASE_URL: postgresql://hd_referral:itest-hd-referral-password@postgres:5432/hydromart_referral?schema=public&connection_limit=5&pool_timeout=10
 
   crm:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      CRM_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_crm?schema=public&connection_limit=5&pool_timeout=10
+      CRM_DATABASE_URL: postgresql://hd_crm:itest-hd-crm-password@postgres:5432/hydromart_crm?schema=public&connection_limit=5&pool_timeout=10
 
   recommendation:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      RECOMMENDATION_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_recommendation?schema=public&connection_limit=5&pool_timeout=10
+      RECOMMENDATION_DATABASE_URL: postgresql://hd_recommendation:itest-hd-recommendation-password@postgres:5432/hydromart_recommendation?schema=public&connection_limit=5&pool_timeout=10
 
   forecast:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      FORECAST_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_forecast?schema=public&connection_limit=5&pool_timeout=10
+      FORECAST_DATABASE_URL: postgresql://hd_forecast:itest-hd-forecast-password@postgres:5432/hydromart_forecast?schema=public&connection_limit=5&pool_timeout=10
 
   payout:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      PAYOUT_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_payout?schema=public&connection_limit=5&pool_timeout=10
+      PAYOUT_DATABASE_URL: postgresql://hd_payout:itest-hd-payout-password@postgres:5432/hydromart_payout?schema=public&connection_limit=5&pool_timeout=10
 
   hr:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      HR_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_hr?schema=public&connection_limit=5&pool_timeout=10
+      HR_DATABASE_URL: postgresql://hd_hr:itest-hd-hr-password@postgres:5432/hydromart_hr?schema=public&connection_limit=5&pool_timeout=10
 
   admin:
     mem_limit: 512m
     cpus: 1.0
     environment:
-      ADMIN_DATABASE_URL: postgresql://hydromart:hydromart@postgres:5432/hydromart_admin?schema=public&connection_limit=5&pool_timeout=10
+      ADMIN_DATABASE_URL: postgresql://hd_admin:itest-hd-admin-password@postgres:5432/hydromart_admin?schema=public&connection_limit=5&pool_timeout=10
 
   gateway-stub:
     mem_limit: 512m

@@ -846,6 +846,19 @@ if ! bash scripts/ensure-prospect-key.sh; then
   alert "deploy aborted: PROSPECT_DNC_HMAC_KEY could not be created for $NEW_SHA (stack still serving $PREV_SHA)"
   exit 1
 fi
+# DB-1: one Postgres login role per service, and one for the exporter, made on EVERY deploy (idempotent;
+# scripts/ensure-db-roles.sh runs infra/db/service-roles.sql as the superuser). After the migration block
+# above, so a table it just made is covered at once, and before the first compose call below, so no
+# container ever starts against a role that is missing. PR-A of two: nothing connects as these roles yet.
+# This deploy runs the PREVIOUS release's deploy.sh (ONE-RELEASE LAG, top of this file), so the first deploy
+# to reach this line is the one after the release that adds it; docker-compose.prod.yml switches every
+# service and the exporter over to the roles only after that, in PR-B.
+if ! bash scripts/ensure-db-roles.sh; then
+  log "!! could not make the database roles (DB-1); the stack was not touched"
+  git reset --hard "$PREV_SHA"
+  alert "deploy aborted: the database roles (DB-1) could not be made for $NEW_SHA (stack still serving $PREV_SHA)"
+  exit 1
+fi
 # The images compose actually names — 19 of them, and exactly the set a `pull` fetches.
 IMAGE_TOTAL="$(grep -c 'image: ${IMAGE_PREFIX' docker-compose.prod.yml 2>/dev/null || true)"
 IMAGE_TOTAL="${IMAGE_TOTAL:-0}"

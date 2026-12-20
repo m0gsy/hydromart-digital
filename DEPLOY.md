@@ -294,6 +294,32 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml down -v
 > Tip: alias the long invocation once —
 > `alias dcp='docker compose -f docker-compose.yml -f docker-compose.prod.yml'`.
 
+### Database roles (DB-1) — one Postgres login per service
+
+Every service used to connect as `hydromart`, the Postgres superuser, so one compromised service could read and
+write every database. [`scripts/ensure-db-roles.sh`](scripts/ensure-db-roles.sh) makes one login role per service
+(`hd_auth`, `hd_order`, ... 16 in all, row privileges on its own database only) and `hd_exporter` (`pg_monitor`)
+for the Postgres exporter.
+
+- **Every deploy** runs it, after the migration block and before the first compose call. It makes each
+  `HD_DB_<SERVICE>_PASSWORD` (and `HD_DB_EXPORTER_PASSWORD`) in `.env` when its line is absent or blank (64 hex,
+  through `env-set.sh`, never printed; a non-blank value is never touched and must be URL-safe), then pipes
+  [`infra/db/service-roles.sql`](infra/db/service-roles.sql) to `psql` as the superuser, handing it the password
+  _names_ (`docker exec -e NAME`), never values. The SQL is idempotent: the roles and their passwords, CONNECT on
+  their own database only, row privileges on tables, USAGE/SELECT/UPDATE on sequences, no DDL and no TRUNCATE,
+  `_prisma_migrations` read-only, default privileges for the tables a later migration creates, and a closing check
+  that fails the run if any `hd_` role is a superuser, bypasses row security or owns a database. A failure aborts the
+  deploy before anything is touched (tree restored, alert). By hand: `bash scripts/ensure-db-roles.sh`; to look:
+  `docker exec hydromart-postgres psql -U hydromart -d postgres -c '\du hd_*'`.
+- **Two releases.** This step only makes the roles: `docker-compose.prod.yml` still connects every service and the
+  exporter as `hydromart`. A deploy runs the previous release's `deploy.sh` (the ONE-RELEASE LAG note at its top), so
+  the first deploy to make them is the one after the release that adds the step; switching the compose URLs is a
+  later release.
+- Migrations, `backup-db.sh` and the deploy's own probes stay on the superuser. The previous release's `deploy.sh`
+  calls the script by path, so never delete or rename it: to withdraw the roles, make it `exit 0`.
+- The CI test stack (`docker-compose.test.yml`) already connects as these roles, with throwaway passwords made by
+  `test/integration/db-roles.mjs`, so the e2e suite proves the grants before production uses them.
+
 ### The AI web (HD-9) — a second compose project on this box
 
 [`infra/aiweb/docker-compose.yml`](infra/aiweb/docker-compose.yml) runs the AI web
