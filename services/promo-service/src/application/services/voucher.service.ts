@@ -30,7 +30,7 @@ import {
   VoucherRepository,
 } from '../ports/voucher.repository';
 import { PROMO_TOKENS } from '../tokens';
-import { BUSINESS_TIME_ZONE, assertFresh, localDayKey } from '@hydromart/platform';
+import { BUSINESS_TIME_ZONE, assertFresh } from '@hydromart/platform';
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -223,7 +223,13 @@ export class VoucherService {
         await this.notifications.notify('VOUCHER_EXPIRING', contact.phone, grant.customerId, {
           name: contact.name,
           code: grant.code,
-          expires: localDayKey(grant.validUntil, BUSINESS_TIME_ZONE),
+          // The customer reads this: "25 Oktober 2026" in WIB, never "2026-10-25".
+          expires: new Intl.DateTimeFormat('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+            timeZone: BUSINESS_TIME_ZONE,
+          }).format(grant.validUntil),
         });
         notified += 1;
       } catch (error) {

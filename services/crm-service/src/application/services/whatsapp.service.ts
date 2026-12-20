@@ -6,7 +6,7 @@ import { localMonthKey } from '@hydromart/platform';
 
 import { CrmConfigService } from '../../config/crm-config.service';
 import { canSendMarketing, consentState, utilityConsentForCustomer } from '../../domain/wa-consent';
-import { WaCategory } from '../../domain/wa-cost';
+import { WA_CATEGORY_WORDS, WaCategory } from '../../domain/wa-cost';
 import { NotificationEvent } from '../../domain/notification-event';
 import { marketingFrequencyOk } from '../../domain/wa-marketing';
 import { WA_NUMBER_1, buildTemplateParams } from '../../domain/wa-replies';
@@ -144,13 +144,13 @@ export class WhatsappService implements WhatsappEnqueuePort {
     const result = await this.caps.reserve(row.waNumber, row.monthKey, category);
     if (!result.ok) return result;
     const cap = monthlyMessages;
-    const shared = { category, used: String(result.messages), cap: String(cap) };
+    const shared = { category: WA_CATEGORY_WORDS[category], used: String(result.messages), cap: String(cap) };
     if (result.warn && (await this.caps.markWarned(row.waNumber, row.monthKey, category, new Date()))) {
       const pct = String(Math.min(100, Math.round((result.messages * 100) / cap)));
-      await this.alert(NotificationEvent.WA_CAP_WARNING, row, { ...shared, pct });
+      await this.alert(NotificationEvent.WA_CAP_WARNING, row, category, { ...shared, pct });
     }
     if (result.reachesCap && (await this.caps.markStopped(row.waNumber, row.monthKey, category, new Date()))) {
-      await this.alert(NotificationEvent.WA_CAP_REACHED, row, { ...shared, pct: '100' });
+      await this.alert(NotificationEvent.WA_CAP_REACHED, row, category, { ...shared, pct: '100' });
     }
     return { ok: true };
   }
@@ -207,12 +207,14 @@ export class WhatsappService implements WhatsappEnqueuePort {
   private async alert(
     event: NotificationEvent,
     row: Pick<WaMessageRecord, 'waNumber' | 'monthKey'>,
+    category: WaCategory,
     vars: Record<string, string>,
   ): Promise<void> {
     try {
       await this.moduleRef
         .get(NotificationService, { strict: false })
-        .notify(event, '', vars, null, null, `${event}:${row.waNumber}:${row.monthKey}:${vars.category}`);
+        // The key keeps the category code: the copy may change, the once-a-month guard must not.
+        .notify(event, '', vars, null, null, `${event}:${row.waNumber}:${row.monthKey}:${category}`);
     } catch (e) {
       this.logger.warn(`${event} could not be filed: ${(e as Error).message}`);
     }

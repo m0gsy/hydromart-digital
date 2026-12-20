@@ -467,6 +467,31 @@ describe('DeliveryService', () => {
       );
     });
 
+    // The customer reads the new time: a WIB day and clock, never an ISO timestamp. With no slot
+    // label the clock fills the third template parameter, which Meta refuses to leave empty.
+    it('tells the customer the new day and clock in WIB', async () => {
+      const d = await withNotifier.assign(
+        staff,
+        {
+          orderId: randomUUID(),
+          orderNumber: 'HM-12',
+          driverId: driver,
+          destinationAddress: 'Jl. Merdeka 10',
+          recipientPhone: '0812-3456-7890',
+        },
+        AUTH,
+      );
+      await withNotifier.pickup(driver, d.id, AUTH);
+      // Monday 7 January 2030, 10:00 WIB.
+      await withNotifier.reschedule(driver, d.id, { rescheduledFor: new Date('2030-01-07T03:00:00.000Z') });
+      expect(notify).toHaveBeenCalledWith(
+        'DELIVERY_RESCHEDULED',
+        '0812-3456-7890',
+        expect.objectContaining({ rescheduledFor: 'Senin, 7 Januari 2030', slot: 'pukul 10.00 WIB' }),
+        null,
+      );
+    });
+
     it('says so rather than calling crm when the delivery has no phone', async () => {
       const d = await withNotifier.assign(
         staff,
