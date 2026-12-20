@@ -48,6 +48,12 @@ export class ApiError extends Error {
      * unregistered number over to `/register` — without pattern-matching English prose.
      */
     public readonly code?: string,
+    /**
+     * The sentence the service itself sent, kept when `message` was replaced by the wording for
+     * its code. A screen that must pull one fact out of it (which product ran out at checkout)
+     * reads it here; everyone else shows `message`.
+     */
+    public readonly serverMessage?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -84,15 +90,22 @@ function translatedByCode(body: unknown): string | undefined {
   return translated === key ? undefined : translated;
 }
 
-/** Flatten NestJS error bodies ({ message: string | string[] }) into one line. */
-function messageFrom(status: number, body: unknown): string {
-  const named = translatedByCode(body);
-  if (named) return named;
+/** The service's own sentence: NestJS bodies carry `message` as a string or a list of lines. */
+function sentenceFrom(body: unknown): string | undefined {
   if (body && typeof body === 'object' && 'message' in body) {
     const m = (body as { message: unknown }).message;
     if (Array.isArray(m)) return m.join(', ');
     if (typeof m === 'string') return m;
   }
+  return undefined;
+}
+
+/** Flatten NestJS error bodies ({ message: string | string[] }) into one line. */
+function messageFrom(status: number, body: unknown): string {
+  const named = translatedByCode(body);
+  if (named) return named;
+  const sentence = sentenceFrom(body);
+  if (sentence !== undefined) return sentence;
   // These four are read by a person, on every screen, and they were English literals — so a
   // courier who lost signal got "Cannot reach the server" under `lang="id"`. This module is
   // not a component and cannot hold a hook; `translate` is the same resolver `useT` uses.
@@ -303,7 +316,10 @@ async function rawRequest<T>(path: string, options: RequestOptions = {}): Promis
 
   const data = parseBody(await res.text());
 
-  if (!res.ok) throw new ApiError(res.status, messageFrom(res.status, data), codeFrom(data));
+  if (!res.ok) {
+    const message = messageFrom(res.status, data);
+    throw new ApiError(res.status, message, codeFrom(data), sentenceFrom(data));
+  }
   // F2: the one door tokens enter this client through. On native the gateway returns the
   // session's tokens in the body (login-verify and refresh both), and they are taken out
   // here rather than at each call site, so a future token-bearing endpoint cannot be

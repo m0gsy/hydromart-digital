@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useT } from '@/lib/locale-context';
+import { statusLabel } from '@/lib/order-status';
 import { can } from '@/lib/roles';
 import type { Customer, DepotAdmin, Order } from '@/lib/types';
 import { roleLabel } from '@/lib/custom-role';
@@ -252,7 +253,7 @@ export default function HqSearchPage() {
                   href={`/hq/orders/detail?id=${encodeURIComponent(o.id)}`}
                   className="block"
                 >
-                  <ResultRow title={o.orderNumber} meta={o.status} />
+                  <ResultRow title={o.orderNumber} meta={statusLabel(o.status)} />
                 </Link>
               ))}
             </Group>

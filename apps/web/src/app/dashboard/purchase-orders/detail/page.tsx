@@ -9,6 +9,7 @@ import { EntityLink } from '@/components/entity-link';
 import { RequireAuth } from '@/components/require-auth';
 import { Badge, Button, Card, CenterState, ErrorState, Money, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { itemTypeLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { entityHref } from '@/lib/entity-href';
 import { formatDateTime } from '@/lib/format';
@@ -201,7 +202,7 @@ function Detail({ id }: { id: string }) {
               <tr key={i} className="border-b border-app last:border-0">
                 <td className="px-4 py-2">
                   <p className="font-medium">{l.label}</p>
-                  <p className="text-xs text-muted">{l.itemType}</p>
+                  <p className="text-xs text-muted">{itemTypeLabel(t, l.itemType)}</p>
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums">
                   {l.quantity} × <Money amount={l.unitCostIdr} />

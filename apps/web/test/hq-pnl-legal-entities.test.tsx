@@ -63,10 +63,12 @@ describe('the legal-entity P&L screen', () => {
     expect(screen.queryByText('hq.pnl.entities.excludedTitle')).toBeNull();
   });
 
-  it('shows the id small under a placeholder when the entity name could not be read', async () => {
+  it('says in words that the entity name could not be read, with the id small after it', async () => {
     get.mockResolvedValue(report({ entities: [{ legalEntityId: 'e9', nameUnread: true, name: 'Badan hukum (nama tidak terbaca)', depots: [], totals: totals() }], excluded: [], excludedTotals: null }));
     render(<HqLegalEntityPnlPage />);
     expect(await screen.findByText('Badan hukum (nama tidak terbaca)')).toBeTruthy();
+    // The sentence is the answer; the id is only the handle support needs to look it up.
+    expect(screen.getByText('hq.pnl.entities.nameUnreadHint', { exact: false })).toBeTruthy();
     expect(screen.getByText('e9')).toBeTruthy();
   });
 

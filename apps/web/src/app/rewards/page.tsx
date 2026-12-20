@@ -27,6 +27,7 @@ import { Button, Card, ErrorState, Field, Input, Segmented, Skeleton } from '@/c
 import { useToast } from '@/components/toast';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
+import { tierLabel } from '@/lib/code-labels';
 import { formatDateTime, formatIDR } from '@/lib/format';
 import { useLocation } from '@/lib/location-context';
 import { useT } from '@/lib/locale-context';
@@ -91,7 +92,7 @@ function Hero({
         </div>
 
         <div className="mt-3 flex flex-wrap items-end gap-3">
-          <span className="text-[34px] font-extrabold leading-none tracking-tight">{account.tier}</span>
+          <span className="text-[34px] font-extrabold leading-none tracking-tight">{tierLabel(t, account.tier)}</span>
           {account.discountRate > 0 && (
             <span
               className="rounded-full text-xs font-extrabold"
@@ -106,7 +107,7 @@ function Hero({
           <div className="relative z-10 mt-6">
             <div className="mb-2 flex items-center justify-between text-[13px]">
               <span style={{ color: 'rgba(255,255,255,.85)' }}>
-                {t('profile.rewards.hero.toNextShort')} <strong className="text-white">{progress.next.tier}</strong>
+                {t('profile.rewards.hero.toNextShort')} <strong className="text-white">{tierLabel(t, progress.next.tier)}</strong>
               </span>
               <span className="font-extrabold tabular-nums">
                 {idr(account.lifetimePoints)} / {idr(progress.next.threshold)} {t('profile.rewards.points.unit')}
@@ -117,7 +118,7 @@ function Hero({
             </div>
             <p className="mt-2 text-xs" style={{ color: 'rgba(255,255,255,.72)' }}>
               {t('profile.rewards.hero.toNext', { n: idr(progress.pointsToNext) })}{' '}
-              <strong className="text-white">{progress.next.tier}</strong>.
+              <strong className="text-white">{tierLabel(t, progress.next.tier)}</strong>.
             </p>
           </div>
         ) : ladder.length > 0 ? (

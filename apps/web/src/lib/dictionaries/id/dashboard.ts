@@ -130,7 +130,8 @@ export const dashboard = {
     gateBody: 'Harga dinamis tersedia untuk manajer depot dan kantor pusat.',
     editTitle: 'Ubah aturan harga',
     newTitle: 'Aturan harga baru',
-    productLabel: 'ID produk',
+    // A name dropdown since CA-2-64, no longer a box for a UUID.
+    productLabel: 'Produk',
     productHint: 'Kosong = berlaku untuk semua produk di depot ini',
     productPlaceholder: 'Kosong = semua produk',
     adjustTypeLabel: 'Jenis penyesuaian',

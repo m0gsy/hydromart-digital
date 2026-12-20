@@ -14,7 +14,8 @@ import { downloadXlsx } from '@/lib/xlsx';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
-import { formatIDR } from '@/lib/format';
+import { formatDateTime, formatIDR } from '@/lib/format';
+import { statusLabel } from '@/lib/order-status';
 import { can, canViewDashboard, isStaff } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useT } from '@/lib/locale-context';
@@ -66,8 +67,10 @@ const dailyHeaders = (t: (k: string) => string) => [
 
 const dailyRow = (r: DailyExportRow): CsvCell[] => [
   r.orderNumber,
-  r.createdAt,
-  r.status,
+  // The WIB date and time and the status word, not the UTC instant and the code: a 08:03 WIB sale
+  // read 01:03 in this column, under a header that says "Waktu".
+  formatDateTime(r.createdAt),
+  statusLabel(r.status),
   r.cancelled ? 'YA' : '',
   r.recipientName,
   r.driverName ?? '',

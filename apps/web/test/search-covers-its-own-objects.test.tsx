@@ -21,7 +21,11 @@ vi.mock('@/lib/api', () => ({ api: { get, getCached }, ApiError: class extends E
 vi.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ customer: { id: 'u1', role: 'SUPER_ADMIN' }, ready: true, signOut: vi.fn() }),
 }));
-vi.mock('@/lib/locale-context', () => ({ useT: () => ({ t: (k: string) => k }) }));
+vi.mock('@/lib/locale-context', () => ({
+  useT: () => ({ t: (k: string) => k }),
+  // statusLabel() reads the status word through translate(); the mock has to offer it.
+  translate: (k: string) => k,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/',

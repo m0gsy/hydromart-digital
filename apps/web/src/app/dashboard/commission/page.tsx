@@ -86,7 +86,7 @@ function CommissionBody() {
     if (!scopedId) return { run: null as unknown as CommissionRun, names: new Map() };
     const [run, drivers] = await Promise.all([
       api.get<CommissionRun>(endpoints.deliveries.commission(scopedId, { from, to }), true),
-      // Names live in auth-service; a failure here just falls back to a short id.
+      // Names live in auth-service; a failure here just falls back to words ("nama tidak tersedia").
       api.get<Customer[]>(endpoints.auth.driversAt(scopedId), true).catch(() => [] as Customer[]),
     ]);
     const names = new Map(drivers.map((d) => [d.id, d.fullName ?? d.phone]));
@@ -95,7 +95,7 @@ function CommissionBody() {
 
   const run = data.data?.run ?? null;
   const names = data.data?.names ?? new Map<string, string>();
-  const nameOf = (courierId: string) => names.get(courierId) ?? t('opsFix.commission.unnamedCourier', { id: courierId.slice(0, 8) });
+  const nameOf = (courierId: string) => names.get(courierId) ?? t('labels.unnamed.courier');
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">

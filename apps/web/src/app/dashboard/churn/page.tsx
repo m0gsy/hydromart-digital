@@ -6,6 +6,7 @@ import { Lock, UsersThree } from '@phosphor-icons/react';
 import { RequireAuth } from '@/components/require-auth';
 import { Badge, Card, CenterState, ErrorState, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
+import { churnRiskLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
@@ -88,7 +89,7 @@ function ChurnBody() {
                   <td className="px-4 py-3 text-right tabular-nums">{c.daysSince}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{c.orderCount}</td>
                   <td className="px-4 py-3">
-                    <Badge tone={BAND_TONE[c.riskBand]}>{c.riskBand}</Badge>
+                    <Badge tone={BAND_TONE[c.riskBand]}>{churnRiskLabel(t, c.riskBand)}</Badge>
                   </td>
                 </tr>
               ))}

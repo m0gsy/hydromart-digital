@@ -156,7 +156,7 @@ function SummaryCards({ summary }: { summary: Summary }) {
       {summary.depots.map((d) => (
         <Card key={d.depotId} className="flex flex-col gap-3 p-4">
           <p className="font-semibold">
-            {d.depotName ?? d.depotId.slice(0, 8)}{' '}
+            {d.depotName ?? t('labels.unnamed.depot')}{' '}
             <span className="text-xs font-normal text-muted">
               · {t('hrFix.ownerAttendance.people', { n: d.employees })}
             </span>
@@ -218,7 +218,8 @@ function OwnerAttendanceBody() {
   const owned = depots.data ?? [];
   // Rows here are read by owned depot, so a null depot (staff above any one depot) cannot arrive;
   // the type still allows it, and "—" is what it would mean.
-  const nameOf = (id: string | null) => (id ? (owned.find((d) => d.id === id)?.name ?? id.slice(0, 8)) : '—');
+  const nameOf = (id: string | null) =>
+    id ? (owned.find((d) => d.id === id)?.name ?? t('labels.unnamed.depot')) : '—';
   const selectCls = 'surface-elevated min-h-11 w-full min-w-0 rounded-lg border border-app px-3 py-2 text-sm';
 
   if (depots.loading) return <Skeleton className="h-64 w-full" />;
@@ -248,7 +249,7 @@ function OwnerAttendanceBody() {
             <option value="">{t('hrFix.ownerAttendance.allDepots')}</option>
             {owned.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.name ?? d.id.slice(0, 8)}
+                {d.name ?? t('labels.unnamed.depot')}
               </option>
             ))}
           </select>

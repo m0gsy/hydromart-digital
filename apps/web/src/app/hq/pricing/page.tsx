@@ -163,7 +163,7 @@ export default function HqPricingPage() {
                     </div>
                     <p className="text-xs text-muted">
                       {t('hq.pricing.queue.by', {
-                        who: p.proposedByName ?? `#${p.proposedBy.slice(0, 8)}`,
+                        who: p.proposedByName ?? t('labels.unnamed.staff'),
                         depot: p.depotName,
                       })}
                     </p>

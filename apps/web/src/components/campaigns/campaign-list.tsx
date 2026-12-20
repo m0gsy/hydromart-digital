@@ -8,6 +8,7 @@ import { useConfirm } from '@/components/confirm';
 import { CampaignReport } from '@/components/dashboard/campaign-report';
 import { Badge, Button, Card, CenterState, ErrorState, ListFooter, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { campaignChannelLabel, campaignStatusLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { formatDateTime } from '@/lib/format';
 import { useT } from '@/lib/locale-context';
@@ -90,7 +91,7 @@ function CampaignCard({
         <div>
           <p className="font-semibold">{campaign.name}</p>
           <p className="text-xs text-muted">
-            {campaign.channel} · {new Date(campaign.createdAt).toLocaleDateString('id-ID')}
+            {campaignChannelLabel(t, campaign.channel)} · {new Date(campaign.createdAt).toLocaleDateString('id-ID')}
             {/* A claimed scheduled campaign reads SENDING like one going out now; its time tells them apart. */}
             {campaign.scheduledFor &&
               ` · ${t('dashboard.campaigns.scheduledFor', { at: formatDateTime(campaign.scheduledFor) })}`}
@@ -99,7 +100,7 @@ function CampaignCard({
         <div className="flex shrink-0 items-center gap-1.5">
           {campaign.source === 'AI' ? <Badge tone="brand">{t('dashboard.campaigns.aiBadge')}</Badge> : null}
           {campaign.channel === 'WHATSAPP' && campaign.status === 'DRAFT' ? <WaAwaiting /> : null}
-          <Badge tone={STATUS_TONE[campaign.status]}>{campaign.status}</Badge>
+          <Badge tone={STATUS_TONE[campaign.status]}>{campaignStatusLabel(t, campaign.status)}</Badge>
         </div>
       </div>
       {campaign.source === 'AI' && campaign.aiReason ? (

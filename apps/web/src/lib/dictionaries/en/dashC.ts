@@ -395,7 +395,6 @@ export const dashC = {
     minsAgo: '{n}m ago',
     hoursAgo: '{n}h ago',
     orderLabel: 'Order {n}',
-    courier: 'Courier #{id}',
     eta: 'ETA {minutes} min · {time}',
     awaitingPosition: 'Awaiting driver position',
     heading: 'Live tracking',

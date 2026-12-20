@@ -119,6 +119,8 @@ export const dashB = {
     gateTitle: 'Not available for your role',
     gateBody: 'Ask head office if you need this page.',
     holdTitle: 'Quality hold',
+    badgeHold: 'On hold',
+    badgeOk: 'Normal',
     holdOff: 'Selling normally.',
     holdOn: 'On hold since {time}: online orders, counter sales, campaigns and promotions are stopped.',
     reason: 'Reason',

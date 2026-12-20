@@ -1,3 +1,4 @@
+import { paymentMethodLabel } from './code-labels';
 import { formatAddress, formatDateTime, formatIDR } from './format';
 import { statusLabel } from './order-status';
 import { printDocument } from './platform';
@@ -92,7 +93,9 @@ export function buildReceiptModel(
   totals.push({ label: t('hrFix.receipt.total'), value: formatIDR(order.total), strong: true });
   // A non-cash counter sale has no tender rows, so without this the struk would not say how
   // it was paid at all — and a QRIS sale looks identical to an unpaid one.
-  if (method) totals.push({ label: t('hrFix.receipt.method'), value: method });
+  if (method) {
+    totals.push({ label: t('hrFix.receipt.method'), value: paymentMethodLabel(t, method) });
+  }
   // Counter sale: the buyer expects to see what they handed over and what came back.
   if (cash) {
     totals.push({ label: t('hrFix.receipt.cash'), value: formatIDR(cash.cashReceived) });
