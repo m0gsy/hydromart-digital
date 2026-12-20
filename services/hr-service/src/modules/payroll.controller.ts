@@ -7,6 +7,7 @@ import { Can, AuthenticatedUser, CurrentUser, ImportSummary, SelfScoped } from '
 import { PayrollService } from '../application/services/payroll.service';
 import { assertMayReadPay } from '../domain/pay-visibility';
 import {
+  ApprovePayrollDto,
   GenerateBatchPayrollDto,
   GenerateBatchResultDto,
   GeneratePayrollDto,
@@ -160,8 +161,12 @@ export class PayrollController {
   @Post(':id/approve')
   @Can('hrPayroll')
   @ApiOperation({ summary: 'Approve a DRAFT payroll' })
-  approve(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser): Promise<PayrollWithItems> {
-    return this.payroll.approve(user, id);
+  approve(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ApprovePayrollDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<PayrollWithItems> {
+    return this.payroll.approve(user, id, dto.seenUpdatedAt);
   }
 
   @ApiOkResponse({ type: PayrollWithItemsResponseDto })

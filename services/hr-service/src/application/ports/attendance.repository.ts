@@ -111,6 +111,18 @@ export interface ManualAttendanceInput {
   workingMinutes?: number;
 }
 
+/** One write of `upsertManualBatch`: the row, and the trail line for a row that already existed. */
+export interface ManualBatchEntry {
+  write: ManualAttendanceInput;
+  trail?: {
+    attendanceId: string;
+    reason: string;
+    before: unknown;
+    after: unknown;
+    approvedBy: string | null;
+  };
+}
+
 /**
  * CA-1-24: one recorded correction, for reading back.
  *
@@ -134,6 +146,12 @@ export interface AttendanceRepository {
   findById(id: string): Promise<Attendance | null>;
   /** Create-or-update the (employee, workDate) row from an HR manual entry/correction. */
   upsertManual(input: ManualAttendanceInput): Promise<Attendance>;
+  /**
+   * HR-8: several manual writes, each with its trail line, as ONE transaction: all land or none do.
+   * An approved leave writes a row per day, and a failure half-way used to leave some days LEAVE and
+   * the rest as they were, under a request already marked APPROVED.
+   */
+  upsertManualBatch(entries: readonly ManualBatchEntry[]): Promise<void>;
   /** HR-17: remove a LEAVE row that nobody punched into (a revoked leave). False = nothing to remove. */
   deleteLeaveDay(employeeId: string, workDate: Date): Promise<boolean>;
   /** CA-1-24: the corrections filed against one attendance row, newest first. */

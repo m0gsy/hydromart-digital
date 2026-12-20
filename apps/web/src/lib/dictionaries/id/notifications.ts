@@ -95,5 +95,6 @@ export const notifications = {
     HR_ANNOUNCEMENT: 'Pengumuman HR',
     PAYSLIP_READY: 'Slip gaji tersedia',
     ATTENDANCE_LATE: 'Absen terlambat',
+    HR_BANK_ACCOUNT_CHANGED: 'Rekening gaji diubah',
   } satisfies Record<NotificationEvent, string>,
 };

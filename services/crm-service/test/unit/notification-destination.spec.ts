@@ -89,6 +89,8 @@ describe('destinationFor', () => {
     [NotificationEvent.PAYSLIP_READY, '/hr/me/payroll'],
     [NotificationEvent.ATTENDANCE_LATE, '/hr/me/attendance'],
     [NotificationEvent.SHIFT_REMINDER, '/hr/me/check-in'],
+    // HR-6: no page shows the salary account, so the notice opens the employee's own HR hub.
+    [NotificationEvent.HR_BANK_ACCOUNT_CHANGED, '/hr/me'],
   ])('%s opens the employee self-service page %s', (event, url) => {
     expect(destinationFor(event, {})).toBe(url);
   });
@@ -130,6 +132,7 @@ describe('destinationFor', () => {
     [NotificationEvent.HR_ANNOUNCEMENT, {}, '/hr/me/announcements'],
     [NotificationEvent.SUBSCRIPTION_PAUSED, {}, '/subscriptions'],
     [NotificationEvent.PAYSLIP_READY, { payrollId: 'p 1' }, '/hr/me/payroll/detail?id=p%201'],
+    [NotificationEvent.HR_BANK_ACCOUNT_CHANGED, { bank: 'BCA', account: '••••7890' }, '/hr/me'],
   ])('%s %j opens %s', (event, vars, url) => {
     expect(destinationFor(event, vars)).toBe(url);
     expect(storedDestinationFor(event, vars)).toBe(url);

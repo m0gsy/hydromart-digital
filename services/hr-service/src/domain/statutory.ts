@@ -175,8 +175,13 @@ export function terRate(grossIdr: number, bands: readonly TerBand[]): number {
 }
 
 export interface StatutoryInput {
-  /** Monthly gross: base + allowances. The BPJS and PPh 21 base. */
+  /** Monthly gross: base + allowances. The BPJS base, and the regular part of the PPh 21 base. */
   grossIdr: number;
+  /**
+   * HR-7: irregular income received this month (every BONUS line: overtime, THR, manual, rule,
+   * gallon and sales bonuses). PPh 21 only; BPJS never reads it. Absent means none.
+   */
+  irregularIdr?: number;
   ptkpStatus: PtkpCode | null;
   /** An employee with no NPWP on file pays the surcharge. */
   hasNpwp: boolean;
@@ -298,6 +303,11 @@ export interface Pph21Result {
  *
  * Returns zero — never a negative — when PTKP already covers the income, which is the
  * normal case for most depot staff.
+ *
+ * HR-7: irregular income is taxed in the month it is received. Under TER it joins the month's
+ * gross. Under the annualised estimate it is NOT multiplied by twelve (a THR month would then
+ * withhold as if THR came every month): its tax is the year's tax with it added once, minus the
+ * year's tax without it, all withheld this month.
  */
 export function pph21Monthly(
   input: StatutoryInput,
@@ -319,29 +329,45 @@ export function pph21Monthly(
   // table. No PTKP subtraction here — the table already carries it, which is the whole
   // point of the method. `annualTaxableIdr` stays 0 because TER computes no such figure;
   // December's reconciliation is what produces the annual number.
+  const irregular = input.irregularIdr ?? 0;
   const bands = ter?.[terCategoryFor(input.ptkpStatus)];
   if (bands?.length) {
-    let monthly = input.grossIdr * terRate(input.grossIdr, bands);
+    const whole = input.grossIdr + irregular;
+    let monthly = whole * terRate(whole, bands);
     if (!input.hasNpwp) monthly *= 1 + rates.noNpwpSurchargePct / 100;
     return { monthlyIdr: rupiah(monthly), annualTaxableIdr: 0 };
   }
 
+  const ptkp = PTKP_ANNUAL_IDR[input.ptkpStatus];
+  // Annual tax on `annualNet`; PKP is rounded down to the nearest full thousand rupiah.
+  const annualTaxOn = (annualNet: number): { tax: number; taxable: number } => {
+    const taxable = annualNet - ptkp;
+    if (taxable <= 0) return { tax: 0, taxable: 0 };
+    const rounded = Math.floor(taxable / 1000) * 1000;
+    let tax = progressiveTax(rounded);
+    if (!input.hasNpwp) tax *= 1 + rates.noNpwpSurchargePct / 100;
+    return { tax, taxable: rounded };
+  };
   const annualGross = input.grossIdr * 12;
   const occupationalCost = Math.min(
     (input.grossIdr * rates.occupationalCostPct) / 100,
     rates.occupationalCostCapIdr,
   );
-  const annualNet = annualGross - occupationalCost * 12 - bpjsEmployeeMonthlyIdr * 12;
-  const taxable = annualNet - PTKP_ANNUAL_IDR[input.ptkpStatus];
-  if (taxable <= 0) return { monthlyIdr: 0, annualTaxableIdr: 0 };
-
-  // Penghasilan Kena Pajak is rounded down to the nearest full thousand rupiah.
-  const rounded = Math.floor(taxable / 1000) * 1000;
-  let annualTax = progressiveTax(rounded);
-  if (!input.hasNpwp) {
-    annualTax *= 1 + rates.noNpwpSurchargePct / 100;
+  const annualBpjs = bpjsEmployeeMonthlyIdr * 12;
+  const regular = annualTaxOn(annualGross - occupationalCost * 12 - annualBpjs);
+  if (irregular <= 0) {
+    return { monthlyIdr: rupiah(regular.tax / 12), annualTaxableIdr: regular.taxable };
   }
-  return { monthlyIdr: rupiah(annualTax / 12), annualTaxableIdr: rounded };
+  // The irregular income adds its own biaya jabatan, up to the same annual cap.
+  const withIrregularCost = Math.min(
+    occupationalCost * 12 + (irregular * rates.occupationalCostPct) / 100,
+    rates.occupationalCostCapIdr * 12,
+  );
+  const withIrregular = annualTaxOn(annualGross + irregular - withIrregularCost - annualBpjs);
+  return {
+    monthlyIdr: rupiah(regular.tax / 12 + (withIrregular.tax - regular.tax)),
+    annualTaxableIdr: withIrregular.taxable,
+  };
 }
 
 /**
@@ -364,11 +390,14 @@ export function statutoryDeductions(
 
 /** What the year has already taken off this employee, before December is computed. */
 export interface Pph21YearToDate {
-  /** Gross paid in months 1..11 of the year (base + allowances, the PPh 21 base). */
+  /** Gross paid in months 1..11 of the year: base + allowances + bonus lines, the PPh 21 base (HR-7). */
   grossIdr: number;
   /** Employee BPJS withheld across those months — deductible against the annual tax. */
   bpjsIdr: number;
-  /** PPh 21 already withheld across those months. */
+  /**
+   * PPh 21 actually withheld across those months: what a slip's pay could not carry (its net was
+   * floored at 0) is not counted, so December collects it (HR-7).
+   */
   withheldIdr: number;
   /** Months already paid. 11 is a full year of prior months; fewer means a mid-year join. */
   months: number;
@@ -417,14 +446,16 @@ export function pph21December(
   const zero = { monthlyIdr: 0, annualTaxIdr: 0, annualTaxableIdr: 0, overWithheldIdr: 0 };
   if (!input.ptkpStatus) return zero;
 
-  const annualGross = ytd.grossIdr + input.grossIdr;
+  // HR-7: December's whole gross, irregular income included, like the months in `ytd`.
+  const december = input.grossIdr + (input.irregularIdr ?? 0);
+  const annualGross = ytd.grossIdr + december;
   const monthlyCost = (gross: number): number =>
     Math.min((gross * rates.occupationalCostPct) / 100, rates.occupationalCostCapIdr);
   // Prior months are averaged: the accumulator keeps their total, not each month's gross,
   // and the cap is monthly. Averaging is exact when pay did not vary and is the closest
   // honest figure when it did — the alternative is storing twelve rows to save one cap.
   const priorCost = ytd.months > 0 ? monthlyCost(ytd.grossIdr / ytd.months) * ytd.months : 0;
-  const annualCost = priorCost + monthlyCost(input.grossIdr);
+  const annualCost = priorCost + monthlyCost(december);
 
   const annualNet = annualGross - annualCost - (ytd.bpjsIdr + decemberBpjsIdr);
   const taxable = annualNet - PTKP_ANNUAL_IDR[input.ptkpStatus];

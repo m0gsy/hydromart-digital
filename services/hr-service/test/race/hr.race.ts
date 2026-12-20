@@ -79,6 +79,74 @@ describeRace('hr on real Postgres — concurrent deciders', () => {
     expect(results.filter((r) => (r as PromiseFulfilledResult<unknown>).value)).toHaveLength(1);
   });
 
+  // HR-8: the overlap check and the insert are one step behind a lock on the employee. Read and
+  // write apart, N submits racing each saw "nothing in the way" and every one of them landed.
+  it('twenty overlapping submits of one employee: exactly one lands', async () => {
+    const emp = await employee();
+    const request = (start: string, end: string) => ({
+      employeeId: emp.id,
+      depotId: null,
+      type: 'ANNUAL' as const,
+      startDate: new Date(start),
+      endDate: new Date(end),
+      workingDays: 5,
+      reason: 'x',
+      attachmentUrl: null,
+    });
+    const holding = ['PENDING_MANAGER', 'PENDING_HR', 'APPROVED'] as const;
+
+    const results = await race(
+      Array.from({ length: 20 }, (_, i) => () =>
+        // Every range shares 8 July, so each overlaps every other.
+        leave.createUnlessOverlapping(
+          request(`2026-07-0${(i % 3) + 6}`, `2026-07-${i % 2 ? '10' : '12'}`),
+          holding,
+        ),
+      ),
+    );
+
+    expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
+    const landed = results.filter((r) => (r as PromiseFulfilledResult<unknown>).value);
+    expect(landed).toHaveLength(1);
+    expect(await prisma.leaveRequest.count({ where: { employeeId: emp.id } })).toBe(1);
+
+    // Ranges that do not touch are not blocked by the lock: it only serialises, it never refuses.
+    const apart = await race(
+      [18, 20, 22].map((day) => () =>
+        leave.createUnlessOverlapping(request(`2026-07-${day}`, `2026-07-${day}`), holding),
+      ),
+    );
+    expect(apart.every((r) => (r as PromiseFulfilledResult<unknown>).value)).toBe(true);
+  });
+
+  it('two overlapping leaves approved at once: exactly one is approved', async () => {
+    const emp = await employee();
+    const pending = (start: string, end: string) =>
+      prisma.leaveRequest.create({
+        data: {
+          employeeId: emp.id,
+          type: 'SICK',
+          startDate: new Date(start),
+          endDate: new Date(end),
+          workingDays: 3,
+          reason: 'x',
+          status: 'PENDING_HR',
+        },
+      });
+    const first = await pending('2026-08-03', '2026-08-05');
+    const second = await pending('2026-08-05', '2026-08-07');
+
+    const results = await race(
+      [first, second].map((r) => () =>
+        leave.approve(r.id, 'PENDING_HR', { status: 'APPROVED', hrDecidedBy: randomUUID() }),
+      ),
+    );
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
+    expect(await prisma.leaveRequest.count({ where: { employeeId: emp.id, status: 'APPROVED' } })).toBe(1);
+  });
+
   it('approvals racing for the last days of a quota never overflow it', async () => {
     for (let round = 0; round < 5; round++) {
       const emp = await employee();

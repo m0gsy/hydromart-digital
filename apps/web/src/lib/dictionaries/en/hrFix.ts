@@ -82,6 +82,8 @@ export const hrFix = {
       dailyRate: 'Daily rate',
       monthlyRate: 'Monthly salary',
       depotId: 'Depot',
+      bankName: 'Bank name',
+      bankAccount: 'Account number',
     },
     salaryType: { DAILY: 'Daily', MONTHLY: 'Monthly' },
     bonusType: {
@@ -2250,6 +2252,8 @@ export const hrFix = {
       '{n} earlier month(s) this year are still unapproved, so December PPh 21 is computed without them and may be short. Approve those months, then regenerate the December slip.',
     approveConfirmPending:
       'Approve a payment of {net}? {n} attendance day(s) are still undecided; the difference must be recorded in the next period.',
+    approveStale:
+      'This slip changed after you opened it, so it was not approved. The screen has been reloaded — check the figures, then approve again if they are right.',
     failed: 'Failed',
     downloadFailed: 'Download failed',
     netPay: 'Net pay',

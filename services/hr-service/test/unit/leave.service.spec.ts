@@ -13,8 +13,12 @@ import {
   LeaveRepository,
   LeaveRequestWrite,
 } from '../../src/application/ports/leave.repository';
-import { ManualAttendanceInput } from '../../src/application/ports/attendance.repository';
+import {
+  ManualAttendanceInput,
+  ManualBatchEntry,
+} from '../../src/application/ports/attendance.repository';
 import { NotificationPort } from '../../src/application/ports/notification.port';
+import { PayrollRepository } from '../../src/application/ports/payroll.repository';
 import { LeaveService, SubmitLeaveInput } from '../../src/application/services/leave.service';
 import { EmployeeService } from '../../src/application/services/employee.service';
 import { HrConfigService } from '../../src/config/hr-config.service';
@@ -69,6 +73,20 @@ class FakeLeaveRepo implements LeaveRepository {
     this.rows.push(row);
     return row;
   }
+  /** Mirrors the real repository: the check and the insert are one step, with no await between them. */
+  async createUnlessOverlapping(
+    data: LeaveRequestWrite,
+    holding: readonly LeaveStatus[],
+  ): Promise<LeaveRequest | null> {
+    const clash = this.rows.some(
+      (r) =>
+        r.employeeId === data.employeeId &&
+        holding.includes(r.status) &&
+        r.startDate <= data.endDate &&
+        r.endDate >= data.startDate,
+    );
+    return clash ? null : this.create(data);
+  }
   async findById(id: string): Promise<LeaveRequest | null> {
     return this.rows.find((r) => r.id === id) ?? null;
   }
@@ -82,6 +100,25 @@ class FakeLeaveRepo implements LeaveRepository {
     if (row.status !== fromStatus) return null;
     Object.assign(row, decision);
     return row;
+  }
+  /** `decide`, after the real repository's check: nothing else of theirs already APPROVED over these days. */
+  async approve(
+    id: string,
+    fromStatus: LeaveStatus,
+    decision: LeaveDecision,
+  ): Promise<LeaveRequest | null> {
+    const row = this.rows.find((r) => r.id === id);
+    if (!row) return null;
+    const clash = this.rows.some(
+      (r) =>
+        r.id !== id &&
+        r.employeeId === row.employeeId &&
+        r.status === 'APPROVED' &&
+        r.startDate <= row.endDate &&
+        r.endDate >= row.startDate,
+    );
+    if (clash) throw new ConflictException('Karyawan ini sudah punya cuti yang disetujui pada tanggal itu');
+    return this.decide(id, fromStatus, decision);
   }
   async list(filter: LeaveListFilter) {
     let rows = this.rows;
@@ -139,9 +176,20 @@ class FakeLeaveRepo implements LeaveRepository {
   }
 }
 
-function make(opts: { holidays?: string[]; weeklyOff?: string; quota?: number; joinDate?: Date } = {}) {
+function make(
+  opts: {
+    holidays?: string[];
+    weeklyOff?: string;
+    quota?: number;
+    joinDate?: Date;
+    /** HR-8: the status of the employee's slip per period ("2026-07"); absent = no slip yet. */
+    slips?: Record<string, 'DRAFT' | 'APPROVED' | 'PAID'>;
+  } = {},
+) {
   const repo = new FakeLeaveRepo();
   const attendanceWrites: ManualAttendanceInput[] = [];
+  /** HR-8: every call the approval made to write attendance; there must be one, whatever the days. */
+  const batches: ManualBatchEntry[][] = [];
   /** HR-02: rows that already exist for the employee, keyed by YYYY-MM-DD. */
   const existingAttendance = new Map<string, Record<string, unknown>>();
   const adjustments: { attendanceId: string; reason: string }[] = [];
@@ -153,14 +201,23 @@ function make(opts: { holidays?: string[]; weeklyOff?: string; quota?: number; j
     },
     findByEmployeeAndDate: async (_employeeId: string, workDate: Date) =>
       (existingAttendance.get(workDate.toISOString().slice(0, 10)) ?? null) as never,
-    recordAdjustment: async (data: { attendanceId: string; reason: string }) => {
-      adjustments.push(data);
-    },
-    upsertManual: async (input: ManualAttendanceInput) => {
-      attendanceWrites.push(input);
-      return { id: 'att-new' } as never;
+    // HR-8: an approval's writes arrive as ONE batch, flattened here for the assertions below.
+    upsertManualBatch: async (entries: readonly ManualBatchEntry[]) => {
+      batches.push([...entries]);
+      for (const e of entries) {
+        attendanceWrites.push(e.write);
+        if (e.trail) adjustments.push(e.trail);
+      }
     },
   } as never;
+  /** Read at call time, so a test can close a month after the leave was approved. */
+  const slips: Record<string, 'DRAFT' | 'APPROVED' | 'PAID'> = { ...opts.slips };
+  const payrolls = opts.slips
+    ? ({
+        findByEmployeeAndPeriod: async (_employeeId: string, period: string) =>
+          slips[period] ? { status: slips[period] } : null,
+      } as unknown as PayrollRepository)
+    : undefined;
   const employees = {
     getSelf: async (user: AuthenticatedUser) => {
       if (user.sub !== 'auth-emp') throw new NotFoundException('Akun ini belum tertaut');
@@ -207,13 +264,24 @@ function make(opts: { holidays?: string[]; weeklyOff?: string; quota?: number; j
   return {
     repo,
     attendanceWrites,
+    batches,
     deletedLeaveDays,
     existingAttendance,
     adjustments,
+    slips,
     sent,
     employees,
     supervision,
-    svc: new LeaveService(repo, attendance, employees, config, holidays, notifications, supervision),
+    svc: new LeaveService(
+      repo,
+      attendance,
+      employees,
+      config,
+      holidays,
+      notifications,
+      supervision,
+      payrolls,
+    ),
   };
 }
 
@@ -614,9 +682,10 @@ describe('LeaveService approval flow', () => {
       const ctx = make();
       const req = await ctx.svc.submit(staff, APPLY);
       await ctx.svc.decideManager(manager(DEPOT_A), req.id, true);
-      const real = ctx.repo.decide.bind(ctx.repo);
-      // A cancellation (or the other approver) lands between our read and our write.
-      jest.spyOn(ctx.repo, 'decide').mockImplementationOnce(async (id, from, decision) => {
+      const real = ctx.repo.approve.bind(ctx.repo);
+      // A cancellation (or the other approver) lands between our read and our write. HR-8: an
+      // approval goes through `approve` (decide plus the overlap re-check), not `decide`.
+      jest.spyOn(ctx.repo, 'approve').mockImplementationOnce(async (id, from, decision) => {
         ctx.repo.rows.find((r) => r.id === id)!.status = 'CANCELLED';
         return real(id, from, decision);
       });
@@ -806,9 +875,8 @@ describe('LeaveService without optional collaborators', () => {
     const writes: ManualAttendanceInput[] = [];
     const attendance = {
       findByEmployeeAndDate: async () => null,
-      upsertManual: async (input: ManualAttendanceInput) => {
-        writes.push(input);
-        return {} as never;
+      upsertManualBatch: async (entries: readonly ManualBatchEntry[]) => {
+        writes.push(...entries.map((e) => e.write));
       },
     } as never;
     const employees = {
@@ -887,5 +955,186 @@ describe('LeaveService · CA-1-40 nobody signs both stages, nobody signs their o
     await ctx.svc.decideManager(manager(DEPOT_A), req.id, true);
     const done = await ctx.svc.decideHr(hr, req.id, true);
     expect(done.status).toBe('APPROVED');
+  });
+});
+
+/*
+ * HR-8: three holes around leave.
+ *
+ * Two submits racing each passed the overlap read and both landed over the same days. An approval
+ * wrote its attendance rows one by one, so a failure part-way left some of them under a request
+ * already APPROVED. And leave could be approved, or revoked, into a month whose slip was already
+ * approved or paid, rewriting what that slip was priced on.
+ */
+describe('HR-8 LeaveService', () => {
+  const OVERLAP = 'Sudah ada pengajuan cuti pada rentang tanggal tersebut';
+
+  describe('two submits racing over the same days', () => {
+    it('lands one request and refuses the other, whoever filed it', async () => {
+      const ctx = make();
+      const results = await Promise.allSettled([
+        ctx.svc.submit(staff, APPLY),
+        ctx.svc.submitFor(hr, EMPLOYEE.id, APPLY),
+      ]);
+
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const lost = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      expect(lost?.reason).toBeInstanceOf(ConflictException);
+      expect(lost?.reason.message).toBe(OVERLAP);
+      expect(ctx.repo.rows).toHaveLength(1);
+      // The refused one told nobody: only the request that landed notified the supervisor.
+      expect(ctx.sent).toHaveLength(1);
+    });
+
+    it('refuses at the locked check even when the early read saw nothing in the way', async () => {
+      const ctx = make();
+      await ctx.svc.submit(staff, APPLY);
+      // The stale read a racing submit had: the first request was not visible to it yet.
+      jest.spyOn(ctx.repo, 'listBlocking').mockResolvedValueOnce([]);
+
+      await expect(ctx.svc.submit(staff, APPLY)).rejects.toThrow(OVERLAP);
+      expect(ctx.repo.rows).toHaveLength(1);
+    });
+
+    it('asks for the statuses that hold days, an approved leave among them', async () => {
+      const ctx = make();
+      const filing = jest.spyOn(ctx.repo, 'createUnlessOverlapping');
+      await ctx.svc.submit(staff, APPLY);
+      expect(filing).toHaveBeenCalledWith(expect.objectContaining({ employeeId: 'emp-1' }), [
+        'PENDING_MANAGER',
+        'PENDING_HR',
+        'APPROVED',
+      ]);
+    });
+  });
+
+  describe('the approval re-checks for another approved leave over the same days', () => {
+    it('refuses the second of two overlapping requests and gives its quota claim back', async () => {
+      const ctx = make();
+      const first = await ctx.svc.submit(staff, APPLY); // 6-10 July
+      // Filed over 8-12 July before the lock existed: written straight to the repository, as old rows were.
+      const second = await ctx.repo.create({
+        employeeId: EMPLOYEE.id,
+        depotId: DEPOT_A,
+        type: 'ANNUAL',
+        startDate: new Date('2026-07-08T00:00:00.000Z'),
+        endDate: new Date('2026-07-12T00:00:00.000Z'),
+        workingDays: 5,
+        reason: 'Tumpang tindih',
+        attachmentUrl: null,
+      });
+      await ctx.svc.decideManager(manager(DEPOT_A), first.id, true);
+      await ctx.svc.decideManager(manager(DEPOT_A), second.id, true);
+      await ctx.svc.decideHr(hr, first.id, true);
+      expect(ctx.repo.balances[0]!.usedDays).toBe(5);
+
+      await expect(ctx.svc.decideHr(hr, second.id, true)).rejects.toBeInstanceOf(ConflictException);
+
+      // The 5 days the second approval had claimed went back, and it wrote nothing.
+      expect(ctx.repo.balances[0]!.usedDays).toBe(5);
+      expect(ctx.repo.rows.find((r) => r.id === second.id)!.status).toBe('PENDING_HR');
+      expect(ctx.attendanceWrites).toHaveLength(5);
+    });
+
+    it('a decision that claimed no quota gives none back when it loses', async () => {
+      const ctx = make();
+      const req = await ctx.svc.submit(staff, APPLY);
+      // The manager stage claims nothing: only the final approval charges days.
+      jest.spyOn(ctx.repo, 'decide').mockResolvedValueOnce(null);
+      const release = jest.spyOn(ctx.repo, 'releaseUsedDays');
+
+      await expect(ctx.svc.decideManager(manager(DEPOT_A), req.id, true)).rejects.toThrow(
+        /diputuskan orang lain/,
+      );
+      expect(release).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a month whose slip is already approved or paid', () => {
+    it.each([
+      ['PAID', 'dibayar'],
+      ['APPROVED', 'disetujui'],
+    ] as const)('refuses approving leave into a %s slip, and changes nothing', async (status, said) => {
+      const ctx = make({ slips: { '2026-07': status } });
+      const req = await ctx.svc.submit(staff, APPLY);
+      await ctx.svc.decideManager(manager(DEPOT_A), req.id, true);
+
+      await expect(ctx.svc.decideHr(hr, req.id, true)).rejects.toThrow(
+        `Slip 2026-07 sudah ${said} - batalkan persetujuannya dulu sebelum menyetujui cuti`,
+      );
+      expect(ctx.repo.rows[0]!.status).toBe('PENDING_HR');
+      expect(ctx.repo.balances[0]!.usedDays).toBe(0);
+      expect(ctx.attendanceWrites).toEqual([]);
+    });
+
+    it('lets a DRAFT slip through, and a closed month the leave does not touch', async () => {
+      const ctx = make({ slips: { '2026-07': 'DRAFT', '2026-06': 'PAID' } });
+      const approved = await approvedRequest(ctx);
+      expect(approved.status).toBe('APPROVED');
+      expect(ctx.attendanceWrites).toHaveLength(5);
+    });
+
+    it('looks at every month the leave touches', async () => {
+      const crossing = { ...APPLY, startDate: '2026-06-30', endDate: '2026-07-01' };
+      const closedJune = make({ slips: { '2026-06': 'PAID' } });
+      const june = await closedJune.svc.submit(staff, crossing);
+      await closedJune.svc.decideManager(manager(DEPOT_A), june.id, true);
+      await expect(closedJune.svc.decideHr(hr, june.id, true)).rejects.toThrow(/Slip 2026-06 sudah dibayar/);
+
+      const closedJuly = make({ slips: { '2026-07': 'APPROVED' } });
+      const july = await closedJuly.svc.submit(staff, crossing);
+      await closedJuly.svc.decideManager(manager(DEPOT_A), july.id, true);
+      await expect(closedJuly.svc.decideHr(hr, july.id, true)).rejects.toThrow(/Slip 2026-07 sudah disetujui/);
+    });
+
+    it('refuses revoking leave into a closed month, and revokes once the slip is a DRAFT again', async () => {
+      const day = (offset: number): string =>
+        new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+      const ahead = { ...APPLY, startDate: day(20), endDate: day(24) };
+      const ctx = make({ slips: {} });
+      const req = await approvedRequest(ctx, ahead);
+      const used = ctx.repo.balances[0]!.usedDays;
+      // Whichever months those days fall in (the range may cross a month end).
+      const months = [ahead.startDate.slice(0, 7), ahead.endDate.slice(0, 7)];
+      for (const month of months) ctx.slips[month] = 'PAID';
+
+      await expect(ctx.svc.revoke(hr, req.id, 'alasan jelas')).rejects.toThrow(
+        /Slip \d{4}-\d{2} sudah dibayar - batalkan persetujuannya dulu sebelum mencabut cuti/,
+      );
+      expect(ctx.repo.rows[0]!.status).toBe('APPROVED');
+      expect(ctx.repo.balances[0]!.usedDays).toBe(used);
+      expect(ctx.deletedLeaveDays).toEqual([]);
+
+      for (const month of months) ctx.slips[month] = 'DRAFT';
+      await expect(ctx.svc.revoke(hr, req.id, 'alasan jelas')).resolves.toMatchObject({
+        status: 'CANCELLED',
+      });
+    });
+  });
+
+  describe('the approval writes its attendance in one go', () => {
+    it('hands every day to one batch, not one write per day', async () => {
+      const ctx = make();
+      await approvedRequest(ctx);
+      expect(ctx.batches).toHaveLength(1);
+      expect(ctx.batches[0]).toHaveLength(5);
+    });
+
+    it('puts the trail line of a changed day in the same batch as its write', async () => {
+      const ctx = make();
+      ctx.existingAttendance.set('2026-07-07', { id: 'att-absent', status: 'ABSENT', checkInAt: null });
+      await approvedRequest(ctx);
+
+      const entries = ctx.batches[0]!;
+      const changed = entries.find((e) => e.write.workDate.toISOString().startsWith('2026-07-07'));
+      expect(changed?.trail).toMatchObject({
+        attendanceId: 'att-absent',
+        before: { status: 'ABSENT' },
+        after: { status: 'LEAVE' },
+        approvedBy: null,
+      });
+      // A day with no row yet has nothing to trail.
+      expect(entries.filter((e) => e.trail)).toHaveLength(1);
+    });
   });
 });

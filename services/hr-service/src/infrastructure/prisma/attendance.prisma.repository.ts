@@ -14,6 +14,7 @@ import {
   CreateAttendanceInput,
   DepotAttendanceSummary,
   ManualAttendanceInput,
+  ManualBatchEntry,
 } from '../../application/ports/attendance.repository';
 import { PrismaService } from './prisma.service';
 
@@ -33,6 +34,11 @@ export class AttendancePrismaRepository implements AttendanceRepository {
   }
 
   upsertManual(input: ManualAttendanceInput): Promise<Attendance> {
+    return this.upsertOf(input);
+  }
+
+  /** The one upsert `upsertManual` and `upsertManualBatch` both run (not awaited, so a batch can hold it). */
+  private upsertOf(input: ManualAttendanceInput) {
     const { employeeId, depotId, workDate, status, lateMinutes, checkInAt, checkOutAt, workingMinutes } =
       input;
     const patch = {
@@ -47,6 +53,14 @@ export class AttendancePrismaRepository implements AttendanceRepository {
       create: { employeeId, depotId, workDate, lateMinutes: lateMinutes ?? 0, ...patch },
       update: patch,
     });
+  }
+
+  async upsertManualBatch(entries: readonly ManualBatchEntry[]): Promise<void> {
+    if (entries.length === 0) return;
+    // HR-8: one transaction, so a failure half-way writes nothing instead of some of the days.
+    await this.prisma.$transaction(
+      entries.flatMap((e) => [this.upsertOf(e.write), ...(e.trail ? [this.adjustmentOf(e.trail)] : [])]),
+    );
   }
 
   async deleteLeaveDay(employeeId: string, workDate: Date): Promise<boolean> {
@@ -81,7 +95,17 @@ export class AttendancePrismaRepository implements AttendanceRepository {
     after: unknown;
     approvedBy: string | null;
   }): Promise<void> {
-    await this.prisma.attendanceAdjustment.create({
+    await this.adjustmentOf(data);
+  }
+
+  private adjustmentOf(data: {
+    attendanceId: string;
+    reason: string;
+    before: unknown;
+    after: unknown;
+    approvedBy: string | null;
+  }) {
+    return this.prisma.attendanceAdjustment.create({
       data: {
         attendanceId: data.attendanceId,
         reason: data.reason,

@@ -55,6 +55,7 @@ import {
   DepotAssignmentRepository,
 } from '../ports/depot-assignment.repository';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
+import { assertNotSelf } from './assert-not-self';
 
 export interface FacePunch {
   image: Buffer;
@@ -448,10 +449,52 @@ export class AttendanceService {
       score === null &&
       (updated.status === 'PRESENT' || updated.status === 'LATE') &&
       !(await this.ruledFromQueue(row.id));
-    if ((holdForReview && updated.status !== 'PENDING') || heldByEngine) {
-      return this.repo.patchStatus(row.id, 'PENDING');
+    /*
+     * HR-2: a gap this long is far more likely a forgotten check-out than a shift, and it used to be
+     * paid as worked time and as overtime (a night's open row closed the next morning read 20+ hours).
+     * The day waits for HR instead, with `workingMinutes` kept on the row for the decision. Unlike
+     * the engine hold above it does not defer to an earlier ruling from the queue: that ruling was
+     * made before this length existed. Only a counted day is queued: a PENDING one is already
+     * waiting, and a rejected one (ABSENT) stays rejected.
+     */
+    const overlong =
+      this.exceedsMaxShift(workingMinutes) && (updated.status === 'PRESENT' || updated.status === 'LATE');
+    if ((holdForReview && updated.status !== 'PENDING') || heldByEngine || overlong) {
+      const held = await this.repo.patchStatus(row.id, 'PENDING');
+      if (overlong) await this.noteOverlongShift(updated, held, workingMinutes);
+      return held;
     }
     return updated;
+  }
+
+  /**
+   * HR-2: is this check-in to check-out gap past what is paid as a shift? Strictly past: a shift of
+   * exactly the cap is still a shift. The one place the rule is read, for the punch and for HR's own
+   * correction alike.
+   */
+  private exceedsMaxShift(workingMinutes: number): boolean {
+    return workingMinutes > this.config.maxShiftHours * 60;
+  }
+
+  /**
+   * Why the day is waiting, on the row's own trail where HR already looks. No approver: this is the
+   * system holding it, not a decision (so `ruledFromQueue` does not read it as one). Fail-soft: the
+   * punch is saved either way.
+   */
+  private async noteOverlongShift(before: Attendance, after: Attendance, minutes: number): Promise<void> {
+    try {
+      await this.repo.recordAdjustment({
+        attendanceId: after.id,
+        reason:
+          `Shift ${Math.floor(minutes / 60)} jam ${minutes % 60} menit melebihi batas ` +
+          `${this.config.maxShiftHours} jam: ditahan sampai HR memutuskan`,
+        before: snapshot(before),
+        after: snapshot(after),
+        approvedBy: null,
+      });
+    } catch (e) {
+      this.logger.warn(`long-shift note for ${after.id} failed: ${(e as Error).message}`);
+    }
   }
 
   /**
@@ -478,6 +521,10 @@ export class AttendanceService {
     const row = await this.repo.findById(id);
     if (!row) throw new NotFoundException('Data absensi tidak ditemukan');
     assertDepotAccess(user, row.depotId);
+    // HR-1: a day is not approved or rejected by the person it pays, whatever their role.
+    const employee = await this.employees.findById(row.employeeId);
+    if (!employee) throw new NotFoundException('Karyawan tidak ditemukan');
+    assertNotSelf(user, employee, undefined, 'memutuskan absen');
     if (row.status !== 'PENDING') {
       throw new BadRequestException('Absen ini sudah diputuskan');
     }
@@ -491,10 +538,16 @@ export class AttendanceService {
     const unverified =
       (row.checkInScore === null && Boolean(row.checkInPhotoUrl)) ||
       (row.checkOutScore === null && Boolean(row.checkOutPhotoUrl));
+    // HR-2: a day held for the length of its shift is decided on that, whatever else about the punch.
+    const overlong = row.workingMinutes != null && this.exceedsMaxShift(row.workingMinutes);
+    const why = overlong
+      ? 'Shift melebihi batas jam'
+      : unverified
+        ? 'Wajah belum diverifikasi'
+        : 'Absen offline';
     await this.repo.recordAdjustment({
       attendanceId: row.id,
-      reason:
-        note?.trim() || `${unverified ? 'Wajah belum diverifikasi' : 'Absen offline'}: ${decision}`,
+      reason: note?.trim() || `${why}: ${decision}`,
       before: snapshot(row),
       after: snapshot(updated),
       approvedBy: user.sub,
@@ -798,6 +851,8 @@ export class AttendanceService {
     const employee = await this.employees.findById(row.employeeId);
     if (!employee) throw new NotFoundException('Karyawan tidak ditemukan');
     this.assertRowAccess(user, employee, row);
+    // HR-1: nobody corrects their own attendance, whatever their role: it is what their pay is made of.
+    assertNotSelf(user, employee, undefined, 'mengoreksi absensi');
 
     // HR-03: a month whose slip is approved or paid is not rewritten by a correction (the
     // history import already refuses it). Reopen the slip first if the change is real.
@@ -822,11 +877,19 @@ export class AttendanceService {
       (checkInAt || checkOutAt) && inAt && outAt
         ? Math.max(0, Math.round((outAt.getTime() - inAt.getTime()) / 60000))
         : undefined;
+    // HR-2, the manual path: a correction that leaves a counted day longer than the cap is held just like
+    // the punch would be, so one mistyped date cannot pay a day of overtime. Not when HR names the status
+    // itself: that is their decision, and the trail below carries the reason and the approver.
+    const held =
+      patch.status === undefined &&
+      workingMinutes !== undefined &&
+      this.exceedsMaxShift(workingMinutes) &&
+      (row.status === 'PRESENT' || row.status === 'LATE');
     const updated = await this.repo.upsertManual({
       employeeId: row.employeeId,
       depotId: row.depotId,
       workDate: row.workDate,
-      status: patch.status ?? row.status,
+      status: patch.status ?? (held ? 'PENDING' : row.status),
       lateMinutes: patch.lateMinutes,
       checkInAt,
       checkOutAt,
@@ -864,6 +927,7 @@ export class AttendanceService {
     // The day is stamped, and gated, by the depot it was worked at - not where the person is now.
     const workDepotId = await this.workDepotOn(employee, input.workDate.slice(0, 10));
     assertDepotAccess(user, workDepotId);
+    assertNotSelf(user, employee, undefined, 'mengisi absensi manual'); // HR-1
 
     const workDate = new Date(`${input.workDate.slice(0, 10)}T00:00:00.000Z`);
     const existing = await this.repo.findByEmployeeAndDate(input.employeeId, workDate);
@@ -912,6 +976,7 @@ export class AttendanceService {
       if (!employee) throw new Error(`Karyawan ${row.employeeCode} tidak ditemukan`);
       const workDepotId = await this.workDepotOn(employee, day);
       assertDepotAccess(user, workDepotId);
+      assertNotSelf(user, employee, undefined, 'mengimpor riwayat absensi'); // HR-1
       if (this.payrolls) {
         const key = `${employee.id}|${day.slice(0, 7)}`;
         if (!closed.has(key)) {

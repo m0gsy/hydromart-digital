@@ -290,7 +290,9 @@ export async function run(ctx) {
     if (!rows.length) return blocked(`no payroll rows (HTTP ${list.status})`);
     const p = rows[0];
     ctx.payrollRow = p;
-    const ap = await api('POST', `${HR}/payroll/${p.id}/approve`, { token: ctx.hr, body: {} });
+    // HR-3: an approval names the slip version it was read at, so read the slip right before.
+    const seen = await api('GET', `${HR}/payroll/${p.id}`, { token: ctx.hr });
+    const ap = await api('POST', `${HR}/payroll/${p.id}/approve`, { token: ctx.hr, body: { seenUpdatedAt: seen.body?.updatedAt } });
     const pay = await api('POST', `${HR}/payroll/${p.id}/pay`, { token: ctx.hr, body: {} });
     const after = await api('GET', `${HR}/payroll/${p.id}`, { token: ctx.hr });
     return ap.status < 400 && pay.status < 400

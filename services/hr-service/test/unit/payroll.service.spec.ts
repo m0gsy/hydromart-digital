@@ -1,8 +1,15 @@
-import { BadRequestException, ConflictException, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { AuthenticatedUser } from '@hydromart/platform';
 
 import { Bonus, Deduction, Employee, Payroll } from '../../prisma/generated/client';
 import { DAILY_GALLON_BONUS_LABEL } from '../../src/domain/daily-sales-bonus';
+import { TerTable } from '../../src/domain/statutory';
 import { GALLON_BONUS_LIKE } from '../../src/infrastructure/prisma/ai-read.prisma.repository';
 import { HrConfigService } from '../../src/config/hr-config.service';
 import { PayrollService } from '../../src/application/services/payroll.service';
@@ -22,6 +29,8 @@ import {
 } from '../../src/application/ports/adjustment.repository';
 
 const user: AuthenticatedUser = { sub: 'hr', role: 'HR' as never, phone: null, depotId: null };
+/** HR-3: the `updatedAt` an approver's screen showed, as the approve route receives it. */
+const SEEN = '2026-08-03T02:00:00.000Z';
 
 class FakePayrollRepo implements PayrollRepository {
 
@@ -60,13 +69,26 @@ class FakePayrollRepo implements PayrollRepository {
     this.regenerated = true;
     return { id: 'p1', status: 'DRAFT', ...data } as unknown as PayrollWithItems;
   }
-  async setStatus(_id: string, _from: never, status: never): Promise<PayrollWithItems> {
+  /** HR-3: the version the approve write was told to require. */
+  seenUpdatedAt?: Date;
+  async setStatus(
+    _id: string,
+    _from: never,
+    status: never,
+    _stamp?: unknown,
+    seenUpdatedAt?: Date,
+  ): Promise<PayrollWithItems> {
     this.status = status;
+    this.seenUpdatedAt = seenUpdatedAt;
     return { ...(this.byId as PayrollWithItems), status };
   }
   /** D4: no earlier payslip took anything, unless a test says otherwise. */
   repaid = new Map<string, number>();
   async deductedBySourceRefBefore(): Promise<Map<string, number>> {
+    return this.repaid;
+  }
+  // HR-9: the loan line is priced against every other period's approved slips.
+  async deductedBySourceRefElsewhere(): Promise<Map<string, number>> {
     return this.repaid;
   }
   lastListFilter?: Parameters<PayrollRepository['list']>[0];
@@ -106,6 +128,8 @@ function build(opts: {
   absentAfter?: number;
   /** A whole SalesPort double, for asserting the call was (or was not) made. */
   salesPort?: import('../../src/application/ports/sales.port').SalesPort;
+  /** The PMK 168/2023 table; omitted = none loaded, the annualised method (what most tests pin). */
+  terTable?: TerTable;
 }) {
   const repo = opts.repo ?? new FakePayrollRepo();
   const attendance: AttendanceRepository = {
@@ -117,6 +141,7 @@ function build(opts: {
     findByEmployeeAndDate: async () => null,
     findById: async () => null,
     upsertManual: async () => ({}) as never,
+    upsertManualBatch: async () => undefined,
     deleteLeaveDay: async () => false,
     patchStatus: async () => ({}) as never,
     // CA-1-24: the correction trail is readable now; payroll never asks for it.
@@ -176,7 +201,7 @@ function build(opts: {
     // PTKP status deduct nothing anyway (enrolment gates BPJS, PTKP gates PPh 21), so the
     // existing assertions are untouched — while a test that DOES enrol someone gets the
     // lawful numbers rather than a convenient fiction.
-    pph21TerTable: () => ({}),
+    pph21TerTable: () => opts.terTable ?? {},
     employerRates: (d?: string | null) => (d === 'd1' ? { healthEmployerPct: 6 } : {}),
     statutoryRates: () => ({
       healthEmployeePct: 1,
@@ -328,6 +353,93 @@ describe('PayrollService.generate', () => {
         .lastWrite!.items.find((i) => i.label === 'BPJS Kesehatan (karyawan)')!;
       expect(health.amount).toBe(50_000); // 1% of 5.000.000, unchanged by the 30.000 late cut
     });
+
+    /*
+     * HR-7: PPh 21 is reckoned on the month's WHOLE gross (PP 58/2023, PMK 168/2023): irregular income
+     * is part of the month it is received in. The base of BPJS stays the fixed wage.
+     */
+    describe('HR-7: the PPh 21 base takes in the bonus lines', () => {
+      // TK0 is category A: 1% of a month's gross up to 5.000.000, 2% above it.
+      const ter: TerTable = {
+        A: [
+          { upToIdr: 5_000_000, rate: 0.01 },
+          { upToIdr: Number.POSITIVE_INFINITY, rate: 0.02 },
+        ],
+      };
+      const month = { presentDays: 31, lateDays: 0, leaveDays: 0, pendingDays: 0 };
+      const amountOf = (repo: FakePayrollRepo, label: string): number | undefined =>
+        repo.lastWrite!.items.find((i) => i.label === label)?.amount;
+      const bpjsOf = (repo: FakePayrollRepo) =>
+        repo.lastWrite!.items.filter((i) => i.label.startsWith('BPJS ')).map((i) => [i.label, i.amount]);
+
+      it('reads the TER rate off the gross with the bonus in it, and leaves BPJS on the fixed wage', async () => {
+        const plain = build({ employee: enrolled, summary: month, terTable: ter });
+        await plain.svc.generate(user, 'e1', '2026-07');
+        const paid = build({
+          employee: enrolled,
+          summary: month,
+          terTable: ter,
+          bonuses: [{ id: 'b1', type: 'MANUAL', amount: 1_000_000 as never, note: 'Bonus' }],
+        });
+        await paid.svc.generate(user, 'e1', '2026-07');
+
+        // 5.000.000 is in the 1% band. With a 1.000.000 bonus the month's gross is 6.000.000: the 2% band.
+        expect(amountOf(plain.repo, 'PPh 21')).toBe(50_000);
+        expect(amountOf(paid.repo, 'PPh 21')).toBe(120_000);
+        // BPJS is the same three lines either way (a 6.000.000 base would have been 60.000 / 120.000 / 60.000).
+        expect(bpjsOf(paid.repo)).toEqual(bpjsOf(plain.repo));
+        expect(bpjsOf(paid.repo)).toHaveLength(3);
+        // gross stays the fixed wage: the P&L and the depot split read it as base + allowances.
+        expect(paid.repo.lastWrite).toMatchObject({ gross: 5_000_000, totalBonus: 1_000_000 });
+      });
+
+      it('counts overtime as part of the base like any other bonus line', async () => {
+        // MONTHLY 4.464.000 / (31 x 480) = 300 a minute: a 600 minute Monday is 540 paid, 60 over, x 1.5.
+        const worked = [{ workDate: '2026-07-06', workingMinutes: 600 }];
+        const { repo, svc } = build({
+          employee: { ...enrolled, monthlyRate: 4_464_000 as never },
+          summary: month,
+          workedMinutes: worked,
+          // The overtime (27.000) takes the month's gross from 4.464.000 over this 4.480.000 line.
+          terTable: { A: [{ upToIdr: 4_480_000, rate: 0.01 }, { upToIdr: Number.POSITIVE_INFINITY, rate: 0.02 }] },
+        });
+        await svc.generate(user, 'e1', '2026-07');
+        expect(amountOf(repo, 'PPh 21')).toBe(Math.round(4_491_000 * 0.02));
+      });
+
+      it('taxes the bonus in its month under the annualised method too, when no TER table is loaded', async () => {
+        const plain = build({ employee: enrolled, summary: month });
+        await plain.svc.generate(user, 'e1', '2026-07');
+        const paid = build({
+          employee: enrolled,
+          summary: month,
+          bonuses: [{ id: 'b1', type: 'MANUAL', amount: 1_000_000 as never, note: 'Bonus' }],
+        });
+        await paid.svc.generate(user, 'e1', '2026-07');
+        // 30.000 a year on the wage is 2.500 a month. The bonus added once: 61.000.000 - 3.050.000 -
+        // 2.400.000 - 54.000.000 = 1.550.000 taxable, 77.500 tax, so the month also withholds 47.500.
+        expect(amountOf(plain.repo, 'PPh 21')).toBe(2_500);
+        expect(amountOf(paid.repo, 'PPh 21')).toBe(50_000);
+        expect(bpjsOf(paid.repo)).toEqual(bpjsOf(plain.repo));
+      });
+
+      it("puts December's own bonus into the year's gross, as the earlier months' already are", async () => {
+        const run = async (bonuses: { id: string; type: 'MANUAL'; amount: never; note: string }[]) => {
+          const { repo, svc } = build({ employee: enrolled, summary: month, bonuses });
+          // Eleven months of 5.000.000 behind it (the repository's year to date adds bonus lines in too).
+          repo.ytd = { grossIdr: 55_000_000, bpjsIdr: 2_200_000, withheldIdr: 0, months: 11 };
+          await svc.generate(user, 'e1', '2025-12');
+          return amountOf(repo, 'PPh 21');
+        };
+        // 60.000.000 - 3.000.000 biaya jabatan - 2.400.000 BPJS - 54.000.000 PTKP = 600.000, at 5%.
+        expect(await run([])).toBe(30_000);
+        // A 6.000.000 bonus makes December's gross 11.000.000: biaya jabatan hits its 500.000 cap, so
+        // 66.000.000 - 3.250.000 - 2.400.000 - 54.000.000 = 6.350.000, at 5%.
+        expect(
+          await run([{ id: 'b1', type: 'MANUAL', amount: 6_000_000 as never, note: 'THR' }]),
+        ).toBe(317_500);
+      });
+    });
   });
 
   it('pays overtime above the standard shift as a BONUS line (M24-17)', async () => {
@@ -449,7 +561,9 @@ describe('PayrollService.generate', () => {
       );
     });
 
-    it('pays nothing when order-service could not answer — null never pays', async () => {
+    // HR-4: unknown is not zero. A slip written now would be approved and locked with the bonus
+    // missing, so nothing is written, and generating again once order-service answers is the way out.
+    it('writes no slip when order-service could not answer — null never pays, and never silently', async () => {
       const { repo, svc } = build({
         employee: daily,
         summary: { presentDays: 3, lateDays: 0, leaveDays: 0, pendingDays: 0 },
@@ -457,10 +571,57 @@ describe('PayrollService.generate', () => {
         gallonTiers: SOP,
         dailyGallons: null,
       });
+      await expect(svc.generate(user, 'e1', '2026-07')).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      await expect(svc.generate(user, 'e1', '2026-07')).rejects.toThrow(
+        /Data pesanan depot belum bisa dibaca.*Buat ulang/,
+      );
+      expect(repo.lastWrite).toBeUndefined();
+    });
+
+    it('leaves a DRAFT that already exists untouched when the read fails', async () => {
+      const { repo, svc } = build({
+        employee: daily,
+        summary: { presentDays: 3, lateDays: 0, leaveDays: 0, pendingDays: 0 },
+        workedMinutes: attended,
+        gallonTiers: SOP,
+        dailyGallons: null,
+      });
+      repo.existing = { id: 'p1', status: 'DRAFT' } as PayrollWithItems;
+      await expect(svc.generate(user, 'e1', '2026-07')).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(repo.regenerated).toBe(false);
+    });
+
+    // A depot that sold nothing answers with an empty map, which is a real answer.
+    it('still generates when the depot sold nothing: an empty answer is not an unreadable one', async () => {
+      const { repo, svc } = build({
+        employee: daily,
+        summary: { presentDays: 3, lateDays: 0, leaveDays: 0, pendingDays: 0 },
+        workedMinutes: attended,
+        gallonTiers: SOP,
+        dailyGallons: {},
+      });
       await svc.generate(user, 'e1', '2026-07');
+      expect(repo.lastWrite).toBeDefined();
       expect(repo.lastWrite!.items.some((i) => i.label.startsWith('Bonus target harian'))).toBe(
         false,
       );
+    });
+
+    // The read matters only for a day that was worked: no attended day, no bonus to get wrong.
+    it('does not hold up somebody who attended no day when the read failed', async () => {
+      const { repo, svc } = build({
+        employee: daily,
+        summary: { presentDays: 0, lateDays: 0, leaveDays: 0, pendingDays: 0 },
+        workedMinutes: [],
+        gallonTiers: SOP,
+        dailyGallons: null,
+      });
+      await svc.generate(user, 'e1', '2026-07');
+      expect(repo.lastWrite).toBeDefined();
     });
 
     // The regression that matters most: every depot ships with the setting EMPTY, and none
@@ -707,7 +868,7 @@ describe('PayrollService lifecycle', () => {
       status: 'DRAFT',
       periodMonth: '2026-07',
     } as PayrollWithItems;
-    await svc.approve(user, 'p1');
+    await svc.approve(user, 'p1', SEEN);
     expect(repo.status).toBe('APPROVED');
 
     repo.byId = { id: 'p1', employeeId: 'e1', status: 'APPROVED' } as PayrollWithItems;
@@ -738,7 +899,7 @@ describe('PayrollService lifecycle', () => {
         notifications: { notify },
       });
       repo.byId = { ...paidFixture, status: 'DRAFT' } as PayrollWithItems;
-      await svc.approve(user, 'p1');
+      await svc.approve(user, 'p1', SEEN);
       expect(notify).not.toHaveBeenCalled();
     });
 
@@ -785,10 +946,10 @@ describe('PayrollService lifecycle', () => {
       periodMonth: '2026-07',
       createdBy: 'hr',
     } as PayrollWithItems;
-    await expect(svc.approve(user, 'p1')).rejects.toThrow(/dibuat oleh akun Anda/);
+    await expect(svc.approve(user, 'p1', SEEN)).rejects.toThrow(/dibuat oleh akun Anda/);
 
     const other = { ...user, sub: 'someone-else' };
-    await expect(svc.approve(other, 'p1')).resolves.toBeDefined();
+    await expect(svc.approve(other, 'p1', SEEN)).resolves.toBeDefined();
 
     repo.byId = {
       id: 'p1',
@@ -798,7 +959,7 @@ describe('PayrollService lifecycle', () => {
       createdBy: 'root',
     } as PayrollWithItems;
     const root = { ...user, sub: 'root', role: 'SUPER_ADMIN' as never };
-    await expect(svc.approve(root, 'p1')).resolves.toBeDefined();
+    await expect(svc.approve(root, 'p1', SEEN)).resolves.toBeDefined();
   });
 
   it('takes an APPROVED slip back to DRAFT: SUPER_ADMIN only, reason required, never once PAID', async () => {
@@ -819,7 +980,7 @@ describe('PayrollService lifecycle', () => {
   it('refuses approving a non-DRAFT and paying a non-APPROVED', async () => {
     const { repo, svc } = build({ employee: {} });
     repo.byId = { id: 'p1', employeeId: 'e1', status: 'PAID' } as PayrollWithItems;
-    await expect(svc.approve(user, 'p1')).rejects.toThrow(ConflictException);
+    await expect(svc.approve(user, 'p1', SEEN)).rejects.toThrow(ConflictException);
     // CA-1-42: `getById` now reads the period's undecided attendance days, so the
     // fixture carries the period a real payroll always has.
     repo.byId = {
@@ -829,6 +990,101 @@ describe('PayrollService lifecycle', () => {
       periodMonth: '2026-07',
     } as PayrollWithItems;
     await expect(svc.markPaid(user, 'p1')).rejects.toThrow(ConflictException);
+  });
+
+  // HR-1 (owner decision: SUPER_ADMIN included): the person a slip pays never moves it forward.
+  describe('a slip that pays the caller (HR-1)', () => {
+    const root = { ...user, sub: 'root', role: 'SUPER_ADMIN' as never };
+    const draft = {
+      id: 'p1',
+      employeeId: 'e1',
+      status: 'DRAFT',
+      periodMonth: '2026-07',
+    } as PayrollWithItems;
+    const approved = { ...draft, status: 'APPROVED' } as PayrollWithItems;
+
+    it('refuses to approve it, in words that name what was refused, and writes nothing', async () => {
+      const { repo, svc } = build({ employee: { id: 'e1', authSubjectId: 'hr' } });
+      repo.byId = draft;
+      await expect(svc.approve(user, 'p1', SEEN)).rejects.toThrow(ForbiddenException);
+      await expect(svc.approve(user, 'p1', SEEN)).rejects.toThrow(
+        'Anda tidak boleh menyetujui slip gaji Anda sendiri',
+      );
+      expect(repo.status).toBeUndefined();
+    });
+
+    it('refuses to mark it paid, and writes nothing', async () => {
+      const { repo, svc } = build({ employee: { id: 'e1', authSubjectId: 'hr' } });
+      repo.byId = approved;
+      await expect(svc.markPaid(user, 'p1')).rejects.toThrow(
+        'Anda tidak boleh menandai lunas slip gaji Anda sendiri',
+      );
+      expect(repo.status).toBeUndefined();
+    });
+
+    it('has no exception for a SUPER_ADMIN, even the one who generated the slip', async () => {
+      const { repo, svc } = build({ employee: { id: 'e1', authSubjectId: 'root' } });
+      // The generator exemption is for whoever generated a slip, not for whoever it pays.
+      repo.byId = { ...draft, createdBy: 'root' } as PayrollWithItems;
+      await expect(svc.approve(root, 'p1', SEEN)).rejects.toThrow(ForbiddenException);
+      repo.byId = approved;
+      await expect(svc.markPaid(root, 'p1')).rejects.toThrow(ForbiddenException);
+      expect(repo.status).toBeUndefined();
+    });
+
+    it('still lets somebody else approve and pay it, a SUPER_ADMIN included', async () => {
+      const { repo, svc } = build({ employee: { id: 'e1', authSubjectId: 'hr' } });
+      repo.byId = draft;
+      await svc.approve(root, 'p1', SEEN);
+      expect(repo.status).toBe('APPROVED');
+      repo.byId = approved;
+      await svc.markPaid(root, 'p1');
+      expect(repo.status).toBe('PAID');
+    });
+  });
+
+  // HR-3: an approval is of the numbers the approver was looking at, not of whatever the slip
+  // became in between (a regenerate keeps it DRAFT, so the status alone cannot tell).
+  describe('approving the version the approver saw (HR-3)', () => {
+    const slip = {
+      id: 'p1',
+      employeeId: 'e1',
+      status: 'DRAFT',
+      periodMonth: '2026-07',
+      updatedAt: new Date(SEEN),
+    } as PayrollWithItems;
+
+    it('approves a slip that still carries that version, and binds the write to it', async () => {
+      const { repo, svc } = build({ employee: {} });
+      repo.byId = slip;
+      await svc.approve(user, 'p1', SEEN);
+      expect(repo.status).toBe('APPROVED');
+      expect(repo.seenUpdatedAt).toEqual(new Date(SEEN));
+    });
+
+    it('is a 409 STALE_WRITE once the slip was regenerated, and approves nothing', async () => {
+      const { repo, svc } = build({ employee: {} });
+      repo.byId = { ...slip, updatedAt: new Date('2026-08-03T02:00:05.000Z') } as PayrollWithItems;
+      await expect(svc.approve(user, 'p1', SEEN)).rejects.toMatchObject({
+        code: 'STALE_WRITE',
+        status: 409,
+      });
+      expect(repo.status).toBeUndefined();
+    });
+
+    it('refuses an approval that names no version at all', async () => {
+      const { repo, svc } = build({ employee: {} });
+      repo.byId = slip;
+      await expect(svc.approve(user, 'p1', '')).rejects.toMatchObject({ code: 'STALE_WRITE' });
+      expect(repo.status).toBeUndefined();
+    });
+
+    it('compares the instant, not the text: the same moment in another offset is the same version', async () => {
+      const { repo, svc } = build({ employee: {} });
+      repo.byId = slip;
+      await svc.approve(user, 'p1', '2026-08-03T09:00:00.000+07:00');
+      expect(repo.seenUpdatedAt).toEqual(new Date(SEEN));
+    });
   });
 });
 
@@ -943,7 +1199,7 @@ describe('PayrollService.list depot scoping (D1)', () => {
       periodMonth: '2026-07',
     } as PayrollWithItems;
 
-    await expect(svc.approve(manager(['dA']), 'p1')).resolves.toBeDefined();
+    await expect(svc.approve(manager(['dA']), 'p1', SEEN)).resolves.toBeDefined();
   });
 
   it('leaves an HQ caller unscoped', async () => {

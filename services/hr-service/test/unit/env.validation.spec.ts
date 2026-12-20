@@ -61,4 +61,17 @@ describe('hr env validation', () => {
     const { error } = validate({ ...BASE, STORAGE_DRIVER: 'ftp' });
     expect(error?.message).toContain('STORAGE_DRIVER');
   });
+
+  // HR-2: the shift cap is whole hours between 12 and 24, so a typo can neither hold ordinary
+  // 13-14 hour shifts nor push the cap past the longest an open row can still be closed.
+  it('takes HR_MAX_SHIFT_HOURS as whole hours from 12 to 24, 18 when unset', () => {
+    expect(validate({ ...BASE }).value.HR_MAX_SHIFT_HOURS).toBe(18);
+    expect(validate({ ...BASE, HR_MAX_SHIFT_HOURS: '12' }).value.HR_MAX_SHIFT_HOURS).toBe(12);
+    expect(validate({ ...BASE, HR_MAX_SHIFT_HOURS: '24' }).value.HR_MAX_SHIFT_HOURS).toBe(24);
+    for (const bad of ['11', '25', '0', '-18', '18.5', 'long']) {
+      expect(validate({ ...BASE, HR_MAX_SHIFT_HOURS: bad }).error?.message).toContain(
+        'HR_MAX_SHIFT_HOURS',
+      );
+    }
+  });
 });

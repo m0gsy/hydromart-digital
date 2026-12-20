@@ -65,6 +65,10 @@ class FakeAtt implements AttendanceRepository {
   async upsertManual(): Promise<Attendance> {
     return {} as Attendance;
   }
+  // HR-8: only the leave approval writes a batch, and this spec never approves leave.
+  async upsertManualBatch(): Promise<void> {
+    return undefined;
+  }
   async recordAdjustment(): Promise<void> {
     return undefined;
   }

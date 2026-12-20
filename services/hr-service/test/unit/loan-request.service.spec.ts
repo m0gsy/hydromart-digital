@@ -515,6 +515,32 @@ describe('LoanRequestService.decide — concurrent deciders', () => {
     expect(repo.rows[0]).toMatchObject({ status: 'PENDING', decidedBy: null, loanId: null });
   });
 
+  // HR-9: `create` can throw AFTER its row committed (the reply lost on the way back). Reopening
+  // then lets the next approval create a second loan, so the approval's own loan is looked for first.
+  it('an approval whose loan DID commit is linked, not reopened: no second loan', async () => {
+    const { svc, repo, sent } = make({ loanFails: true });
+    const r = await svc.submit(staff, APPLY);
+    repo.unlinked.set(r.id, 'loan-9'); // what the failed call left behind
+
+    await expect(svc.decide(asv, r.id, approve(r))).resolves.toMatchObject({
+      status: 'APPROVED',
+      loanId: 'loan-9',
+    });
+
+    expect(repo.rows[0]).toMatchObject({ status: 'APPROVED', loanId: 'loan-9' });
+    expect(sent.at(-1)).toMatchObject({ event: 'LOAN_REQUEST_APPROVED' });
+  });
+
+  it('when that lookup fails too, the request is reopened as before and the first error surfaces', async () => {
+    const { svc, repo } = make({ loanFails: true });
+    const r = await svc.submit(staff, APPLY);
+    jest.spyOn(repo, 'findLoanForApproval').mockRejectedValueOnce(new Error('db blip'));
+
+    await expect(svc.decide(asv, r.id, approve(r))).rejects.toThrow('payroll unavailable');
+
+    expect(repo.rows[0]).toMatchObject({ status: 'PENDING', decidedBy: null, loanId: null });
+  });
+
   it('a rejection that loses to an approval changes nothing and says so', async () => {
     const { svc, repo } = make();
     const r = await svc.submit(staff, APPLY);

@@ -35,10 +35,15 @@ import {
   rangesOverlap,
 } from '../../domain/leave';
 import { HrConfigService } from '../../config/hr-config.service';
-import { ATTENDANCE_REPOSITORY, AttendanceRepository } from '../ports/attendance.repository';
+import {
+  ATTENDANCE_REPOSITORY,
+  AttendanceRepository,
+  ManualBatchEntry,
+} from '../ports/attendance.repository';
 import { HOLIDAY_REPOSITORY, HolidayRepository } from '../ports/holiday.repository';
 import { LEAVE_REPOSITORY, LeaveRepository } from '../ports/leave.repository';
 import { NOTIFICATION_PORT, NotificationPort } from '../ports/notification.port';
+import { PAYROLL_REPOSITORY, PayrollRepository } from '../ports/payroll.repository';
 import { SUPERVISION_PORT, SupervisionPort } from '../ports/supervision.port';
 import { EmployeeService } from './employee.service';
 
@@ -53,6 +58,8 @@ export interface SubmitLeaveInput {
 // tz-ok: leave startDate/endDate are @db.Date — whole local days, stored UTC-midnight.
 const ISO_DAY = (d: Date | string): string =>
   (typeof d === 'string' ? new Date(d) : d).toISOString().slice(0, 10);
+
+const OVERLAP_MESSAGE = 'Sudah ada pengajuan cuti pada rentang tanggal tersebut';
 
 /**
  * Leave applications: employee submits, manager decides, HR decides. An approval is what
@@ -70,6 +77,8 @@ export class LeaveService {
     @Optional() @Inject(HOLIDAY_REPOSITORY) private readonly holidays?: HolidayRepository,
     @Optional() @Inject(NOTIFICATION_PORT) private readonly notifications?: NotificationPort,
     @Optional() @Inject(SUPERVISION_PORT) private readonly supervision?: SupervisionPort,
+    // Last again (HR-8): absent (specs), no slip is asked about when leave is approved or revoked.
+    @Optional() @Inject(PAYROLL_REPOSITORY) private readonly payrolls?: PayrollRepository,
   ) {}
 
   // ── employee side ───────────────────────────────────────────────────
@@ -117,9 +126,11 @@ export class LeaveService {
       throw new BadRequestException('Rentang tanggal tidak memuat hari kerja');
     }
 
+    // Said early, so a plain overlap is refused before the quota is looked at. This read alone is not
+    // the guard (HR-8): the filing below checks again, under a lock, in the same step as its insert.
     const blocking = await this.repo.listBlocking(employee.id, [...BLOCKING_STATUSES]);
     if (blocking.some((r) => rangesOverlap(start, end, ISO_DAY(r.startDate), ISO_DAY(r.endDate)))) {
-      throw new ConflictException('Sudah ada pengajuan cuti pada rentang tanggal tersebut');
+      throw new ConflictException(OVERLAP_MESSAGE);
     }
 
     if (deductsQuota(input.type)) {
@@ -131,16 +142,22 @@ export class LeaveService {
       }
     }
 
-    const request = await this.repo.create({
-      employeeId: employee.id,
-      depotId: employee.depotId,
-      type: input.type,
-      startDate: new Date(`${start}T00:00:00.000Z`),
-      endDate: new Date(`${end}T00:00:00.000Z`),
-      workingDays: days.length,
-      reason: input.reason,
-      attachmentUrl: input.attachmentUrl ?? null,
-    });
+    // HR-8: the overlap check and the insert are one locked step. Two submits racing (a double tap, or
+    // HR and the employee at once) each passed the read above, and both used to land over the same days.
+    const request = await this.repo.createUnlessOverlapping(
+      {
+        employeeId: employee.id,
+        depotId: employee.depotId,
+        type: input.type,
+        startDate: new Date(`${start}T00:00:00.000Z`),
+        endDate: new Date(`${end}T00:00:00.000Z`),
+        workingDays: days.length,
+        reason: input.reason,
+        attachmentUrl: input.attachmentUrl ?? null,
+      },
+      BLOCKING_STATUSES,
+    );
+    if (!request) throw new ConflictException(OVERLAP_MESSAGE);
 
     await this.notifySupervisor(employee, request);
     return request;
@@ -231,6 +248,7 @@ export class LeaveService {
     if (ahead.length === 0) {
       throw new ConflictException('Semua hari cuti ini sudah lewat, tidak ada yang bisa dicabut');
     }
+    await this.assertSlipsOpen(request.employeeId, ahead, 'mencabut cuti');
     const updated = await this.repo.decide(request.id, request.status, {
       status: 'CANCELLED',
       decisionNote: `Dicabut HR: ${why}`,
@@ -385,30 +403,71 @@ export class LeaveService {
         ISO_DAY(request.startDate),
         ISO_DAY(request.endDate),
       );
+      // Before anything is claimed or written: a closed month is refused with nothing to undo.
+      await this.assertSlipsOpen(request.employeeId, days, 'menyetujui cuti');
       if (deductsQuota(request.type)) {
         claimed = days.length;
         await this.claimQuota(request, claimed);
       }
     }
-    const updated = await this.repo.decide(request.id, request.status, {
+    const decision = {
       status,
       ...stage,
       ...(ctx.note !== undefined ? { decisionNote: ctx.note ?? null } : {}),
-    });
+    };
+    let updated: LeaveRequest | null;
+    try {
+      // HR-8: an approval also re-checks, under the employee's lock, that no other leave of theirs is
+      // already approved over these days; a refusal there throws, so the claim goes back like a loss.
+      updated =
+        status === 'APPROVED'
+          ? await this.repo.approve(request.id, request.status, decision)
+          : await this.repo.decide(request.id, request.status, decision);
+    } catch (error) {
+      await this.giveBack(request, claimed);
+      throw error;
+    }
     if (!updated) {
-      if (claimed > 0) {
-        await this.repo.releaseUsedDays(
-          request.employeeId,
-          request.startDate.getUTCFullYear(),
-          claimed,
-        );
-      }
+      await this.giveBack(request, claimed);
       throw new ConflictException('Pengajuan ini sudah diputuskan orang lain');
     }
 
     if (status === 'APPROVED') await this.settleAttendance(updated, days);
     await this.notifyEmployee(updated);
     return updated;
+  }
+
+  /** Days claimed for an approval that did not happen go back to the balance. */
+  private async giveBack(request: LeaveRequest, claimed: number): Promise<void> {
+    if (claimed > 0) {
+      await this.repo.releaseUsedDays(
+        request.employeeId,
+        request.startDate.getUTCFullYear(),
+        claimed,
+      );
+    }
+  }
+
+  /**
+   * HR-8: leave writes the LEAVE attendance rows payroll counts (and revoking removes them), so for a
+   * month whose slip is already APPROVED or PAID it would change what that slip was priced on, after
+   * the fact. Refused until the slip is unapproved; a DRAFT is regenerated and stays open. Same
+   * wording as an attendance correction into a closed month.
+   */
+  private async assertSlipsOpen(
+    employeeId: string,
+    days: readonly string[],
+    doing: string,
+  ): Promise<void> {
+    if (!this.payrolls) return;
+    for (const period of new Set(days.map((d) => d.slice(0, 7)))) {
+      const slip = await this.payrolls.findByEmployeeAndPeriod(employeeId, period);
+      if (slip && slip.status !== 'DRAFT') {
+        throw new ConflictException(
+          `Slip ${period} sudah ${slip.status === 'PAID' ? 'dibayar' : 'disetujui'} - batalkan persetujuannya dulu sebelum ${doing}`,
+        );
+      }
+    }
   }
 
   private async claimQuota(request: LeaveRequest, days: number): Promise<void> {
@@ -428,6 +487,7 @@ export class LeaveService {
    * was later refused.
    */
   private async settleAttendance(request: LeaveRequest, days: string[]): Promise<void> {
+    const entries: ManualBatchEntry[] = [];
     for (const day of days) {
       const workDate = new Date(`${day}T00:00:00.000Z`);
       // HR-02: approval used to upsert straight over whatever the day held. A day the person
@@ -441,22 +501,24 @@ export class LeaveService {
       ) {
         continue;
       }
-      await this.attendance.upsertManual({
-        employeeId: request.employeeId,
-        depotId: request.depotId,
-        workDate,
-        status: 'LEAVE',
+      entries.push({
+        write: { employeeId: request.employeeId, depotId: request.depotId, workDate, status: 'LEAVE' },
+        ...(existing
+          ? {
+              trail: {
+                attendanceId: existing.id,
+                reason: `Diubah menjadi cuti (pengajuan ${request.id})`,
+                before: { status: existing.status },
+                after: { status: 'LEAVE' },
+                approvedBy: null,
+              },
+            }
+          : {}),
       });
-      if (existing) {
-        await this.attendance.recordAdjustment({
-          attendanceId: existing.id,
-          reason: `Diubah menjadi cuti (pengajuan ${request.id})`,
-          before: { status: existing.status },
-          after: { status: 'LEAVE' },
-          approvedBy: null,
-        });
-      }
     }
+    // HR-8: one transaction for every day. Written one by one, a failure part-way left some days LEAVE
+    // and the rest as they were, under a request already APPROVED with its quota charged.
+    await this.attendance.upsertManualBatch(entries);
   }
 
   private async workingDaysFor(

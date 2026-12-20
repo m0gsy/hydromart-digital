@@ -19,8 +19,9 @@ const withItems = { include: { items: true } } as const;
 /**
  * Turns the payroll status guard's "no row matched" into the caller's answer (H-6).
  *
- * On these writes P2025 only ever means `status` was not what the caller read — somebody
- * approved, paid or regenerated first. A 409 tells them; a raw P2025 would be a 500.
+ * On these writes P2025 only ever means `status` (or, for an approval, `updatedAt`, HR-3) was not
+ * what the caller read — somebody approved, paid or regenerated first. A 409 tells them; a raw
+ * P2025 would be a 500.
  */
 function rejectStalePayroll(error: unknown): never {
   if ((error as { code?: string })?.code === 'P2025') {
@@ -118,9 +119,16 @@ export class PayrollPrismaRepository implements PayrollRepository {
     from: PayrollStatus,
     status: PayrollStatus,
     stamp: { approvedBy?: string | null; approvedAt?: Date | null; paidAt?: Date },
+    seenUpdatedAt?: Date,
   ): Promise<PayrollWithItems> {
     return this.prisma.payroll
-      .update({ where: { id, status: from }, data: { status, ...stamp }, ...withItems })
+      .update({
+        // HR-3: `updatedAt` moves on every rewrite, so a slip regenerated since the caller read it
+        // (still DRAFT, new numbers) no longer matches and the write loses.
+        where: { id, status: from, ...(seenUpdatedAt ? { updatedAt: seenUpdatedAt } : {}) },
+        data: { status, ...stamp },
+        ...withItems,
+      })
       .catch(rejectStalePayroll);
   }
 
@@ -129,21 +137,42 @@ export class PayrollPrismaRepository implements PayrollRepository {
     beforePeriodMonth: string,
     sourceRefs: readonly string[],
   ): Promise<Map<string, number>> {
-    if (sourceRefs.length === 0) return new Map();
     // "YYYY-MM" sorts as it dates, so a string `lt` IS "every earlier period".
+    return this.sumTaken(sourceRefs, {
+      // `employeeId: null` = any employee. The sourceRef IS the loan, so the employee
+      // clause only narrows; omitting it is what lets one query serve a page of loans
+      // belonging to different people (CA-1-34).
+      // HR-9: only a slip somebody approved has taken the instalment. A DRAFT that was never
+      // approved reduced the balance of a loan nobody had been charged for.
+      ...(employeeId ? { employeeId } : {}),
+      periodMonth: { lt: beforePeriodMonth },
+      status: { in: ['APPROVED', 'PAID'] as PayrollStatus[] },
+    });
+  }
+
+  deductedBySourceRefElsewhere(
+    employeeId: string,
+    periodMonth: string,
+    sourceRefs: readonly string[],
+  ): Promise<Map<string, number>> {
+    // HR-9: `not` rather than `lt` — a later period's approved slip took its share too, and a
+    // slip of this period priced without it would over-collect once both are approved.
+    return this.sumTaken(sourceRefs, {
+      employeeId,
+      periodMonth: { not: periodMonth },
+      status: { in: ['APPROVED', 'PAID'] as PayrollStatus[] },
+    });
+  }
+
+  /** DEDUCTION lines per `sourceRef` over the slips `payroll` selects (the loan ledger). */
+  private async sumTaken(
+    sourceRefs: readonly string[],
+    payroll: Prisma.PayrollWhereInput,
+  ): Promise<Map<string, number>> {
+    if (sourceRefs.length === 0) return new Map();
     const rows = await this.prisma.payrollItem.groupBy({
       by: ['sourceRef'],
-      where: {
-        kind: 'DEDUCTION',
-        sourceRef: { in: [...sourceRefs] },
-        // `employeeId: null` = any employee. The sourceRef IS the loan, so the employee
-        // clause only narrows; omitting it is what lets one query serve a page of loans
-        // belonging to different people (CA-1-34).
-        payroll: {
-          ...(employeeId ? { employeeId } : {}),
-          periodMonth: { lt: beforePeriodMonth },
-        },
-      },
+      where: { kind: 'DEDUCTION', sourceRef: { in: [...sourceRefs] }, payroll },
       _sum: { amount: true },
     });
     return new Map(rows.map((r) => [r.sourceRef as string, Number(r._sum.amount ?? 0)]));
@@ -168,7 +197,14 @@ export class PayrollPrismaRepository implements PayrollRepository {
     };
     const all = await this.prisma.payroll.findMany({
       where,
-      select: { id: true, gross: true, status: true },
+      select: {
+        id: true,
+        gross: true,
+        totalBonus: true,
+        totalDeduction: true,
+        net: true,
+        status: true,
+      },
     });
     // HR-05: only APPROVED/PAID money counts; a DRAFT is reported so December can warn.
     const payrolls = all.filter((p) => (['APPROVED', 'PAID'] as PayrollStatus[]).includes(p.status));
@@ -188,17 +224,29 @@ export class PayrollPrismaRepository implements PayrollRepository {
     // whose note happens to read "PPh 21" is not tax. Only slips from before the column
     // existed (no coded item at all) fall back to the labels statutory.ts wrote.
     const coded = new Set(items.filter((i) => i.code).map((i) => i.payrollId));
-    let bpjsIdr = 0;
+    const isBpjs = (i: (typeof items)[number]): boolean =>
+      coded.has(i.payrollId) ? i.code === 'BPJS' : i.label.startsWith('BPJS ');
+    const isTax = (i: (typeof items)[number]): boolean =>
+      coded.has(i.payrollId) ? i.code === 'PPH21' : i.label === 'PPh 21';
+    const total = (lines: typeof items): number => lines.reduce((t, i) => t + Number(i.amount), 0);
+    const bpjsIdr = total(items.filter(isBpjs));
+    // HR-7: a slip prints every deduction at its assessed value even when its pay could not carry them
+    // all (net floored at 0, D4), and the tax is the last one to be satisfied. What the pay did not
+    // carry, assessed minus (gross + bonus - net), comes off the PPh 21 line first, so tax that was
+    // never taken is not counted as withheld and December collects it. A slip that was not floored
+    // (every imported one) has no such shortfall and counts in full.
     let withheldIdr = 0;
-    for (const item of items) {
-      const amount = Number(item.amount);
-      const isBpjs = coded.has(item.payrollId) ? item.code === 'BPJS' : item.label.startsWith('BPJS ');
-      const isTax = coded.has(item.payrollId) ? item.code === 'PPH21' : item.label === 'PPh 21';
-      if (isBpjs) bpjsIdr += amount;
-      else if (isTax) withheldIdr += amount;
+    for (const p of payrolls) {
+      const uncollected = Math.max(
+        0,
+        Number(p.totalDeduction) - (Number(p.gross) + Number(p.totalBonus) - Number(p.net)),
+      );
+      const tax = total(items.filter((i) => i.payrollId === p.id && isTax(i)));
+      withheldIdr += Math.max(0, tax - uncollected);
     }
     return {
-      grossIdr: payrolls.reduce((sum, p) => sum + Number(p.gross), 0),
+      // The whole gross, bonus lines included (HR-7): the same base PPh 21 is withheld on.
+      grossIdr: payrolls.reduce((sum, p) => sum + Number(p.gross) + Number(p.totalBonus), 0),
       bpjsIdr,
       withheldIdr,
       months: payrolls.length,

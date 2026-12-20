@@ -33,4 +33,24 @@ describe('assertNotSelf (HR-13)', () => {
     expect(() => assertNotSelf(me, mine)).toThrow(ForbiddenException);
     expect(() => assertNotSelf(me, theirs)).not.toThrow();
   });
+
+  // HR-1: the same refusal now guards every write that could pay the caller, so it says which.
+  it('names what was refused when the caller says so, and keeps the HR-13 wording otherwise', () => {
+    expect(() => assertNotSelf(me, mine, undefined, 'menyetujui slip gaji')).toThrow(
+      'Anda tidak boleh menyetujui slip gaji Anda sendiri',
+    );
+    expect(() => assertNotSelf(me, mine)).toThrow(
+      'Anda tidak boleh mengubah jabatan, status, gaji, atau tunjangan Anda sendiri',
+    );
+  });
+
+  it('has no role exception: SUPER_ADMIN is refused on their own record too (HR-1)', () => {
+    const root: AuthenticatedUser = { ...me, role: 'SUPER_ADMIN' as never };
+    expect(() => assertNotSelf(root, mine, undefined, 'menambah bonus')).toThrow(ForbiddenException);
+    expect(() => assertNotSelf(root, theirs, undefined, 'menambah bonus')).not.toThrow();
+  });
+
+  it('an employee with no login can be acted on by anybody', () => {
+    expect(() => assertNotSelf(me, { authSubjectId: null }, undefined, 'menambah bonus')).not.toThrow();
+  });
 });

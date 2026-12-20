@@ -60,15 +60,25 @@ class FakeRepo implements LoanRepository {
   }
 }
 
-/** Employee stub: resolves for 'e1', 404 otherwise, cross-depot manager → Forbidden. */
-function fakeEmployees(): EmployeeService {
+/**
+ * Employee stub: resolves for 'e1' and 'e2', 404 otherwise, cross-depot manager → Forbidden.
+ * 'e1' is the login `selfOf` when one is given (the caller's own record, HR-1); 'e2' never is.
+ */
+function fakeEmployees(selfOf: string | null = null): EmployeeService {
+  const people: Record<string, { id: string; depotId: string; authSubjectId: string | null }> = {
+    e1: { id: 'e1', depotId: DEPOT_A, authSubjectId: selfOf },
+    e2: { id: 'e2', depotId: DEPOT_A, authSubjectId: 'someone-else' },
+  };
   return {
     getById: async (user: AuthenticatedUser, id: string) => {
-      if (id !== 'e1') throw new NotFoundException('Karyawan tidak ditemukan');
+      const person = people[id];
+      if (!person) throw new NotFoundException('Karyawan tidak ditemukan');
       if (user.role === ('MANAGER' as never) && user.depotId !== DEPOT_A)
         throw new ForbiddenException('depot');
-      return { id: 'e1', depotId: DEPOT_A } as never;
+      return person as never;
     },
+    getByCode: async (_user: AuthenticatedUser, code: string) =>
+      (code === 'E-2' ? people.e2 : people.e1) as never,
   } as unknown as EmployeeService;
 }
 
@@ -99,7 +109,7 @@ class FakePayrolls {
   }
 }
 
-function make() {
+function make(selfOf: string | null = null) {
   const repo = new FakeRepo();
   const payrolls = new FakePayrolls();
   return {
@@ -107,7 +117,7 @@ function make() {
     payrolls,
     svc: new LoanService(
       repo,
-      fakeEmployees(),
+      fakeEmployees(selfOf),
       fakeConfig(),
       payrolls as unknown as import('../../src/application/ports/payroll.repository').PayrollRepository,
     ),
@@ -343,5 +353,51 @@ describe('LoanService.openBalance', () => {
     await svc.deactivate(hr, loan.id);
 
     expect(await svc.openBalance('e1')).toBe(0);
+  });
+});
+
+// HR-1 — the terms of a debt are not set, and a debt is not forgiven, by the person who owes it.
+// The person behind e1 is the caller here (the same login), and no role is exempt.
+describe('LoanService — never on the caller’s own record (HR-1)', () => {
+  const root: AuthenticatedUser = { ...hr, role: 'SUPER_ADMIN' as never };
+
+  it('refuses to record a loan for yourself, a SUPER_ADMIN included, and writes nothing', async () => {
+    const { repo, svc } = make('hr-1');
+    await expect(svc.create(hr, base)).rejects.toThrow(
+      'Anda tidak boleh mencatat kasbon Anda sendiri',
+    );
+    await expect(svc.create(root, base)).rejects.toThrow(ForbiddenException);
+    expect(repo.rows).toHaveLength(0);
+  });
+
+  it('refuses to forgive your own loan, and leaves it running', async () => {
+    const { repo, svc } = make('hr-1');
+    repo.rows.push({ id: 'l-9', employeeId: 'e1', active: true } as unknown as Loan);
+    await expect(svc.deactivate(hr, 'l-9')).rejects.toThrow(
+      'Anda tidak boleh menonaktifkan kasbon Anda sendiri',
+    );
+    await expect(svc.deactivate(root, 'l-9')).rejects.toThrow(ForbiddenException);
+    expect(repo.rows[0]!.active).toBe(true);
+  });
+
+  it('still lets the same caller record and forgive somebody else’s', async () => {
+    const { svc } = make('hr-1');
+    const loan = await svc.create(hr, { ...base, employeeId: 'e2' });
+    expect((await svc.deactivate(root, loan.id)).active).toBe(false);
+  });
+
+  // The import and the kasbon approval both go through `create`, so they are covered by it.
+  it('a loans file fails the caller’s own row and still writes the rest', async () => {
+    const { repo, svc } = make('hr-1');
+    const out = await svc.importMany(hr, [
+      { employeeCode: 'E-1', principal: 500_000, installmentAmount: 100_000, startPeriod: '2026-07' },
+      { employeeCode: 'E-2', principal: 500_000, installmentAmount: 100_000, startPeriod: '2026-07' },
+    ]);
+    expect(out).toMatchObject({ created: 1, failed: 1 });
+    expect(out.results[0]).toMatchObject({
+      status: 'failed',
+      message: 'Anda tidak boleh mencatat kasbon Anda sendiri',
+    });
+    expect(repo.rows).toHaveLength(1);
   });
 });

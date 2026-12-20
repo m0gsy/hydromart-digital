@@ -123,7 +123,9 @@ describe('a slip as the depot that only borrowed the person sees it', () => {
 
   it('the borrowing depot can never approve or pay it', async () => {
     const { svc, repo } = build();
-    await expect(svc.approve(manager(AWAY), 'pay_1')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.approve(manager(AWAY), 'pay_1', '2026-09-30T00:00:00.000Z')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
     await expect(svc.markPaid(manager(AWAY), 'pay_1')).rejects.toBeInstanceOf(ForbiddenException);
     expect(repo.setStatus).not.toHaveBeenCalled();
   });

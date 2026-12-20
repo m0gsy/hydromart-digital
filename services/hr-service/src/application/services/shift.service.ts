@@ -15,6 +15,7 @@ import {
 
 import { Prisma, Shift, ShiftAssignment, ShiftRotation } from '../../../prisma/generated/client';
 import { SHIFT_REPOSITORY, ShiftRepository } from '../ports/shift.repository';
+import { assertNotSelf } from './assert-not-self';
 import { EmployeeService } from './employee.service';
 
 export interface ShiftInput {
@@ -151,7 +152,9 @@ export class ShiftService {
 
   /** Append a new assignment. Nothing is edited: the old one stays as history. */
   async assign(user: AuthenticatedUser, input: AssignmentInput): Promise<ShiftAssignment> {
-    await this.employees.getById(user, input.employeeId); // 404 + depot check
+    const employee = await this.employees.getById(user, input.employeeId); // 404 + depot check
+    // HR-1: the shift decides who is late and which days pay overtime, so nobody sets their own.
+    assertNotSelf(user, employee, undefined, 'mengatur shift');
     if (!input.shiftId === !input.rotationId) {
       // Both or neither: there would be no single answer to "which shift today?".
       throw new BadRequestException('Isi salah satu: shiftId atau rotationId');
@@ -188,6 +191,7 @@ export class ShiftService {
   ): Promise<ImportSummary> {
     return runImport(rows, async (row) => {
       const employee = await this.employees.getByCode(user, row.employeeCode); // depot gate
+      assertNotSelf(user, employee, undefined, 'mengimpor riwayat shift'); // HR-1
       const day = row.effectiveFrom.slice(0, 10);
       const effectiveFrom = new Date(`${day}T00:00:00.000Z`);
       if (Number.isNaN(effectiveFrom.getTime())) throw new Error('effectiveFrom bukan tanggal yang sah');

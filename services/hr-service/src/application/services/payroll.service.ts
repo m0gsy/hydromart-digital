@@ -1,8 +1,19 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   AuthenticatedUser,
   ImportSummary,
   assertDepotAccess,
+  assertFresh,
   depotScopeIds,
   localMonthKey,
   runImport,
@@ -10,6 +21,7 @@ import {
 
 import { BonusRule, Employee, Payroll, Prisma } from '../../../prisma/generated/client';
 import { HrConfigService } from '../../config/hr-config.service';
+import { assertNotSelf } from './assert-not-self';
 import { AuditService } from './audit.service';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
 import { calendarDayWeights, homeDepotOf } from '../../domain/depot-on';
@@ -336,8 +348,8 @@ export class PayrollService {
     // same `periodDays` the window already counted (calendar days − rota off days −
     // holidays), so the two definitions of "a month" on this payslip cannot drift apart.
     //
-    // BONUS, like every other bonus here: it stays out of `gross` and therefore out of the
-    // BPJS and PPh21 monthly estimate, which is the repo-wide treatment documented below.
+    // BONUS, like every other bonus here: it stays out of `gross` and therefore out of the BPJS
+    // base. Since HR-7 it is part of the PPh 21 base: see the statutory block below.
     //
     // `thrPeriodMonth` is the payslip PERIOD, and `assertPeriodClosed` above refuses a
     // period that has not ended — so the month named there is the one BEFORE hari raya if
@@ -376,10 +388,13 @@ export class PayrollService {
       const sales = salesWindow(periodMonth);
       // No home depot ⇒ no depot sales to attribute. null (not 0) so a SALES rule is
       // SKIPPED rather than evaluated as a miss — see evalBonusRule.
-      const salesTotal =
-        needsSales && this.sales && employee.depotId
-          ? await this.sales.depotSales(employee.depotId, sales.from, sales.to)
-          : null;
+      let salesTotal: number | null = null;
+      if (needsSales && this.sales && employee.depotId) {
+        salesTotal = await this.sales.depotSales(employee.depotId, sales.from, sales.to);
+        // HR-4: with a depot to read, null is a failed read (a month with no sales answers 0). The
+        // slip locks once approved, so a bonus the rule would have paid is not skipped in silence.
+        if (salesTotal === null) throw this.salesUnreadable(periodMonth);
+      }
       const ctx: BonusContext = {
         presentDays,
         workingDays,
@@ -405,16 +420,18 @@ export class PayrollService {
     }
 
     // Depot SOP: daily gallon-target bonus, paid IN FULL to each attending staff member for
-    // every day the depot hit a tier. `dailyGallons` null (order-service down, or no ladder)
-    // pays nothing — same rule as the SALES_TOTAL bonus, never a fabricated zero-day.
+    // every day the depot hit a tier. Gallons that could not be read are never a fabricated
+    // zero-day, and (HR-4) never a slip written without the bonus either: see below.
     const dailyGallonDirect = new Map<string, number>();
-    if (dailyGallons) {
+    if (wantsDailyBonus) {
       let total = 0;
       let days = 0;
       for (const row of workedDays) {
         const depot = (split ? row.depotId : null) ?? employee.depotId ?? '';
         const gallons = gallonsByDepot.get(depot);
-        if (!gallons) continue; // that depot's gallons are unknown: nothing is invented
+        // HR-4: that depot's gallons are unknown (a day with no sales is an empty map, not null),
+        // so this day's bonus cannot be judged. The slip locks once approved: refuse it instead.
+        if (!gallons) throw this.salesUnreadable(periodMonth);
         const amount = bonusForDay(gallonTiers, gallons.get(dayKey(row.workDate)) ?? 0);
         if (amount > 0) {
           total += amount;
@@ -526,9 +543,12 @@ export class PayrollService {
     const loanLines: PayrollItemInput[] = [];
     if (this.loans) {
       const activeLoans = await this.loans.listActiveByEmployee(employeeId);
-      // What earlier payslips really took, so a period that could only pay part of an
-      // installment leaves the rest owed instead of forgiven.
-      const repaid = await this.repo.deductedBySourceRefBefore(
+      // What the approved slips of every OTHER period really took, so a period that could only
+      // pay part of an installment leaves the rest owed instead of forgiven.
+      // HR-9: later periods count too, not only earlier ones. A slip generated after its
+      // neighbour was approved is short by exactly what the neighbour took, so the pair of
+      // slips near a loan's tail converges whichever is approved first (see assertLoanLinesFit).
+      const repaid = await this.repo.deductedBySourceRefElsewhere(
         employeeId,
         periodMonth,
         activeLoans.map((l) => l.id),
@@ -559,13 +579,15 @@ export class PayrollService {
     // Allowances are fixed pay, so they belong in gross next to BASE rather than in the
     // variable bonus total. The payslip still separates them: every item carries its kind.
     const gross = sum(items, 'BASE') + sum(items, 'ALLOWANCE');
+    // Every BONUS line is in by here (THR, manual and rule bonuses, the gallon bonus, overtime) and
+    // the statutory lines below are all DEDUCTIONs, so this is the slip's whole bonus.
+    const totalBonus = sum(items, 'BONUS');
 
     // Statutory deductions (Q-13): BPJS employee shares, then PPh 21 on what is left.
-    // Added LAST, and computed on `gross` (base + allowances) rather than on the running
-    // total, because that is the regulated base — a lateness deduction does not reduce
-    // the wage BPJS is reckoned on, and a bonus is taxed through the annual filing rather
-    // than this month's estimate. Every rate is configuration; see domain/statutory.ts
-    // for what is and is not modelled, including the December reconciliation gap.
+    // Added LAST, and computed on gross rather than on the running total, because that is
+    // the regulated base — a lateness deduction does not reduce the wage the tax is reckoned
+    // on. BPJS is reckoned on `gross` (base + allowances) alone: its base is the fixed wage.
+    // Every rate is configuration; see domain/statutory.ts for what is and is not modelled.
     const statutoryInput = {
       grossIdr: gross,
       ptkpStatus: employee.ptkpStatus,
@@ -576,6 +598,17 @@ export class PayrollService {
       enrolledHealth: !!employee.bpjsKes?.trim(),
       enrolledEmployment: !!employee.bpjsTk?.trim(),
     };
+    /*
+     * HR-7 (owner decision): PPh 21 is reckoned on the month's WHOLE gross. Under PP 58/2023 and
+     * PMK 168/2023 irregular income (overtime, bonus, THR, the sales and gallon bonuses) is part of the
+     * month's gross when it is received, so every BONUS line is handed to the tax as `irregularIdr`:
+     * TER reads its rate off base + allowances + bonus, the annualised estimate taxes the bonus once
+     * (never times twelve), and December's reconciliation accumulates the same whole gross
+     * (`pph21YearToDate`). Bonuses used to be left out and "taxed through the annual filing", which
+     * withheld nothing on them in the month they were paid. Only the tax base moves: BPJS above and the
+     * employer memo below stay on the fixed wage.
+     */
+    const taxInput = { ...statutoryInput, irregularIdr: totalBonus };
     const rates = this.config.statutoryRates(employee.depotId);
     const bpjsLines = bpjsEmployeeDeductions(statutoryInput, rates);
     for (const line of bpjsLines) {
@@ -596,16 +629,11 @@ export class PayrollService {
     // liability, minus everything already withheld. Every other month is an estimate
     // against a year that has not happened yet.
     const tax = periodMonth.endsWith('-12')
-      ? await this.decemberPph21(employee, statutoryInput, bpjsTotal, rates, periodMonth)
-      : pph21Monthly(
-          statutoryInput,
-          bpjsTotal,
-          rates,
-          this.config.pph21TerTable(employee.depotId),
-        ).monthlyIdr;
+      ? await this.decemberPph21(employee, taxInput, bpjsTotal, rates, periodMonth)
+      : pph21Monthly(taxInput, bpjsTotal, rates, this.config.pph21TerTable(employee.depotId))
+          .monthlyIdr;
     if (tax > 0) items.push({ kind: 'DEDUCTION', label: 'PPh 21', amount: tax, code: 'PPH21' });
 
-    const totalBonus = sum(items, 'BONUS');
     // D4: nobody may be handed a bill by their employer. Loan installments give way first
     // and keep being owed (the ledger above is what makes that real); anything still over —
     // fines, statutory withholding — stays printed at full value and the net is floored, so
@@ -647,6 +675,16 @@ export class PayrollService {
       ...(shares !== undefined ? { shares } : {}),
     };
     return existing ? this.repo.regenerate(existing.id, write) : this.repo.create(write);
+  }
+
+  /**
+   * HR-4: the order figures a slip needs could not be read. Nothing has been written, and the
+   * batch reports it by name like any other failure, so the person knows to generate again.
+   */
+  private salesUnreadable(periodMonth: string): ServiceUnavailableException {
+    return new ServiceUnavailableException(
+      `Data pesanan depot belum bisa dibaca, jadi slip ${periodMonth} belum dibuat. Buat ulang beberapa saat lagi.`,
+    );
   }
 
   /**
@@ -744,6 +782,8 @@ export class PayrollService {
         throw new Error(`net ${row.net} tidak sama dengan gross + bonus - potongan (${net})`);
       }
       const employee = await this.employees.getByCode(user, row.employeeCode); // depot gate
+      // HR-1: a slip typed in for the caller's own pay is written, approved and paid in one go.
+      assertNotSelf(user, employee, undefined, 'mengimpor riwayat gaji');
       if (await this.repo.findByEmployeeAndPeriod(employee.id, row.periodMonth)) {
         return { status: 'skipped', message: 'Slip bulan itu sudah ada' };
       }
@@ -795,13 +835,25 @@ export class PayrollService {
     return this.generate(user, payroll.employeeId, payroll.periodMonth);
   }
 
-  async approve(user: AuthenticatedUser, id: string): Promise<PayrollWithItems> {
+  /**
+   * `seenUpdatedAt` is the slip's `updatedAt` as the approver's screen showed it (HR-3). A slip
+   * that was regenerated since is refused with a 409: STALE_WRITE from the check below, or the
+   * write's own conflict when the regenerate lands between that check and the write.
+   */
+  async approve(
+    user: AuthenticatedUser,
+    id: string,
+    seenUpdatedAt: string,
+  ): Promise<PayrollWithItems> {
     const payroll = await this.load(user, id, { forWrite: true });
     if (payroll.status !== 'DRAFT') {
       throw new ConflictException(
         `Hanya payroll DRAFT yang bisa disetujui (saat ini ${payroll.status})`,
       );
     }
+    // HR-1: nobody approves the slip that pays them, whatever their role: the exemption below is
+    // for the person who generated the slip, never for the person it pays.
+    await this.assertNotOwnSlip(user, payroll.employeeId, 'menyetujui slip gaji');
     /*
      * Owner decision 2026-10-14: whoever generated a slip does not also sign it off. A
      * SUPER_ADMIN is the one exception, so a one-person HR desk is never locked out of its
@@ -812,6 +864,8 @@ export class PayrollService {
         'Slip ini dibuat oleh akun Anda sendiri; persetujuan harus dari orang lain (atau Super Admin).',
       );
     }
+    // HR-3: an approval is of the numbers the approver saw. Fails closed when the version is missing.
+    assertFresh(payroll.updatedAt, seenUpdatedAt);
     /*
      * A slip is approved against the split it was GENERATED with. Backdate a loan into the month
      * (or let a late sweep apply one) after generating, and that split no longer matches the
@@ -827,10 +881,63 @@ export class PayrollService {
         );
       }
     }
-    return this.repo.setStatus(id, payroll.status, 'APPROVED', {
-      approvedBy: user.sub,
-      approvedAt: new Date(),
+    await this.assertLoanLinesFit(payroll);
+    return this.repo.setStatus(
+      id,
+      payroll.status,
+      'APPROVED',
+      { approvedBy: user.sub, approvedAt: new Date() },
+      new Date(seenUpdatedAt),
+    );
+  }
+
+  /**
+   * HR-9: every kasbon instalment on this slip must still fit what its loan has left once the
+   * OTHER periods' approved slips are counted.
+   *
+   * The instalment was priced at generate time. Two DRAFT slips of consecutive periods near a
+   * loan's tail were each priced against the same untouched balance, so the first approval
+   * takes its share and the second would collect past the principal. The second is refused
+   * here; regenerating it now sees the first and comes out short by exactly that, so the pair
+   * ends at the principal whichever is approved first.
+   *
+   * ponytail: two approvals of different months of one employee landing in the same instant
+   * can both read the balance before either writes and both pass. Closing that takes a
+   * per-employee advisory lock around this read and the status write; add it if it ever
+   * matters (an approver clears slips one by one, so it has not).
+   */
+  private async assertLoanLinesFit(payroll: PayrollWithItems): Promise<void> {
+    if (!this.loans) return;
+    const taking = new Map<string, number>();
+    for (const item of payroll.items) {
+      if (item.kind === 'DEDUCTION' && item.sourceRef) {
+        taking.set(item.sourceRef, (taking.get(item.sourceRef) ?? 0) + rupiah(item.amount));
+      }
+    }
+    // A slip with no deduction that points anywhere (the usual one) never asks about loans.
+    if (taking.size === 0) return;
+    // A manual deduction carries its own id as sourceRef, so only an id that is one of this
+    // employee's loans is a kasbon line. Inactive loans count: a loan switched off after the
+    // slip was generated still has its line on the slip.
+    const lines = (await this.loans.listByEmployee(payroll.employeeId)).flatMap((loan) => {
+      const take = taking.get(loan.id);
+      return take === undefined ? [] : [{ loan, take }];
     });
+    if (lines.length === 0) return;
+    const collected = await this.repo.deductedBySourceRefElsewhere(
+      payroll.employeeId,
+      payroll.periodMonth,
+      lines.map(({ loan }) => loan.id),
+    );
+    for (const { loan, take } of lines) {
+      // `rupiah`, like the instalment itself: loanDeductionFor rounds the final stub, so a
+      // fractional principal must be compared rounded too or the slip could never pass.
+      if ((collected.get(loan.id) ?? 0) + take > rupiah(loan.principal)) {
+        throw new ConflictException(
+          'Cicilan kasbon di slip ini melebihi sisa kasbon karena slip lain sudah disetujui. Buat ulang slip ini, lalu setujui.',
+        );
+      }
+    }
   }
 
   /**
@@ -875,9 +982,20 @@ export class PayrollService {
         `Hanya payroll APPROVED yang bisa dibayar (saat ini ${payroll.status})`,
       );
     }
+    // HR-1: nobody marks their own slip paid, whatever their role.
+    await this.assertNotOwnSlip(user, payroll.employeeId, 'menandai lunas slip gaji');
     const paid = await this.repo.setStatus(id, payroll.status, 'PAID', { paidAt: new Date() });
     await this.notifyPayslipReady(paid);
     return paid;
+  }
+
+  /** HR-1: the person a slip pays may not move it forward, so the owner is read and compared. */
+  private async assertNotOwnSlip(
+    user: AuthenticatedUser,
+    employeeId: string,
+    action: string,
+  ): Promise<void> {
+    assertNotSelf(user, await this.ownerOf(user, employeeId), undefined, action);
   }
 
   /**

@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEnum,
   IsInt,
   IsOptional,
@@ -22,6 +23,16 @@ import {
 import { BonusType, DeductionType, PayrollStatus } from '../../../prisma/generated/client';
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** HR-3: an approval is of the slip as the approver saw it, so the version they saw travels with it. */
+export class ApprovePayrollDto {
+  @ApiProperty({
+    description: 'The updatedAt of the payroll the approver was looking at (ISO 8601).',
+    example: '2026-12-01T03:00:00.000Z',
+  })
+  @IsDateString()
+  seenUpdatedAt!: string;
+}
 
 export class UnapprovePayrollDto {
   @ApiProperty({ description: 'Why the approval is being taken back.' })

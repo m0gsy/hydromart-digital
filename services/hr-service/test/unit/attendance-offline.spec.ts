@@ -78,6 +78,10 @@ class FakeAtt implements AttendanceRepository {
   async upsertManual(): Promise<Attendance> {
     return this.row as Attendance;
   }
+  // HR-8: only the leave approval writes a batch, and this spec never approves leave.
+  async upsertManualBatch(): Promise<void> {
+    return undefined;
+  }
   async recordAdjustment(data: {
     reason: string;
     approvedBy: string | null;
@@ -126,6 +130,10 @@ function make(
     maxAgeHours?: number;
     storage?: { put: () => Promise<{ url: string; key: string }> };
     verify?: FaceVerifier['verify'];
+    /** What the employee lookup by id answers: fields to override, or null = no such employee. */
+    person?: Partial<Employee> | null;
+    /** HR-2: HR_MAX_SHIFT_HOURS, the longest shift paid as one (production default 18). */
+    maxShiftHours?: number;
   } = {},
 ) {
   const att = opts.att ?? new FakeAtt();
@@ -136,6 +144,7 @@ function make(
     geofence: () => ({ lat: null, lng: null, radiusM: 0 }),
     offlineAutoAcceptMinutes: () => opts.autoAcceptMinutes ?? 10,
     offlineMaxAgeHours: () => opts.maxAgeHours ?? 24,
+    maxShiftHours: opts.maxShiftHours ?? 18,
   } as unknown as HrConfigService;
   const faces: FaceEmbeddingRepository = {
     create: async () => ({}) as FaceEmbedding,
@@ -153,7 +162,10 @@ function make(
   };
   const employees = {
     findByAuthSubjectId: async () => ({ id: 'e1', depotId: 'd1', status: 'ACTIVE' }) as Employee,
-    findById: async () => ({ id: 'e1', depotId: 'd1', status: 'ACTIVE' }) as Employee,
+    findById: async () =>
+      opts.person === null
+        ? null
+        : ({ id: 'e1', depotId: 'd1', status: 'ACTIVE', ...opts.person } as Employee),
   } as unknown as EmployeeRepository;
   return {
     att,
@@ -580,6 +592,34 @@ describe('AttendanceService.decide', () => {
     };
     await expect(svc.decide(otherDepot, 'a1', 'APPROVE')).rejects.toThrow(ForbiddenException);
   });
+
+  // HR-1: a punch left PENDING is a day somebody else decides, whatever the caller's role. `hr-1`
+  // is the login behind this employee here.
+  it('refuses to decide the caller’s own day, a SUPER_ADMIN included, and changes nothing', async () => {
+    const att = pending(0);
+    const { svc } = make({ att, person: { authSubjectId: 'hr-1' } });
+    await expect(svc.decide(hr, 'a1', 'APPROVE')).rejects.toThrow(
+      'Anda tidak boleh memutuskan absen Anda sendiri',
+    );
+    const root: AuthenticatedUser = { ...hr, role: 'SUPER_ADMIN' as never };
+    await expect(svc.decide(root, 'a1', 'REJECT')).rejects.toThrow(ForbiddenException);
+    expect(att.statusPatch).toBeUndefined();
+    expect(att.adjustments).toHaveLength(0);
+  });
+
+  it('still lets the same caller decide somebody else’s day', async () => {
+    const att = pending(0);
+    const { svc } = make({ att, person: { authSubjectId: 'somebody-else' } });
+    await svc.decide(hr, 'a1', 'APPROVE');
+    expect(att.statusPatch).toBe('PRESENT');
+  });
+
+  it('404s when the employee behind the row is gone', async () => {
+    const att = pending(0);
+    const { svc } = make({ att, person: null });
+    await expect(svc.decide(hr, 'a1', 'APPROVE')).rejects.toThrow(NotFoundException);
+    expect(att.statusPatch).toBeUndefined();
+  });
 });
 
 /*
@@ -737,5 +777,190 @@ describe('AttendanceService check-in write that fails after the frame was stored
     await expect(
       svc.checkIn(user, punchAt(AT_0810), new Date(AT_0810.getTime() + 60_000)),
     ).rejects.toThrow(Prisma.PrismaClientKnownRequestError);
+  });
+});
+
+/*
+ * HR-2: a check-out more than HR_MAX_SHIFT_HOURS after its check-in is held PENDING for HR, with the
+ * minutes kept on the row. A forgotten check-out closed the next morning read 19-24 hours and was paid
+ * as worked time and as overtime; real shifts on production run 13-14 hours, so 18 separates them.
+ * Payroll counts only PRESENT/LATE rows (summaryMany, listWorkedMinutes), so PENDING is "not worked".
+ */
+describe('AttendanceService check-out past the shift cap (HR-2)', () => {
+  const span = (h: number, m = 0) => (h * 60 + m) * 60_000;
+  const openRow = (over: Partial<Attendance> = {}): FakeAtt => {
+    const att = new FakeAtt();
+    att.row = {
+      id: 'a1',
+      depotId: 'd1',
+      checkInAt: AT_0810,
+      status: 'PRESENT',
+      lateMinutes: 0,
+      ...over,
+    } as Attendance;
+    return att;
+  };
+  /** The check-out lands on a later local day than the check-in, so that day holds no row of its own. */
+  class OpenSinceYesterday extends FakeAtt {
+    async findByEmployeeAndDate(): Promise<Attendance | null> {
+      return null;
+    }
+  }
+  const sinceYesterday = (): FakeAtt => {
+    const att = new OpenSinceYesterday();
+    att.row = {
+      id: 'a1',
+      depotId: 'd1',
+      checkInAt: AT_0810,
+      status: 'PRESENT',
+      lateMinutes: 0,
+    } as Attendance;
+    return att;
+  };
+
+  it('17h59 is a normal shift: counted, not held', async () => {
+    const att = openRow();
+    const { svc } = make({ att });
+    const out = await svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(17, 59)));
+    expect(att.patched?.workingMinutes).toBe(1079);
+    expect(att.statusPatch).toBeUndefined();
+    expect(out.status).toBe('PRESENT');
+  });
+
+  it('exactly the cap is still a shift: it is "more than" that is held', async () => {
+    const att = openRow();
+    const { svc } = make({ att });
+    await svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(18)));
+    expect(att.patched?.workingMinutes).toBe(1080);
+    expect(att.statusPatch).toBeUndefined();
+  });
+
+  it('18h01 is held PENDING with the minutes kept, and the trail says why', async () => {
+    const att = openRow();
+    const { svc } = make({ att });
+    const out = await svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(18, 1)));
+    // Kept for HR to decide (or to adjust) from: the hold never throws the length away.
+    expect(att.patched?.workingMinutes).toBe(1081);
+    expect(att.statusPatch).toBe('PENDING');
+    expect(out.status).toBe('PENDING');
+    expect(att.adjustments).toHaveLength(1);
+    expect(att.adjustments[0]!.reason).toMatch(/18 jam 1 menit melebihi batas 18 jam/);
+    // The system held it, nobody decided: `ruledFromQueue` must not read this as HR's ruling.
+    expect(att.adjustments[0]!.approvedBy).toBeNull();
+    expect((att.adjustments[0]!.after as { status: string }).status).toBe('PENDING');
+  });
+
+  it('holds the forgotten check-out closed the next morning (the open row of the night before)', async () => {
+    const att = sinceYesterday();
+    const { svc } = make({ att });
+    // 08:10 WIB on the 24th -> 07:30 WIB on the 25th.
+    const out = await svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(23, 20)));
+    expect(att.patched?.workingMinutes).toBe(1400);
+    expect(out.status).toBe('PENDING');
+  });
+
+  it('holds an offline (queued) check-out the same way, measured on the device clock', async () => {
+    const att = sinceYesterday();
+    const { svc } = make({ att });
+    const captured = new Date(AT_0810.getTime() + span(19));
+    const out = await svc.checkOut(user, punchAt(captured), new Date(captured.getTime() + 5 * 60_000));
+    expect(att.patched).toMatchObject({ checkOutAt: captured, checkOutClientAt: captured, workingMinutes: 1140 });
+    expect(out.status).toBe('PENDING');
+  });
+
+  it.each(['PRESENT', 'LATE'] as const)('holds a %s day', async (status) => {
+    const att = openRow({ status, lateMinutes: status === 'LATE' ? 20 : 0 });
+    const { svc } = make({ att });
+    await svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(20)));
+    expect(att.statusPatch).toBe('PENDING');
+  });
+
+  it.each(['PENDING', 'ABSENT'] as const)(
+    'leaves a %s day as it is: already waiting for HR, or already rejected',
+    async (status) => {
+      const att = openRow({ status });
+      const { svc } = make({ att });
+      await svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(20)));
+      expect(att.patched?.workingMinutes).toBe(1200);
+      expect(att.statusPatch).toBeUndefined();
+      expect(att.adjustments).toHaveLength(0);
+    },
+  );
+
+  it('holds the day even when HR already ruled on it from the queue: that ruling predates the length', async () => {
+    class Ruled extends FakeAtt {
+      async listAdjustments(): Promise<never[]> {
+        return [{ approvedBy: 'hr-9', before: { status: 'PENDING' } }] as never[];
+      }
+    }
+    const att = new Ruled();
+    att.row = { id: 'a1', depotId: 'd1', checkInAt: AT_0810, status: 'PRESENT', lateMinutes: 0 } as Attendance;
+    const { svc } = make({ att });
+    await svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(19)));
+    expect(att.statusPatch).toBe('PENDING');
+  });
+
+  it('follows the configured cap rather than a fixed 18 hours', async () => {
+    const tight = make({ att: openRow(), maxShiftHours: 12 });
+    await tight.svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(12, 1)));
+    expect(tight.att.statusPatch).toBe('PENDING');
+
+    const wide = make({ att: openRow(), maxShiftHours: 24 });
+    await wide.svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(20)));
+    expect(wide.att.statusPatch).toBeUndefined();
+  });
+
+  it('keeps the hold when the trail note cannot be written', async () => {
+    const att = openRow();
+    jest.spyOn(att, 'recordAdjustment').mockRejectedValueOnce(new Error('db blip'));
+    const { svc } = make({ att });
+    const out = await svc.checkOut(user, punchAt(), new Date(AT_0810.getTime() + span(19)));
+    expect(out.status).toBe('PENDING');
+    expect(att.statusPatch).toBe('PENDING');
+  });
+
+  // The closing punch is not the only way a day ends up past the cap; `decide` is how HR resolves one.
+  describe('HR decides the held day', () => {
+    const held = (): FakeAtt =>
+      openRow({
+        status: 'PENDING',
+        checkOutAt: new Date(AT_0810.getTime() + span(19)),
+        workingMinutes: 1140,
+      });
+
+    it('approving counts it, and the trail names the length as the reason', async () => {
+      const att = held();
+      const { svc } = make({ att });
+      await svc.decide(hr, 'a1', 'APPROVE');
+      expect(att.statusPatch).toBe('PRESENT');
+      expect(att.adjustments[0]).toMatchObject({ approvedBy: 'hr-1', reason: 'Shift melebihi batas jam: APPROVE' });
+    });
+
+    it('rejecting makes it ABSENT, and HR’s own note replaces the generic reason', async () => {
+      const att = held();
+      const { svc } = make({ att });
+      await svc.decide(hr, 'a1', 'REJECT', 'lupa absen pulang');
+      expect(att.statusPatch).toBe('ABSENT');
+      expect(att.adjustments[0]).toMatchObject({ reason: 'lupa absen pulang' });
+    });
+
+    it('is never the employee’s own call, a SUPER_ADMIN included', async () => {
+      const att = held();
+      const { svc } = make({ att, person: { authSubjectId: 'hr-1' } });
+      await expect(svc.decide(hr, 'a1', 'APPROVE')).rejects.toThrow(
+        'Anda tidak boleh memutuskan absen Anda sendiri',
+      );
+      await expect(
+        svc.decide({ ...hr, role: 'SUPER_ADMIN' as never }, 'a1', 'APPROVE'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(att.statusPatch).toBeUndefined();
+    });
+
+    it('a day waiting for another reason keeps the old wording', async () => {
+      const att = openRow({ status: 'PENDING', checkOutAt: null, workingMinutes: null });
+      const { svc } = make({ att });
+      await svc.decide(hr, 'a1', 'APPROVE');
+      expect(att.adjustments[0]!.reason).toBe('Absen offline: APPROVE');
+    });
   });
 });

@@ -17,13 +17,19 @@ const SELF_LOCKED = [
 /**
  * Refuses when the caller is editing their OWN record. With `input`, only the locked fields
  * count (a name or bank fix is fine); without it (allowances) any touch is refused.
+ *
+ * HR-1: the same refusal guards every write that could move money into the caller's own pay (slip
+ * approval, bonus, deduction, attendance, kasbon). No role is exempt, SUPER_ADMIN included.
+ * `action` completes "Anda tidak boleh ... Anda sendiri" for the thing that was refused; the
+ * default is the HR-13 wording.
  */
 export function assertNotSelf(
   user: AuthenticatedUser,
   employee: Pick<Employee, 'authSubjectId'>,
   input?: Record<string, unknown>,
+  action = 'mengubah jabatan, status, gaji, atau tunjangan',
 ): void {
   if (!employee.authSubjectId || employee.authSubjectId !== user.sub) return;
   if (input && !SELF_LOCKED.some((k) => input[k] !== undefined)) return;
-  throw new ForbiddenException('Anda tidak boleh mengubah jabatan, status, gaji, atau tunjangan Anda sendiri');
+  throw new ForbiddenException(`Anda tidak boleh ${action} Anda sendiri`);
 }

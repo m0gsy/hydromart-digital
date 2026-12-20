@@ -161,7 +161,7 @@ describe('leave rules follow the home depot', () => {
     const repo = {
       listBlocking: async () => [],
       ensureBalance: async () => ({ usedDays: 0, quotaDays: 12 }),
-      create: async (r: Record<string, unknown>) => (created.push(r), { id: 'l1', ...r }),
+      createUnlessOverlapping: async (r: Record<string, unknown>) => (created.push(r), { id: 'l1', ...r }),
     };
     const config = { weeklyOffDays: weeklyOff, annualLeaveQuotaDays: quota, timeZone: 'Asia/Jakarta' };
     const svc = new LeaveService(
