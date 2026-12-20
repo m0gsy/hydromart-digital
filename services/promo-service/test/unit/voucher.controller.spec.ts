@@ -8,6 +8,7 @@ import {
   GrantVoucherDto,
   QuoteVoucherDto,
   RedeemVoucherDto,
+  ReleaseVoucherDto,
   UpdateVoucherDto,
 } from '../../src/modules/dto/voucher.dto';
 import { AuthenticatedUser } from '@hydromart/platform';
@@ -565,5 +566,24 @@ describe('VoucherController.offer (HD-24)', () => {
     expect(offerByCode).toHaveBeenCalledWith('HEMAT');
     expect(() => c.offer('x'.repeat(41))).toThrow('tidak valid');
     expect(() => c.offer('A B')).toThrow('tidak valid');
+  });
+
+  // CHK-1: a failed checkout names the voucher it tried, so the release can keep the order's
+  // slot; a void sends the order id alone, and half a pair is treated as none.
+  it('release passes the tried voucher on only when code and buyer both come', async () => {
+    const release = jest.fn().mockResolvedValue({ released: false, discountReturned: 0 });
+    const c = new VoucherController({ release } as unknown as VoucherService);
+    const orderId = '11111111-1111-4111-8111-111111111111';
+    const customerId = '22222222-2222-4222-8222-222222222222';
+
+    await c.release({ orderId, voucherCode: 'HEMAT10', customerId } as ReleaseVoucherDto);
+    await c.release({ orderId } as ReleaseVoucherDto);
+    await c.release({ orderId, voucherCode: 'HEMAT10' } as ReleaseVoucherDto);
+
+    expect(release.mock.calls).toEqual([
+      [orderId, { code: 'HEMAT10', customerId }],
+      [orderId, undefined],
+      [orderId, undefined],
+    ]);
   });
 });

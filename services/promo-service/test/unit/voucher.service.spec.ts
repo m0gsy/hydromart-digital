@@ -345,6 +345,69 @@ describe('VoucherService', () => {
     });
   });
 
+  /*
+   * CHK-1: a checkout gave up on its redeem (a timeout on order-service's side) and released
+   * its own fresh order id while that redeem was still queued here. The release found nothing,
+   * the redeem committed after it, and the voucher stayed burned for an order that never
+   * existed. Told the code it tried, the release now keeps the order's slot.
+   */
+  describe('CHK-1 · a release that lands before its redeem', () => {
+    const attemptOf = async (over = {}) => {
+      await service.create(baseVoucher({ discountType: DiscountType.FIXED, value: 5000, ...over }));
+      return { orderId: randomUUID(), customerId: randomUUID() };
+    };
+
+    it('keeps the late redeem from burning the voucher', async () => {
+      const { orderId, customerId } = await attemptOf({ usageLimit: 1 });
+
+      await expect(
+        service.release(orderId, { code: 'hemat10', customerId }),
+      ).resolves.toEqual({ released: false, discountReturned: 0 });
+      // The redeem that was still running lands now, and burns nothing.
+      await expect(service.redeem('HEMAT10', customerId, orderId, 60000)).resolves.toEqual({
+        orderId,
+        discountApplied: 0,
+      });
+
+      expect((await service.getByCode('HEMAT10')).usedCount).toBe(0);
+      expect(repo.redemptions).toEqual([
+        expect.objectContaining({ orderId, discountApplied: 0, releasedAt: expect.any(Date) }),
+      ]);
+      // The one use the voucher has is still there for a real order.
+      await expect(
+        service.redeem('HEMAT10', customerId, randomUUID(), 60000),
+      ).resolves.toMatchObject({ discountApplied: 5000 });
+    });
+
+    it('still releases a redeem that committed first, once', async () => {
+      const { orderId, customerId } = await attemptOf();
+      await service.redeem('HEMAT10', customerId, orderId, 60000);
+
+      const out = await service.release(orderId, { code: 'HEMAT10', customerId });
+
+      expect(out).toEqual({ released: true, discountReturned: 5000 });
+      expect((await service.getByCode('HEMAT10')).usedCount).toBe(0);
+      expect(repo.redemptions).toHaveLength(1);
+      await expect(service.release(orderId, { code: 'HEMAT10', customerId })).resolves.toEqual({
+        released: false,
+        discountReturned: 0,
+      });
+    });
+
+    it('keeps no slot for a code that does not exist, which burns nothing anyway', async () => {
+      await expect(
+        service.release(randomUUID(), { code: 'NOPE404', customerId: randomUUID() }),
+      ).resolves.toEqual({ released: false, discountReturned: 0 });
+      expect(repo.redemptions).toHaveLength(0);
+    });
+
+    it('keeps no slot when only the order id is given (a void)', async () => {
+      await attemptOf();
+      await service.release(randomUUID());
+      expect(repo.redemptions).toHaveLength(0);
+    });
+  });
+
   it('enforces the per-customer limit on redeem', async () => {
     await service.create(
       baseVoucher({ discountType: DiscountType.FIXED, value: 5000, perCustomerLimit: 1 }),
