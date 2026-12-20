@@ -219,6 +219,17 @@ describe('OpsNotifierHttpAdapter', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).event).toBe('COURIER_INCIDENT');
   });
 
+  // Staff read the alert: the words the web shows, never HIGH / VEHICLE_BREAKDOWN.
+  it('words the severity and the category', async () => {
+    fetchMock.mockResolvedValue(res({ ok: true }));
+    await new OpsNotifierHttpAdapter(makeConfig()).incidentReported({
+      ...alert,
+      category: 'VEHICLE_BREAKDOWN' as never,
+    });
+    const { vars } = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(vars).toMatchObject({ severity: 'BERAT', category: 'Kendaraan mogok' });
+  });
+
   it('fails open (no throw) on non-2xx', async () => {
     fetchMock.mockResolvedValue(res({ ok: false, status: 500 }));
     await expect(

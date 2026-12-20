@@ -559,7 +559,7 @@ describe('VoucherService · expiry nudge', () => {
       expect.objectContaining({
         event: 'VOUCHER_EXPIRING',
         customerId: 'cust-1',
-        vars: expect.objectContaining({ code: 'SEGERA', expires: '2026-10-25' }),
+        vars: expect.objectContaining({ code: 'SEGERA', expires: '25 Oktober 2026' }),
       }),
     ]);
   });

@@ -55,7 +55,8 @@ export class ResellerNotificationHttpAdapter implements ResellerNotificationPort
           event: notice.active ? 'RESELLER_PRICE_CHANGED' : 'RESELLER_DEACTIVATED',
           phone,
           customerId: notice.customerId,
-          vars: { name: identity?.fullName ?? '', terms: notice.terms },
+          // A blank name read "Halo , harga agen…": the same word the WhatsApp path falls back to.
+          vars: { name: identity?.fullName?.trim() || 'Pelanggan', terms: notice.terms },
         }),
         signal: AbortSignal.timeout(ResellerNotificationHttpAdapter.TIMEOUT_MS),
       });

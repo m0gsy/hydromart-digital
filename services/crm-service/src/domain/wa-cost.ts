@@ -7,6 +7,14 @@
 export const WA_CATEGORIES = ['UTILITY', 'MARKETING', 'AUTHENTICATION', 'SERVICE'] as const;
 export type WaCategory = (typeof WA_CATEGORIES)[number];
 
+/** How the cap alerts name a category to the people reading them, never UTILITY / MARKETING. */
+export const WA_CATEGORY_WORDS: Record<WaCategory, string> = {
+  UTILITY: 'pesan utilitas',
+  MARKETING: 'pesan pemasaran',
+  AUTHENTICATION: 'pesan kode masuk',
+  SERVICE: 'pesan layanan',
+};
+
 /** A cap row as HQ entered it. No row at all = nothing may be sent (fail closed). */
 export interface WaCapLimits {
   monthlyMessages: number;
