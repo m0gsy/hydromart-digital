@@ -270,6 +270,7 @@ const opsFixShared = {
     emptyTitle: 'Belum ada pemakaian',
     emptyBody: 'Voucher promo ini belum pernah digunakan.',
     noCustomers: 'Belum ada pelanggan yang menggunakan voucher ini.',
+    customerRank: 'Pelanggan ke-{n}',
     customerUses: '{n}× digunakan',
     customerSavings: 'Hemat {amount}',
     sourceUnavailable:

@@ -241,9 +241,104 @@ describe('ReportService.sla', () => {
     expect(result).toEqual({
       from: from.toISOString(),
       to: to.toISOString(),
-      couriers: [{ driverId, delivered: 2, onTimeRate: 0.5, failed: 1, rating: 4.5 }],
-      operators: [{ operatorId, verifiedSettlements: 2, varianceIdr: 7_000 }],
+      couriers: [
+        { driverId, courierName: null, delivered: 2, onTimeRate: 0.5, failed: 1, rating: 4.5 },
+      ],
+      operators: [{ operatorId, operatorName: null, verifiedSettlements: 2, varianceIdr: 7_000 }],
     });
     expect(rating.calls).toEqual([['order-on-time', 'order-late']]);
+  });
+
+  describe('names on the team report', () => {
+    const depotId = randomUUID();
+    const driverId = randomUUID();
+    const operatorId = randomUUID();
+    const from = new Date('2026-06-01T00:00:00.000Z');
+    const to = new Date('2026-07-01T00:00:00.000Z');
+
+    function seedTeam(): void {
+      seed(repo, { depotId, driverId, orderId: 'order-1', deliveredAt: at(60) });
+      settlements.rows.push({
+        id: randomUUID(),
+        shiftId: randomUUID(),
+        driverId,
+        depotId,
+        status: SettlementStatus.VERIFIED,
+        orderIds: [],
+        expectedAmount: 100_000,
+        depositedAmount: 100_000,
+        variance: 0,
+        chargedToDriver: false,
+        note: null,
+        chargeRequestedBy: null,
+        chargeRequestedAt: null,
+        verifiedBy: operatorId,
+        verifiedAt: at(300),
+        createdAt: at(300),
+        updatedAt: at(300),
+      });
+    }
+
+    it('puts the courier and the verifying operator name on their rows', async () => {
+      seedTeam();
+      const resolver = jest.fn().mockResolvedValue(
+        new Map([
+          [driverId, 'Kurir Fiktif'],
+          [operatorId, 'Kasir Fiktif'],
+        ]),
+      );
+      const named = new ReportService(repo, settlements, rating, buildTestConfig(), resolver);
+
+      const r = await named.depotTeam(depotId, from, to);
+
+      expect(r.couriers[0].courierName).toBe('Kurir Fiktif');
+      expect(r.operators[0].operatorName).toBe('Kasir Fiktif');
+      // One lookup for both groups, so the page costs one auth-service call.
+      expect(resolver).toHaveBeenCalledTimes(1);
+      expect(new Set(resolver.mock.calls[0][0])).toEqual(new Set([driverId, operatorId]));
+    });
+
+    it('leaves a name null when auth-service does not know the account', async () => {
+      seedTeam();
+      const named = new ReportService(
+        repo,
+        settlements,
+        rating,
+        buildTestConfig(),
+        jest.fn().mockResolvedValue(new Map([[operatorId, 'Kasir Fiktif']])),
+      );
+
+      const r = await named.depotTeam(depotId, from, to);
+
+      expect(r.couriers[0].courierName).toBeNull();
+      expect(r.operators[0].operatorName).toBe('Kasir Fiktif');
+    });
+
+    it('still returns the report, with null names, when the resolver fails', async () => {
+      seedTeam();
+      const named = new ReportService(
+        repo,
+        settlements,
+        rating,
+        buildTestConfig(),
+        jest.fn().mockRejectedValue(new Error('auth-service is down')),
+      );
+
+      const r = await named.depotTeam(depotId, from, to);
+
+      expect(r.couriers[0]).toMatchObject({ driverId, courierName: null, delivered: 1 });
+      expect(r.operators[0]).toMatchObject({ operatorId, operatorName: null });
+    });
+
+    it('never sends a value that is not an account id to auth-service', async () => {
+      seed(repo, { depotId, driverId: 'not-a-uuid', deliveredAt: at(60) });
+      const resolver = jest.fn().mockResolvedValue(new Map());
+      const named = new ReportService(repo, settlements, rating, buildTestConfig(), resolver);
+
+      const r = await named.depotTeam(depotId, from, to);
+
+      expect(resolver).not.toHaveBeenCalled();
+      expect(r.couriers[0].courierName).toBeNull();
+    });
   });
 });

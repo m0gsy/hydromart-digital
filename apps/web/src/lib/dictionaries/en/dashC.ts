@@ -104,7 +104,7 @@ export const dashC = {
     perkBody: 'Points are credited automatically after the friend’s first order.',
     topTitle: 'Top referrers',
     empty: 'No successful referrals at this depot yet.',
-    customer: 'Customer {id}',
+    customerRank: 'Customer no. {n}',
     friendsJoined: '{n} friends joined',
     pointsValue: '{n} points',
     gateTitle: 'Depot managers only',

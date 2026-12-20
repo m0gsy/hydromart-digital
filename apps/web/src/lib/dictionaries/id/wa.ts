@@ -98,6 +98,7 @@ export const wa = {
       TEMPLATE_NOT_APPROVED: 'Template belum disetujui',
       PEER_STOP_UNKNOWN: 'Daftar STOP nomor 2 belum diketahui',
       NO_PHONE: 'Tidak ada nomor',
+      FREQUENCY: 'Sudah terima promo pekan ini',
     },
   },
   // HD-24: promo to opted-in depot customers (screens appear only while the server says promo is on).

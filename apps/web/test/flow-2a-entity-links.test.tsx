@@ -295,6 +295,42 @@ describe('team screen: `?driver=` marks that courier', () => {
     expect(container.querySelectorAll('[aria-current="true"]')).toHaveLength(0);
     expect(screen.queryByText('mgrFix.teamPerf.notThisMonth')).toBeNull();
   });
+
+  it('names every courier and operator from the report, then the roster, then words, never an id', async () => {
+    const named = '3f2a9c1e-0000-4000-8000-000000000001';
+    const unnamed = '3f2a9c1e-0000-4000-8000-000000000002';
+    const cashier = '3f2a9c1e-0000-4000-8000-000000000003';
+    const stranger = '3f2a9c1e-0000-4000-8000-000000000004';
+    at('/dashboard/team-performance');
+    serve([
+      [
+        'depot-team',
+        {
+          from: '2026-11-01',
+          to: '2026-12-01',
+          couriers: [
+            { driverId: named, courierName: 'Kurir Fiktif', delivered: 9, onTimeRate: 1, failed: 0, rating: 5 },
+            // No name from the server: the roster still knows this one.
+            { driverId: 'k1', courierName: null, delivered: 8, onTimeRate: 1, failed: 0, rating: 5 },
+            // Known nowhere: words, not letters of the id.
+            { driverId: unnamed, delivered: 7, onTimeRate: 1, failed: 0, rating: null },
+          ],
+          operators: [
+            { operatorId: cashier, operatorName: 'Kasir Fiktif', verifiedSettlements: 3, varianceIdr: 0 },
+            { operatorId: stranger, operatorName: null, verifiedSettlements: 1, varianceIdr: 0 },
+          ],
+        },
+      ],
+      ['/drivers', [{ id: 'k1', fullName: 'Andi Kurir', phone: '0811' }]],
+    ]);
+    const { container } = render(<TeamPerformancePage />);
+    await screen.findByText('Kurir Fiktif');
+    expect(screen.getByText('Andi Kurir')).toBeTruthy();
+    expect(screen.getByText('mgrFix.teamPerf.courierNoName')).toBeTruthy();
+    expect(screen.getByText('Kasir Fiktif')).toBeTruthy();
+    expect(screen.getByText('mgrFix.teamPerf.operatorNoName')).toBeTruthy();
+    expect(container.textContent).not.toContain('3f2a9c1e');
+  });
 });
 
 describe('approval detail: the subject opens the nearest list', () => {
@@ -304,6 +340,7 @@ describe('approval detail: the subject opens the nearest list', () => {
     type: 'OPNAME_VARIANCE',
     title: 'Selisih opname Galon 19L',
     subjectRef: 'Galon 19L',
+    subjectLabel: 'Galon 19L',
     amountIdr: -250_000,
     autoPassThreshold: 100_000,
     status: 'PENDING',
@@ -326,19 +363,41 @@ describe('approval detail: the subject opens the nearest list', () => {
     expect(hrefOf('Galon 19L')).toBe('/dashboard/inventory');
   });
 
-  it('a gallon variance and a deposit refund open the returns list', async () => {
-    await open({ ...APPROVAL, type: 'GALLON_VARIANCE', title: 'Selisih galon', subjectRef: 'r-1' });
-    expect(hrefOf('r-1')).toBe('/dashboard/returns');
+  it('a gallon variance and a deposit refund open the returns list, and say it in words', async () => {
+    await open({
+      ...APPROVAL,
+      type: 'GALLON_VARIANCE',
+      title: 'Selisih galon',
+      subjectRef: '9d8c7b6a-0000-4000-8000-00000000000b',
+      subjectLabel: 'Pengembalian galon · 3 unit',
+    });
+    expect(hrefOf('Pengembalian galon · 3 unit')).toBe('/dashboard/returns');
+    // The id only builds the link: it is not on the screen.
+    expect(screen.queryByText('9d8c7b6a-0000-4000-8000-00000000000b')).toBeNull();
   });
 
-  it('a cashier shift has no screen, so it stays text', async () => {
+  it('a cashier shift has no screen, so it stays text, in words', async () => {
     await open({
       ...APPROVAL,
       type: 'COD_VARIANCE',
       title: 'Selisih kas',
-      subjectRef: 'shift:sh1',
+      subjectRef: 'shift:3f2a9c1e-0000-4000-8000-00000000000a',
+      subjectLabel: 'Shift kasir · 20 Des 2026',
     });
-    expect(hrefOf(/shift:sh1/)).toBeNull();
+    expect(hrefOf('Shift kasir · 20 Des 2026')).toBeNull();
+    expect(document.body.textContent).not.toContain('shift:');
+  });
+
+  it('shows no subject at all when the server sent no words, never the raw reference', async () => {
+    await open({
+      ...APPROVAL,
+      type: 'COD_VARIANCE',
+      title: 'Selisih kas',
+      subjectRef: 'shift:3f2a9c1e-0000-4000-8000-00000000000a',
+      subjectLabel: null,
+    });
+    expect(document.body.textContent).not.toContain('shift:');
+    expect(document.body.textContent).not.toContain('3f2a9c1e');
   });
 });
 

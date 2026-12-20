@@ -2,7 +2,13 @@ import { Module, OnApplicationBootstrap, Provider } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 
-import { JwtAuthGuard, RolesGuard, DepotScopeGuard, SettingsCache } from '@hydromart/platform';
+import {
+  JwtAuthGuard,
+  RolesGuard,
+  DepotScopeGuard,
+  SettingsCache,
+  httpAccountNameResolver,
+} from '@hydromart/platform';
 
 import { ReferralConfigService } from '../config/referral-config.service';
 import { REFERRAL_TOKENS } from '../application/tokens';
@@ -39,6 +45,15 @@ const providers: Provider[] = [
   { provide: REFERRAL_TOKENS.LoyaltyReward, useClass: LoyaltyRewardHttpAdapter },
   { provide: REFERRAL_TOKENS.CustomerDirectory, useClass: CustomerDirectoryHttpAdapter },
   { provide: REFERRAL_TOKENS.OrderHistory, useClass: OrderHistoryHttpAdapter },
+  {
+    provide: REFERRAL_TOKENS.AccountNames,
+    inject: [ReferralConfigService],
+    useFactory: (config: ReferralConfigService) =>
+      httpAccountNameResolver({
+        authServiceUrl: config.authServiceUrl,
+        internalKey: config.internalServiceKey,
+      }),
+  },
   { provide: APP_GUARD, useClass: JwtAuthGuard },
   { provide: APP_GUARD, useClass: RolesGuard },
   { provide: APP_GUARD, useClass: DepotScopeGuard },

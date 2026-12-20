@@ -83,6 +83,11 @@ describe('ReferralConfigService getters', () => {
     expect(c.customerServiceUrl).toBe('http://cust');
   });
 
+  it('defaults the auth-service URL to blank and trims its trailing slash', () => {
+    expect(cfg({}).authServiceUrl).toBe('');
+    expect(cfg({ AUTH_SERVICE_URL: 'http://auth:3001//' }).authServiceUrl).toBe('http://auth:3001');
+  });
+
   // CA-3-40. Blank is not "skip the check" here — the adapter turns it into `null` and
   // `redeem()` refuses, which is why the key is required in production.
   it('defaults the order-service URL to blank and reads it when set', () => {
@@ -170,7 +175,9 @@ describe('response DTO mappers', () => {
       qualified: 4,
       conversionPct: 40,
       pointsAwarded: 2000,
-      topReferrers: [{ customerId: 'cust-1', referralCount: 4, pointsEarned: 2000 }],
+      topReferrers: [
+        { customerId: 'cust-1', customerName: 'Budi Fiktif', referralCount: 4, pointsEarned: 2000 },
+      ],
     };
     expect(DepotReferralSummaryDto.from(summary)).toEqual(summary);
   });

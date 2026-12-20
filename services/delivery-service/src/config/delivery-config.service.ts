@@ -62,6 +62,10 @@ export class DeliveryConfigService {
   get internalServiceKey(): string {
     return this.config.get<string>('INTERNAL_SERVICE_KEY', '');
   }
+  /** auth-service base URL; names the people on a team report. Blank = names are left out. */
+  get authServiceUrl(): string {
+    return this.config.get<string>('AUTH_SERVICE_URL', '').replace(/\/+$/, '');
+  }
   /** WhatsApp number HIGH incidents alert. Blank = ops alerting disabled. */
   get opsAlertPhone(): string {
     return this.config.get<string>('OPS_ALERT_PHONE', '');

@@ -53,6 +53,10 @@ export class ReferralConfigService {
   get internalServiceKey(): string {
     return this.config.get<string>('INTERNAL_SERVICE_KEY', '');
   }
+  /** auth-service base URL; names the top referrers on the depot summary. Blank = no names. */
+  get authServiceUrl(): string {
+    return this.config.get<string>('AUTH_SERVICE_URL', '').replace(/\/+$/, '');
+  }
   /** customer-service base URL; depot referral aggregates resolve depot->customerIds there.
    *  Blank = no directory lookup (aggregate degrades to zeros). */
   get customerServiceUrl(): string {

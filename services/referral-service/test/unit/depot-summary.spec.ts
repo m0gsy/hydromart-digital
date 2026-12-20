@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import type { AccountNameResolver } from '@hydromart/platform';
+
 import { ReferralService } from '../../src/application/services/referral.service';
 import {
   FakeCustomerDirectory,
@@ -43,7 +45,7 @@ describe('ReferralService.depotSummary', () => {
     await service.redeem(randomUUID(), codeC);
   }
 
-  function build(idsByDepot: Record<string, string[]>): void {
+  function build(idsByDepot: Record<string, string[]>, names?: AccountNameResolver): void {
     repo = new InMemoryReferralRepository();
     service = new ReferralService(
       repo,
@@ -51,6 +53,7 @@ describe('ReferralService.depotSummary', () => {
       new FakeCustomerDirectory(idsByDepot),
       buildTestConfig(),
       new FakeOrderHistory(),
+      names,
     );
   }
 
@@ -69,10 +72,84 @@ describe('ReferralService.depotSummary', () => {
       conversionPct: 75, // round(3/4*100)
     });
     // Ordered by qualified-referral count desc: A(2) before B(1); C has none -> absent.
+    // No name resolver wired here, so no names: the field is there and null.
     expect(summary.topReferrers).toEqual([
-      { customerId: referrerA, referralCount: 2, pointsEarned: 1000 },
-      { customerId: referrerB, referralCount: 1, pointsEarned: 500 },
+      { customerId: referrerA, customerName: null, referralCount: 2, pointsEarned: 1000 },
+      { customerId: referrerB, customerName: null, referralCount: 1, pointsEarned: 500 },
     ]);
+  });
+
+  describe('names of the top referrers', () => {
+    const named = (map: [string, string][]) => jest.fn().mockResolvedValue(new Map(map));
+
+    async function seeded(resolver: jest.Mock): Promise<void> {
+      build({ [depotId]: [referrerA, referrerB, referrerC] }, resolver);
+      await seed();
+    }
+
+    it('names each referrer for a role that may see customer names, with one lookup', async () => {
+      const resolver = named([
+        [referrerA, 'Budi Fiktif'],
+        [referrerB, '0812****0000'],
+      ]);
+      await seeded(resolver);
+
+      const summary = await service.depotSummary(depotId, 'MANAGER');
+
+      expect(summary.topReferrers.map((r) => r.customerName)).toEqual([
+        'Budi Fiktif',
+        '0812****0000',
+      ]);
+      expect(resolver).toHaveBeenCalledTimes(1);
+      expect(resolver.mock.calls[0][0]).toEqual([referrerA, referrerB]);
+    });
+
+    it('leaves the name null for a referrer auth-service does not know', async () => {
+      await seeded(named([[referrerA, 'Budi Fiktif']]));
+
+      const summary = await service.depotSummary(depotId, 'HEAD_OFFICE');
+
+      expect(summary.topReferrers.map((r) => r.customerName)).toEqual(['Budi Fiktif', null]);
+    });
+
+    it.each(['FINANCE', 'KEPALA_DEPOT', undefined, null])(
+      'gives a role barred from customer identity (%s) no names and asks nobody',
+      async (role) => {
+        const resolver = named([[referrerA, 'Budi Fiktif']]);
+        await seeded(resolver);
+
+        const summary = await service.depotSummary(depotId, role);
+
+        expect(summary.topReferrers.map((r) => r.customerName)).toEqual([null, null]);
+        expect(resolver).not.toHaveBeenCalled();
+        // Everything else on the summary is unchanged.
+        expect(summary).toMatchObject({ invited: 4, qualified: 3, pointsAwarded: 1500 });
+      },
+    );
+
+    it('still answers, with null names, when auth-service fails', async () => {
+      await seeded(jest.fn().mockRejectedValue(new Error('auth-service is down')));
+
+      const summary = await service.depotSummary(depotId, 'MARKETING');
+
+      expect(summary.topReferrers.map((r) => r.customerName)).toEqual([null, null]);
+      expect(summary.qualified).toBe(3);
+    });
+
+    it('never sends a value that is not an account id to auth-service', async () => {
+      const resolver = named([]);
+      build({ [depotId]: ['not-a-uuid'] }, resolver);
+      jest
+        .spyOn(repo, 'topReferrers')
+        .mockResolvedValue([{ customerId: 'not-a-uuid', referralCount: 1, pointsEarned: 500 }]);
+
+      const summary = await service.depotSummary(depotId, 'MANAGER');
+
+      expect(resolver).not.toHaveBeenCalled();
+      expect(summary.topReferrers).toEqual([
+        { customerId: 'not-a-uuid', customerName: null, referralCount: 1, pointsEarned: 500 },
+      ]);
+    });
   });
 
   it('rounds conversion (2/3 -> 67) and excludes referrers outside the depot', async () => {

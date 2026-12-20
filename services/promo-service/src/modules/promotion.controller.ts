@@ -122,7 +122,7 @@ export class PromotionController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PromotionAnalyticsDto> {
     return PromotionAnalyticsDto.from(
-      await this.promotions.analytics(id, new Date(), depotScopeIds(user)),
+      await this.promotions.analytics(id, new Date(), depotScopeIds(user), user.role),
     );
   }
 

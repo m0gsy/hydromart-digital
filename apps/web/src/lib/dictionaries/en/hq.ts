@@ -1283,6 +1283,8 @@ export const hq = {
     reengage: 'Re-engage',
     reengageError: 'Could not send the re-engagement message.',
     campaignName: 'Re-engagement — {name}',
+    campaignNameUnnamed: 'Re-engagement — {band} customer, {date}',
+    unnamed: 'Customer without a name',
     campaignMessage:
       'Hi {{name}}, it has been a while since your last order. There is a promo waiting!',
     reengaged: 'Re-engagement message sent',
@@ -1894,6 +1896,8 @@ export const hq = {
       REJECTED: 'Rejected',
     },
     customer: 'Customer',
+    // Read after "Customer": "Customer without a name".
+    customerNoName: 'without a name',
     requestedAt: 'Requested',
     dueBy: 'Answer due {date}',
     overdue: 'PAST the 3x24-hour limit',

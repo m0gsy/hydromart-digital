@@ -71,8 +71,16 @@ export class ReferralRulesDto {
 }
 
 export class TopReferrerDto {
-  @ApiProperty({ format: 'uuid', description: 'Referrer customerId (no name — see depot summary).' })
+  @ApiProperty({ format: 'uuid', description: 'Referrer customerId.' })
   customerId!: string;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'Budi Fiktif',
+    description:
+      "The referrer's name, or the masked phone of an account with none; null when the caller's role may not see customer names.",
+  })
+  customerName!: string | null;
   @ApiProperty({ example: 3, description: 'Qualified referrals by this customer.' })
   referralCount!: number;
   @ApiProperty({ example: 1500, description: 'Referrer points earned from those referrals.' })

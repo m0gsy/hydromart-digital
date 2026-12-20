@@ -21,4 +21,6 @@ export const DELIVERY_TOKENS = {
   /** HD-6 H3: delivered and failed counts for the AI read API. */
   AiDeliveryRepository: Symbol('AiDeliveryRepository'),
   PendingApprovalsReader: Symbol('PendingApprovalsReader'),
+  /** Account id -> display name through auth-service; decoration only, absent in tests. */
+  AccountNames: Symbol('AccountNameResolver'),
 } as const;

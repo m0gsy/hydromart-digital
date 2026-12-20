@@ -185,9 +185,11 @@ export default function ApprovalDetailPage() {
         </button>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-extrabold">{a.title}</div>
-          <div className="truncate text-[11px] text-[color:var(--text-muted)]">
-            {a.subjectRef ?? KIND_LABEL[a.type]}
-          </div>
+          {/* Words only: the raw reference is an id for some kinds, and an item with no words
+              shows nothing here (the badge beside it already says what kind it is). */}
+          {a.subjectLabel && (
+            <div className="truncate text-[11px] text-[color:var(--text-muted)]">{a.subjectLabel}</div>
+          )}
         </div>
         <Badge tone="warning">{t(KIND_LABEL[a.type])}</Badge>
       </header>

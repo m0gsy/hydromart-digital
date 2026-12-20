@@ -266,6 +266,7 @@ export const opsFix = {
     emptyTitle: 'No usage yet',
     emptyBody: 'This promotion voucher has not been used yet.',
     noCustomers: 'No customers have used this voucher yet.',
+    customerRank: 'Customer no. {n}',
     customerUses: 'Used {n}×',
     customerSavings: 'Saved {amount}',
     sourceUnavailable:

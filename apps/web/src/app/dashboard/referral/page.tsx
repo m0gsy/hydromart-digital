@@ -13,9 +13,18 @@ import { canUseManagerConsole } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import type { DepotReferralSummary } from '@/lib/types';
 
-// referral-service has no customer names — top referrers show a short id + points.
-function shortId(id: string) {
-  return id.slice(0, 6).toUpperCase();
+/**
+ * Letters for the avatar: the first letters of the first two words of a name. A masked phone
+ * ("0812****5678") has none, so the rank stands in; never characters taken from an id.
+ */
+function avatarText(name: string | null | undefined, rank: number): string {
+  const letters = (name ?? '')
+    .split(/\s+/)
+    .filter((word) => /^\p{L}/u.test(word))
+    .slice(0, 2)
+    .map((word) => word[0]!.toUpperCase())
+    .join('');
+  return letters || String(rank);
 }
 
 function ReferralBody() {
@@ -76,13 +85,15 @@ function ReferralBody() {
               </p>
             ) : (
               <ul className="divide-y divide-[color:var(--border)]">
-                {(s?.topReferrers ?? []).map((r) => (
+                {(s?.topReferrers ?? []).map((r, index) => (
                   <li key={r.customerId} className="flex items-center gap-3 py-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-800">
-                      {shortId(r.customerId).slice(0, 2)}
+                      {avatarText(r.customerName, index + 1)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{t('dashC.referral.customer', { id: shortId(r.customerId) })}</p>
+                      <p className="truncate font-medium">
+                        {r.customerName || t('dashC.referral.customerRank', { n: index + 1 })}
+                      </p>
                       <p className="text-xs text-[color:var(--text-muted)]">{t('dashC.referral.friendsJoined', { n: r.referralCount })}</p>
                     </div>
                     <span className="shrink-0 font-bold tabular-nums text-[color:var(--success)]">

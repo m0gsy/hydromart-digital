@@ -103,8 +103,10 @@ describe('ReferralController', () => {
 
   it('depotSummary maps the aggregate DTO', async () => {
     const { controller, service } = makeController();
-    const out = await controller.depotSummary({ depotId: 'd1' });
-    expect(service.depotSummary).toHaveBeenCalledWith('d1');
+    // The caller's role travels with the read: it decides whether names come back.
+    const manager = { sub: 'm1', role: 'MANAGER' } as AuthenticatedUser;
+    const out = await controller.depotSummary(manager, { depotId: 'd1' });
+    expect(service.depotSummary).toHaveBeenCalledWith('d1', 'MANAGER');
     expect(out).toMatchObject({ invited: 5, qualified: 2, conversionPct: 40 });
   });
 

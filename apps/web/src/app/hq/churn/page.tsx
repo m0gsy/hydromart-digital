@@ -9,6 +9,7 @@ import { useToast } from '@/components/toast';
 import { api, ApiError } from '@/lib/api';
 import { churnRiskLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
+import { formatDate } from '@/lib/format';
 import { useT } from '@/lib/locale-context';
 import { useAsync } from '@/lib/use-async';
 import type { ChurnCustomer, ChurnRiskBand } from '@/lib/types';
@@ -24,10 +25,6 @@ const BANDS: { key: ChurnRiskBand; accent: string }[] = [
   { key: 'MEDIUM', accent: 'bg-amber-500' },
   { key: 'LOW', accent: 'bg-green-500' },
 ];
-
-function shortId(id: string): string {
-  return id.length > 8 ? `${id.slice(0, 8)}…` : id;
-}
 
 // Design 17b — churn & retention. Real: forecast.churn.
 //
@@ -53,7 +50,14 @@ export default function HqChurnPage() {
       const created = await api.post<{ id: string }>(
         endpoints.crm.createCampaign,
         {
-          name: t('hq.churn.campaignName', { name: customer.customerName ?? shortId(customer.customerId) }),
+          // A customer with no name is named by the risk band they are in and the day, never
+          // by characters of their id.
+          name: customer.customerName
+            ? t('hq.churn.campaignName', { name: customer.customerName })
+            : t('hq.churn.campaignNameUnnamed', {
+                band: churnRiskLabel(t, customer.riskBand).toLowerCase(),
+                date: formatDate(new Date()),
+              }),
           messageTemplate: t('hq.churn.campaignMessage'),
           segment: { customerIds: [customer.customerId] },
         },
@@ -101,10 +105,8 @@ export default function HqChurnPage() {
                   {c.rows.slice(0, 8).map((x) => (
                     <li key={x.customerId} className="flex items-center justify-between gap-3 text-sm">
                       <div className="min-w-0">
-                        <span
-                          className={`block ${x.customerName ? 'truncate text-sm font-medium' : 'font-mono text-xs'}`}
-                        >
-                          {x.customerName ?? shortId(x.customerId)}
+                        <span className="block truncate text-sm font-medium">
+                          {x.customerName || t('hq.churn.unnamed')}
                         </span>
                         <span className="block text-xs text-muted">
                           {t('hq.churn.daysSince', { n: x.daysSince })} · {t('hq.churn.orders', { n: x.orderCount })}

@@ -60,6 +60,8 @@ export const mgrFix = {
     noCouriers: 'Belum ada aktivitas kurir.',
     noOperators: 'Belum ada setoran terverifikasi.',
     notThisMonth: 'Kurir ini belum mengantar bulan ini.',
+    courierNoName: 'Kurir tanpa nama',
+    operatorNoName: 'Petugas tanpa nama',
   },
   // 5b — Pengaturan depot.
   depotSettings: {

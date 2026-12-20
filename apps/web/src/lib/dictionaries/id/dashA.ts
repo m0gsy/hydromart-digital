@@ -41,7 +41,7 @@ export const dashA = {
     emptyBody: 'Semua permintaan sudah diproses untuk depot ini.',
     footer:
       'Aksi di bawah ambang otomatis lolos tanpa persetujuan manajer. Hanya item di atas ambang yang muncul di sini.',
-    by: ' · oleh {ref}',
+    subject: ' · {label}',
     type: {
       OPNAME_VARIANCE: 'Selisih opname',
       DEPOSIT_REFUND: 'Refund deposit',

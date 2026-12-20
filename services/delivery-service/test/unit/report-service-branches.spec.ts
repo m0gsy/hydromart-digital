@@ -125,7 +125,7 @@ describe('ReportService remaining branches', () => {
       new Date('2026-07-01T00:00:00.000Z'),
     );
     expect(r.couriers).toEqual([
-      { driverId, delivered: 0, onTimeRate: 0, failed: 1, rating: null },
+      { driverId, courierName: null, delivered: 0, onTimeRate: 0, failed: 1, rating: null },
     ]);
   });
 });

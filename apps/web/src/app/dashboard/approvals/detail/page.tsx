@@ -235,13 +235,15 @@ function Detail({ id }: { id: string }) {
           <h1 className="truncate text-lg font-bold">{a.title}</h1>
           <p className="truncate text-xs text-[color:var(--text-muted)]">
             {formatDateTime(a.createdAt)}
-            {a.subjectRef && (
+            {/* The words are shown; the id behind them only builds the link, and an item with
+                no words shows nothing rather than its raw reference. */}
+            {a.subjectLabel && (
               <>
                 {' · '}
                 <EntityLink
                   href={subjectKind ? entityHref(subjectKind, a.subjectRef, 'dashboard', customer?.role) : null}
                 >
-                  {a.subjectRef}
+                  {a.subjectLabel}
                 </EntityLink>
               </>
             )}
