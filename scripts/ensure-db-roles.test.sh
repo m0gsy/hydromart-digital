@@ -11,7 +11,7 @@
 #    server-side power, nothing granted to PUBLIC, and the closing guard.
 # 3. The wiring: deploy.sh runs the step after the migrations and before it touches the stack, and puts the
 #    tree back when the step fails; the test stack's roles, passwords and databases agree with the SQL;
-#    production's compose file still connects as before (this release makes the roles, a later one switches).
+#    production's compose file connects every service and the exporter as its own role, never the superuser.
 # 4. The real thing, against a real Postgres (needs docker; without it this says SKIPPED and 1-3 still
 #    count): the script runs twice, every role logs in with its password and opens its own database only,
 #    a table a later migration makes is covered, drift is put back, and the guard stops a role that gained
@@ -178,7 +178,7 @@ run FAKE_DOWN=1
 [ "$RC" = 1 ] && grep -q 'cannot reach the Postgres container (hydromart-postgres)' "$W/out" && ! grep -q ' psql ' "$FAKE_LOG" &&
   ok "no Postgres container: exit 1, nothing applied, psql never started" || bad "container down: rc=$RC, $(cat "$W/out")"
 
-# A value that cannot sit in a URL (PR-B puts it in one) is refused before docker is touched, and not printed.
+# A value that cannot sit in a URL (docker-compose.prod.yml puts it in one) is refused before docker is touched, and not printed.
 cp "$BOX/.env" "$W/env.good"
 sed 's|^HD_DB_AUTH_PASSWORD=.*|HD_DB_AUTH_PASSWORD=fake+not/url=safe|' "$W/env.good" > "$BOX/.env"
 run
@@ -357,9 +357,20 @@ m3="$(grep -n 'composeConfig().services' test/integration/run.mjs | head -1 | cu
   ok "the e2e job (ci.yml) and run.mjs (integration, load, UAT) make the roles after the migrations and before any service is built or started" ||
   bad "the roles are not made between the migrations and the build (ci.yml $l1/$l2/$l3, run.mjs $m1/$m2/$m3)"
 
-! grep -q 'hd_[a-z]' docker-compose.prod.yml &&
-  ok "docker-compose.prod.yml still connects every service and the exporter as the superuser: PR-A makes the roles and a LATER release switches (a deploy runs the previous release's deploy.sh, so the roles exist only after the deploy that follows this one)" ||
-  bad "docker-compose.prod.yml names an hd_ role: the roles are made by the NEXT deploy after the one that ships deploy.sh's step, so switching in the same release takes every service's login away"
+# Production connects every service as hd_<service> and the exporter as hd_exporter, each with the password
+# ensure-db-roles.sh keeps in .env, and the superuser URL is gone. A deploy runs the PREVIOUS release's deploy.sh;
+# from part A on, that one makes the roles and the passwords before any container starts. The `:?` makes compose
+# refuse to start a service whose password line is missing instead of starting it with an empty one.
+mismatch=""
+for s in $SERVICES; do
+  grep -qF "${s^^}_DATABASE_URL: postgresql://hd_$s:\${HD_DB_${s^^}_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_$s?" docker-compose.prod.yml ||
+    mismatch+=" $s"
+done
+grep -qF 'DATA_SOURCE_NAME: postgresql://hd_exporter:${HD_DB_EXPORTER_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/postgres?' docker-compose.prod.yml ||
+  mismatch+=" exporter"
+! grep -q 'postgresql://hydromart:' docker-compose.prod.yml && [ -z "$mismatch" ] &&
+  ok "docker-compose.prod.yml connects all 16 services and the exporter as their own roles, with the passwords ensure-db-roles.sh keeps in .env, and none as the superuser" ||
+  bad "a production URL does not use its role:$mismatch"
 
 # ---------------------------------------------------------------- 4. the real thing, against a real Postgres
 echo "ensure-db-roles.sh (real Postgres):"
