@@ -41,10 +41,14 @@ const request = {
   createdAt: '2026-11-01T00:00:00Z',
 };
 
-const serve = (row: Record<string, unknown>) =>
+// Returns nothing: a function returned from a hook is run by vitest as its teardown.
+const serve = (row: Record<string, unknown>): void => {
   get.mockReset().mockImplementation(async (path: string) => (path.includes('release-requests') ? [row] : []));
+};
 
-beforeEach(() => serve(request));
+beforeEach(() => {
+  serve(request);
+});
 
 describe('release requests filed before the royalty bill', () => {
   it('can be rejected, says why they cannot be approved, and offers no approve button', async () => {
