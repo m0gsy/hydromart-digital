@@ -18,11 +18,12 @@ import {
   type PerformanceReview,
   type ScoredEmployee,
 } from '@/lib/hr';
+import { monthName } from '@/lib/partner-bills';
 import { canManageHr } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 
 function PerformanceInner() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { customer } = useAuth();
   const { toast } = useToast();
   const isAdmin = canManageHr(customer?.role);
@@ -132,7 +133,7 @@ function PerformanceInner() {
             ) : (
               rows.map((r) => (
                 <div key={r.id} className="flex items-center justify-between gap-3 p-3 text-sm">
-                  <span className="font-medium tabular-nums">{r.periodMonth}</span>
+                  <span className="font-medium tabular-nums">{monthName(r.periodMonth, locale)}</span>
                   <span className="text-lg font-extrabold tabular-nums">{r.score}</span>
                   {/*
                     CA-1-65: the row showed one number and hid the three it is made of, so a

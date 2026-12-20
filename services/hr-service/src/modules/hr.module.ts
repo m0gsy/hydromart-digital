@@ -2,9 +2,16 @@ import { Module, OnApplicationBootstrap, Provider } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 
-import { JwtAuthGuard, RolesGuard, DepotScopeGuard, SettingsCache } from '@hydromart/platform';
+import {
+  JwtAuthGuard,
+  RolesGuard,
+  DepotScopeGuard,
+  SettingsCache,
+  httpAccountNameResolver,
+} from '@hydromart/platform';
 
 import { HrConfigService } from '../config/hr-config.service';
+import { ACCOUNT_NAMES } from '../application/ports/account-names.port';
 import { SETTINGS_REPOSITORY, SettingsRepository } from '../application/ports/settings.repository';
 import { SettingsService } from '../application/services/settings.service';
 import { EMPLOYEE_REPOSITORY } from '../application/ports/employee.repository';
@@ -252,6 +259,16 @@ const providers: Provider[] = [
   { provide: PERFORMANCE_REPOSITORY, useClass: PerformancePrismaRepository },
   PerformanceService,
   { provide: AUDIT_REPOSITORY, useClass: AuditPrismaRepository },
+  // The audit trail names who did it: auth-service owns the accounts, so the name is asked for, not stored.
+  {
+    provide: ACCOUNT_NAMES,
+    inject: [HrConfigService],
+    useFactory: (config: HrConfigService) =>
+      httpAccountNameResolver({
+        authServiceUrl: config.authService.url,
+        internalKey: config.authService.internalKey,
+      }),
+  },
   AuditService,
   { provide: ANALYTICS_REPOSITORY, useClass: AnalyticsPrismaRepository },
   { provide: AI_READ_REPOSITORY, useClass: AiReadPrismaRepository },

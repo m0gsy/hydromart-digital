@@ -79,7 +79,7 @@ function shiftDay(day: string, n: number): string {
  * lent out. Null is somebody above any single depot (SPV and up), not an unknown depot.
  *
  * Names come from the depots this account may see (`GET /depots/scope`, already loaded by the
- * console). An id outside that list shows as its short form rather than as nothing.
+ * console). An id outside that list reads "depot, name unavailable": words, never the start of a uuid.
  */
 function useDepotLabel(): (depotId: string | null) => string {
   const { t } = useT();
@@ -87,7 +87,7 @@ function useDepotLabel(): (depotId: string | null) => string {
   return (depotId) =>
     depotId === null
       ? t('hrFix.attendance.noDepot')
-      : (depots.find((d) => d.id === depotId)?.name ?? depotId.slice(0, 8));
+      : (depots.find((d) => d.id === depotId)?.name ?? t('hrFix.common.depotUnnamed'));
 }
 
 /**

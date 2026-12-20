@@ -18,6 +18,7 @@ import {
   LeaveWithEmployee,
   ReviewWithEmployee,
 } from '../../src/application/ports/analytics.repository';
+import { DepotDirectoryPort } from '../../src/application/ports/depot-directory.port';
 import { AnalyticsService } from '../../src/application/services/analytics.service';
 import { HrConfigService } from '../../src/config/hr-config.service';
 import { ReportsController } from '../../src/modules/reports.controller';
@@ -34,7 +35,7 @@ const manager: AuthenticatedUser = {
 const employee = { employeeCode: 'EMP-001', fullName: 'Budi' };
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
-function build(over: Partial<AnalyticsRepository> = {}) {
+function build(over: Partial<AnalyticsRepository> = {}, directory?: DepotDirectoryPort) {
   const seen: Record<string, unknown[]> = {};
   const track =
     <T>(name: string, value: T) =>
@@ -133,7 +134,7 @@ function build(over: Partial<AnalyticsRepository> = {}) {
     ...over,
   };
   const config = { timeZone: 'Asia/Jakarta' } as HrConfigService;
-  return { svc: new AnalyticsService(repo, config), seen };
+  return { svc: new AnalyticsService(repo, config, directory), seen };
 }
 
 describe('C4 report builders', () => {
@@ -143,13 +144,14 @@ describe('C4 report builders', () => {
     const { svc } = build();
     const out = await svc.lateReport(hq, range);
     expect(out.headers).toEqual([
-      'workDate',
-      'employeeCode',
-      'fullName',
-      'checkInAt',
-      'lateMinutes',
+      'Tanggal',
+      'Kode karyawan',
+      'Nama',
+      'Jam masuk',
+      'Menit terlambat',
     ]);
-    expect(out.rows[0]).toEqual(['2026-07-03', 'EMP-001', 'Budi', '2026-07-03T02:35:00.000Z', 35]);
+    // 02:35 UTC is 09:35 in Jakarta.
+    expect(out.rows[0]).toEqual(['3 Juli 2026', 'EMP-001', 'Budi', '3 Juli 2026 09:35', 35]);
   });
 
   it('leave carries the frozen working-day count and the decision note', async () => {
@@ -158,11 +160,11 @@ describe('C4 report builders', () => {
     expect(out.rows[0]).toEqual([
       'EMP-001',
       'Budi',
-      'ANNUAL',
-      '2026-07-10',
-      '2026-07-12',
+      'Cuti tahunan',
+      '10 Juli 2026',
+      '12 Juli 2026',
       3,
-      'APPROVED',
+      'Disetujui',
       'acara keluarga',
       '',
     ]);
@@ -172,7 +174,7 @@ describe('C4 report builders', () => {
     const { svc } = build();
     const out = await svc.performanceReport(hq, { periodMonth: '2026-07' });
     // 90 was measured; discipline and sales were not, and a 0 there would read as a failure.
-    expect(out.rows[0]).toEqual(['2026-07', 'EMP-001', 'Budi', 82.5, 90, '', '', 'stabil']);
+    expect(out.rows[0]).toEqual(['Juli 2026', 'EMP-001', 'Budi', 82.5, 90, '', '', 'stabil']);
   });
 
   // The mirror image of the row above: the components that WERE measured are the ones that
@@ -193,7 +195,7 @@ describe('C4 report builders', () => {
         ] as unknown as ReviewWithEmployee[],
     });
     const out = await svc.performanceReport(hq, { periodMonth: '2026-07' });
-    expect(out.rows[0]).toEqual(['2026-07', 'EMP-002', 'Sari', 0, '', 70, 60, '']);
+    expect(out.rows[0]).toEqual(['Juli 2026', 'EMP-002', 'Sari', 0, '', 70, 60, '']);
   });
 
   it('assets name the holder, or leave it blank when nobody holds it', async () => {
@@ -201,31 +203,84 @@ describe('C4 report builders', () => {
     const out = await svc.assetReport(hq);
     expect(out.rows[0]).toEqual([
       'MTR-0001',
-      'MOTORCYCLE',
+      'Motor',
       'Honda Beat',
       '',
       '',
       15_000_000,
-      'ASSIGNED',
+      'Dipegang',
       'EMP-001',
       'Budi',
     ]);
-    expect(out.rows[1].slice(5)).toEqual([0, 'AVAILABLE', '', '']);
+    expect(out.rows[1].slice(5)).toEqual([0, 'Tersedia', '', '']);
   });
 
   it('announcements state the read rate, and blank it rather than dividing by zero', async () => {
     const { svc } = build();
     const out = await svc.announcementReport(hq, range);
+    expect(out.headers[0]).toBe('Waktu terbit');
     expect(out.rows[0]).toEqual([
-      '2026-07-01T03:00:00.000Z',
+      '1 Juli 2026 10:00',
       'Libur',
-      'INFO',
-      'DEPOT:d1 | COMPANY',
+      'Informasi',
+      // No directory answered: the depot is described in words, its id is not printed.
+      'Depot (nama tidak terbaca) | Seluruh perusahaan',
       40,
       12,
       '30%',
     ]);
     expect(out.rows[1][6]).toBe('');
+  });
+
+  it('announcements name the depot and the department a target points at', async () => {
+    const names = jest.fn(async () => new Map([['d1', 'Galaksi']]));
+    const { svc } = build(
+      {
+        departmentCodesByIds: async () => new Map([['dep1', 'OPS']]),
+        announcementsForReport: async () =>
+          [
+            {
+              publishedAt: new Date('2026-07-01T03:00:00.000Z'),
+              title: 'Libur',
+              level: 'WARNING',
+              audienceSize: 4,
+              targets: [
+                { dimension: 'DEPOT', value: 'd1' },
+                { dimension: 'DEPARTMENT', value: 'dep1' },
+                { dimension: 'POSITION', value: 'Kasir' },
+                { dimension: 'EMPLOYEE', value: 'e1' },
+              ],
+              _count: { reads: 1 },
+            },
+            {
+              publishedAt: new Date('2026-07-02T03:00:00.000Z'),
+              title: 'Sisa',
+              level: 'URGENT',
+              audienceSize: 1,
+              // A department the directory lost, and targets with no value at all: words, no ids.
+              targets: [
+                { dimension: 'DEPARTMENT', value: 'dep-gone' },
+                { dimension: 'DEPARTMENT', value: null },
+                { dimension: 'DEPOT', value: null },
+                { dimension: 'POSITION', value: null },
+              ],
+              _count: { reads: 0 },
+            },
+          ] as unknown as AnnouncementWithStats[],
+      },
+      { names } as unknown as DepotDirectoryPort,
+    );
+    const out = await svc.announcementReport(hq, range);
+    expect(names).toHaveBeenCalledWith(['d1']);
+    expect(out.rows[0]![2]).toBe('Perhatian');
+    // The employee target keeps no id either: only the words.
+    expect(out.rows[0]![3]).toBe(
+      'Depot: Galaksi | Departemen: OPS | Jabatan: Kasir | Karyawan tertentu',
+    );
+    expect(out.rows[1]![2]).toBe('Mendesak');
+    expect(out.rows[1]![3]).toBe(
+      'Departemen | Departemen | Depot (nama tidak terbaca) | Jabatan',
+    );
   });
 
   it('locks a depot manager to their own depot on every C4 report', async () => {
@@ -300,7 +355,7 @@ describe('ReportsController C4 delivery', () => {
     expect(tableReportPdf).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Laporan Cuti',
-        subtitle: '2026-07-01 s/d 2026-07-31',
+        subtitle: '1 Juli 2026 s/d 31 Juli 2026',
         headers: ['a'],
       }),
     );

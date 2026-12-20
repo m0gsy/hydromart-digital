@@ -254,7 +254,52 @@ describe('AnalyticsService CSV exports', () => {
     const csv = await svc.csv(
       await svc.attendanceReport(hq, { from: '2026-07-01', to: '2026-07-31' }),
     );
-    expect(csv.split('\r\n')[1]).toBe('2026-07-01,HR-0001,A,LATE,,,12,,,,,,');
+    expect(csv.split('\r\n')[1]).toBe('1 Juli 2026,HR-0001,A,Terlambat,,,12,,,,,,');
+  });
+
+  /*
+   * An export is read by a person, not re-imported: Indonesian headers, the status as the word
+   * the screen shows, and the clock in Jakarta. The columns hold UTC, so 01:03 UTC reads 08:03.
+   */
+  it('prints the attendance export in Indonesian, with WIB clock times', async () => {
+    const rows = [
+      {
+        workDate: new Date('2026-12-20T00:00:00Z'),
+        status: 'PRESENT',
+        checkInAt: new Date('2026-12-20T01:03:00Z'),
+        checkOutAt: new Date('2026-12-20T17:30:00Z'),
+        lateMinutes: 0,
+        workingMinutes: 480,
+        employee: { employeeCode: 'HR-0001', fullName: 'A' },
+      },
+    ] as unknown as AttendanceWithEmployee[];
+    const { svc } = build({ attendanceForReport: async () => rows });
+    const r = await svc.attendanceReport(hq, { from: '2026-12-20', to: '2026-12-20' });
+    expect(r.headers.slice(0, 6)).toEqual([
+      'Tanggal',
+      'Kode karyawan',
+      'Nama',
+      'Status',
+      'Jam masuk',
+      'Jam pulang',
+    ]);
+    expect(r.rows[0]!.slice(0, 6)).toEqual([
+      '20 Desember 2026',
+      'HR-0001',
+      'A',
+      'Hadir',
+      '20 Desember 2026 08:03',
+      // 17:30 UTC is past midnight in Jakarta: the next day, not the same one.
+      '21 Desember 2026 00:30',
+    ]);
+  });
+
+  it('leaves the employee export exactly as the import template reads it', async () => {
+    const { svc } = build();
+    const r = await svc.employeeReport(hq);
+    expect(r.headers).toHaveLength(29);
+    expect(r.headers.slice(0, 3)).toEqual(['employeeCode', 'fullName', 'phone']);
+    expect(r.headers.slice(-3)).toEqual(['bankAccount', 'emergencyName', 'emergencyPhone']);
   });
 
   it('appends the month rollups kept from before the retention scrub, depot-scoped', async () => {
@@ -265,7 +310,7 @@ describe('AnalyticsService CSV exports', () => {
     const r = await svc.attendanceReport(hq, { from: '2026-03-01', to: '2026-04-30' });
     expect(rollups).toHaveBeenCalledWith('2026-03', '2026-04', undefined);
     expect(r.rows).toEqual([
-      ['2026-03', 'HR-9', 'Karyawan dihapus', 'REKAP BULANAN', '', '', '', '', 18, 2, 1, 1, 3],
+      ['Maret 2026', 'HR-9', 'Karyawan dihapus', 'Rekap bulanan', '', '', '', '', 18, 2, 1, 1, 3],
     ]);
   });
 
@@ -285,6 +330,9 @@ describe('AnalyticsService CSV exports', () => {
     ] as unknown as PayrollWithEmployee[];
     const { svc } = build({ payrollForReport: async () => rows });
     const csv = await svc.csv(await svc.payrollReport(hq, { periodMonth: '2026-07' }));
-    expect(csv.split('\r\n')[1]).toBe('2026-07,HR-0001,A,APPROVED,1000,100,50,1050,20');
+    expect(csv.split('\r\n')[0]).toBe(
+      'Periode,Kode karyawan,Nama,Status,Gaji kotor,Total bonus,Total potongan,Gaji bersih,Hari hadir',
+    );
+    expect(csv.split('\r\n')[1]).toBe('Juli 2026,HR-0001,A,Disetujui,1000,100,50,1050,20');
   });
 });

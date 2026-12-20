@@ -222,6 +222,31 @@ describe('CA-1-63 / CA-1-64 the employee detail', () => {
             toValue: { value: '••••3210' },
             effectiveDate: '2026-08-03T00:00:00.000Z',
           },
+          // What the service stores is the column's value: a depot uuid, a role code, a JS Date's text.
+          {
+            id: 'h5',
+            employeeId: 'e1',
+            changeType: 'depotId',
+            fromValue: { value: 'depot-1' },
+            toValue: { value: '3f2a9c1e-0b7d-4e55-9a41-6d2f8b7c1a90' },
+            effectiveDate: '2026-08-04T00:00:00.000Z',
+          },
+          {
+            id: 'h6',
+            employeeId: 'e1',
+            changeType: 'role',
+            fromValue: { value: 'STAFF_DEPOT' },
+            toValue: { value: 'KEPALA_DEPOT' },
+            effectiveDate: '2026-08-05T00:00:00.000Z',
+          },
+          {
+            id: 'h7',
+            employeeId: 'e1',
+            changeType: 'exitDate',
+            fromValue: { value: 'Mon Aug 31 2026 00:00:00 GMT+0000 (Coordinated Universal Time)' },
+            toValue: { value: 'Tue Sep 15 2026 00:00:00 GMT+0000 (Coordinated Universal Time)' },
+            effectiveDate: '2026-08-06T00:00:00.000Z',
+          },
         ]);
       if (u.includes('/employees/e1')) return Promise.resolve(EMPLOYEE);
       return Promise.resolve([]);
@@ -251,6 +276,22 @@ describe('CA-1-63 / CA-1-64 the employee detail', () => {
     expect(screen.queryByText('bankName')).toBeNull();
     expect(screen.queryByText('bankAccount')).toBeNull();
     expect(document.body.textContent).toContain('••••7890 → ••••3210');
+  });
+
+  /*
+   * The label was already words; the values beside it were not: a depot move printed two uuids,
+   * a promotion two role codes, a raise two bare numbers and a leaving day a JS Date's text.
+   */
+  it('says the values of a history row in words', async () => {
+    render(<EmployeeDetailPage />);
+    await waitFor(() => expect(screen.getByText('hrFix.map.historyChange.depotId')).toBeTruthy());
+    const text = document.body.textContent ?? '';
+    // A depot in the switcher is named; one it does not list reads as words, never as its uuid.
+    expect(text).toContain('Depot Utama → hrFix.common.depotUnnamed');
+    expect(text).not.toContain('3f2a9c1e');
+    expect(text).toContain('hq.roles.STAFF_DEPOT → hq.roles.KEPALA_DEPOT');
+    expect(text).toContain('Rp 3.500.000 → Rp 4.000.000');
+    expect(text).toContain('31 Agu 2026 → 15 Sep 2026');
   });
 
   it('falls back to the raw name for a field nobody has mapped yet', async () => {

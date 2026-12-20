@@ -85,7 +85,7 @@ export default function HrResellersPage() {
                   <td className="px-4 py-2.5">
                     <RemoteImage
                       src={mediaUrl(r.photoUrl)}
-                      alt={`Foto agen ${r.customerName ?? r.customerId}`}
+                      alt={`Foto agen ${r.customerName ?? t('hrFix.common.customerUnnamed')}`}
                       width={36}
                       height={36}
                       className="h-9 w-9 rounded-lg object-cover"
@@ -94,9 +94,7 @@ export default function HrResellersPage() {
                   </td>
                   <td className="px-4 py-2.5">
                     {r.customerName ?? (
-                      <span className="font-mono text-xs text-muted">
-                        {r.customerId.slice(0, 8)}
-                      </span>
+                      <span className="text-xs text-muted">{t('hrFix.common.customerUnnamed')}</span>
                     )}
                   </td>
                   <td className="px-4 py-2.5 tabular-nums">

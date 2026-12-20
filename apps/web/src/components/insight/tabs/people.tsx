@@ -5,7 +5,7 @@ import { KpiCard } from '@/components/insight/kpi-card';
 import { WidgetCard } from '@/components/insight/widget-card';
 import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
-import type { GroupCount, HrDashboard } from '@/lib/hr';
+import { fmtDate, type GroupCount, type HrDashboard } from '@/lib/hr';
 import { useInsightData } from '@/lib/insight/use-insight-data';
 import { useT } from '@/lib/locale-context';
 import { can } from '@/lib/roles';
@@ -59,7 +59,7 @@ export function PeopleTab({ ctx }: { ctx: InsightCtx }) {
               key={status}
               label={t(`insight.people.attendance.${status}`)}
               value={d ? String(countOf(d.attendanceToday, status)) : dash}
-              hint={d ? t('insight.people.today', { date: d.workDate }) : undefined}
+              hint={d ? t('insight.people.today', { date: fmtDate(d.workDate) }) : undefined}
               definition={t('insight.people.attendanceDef')}
               goodWhen={status === 'PRESENT' ? 'up' : 'down'}
             />
@@ -103,7 +103,7 @@ export function PeopleTab({ ctx }: { ctx: InsightCtx }) {
                   <li key={e.employeeId} className="flex justify-between gap-2">
                     <span className="min-w-0 truncate font-semibold">{e.fullName}</span>
                     <span className="shrink-0 text-xs tabular-nums text-muted">
-                      {e.contractEndDate}
+                      {fmtDate(e.contractEndDate)}
                     </span>
                   </li>
                 ))}
@@ -125,7 +125,9 @@ export function PeopleTab({ ctx }: { ctx: InsightCtx }) {
                 {x.documentsExpiring.slice(0, 5).map((e, i) => (
                   <li key={`${e.employeeId}-${e.type}-${i}`} className="flex justify-between gap-2">
                     <span className="min-w-0 truncate font-semibold">{e.fullName}</span>
-                    <span className="shrink-0 text-xs tabular-nums text-muted">{e.expiresAt}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted">
+                      {fmtDate(e.expiresAt)}
+                    </span>
                   </li>
                 ))}
               </ul>

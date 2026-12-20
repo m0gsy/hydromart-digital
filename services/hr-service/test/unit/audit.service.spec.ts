@@ -62,4 +62,36 @@ describe('AuditService', () => {
     expect(filter()).toMatchObject({ entity: 'payroll', skip: 40, take: 20 });
     expect(out.total).toBe(1);
   });
+
+  /*
+   * The trail stores an auth-service account id; the screen read it as the first eight
+   * characters of a uuid. Each row now carries the name, asked of auth-service once per page.
+   */
+  describe('actorName', () => {
+    const rows = [
+      { id: 'a1', actorId: 'u1' },
+      { id: 'a2', actorId: 'u1' },
+      { id: 'a3', actorId: 'u-unknown' },
+      { id: 'a4', actorId: null },
+    ] as AuditLog[];
+    const repo: AuditRepository = {
+      write: async () => undefined,
+      list: async () => ({ rows, total: 4 }),
+      deleteBefore: async () => 0,
+    };
+
+    it('names each actor, null for an unknown account and for the system', async () => {
+      const resolver = jest.fn(async () => new Map([['u1', 'Budi Fiktif']]));
+      const out = await new AuditService(repo, resolver).list({ page: 1, pageSize: 20 });
+      expect(resolver).toHaveBeenCalledWith(['u1', 'u1', 'u-unknown']);
+      expect(out.rows.map((r) => r.actorName)).toEqual(['Budi Fiktif', 'Budi Fiktif', null, null]);
+      // The row keeps every field it had: the name is added, nothing is renamed.
+      expect(out.rows[0]).toMatchObject({ id: 'a1', actorId: 'u1' });
+    });
+
+    it('still lists the trail when nothing can name the actors', async () => {
+      const out = await new AuditService(repo).list({ page: 1, pageSize: 20 });
+      expect(out.rows.map((r) => r.actorName)).toEqual([null, null, null, null]);
+    });
+  });
 });

@@ -394,7 +394,7 @@ async function followUps({ emp, e2, pid, period }) {
   check('the slip PDF renders for the home side', pdfRes.status === 200 && pdfHead === '%PDF', `${pdfRes.status} ${pdfHead}`);
   const csv = await fetch(`${GATEWAY}/hr-reports/api/v1/hr-reports/payroll?periodMonth=${period}`, { headers: { authorization: `Bearer ${HR_TOKEN}` } });
   const csvText = await csv.text();
-  check('the payroll export carries the alokasiDepot column', csv.status === 200 && /alokasiDepot/.test(csvText.split('\n')[0] ?? ''), `${csv.status} ${csvText.slice(0, 120)}`);
+  check('the payroll export carries the "Alokasi depot" column', csv.status === 200 && /Alokasi depot/.test(csvText.split('\n')[0] ?? ''), `${csv.status} ${csvText.slice(0, 120)}`);
 
   // ---- regenerate a DRAFT
   const dr = await newEmployee('D', G);
@@ -652,7 +652,7 @@ async function hardening() {
   const costRes = await fetch(costUrl, { headers: { authorization: `Bearer ${HR_TOKEN}` } });
   const costCsv = await costRes.text();
   const costHead = costCsv.split('\u000a')[0] ?? '';
-  check('employer BPJS cost report answers with its columns and a TOTAL row', costRes.status === 200 && /totalBebanPerusahaan/.test(costHead) && /TOTAL/.test(costCsv), `${costRes.status} ${costCsv.slice(0, 160)}`);
+  check('employer BPJS cost report answers with its columns and a TOTAL row', costRes.status === 200 && /Total beban perusahaan/.test(costHead) && /TOTAL/.test(costCsv), `${costRes.status} ${costCsv.slice(0, 160)}`);
   const costMgr = await fetch(costUrl, { headers: { authorization: `Bearer ${manager(G)}` } });
   check('a depot manager cannot read the company cost (403)', costMgr.status === 403, String(costMgr.status));
   const noLine = rows(`SELECT count(*) FROM payroll_items WHERE label ILIKE '%perusahaan%'`)[0][0];

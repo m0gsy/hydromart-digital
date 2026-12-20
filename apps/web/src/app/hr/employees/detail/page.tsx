@@ -30,11 +30,13 @@ import {
   PTKP_STATUS_LABEL,
   departmentLabel,
   fmtDate,
+  historyValue,
   tenureLabel,
   type Department,
   type Employee,
   type EmploymentHistory,
   type HrPage,
+  type ReadableContext,
 } from '@/lib/hr';
 import { can, canManageHr } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
@@ -59,7 +61,7 @@ function employeeByAccount(account: string): Promise<HrPage<Employee>> {
 }
 
 export default function EmployeeDetailPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { depots } = useDepot();
   const idParam = useQueryParam('id');
   // Flow PR-2a-ii: a courier's name elsewhere opens this by LOGIN (`?account=`): HR keys people
@@ -111,6 +113,12 @@ export default function EmployeeDetailPage() {
       </div>
     );
   const e = emp.data!;
+  // The history holds what the columns held (depot uuids, role codes, bare rates): say them in words.
+  const readable: ReadableContext = {
+    t,
+    locale,
+    depotName: (depotId) => depots.find((d) => d.id === depotId)?.name ?? t('hrFix.common.depotUnnamed'),
+  };
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -267,7 +275,8 @@ export default function EmployeeDetailPage() {
                   {h.fromValue?.value != null && (
                     <>
                       {' '}
-                      · {h.fromValue.value} → {h.toValue?.value}
+                      · {historyValue(h.changeType, h.fromValue.value, readable)} →{' '}
+                      {historyValue(h.changeType, h.toValue?.value, readable)}
                     </>
                   )}
                 </span>

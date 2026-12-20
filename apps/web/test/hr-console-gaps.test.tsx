@@ -109,6 +109,7 @@ describe('the audit trail answers who and what (CA-1-03)', () => {
         {
           id: 'l-1',
           actorId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+          actorName: 'Budi Fiktif',
           action: 'UPDATE',
           entity: 'Employee',
           entityId: 'e-1',
@@ -122,11 +123,87 @@ describe('the audit trail answers who and what (CA-1-03)', () => {
 
     render(<AuditPage />, { wrapper: Wrap });
 
-    expect(await screen.findByText(/aaaaaaaa/)).toBeTruthy();
+    // The person, not the start of their account id.
+    expect(await screen.findByText('Budi Fiktif')).toBeTruthy();
+    expect(screen.queryByText(/aaaaaaaa/)).toBeNull();
     // The unchanged field must not be listed — a diff that lists everything is not a diff.
-    expect(screen.getByText(/baseSalary/)).toBeTruthy();
-    expect(screen.getByText(/5000000 → 6000000/)).toBeTruthy();
-    expect(screen.queryByText(/position/)).toBeNull();
+    expect(screen.getByText(/Base salary/)).toBeTruthy();
+    expect(screen.getByText(/Rp 5\.000\.000 → Rp 6\.000\.000/)).toBeTruthy();
+    expect(screen.queryByText(/position/i)).toBeNull();
+  });
+
+  /*
+   * The row said "employees · 3f2a9c1e…" and listed field names, uuids and ISO dates. The thing
+   * is named in words, the actor by name, and each value is read: a depot by its name, a role
+   * and a date as words, a person's hidden field as hidden, and a bare id not at all.
+   */
+  it('reads the row in words: no ids, no field names, no ISO dates', async () => {
+    const uuid = '3f2a9c1e-0b7d-4e55-9a41-6d2f8b7c1a90';
+    get.mockResolvedValue(
+      page([
+        {
+          id: 'l-1',
+          actorId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+          actorName: 'Budi Fiktif',
+          action: 'POST employees',
+          entity: 'employees',
+          entityId: uuid,
+          ip: null,
+          at: '2026-08-10T03:00:00.000Z',
+          before: null,
+          after: {
+            depotId: 'd-1',
+            role: 'KEPALA_DEPOT',
+            joinDate: '2026-12-01',
+            employeeId: uuid,
+            fullName: '[redacted]',
+          },
+        },
+        {
+          id: 'l-2',
+          actorId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+          actorName: null,
+          action: 'POST leave',
+          entity: 'leave',
+          entityId: null,
+          ip: null,
+          at: '2026-08-10T04:00:00.000Z',
+          before: null,
+          after: null,
+        },
+        {
+          id: 'l-3',
+          actorId: null,
+          action: 'POST payroll',
+          entity: 'payroll',
+          entityId: null,
+          ip: null,
+          at: '2026-08-10T05:00:00.000Z',
+          before: null,
+          after: null,
+        },
+      ]),
+    );
+
+    render(<AuditPage />, { wrapper: Wrap });
+
+    expect(await screen.findByText('Budi Fiktif')).toBeTruthy();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Depot: — → Depot Satu');
+    expect(text).toContain('Peran login: — → Kepala depot');
+    expect(text).toContain('Tanggal masuk: — → 01 Des 2026');
+    expect(text).toContain('Nama: — → (disembunyikan)');
+    // A bare id has no readable form: the field is named and the value left out.
+    expect(text).toContain('Karyawan');
+    expect(text).not.toContain('3f2a9c1e');
+    expect(text).not.toContain('2026-12-01');
+    expect(text).not.toMatch(/depotId|employeeId|joinDate/);
+    // Entities are words too, and an account that could not be named is not shown as its id.
+    expect(screen.getByText('Cuti')).toBeTruthy();
+    expect(screen.getByText('Penggajian')).toBeTruthy();
+    expect(screen.getByText('Pengguna tidak dikenal')).toBeTruthy();
+    expect(screen.getByText('sistem')).toBeTruthy();
+    expect(text).not.toContain('bbbbbbbb');
   });
 });
 
