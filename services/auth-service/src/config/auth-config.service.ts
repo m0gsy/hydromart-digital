@@ -11,6 +11,8 @@ export interface OtpPolicy {
   length: number;
   maxAttempts: number;
   resendCooldownSeconds: number;
+  /** AUTH-1: codes one number may be sent in any 24 hours, whatever they were for. */
+  dailyMaxPerNumber: number;
 }
 
 export interface TokenPolicy {
@@ -55,6 +57,7 @@ export class AuthConfigService {
       length: this.num('OTP_LENGTH'),
       maxAttempts: this.num('OTP_MAX_ATTEMPTS'),
       resendCooldownSeconds: this.num('OTP_RESEND_COOLDOWN_SECONDS'),
+      dailyMaxPerNumber: this.num('OTP_DAILY_MAX_PER_NUMBER'),
     };
   }
 

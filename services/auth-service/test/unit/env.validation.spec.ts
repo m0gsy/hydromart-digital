@@ -133,3 +133,25 @@ describe('auth env validation — OTP channel credentials', () => {
     expect(error?.message).toContain('OTP_DELIVERY_CHANNEL');
   });
 });
+
+// AUTH-1: the cooldown is a minute per purpose, which is no ceiling on a day. 10 is several
+// times what a person needs (real volume is 1-18 codes a DAY across the whole platform).
+describe('auth env validation — the daily OTP cap per number', () => {
+  it('defaults to 10 and needs no setting', () => {
+    const { error, value } = validate({ ...BASE });
+    expect(error).toBeUndefined();
+    expect(value.OTP_DAILY_MAX_PER_NUMBER).toBe(10);
+  });
+
+  it('takes an override, as a number', () => {
+    const { error, value } = validate({ ...BASE, OTP_DAILY_MAX_PER_NUMBER: '25' });
+    expect(error).toBeUndefined();
+    expect(value.OTP_DAILY_MAX_PER_NUMBER).toBe(25);
+  });
+
+  // A cap of 0 would refuse every code on the platform, and nothing says so until login stops.
+  it.each(['0', '-3', '2.5', 'ten'])('refuses %s', (bad) => {
+    const { error } = validate({ ...BASE, OTP_DAILY_MAX_PER_NUMBER: bad });
+    expect(error?.message).toContain('OTP_DAILY_MAX_PER_NUMBER');
+  });
+});

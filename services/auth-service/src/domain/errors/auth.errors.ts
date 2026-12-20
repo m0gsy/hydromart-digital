@@ -197,6 +197,26 @@ export class OtpResendCooldownError extends DomainError {
 }
 
 /**
+ * AUTH-1: this number has been sent its share of codes for the last 24 hours.
+ *
+ * The cooldown stops a flood, not a drip: a code a minute is 1,440 SMS a day to whoever owns the
+ * phone, all of it on our Zenziva bill, and `/auth/otp/resend` takes the purpose from the caller,
+ * so each of the four purposes brings a cooldown of its own. A real person needs a handful.
+ *
+ * 429 like the cooldown and, like it, no Retry-After header: waiting does not lift a daily cap, and
+ * the web client retries a 429 that carries one. Worded as what is certain (the limit was reached),
+ * not as "tomorrow": the window rolls, so a slot frees up when the oldest code turns 24 hours old,
+ * not at midnight.
+ */
+export class OtpDailyLimitError extends DomainError {
+  readonly code = 'AUTH_OTP_DAILY_LIMIT';
+  readonly status = HTTP.TOO_MANY;
+  constructor() {
+    super('Batas kode OTP untuk nomor ini dalam 24 jam sudah tercapai. Coba lagi nanti.');
+  }
+}
+
+/**
  * The code was minted and stored, and the gateway that carries it did not answer.
  *
  * A distinct error rather than letting the adapter's `fetch failed` fall through: the

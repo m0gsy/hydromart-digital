@@ -329,3 +329,28 @@ groups:
           description: >-
             The scheduler fires internal sweeps every few minutes; an hour of silence means
             it is up but doing nothing, which is how a dead flow used to look green.
+
+      - alert: OtpSmsVolumeHigh
+        # AUTH-1: the paid-SMS tripwire. Every code is a Zenziva SMS, invoiced per message. The
+        # gateway's per-address limit and auth-service's per-number cap each bound what ONE address
+        # or ONE number can cost; neither sees an attacker spread over many of both, and this does.
+        # Real volume is 1-18 codes a DAY, so 60 in an hour is not a busy morning.
+        #
+        # The five routes are every place OtpService.issue is called, and a 2xx is a code that was
+        # stored and handed to the SMS provider. 429 (cooldown, daily cap) and 503 (the provider
+        # refused) send nothing and are not counted; the reviewer number is counted and sends none,
+        # which can only overstate. Built on the http histogram, so it needs no new instrumentation,
+        # and an hour with no OTP at all is an absent series, which a `> 60` never matches.
+        expr: |
+          sum by (service) (increase(http_request_duration_seconds_count{service="auth-service", method="POST", route=~"/api/v1/auth/(register|login|otp/resend|me/phone|totp/enrolment)", status=~"2.."}[1h])) > 60
+        for: 0m
+        labels: { severity: warning }
+        annotations:
+          summary: 'More than 60 OTP SMS in the last hour'
+          description: >-
+            {{ $value | printf "%.0f" }} OTP codes went out in the last hour, against a normal day of a
+            handful. Each one is a paid Zenziva SMS. A campaign can do this; so can somebody asking for
+            codes in bulk, spread over several addresses and numbers so that the per-address limit
+            (RATE_LIMIT_OTP_MAX, 20 an hour) and the per-number cap (OTP_DAILY_MAX_PER_NUMBER, 10 a day)
+            each stay quiet. Check the Zenziva balance, and the auth log for "OTP daily cap reached".
+            docs/RUNBOOK_INCIDENTS.md#otpsmsvolumehigh.

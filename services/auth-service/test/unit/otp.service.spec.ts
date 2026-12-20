@@ -3,6 +3,7 @@ import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
 import { Role } from '../../src/domain/customer/role.enum';
 import { OtpPurpose } from '../../src/domain/otp/otp-purpose.enum';
 import {
+  OtpDailyLimitError,
   OtpDeliveryUnavailableError,
   OtpExpiredError,
   OtpInvalidError,
@@ -477,6 +478,179 @@ describe('OtpService · Fase E', () => {
     it('does not flag delivery as pending on the ordinary happy path', async () => {
       const result = await service.issue(activeCustomer(), OtpPurpose.LOGIN);
       expect(result.deliveryPending ?? false).toBe(false);
+    });
+  });
+});
+
+/**
+ * AUTH-1. The resend cooldown is a minute per purpose: 1,440 paid SMS a day to one stranger's
+ * phone, and `/auth/otp/resend` takes the purpose from the caller, so the four purposes each
+ * bring a cooldown of their own. A person needs a handful a day. The cap is per number, across
+ * purposes, and is settled before anything is sent.
+ */
+describe('OtpService · AUTH-1 · daily cap per number', () => {
+  const CAP = 3;
+  let otpRepo: InMemoryOtpTokenRepository;
+  let delivery: FakeOtpDelivery;
+  let clock: FakeClock;
+  let service: OtpService;
+
+  const serviceWith = (overrides: Record<string, string> = {}) =>
+    new OtpService(
+      otpRepo,
+      delivery,
+      new FakeCrypto(),
+      clock,
+      buildTestConfig({ OTP_DAILY_MAX_PER_NUMBER: String(CAP), ...overrides }),
+    );
+
+  /** `n` codes for one purpose, each past the previous one's 60 s cooldown. */
+  const issueN = async (customer: Customer, n: number) => {
+    for (let i = 0; i < n; i += 1) {
+      await service.issue(customer, OtpPurpose.LOGIN);
+      clock.advance(61);
+    }
+  };
+
+  beforeEach(() => {
+    delivery = new FakeOtpDelivery();
+    clock = new FakeClock();
+    otpRepo = new InMemoryOtpTokenRepository(() => clock.now());
+    service = serviceWith();
+  });
+
+  it('lets the N-th code of the day in and refuses the N+1-th before anything is sent', async () => {
+    const customer = activeCustomer();
+    await issueN(customer, CAP);
+    expect(delivery.sent).toHaveLength(CAP);
+
+    await expect(service.issue(customer, OtpPurpose.LOGIN)).rejects.toBeInstanceOf(
+      OtpDailyLimitError,
+    );
+    expect(delivery.sent).toHaveLength(CAP);
+  });
+
+  it('answers with the 429 the cooldown uses and a sentence that names the cause', async () => {
+    const customer = activeCustomer();
+    await issueN(customer, CAP);
+
+    await expect(service.issue(customer, OtpPurpose.LOGIN)).rejects.toMatchObject({
+      status: 429,
+      code: 'AUTH_OTP_DAILY_LIMIT',
+      message: expect.stringContaining('24 jam'),
+    });
+  });
+
+  it('writes nothing when it refuses, so the code already on the phone still works', async () => {
+    const customer = activeCustomer();
+    await issueN(customer, CAP);
+    const live = otpRepo.rows.filter((r) => !r.consumedAt);
+
+    await expect(service.issue(customer, OtpPurpose.LOGIN)).rejects.toBeInstanceOf(
+      OtpDailyLimitError,
+    );
+
+    expect(otpRepo.rows).toHaveLength(CAP);
+    expect(otpRepo.rows.filter((r) => !r.consumedAt)).toEqual(live);
+    await expect(
+      service.verify(customer, OtpPurpose.LOGIN, delivery.lastCode ?? ''),
+    ).resolves.toBeUndefined();
+  });
+
+  it('counts every purpose together, because the resend route lets the caller choose', async () => {
+    const customer = activeCustomer();
+    // A cooldown per purpose: three purposes are three codes in the same minute.
+    await service.issue(customer, OtpPurpose.LOGIN);
+    await service.issue(customer, OtpPurpose.REGISTRATION);
+    await service.issue(customer, OtpPurpose.TOTP_ENROLMENT);
+
+    await expect(
+      service.issue(customer, OtpPurpose.PHONE_CHANGE, '+6281999999999'),
+    ).rejects.toBeInstanceOf(OtpDailyLimitError);
+    expect(delivery.sent).toHaveLength(CAP);
+  });
+
+  it('is a rolling window: a slot frees when the oldest code turns 24 hours old', async () => {
+    const start = clock.now().getTime();
+    const customer = activeCustomer();
+    await issueN(customer, CAP); // issued at 0 s, 61 s and 122 s
+    await expect(service.issue(customer, OtpPurpose.LOGIN)).rejects.toBeInstanceOf(
+      OtpDailyLimitError,
+    );
+
+    // 24 h and 30 s in: the first code is over a day old, the other two are not.
+    clock.set(new Date(start + (24 * 60 * 60 + 30) * 1000));
+    await expect(service.issue(customer, OtpPurpose.LOGIN)).resolves.toBeDefined();
+    // That was the one slot. Another purpose, so the cooldown is not what answers.
+    await expect(service.issue(customer, OtpPurpose.REGISTRATION)).rejects.toBeInstanceOf(
+      OtpDailyLimitError,
+    );
+  });
+
+  it('is per number: somebody else starts with their own allowance', async () => {
+    await issueN(activeCustomer(), CAP);
+    const other = Customer.fromPersistence({
+      ...activeCustomer('+6281222222222').toProps(),
+      id: 'cust-2',
+    });
+
+    await expect(service.issue(other, OtpPurpose.LOGIN)).resolves.toBeDefined();
+  });
+
+  it('reads the cap from OTP_DAILY_MAX_PER_NUMBER', async () => {
+    const one = serviceWith({ OTP_DAILY_MAX_PER_NUMBER: '1' });
+    const customer = activeCustomer();
+    await one.issue(customer, OtpPurpose.LOGIN);
+    clock.advance(61);
+
+    await expect(one.issue(customer, OtpPurpose.LOGIN)).rejects.toBeInstanceOf(OtpDailyLimitError);
+  });
+
+  it('still answers a resend inside the cooldown with the cooldown', async () => {
+    const one = serviceWith({ OTP_DAILY_MAX_PER_NUMBER: '1' });
+    const customer = activeCustomer();
+    await one.issue(customer, OtpPurpose.LOGIN);
+
+    await expect(one.issue(customer, OtpPurpose.LOGIN)).rejects.toBeInstanceOf(
+      OtpResendCooldownError,
+    );
+  });
+
+  describe('the Play reviewer number', () => {
+    const REVIEWER = '+6281111111111';
+    const reviewerOverrides = (expiresAt: string) => ({
+      REVIEWER_PHONE: REVIEWER,
+      REVIEWER_OTP_CODE: '424242',
+      REVIEWER_OTP_EXPIRES_AT: expiresAt,
+    });
+
+    // Nothing is sent to it, so there is no SMS for the cap to protect — and a reviewer (or the
+    // deploy smoke test) signs in as often as it likes.
+    it('is not capped: it is sent no SMS', async () => {
+      const reviewer = serviceWith(reviewerOverrides('2099-01-01T00:00:00.000Z'));
+      const customer = activeCustomer(REVIEWER);
+      for (let i = 0; i < CAP + 2; i += 1) {
+        await reviewer.issue(customer, OtpPurpose.LOGIN);
+        clock.advance(61);
+      }
+
+      expect(otpRepo.rows).toHaveLength(CAP + 2);
+      expect(delivery.sent).toHaveLength(0);
+    });
+
+    // AUTH-8: once the window is over it is an ordinary number again, SMS and cap included.
+    it('is capped like anyone else once its review window is over', async () => {
+      const lapsed = serviceWith(reviewerOverrides('2020-01-01T00:00:00.000Z'));
+      const customer = activeCustomer(REVIEWER);
+      for (let i = 0; i < CAP; i += 1) {
+        await lapsed.issue(customer, OtpPurpose.LOGIN);
+        clock.advance(61);
+      }
+
+      await expect(lapsed.issue(customer, OtpPurpose.LOGIN)).rejects.toBeInstanceOf(
+        OtpDailyLimitError,
+      );
+      expect(delivery.sent).toHaveLength(CAP);
     });
   });
 });

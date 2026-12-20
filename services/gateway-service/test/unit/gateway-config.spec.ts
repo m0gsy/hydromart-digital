@@ -39,6 +39,7 @@ const BASE = {
   RATE_LIMIT_TTL_SECONDS: '60',
   RATE_LIMIT_MAX: '100',
   RATE_LIMIT_OTP_MAX: '20',
+  RATE_LIMIT_OTP_WINDOW_SECONDS: '3600',
   RATE_LIMIT_BURST_MAX: '100',
 };
 
@@ -94,8 +95,19 @@ describe('GatewayConfigService', () => {
       limit: 100,
       // Its own ceiling: past this one every request is a paid SMS, not a CPU cycle.
       otpLimit: 20,
+      otpWindowSeconds: 3600,
       burstLimit: 100,
     });
+  });
+
+  // AUTH-1: the OTP tier used to refill over `ttlSeconds`, so moving the general window moved
+  // the paid-SMS ceiling with it. They are two settings now, read independently.
+  it('reads the OTP window apart from the general limiter window', () => {
+    const { ttlSeconds, otpWindowSeconds } = new GatewayConfigService(
+      makeConfig({ ...BASE, RATE_LIMIT_TTL_SECONDS: '30', RATE_LIMIT_OTP_WINDOW_SECONDS: '7200' }),
+    ).rateLimit;
+    expect(ttlSeconds).toBe(30);
+    expect(otpWindowSeconds).toBe(7200);
   });
 
   // F5: the kill switch is an env edit and a restart — no rebuild, no Play review. It is

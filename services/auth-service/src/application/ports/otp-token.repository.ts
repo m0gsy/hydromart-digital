@@ -26,23 +26,36 @@ export interface CreateOtpTokenData {
   targetPhone?: string | null;
 }
 
+/** What `issueExclusive` answers: refused for one of two reasons (nothing written), or stored. */
+export type OtpIssueOutcome =
+  | { cooldownRemaining: number }
+  | { dailyLimitReached: true }
+  | { token: OtpTokenRecord };
+
 /** Persistence port for OTP challenges. */
 export interface OtpTokenRepository {
   create(data: CreateOtpTokenData): Promise<OtpTokenRecord>;
   /**
-   * The resend gate and the insert as ONE step per customer + purpose (advisory lock). Two
+   * The resend gate, the daily cap and the insert as ONE step per customer (advisory lock). Two
    * resends at once both found no active code, both issued one, and both sent an SMS: the
    * cooldown only held for requests that arrived in sequence.
    *
-   * Inside the lock: an active challenge younger than `cooldownSeconds` answers
-   * `{ cooldownRemaining }` and nothing is written; otherwise every outstanding challenge is
-   * invalidated and the new one stored.
+   * Inside the lock: a customer who already has `dailyMax` challenges created in the 24 hours
+   * before `now`, of ANY purpose, answers `{ dailyLimitReached }`; an active challenge younger
+   * than `cooldownSeconds` answers `{ cooldownRemaining }`; in both nothing is written. Otherwise
+   * every outstanding challenge is invalidated and the new one stored. `dailyMax` N lets the
+   * N-th challenge in and refuses the N+1-th.
+   *
+   * AUTH-1: the cap is per CUSTOMER because a customer is one phone number, and across purposes
+   * because `/auth/otp/resend` takes the purpose from the caller: a count per purpose let four
+   * cooldowns run side by side. That is also why the lock is per customer and not per purpose.
    */
   issueExclusive(
     data: CreateOtpTokenData,
     cooldownSeconds: number,
     now: Date,
-  ): Promise<{ cooldownRemaining: number } | { token: OtpTokenRecord }>;
+    dailyMax: number,
+  ): Promise<OtpIssueOutcome>;
   /** Most recent, not-yet-consumed challenge for a customer + purpose. */
   findActive(customerId: string, purpose: OtpPurpose): Promise<OtpTokenRecord | null>;
   /**

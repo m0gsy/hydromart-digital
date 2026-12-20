@@ -73,6 +73,12 @@ export const envValidationSchema = Joi.object({
   OTP_LENGTH: Joi.number().integer().min(4).max(8).default(6),
   OTP_MAX_ATTEMPTS: Joi.number().integer().positive().default(5),
   OTP_RESEND_COOLDOWN_SECONDS: Joi.number().integer().positive().default(60),
+  // AUTH-1: how many codes one number may be sent in any 24 hours, whatever they were for. The
+  // cooldown above is a minute per purpose, which is 1,440 paid SMS a day to one stranger's phone
+  // (more, with the purposes alternated). A person needs a handful: real volume is 1-18 codes a
+  // DAY across the whole platform. It is per number, so it does not touch the gateway's per-IP
+  // tier; a number that sends no SMS (the Play reviewer's fixed code) is exempt.
+  OTP_DAILY_MAX_PER_NUMBER: Joi.number().integer().positive().default(10),
   // `console` writes the login code into the container log, where anyone who can read logs
   // can sign in as any customer. It is a dev channel, so production must name a real one —
   // fail at boot rather than run a whole deploy quietly broadcasting OTPs.

@@ -139,6 +139,11 @@ services:
       OTP_LENGTH: 6
       OTP_MAX_ATTEMPTS: 5
       OTP_RESEND_COOLDOWN_SECONDS: 60
+      # AUTH-1: codes one phone number may be sent in any 24 hours, whatever they were for. The
+      # cooldown above is a minute per purpose, no ceiling on a day. Real volume is 1-18 a day for
+      # the whole platform, so 10 a number touches nobody. A knob, because raising it during an
+      # incident should not need a release.
+      OTP_DAILY_MAX_PER_NUMBER: ${OTP_DAILY_MAX_PER_NUMBER:-10}
       # `console` only prints the code to the container log — real customers can
       # never receive it, and anyone who can read logs can sign in as anyone. The
       # service refuses to boot on it in production: set OTP_DELIVERY_CHANNEL to
@@ -877,6 +882,10 @@ services:
       # Sized by a different question from the one above: not "what should the API serve"
       # but "how many paid SMS may one IP cause".
       RATE_LIMIT_OTP_MAX: ${RATE_LIMIT_OTP_MAX:-20}
+      # AUTH-1: what that is spent over, per IP: 20 an hour. It was spent over the 60 seconds
+      # above, which let one address pull a paid SMS every 3 seconds (~1,200 an hour). Only the
+      # OTP tier reads it; RATE_LIMIT_TTL_SECONDS still sets the general limiter's refill.
+      RATE_LIMIT_OTP_WINDOW_SECONDS: ${RATE_LIMIT_OTP_WINDOW_SECONDS:-3600}
       AUTH_SERVICE_URL: http://auth:3001
       CUSTOMER_SERVICE_URL: http://customer:3002
       PRODUCT_SERVICE_URL: http://product:3003

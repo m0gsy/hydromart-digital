@@ -68,6 +68,9 @@ services:
       # Relaxed for E2E: the authed specs log in repeatedly with the same seeded phone.
       # A 60s cooldown / low throttler would 429 later logins. Test stack only.
       OTP_RESEND_COOLDOWN_SECONDS: 1
+      # AUTH-1: production allows 10 codes per number per 24 hours. The same seeded phone logs in
+      # for every spec, and one run is dozens of logins. Test stack only.
+      OTP_DAILY_MAX_PER_NUMBER: 1000000
       RATE_LIMIT_MAX: 1000
       # This stack runs NODE_ENV=production for parity, and the E2E reads OTP codes back
       # from this container's log. auth-service refuses the console channel in production
@@ -476,6 +479,10 @@ services:
       # their anonymous page loads share one bucket. What is under test there is the app, not
       # the limiter — the limiter has its own spec, with its own numbers.
       RATE_LIMIT_BURST_MAX: 10000
+      # AUTH-1: production spends the OTP limit (20 per address) over an hour. The browser suite logs
+      # in for every spec from ONE runner address, which is far past 20 an hour; the minute this tier
+      # always ran on before AUTH-1 is what the suite was sized against. Test stack only.
+      RATE_LIMIT_OTP_WINDOW_SECONDS: 60
       AUTH_SERVICE_URL: http://auth:3001
       CUSTOMER_SERVICE_URL: http://customer:3002
       PRODUCT_SERVICE_URL: http://product:3003

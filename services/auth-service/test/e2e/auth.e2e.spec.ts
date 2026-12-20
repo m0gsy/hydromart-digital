@@ -28,6 +28,9 @@ describe('Auth HTTP flows (e2e)', () => {
     JWT_ACCESS_SECRET: 'test-access-secret-that-is-long-enough-01',
     JWT_REFRESH_SECRET: 'test-refresh-secret-that-is-long-enough-1',
     OTP_PEPPER: 'test-otp-pepper-value',
+    // AUTH-1: one code per number per day, so the cap is reachable in a single request pair.
+    // The register -> verify journey below sends exactly one code, which fits.
+    OTP_DAILY_MAX_PER_NUMBER: '1',
   };
   const previousEnv = Object.fromEntries(
     Object.keys(requiredEnv).map((key) => [key, process.env[key]]),
@@ -136,6 +139,28 @@ describe('Auth HTTP flows (e2e)', () => {
       .send({ refreshToken })
       .expect(200);
     expect(refreshed.body.refreshToken).not.toBe(refreshToken);
+  });
+
+  /*
+   * AUTH-1, over HTTP. The resend route takes the purpose from the caller, so a second code for
+   * the same number in another purpose is not held back by the cooldown — only by the cap. The
+   * refusal is a 429 with its own code and an Indonesian sentence, sends no SMS, and carries no
+   * Retry-After: the web client retries a 429 that has one, and waiting does not lift this.
+   */
+  it('refuses a second code for the same number within 24 hours: 429, no SMS', async () => {
+    const phone = '081234567891';
+    await request(server()).post('/api/v1/auth/register').send({ phone }).expect(200);
+    const sent = delivery.sent.length;
+
+    const res = await request(server())
+      .post('/api/v1/auth/otp/resend')
+      .send({ phone, purpose: OtpPurpose.LOGIN })
+      .expect(429);
+
+    expect(res.body).toMatchObject({ statusCode: 429, code: 'AUTH_OTP_DAILY_LIMIT' });
+    expect(res.body.message).toContain('24 jam');
+    expect(res.headers['retry-after']).toBeUndefined();
+    expect(delivery.sent).toHaveLength(sent);
   });
 
   it('rejects access to a protected route without a token', async () => {
