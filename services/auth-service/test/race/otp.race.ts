@@ -111,17 +111,20 @@ describeRace('OTP resend on real Postgres', () => {
     expect(outs.filter((o) => 'token' in o)).toHaveLength(2);
     expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(2);
 
-    // The owner, from another address, is not locked out by the stranger's two.
+    // The owner, from another address, is not locked out by the stranger's two. Asked two minutes
+    // later: createdAt is the database's now(), a moment after `now`, so the same instant would
+    // still read as inside the LOGIN code's cooldown.
+    const later = new Date(Date.now() + 120_000);
     const own = await repo.issueExclusive(
       {
         customerId: customer.id,
         purpose: OtpPurpose.LOGIN,
         codeHash: randomUUID(),
-        expiresAt: new Date(now.getTime() + 300_000),
+        expiresAt: new Date(later.getTime() + 300_000),
         requestIp: '198.51.100.4',
       },
-      0,
-      now,
+      60,
+      later,
       30,
       2,
     );
