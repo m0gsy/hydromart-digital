@@ -53,6 +53,8 @@ export const DEPOT_TOKENS = {
   OrderLedger: Symbol('OrderLedger'),
   /** HD-15: water through a depot's meter over a range (order-service), for volume-based maintenance. */
   MeterVolume: Symbol('MeterVolume'),
+  /** INV-2: the status of the orders behind old stock holds (order-service). */
+  OrderStatus: Symbol('OrderStatus'),
   HuddleRepository: Symbol('HuddleRepository'),
   /** HD-15B: supervisor visit checklist templates, and hr-service's SOP-in-force lookup. */
   VisitTemplateRepository: Symbol('VisitTemplateRepository'),

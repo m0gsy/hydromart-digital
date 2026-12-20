@@ -316,8 +316,10 @@ model StockMovement {
   reason         String?
   /// User id of the staff member who recorded the movement.
   actorId        String
-  /// Set only on SALE movements: the order that consumed this stock. Enables
+  /// Set on SALE movements: the order that consumed this stock. Enables
   /// idempotent order->inventory deduction (a retried COMPLETED never double-deducts).
+  /// Also set on the zero-delta ADJUSTMENT a void leaves when no SALE was booked yet
+  /// (INV-1): it takes the (item, order) slot so a late consume cannot book one.
   orderId        String?           @db.Uuid
   createdAt      DateTime          @default(now())
 

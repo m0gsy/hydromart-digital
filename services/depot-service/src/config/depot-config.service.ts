@@ -208,6 +208,10 @@ export class DepotConfigService implements OnModuleInit {
   get visitNotifyEnabled(): boolean {
     return String(this.config.get('VISIT_NOTIFY_ENABLED', 'false')) === 'true';
   }
+  /** INV-2: how old (minutes) a stock hold must be before the hold sweep looks at its order. */
+  get holdReconcileMinutes(): number {
+    return this.num('DEPOT_HOLD_RECONCILE_MINUTES');
+  }
   /** Days between reminders to one overdue customer. */
   gallonReminderEveryDays(depotId: string | null = null): number {
     return this.tunable('gallonReminderEveryDays', this.num('GALLON_REMINDER_EVERY_DAYS'), depotId);

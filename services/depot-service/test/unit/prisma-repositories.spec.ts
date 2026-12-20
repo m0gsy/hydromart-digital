@@ -2740,6 +2740,204 @@ describe('InventoryPrismaRepository', () => {
     // its units still held — stock lost to a ghost reservation.
     expect($transaction).toHaveBeenCalledTimes(1);
   });
+
+  // INV-1. One line of a voided counter sale, decided and written under the line's row lock. These
+  // sit last in this block and reset the shared mocks they touch, so neither they nor the tests
+  // above depend on what the other left behind.
+  describe('compensateVoidedLine (INV-1)', () => {
+    const adjustment = {
+      itemId: 'it-1',
+      type: StockMovementType.ADJUSTMENT,
+      delta: 4,
+      quantityBefore: 16,
+      quantityAfter: 20,
+      reason: 'Void order ord-1',
+      actorId: 'order-service',
+      orderId: null,
+    };
+    const lockSql = (): string =>
+      (($queryRaw.mock.calls[0] as unknown[])[0] as string[]).join('?');
+
+    // The zero-delta marker a void leaves on a line with no SALE: the line's quantity on both
+    // sides (16 here), the order in the (item, order) slot.
+    const marker = {
+      data: { ...adjustment, delta: 0, orderId: 'ord-1', quantityBefore: 16, quantityAfter: 16 },
+    };
+
+    beforeEach(() => {
+      for (const m of [
+        $queryRaw,
+        stockMovement.findFirst,
+        stockMovement.create,
+        stockReservation.updateMany,
+        stockReservation.findUnique,
+        inventoryItem.update,
+        inventoryItem.findUnique,
+      ]) {
+        m.mockReset();
+      }
+      $queryRaw.mockResolvedValue([]);
+      inventoryItem.findUnique.mockResolvedValue({ quantity: 16 });
+    });
+
+    it('takes the line lock first, then looks for the sale, all in ONE transaction', async () => {
+      const seen: string[] = [];
+      $queryRaw.mockImplementation(async () => {
+        seen.push('lock');
+        return [];
+      });
+      stockMovement.findFirst.mockImplementation(async () => {
+        seen.push('sale?');
+        return null;
+      });
+      stockReservation.updateMany.mockResolvedValue({ count: 0 });
+
+      expect(await repo.compensateVoidedLine('it-1', 'ord-1', adjustment)).toBe('NOTHING');
+
+      expect(seen.slice(0, 2)).toEqual(['lock', 'sale?']);
+      expect(lockSql()).toMatch(/FOR UPDATE/);
+      expect(stockMovement.findFirst).toHaveBeenNthCalledWith(1, {
+        where: { itemId: 'it-1', orderId: 'ord-1', type: StockMovementType.SALE },
+        select: { id: true },
+      });
+      expect($transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('a booked sale: writes the keyed put-back once, and never touches the hold', async () => {
+      // The sale is there; the put-back (looked up by type and reason) is not yet.
+      stockMovement.findFirst.mockImplementation(async (args: { where: { type: string } }) =>
+        args.where.type === StockMovementType.SALE ? { id: 'sale-1' } : null,
+      );
+      $queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...item, quantity: 20 }]);
+      stockMovement.create.mockResolvedValue({ id: 'mv-9' });
+
+      expect(await repo.compensateVoidedLine('it-1', 'ord-1', adjustment)).toBe('RESTOCKED');
+
+      expect(stockMovement.findFirst).toHaveBeenLastCalledWith({
+        where: { itemId: 'it-1', type: StockMovementType.ADJUSTMENT, reason: 'Void order ord-1' },
+        select: { id: true },
+      });
+      expect(stockMovement.create).toHaveBeenCalledTimes(1);
+      expect(stockReservation.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('a booked sale whose put-back already exists is still RESTOCKED, with no second write', async () => {
+      stockMovement.findFirst.mockResolvedValue({ id: 'mv-1' });
+
+      expect(await repo.compensateVoidedLine('it-1', 'ord-1', adjustment)).toBe('RESTOCKED');
+
+      expect(stockMovement.create).not.toHaveBeenCalled();
+      expect($queryRaw).toHaveBeenCalledTimes(1); // the lock, and no UPDATE of the quantity
+      expect(stockReservation.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('no sale and an ACTIVE hold: leaves the marker and releases the hold, in the same transaction', async () => {
+      stockMovement.findFirst.mockResolvedValue(null);
+      stockReservation.updateMany.mockResolvedValue({ count: 1 });
+      stockReservation.findUnique.mockResolvedValue({ ...activeHold, status: 'RELEASED' });
+      inventoryItem.update.mockResolvedValue(item);
+
+      expect(await repo.compensateVoidedLine('it-1', 'ord-1', adjustment)).toBe('RELEASED');
+
+      // The marker is looked up by the (item, order) slot it takes, whatever its type.
+      expect(stockMovement.findFirst).toHaveBeenLastCalledWith({
+        where: { itemId: 'it-1', orderId: 'ord-1' },
+        select: { id: true },
+      });
+      expect(stockMovement.create).toHaveBeenCalledTimes(1);
+      expect(stockMovement.create).toHaveBeenCalledWith(marker);
+      // Written directly: no UPDATE of the quantity, so the typed-movement floor never sees it.
+      expect($queryRaw).toHaveBeenCalledTimes(1);
+      expect(stockReservation.updateMany).toHaveBeenCalledWith({
+        where: { itemId: 'it-1', orderId: 'ord-1', status: ReservationStatus.ACTIVE },
+        data: { status: ReservationStatus.RELEASED },
+      });
+      expect(inventoryItem.update).toHaveBeenCalledWith({
+        where: { id: 'it-1' },
+        data: { reserved: { decrement: 2 } },
+      });
+      expect($transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('no sale and never held: only the marker is written', async () => {
+      stockMovement.findFirst.mockResolvedValue(null);
+      stockReservation.updateMany.mockResolvedValue({ count: 0 });
+
+      expect(await repo.compensateVoidedLine('it-1', 'ord-1', adjustment)).toBe('NOTHING');
+
+      expect(stockMovement.create).toHaveBeenCalledWith(marker);
+      expect(inventoryItem.update).not.toHaveBeenCalled();
+    });
+
+    it('a replay finds its marker and writes nothing', async () => {
+      // No SALE; the marker (looked up without a type) is already there; the hold is released.
+      stockMovement.findFirst.mockImplementation(async (args: { where: { type?: string } }) =>
+        args.where.type === undefined ? { id: 'mk-1' } : null,
+      );
+      stockReservation.updateMany.mockResolvedValue({ count: 0 });
+
+      expect(await repo.compensateVoidedLine('it-1', 'ord-1', adjustment)).toBe('NOTHING');
+
+      expect(inventoryItem.findUnique).not.toHaveBeenCalled();
+      expect(stockMovement.create).not.toHaveBeenCalled();
+      expect(inventoryItem.update).not.toHaveBeenCalled();
+    });
+
+    it('a line deleted since the service read it gets no marker', async () => {
+      stockMovement.findFirst.mockResolvedValue(null);
+      inventoryItem.findUnique.mockResolvedValue(null);
+      stockReservation.updateMany.mockResolvedValue({ count: 0 });
+
+      expect(await repo.compensateVoidedLine('it-1', 'ord-1', adjustment)).toBe('NOTHING');
+
+      expect(stockMovement.create).not.toHaveBeenCalled();
+    });
+  });
+
+  // INV-2. The oldest orders first, one row each, then only THEIR holds that are old enough.
+  describe('listStaleHolds (INV-2)', () => {
+    const cutoff = new Date('2026-12-20T05:00:00.000Z');
+    const stale = { status: ReservationStatus.ACTIVE, createdAt: { lt: cutoff } };
+
+    beforeEach(() => stockReservation.findMany.mockReset());
+
+    it('reads the oldest orders, then the stale holds of exactly those orders', async () => {
+      stockReservation.findMany
+        .mockResolvedValueOnce([{ orderId: 'o-1' }, { orderId: 'o-2' }])
+        .mockResolvedValueOnce([
+          { id: 'rs-1', itemId: 'it-1', orderId: 'o-1', quantity: 2, status: 'ACTIVE' },
+          { id: 'rs-2', itemId: 'it-2', orderId: 'o-1', quantity: 1, status: 'ACTIVE' },
+          { id: 'rs-3', itemId: 'it-1', orderId: 'o-2', quantity: 3, status: 'ACTIVE' },
+        ]);
+
+      const out = await repo.listStaleHolds(cutoff, 50);
+
+      expect(stockReservation.findMany).toHaveBeenNthCalledWith(1, {
+        where: stale,
+        orderBy: { createdAt: 'asc' },
+        distinct: ['orderId'],
+        take: 50,
+        select: { orderId: true },
+      });
+      expect(stockReservation.findMany).toHaveBeenNthCalledWith(2, {
+        where: { ...stale, orderId: { in: ['o-1', 'o-2'] } },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(out.map((h) => [h.id, h.orderId, h.quantity, h.status])).toEqual([
+        ['rs-1', 'o-1', 2, ReservationStatus.ACTIVE],
+        ['rs-2', 'o-1', 1, ReservationStatus.ACTIVE],
+        ['rs-3', 'o-2', 3, ReservationStatus.ACTIVE],
+      ]);
+    });
+
+    it('with no stale hold it stops after the first read', async () => {
+      stockReservation.findMany.mockResolvedValueOnce([]);
+
+      expect(await repo.listStaleHolds(cutoff, 50)).toEqual([]);
+
+      expect(stockReservation.findMany).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 describe('MaintenancePrismaRepository', () => {

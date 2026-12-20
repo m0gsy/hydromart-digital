@@ -832,6 +832,9 @@ export class RestockResponseDto {
   depotId!: string;
   @ApiProperty({ type: [String] })
   restocked!: string[];
+  // INV-1: added by hand (the file is otherwise generated). Lines whose sale was never booked.
+  @ApiProperty({ type: [String] })
+  released!: string[];
   @ApiProperty({ type: [String] })
   skipped!: string[];
 }

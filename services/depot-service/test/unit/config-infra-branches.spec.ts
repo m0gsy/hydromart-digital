@@ -20,6 +20,7 @@ describe('DepotConfigService', () => {
     RATE_LIMIT_MAX: '100',
     GALLON_DEPOSIT_IDR: '20000',
     APPROVAL_AUTO_PASS_IDR: '100000',
+    DEPOT_HOLD_RECONCILE_MINUTES: '60',
   };
   const config = {
     get: jest.fn((key: string, dflt?: unknown) => (key in env ? env[key] : dflt)),
@@ -72,6 +73,8 @@ describe('DepotConfigService', () => {
     // H-29: blank = no audit trail in this environment, and a trailing slash is stripped
     // so the route is not built with a double slash.
     expect(svc.authServiceUrl).toBe('');
+    // INV-2: a number, not the text the environment hands over.
+    expect(svc.holdReconcileMinutes).toBe(60);
     // Both the default (no depotId) and explicit-depotId branches of each tunable getter.
     expect(svc.gallonDepositIdr()).toBe(20000);
     expect(svc.gallonDepositIdr('depot-1')).toBe(20000);

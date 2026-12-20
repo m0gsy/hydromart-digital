@@ -96,6 +96,17 @@ export interface ReserveResult {
   skipped: string[];
 }
 
+export interface RestockResult {
+  orderId: string;
+  depotId: string;
+  /** Products whose sale was booked: the stock is back on the shelf (or already was). */
+  restocked: string[];
+  /** Products whose sale was never booked: the checkout hold was released instead (INV-1). */
+  released: string[];
+  /** Products with no stock line here, or nothing left to undo. */
+  skipped: string[];
+}
+
 /**
  * Per-depot inventory (PRD FR-067..074). Raw stock types (Air/Galon/Tutup/Segel) are
  * one line per depot; PRODUK lines are one per product. All quantity changes are recorded
@@ -480,7 +491,8 @@ export class InventoryService {
       reason,
       actorId,
     });
-    // Opname reconciles physical quantity; reserved is unchanged.
+    // INV-2: opname sets the physical quantity only. `reserved` is untouched, so a hold nobody
+    // gives back is not fixed by counting the shelf; the hourly hold sweep releases it.
     await this.alertIfNewlyLow(
       item,
       available(item.quantity, item.reserved),
@@ -598,9 +610,10 @@ export class InventoryService {
    * reservation is rejected (InsufficientStockError) before any hold is written.
    * Idempotent per order: a line already reserved for this order is a no-op.
    *
-   * Ceiling: the check-then-reserve is not fully serializable, so two concurrent
-   * checkouts for the same last unit can both pass the availability check (TOCTOU).
-   * The window is small; a serializable upgrade is SELECT ... FOR UPDATE per line.
+   * INV-2: two concurrent checkouts cannot both take the last unit. `reserveAtomic` locks every
+   * line FOR UPDATE, re-checks availability under the lock and writes all holds in one
+   * transaction. The `findReservation` pre-check above only spares a retry the work; a retry
+   * that slips past it still cannot hold twice (the unique (item, order) hold rolls it back).
    */
   async reserveForOrder(
     depotId: string,
@@ -849,28 +862,39 @@ export class InventoryService {
   }
 
   /**
-   * Puts back stock a reversed counter sale had already taken out.
+   * Undoes a reversed counter sale line by line, by what actually happened to each line
+   * (INV-1):
    *
-   * An ADJUSTMENT rather than a negative SALE, and with no orderId on the movement: the
-   * unique (item, order) index already holds the sale's own row, and overwriting or
-   * duplicating it would erase the fact that the sale happened. The reason names the order
-   * so the two rows read as a pair in the movement log.
+   *  - a SALE was booked: the stock it took out goes back. An ADJUSTMENT rather than a negative
+   *    SALE, and with no orderId on the movement: the unique (item, order) index already holds
+   *    the sale's own row, and overwriting or duplicating it would erase the fact that the sale
+   *    happened. The reason names the order so the two rows read as a pair in the movement log.
+   *  - no SALE yet, but the checkout hold is still ACTIVE: the sale was voided before its
+   *    consume landed, and the void cancelled that consume. Nothing ever left the shelf, so
+   *    nothing goes back on it; the hold is released. This used to write the ADJUSTMENT anyway,
+   *    which put units on the books that never left and kept the hold ACTIVE for good.
+   *  - neither: there is nothing to undo.
+   *
+   * With no SALE, the line also gets a zero-delta movement carrying the order, so a consume that
+   * was already on its way cannot book the sale after the void (it sees the line as done).
    *
    * Idempotent per (line, order): the put-back is keyed by its reason (`Void order <id>`),
    * because the unique (item, order) index cannot carry it. A retry after a mid-loop failure
    * skips the lines already restocked instead of putting them back twice (they still report
-   * as restocked).
+   * as restocked); a released hold is not ACTIVE any more, so its retry is a no-op (skipped).
+   * Each line is decided and written in one transaction (see `compensateVoidedLine`).
    */
   async restockForOrder(
     depotId: string,
     orderId: string,
     items: { productId: string; quantity: number }[],
     actorId: string,
-  ): Promise<{ orderId: string; depotId: string; restocked: string[]; skipped: string[] }> {
+  ): Promise<RestockResult> {
     if (!(await this.depots.exists(depotId))) {
       throw new DepotNotFoundError();
     }
     const restocked: string[] = [];
+    const released: string[] = [];
     const skipped: string[] = [];
     // One put-back per product: two lines of the same product are one movement, because the
     // movement is keyed by (line, order) and a second one would read as "already restocked".
@@ -886,9 +910,9 @@ export class InventoryService {
       }
       const reason = `Void order ${orderId}`;
       const next = line.quantity + quantity;
-      // Check and write under one lock: a retry (or a concurrent twin) finds it and does nothing.
-      // The null ("already restocked") is deliberately ignored: either way the line is restocked.
-      await this.inventory.applyMovementOnce(line.id, {
+      // The SALE check and the write share one lock: a retry (or a concurrent twin) finds the
+      // put-back and does nothing, and a consume cannot land between the check and the write.
+      const outcome = await this.inventory.compensateVoidedLine(line.id, orderId, {
         itemId: line.id,
         type: StockMovementType.ADJUSTMENT,
         delta: quantity,
@@ -898,9 +922,18 @@ export class InventoryService {
         actorId,
         orderId: null,
       });
-      restocked.push(productId);
+      if (outcome === 'RESTOCKED') {
+        restocked.push(productId);
+      } else if (outcome === 'RELEASED') {
+        released.push(productId);
+        this.logger.log(
+          `INV-1: order ${orderId} was voided before its stock consume landed; released the hold on ${productId} instead of restocking`,
+        );
+      } else {
+        skipped.push(productId);
+      }
     }
-    return { orderId, depotId, restocked, skipped };
+    return { orderId, depotId, restocked, released, skipped };
   }
 
   /**
