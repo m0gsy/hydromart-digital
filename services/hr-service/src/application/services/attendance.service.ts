@@ -535,10 +535,12 @@ export class AttendanceService {
       decision === 'APPROVE' ? (row.lateMinutes > 0 ? 'LATE' : 'PRESENT') : 'ABSENT';
     const updated = await this.repo.patchStatus(row.id, status);
     // The trail names why the punch was held: a punch with a frame and no score is one the
-    // face engine could not judge (2026-11-18), not a late offline sync.
+    // face engine could not judge (2026-11-18), not a late offline sync. In photo-only mode no
+    // punch has a score, so its absence says nothing about why the day was held.
     const unverified =
-      (row.checkInScore === null && Boolean(row.checkInPhotoUrl)) ||
-      (row.checkOutScore === null && Boolean(row.checkOutPhotoUrl));
+      !this.config.photoOnlyAttendance &&
+      ((row.checkInScore === null && Boolean(row.checkInPhotoUrl)) ||
+        (row.checkOutScore === null && Boolean(row.checkOutPhotoUrl)));
     // HR-2: a day held for the length of its shift is decided on that, whatever else about the punch.
     const overlong = row.workingMinutes != null && this.exceedsMaxShift(row.workingMinutes);
     const why = overlong

@@ -137,10 +137,10 @@ describe('CA-1-66 the punch shows what it was accepted on', () => {
   });
 
   /*
-   * 2026-11-18: when the face engine cannot answer, the punch is held PENDING with a frame and
-   * no score, and the frame is all HR has to decide on. It used to be hidden with the score.
+   * A held punch with a frame and no score (every photo-only punch since 2026-12-14): the frame is
+   * all HR has to decide on. It used to be hidden with the score.
    */
-  it('offers the frame of a punch the face engine could not judge, saying it was not verified', async () => {
+  it('offers the frame of a held punch that has no face score, and says why punches wait here', async () => {
     const held = { ...ROW, status: 'PENDING', checkInScore: null, checkInPhotoUrl: 'hr/attendance/f.jpg' };
     get.mockImplementation((path: string) =>
       Promise.resolve(
@@ -155,8 +155,8 @@ describe('CA-1-66 the punch shows what it was accepted on', () => {
     await waitFor(() => expect(screen.getByText('Budi Santoso')).toBeTruthy());
     const button = screen.getByRole('button', { name: /photoIn/ });
     expect(button.textContent).toContain('hrFix.attendance.matchUnverified');
-    // The queue says why such a punch is there, which the two older reasons did not cover.
-    expect(screen.getByText('hrFix.attendance.pendingReasonFace')).toBeTruthy();
+    expect(screen.getByText('hrFix.attendance.pendingReason')).toBeTruthy();
+    expect(screen.getByText('hrFix.attendance.pendingReasonLongShift')).toBeTruthy();
 
     await userEvent.click(button);
     await waitFor(() => expect(getBlob).toHaveBeenCalled());
