@@ -14,6 +14,7 @@ import { currentPath, setPendingAdd } from '@/lib/pending-add';
 import { useAuth } from '@/lib/auth-context';
 import { useCart } from '@/lib/cart-context';
 import { useT } from '@/lib/locale-context';
+import { isStaff } from '@/lib/roles';
 import { useRecommendationProducts } from '@/lib/product-photos';
 import { useAsync } from '@/lib/use-async';
 import { useFeatureFlag } from '@/lib/feature-flags';
@@ -163,7 +164,10 @@ export function ProductRecRail({
   // `recommendations.ai` OFF hides every rail built from this component (home, orders,
   // catalogue) and skips the fetch.
   const recommendationsOn = useFeatureFlag('recommendations.ai');
-  const canFetch = recommendationsOn && (!requiresAuth || !!customer);
+  // A signed-in rail is the shopper's own list, and its endpoint answers a staff account with a 403. `/` and `/orders`
+  // draw the rail for one render before they send staff on to their console, and the audit trail files every 403 as a
+  // refusal, so a staff account must not ask at all.
+  const canFetch = recommendationsOn && (!requiresAuth || (!!customer && !isStaff(customer.role)));
 
   const { data, loading, error } = useAsync<Recommendation[]>(
     // Audit F-13: recommendations change when an order is placed, and placing one is a
