@@ -30,6 +30,14 @@ export interface DepotLoyaltySummary {
 export interface EarnResult {
   account: LoyaltyAccountRecord;
   pointsEarned: number;
+  /**
+   * What this ORDER has earned in all: `pointsEarned` when this call credited it, and the amount an
+   * earlier call credited when this one is the retry of a call whose answer was lost. order-service
+   * words its "you earned N points" notice from it, so the notice still goes out when the first
+   * call committed and its reply never arrived. 0 for an order that earned nothing, or whose sale was
+   * reversed before it earned.
+   */
+  pointsOnRecord: number;
   /** True when this order had already earned — the call was a no-op (idempotent). */
   alreadyEarned: boolean;
   /**
@@ -205,6 +213,8 @@ export class LoyaltyService {
       return {
         account: await this.getAccount(customerId),
         pointsEarned: 0,
+        // A reversed sale left a zero-point tombstone, so this is 0 for it and the customer is told nothing.
+        pointsOnRecord: existing.points,
         alreadyEarned: true,
         tierUpgradedTo: null,
       };
@@ -213,7 +223,7 @@ export class LoyaltyService {
     const points = pointsForOrder(subtotal, this.config.earnRateRupiah(depotId));
     const account = await this.getAccount(customerId);
     if (points <= 0) {
-      return { account, pointsEarned: 0, alreadyEarned: false, tierUpgradedTo: null };
+      return { account, pointsEarned: 0, pointsOnRecord: 0, alreadyEarned: false, tierUpgradedTo: null };
     }
 
     const updated = await this.repo.recordEarn({
@@ -227,12 +237,13 @@ export class LoyaltyService {
     });
     if (!updated) {
       this.logger.warn(`Earn refused: order ${orderId} was reversed before its points were earned`);
-      return { account, pointsEarned: 0, alreadyEarned: false, tierUpgradedTo: null };
+      return { account, pointsEarned: 0, pointsOnRecord: 0, alreadyEarned: false, tierUpgradedTo: null };
     }
     const retiered = await this.retier(updated);
     return {
       account: retiered,
       pointsEarned: points,
+      pointsOnRecord: points,
       alreadyEarned: false,
       // Compared with the tier read BEFORE this earn, and by rank: `retier` can also move a
       // tier down when a ladder was edited, and that is not news to congratulate.

@@ -1200,6 +1200,51 @@ describe('OrderService', () => {
       expect(row.status).toBe('DONE');
     });
 
+    /*
+     * The points are credited by loyalty-service and its call is idempotent, so the only thing that can
+     * still be missing is the notice. crm-service down when the award ran meant the notice was lost
+     * for good (4 of 28 earnings in 90 days had none): the row now stays owed until crm takes it.
+     */
+    describe('the points notice', () => {
+      const refuseNotice = () => {
+        const realNotify = notification.notify.bind(notification);
+        let refusing = true;
+        notification.notify = async (event, phone, vars, customerId, authorization, depotId) => {
+          if (event === 'POINTS_EARNED' && refusing) {
+            notification.calls.push({ event, phone, vars, customerId, authorization, depotId: depotId ?? null });
+            return false;
+          }
+          return realNotify(event, phone, vars, customerId, authorization, depotId);
+        };
+        return () => {
+          refusing = false;
+        };
+      };
+
+      it('keeps the award owed until crm-service has taken the notice, then lands it once', async () => {
+        const recover = refuseNotice();
+        const order = await complete();
+        const row = orders.outbox!.rows.find((r) => r.topic === 'LOYALTY_AWARD')!;
+        expect(row.status).toBe('PENDING');
+
+        recover();
+        await outbox.processDue(new Date(Date.now() + 60 * 60 * 1000));
+        expect(row.status).toBe('DONE');
+        const notices = notification.calls.filter((c) => c.event === 'POINTS_EARNED');
+        // Asked twice (crm refused the first), about the same order and the same number of points.
+        expect(notices).toHaveLength(2);
+        for (const n of notices) expect(n.vars).toMatchObject({ orderNumber: order.orderNumber, points: '60' });
+      });
+
+      it('does not keep retrying a customer crm-service could never reach', async () => {
+        refuseNotice();
+        notification.reachable = false; // an unusable number, or notifications switched off
+        await complete();
+        const row = orders.outbox!.rows.find((r) => r.topic === 'LOYALTY_AWARD')!;
+        expect(row.status).toBe('DONE');
+      });
+    });
+
     it('keeps franchise revenue pending until payout confirms it', async () => {
       depots.owners.set(homeDepot.id, randomUUID());
       franchiseRevenue.nextResult = null;

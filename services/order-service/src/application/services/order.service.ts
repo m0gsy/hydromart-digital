@@ -527,7 +527,7 @@ export class OrderService {
     if (award === null) throw new Error(`Loyalty award unverified for order ${orderId}`);
     // The receiver is idempotent per order, so a retry cannot double-credit.
     if (award.points > 0) {
-      await this.notification
+      const told = await this.notification
         .notify(
           'POINTS_EARNED',
           order.phone,
@@ -539,19 +539,32 @@ export class OrderService {
           order.customerId,
           authorization,
         )
-        .catch(() => {});
+        .catch(() => false);
       // The earn that crossed a threshold gets its own message, after the points one. Best
       // effort like it: a customer who misses "you moved up" still has the tier on their card.
+      // The order number rides along so crm dedupes it per order, like the points notice.
       if (award.tierUpgradedTo) {
         await this.notification
           .notify(
             'MEMBERSHIP_TIER_UPGRADED',
             order.phone,
-            { name: order.recipientName, tier: tierLabel(award.tierUpgradedTo) },
+            {
+              name: order.recipientName,
+              tier: tierLabel(award.tierUpgradedTo),
+              orderNumber: order.orderNumber,
+            },
             order.customerId,
             authorization,
           )
-          .catch(() => {});
+          .catch(() => false);
+      }
+      // The points are already credited and the loyalty call above is idempotent, so a retry costs
+      // nothing but the notice: crm dedupes it per order. Only when crm could have taken it and did
+      // not (it was down or refused): a customer with no usable number is not told by trying again.
+      if (!told && this.notification.canNotify(order.phone)) {
+        throw new Error(
+          `Points for order ${orderId} are credited; only their notice was not accepted by crm-service`,
+        );
       }
     }
   }

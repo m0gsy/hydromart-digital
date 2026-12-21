@@ -49,10 +49,17 @@ export class LoyaltyCoordinationHttpAdapter implements LoyaltyCoordinationPort {
       // loyalty owns the earn rate (per-depot), so the awarded count comes back with the
       // account rather than being recomputed here. An unparseable body is still a
       // successful award — report "unknown" (null), never a made-up number.
-      const body = (await res.json()) as { pointsEarned?: number; tierUpgradedTo?: unknown };
+      const body = (await res.json()) as {
+        pointsEarned?: number;
+        pointsOnRecord?: number;
+        tierUpgradedTo?: unknown;
+      };
       if (typeof body?.pointsEarned !== 'number') return null;
       return {
-        points: body.pointsEarned,
+        // What the ORDER has earned, which is what the customer is told: on the retry of a call whose answer
+        // was lost `pointsEarned` is 0 (nothing new was credited) and `pointsOnRecord` still says how much
+        // the first call did. An older loyalty-service does not send it, and then this is `pointsEarned`.
+        points: typeof body.pointsOnRecord === 'number' ? body.pointsOnRecord : body.pointsEarned,
         // Anything but a non-empty string (absent on an older loyalty-service) is "no upgrade".
         tierUpgradedTo:
           typeof body.tierUpgradedTo === 'string' && body.tierUpgradedTo ? body.tierUpgradedTo : null,

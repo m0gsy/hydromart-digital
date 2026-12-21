@@ -882,6 +882,18 @@ describe('LoyaltyCoordinationHttpAdapter', () => {
       new LoyaltyCoordinationHttpAdapter(makeConfig()).awardPoints('c1', 'o1', 50000, 'd1', ''),
     ).resolves.toEqual({ points: 42, tierUpgradedTo: null });
 
+    // The retry of a call whose answer was lost credits nothing new (pointsEarned 0) and reports what the
+    // order earned in all: that is the figure the customer is told, so the notice is not lost with the reply.
+    fetchMock.mockResolvedValue(res({ ok: true, body: { pointsEarned: 0, pointsOnRecord: 60 } }));
+    await expect(
+      new LoyaltyCoordinationHttpAdapter(makeConfig()).awardPoints('c1', 'o1', 50000, 'd1', ''),
+    ).resolves.toEqual({ points: 60, tierUpgradedTo: null });
+    // An order that earned nothing, or whose sale was reversed first, still reads 0.
+    fetchMock.mockResolvedValue(res({ ok: true, body: { pointsEarned: 0, pointsOnRecord: 0 } }));
+    await expect(
+      new LoyaltyCoordinationHttpAdapter(makeConfig()).awardPoints('c1', 'o1', 50000, 'd1', ''),
+    ).resolves.toEqual({ points: 0, tierUpgradedTo: null });
+
     // The tier the earn lifted the customer into rides along; anything that is not a
     // non-empty string (an older loyalty-service omits it) reads as "no upgrade".
     fetchMock.mockResolvedValue(
@@ -972,6 +984,18 @@ describe('NotificationHttpAdapter', () => {
   const send = (phone: string) =>
     new NotificationHttpAdapter(makeConfig()).notify('e', phone, {}, 'c', '');
   const sentPhone = () => JSON.parse(fetchMock.mock.calls.at(-1)?.[1].body).phone;
+
+  // The caller that must not lose a notice (the points a customer has just earned) retries only when a
+  // refusal is worth another attempt: the integration is on and the number is one crm would take.
+  it('says whether a refused notice is worth trying again: the key is set and the number is usable', () => {
+    const adapter = new NotificationHttpAdapter(makeConfig());
+    expect(adapter.canNotify('081234567890')).toBe(true);
+    expect(adapter.canNotify('+62 812-3456-7890')).toBe(true);
+    expect(adapter.canNotify('')).toBe(false);
+    expect(adapter.canNotify('hubungi ibu')).toBe(false);
+    expect(adapter.canNotify('12345')).toBe(false);
+    expect(new NotificationHttpAdapter(makeConfig({ internalServiceKey: '' })).canNotify('081234567890')).toBe(false);
+  });
 
   it('skips without key + notifies on happy path', async () => {
     await new NotificationHttpAdapter(makeConfig({ internalServiceKey: '' })).notify(

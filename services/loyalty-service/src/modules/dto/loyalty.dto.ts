@@ -267,6 +267,13 @@ export class EarnResultDto extends LoyaltyAccountDto {
   pointsEarned!: number;
 
   @ApiProperty({
+    example: 60,
+    description:
+      'What the order has earned in all: the same as pointsEarned on the call that credited it, and the credited amount on the retry of a call whose answer was lost.',
+  })
+  pointsOnRecord!: number;
+
+  @ApiProperty({
     enum: MembershipTier,
     nullable: true,
     description: 'The tier this earn lifted the customer into; null when it did not move them up.',

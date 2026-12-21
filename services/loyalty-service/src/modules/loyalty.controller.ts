@@ -155,6 +155,7 @@ export class LoyaltyController {
     return {
       ...LoyaltyAccountDto.from(result.account),
       pointsEarned: result.pointsEarned,
+      pointsOnRecord: result.pointsOnRecord,
       tierUpgradedTo: result.tierUpgradedTo,
     };
   }
