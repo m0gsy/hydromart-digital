@@ -180,6 +180,7 @@ payout|hq_release_requests_status_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT
 payout|hq_release_requests_one_pending_per_owner|CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "hq_release_requests_one_pending_per_owner" ON "hq_release_requests"("franchiseOwnerId") WHERE "status"::text = $$PENDING$$
 payout|payout_bank_accounts_subjectId_key|CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "payout_bank_accounts_subjectId_key" ON "payout_bank_accounts"("subjectId")
 payout|payout_bank_accounts_status_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "payout_bank_accounts_status_createdAt_idx" ON "payout_bank_accounts"("status", "createdAt")
+auth|audit_logs_kind_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "audit_logs_kind_createdAt_idx" ON "audit_logs"("kind", "createdAt")
 delivery|deliveries_customerId_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "deliveries_customerId_createdAt_idx" ON "deliveries"("customerId", "createdAt" DESC)
 delivery|deliveries_depotId_failedAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "deliveries_depotId_failedAt_idx" ON "deliveries"("depotId", "failedAt")
 delivery|delivery_status_history_status_createdAt_idx|CREATE INDEX CONCURRENTLY IF NOT EXISTS "delivery_status_history_status_createdAt_idx" ON "delivery_status_history"("status", "createdAt")
