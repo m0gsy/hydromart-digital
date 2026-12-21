@@ -1,6 +1,7 @@
 import {
   CallHandler,
   ExecutionContext,
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -8,9 +9,14 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Observable, catchError, defer, from, switchMap, tap, throwError } from 'rxjs';
+import { Reflector } from '@nestjs/core';
+import { Observable, catchError, defer, from, of, switchMap, tap, throwError } from 'rxjs';
 
-import { AuditEvent } from './audit-trail';
+import { getRequestContext } from '../http/request-context';
+import { type AuditKind, kindOfAction, mustRecordFirst } from './audit-rules';
+import { AuditEvent, AuditWriteError } from './audit-trail';
+import { AUDIT_SELF_RECORDED_KEY } from './decorators';
+import { reportDegraded } from './metrics';
 
 /**
  * Where a recorded mutation goes. Two implementations exist and they are different on
@@ -32,12 +38,38 @@ export const AUDIT_MUTATION_SINK = 'AUDIT_MUTATION_SINK';
 /** Body/param names whose VALUE must never reach the trail, matched case-insensitively. */
 // HD-18: `msisdn` is a subscriber number n8n sends to find a customer's orders; never written to the trail.
 const SECRET_WORDS = /secret|token|password|apikey|api_key|signature|msisdn/i;
+/*
+ * Personal data: a phone, an e-mail, an address, an identity or tax number, a bank destination, a birth date, who
+ * a parcel is for. The trail has to name the field that moved, never the person it belongs to (and it is read by
+ * more people than the table the value came from). Same discipline as hr-service's own trail.
+ */
+const PII_WORDS = /phone|email|address|alamat|rekening|birth|recipient|receiver|fullname|accountnumber|accountno|bankaccount|bankno/i;
+const PII_SHORT = /(^|[^a-z])(nik|ktp|npwp|dob)([^a-z]|$)/i;
+const PII_CAMEL = /[a-z](Nik|Ktp|Npwp|Dob)(?![a-z])/;
+/** Where somebody was: kept only for the courier's own location pings, never on any other write. */
+const GPS_KEYS = /^(lat|lng|lon|latitude|longitude|accuracy|heading|speed)$/i;
 /** `pin` and `otp` only as a WORD: `pin`, `new_pin`, `OTP`, not the middle of `shippingFee`. */
 const SECRET_SHORT = /(^|[^a-z])(otp|pin)([^a-z]|$)/i;
 /** camelCase: `userPin`, `otpCode`; case-sensitive so `shippingFee` / `Pinned` do not match. */
 const SECRET_CAMEL = /[a-z](Otp|Pin)(?![a-z])|^(otp|pin)(?=[A-Z])/;
 const isSecretKey = (k: string): boolean =>
-  SECRET_WORDS.test(k) || SECRET_SHORT.test(k) || SECRET_CAMEL.test(k);
+  SECRET_WORDS.test(k) ||
+  SECRET_SHORT.test(k) ||
+  SECRET_CAMEL.test(k) ||
+  PII_WORDS.test(k) ||
+  PII_SHORT.test(k) ||
+  PII_CAMEL.test(k);
+
+/** A value that says nothing about a person: an id, a date, a count or amount, a short code. */
+const SAFE_CUSTOMER_STRING =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d{2}-\d{2}([T ][0-9:.]+Z?)?|[A-Za-z0-9_-]{1,40})$/i;
+
+export interface RedactOptions {
+  /** The caller is a customer: keep only ids, dates, amounts and codes, never free text. */
+  customer?: boolean;
+  /** A location ping: its coordinates are the record. */
+  keepGps?: boolean;
+}
 
 /** A path segment that identifies a row rather than naming a route. */
 function isIdSegment(s: string): boolean {
@@ -97,12 +129,17 @@ const isShortPrimitiveList = (v: unknown[]): boolean =>
   );
 
 /** Shallow copy with secret-looking values replaced. Depth 1 — a trail, not a dump. */
-export function redactBody(body: unknown): Record<string, unknown> | undefined {
+export function redactBody(body: unknown, options: RedactOptions = {}): Record<string, unknown> | undefined {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
     if (isSecretKey(k)) {
       out[k] = '[redacted]';
+    } else if (GPS_KEYS.test(k) && !options.keepGps) {
+      out[k] = '[omitted]';
+    } else if (options.customer && typeof v === 'string' && !SAFE_CUSTOMER_STRING.test(v)) {
+      // A customer's free text (a note, an address line, a name) is theirs; the row keeps that they sent one.
+      out[k] = '[text]';
     } else if (v && typeof v === 'object') {
       // One level is enough to say what changed without copying a payload into the trail.
       // Scopes, an IP allowlist, a webhook's events or a report's recipients used to read
