@@ -2481,6 +2481,13 @@ export interface AuditEntry {
   target: string | null;
   success: boolean;
   metadata: Record<string, unknown> | null;
+  /** CHANGE, INTENT, VIEW, DOWNLOAD, REFUSED or LOGIN. Rows from before the trail kept kinds read as CHANGE. */
+  kind?: string;
+  /** Money, price, pay and access rows: kept ten years. */
+  longKeep?: boolean;
+  /** Where the request came from, and in what browser or app. Head office only; a depot's own list has neither. */
+  ip?: string | null;
+  userAgent?: string | null;
   createdAt: string;
 }
 

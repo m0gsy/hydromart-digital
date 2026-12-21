@@ -353,6 +353,9 @@ export const insight = {
         from?: string;
         to?: string;
         success?: boolean;
+        /** Comma-separated kinds of row: CHANGE, INTENT, VIEW, DOWNLOAD, REFUSED, LOGIN. */
+        kind?: string;
+        depotId?: string;
       } = {},
     ) => {
       const p = new URLSearchParams();
@@ -360,6 +363,8 @@ export const insight = {
       if (q.limit) p.set('limit', String(q.limit));
       if (q.action) p.set('action', q.action);
       if (q.actorId) p.set('actorId', q.actorId);
+      if (q.kind) p.set('kind', q.kind);
+      if (q.depotId) p.set('depotId', q.depotId);
       if (q.from) p.set('from', q.from);
       if (q.to) p.set('to', q.to);
       if (q.success !== undefined) p.set('success', String(q.success));
