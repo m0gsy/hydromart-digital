@@ -193,6 +193,20 @@ describe('the global recorder', () => {
     expect(recorded[0]!.metadata).toMatchObject({ createdId: 'v-1' });
   });
 
+  it('uses the real refuse-first list unless it is told another', async () => {
+    const real = new AuditMutationsInterceptor(sink, new Reflector(), { service: 'payment-service', refuseFirst: true });
+    await run(real, post('payments/3f2504e0-4f89-11d3-9a0c-0305e82c3301/refund/approve', { body: { amount: 1 } }));
+    expect(sink.recordOrThrow.mock.calls[0]![0]).toMatchObject({
+      action: 'payments.refund.approve.requested',
+      kind: 'INTENT',
+    });
+    sink.recordOrThrow.mockClear();
+    // A counter leg is never written first, whatever the sink answers.
+    await run(real, post('payments/staff'));
+    await run(real, post('orders/walk-in'));
+    expect(sink.recordOrThrow).not.toHaveBeenCalled();
+  });
+
   describe('a money action', () => {
     const refund = () => post('refunds/9/approve', { body: { amount: 50000 } });
     const first = { mustRecordFirst: (a: string) => a === 'refunds.approve', refuseFirst: true };
@@ -291,6 +305,18 @@ describe('HttpAuditSink', () => {
     await sinkOf().record(event);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(degraded).toHaveBeenCalledWith('audit-trail');
+  });
+
+  it('waits between tries with its own timer when it is not given one', async () => {
+    fetchMock.mockResolvedValueOnce(reply(503)).mockResolvedValueOnce(reply(201));
+    await new HttpAuditSink(config, 'order-service', [1]).record(event);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('is configured only with both an address and a key', () => {
+    expect(new HttpAuditSink({ authServiceUrl: 'http://auth', internalServiceKey: '' }, 'x').configured).toBe(false);
+    expect(new HttpAuditSink({ authServiceUrl: '/', internalServiceKey: 'k' }, 'x').configured).toBe(false);
+    expect(new HttpAuditSink({ authServiceUrl: 'http://auth', internalServiceKey: 'k' }, 'x').configured).toBe(true);
   });
 
   it('does nothing, quietly, where no trail is configured (a laptop, a test)', async () => {
