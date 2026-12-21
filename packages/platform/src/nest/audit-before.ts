@@ -23,7 +23,10 @@ export const auditBeforeStorage = new AsyncLocalStorage<AuditBeforeStore>();
 export function parkAuditBeforeOf(current: object, patch: object): void {
   const before: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(patch)) {
-    if (value !== undefined) before[key] = (current as Record<string, unknown>)[key] ?? null;
+    if (value === undefined) continue;
+    const held = (current as Record<string, unknown>)[key] ?? null;
+    // A date is kept as ISO text: the trail keeps depth one, and an object would read "[object]".
+    before[key] = held instanceof Date ? held.toISOString() : held;
   }
   parkAuditBefore(before);
 }

@@ -284,6 +284,8 @@ describe('AuditInterceptor: pay is written before it runs', () => {
     ).rejects.toThrow(BadRequestException);
     await Promise.resolve();
     expect(recorded.map((r) => r.action)).toEqual(['POST loans', 'FAILED POST loans']);
+    // The outcome of a pay action is kept as long as the action: the row that says it did not happen matters most.
+    expect(recorded[1]).toMatchObject({ longKeep: true });
   });
 
   it.each([

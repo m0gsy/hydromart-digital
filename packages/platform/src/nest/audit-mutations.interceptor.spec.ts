@@ -241,7 +241,11 @@ describe('AuditMutationsInterceptor (CA-2-67)', () => {
       action: 'access.matrix.settingsGlobal.changed',
       actorId: 'u-2',
       success: false,
-      metadata: { params: { capability: 'settingsGlobal' }, error: 'capability not granted' },
+      metadata: {
+        params: { capability: 'settingsGlobal' },
+        error: 'capability not granted',
+        audit: { error: 'capability not granted' },
+      },
     });
   });
 

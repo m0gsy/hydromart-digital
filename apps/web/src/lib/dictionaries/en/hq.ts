@@ -1680,6 +1680,7 @@ export const hq = {
       VIEW: 'Opened',
       DOWNLOAD: 'Downloaded',
       LOGIN: 'Sign-ins',
+      TRACK: 'Courier positions',
       INTENT: 'Intent',
     },
     kindColumn: 'Kind',

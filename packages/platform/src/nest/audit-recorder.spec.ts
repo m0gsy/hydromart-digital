@@ -3,7 +3,8 @@ import { Reflector } from '@nestjs/core';
 import { firstValueFrom, of, switchMap, throwError } from 'rxjs';
 
 import { enableAuditTrail, HttpAuditSink } from './audit-recorder';
-import { AuditMutationsInterceptor, redactBody } from './audit-mutations.interceptor';
+import { isLongKeep, kindOfAction, mustRecordFirst } from './audit-rules';
+import { AuditMutationsInterceptor, describeRoute, redactBody } from './audit-mutations.interceptor';
 import { AuditEvent, AuditWriteError, recordAuditEventOrThrow } from './audit-trail';
 import { AuditSelfRecorded } from './decorators';
 import * as metrics from './metrics';
@@ -131,7 +132,7 @@ describe('the global recorder', () => {
   it('keeps coordinates only for a courier location ping', async () => {
     expect(redactBody({ lat: -6.2, lng: 106.8, orderId: 'o-1' })).toEqual({ lat: '[omitted]', lng: '[omitted]', orderId: 'o-1' });
     expect(redactBody({ lat: -6.2, lng: 106.8 }, { keepGps: true })).toEqual({ lat: -6.2, lng: 106.8 });
-    await run(recorder(), post('couriers/location', { body: { lat: -6.2, lng: 106.8 } }));
+    await run(recorder(), post('driver/deliveries/3f2504e0-4f89-11d3-9a0c-0305e82c3301/location', { body: { lat: -6.2, lng: 106.8 } }));
     await run(recorder(), post('orders/12/notes', { body: { lat: -6.2, lng: 106.8, note: 'x' } }));
     expect(recorded[0]!.metadata).toMatchObject({ lat: -6.2, lng: 106.8 });
     expect(recorded[1]!.metadata).toMatchObject({ lat: '[omitted]', lng: '[omitted]' });
@@ -281,13 +282,15 @@ describe('HttpAuditSink', () => {
     fetchMock.mockResolvedValueOnce(reply(503)).mockResolvedValueOnce(reply(503)).mockResolvedValueOnce(reply(201));
     await sinkOf().record(event);
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(degraded).not.toHaveBeenCalled();
+    // Nothing raised: the only call is the one that says the trail answered.
+    expect(degraded).not.toHaveBeenCalledWith('audit-trail');
   });
 
   it('gives up after the last try, logs the entry and raises the alarm, and never throws', async () => {
     fetchMock.mockRejectedValue(new Error('connect ECONNREFUSED'));
     await expect(sinkOf().record(event)).resolves.toBeUndefined();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await expect(sinkOf().record({ action: 'a.b' })).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(6);
     expect(degraded).toHaveBeenCalledWith('audit-trail');
   });
 
@@ -297,6 +300,21 @@ describe('HttpAuditSink', () => {
     await sink.record(event);
     fetchMock.mockReset().mockResolvedValue(reply(201));
     await sink.record(event);
+    expect(degraded).toHaveBeenLastCalledWith('audit-trail', false);
+  });
+
+  it('clears the alarm a refused money change raised, when the ordinary rows keep succeeding', async () => {
+    const sink = sinkOf();
+    fetchMock.mockResolvedValueOnce(reply(503));
+    await expect(sink.recordOrThrow(event)).rejects.toBeInstanceOf(AuditWriteError);
+    expect(degraded).toHaveBeenLastCalledWith('audit-trail');
+    fetchMock.mockResolvedValue(reply(201));
+    await sink.record(event);
+    expect(degraded).toHaveBeenLastCalledWith('audit-trail', false);
+    // ...and a strict write that works clears it as well.
+    fetchMock.mockResolvedValueOnce(reply(503));
+    await expect(sink.recordOrThrow(event)).rejects.toBeInstanceOf(AuditWriteError);
+    await sink.recordOrThrow(event);
     expect(degraded).toHaveBeenLastCalledWith('audit-trail', false);
   });
 
@@ -320,6 +338,7 @@ describe('HttpAuditSink', () => {
     const waiting = Array.from({ length: 500 }, () => sink.record(event));
     await Promise.resolve();
     await sink.record(event); // the 501st: dropped at once, not queued
+    await sink.record({ action: 'a.b' }); // one with nobody and nothing named is dropped and logged too
     expect(fetchMock).toHaveBeenCalledTimes(500);
     expect(degraded).toHaveBeenCalledWith('audit-trail');
     releases.forEach((release) => release());
@@ -434,5 +453,113 @@ describe('what a handler says it is replacing', () => {
   it('does nothing, quietly, outside a request', async () => {
     const { parkAuditBefore } = await import('./audit-before');
     expect(() => parkAuditBefore({ price: 1 })).not.toThrow();
+  });
+});
+
+describe('what a courier on a delivery reports', () => {
+  const record = (over: Record<string, unknown> = {}) => {
+    const recorded: AuditEvent[] = [];
+    const sink = {
+      record: jest.fn(async (e: AuditEvent) => void recorded.push(e)),
+      recordOrThrow: jest.fn(async () => undefined),
+    };
+    const interceptor = new AuditMutationsInterceptor(sink, new Reflector(), { service: 'delivery-service' });
+    const send = async (body: Record<string, unknown> = { lat: -6.2, lng: 106.8 }) => {
+      await firstValueFrom(
+        interceptor.intercept(
+          ctx({
+            method: 'POST',
+            originalUrl: '/api/v1/driver/deliveries/3f2504e0-4f89-11d3-9a0c-0305e82c3301/location',
+            user: { sub: 'courier-1', role: 'COURIER', depotId: 'd-1' },
+            body,
+            params: {},
+            headers: {},
+            ...over,
+          }),
+          handler(),
+        ),
+      );
+      await Promise.resolve();
+    };
+    return { recorded, send };
+  };
+
+  it('is a TRACK row of its own, with the point on the route', async () => {
+    const { recorded, send } = record();
+    await send();
+    expect(recorded[0]).toMatchObject({
+      action: 'driver.deliveries.location',
+      kind: 'TRACK',
+      metadata: { lat: -6.2, lng: 106.8 },
+    });
+  });
+
+  it('is one point per courier per two minutes, not four a minute', async () => {
+    jest.useFakeTimers();
+    try {
+      const { recorded, send } = record();
+      await send();
+      for (let i = 0; i < 7; i += 1) {
+        jest.advanceTimersByTime(15_000);
+        await send({ lat: -6.2 + i / 1000, lng: 106.8 });
+      }
+      // 0, 15, 30 ... 105 seconds: the first only.
+      expect(recorded).toHaveLength(1);
+      jest.advanceTimersByTime(20_000);
+      await send({ lat: -6.3, lng: 106.8 });
+      expect(recorded).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps a request field called status, and the outcome whole under the audit key', async () => {
+    const recorded: AuditEvent[] = [];
+    const sink = {
+      record: jest.fn(async (e: AuditEvent) => void recorded.push(e)),
+      recordOrThrow: jest.fn(async () => undefined),
+    };
+    const interceptor = new AuditMutationsInterceptor(sink, new Reflector(), { service: 'order-service' });
+    await expect(
+      firstValueFrom(
+        interceptor.intercept(
+          ctx({ method: 'PATCH', originalUrl: '/api/v1/orders/12/status', user: { sub: 'u-1', role: 'STAFF_DEPOT' }, body: { status: 'CANCELLED' }, params: {}, headers: {} }),
+          { handle: () => throwError(() => new ForbiddenException('no')) },
+        ),
+      ),
+    ).rejects.toThrow(ForbiddenException);
+    await Promise.resolve();
+    expect(recorded[0]!.metadata).toMatchObject({ status: 'CANCELLED', audit: { status: 403, error: 'no', service: 'order-service' } });
+  });
+
+  it('reads /Payments/<id>/Refund as the refund it is (routing is not case-sensitive), for the lists that read an action', () => {
+    const { action } = describeRoute('POST', '/api/v1/Payments/3f2504e0-4f89-11d3-9a0c-0305e82c3301/Refund/Approve');
+    expect(mustRecordFirst(action)).toBe(true);
+    expect(isLongKeep(action)).toBe(true);
+    expect(kindOfAction('Driver.Deliveries.Location')).toBe('TRACK');
+  });
+});
+
+describe('a trail that does not know the new fields yet', () => {
+  it('keeps the row in the old shape when it answers 400 to the new one', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 400 } as Response)
+      .mockResolvedValueOnce({ ok: true, status: 201 } as Response);
+    const real = global.fetch;
+    global.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      await recordAuditEventOrThrow(
+        { authServiceUrl: 'http://auth:3001', internalServiceKey: 'k' },
+        { action: 'refunds.approve', actorId: 'u-1', kind: 'INTENT', ip: '203.0.113.9', userAgent: 'UA' },
+      );
+      const [first, second] = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body));
+      expect(first).toMatchObject({ kind: 'INTENT', ip: '203.0.113.9' });
+      expect(second).not.toHaveProperty('kind');
+      expect(second).not.toHaveProperty('ip');
+      expect(second).toMatchObject({ action: 'refunds.approve' });
+    } finally {
+      global.fetch = real;
+    }
   });
 });

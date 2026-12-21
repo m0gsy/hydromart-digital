@@ -1689,6 +1689,7 @@ export const hq = {
       VIEW: 'Dibuka',
       DOWNLOAD: 'Diunduh',
       LOGIN: 'Masuk',
+      TRACK: 'Posisi kurir',
       INTENT: 'Niat',
     },
     kindColumn: 'Jenis',

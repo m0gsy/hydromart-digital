@@ -76,13 +76,13 @@ export class AuditQueryDto {
   success?: string;
 
   @ApiPropertyOptional({
-    description: 'Comma-separated kinds of row: CHANGE, INTENT, VIEW, DOWNLOAD, REFUSED, LOGIN.',
+    description: 'Comma-separated kinds of row: CHANGE, INTENT, VIEW, DOWNLOAD, REFUSED, LOGIN, TRACK.',
     example: 'CHANGE,REFUSED',
   })
   @IsOptional()
   @IsString()
-  @Matches(/^[A-Z]+(,[A-Z]+){0,5}$/)
-  @MaxLength(60)
+  @Matches(/^[A-Z]+(,[A-Z]+){0,6}$/)
+  @MaxLength(70)
   kind?: string;
 
   @ApiPropertyOptional({ format: 'uuid', description: 'Only rows that name this depot.' })

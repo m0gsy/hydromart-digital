@@ -27,9 +27,15 @@ export interface ViewSink {
   record(event: AuditEvent): Promise<void>;
 }
 
+/** Who is asking: the verified `sub` of the token, and the role it carries. */
+export interface Subject {
+  id: string;
+  role?: string;
+}
+
 export interface ViewAuditOptions {
-  /** The verified `sub` of the caller, or null. */
-  subjectOf: (req: Request) => string | null;
+  /** The verified caller, or null. */
+  subjectOf: (req: Request) => Subject | null;
   sink: ViewSink;
   /** The same row for the same person and screen is filed once per window. */
   windowMs?: number;
@@ -53,11 +59,27 @@ const QUIET: readonly RegExp[] = [
   /^access\/capabilities$/,
 ];
 
+/**
+ * What every customer may read: the catalog, the depots, the offers. A customer scrolling the shop would file a row
+ * per product and bury the rows that matter, and nothing in them is somebody's data. Their own orders, payments,
+ * addresses and profile are not on this list, and neither is a refusal.
+ */
+const PUBLIC_BROWSE = new Set(['products', 'depots', 'recommendations', 'vouchers', 'crm']);
+
 /** The only query parameters kept: which depot, which window, which page of a list. Never a search term. */
 const KEEP_QUERY = ['depotId', 'from', 'to', 'date', 'month', 'status', 'type', 'kind', 'page', 'limit'];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isId = (s: string): boolean => UUID.test(s) || /^\d+$/.test(s) || /^c[a-z0-9]{20,}$/i.test(s);
+/**
+ * A long random string in a path is a secret (a reset or invite link, a hand-off code), not a place. Routes are
+ * lower-case words, so mixed case with a digit, or a long hex string, is not one of ours.
+ */
+const isOpaque = (s: string): boolean =>
+  s.length >= 20 &&
+  /^[A-Za-z0-9_-]+$/.test(s) &&
+  !isId(s) &&
+  (/^[0-9a-f]{32,}$/i.test(s) || (/[A-Z]/.test(s) && /\d/.test(s)));
 
 /** `/orders/api/v1/orders/manage/<id>` -> `{ segment: 'orders', rest: 'orders/manage/<id>' }`. */
 export function splitPath(path: string): { segment: string; rest: string } | null {
@@ -66,10 +88,11 @@ export function splitPath(path: string): { segment: string; rest: string } | nul
 }
 
 /** `orders/manage/<id>` -> `orders.manage` and the first id, for the dotted action and the target. */
-function describe(rest: string): { slug: string; target?: string } {
+function describe(rest: string): { slug: string; target?: string; path: string } {
   const parts = rest.split('/').filter(Boolean);
-  const named = parts.filter((p) => !isId(p));
-  return { slug: named.join('.').toLowerCase(), target: parts.find(isId) };
+  const named = parts.filter((p) => !isId(p) && !isOpaque(p));
+  const path = parts.map((p) => (isOpaque(p) ? '[token]' : p)).join('/');
+  return { slug: named.join('.').toLowerCase(), target: parts.find(isId), path };
 }
 
 export function viewAudit(options: ViewAuditOptions): RequestHandler {
@@ -101,13 +124,15 @@ export function viewAudit(options: ViewAuditOptions): RequestHandler {
     const parts = splitPath((req.originalUrl ?? req.path).split('?')[0]!);
     if (!parts) return;
     if (QUIET.some((q) => q.test(parts.rest))) return;
-    const actor = options.subjectOf(req);
-    if (!actor) return;
+    const who = options.subjectOf(req);
+    if (!who) return;
+    const actor = who.id;
+    if (!refused && who.role === 'CUSTOMER' && PUBLIC_BROWSE.has(parts.segment)) return;
 
     const downloaded =
       !refused && /^attachment/i.test(String(res.getHeader('content-disposition') ?? ''));
     const kind = refused ? 'REFUSED' : downloaded ? 'DOWNLOAD' : 'VIEW';
-    const { slug, target } = describe(parts.rest);
+    const { slug, target, path } = describe(parts.rest);
     const query = KEEP_QUERY.flatMap((name) => {
       const v = req.query?.[name];
       return typeof v === 'string' && v.length <= 64 ? [[name, v] as const] : [];
@@ -129,10 +154,11 @@ export function viewAudit(options: ViewAuditOptions): RequestHandler {
       ...(context.userAgent ? { userAgent: String(context.userAgent) } : {}),
       metadata: {
         audit: { service: 'gateway-service', method },
-        via: parts.segment,
-        path: `/${parts.rest}`,
-        status,
+        // The query first: a `?status=` filter must not overwrite the status the gateway answered with.
         ...Object.fromEntries(query),
+        via: parts.segment,
+        path: `/${path}`,
+        status,
       },
     };
     inFlight += 1;

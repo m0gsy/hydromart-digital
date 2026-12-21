@@ -75,8 +75,14 @@ export class AuditInterceptor implements NestInterceptor {
         // or 409 touched nobody.
         catchError((err: unknown) => {
           if (err instanceof ForbiddenException || err instanceof UnauthorizedException) write(true);
-          // A pay action that failed after its row was written says so, so the row is not read as done.
-          else if (first) void this.audit.record(this.row(request, user, `FAILED ${action}`, undefined, submitted, ipAddress, entity, entityId));
+          // A pay action that failed after its row was written says so, so the row is not read as done. Whatever
+          // is written first is a pay action, and its outcome is kept as long as the row it answers.
+          else if (first) {
+            void this.audit.record({
+              ...this.row(request, user, `FAILED ${action}`, undefined, submitted, ipAddress, entity, entityId),
+              longKeep: true,
+            });
+          }
           return throwError(() => err);
         }),
       );

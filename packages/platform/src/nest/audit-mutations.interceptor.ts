@@ -45,7 +45,8 @@ const SECRET_WORDS = /secret|token|password|apikey|api_key|signature|msisdn/i;
  * a parcel is for. The trail has to name the field that moved, never the person it belongs to (and it is read by
  * more people than the table the value came from). Same discipline as hr-service's own trail.
  */
-const PII_WORDS = /phone|email|address|alamat|rekening|birth|recipient|receiver|fullname|accountnumber|accountno|bankaccount|bankno/i;
+const PII_WORDS =
+  /phone|email|address|alamat|rekening|birth|recipient|receiver|fullname|accountnumber|accountno|bankaccount|bankno|holder|customername|buyername|payername|contactname/i;
 const PII_SHORT = /(^|[^a-z])(nik|ktp|npwp|dob)([^a-z]|$)/i;
 const PII_CAMEL = /[a-z](Nik|Ktp|Npwp|Dob)(?![a-z])/;
 /** Where somebody was: kept only for the courier's own location pings, never on any other write. */
@@ -166,6 +167,13 @@ export interface AuditInterceptorOptions {
 
 export const AUDIT_INTERCEPTOR_OPTIONS = 'AUDIT_INTERCEPTOR_OPTIONS';
 
+/**
+ * A courier on a delivery reports where they are about every 15 seconds. The trail keeps a point on their route,
+ * not four a minute: one per courier per two minutes (and never more than this many couriers remembered).
+ */
+const TRACK_EVERY_MS = 120_000;
+const TRACK_MAX_ACTORS = 5_000;
+
 const SEEN = '__auditRecorded';
 const AUDIT_REFUSED = 'The audit trail is unavailable, so this change was not made.';
 const AUDIT_RETRY =
@@ -199,6 +207,8 @@ const AUDIT_RETRY =
 @Injectable()
 export class AuditMutationsInterceptor implements NestInterceptor {
   private readonly logger = new Logger(AuditMutationsInterceptor.name);
+  /** The last time a position of each courier was filed. */
+  private readonly lastTrack = new Map<string, number>();
 
   constructor(
     @Optional() @Inject(AUDIT_MUTATION_SINK) private readonly sink?: AuditMutationSink,
@@ -232,7 +242,8 @@ export class AuditMutationsInterceptor implements NestInterceptor {
     const kind = kindOfAction(action);
     const redact: RedactOptions = {
       customer: req.user?.role === 'CUSTOMER',
-      keepGps: /location|ping|track/i.test(action),
+      // Coordinates are kept for exactly one thing: the courier's own position.
+      keepGps: kind === 'TRACK',
     };
     const where = this.where(req);
     // What the handler says it is replacing (`parkAuditBefore`), read when the row is written.
@@ -276,6 +287,7 @@ export class AuditMutationsInterceptor implements NestInterceptor {
       // (`req.auditBefore`). Read at write time, after the handler ran, and redacted like
       // the body — so a singleton policy change records what it changed FROM.
       const before = redactBody(req.auditBefore ?? parked.before);
+      const meta = metadataNow();
       return {
         action: row.action,
         actorId,
@@ -283,11 +295,33 @@ export class AuditMutationsInterceptor implements NestInterceptor {
         success: row.success,
         ...(row.kind !== 'CHANGE' ? { kind: row.kind } : {}),
         ...where,
-        metadata: { ...metadataNow(), ...(before ? { before } : {}), ...extra },
+        // What the request SENT wins over what happened to it on a shared name (a PATCH that sends `status` must not
+        // lose it to the HTTP code); the outcome is kept whole under the `audit` key beside the service and method.
+        metadata: {
+          ...extra,
+          ...meta,
+          ...(extra && Object.keys(extra).length > 0
+            ? { audit: { ...(meta.audit as Record<string, unknown> | undefined), ...extra } }
+            : {}),
+          ...(before ? { before } : {}),
+        },
       };
     };
 
+    /** A position is one point per courier per two minutes; the rest of what they report is not a row. */
+    const trackedRecently = (): boolean => {
+      if (kind !== 'TRACK' || !actorId) return false;
+      const now = Date.now();
+      const last = this.lastTrack.get(actorId);
+      if (last !== undefined && now - last < TRACK_EVERY_MS) return true;
+      this.lastTrack.delete(actorId);
+      this.lastTrack.set(actorId, now);
+      while (this.lastTrack.size > TRACK_MAX_ACTORS) this.lastTrack.delete(this.lastTrack.keys().next().value as string);
+      return false;
+    };
+
     const write = (success: boolean, extra?: Record<string, unknown>): void => {
+      if (success && trackedRecently()) return;
       // A refused request (401/403 from inside a handler) is a REFUSED row, not a failed change.
       const refused = !success && extra?.status !== undefined && [401, 403].includes(Number(extra.status));
       void this.sink!

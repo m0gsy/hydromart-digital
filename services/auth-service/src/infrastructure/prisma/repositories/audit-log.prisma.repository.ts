@@ -11,6 +11,9 @@ import {
 import { AUDIT_CATEGORIES } from '../../../application/services/audit.service';
 import { PrismaService } from '../prisma.service';
 
+/** Most rows the list will count; the screen shows this number when there are more. */
+const COUNT_CAP = 10_000;
+
 @Injectable()
 export class AuditLogPrismaRepository implements AuditLogRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -72,7 +75,9 @@ export class AuditLogPrismaRepository implements AuditLogRepository {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(query),
       }),
-      this.prisma.auditLog.count({ where }),
+      // The trail grows by the million: counting every match on each page turn would scan the table. Count up to the cap
+      // and stop; past it the screen says "narrow the filter" instead of a number nobody can use.
+      this.prisma.auditLog.count({ where, take: COUNT_CAP + 1 }),
     ]);
 
     // Resolve actor identity in one extra query. The staff set is small, so an
@@ -105,6 +110,6 @@ export class AuditLogPrismaRepository implements AuditLogRepository {
         actorRole: actor?.role ?? null,
       };
     });
-    return { items, total, nextCursor: nextCursor(rows, query.limit) };
+    return { items, total: Math.min(total, COUNT_CAP), nextCursor: nextCursor(rows, query.limit) };
   }
 }

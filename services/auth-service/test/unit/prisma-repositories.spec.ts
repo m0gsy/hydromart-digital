@@ -727,6 +727,20 @@ describe('remaining prisma repository paths', () => {
     expect(auditLog.findMany.mock.calls[1][0].where).not.toHaveProperty('kind');
   });
 
+  it('counts at most ten thousand rows, so a page turn never scans the whole trail', async () => {
+    const auditLog = {
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(10_001),
+    };
+    const customer = { findMany: jest.fn().mockResolvedValue([]) };
+    const repo = new AuditLogPrismaRepository({ auditLog, customer } as unknown as PrismaService);
+    const page = await repo.list({ page: 1, limit: 20 });
+    expect(auditLog.count.mock.calls[0][0].take).toBe(10_001);
+    expect(page.total).toBe(10_000);
+    auditLog.count.mockResolvedValue(42);
+    expect((await repo.list({ page: 1, limit: 20 })).total).toBe(42);
+  });
+
   it('reads, writes and clears a capability override', async () => {
     const capabilityOverride = {
       findMany: jest.fn().mockResolvedValue([

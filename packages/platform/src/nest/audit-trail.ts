@@ -106,27 +106,37 @@ export async function recordAuditEventOrThrow(
   if (!base || !config.internalServiceKey) {
     throw new Error('the audit trail is not configured');
   }
-  let res: Response;
-  try {
-    res = await fetch(`${base}/api/v1/auth/audit/internal`, {
+  const basic = {
+    actorId: event.actorId ?? undefined,
+    action: event.action.slice(0, 120),
+    target: event.target?.slice(0, 200),
+    success: event.success ?? true,
+    metadata: event.metadata,
+  };
+  const extended = {
+    ...basic,
+    ...(event.kind && event.kind !== 'CHANGE' ? { kind: event.kind } : {}),
+    ...(event.ip ? { ip: event.ip.slice(0, 64) } : {}),
+    ...(event.userAgent ? { userAgent: event.userAgent.slice(0, 300) } : {}),
+  };
+  const post = (body: object) =>
+    fetch(`${base}/api/v1/auth/audit/internal`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         'x-internal-key': config.internalServiceKey,
       },
-      body: JSON.stringify({
-        actorId: event.actorId ?? undefined,
-        action: event.action.slice(0, 120),
-        target: event.target?.slice(0, 200),
-        success: event.success ?? true,
-        metadata: event.metadata,
-        ...(event.kind && event.kind !== 'CHANGE' ? { kind: event.kind } : {}),
-        ...(event.ip ? { ip: event.ip.slice(0, 64) } : {}),
-        ...(event.userAgent ? { userAgent: event.userAgent.slice(0, 300) } : {}),
-      }),
+      body: JSON.stringify(body),
       // stdlib timeout — no manual timer to create, clear, or leak.
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+  let res: Response;
+  try {
+    res = await post(extended);
+    // A trail still on the version that does not know `kind`, `ip` and `userAgent` (the minute a deploy recreates
+    // auth-service after the services that send them) refuses them with a 400, and the row would be lost for good:
+    // the same row, in the old shape, is kept.
+    if (res.status === 400 && Object.keys(extended).length > Object.keys(basic).length) res = await post(basic);
   } catch (error) {
     // Unreachable, reset, or past the timeout: the trail is down, which is what "try again" is for.
     throw new AuditWriteError(`auth-service unreachable (${(error as Error).message})`, true);

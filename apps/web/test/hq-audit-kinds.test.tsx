@@ -72,6 +72,14 @@ describe('the head-office audit screen', () => {
     expect(screen.getByRole('button', { name: 'Dibuka' }).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('keeps the courier position pings out of sight until somebody asks for them', async () => {
+    renderPage();
+    await screen.findByText('Rahmat');
+    expect(decodeURIComponent(lastUrl())).not.toContain('TRACK');
+    await userEvent.click(screen.getByRole('button', { name: 'Posisi kurir' }));
+    await waitFor(() => expect(decodeURIComponent(lastUrl())).toContain('TRACK'));
+  });
+
   it('puts back what it opened on with one tap', async () => {
     renderPage();
     await screen.findByText('Rahmat');

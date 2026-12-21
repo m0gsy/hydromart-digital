@@ -2,9 +2,9 @@ import { createHmac } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { Test } from '@nestjs/testing';
+import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 
 import { envValidationSchema } from '../../src/config/env.validation';
@@ -32,6 +32,7 @@ function token(sub: string, secret = SECRET): string {
  */
 describe('The gateway records who opened what (e2e)', () => {
   let app: INestApplication;
+  let moduleRef: TestingModule;
   let upstream: http.Server;
   let auth: http.Server;
   const ingested: { key: string | undefined; body: Record<string, unknown> }[] = [];
@@ -80,7 +81,7 @@ describe('The gateway records who opened what (e2e)', () => {
       PAYOUT: '3016', ADMIN: '3017', HR: '3018',
     })) env[`${name}_SERVICE_URL`] = urls(port);
     Object.assign(process.env, env);
-    const moduleRef = await Test.createTestingModule({
+    moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
           isGlobal: true,
@@ -148,6 +149,29 @@ describe('The gateway records who opened what (e2e)', () => {
     await request(app.getHttpServer()).get(`/orders/api/v1/orders/manage/${USER}`).expect(200);
     await new Promise((r) => setTimeout(r, 150));
     expect(ingested).toEqual([]);
+  });
+
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])('says once, in production only, that nothing is recorded when the key is missing (production: %s)', async (production, said) => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const key = process.env.INTERNAL_SERVICE_KEY;
+    process.env.INTERNAL_SERVICE_KEY = '';
+    const other = moduleRef.createNestApplication();
+    try {
+      const real = other.get(GatewayConfigService);
+      const config = new Proxy(real, {
+        get: (target, prop, receiver) => (prop === 'isProduction' ? production : Reflect.get(target, prop, receiver)),
+      });
+      configureGateway(other, config);
+      await other.init();
+      expect(error.mock.calls.filter(([m]) => String(m).includes('INTERNAL_SERVICE_KEY'))).toHaveLength(said);
+    } finally {
+      process.env.INTERNAL_SERVICE_KEY = key;
+      error.mockRestore();
+      await other.close();
+    }
   });
 
   it('answers the mobile gate for one binary by its id', async () => {

@@ -87,6 +87,9 @@ describe('kindOfAction', () => {
     expect(kindOfAction('orders.for-orders.created')).toBe('VIEW');
     expect(kindOfAction('b2b-prospects.export.created')).toBe('DOWNLOAD');
     expect(kindOfAction('export-logs.created')).toBe('DOWNLOAD');
+    // A courier's live position is a point on a route, never a change a depot reads.
+    expect(kindOfAction('driver.deliveries.location')).toBe('TRACK');
+    expect(kindOfAction('depots.location')).toBe('TRACK');
     expect(kindOfAction('auth.login.succeeded')).toBe('LOGIN');
     expect(kindOfAction('auth.otp.failed')).toBe('LOGIN');
     expect(kindOfAction('auth.totp.recovery_code_used')).toBe('LOGIN');
@@ -97,7 +100,7 @@ describe('kindOfAction', () => {
   });
 
   it('knows the six kinds the trail can hold', () => {
-    expect([...AUDIT_KINDS].sort()).toEqual(['CHANGE', 'DOWNLOAD', 'INTENT', 'LOGIN', 'REFUSED', 'VIEW']);
+    expect([...AUDIT_KINDS].sort()).toEqual(['CHANGE', 'DOWNLOAD', 'INTENT', 'LOGIN', 'REFUSED', 'TRACK', 'VIEW']);
   });
 });
 

@@ -41,7 +41,7 @@ import type { AuditEntry, Page } from '@/lib/types';
 const PAGE_SIZE = 100;
 
 /** The kinds a person chooses between; INTENT is the row written before a money action and is never a choice. */
-const KINDS = ['CHANGE', 'REFUSED', 'VIEW', 'DOWNLOAD', 'LOGIN'] as const;
+const KINDS = ['CHANGE', 'REFUSED', 'VIEW', 'DOWNLOAD', 'LOGIN', 'TRACK'] as const;
 /** What the screen opens on: what was changed, and what was refused. Opening and downloading are one tap away. */
 const DEFAULT_KINDS = ['CHANGE', 'REFUSED'];
 const KIND_TONE: Record<string, 'neutral' | 'brand' | 'success' | 'danger' | 'warning'> = {
@@ -51,6 +51,7 @@ const KIND_TONE: Record<string, 'neutral' | 'brand' | 'success' | 'danger' | 'wa
   VIEW: 'neutral',
   DOWNLOAD: 'warning',
   LOGIN: 'neutral',
+  TRACK: 'neutral',
 };
 
 /** "Chrome on Windows" would need a parser; the raw agent is cut to the part a person recognises. */

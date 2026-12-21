@@ -7,9 +7,10 @@
  */
 
 /** What a row is. CHANGE is the default; the rest let one screen answer "who changed, opened, downloaded, was refused". */
-export type AuditKind = 'CHANGE' | 'INTENT' | 'VIEW' | 'DOWNLOAD' | 'REFUSED' | 'LOGIN';
+export type AuditKind = 'CHANGE' | 'INTENT' | 'VIEW' | 'DOWNLOAD' | 'REFUSED' | 'LOGIN' | 'TRACK';
 
-export const AUDIT_KINDS: readonly AuditKind[] = ['CHANGE', 'INTENT', 'VIEW', 'DOWNLOAD', 'REFUSED', 'LOGIN'];
+/** TRACK: where a courier was while on a delivery. Its own kind, so a depot's screen of changes never carries positions. */
+export const AUDIT_KINDS: readonly AuditKind[] = ['CHANGE', 'INTENT', 'VIEW', 'DOWNLOAD', 'REFUSED', 'LOGIN', 'TRACK'];
 
 /** Days a row is kept: money, price, pay and access changes ten years, everything else two (admin-service's retention floor is 365). */
 export const KEEP_DAYS = 730;
@@ -34,7 +35,9 @@ const NOT_LONG_KEEP = new RegExp(NOT_LONG_KEEP_SOURCE, 'i');
  * the trail is down is kept ten years too, whether or not its name says "money" (a product, a dispute).
  */
 export function isLongKeep(action: string): boolean {
-  const base = action.replace(/\.requested$/, '');
+  // Lower case: Express routing is not case-sensitive (`/Payments/<id>/Refund` reaches the same handler), and the
+  // lists below are written in lower case.
+  const base = action.toLowerCase().replace(/\.requested$/, '');
   return (LONG_KEEP.test(base) && !NOT_LONG_KEEP.test(base)) || REFUSE_FIRST.has(base);
 }
 
@@ -43,6 +46,9 @@ export function isLongKeep(action: string): boolean {
  * changing it, so they are filed as VIEW and never refused.
  */
 const READ_OVER_POST = /[.](quote|identify|simulate|preview|for-orders|by-phone|reroute-preview)([.]|$)/;
+
+/** The courier's own live position (`POST driver/deliveries/:id/location`): a point on a route, not a change. */
+const TRACK_ACTION = /(^|[.])location$/;
 
 /** A POST that produces a file: the row says who took the data, not who changed it. */
 const DOWNLOAD_OVER_POST = /(^|[.-])(export|export-logs|revenue-export[.]pdf)([.-]|$)/;
@@ -81,9 +87,11 @@ const LOGIN_TOTP = new RegExp(LOGIN_TOTP_SOURCE);
 
 /** What kind of row an action makes. */
 export function kindOfAction(action: string): AuditKind {
-  if (LOGIN.test(action) || LOGIN_TOTP.test(action)) return 'LOGIN';
-  if (READ_OVER_POST.test(action)) return 'VIEW';
-  if (DOWNLOAD_OVER_POST.test(action)) return 'DOWNLOAD';
+  const a = action.toLowerCase();
+  if (LOGIN.test(a) || LOGIN_TOTP.test(a)) return 'LOGIN';
+  if (TRACK_ACTION.test(a)) return 'TRACK';
+  if (READ_OVER_POST.test(a)) return 'VIEW';
+  if (DOWNLOAD_OVER_POST.test(a)) return 'DOWNLOAD';
   return 'CHANGE';
 }
 
@@ -218,5 +226,6 @@ export const NEVER_REFUSE: ReadonlySet<string> = new Set([
 
 /** True when the INTENT row must be saved before this action runs (and the action is refused when it cannot be). */
 export function mustRecordFirst(action: string): boolean {
-  return REFUSE_FIRST.has(action) && !NEVER_REFUSE.has(action);
+  const a = action.toLowerCase();
+  return REFUSE_FIRST.has(a) && !NEVER_REFUSE.has(a);
 }

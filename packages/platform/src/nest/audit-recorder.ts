@@ -76,11 +76,7 @@ export class HttpAuditSink implements AuditMutationSink {
     for (let attempt = 0; attempt <= this.delays.length; attempt += 1) {
       try {
         await recordAuditEventOrThrow(this.config, event);
-        if (this.failing) {
-          this.failing = false;
-          reportDegraded('audit-trail', false);
-          this.logger.log('audit trail reachable again');
-        }
+        this.reachable();
         return;
       } catch (error) {
         last = error;
@@ -97,8 +93,28 @@ export class HttpAuditSink implements AuditMutationSink {
     );
   }
 
-  recordOrThrow(event: AuditEvent): Promise<void> {
-    return recordAuditEventOrThrow(this.config, event);
+  /**
+   * The strict write. It keeps the alarm's books too: a refused money change that never clears the alarm (the
+   * ordinary rows kept succeeding on their retries, so nothing ever turned it off) would stay red until a restart.
+   */
+  async recordOrThrow(event: AuditEvent): Promise<void> {
+    try {
+      await recordAuditEventOrThrow(this.config, event);
+    } catch (error) {
+      this.failing = true;
+      reportDegraded('audit-trail');
+      throw error;
+    }
+    this.reachable();
+  }
+
+  /** The trail answered: whatever raised the alarm is over. */
+  private reachable(): void {
+    reportDegraded('audit-trail', false);
+    if (this.failing) {
+      this.failing = false;
+      this.logger.log('audit trail reachable again');
+    }
   }
 }
 

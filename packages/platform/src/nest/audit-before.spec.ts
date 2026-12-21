@@ -45,6 +45,13 @@ describe('parkAuditBeforeOf', () => {
     // `unit` is not in the patch (undefined), `minimumStock` the row never had.
     expect(before).toEqual({ price: 18000, minimumStock: null });
   });
+
+  it('keeps a date as ISO text, so a voucher\'s old validity survives the depth-one trail', () => {
+    const before = inRequest(() =>
+      parkAuditBeforeOf({ validUntil: new Date('2026-12-31T00:00:00.000Z') }, { validUntil: new Date('2027-01-31T00:00:00.000Z') }),
+    );
+    expect(before).toEqual({ validUntil: '2026-12-31T00:00:00.000Z' });
+  });
 });
 
 describe('parkAuditBeforeRow', () => {

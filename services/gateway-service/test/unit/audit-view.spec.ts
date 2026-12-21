@@ -17,7 +17,12 @@ function harness(over: { windowMs?: number; maxKeys?: number; maxInFlight?: numb
     }),
   };
   const handler = viewAudit({
-    subjectOf: (req) => (req.headers.authorization === 'Bearer good' ? 'u-1' : null),
+    subjectOf: (req) =>
+      req.headers.authorization === 'Bearer good'
+        ? { id: 'u-1' }
+        : req.headers.authorization === 'Bearer customer'
+          ? { id: 'c-1', role: 'CUSTOMER' }
+          : null,
     sink,
     now: () => clock,
     ...over,
@@ -132,6 +137,44 @@ describe('the view recorder', () => {
     expect(recorded).toHaveLength(1);
   });
 
+  it('does not file a customer scrolling the shop, but does file what is theirs and every refusal', async () => {
+    const { recorded, serve } = harness();
+    await serve('/products/api/v1/products', { auth: 'Bearer customer' });
+    await serve('/depots/api/v1/depots/nearby', { auth: 'Bearer customer' });
+    await serve('/vouchers/api/v1/vouchers/available', { auth: 'Bearer customer' });
+    await serve('/crm/api/v1/notifications/me/3f2504e0-4f89-11d3-9a0c-0305e82c3301', { auth: 'Bearer customer' });
+    expect(recorded).toEqual([]);
+    await serve('/orders/api/v1/orders/mine', { auth: 'Bearer customer' });
+    await serve('/products/api/v1/products/admin', { auth: 'Bearer customer', status: 403 });
+    // The same screen for staff is filed: it is a person looking at the shop's data, not a customer shopping.
+    await serve('/products/api/v1/products', { auth: 'Bearer good' });
+    expect(recorded.map((e) => [e.action, e.actorId])).toEqual([
+      ['orders.mine.viewed', 'c-1'],
+      ['products.admin.refused', 'c-1'],
+      ['products.viewed', 'u-1'],
+    ]);
+  });
+
+  it('keeps a secret in the address out of the row, and a long route name in it', async () => {
+    const { recorded, serve } = harness();
+    await serve('/auth/api/v1/invites/Xk3vQp9ZrT2mLw8YbN4cHd7Aj/accept');
+    await serve(`/auth/api/v1/handoff/${'a1b2c3d4'.repeat(8)}`);
+    await serve('/depot/api/v1/price-override-requests');
+    expect(recorded.map((e) => [e.action, (e.metadata as { path: string }).path])).toEqual([
+      ['invites.accept.viewed', '/invites/[token]/accept'],
+      ['handoff.viewed', '/handoff/[token]'],
+      ['price-override-requests.viewed', '/price-override-requests'],
+    ]);
+    expect(JSON.stringify(recorded)).not.toContain('Xk3vQp9ZrT2mLw8YbN4cHd7Aj');
+    expect(JSON.stringify(recorded)).not.toContain('a1b2c3d4a1b2c3d4');
+  });
+
+  it('keeps the status the gateway answered with, whatever a filter in the query says', async () => {
+    const { recorded, serve } = harness();
+    await serve('/orders/api/v1/orders', { query: { status: 'PAID', depotId: 'd-1' } });
+    expect(recorded[0]!.metadata).toMatchObject({ status: 200, depotId: 'd-1', via: 'orders' });
+  });
+
   it('files the same screen once per window per person, and again when the window has passed', async () => {
     const { recorded, serve, tick } = harness();
     for (let i = 0; i < 5; i += 1) await serve('/depot/api/v1/inventory');
@@ -163,7 +206,7 @@ describe('the view recorder', () => {
           }),
       ),
     };
-    const handler = viewAudit({ subjectOf: () => 'u-1', sink: slow, maxInFlight: 1 });
+    const handler = viewAudit({ subjectOf: () => ({ id: 'u-1' }), sink: slow, maxInFlight: 1 });
     const fire = (path: string) => {
       const res = Object.assign(new EventEmitter(), { statusCode: 200, getHeader: () => undefined }) as unknown as Response;
       handler({ method: 'GET', path, originalUrl: path, query: {}, headers: {}, socket: {} } as unknown as Request, res, () => undefined);
@@ -177,7 +220,7 @@ describe('the view recorder', () => {
 
   it('never lets a failing trail, or a request it cannot read, touch the answer', async () => {
     const failing = { record: jest.fn(async () => Promise.reject(new Error('down'))) };
-    const handler = viewAudit({ subjectOf: () => 'u-1', sink: failing });
+    const handler = viewAudit({ subjectOf: () => ({ id: 'u-1' }), sink: failing });
     const res = Object.assign(new EventEmitter(), { statusCode: 200, getHeader: () => undefined }) as unknown as Response;
     const next = jest.fn();
     handler({ method: 'GET', path: '/a/api/v1/one', originalUrl: '/a/api/v1/one', query: {}, headers: {}, socket: {} } as unknown as Request, res, next);
