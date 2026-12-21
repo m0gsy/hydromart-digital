@@ -7,7 +7,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { AuthenticatedUser, getRequestContext, isHrMustRecordFirst } from '@hydromart/platform';
+import { AuthenticatedUser, getRequestContext, isHrMustRecordFirst, refuseFirstEnabled } from '@hydromart/platform';
 import { Request } from 'express';
 import { Observable, from, throwError } from 'rxjs';
 import { catchError, switchMap, tap } from 'rxjs/operators';
@@ -92,7 +92,8 @@ export class AuditInterceptor implements NestInterceptor {
      * rate are written BEFORE they run, and refused (503) when the row cannot be saved: there is never a payroll
      * run with nobody's name on it. Everything else is recorded after, as before, and never refuses anything.
      */
-    const first = isHrMustRecordFirst(action);
+    // AUDIT_REFUSE_FIRST=off is the break-glass: the same rows, written after, never refusing a pay action.
+    const first = refuseFirstEnabled() && isHrMustRecordFirst(action);
     if (!first) return handled();
     return from(
       this.audit.recordFirst(this.row(request, user, action, undefined, submitted, ipAddress, entity, entityId)),

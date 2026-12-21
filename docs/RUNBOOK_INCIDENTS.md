@@ -97,6 +97,20 @@ Service hidup, tapi berjalan tanpa sesuatu yang dibutuhkannya; label `reason` me
   RESOLVED sendiri begitu NEO menjawab lagi. Setelah itu minta karyawan yang tadi gagal daftar wajah (atau
   menghapus data wajahnya) mendaftar lagi. Pesan per percobaan sengaja tidak dikirim (27 Nov 2026).
 - **`region-asset`** (customer-service): `regions.json` tidak terbaca; langkahnya ada di deskripsi alert.
+- **`audit-trail`** (semua service): sebuah service tidak bisa menyimpan catatan aktivitas ke auth-service
+  (auth mati, kunci internal salah/kosong, atau lambat). Gejalanya dua: baris yang gagal ditulis ke log service
+  (`Audit entry "..." was NOT recorded`, dicoba lagi 2 dan 10 detik), dan tindakan UANG (refund, pencairan, harga,
+  voucher, tutup buku, gaji; daftarnya `REFUSE_FIRST` di `packages/platform/src/nest/audit-rules.ts`) dijawab
+  **503 "Catatan aktivitas sedang tidak bisa disimpan, jadi perubahan ini belum dilakukan. Coba lagi sebentar."**
+  dan tidak dilakukan. Penjualan di konter, setoran kurir, absen, dan semua tindakan pelanggan tidak pernah ditolak.
+  Langkah: (1) pulihkan auth-service dulu (`docker compose ps auth`, lalu `docker logs --since 15m hydromart-auth-1`);
+  alert RESOLVED sendiri begitu satu baris berhasil disimpan. (2) Hanya kalau auth tidak bisa pulih cepat dan sebuah
+  refund/pencairan harus jalan sekarang: **tuas darurat** `AUDIT_REFUSE_FIRST=off` untuk service yang bersangkutan,
+  mis. `ENV_SET_BLOCK="AUDIT_REFUSE_FIRST=off" bash scripts/env-set.sh payment payout`. Tindakan uang lalu berjalan dan
+  barisnya ditulis sesudahnya (kalau auth masih mati, hanya tertulis di log service). Kembalikan ke `on`
+  (`ENV_SET_BLOCK="AUDIT_REFUSE_FIRST=on" bash scripts/env-set.sh payment payout`) begitu catatan pulih; log startup
+  service menulis peringatan selama tuas ini `off`. Catatan 4xx dari auth (bukan gangguan) tidak pernah menolak tindakan,
+  hanya menyalakan alert ini.
 
 ## Postgres
 

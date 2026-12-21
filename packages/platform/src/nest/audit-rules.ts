@@ -69,6 +69,16 @@ export function isHrLongKeep(action: string): boolean {
 }
 
 /**
+ * The break-glass for the refuse-first rule. `AUDIT_REFUSE_FIRST=off` in a service's environment makes it record
+ * every action AFTER it ran, as before the trail existed, and raise the alarm when a row cannot be saved, instead of
+ * refusing a money action. For the day the trail itself is what stops a refund or a payout and the fix is not yet
+ * deployed; turn it back on the moment it is (docs/RUNBOOK_INCIDENTS.md). Anything else, unset included, keeps the rule.
+ */
+export function refuseFirstEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.AUDIT_REFUSE_FIRST ?? '').trim().toLowerCase() !== 'off';
+}
+
+/**
  * The HR actions written BEFORE they run (and refused when the row cannot be saved): pay, loans, allowances,
  * bonuses, deductions, HR settings and the employee record that carries the pay rate. Not a refused attempt
  * ("DENIED ...") and not an employee's login account.

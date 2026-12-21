@@ -17,6 +17,7 @@ import {
   isLongKeep,
   kindOfAction,
   mustRecordFirst,
+  refuseFirstEnabled,
 } from './audit-rules';
 
 /*
@@ -210,6 +211,30 @@ describe("hr-service's own trail", () => {
     }
     for (const action of ['DENIED POST payroll/:id/pay', 'POST leave', 'POST attendance/manual', 'POST employees/:id/account', 'PATCH attendance/:id/decide']) {
       expect(isHrMustRecordFirst(action)).toBe(false);
+    }
+  });
+});
+
+describe('the break-glass for the refuse-first rule', () => {
+  it('keeps the rule unless the environment says "off", whatever the case or the spaces', () => {
+    expect(refuseFirstEnabled({})).toBe(true);
+    expect(refuseFirstEnabled({ AUDIT_REFUSE_FIRST: '' })).toBe(true);
+    expect(refuseFirstEnabled({ AUDIT_REFUSE_FIRST: 'on' })).toBe(true);
+    expect(refuseFirstEnabled({ AUDIT_REFUSE_FIRST: 'false' })).toBe(true);
+    expect(refuseFirstEnabled({ AUDIT_REFUSE_FIRST: 'off' })).toBe(false);
+    expect(refuseFirstEnabled({ AUDIT_REFUSE_FIRST: ' OFF ' })).toBe(false);
+  });
+
+  it('reads the process environment when it is not handed one', () => {
+    const saved = process.env.AUDIT_REFUSE_FIRST;
+    try {
+      process.env.AUDIT_REFUSE_FIRST = 'off';
+      expect(refuseFirstEnabled()).toBe(false);
+      delete process.env.AUDIT_REFUSE_FIRST;
+      expect(refuseFirstEnabled()).toBe(true);
+    } finally {
+      if (saved === undefined) delete process.env.AUDIT_REFUSE_FIRST;
+      else process.env.AUDIT_REFUSE_FIRST = saved;
     }
   });
 });
