@@ -38,6 +38,20 @@ describe('AuthAuditMutationSink (CA-2-67)', () => {
     ]);
   });
 
+  it('carries the address, the browser and the kind the recorder knows', async () => {
+    const { entries, sink } = make();
+    await sink.record({
+      action: 'inventory.changed',
+      actorId: 'u-7',
+      ip: '203.0.113.9',
+      userAgent: 'Hydromart/1.23',
+      kind: 'CHANGE',
+    });
+    await sink.record({ action: 'walk-in.quote.created', actorId: 'u-7', kind: 'VIEW' });
+    expect(entries[0]).toMatchObject({ ipAddress: '203.0.113.9', userAgent: 'Hydromart/1.23', kind: 'CHANGE' });
+    expect(entries[1]).toMatchObject({ kind: 'VIEW', ipAddress: null });
+  });
+
   it('keeps a refused change, and a system actor, as they are', async () => {
     const { entries, sink } = make();
     await sink.record({ action: 'staff.invite.created', success: false });

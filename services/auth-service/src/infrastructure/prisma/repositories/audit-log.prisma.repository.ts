@@ -11,13 +11,21 @@ import {
 import { AUDIT_CATEGORIES } from '../../../application/services/audit.service';
 import { PrismaService } from '../prisma.service';
 
+/** Most rows the list will count; the screen shows this number when there are more. */
+const COUNT_CAP = 10_000;
+
 @Injectable()
 export class AuditLogPrismaRepository implements AuditLogRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async deleteOlderThan(cutoff: Date): Promise<number> {
+  async deleteOlderThan(cutoff: Date, longKeepCutoff?: Date): Promise<number> {
     const { count } = await this.prisma.auditLog.deleteMany({
-      where: { createdAt: { lt: cutoff } },
+      where: {
+        OR: [
+          { longKeep: false, createdAt: { lt: cutoff } },
+          ...(longKeepCutoff ? [{ longKeep: true, createdAt: { lt: longKeepCutoff } }] : []),
+        ],
+      },
     });
     return count;
   }
@@ -31,6 +39,8 @@ export class AuditLogPrismaRepository implements AuditLogRepository {
         ipAddress: entry.ipAddress,
         userAgent: entry.userAgent,
         metadata: (entry.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+        ...(entry.kind ? { kind: entry.kind } : {}),
+        ...(entry.longKeep ? { longKeep: true } : {}),
       },
     });
   }
@@ -43,6 +53,7 @@ export class AuditLogPrismaRepository implements AuditLogRepository {
       ...(query.action ? { action: query.action } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.success !== undefined ? { success: query.success } : {}),
+      ...(query.kinds?.length ? { kind: { in: query.kinds } } : {}),
       ...(query.from || query.to
         ? {
             createdAt: {
@@ -64,7 +75,9 @@ export class AuditLogPrismaRepository implements AuditLogRepository {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(query),
       }),
-      this.prisma.auditLog.count({ where }),
+      // The trail grows by the million: counting every match on each page turn would scan the table. Count up to the cap
+      // and stop; past it the screen says "narrow the filter" instead of a number nobody can use.
+      this.prisma.auditLog.count({ where, take: COUNT_CAP + 1 }),
     ]);
 
     // Resolve actor identity in one extra query. The staff set is small, so an
@@ -89,12 +102,14 @@ export class AuditLogPrismaRepository implements AuditLogRepository {
         ipAddress: row.ipAddress,
         userAgent: row.userAgent,
         metadata: (row.metadata ?? null) as Record<string, unknown> | null,
+        kind: row.kind,
+        longKeep: row.longKeep,
         createdAt: row.createdAt,
         actorEmail: actor?.email ?? null,
         actorName: actor?.fullName ?? null,
         actorRole: actor?.role ?? null,
       };
     });
-    return { items, total, nextCursor: nextCursor(rows, query.limit) };
+    return { items, total: Math.min(total, COUNT_CAP), nextCursor: nextCursor(rows, query.limit) };
   }
 }

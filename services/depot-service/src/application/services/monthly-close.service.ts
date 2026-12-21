@@ -7,6 +7,7 @@ import {
   dayStartUtc,
   localDayKey,
   startOfLocalDay,
+  parkAuditBefore,
 } from '@hydromart/platform';
 
 import { DepotConfigService } from '../../config/depot-config.service';
@@ -184,6 +185,16 @@ export class MonthlyCloseService {
     if (existing.reopenedAt) {
       return existing;
     }
+    // The figures that were sealed: reopening a month is how a closed book gets changed.
+    parkAuditBefore({
+      closedBy: existing.closedBy,
+      cashInIdr: existing.cashInIdr,
+      cashOutIdr: existing.cashOutIdr,
+      konterIdr: existing.konterIdr,
+      codDepositedIdr: existing.codDepositedIdr,
+      codExpectedIdr: existing.codExpectedIdr,
+      daysClosed: existing.daysClosed,
+    });
     return this.closes.reopen(depotId, businessMonth, actorId);
   }
 }

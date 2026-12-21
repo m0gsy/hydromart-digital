@@ -290,6 +290,12 @@ jobs:
       - name: Privileged writes reach the audit trail (CA-2-67)
         run: node scripts/check-audit-coverage.mjs
 
+      # The recorder is on in every service that takes writes (a service without it records nothing, and
+      # nothing says so), and the exact list of money actions refused when the trail is down still names
+      # real routes (a renamed route would silently stop being written first).
+      - name: The audit recorder is on everywhere, and its refuse list names real routes
+        run: node scripts/check-audit-rules.mjs
+
       # H-49: a service added to compose without a scrape target is a service no alert
       # can fire about. hr-service was in exactly that state from the day it shipped.
       - name: Prometheus targets match compose

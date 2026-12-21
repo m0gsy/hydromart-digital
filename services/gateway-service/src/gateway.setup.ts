@@ -1,13 +1,16 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 // Deep import, like main.ts: the barrel would pull the JWT guard and @nestjs/jwt. This module
 // needs only @nestjs/common, which the gateway already has.
+import { HttpAuditSink } from '@hydromart/platform/dist/nest/audit-recorder';
+import { reportDegraded } from '@hydromart/platform/dist/nest/metrics';
 import { verifiedExternalCaller } from '@hydromart/platform/dist/nest/external-access';
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
 import helmet from 'helmet';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 
+import { viewAudit } from './audit-view';
 import { GatewayConfigService } from './config/gateway-config.service';
 import { resolveRoute } from './routing/route-table';
 import { atCookieName, createSessionRouter, readCookie } from './routing/session-bff';
@@ -89,7 +92,8 @@ export function foreignOrigin(origin: string | undefined, allowed: readonly stri
 }
 
 /**
- * The `sub` of a token this deployment can prove it signed, or null for anything else.
+ * The `sub` (and the `role`, which the audit trail reads) of a token this deployment can prove it signed, or
+ * null for anything else.
  *
  * Not a full authorisation check and not a substitute for one — each service still
  * verifies for itself. This answers one question: may this caller be trusted to NAME its
@@ -99,14 +103,17 @@ export function foreignOrigin(origin: string | undefined, allowed: readonly stri
  * `alg` is the classic JWT forgery: `none` makes every signature valid, and naming an
  * asymmetric algorithm invites the verifier to check a public key as if it were a secret.
  */
-function verifiedSubject(credential: string, secret: string): string | null {
+export function verifiedClaims(
+  credential: string,
+  secret: string,
+): { sub: string; role?: string } | null {
   const token = credential.startsWith('Bearer ') ? credential.slice(7).trim() : credential.trim();
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [head, body, sig] = parts;
 
   let header: { alg?: unknown };
-  let payload: { sub?: unknown; exp?: unknown };
+  let payload: { sub?: unknown; role?: unknown; exp?: unknown };
   try {
     header = JSON.parse(Buffer.from(head, 'base64url').toString('utf8'));
     payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
@@ -127,7 +134,12 @@ function verifiedSubject(credential: string, secret: string): string | null {
   // login. `exp` is seconds since the epoch (RFC 7519 §4.1.4).
   if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) return null;
 
-  return typeof payload?.sub === 'string' && payload.sub.length > 0 ? payload.sub : null;
+  if (typeof payload?.sub !== 'string' || payload.sub.length === 0) return null;
+  return typeof payload.role === 'string' ? { sub: payload.sub, role: payload.role } : { sub: payload.sub };
+}
+
+export function verifiedSubject(credential: string, secret: string): string | null {
+  return verifiedClaims(credential, secret)?.sub ?? null;
 }
 
 /**
@@ -361,6 +373,40 @@ export function configureGateway(app: INestApplication, config: GatewayConfigSer
       keyGenerator: (req) =>
         rateLimitKey(req, config.accessTokenSecret, secureCookies, config.upstreams().auth),
       skip: (req) => req.path === '/health' || req.path === '/mobile-config',
+    }),
+  );
+
+  /*
+   * Who opened and who downloaded what, and who was refused (the audit trail): every request walks through
+   * here, so this is the one place that can say so for all of them. After the limiter, so a request it
+   * turned away is not a read; it files on `finish` and never holds an answer back.
+   */
+  const auditSink = new HttpAuditSink(
+    {
+      authServiceUrl: config.upstreams().auth,
+      internalServiceKey: process.env.INTERNAL_SERVICE_KEY ?? '',
+    },
+    'gateway-service',
+  );
+  if (!auditSink.configured && config.isProduction) {
+    // Without the key auth-service refuses every row, and the gateway would go on saying nothing about it.
+    new Logger('AuditTrail').error(
+      'gateway-service: INTERNAL_SERVICE_KEY is not set, so NOTHING is recorded about who opens or downloads what',
+    );
+    reportDegraded('audit-trail');
+  }
+  app.use(
+    viewAudit({
+      subjectOf: (req) => {
+        const credential =
+          req.headers.authorization ?? readCookie(req, atCookieName(secureCookies));
+        const claims =
+          credential && config.accessTokenSecret
+            ? verifiedClaims(credential, config.accessTokenSecret)
+            : null;
+        return claims && { id: claims.sub, role: claims.role };
+      },
+      sink: auditSink,
     }),
   );
 

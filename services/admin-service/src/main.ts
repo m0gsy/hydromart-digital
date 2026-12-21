@@ -11,6 +11,7 @@ import {
   httpCapabilityLoader,
   protectDocs,
   startCapabilityRefresh,
+  enableAuditTrail,
 } from '@hydromart/platform';
 
 import { AppModule } from './app.module';
@@ -53,6 +54,8 @@ async function bootstrap(): Promise<void> {
   );
 
   enableMetrics(app, 'admin-service');
+  // Every mutating request is recorded (who, what, from where); money changes are written first.
+  enableAuditTrail(app, 'admin-service');
   await app.listen(config.port, '0.0.0.0');
   logger.log(`admin-service listening on port ${config.port}`, 'Bootstrap');
 }

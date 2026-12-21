@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import { can } from '@hydromart/access';
-import { AuthenticatedUser, assertDepotAccess } from '@hydromart/platform';
+import { AuthenticatedUser, assertDepotAccess, parkAuditBefore } from '@hydromart/platform';
 
 import {
   SettlementAlreadyExistsError,
@@ -376,6 +376,13 @@ export class SettlementService {
     reason: string,
   ): Promise<SettlementRecord> {
     const settlement = await this.pendingCharge(user, id);
+    // The charge that was asked for and refused: who asked, and the shortfall it was meant to cover.
+    parkAuditBefore({
+      chargeRequestedBy: settlement.chargeRequestedBy,
+      expectedAmount: settlement.expectedAmount,
+      depositedAmount: settlement.depositedAmount,
+      chargedToDriver: settlement.chargedToDriver,
+    });
     this.logger.log(
       `Settlement ${id} charge raised by ${settlement.chargeRequestedBy} rejected by ${user.sub}`,
     );

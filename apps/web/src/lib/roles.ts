@@ -19,6 +19,11 @@ export type { Capability };
 // context through 35 call sites.
 let session: { role: string; caps: ReadonlySet<string>; scope?: string } | null = null;
 
+/** The signed-in account's role, or null when nobody is signed in. */
+export function sessionRole(): string | null {
+  return session?.role ?? null;
+}
+
 /** Called by the auth context whenever the signed-in account changes. */
 export function loadSessionCapabilities(
   role: string | null | undefined,

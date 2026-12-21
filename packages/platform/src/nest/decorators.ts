@@ -11,6 +11,16 @@ export const CAPABILITY_KEY = 'capability';
 export const SELF_SCOPED_KEY = 'selfScoped';
 export const MACHINE_CAPABILITY_KEY = 'machineCapability';
 
+export const AUDIT_SELF_RECORDED_KEY = 'auditSelfRecorded';
+
+/**
+ * The handler writes its own, fuller audit row (the IP and browser of a sign-in, a masked phone number, the
+ * figures of a refund), so the global recorder leaves it alone instead of filing a second, thinner one.
+ * The reason is part of the call so a reader of the controller learns why it is not recorded twice.
+ */
+export const AuditSelfRecorded = (reason: string): MethodDecorator & ClassDecorator =>
+  SetMetadata(AUDIT_SELF_RECORDED_KEY, reason);
+
 /** Marks a route public, bypassing the global JWT guard. */
 export const Public = (): MethodDecorator & ClassDecorator => SetMetadata(IS_PUBLIC_KEY, true);
 

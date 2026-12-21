@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { dayStartUtc, localDayKey, startOfLocalMonth } from '@hydromart/platform';
+import { dayStartUtc, localDayKey, startOfLocalMonth, parkAuditBefore } from '@hydromart/platform';
 
 import {
   InsufficientBalanceError,
@@ -434,6 +434,12 @@ export class PayoutService {
       if (outcome.reason === 'NOT_FOUND') throw new WithdrawalNotFoundError();
       throw new WithdrawalNotProcessingError(outcome.status);
     }
+    // For the audit trail: what was waiting, and how much. A payout is money leaving.
+    parkAuditBefore({
+      status: 'PROCESSING',
+      amount: outcome.withdrawal.amount,
+      reference: outcome.withdrawal.reference,
+    });
     this.logger.log(`Withdrawal ${outcome.withdrawal.reference} marked ${status} by ${actorId}`);
     return outcome.withdrawal;
   }

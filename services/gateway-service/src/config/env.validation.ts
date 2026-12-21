@@ -29,6 +29,10 @@ export const envValidationSchema = Joi.object({
   // absent, every caller simply falls back to their IP bucket — coarser than intended, and
   // never bypassable. Availability is the thing to fail open on here, not the ceiling.
   JWT_ACCESS_SECRET: Joi.string().allow('').default(''),
+  // The audit trail: the gateway tells auth-service who opened and downloaded what, and who was refused,
+  // with the same shared key every service uses to call it. Optional on purpose, like the secret above: a
+  // gateway without it still proxies everything and simply records nothing, and never refuses to boot over it.
+  INTERNAL_SERVICE_KEY: Joi.string().allow('').default(''),
   CORS_ALLOWED_ORIGINS: Joi.string().default('http://localhost:3000'),
   RATE_LIMIT_TTL_SECONDS: Joi.number().integer().positive().default(60),
   // Per client per minute (see the `trust proxy` note in gateway.setup.ts — before that

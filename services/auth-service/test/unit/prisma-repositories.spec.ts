@@ -676,7 +676,31 @@ describe('remaining prisma repository paths', () => {
     const repo = new AuditLogPrismaRepository({ auditLog } as unknown as PrismaService);
     const cutoff = new Date('2026-01-01');
     expect(await repo.deleteOlderThan(cutoff)).toBe(12);
-    expect(auditLog.deleteMany).toHaveBeenCalledWith({ where: { createdAt: { lt: cutoff } } });
+    // A money or access row is never swept unless a (ten-year) cutoff for it is given.
+    expect(auditLog.deleteMany).toHaveBeenCalledWith({
+      where: { OR: [{ longKeep: false, createdAt: { lt: cutoff } }] },
+    });
+    const longKeepCutoff = new Date('2016-01-01');
+    await repo.deleteOlderThan(cutoff, longKeepCutoff);
+    expect(auditLog.deleteMany).toHaveBeenLastCalledWith({
+      where: {
+        OR: [
+          { longKeep: false, createdAt: { lt: cutoff } },
+          { longKeep: true, createdAt: { lt: longKeepCutoff } },
+        ],
+      },
+    });
+    await repo.record({
+      customerId: 'u-1',
+      action: 'refunds.approve.requested',
+      success: true,
+      ipAddress: '203.0.113.9',
+      userAgent: 'UA',
+      kind: 'INTENT',
+      longKeep: true,
+    });
+    expect(auditLog.create.mock.calls[0][0].data).toMatchObject({ kind: 'INTENT', longKeep: true });
+    auditLog.create.mockClear();
     await repo.record({
       customerId: null,
       action: 'auth.login.failed',
@@ -685,6 +709,36 @@ describe('remaining prisma repository paths', () => {
       userAgent: null,
     } as never);
     expect(auditLog.create.mock.calls[0][0].data.metadata).toBeUndefined();
+    // Nothing labelled it: the column defaults (CHANGE, two years) apply.
+    expect(auditLog.create.mock.calls[0][0].data).not.toHaveProperty('kind');
+    expect(auditLog.create.mock.calls[0][0].data).not.toHaveProperty('longKeep');
+  });
+
+  it('filters the list by kind', async () => {
+    const auditLog = {
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
+    };
+    const customer = { findMany: jest.fn().mockResolvedValue([]) };
+    const repo = new AuditLogPrismaRepository({ auditLog, customer } as unknown as PrismaService);
+    await repo.list({ page: 1, limit: 20, kinds: ['CHANGE', 'REFUSED'] });
+    expect(auditLog.findMany.mock.calls[0][0].where).toMatchObject({ kind: { in: ['CHANGE', 'REFUSED'] } });
+    await repo.list({ page: 1, limit: 20 });
+    expect(auditLog.findMany.mock.calls[1][0].where).not.toHaveProperty('kind');
+  });
+
+  it('counts at most ten thousand rows, so a page turn never scans the whole trail', async () => {
+    const auditLog = {
+      findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(10_001),
+    };
+    const customer = { findMany: jest.fn().mockResolvedValue([]) };
+    const repo = new AuditLogPrismaRepository({ auditLog, customer } as unknown as PrismaService);
+    const page = await repo.list({ page: 1, limit: 20 });
+    expect(auditLog.count.mock.calls[0][0].take).toBe(10_001);
+    expect(page.total).toBe(10_000);
+    auditLog.count.mockResolvedValue(42);
+    expect((await repo.list({ page: 1, limit: 20 })).total).toBe(42);
   });
 
   it('reads, writes and clears a capability override', async () => {

@@ -7,7 +7,7 @@ import {
   resetExternalKeyStores,
 } from '@hydromart/platform/dist/nest/external-access';
 
-import { rateLimitKey } from '../../src/gateway.setup';
+import { rateLimitKey, verifiedClaims } from '../../src/gateway.setup';
 
 /*
  * L3-SEC-1. The bucket key decides WHO shares a rate-limit counter, and before this it was
@@ -179,5 +179,20 @@ describe('rateLimitKey for an ES256 token (HD-2)', () => {
     const forged = `${es256('n8n').split('.').slice(0, 2).join('.')}.${'A'.repeat(86)}`;
     expect(rateLimitKey(req(`Bearer ${forged}`), SECRET, false, AUTH)).toBe('i:203.0.113.9');
     expect(rateLimitKey(req(`Bearer ${es256('n8n')}`), SECRET)).toBe('i:203.0.113.9');
+  });
+});
+
+describe('verifiedClaims', () => {
+  it('reads the sub and the role of a token this deployment signed, and the sub alone when there is no role', () => {
+    expect(verifiedClaims(sign({ sub: 'u-1', role: 'CUSTOMER', exp: future }), SECRET)).toEqual({ sub: 'u-1', role: 'CUSTOMER' });
+    expect(verifiedClaims(sign({ sub: 'u-1', exp: future }), SECRET)).toEqual({ sub: 'u-1' });
+    expect(verifiedClaims(sign({ sub: 'u-1', role: 7, exp: future }), SECRET)).toEqual({ sub: 'u-1' });
+  });
+
+  it('names nobody for a token with no sub, a forged one, or an expired one', () => {
+    expect(verifiedClaims(sign({ role: 'CUSTOMER', exp: future }), SECRET)).toBeNull();
+    expect(verifiedClaims(sign({ sub: '', exp: future }), SECRET)).toBeNull();
+    expect(verifiedClaims(sign({ sub: 'u-1', role: 'DIREKTUR', exp: future }, 'another-secret-another-secret-12345'), SECRET)).toBeNull();
+    expect(verifiedClaims(sign({ sub: 'u-1', exp: 1 }), SECRET)).toBeNull();
   });
 });

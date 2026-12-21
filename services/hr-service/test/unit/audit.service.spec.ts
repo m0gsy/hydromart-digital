@@ -8,15 +8,19 @@ import {
 
 function build(writeImpl?: (e: AuditWrite) => Promise<void>) {
   let lastFilter: AuditListFilter | undefined;
+  const purged: Array<[Date, Date | undefined]> = [];
   const repo: AuditRepository = {
     write: writeImpl ?? (async () => undefined),
     list: async (filter) => {
       lastFilter = filter;
       return { rows: [{ id: 'a1' } as AuditLog], total: 1 };
     },
-    deleteBefore: async () => 3,
+    deleteBefore: async (cutoff, longKeepCutoff) => {
+      purged.push([cutoff, longKeepCutoff]);
+      return 3;
+    },
   };
-  return { svc: new AuditService(repo), filter: () => lastFilter };
+  return { svc: new AuditService(repo), filter: () => lastFilter, purged };
 }
 
 const entry: AuditWrite = {
@@ -36,7 +40,8 @@ describe('AuditService', () => {
       written.push(e);
     });
     await svc.record(entry);
-    expect(written).toEqual([entry]);
+    // Labelled with its keep: an ordinary row is kept the usual two years.
+    expect(written).toEqual([{ ...entry, longKeep: false }]);
   });
 
   it('swallows a write failure so audit never breaks the request', async () => {
@@ -54,6 +59,35 @@ describe('AuditService', () => {
   it('purges rows older than the cutoff and reports the count', async () => {
     const { svc } = build();
     await expect(svc.purgeOlderThan(new Date('2026-01-01'))).resolves.toEqual({ purged: 3 });
+  });
+
+  it('lets pay rows outlive the policy: ten years, whatever the cutoff says', async () => {
+    const { svc, purged } = build();
+    const cutoff = new Date(Date.now() - 730 * 86_400_000);
+    await svc.purgeOlderThan(cutoff);
+    const [asked, longKeep] = purged[0]!;
+    expect(asked).toEqual(cutoff);
+    expect(Date.now() - longKeep!.getTime()).toBeGreaterThanOrEqual(3650 * 86_400_000 - 1000);
+  });
+
+  it('keeps pay ten years when it records it, and nothing else', async () => {
+    const written: AuditWrite[] = [];
+    const { svc } = build(async (e) => void written.push(e));
+    await svc.record({ ...entry, action: 'POST payroll/:id/approve' });
+    await svc.record({ ...entry, action: 'POST leave' });
+    await svc.recordFirst({ ...entry, action: 'PATCH employees/:id' });
+    expect(written.map((w) => [w.action, w.longKeep])).toEqual([
+      ['POST payroll/:id/approve', true],
+      ['POST leave', false],
+      ['PATCH employees/:id', true],
+    ]);
+  });
+
+  it('recordFirst lets a failed write through, for the one caller that must refuse on it', async () => {
+    const { svc } = build(async () => {
+      throw new Error('db down');
+    });
+    await expect(svc.recordFirst(entry)).rejects.toThrow('db down');
   });
 
   it('translates page/pageSize into skip/take', async () => {

@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser } from '@hydromart/platform';
+import { AuditSelfRecorded, AuthenticatedUser, Can, CurrentUser } from '@hydromart/platform';
 
 import { AccountService } from '../../application/services/account.service';
 import { AuditService } from '../../application/services/audit.service';
@@ -48,8 +48,11 @@ export class AuditController {
       from: query.from ? new Date(query.from) : undefined,
       to: query.to ? new Date(query.to) : undefined,
       success: query.success === undefined ? undefined : query.success === 'true',
+      kinds: query.kind ? query.kind.split(',') : undefined,
+      depotId: query.depotId,
+      type: query.type,
     });
-    return { ...result, items: result.items.map(AuditLogDto.from) };
+    return { ...result, items: result.items.map((i) => AuditLogDto.from(i)) };
   }
 
   // Depot-scoped audit trail (design 8b): a depot operator/manager sees their own
@@ -73,13 +76,16 @@ export class AuditController {
     // the path — one changed UUID and a depot-locked kepala depot was reading another depot's
     // privileged-action trail. Same helper `/auth/staff` and `/auth/drivers` narrow with.
     const depotId = await this.accounts.resolveScopedDepot(user, query.depotId);
+    // A depot sees what was CHANGED at its own depot, never who opened or downloaded what, and not where from:
+    // that is for the director, head office and the super admin (the route above).
     const result = await this.audit.list({
       page: query.page ?? 1,
       limit: query.limit ?? 50,
       depotId,
       type: query.type,
+      kinds: ['CHANGE'],
     });
-    return { ...result, items: result.items.map(AuditLogDto.from) };
+    return { ...result, items: result.items.map((i) => AuditLogDto.from(i, false)) };
   }
 
   // Service-to-service ingest: another service records a privileged action it
@@ -92,6 +98,7 @@ export class AuditController {
   @Post('auth/audit/internal')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Record a cross-service audit event (internal service auth)' })
+  @AuditSelfRecorded('the trail\'s own ingest: it would record itself')
   async ingest(@Body() dto: IngestAuditDto): Promise<{ recorded: boolean }> {
     await this.audit.ingest({
       actorId: dto.actorId ?? null,
@@ -99,6 +106,9 @@ export class AuditController {
       target: dto.target,
       success: dto.success,
       metadata: dto.metadata,
+      kind: dto.kind,
+      ipAddress: dto.ip,
+      userAgent: dto.userAgent,
     });
     return { recorded: true };
   }

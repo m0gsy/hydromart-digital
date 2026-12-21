@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { SelfScoped } from '@hydromart/platform';
+import { AuditSelfRecorded, SelfScoped } from '@hydromart/platform';
 import { Request } from 'express';
 
 import {
@@ -51,6 +51,7 @@ export class ExternalAccessController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Issue a 60-second handoff code for the AI web (PKCE S256)' })
   @ApiOkResponse({ type: HandoffCodeResponseDto })
+  @AuditSelfRecorded('writes auth.handoff.code_issued itself')
   handoffCode(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: HandoffCodeDto,
@@ -65,6 +66,7 @@ export class ExternalAccessController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Exchange a handoff code + PKCE verifier for an AI-web token' })
   @ApiOkResponse({ type: ExternalTokenResponseDto })
+  @AuditSelfRecorded('writes auth.handoff.exchanged / failed itself')
   handoffToken(@Body() dto: HandoffTokenDto, @Req() req: Request): Promise<ExternalTokenResult> {
     return this.external.exchangeHandoffCode(dto.code, dto.codeVerifier, getRequestContext(req), {
       totp: dto.totp,
@@ -79,6 +81,7 @@ export class ExternalAccessController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Issue a machine-account token carrying its closed scopes' })
   @ApiOkResponse({ type: ExternalTokenResponseDto })
+  @AuditSelfRecorded('writes auth.machine.token_issued / failed itself')
   machineToken(@Body() dto: MachineTokenDto, @Req() req: Request): Promise<ExternalTokenResult> {
     return this.external.issueMachineToken(dto.accountId, dto.secret, getRequestContext(req));
   }

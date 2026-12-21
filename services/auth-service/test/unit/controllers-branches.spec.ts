@@ -269,6 +269,26 @@ describe('AuditController delegation', () => {
     expect(audit.list).toHaveBeenLastCalledWith(expect.objectContaining({ success: true }));
   });
 
+  it('lets head office filter by kind, depot and chip', async () => {
+    audit.list.mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 });
+    await controller.list({ kind: 'CHANGE,REFUSED', depotId: 'd-1', type: 'HARGA' });
+    expect(audit.list).toHaveBeenCalledWith(
+      expect.objectContaining({ kinds: ['CHANGE', 'REFUSED'], depotId: 'd-1', type: 'HARGA' }),
+    );
+  });
+
+  it('shows head office where a change came from, and a depot only what was changed at it', async () => {
+    const row = auditItem({ ipAddress: '203.0.113.9', userAgent: 'Hydromart/1.23', kind: 'CHANGE', longKeep: false });
+    audit.list.mockResolvedValue({ items: [row], total: 1, page: 1, limit: 50 });
+    const hq = await controller.list({});
+    expect(hq.items[0]).toMatchObject({ ip: '203.0.113.9', userAgent: 'Hydromart/1.23' });
+
+    const depot = await controller.listForDepot({ depotId: 'depot-1' }, hqUser);
+    // Never who opened or downloaded what, and not where from.
+    expect(audit.list).toHaveBeenLastCalledWith(expect.objectContaining({ kinds: ['CHANGE'] }));
+    expect(depot.items[0]).toMatchObject({ ip: null, userAgent: null });
+  });
+
   it('lists a depot-scoped trail with defaults', async () => {
     audit.list.mockResolvedValue({
       items: [auditItem({ metadata: null })],
@@ -294,6 +314,7 @@ describe('AuditController delegation', () => {
       limit: 10,
       depotId: 'depot-1',
       type: 'depot',
+      kinds: ['CHANGE'],
     });
   });
 
@@ -338,6 +359,20 @@ describe('AuditController delegation', () => {
     });
     expect(result).toEqual({ recorded: true });
     expect(audit.ingest).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'cust-1' }));
+  });
+
+  it('passes the kind, address and browser a service reports on to the trail', async () => {
+    audit.ingest.mockResolvedValue(undefined);
+    await controller.ingest({
+      action: 'refunds.approve.requested',
+      actorId: 'cust-1',
+      kind: 'INTENT',
+      ip: '203.0.113.9',
+      userAgent: 'Hydromart/1.23',
+    });
+    expect(audit.ingest).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'INTENT', ipAddress: '203.0.113.9', userAgent: 'Hydromart/1.23' }),
+    );
   });
 
   it('defaults a null actor for a system event', async () => {

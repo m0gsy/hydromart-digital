@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import type { AccountNameResolver } from '@hydromart/platform';
+import { KEEP_DAYS_LONG, isHrLongKeep, type AccountNameResolver } from '@hydromart/platform';
 
 import { AuditLog } from '../../../prisma/generated/client';
 import { ACCOUNT_NAMES } from '../ports/account-names.port';
@@ -17,10 +17,22 @@ export class AuditService {
     @Optional() @Inject(ACCOUNT_NAMES) private readonly accountNames?: AccountNameResolver,
   ) {}
 
+  private static labelled(entry: AuditWrite): AuditWrite {
+    return { ...entry, longKeep: entry.longKeep ?? isHrLongKeep(entry.action) };
+  }
+
+  /**
+   * Persist an entry BEFORE the money action it trails runs: a failure propagates, so the request is refused
+   * instead of going ahead with nobody's name on it.
+   */
+  async recordFirst(entry: AuditWrite): Promise<void> {
+    await this.repo.write(AuditService.labelled(entry));
+  }
+
   /** Persist an audit entry. Failure must never break the mutating request it trails. */
   async record(entry: AuditWrite): Promise<void> {
     try {
-      await this.repo.write(entry);
+      await this.repo.write(AuditService.labelled(entry));
     } catch (err) {
       this.logger.warn(`audit write failed for ${entry.action} ${entry.entity}: ${String(err)}`);
     }
@@ -33,7 +45,9 @@ export class AuditService {
    * personal data of people who left years ago. Same window, same console.
    */
   async purgeOlderThan(cutoff: Date): Promise<{ purged: number }> {
-    const purged = await this.repo.deleteBefore(cutoff);
+    // Pay rows outlive the policy: ten years, whatever the policy says.
+    const longKeepCutoff = new Date(Math.min(cutoff.getTime(), Date.now() - KEEP_DAYS_LONG * 86_400_000));
+    const purged = await this.repo.deleteBefore(cutoff, longKeepCutoff);
     this.logger.log(`Retention: deleted ${purged} HR audit row(s) before ${cutoff.toISOString()}`);
     return { purged };
   }

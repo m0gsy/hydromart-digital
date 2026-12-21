@@ -5,6 +5,10 @@ export interface AuditLogEntry {
   ipAddress: string | null;
   userAgent: string | null;
   metadata?: Record<string, unknown>;
+  /** CHANGE when absent. */
+  kind?: string;
+  /** Money, price, pay and access: kept ten years. */
+  longKeep?: boolean;
 }
 
 /** Filter for the HQ audit list. Newest-first, paginated. */
@@ -24,6 +28,8 @@ export interface AuditLogQuery {
   to?: Date;
   /** Only successful (true) or only refused/failed (false) actions. */
   success?: boolean;
+  /** Only these kinds of row (CHANGE, INTENT, VIEW, DOWNLOAD, REFUSED, LOGIN). */
+  kinds?: string[];
   /**
    * Opaque keyset cursor — the previous page's `nextCursor`. The audit log is append-only
    * and never stops growing, so an OFFSET deep into it walks everything before it
@@ -45,6 +51,8 @@ export interface AuditLogListItem {
   ipAddress: string | null;
   userAgent: string | null;
   metadata: Record<string, unknown> | null;
+  kind: string;
+  longKeep: boolean;
   createdAt: Date;
   actorEmail: string | null;
   actorName: string | null;
@@ -57,8 +65,11 @@ export interface AuditLogRepository {
    * Retention sweep (M23-21 enforcement): delete rows created strictly before `cutoff`,
    * returning how many went. The trail is append-only in normal operation; this is the
    * one sanctioned deletion path, and admin-service's policy is what drives it.
+   *
+   * A money, price, pay or access row (`longKeep`) goes only past `longKeepCutoff` (ten years), and
+   * with none given it is never deleted. The database refuses an earlier deletion either way.
    */
-  deleteOlderThan(cutoff: Date): Promise<number>;
+  deleteOlderThan(cutoff: Date, longKeepCutoff?: Date): Promise<number>;
   record(entry: AuditLogEntry): Promise<void>;
   /** HQ list: recent entries, newest first, with actor identity resolved. */
   list(

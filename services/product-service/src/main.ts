@@ -9,7 +9,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 
-import { configureDepotScope, enableMetrics, httpCapabilityLoader, httpDepotScopeResolver, protectDocs, startCapabilityRefresh } from '@hydromart/platform';
+import { configureDepotScope, enableMetrics, httpCapabilityLoader, httpDepotScopeResolver, protectDocs, startCapabilityRefresh, enableAuditTrail } from '@hydromart/platform';
 
 import { AppModule } from './app.module';
 import { ProductConfigService } from './config/product-config.service';
@@ -69,6 +69,8 @@ async function bootstrap(): Promise<void> {
   );
 
   enableMetrics(app, 'product-service');
+  // Every mutating request is recorded (who, what, from where); money changes are written first.
+  enableAuditTrail(app, 'product-service');
   await app.listen(config.port, '0.0.0.0');
   logger.log(`product-service listening on port ${config.port}`, 'Bootstrap');
 }

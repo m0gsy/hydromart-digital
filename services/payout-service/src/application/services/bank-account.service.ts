@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { StaleWriteError, assertFresh } from '@hydromart/platform';
+import { StaleWriteError, assertFresh, parkAuditBefore } from '@hydromart/platform';
 
 import { maskAccount } from '../../domain/bank-account';
 import { BankAccountNotPendingError, PayoutDestinationNotVerifiedError } from '../../domain/errors';
@@ -43,6 +43,14 @@ export class PayoutBankAccountService {
   ): Promise<PayoutBankAccountRecord> {
     const existing = await this.accounts.findBySubject(subjectId);
     if (existing) assertFresh(existing.updatedAt, seenUpdatedAt);
+    // Where the money used to go, for the audit trail: the bank and the last four digits, never the number.
+    if (existing) {
+      parkAuditBefore({
+        bankName: existing.bankName,
+        lastFour: existing.accountNumber.slice(-4),
+        status: existing.status,
+      });
+    }
     return this.accounts.upsert({
       subjectId,
       subjectType,

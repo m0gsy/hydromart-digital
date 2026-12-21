@@ -11,6 +11,8 @@ export interface AuditWrite {
   before: unknown;
   after: unknown;
   ip: string | null;
+  /** Pay and its kin: kept ten years. Decided from the action when not given. */
+  longKeep?: boolean;
 }
 
 export interface AuditListFilter {
@@ -24,6 +26,10 @@ export interface AuditListFilter {
 export interface AuditRepository {
   write(entry: AuditWrite): Promise<void>;
   list(filter: AuditListFilter): Promise<{ rows: AuditLog[]; total: number }>;
-  /** HR-2: delete trail rows older than the cutoff. Returns rows deleted. */
-  deleteBefore(cutoff: Date): Promise<number>;
+  /**
+   * HR-2: delete trail rows older than the cutoff. Returns rows deleted. A pay row (`longKeep`) goes only past
+   * `longKeepCutoff` (ten years), and with none given it is never deleted: the database refuses an earlier one,
+   * and one refused row fails the whole statement.
+   */
+  deleteBefore(cutoff: Date, longKeepCutoff?: Date): Promise<number>;
 }

@@ -2207,8 +2207,19 @@ describe('AuditPrismaRepository', () => {
     m(p, 'auditLog').deleteMany.mockResolvedValue({ count: 7 });
     const repo = new AuditPrismaRepository(asService(p));
     await expect(repo.deleteBefore(new Date('2026-01-01'))).resolves.toBe(7);
+    // A pay row is never swept unless a (ten-year) cutoff for it is given: the database refuses it, and one
+    // refused row fails the whole statement.
     expect(m(p, 'auditLog').deleteMany).toHaveBeenCalledWith({
-      where: { at: { lt: new Date('2026-01-01') } },
+      where: { OR: [{ longKeep: false, at: { lt: new Date('2026-01-01') } }] },
+    });
+    await repo.deleteBefore(new Date('2026-01-01'), new Date('2016-01-01'));
+    expect(m(p, 'auditLog').deleteMany).toHaveBeenLastCalledWith({
+      where: {
+        OR: [
+          { longKeep: false, at: { lt: new Date('2026-01-01') } },
+          { longKeep: true, at: { lt: new Date('2016-01-01') } },
+        ],
+      },
     });
   });
 });

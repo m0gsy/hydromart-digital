@@ -22,12 +22,20 @@ export class AuditPrismaRepository implements AuditRepository {
         before: (entry.before ?? Prisma.JsonNull) as Prisma.InputJsonValue,
         after: (entry.after ?? Prisma.JsonNull) as Prisma.InputJsonValue,
         ip: entry.ip,
+        ...(entry.longKeep ? { longKeep: true } : {}),
       },
     });
   }
 
-  async deleteBefore(cutoff: Date): Promise<number> {
-    const { count } = await this.prisma.auditLog.deleteMany({ where: { at: { lt: cutoff } } });
+  async deleteBefore(cutoff: Date, longKeepCutoff?: Date): Promise<number> {
+    const { count } = await this.prisma.auditLog.deleteMany({
+      where: {
+        OR: [
+          { longKeep: false, at: { lt: cutoff } },
+          ...(longKeepCutoff ? [{ longKeep: true, at: { lt: longKeepCutoff } }] : []),
+        ],
+      },
+    });
     return count;
   }
 

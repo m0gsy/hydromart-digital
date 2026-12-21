@@ -25,11 +25,10 @@ export class AuthAuditMutationSink implements AuditMutationSink {
       customerId: event.actorId ?? null,
       action: `auth.${event.action}`,
       success: event.success ?? true,
-      // Not available to an interceptor without re-parsing the request; the actor and
-      // the change itself are what a role grant has to answer for.
-      ipAddress: null,
-      userAgent: null,
+      ipAddress: event.ip ?? null,
+      userAgent: event.userAgent ?? null,
       metadata: { ...(event.metadata ?? {}), ...(event.target ? { target: event.target } : {}) },
+      ...(event.kind ? { kind: event.kind } : {}),
     });
   }
 
@@ -45,6 +44,9 @@ export class AuthAuditMutationSink implements AuditMutationSink {
       target: event.target,
       success: event.success ?? true,
       metadata: event.metadata,
+      ...(event.kind ? { kind: event.kind } : {}),
+      ...(event.ip ? { ipAddress: event.ip } : {}),
+      ...(event.userAgent ? { userAgent: event.userAgent } : {}),
     });
   }
 }

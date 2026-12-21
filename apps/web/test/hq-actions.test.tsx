@@ -68,7 +68,7 @@ describe('hq/audit export', () => {
     expect(String(fileName)).toMatch(/\.xlsx$/);
     // Words and the WIB clock, not the role code and the UTC ISO string.
     expect(body).toEqual([
-      ['Sari', 'Super admin', 'depot-1', 'depot.update', '', formatDateTime(ENTRY.createdAt)],
+      ['Sari', 'Super admin', 'depot-1', 'depot.update', '', formatDateTime(ENTRY.createdAt), 'Perubahan', ''],
     ]);
   });
 
@@ -107,7 +107,7 @@ describe('hq/audit export', () => {
     await user.click(await screen.findByRole('button', { name: /Ekspor|Export/i }));
 
     const [, headers, body] = downloadXlsx.mock.calls[0] ?? [];
-    expect(headers).toEqual(['Pelaku', 'Peran', 'Objek', 'Aksi', 'Perubahan', 'Waktu']);
+    expect(headers).toEqual(['Pelaku', 'Peran', 'Objek', 'Aksi', 'Perubahan', 'Waktu', 'Jenis', 'Dari mana']);
     expect(body).toEqual([
       [
         'Sari',
@@ -116,6 +116,8 @@ describe('hq/audit export', () => {
         'promo.rule.updated',
         'Nama: PB → PB2; Status: Nonaktif → Aktif',
         formatDateTime(ENTRY.createdAt),
+        'Perubahan',
+        '',
       ],
     ]);
   });

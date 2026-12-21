@@ -439,8 +439,10 @@ export class InMemoryAuditLogRepository implements AuditLogRepository {
   public shouldFail = false;
   /** Rows the fake has been asked to delete, so a purge test can assert the cutoff. */
   public purgedBefore: Date | null = null;
-  async deleteOlderThan(cutoff: Date): Promise<number> {
+  public purgedLongKeepBefore: Date | undefined;
+  async deleteOlderThan(cutoff: Date, longKeepCutoff?: Date): Promise<number> {
     this.purgedBefore = cutoff;
+    this.purgedLongKeepBefore = longKeepCutoff;
     return this.entries.length;
   }
   async record(entry: AuditLogEntry): Promise<void> {
@@ -457,6 +459,7 @@ export class InMemoryAuditLogRepository implements AuditLogRepository {
       .filter((e) => !query.action || e.action === query.action)
       .filter((e) => !query.customerId || e.customerId === query.customerId)
       .filter((e) => query.success === undefined || e.success === query.success)
+      .filter((e) => !query.kinds?.length || query.kinds.includes(e.kind ?? 'CHANGE'))
       .filter(
         (e) =>
           !query.depotId ||
@@ -471,6 +474,8 @@ export class InMemoryAuditLogRepository implements AuditLogRepository {
         ipAddress: e.ipAddress,
         userAgent: e.userAgent,
         metadata: (e.metadata ?? null) as Record<string, unknown> | null,
+        kind: e.kind ?? 'CHANGE',
+        longKeep: e.longKeep ?? false,
         createdAt: new Date(),
         actorEmail: null,
         actorName: null,

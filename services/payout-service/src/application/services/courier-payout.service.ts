@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { localHour, addLocalMonths, localMonthKey, startOfLocalMonth } from '@hydromart/platform';
+import { localHour, addLocalMonths, localMonthKey, startOfLocalMonth, parkAuditBefore } from '@hydromart/platform';
 
 import { computeEarning, tiersReached, tiersValid } from '../../domain/courier-earning';
 import {
@@ -368,6 +368,12 @@ export class CourierPayoutService {
       if (outcome.reason === 'NOT_FOUND') throw new WithdrawalNotFoundError();
       throw new WithdrawalNotProcessingError(outcome.status);
     }
+    // For the audit trail: what was waiting, and how much. A cash-out is money leaving.
+    parkAuditBefore({
+      status: 'PROCESSING',
+      amount: outcome.withdrawal.amount,
+      reference: outcome.withdrawal.reference,
+    });
     this.logger.log(
       `Courier withdrawal ${outcome.withdrawal.reference} marked ${status} by ${actorId}`,
     );

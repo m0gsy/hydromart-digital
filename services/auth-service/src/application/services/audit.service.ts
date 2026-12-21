@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { KEEP_DAYS_LONG, isLongKeep, kindOfAction } from '@hydromart/platform';
 
 import { AuditLogEntry, AuditLogListItem, AuditLogRepository } from '../ports/audit-log.repository';
 import { AUTH_TOKENS } from '../tokens';
@@ -77,9 +78,19 @@ export class AuditService {
     @Inject(AUTH_TOKENS.AuditLogRepository) private readonly auditLog: AuditLogRepository,
   ) {}
 
+  /** The kind and the keep of a row nobody has labelled: its action says what it is. */
+  private static labelled(entry: AuditLogEntry): AuditLogEntry {
+    const kind = entry.kind ?? kindOfAction(entry.action);
+    return {
+      ...entry,
+      kind,
+      longKeep: entry.longKeep ?? ((kind === 'CHANGE' || kind === 'INTENT') && isLongKeep(entry.action)),
+    };
+  }
+
   async record(entry: AuditLogEntry): Promise<void> {
     try {
-      await this.auditLog.record(entry);
+      await this.auditLog.record(AuditService.labelled(entry));
     } catch (error) {
       this.logger.error(
         `Failed to persist audit entry "${entry.action}": ${(error as Error).message}`,
@@ -102,6 +113,7 @@ export class AuditService {
     from?: Date;
     to?: Date;
     success?: boolean;
+    kinds?: string[];
     /** Keyset cursor from the previous page's `nextCursor` (audit Q-16). */
     cursor?: string;
   }): Promise<{
@@ -124,6 +136,7 @@ export class AuditService {
       from: input.from,
       to: input.to,
       success: input.success,
+      kinds: input.kinds,
     });
     return { items, total, page, limit, nextCursor };
   }
@@ -134,8 +147,14 @@ export class AuditService {
    * would report "0 deleted" and be indistinguishable from "nothing was due".
    */
   async purgeOlderThan(cutoff: Date): Promise<{ deleted: number }> {
-    const deleted = await this.auditLog.deleteOlderThan(cutoff);
-    this.logger.log(`Purged ${deleted} audit rows older than ${cutoff.toISOString()}`);
+    // Money, price, pay and access rows outlive the policy: ten years, whatever the policy says.
+    const longKeepCutoff = new Date(
+      Math.min(cutoff.getTime(), Date.now() - KEEP_DAYS_LONG * 86_400_000),
+    );
+    const deleted = await this.auditLog.deleteOlderThan(cutoff, longKeepCutoff);
+    this.logger.log(
+      `Purged ${deleted} audit rows older than ${cutoff.toISOString()} (money and access rows: ${longKeepCutoff.toISOString()})`,
+    );
     return { deleted };
   }
 
@@ -152,6 +171,7 @@ export class AuditService {
     ipAddress?: string | null;
     userAgent?: string | null;
     metadata?: Record<string, unknown>;
+    kind?: string;
   }): Promise<void> {
     const metadata =
       input.target != null && input.target !== ''
@@ -159,13 +179,16 @@ export class AuditService {
         : input.metadata;
     // Ingest bypasses record()'s swallow: the caller is a service and should learn
     // if the write failed, so the error propagates to the internal endpoint.
-    await this.auditLog.record({
-      customerId: input.actorId,
-      action: input.action,
-      success: input.success ?? true,
-      ipAddress: input.ipAddress ?? null,
-      userAgent: input.userAgent ?? null,
-      metadata,
-    });
+    await this.auditLog.record(
+      AuditService.labelled({
+        customerId: input.actorId,
+        action: input.action,
+        success: input.success ?? true,
+        ipAddress: input.ipAddress ?? null,
+        userAgent: input.userAgent ?? null,
+        metadata,
+        ...(input.kind ? { kind: input.kind } : {}),
+      }),
+    );
   }
 }
