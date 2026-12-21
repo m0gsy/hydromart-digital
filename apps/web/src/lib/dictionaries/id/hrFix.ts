@@ -635,8 +635,8 @@ export const hrFix = {
     pendingTitle: 'Absen menunggu persetujuan ({count})',
     pendingReason:
       'Terkirim jauh setelah waktu absen sehingga jamnya berasal dari perangkat, atau diambil di luar area semua depot yang jadi tanggung jawabnya. Belum dihitung hadir.',
-    pendingReasonFace:
-      'Atau wajahnya belum bisa diverifikasi karena layanan verifikasi wajah sedang tidak tersedia: buka fotonya sebelum memutuskan.',
+    pendingReasonLongShift:
+      'Atau jarak absen masuk ke absen pulang terlalu panjang untuk satu shift, biasanya karena lupa absen pulang. Buka foto dan cek jamnya sebelum memutuskan.',
     title: 'Absensi',
     correctStatus: 'Koreksi status',
     reject: 'Tolak',

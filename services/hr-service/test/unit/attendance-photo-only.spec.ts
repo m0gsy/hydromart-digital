@@ -29,11 +29,13 @@ function make({ today = null as Attendance | null, stamper = true, config: extra
   const created: Partial<Attendance>[] = [];
   const checkOuts: Record<string, unknown>[] = [];
   const statuses: string[] = [];
+  const reasons: string[] = [];
   const stored: Buffer[] = [];
   const stamps: PhotoStampMeta[] = [];
   const state = { storageKey: 'hr/attendance/stamped.jpg' as string | null, stampFails: false };
   const repo = {
     findByEmployeeAndDate: async () => today,
+    findById: async () => today,
     create: async (data: Partial<Attendance>) => {
       created.push(data);
       return { id: 'a-new', ...data } as Attendance;
@@ -47,7 +49,9 @@ function make({ today = null as Attendance | null, stamper = true, config: extra
       return { ...(today as Attendance), status } as Attendance;
     },
     listAdjustments: async () => [],
-    recordAdjustment: async () => undefined,
+    recordAdjustment: async (entry: { reason: string }) => {
+      reasons.push(entry.reason);
+    },
     countPunches: async () => 197,
   } as unknown as AttendanceRepository;
   const verify = jest.fn();
@@ -56,6 +60,7 @@ function make({ today = null as Attendance | null, stamper = true, config: extra
   const employees = {
     findByAuthSubjectId: async () =>
       ({ id: 'e1', depotId: 'd1', status: 'ACTIVE', fullName: 'Budi', faceConsentAt: null }) as Employee,
+    findById: async () => ({ id: 'e1', depotId: 'd1', status: 'ACTIVE', fullName: 'Budi' }) as Employee,
   } as unknown as EmployeeRepository;
   const config = {
     timeZone: 'Asia/Jakarta',
@@ -86,7 +91,7 @@ function make({ today = null as Attendance | null, stamper = true, config: extra
     repo, verifier, faces, employees, config, storage,
     undefined, undefined, undefined, undefined, undefined, stamper ? stampPort : undefined,
   );
-  return { svc, created, checkOuts, statuses, stored, stamps, state, verify, faces };
+  return { svc, created, checkOuts, statuses, reasons, stored, stamps, state, verify, faces };
 }
 
 describe('photo-only attendance', () => {
@@ -124,6 +129,20 @@ describe('photo-only attendance', () => {
 
     expect(t.stamps[0].takenAt).toEqual(capturedAt);
     expect(t.created[0].status).toBe('PENDING');
+  });
+
+  // 2026-12-21: 23 punches queued through an outage were approved, and every trail read "Wajah belum diverifikasi".
+  it("records HR's decision on a late punch as an offline one: no face was ever to be verified", async () => {
+    const t = make({
+      today: {
+        id: 'a1', employeeId: 'e1', depotId: 'd1', status: 'PENDING', lateMinutes: 0, workingMinutes: null,
+        checkInScore: null, checkInPhotoUrl: 'hr/attendance/stamped.jpg', checkOutScore: null, checkOutPhotoUrl: null,
+      } as unknown as Attendance,
+    });
+    await t.svc.decide(user, 'a1', 'APPROVE');
+
+    expect(t.statuses).toEqual(['PRESENT']);
+    expect(t.reasons).toEqual(['Absen offline: APPROVE']);
   });
 
   it('stores the bare frame rather than lose the punch when it cannot be stamped', async () => {

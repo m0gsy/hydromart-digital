@@ -91,8 +91,9 @@ function useDepotLabel(): (depotId: string | null) => string {
 }
 
 /**
- * Offline punches that synced too late to trust the device clock. They count as nothing —
- * payroll and the attendance report skip them — until HR approves or rejects here.
+ * Punches hr-service held: synced too late to trust the device clock, taken outside every
+ * supervised depot, or a shift too long to be one. They count as nothing — payroll and the
+ * attendance report skip them — until HR approves or rejects here.
  */
 function PendingQueue({ onDecided }: { onDecided: () => void }) {
   const { t } = useT();
@@ -153,9 +154,8 @@ function PendingQueue({ onDecided }: { onDecided: () => void }) {
       <div className="p-3 text-sm font-bold">
         {t('hrFix.attendance.pendingTitle', { count: list.total })}
         <p className="font-normal text-muted">{t('hrFix.attendance.pendingReason')}</p>
-        {/* 2026-11-18: the third reason a punch waits here. Said always: a row it applies to may
-            sit past the first page of the queue. */}
-        <p className="font-normal text-muted">{t('hrFix.attendance.pendingReasonFace')}</p>
+        {/* Said always: a row it applies to may sit past the first page of the queue. */}
+        <p className="font-normal text-muted">{t('hrFix.attendance.pendingReasonLongShift')}</p>
       </div>
       {list.rows.map((a) => (
         <div key={a.id} className="p-3 text-sm">
