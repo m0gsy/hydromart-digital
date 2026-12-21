@@ -65,13 +65,51 @@ async function checkOne(exec, { db, role, time, extra }) {
   return failures;
 }
 
+/**
+ * The other half: a row of the trail is never changed by a service role. auth-service changes none; hr-service
+ * may empty the `before`/`after` snapshots of a departed employee and nothing else.
+ */
+async function checkUpdates(exec) {
+  const failures = [];
+  const clean = (db) =>
+    exec(db, `ALTER TABLE audit_logs DISABLE TRIGGER audit_logs_guard_delete; DELETE FROM audit_logs WHERE "action" = '${TAG}-update'; ALTER TABLE audit_logs ENABLE TRIGGER audit_logs_guard_delete;`);
+  const id = 'a0000000-0000-4000-8000-0000000000b1';
+  for (const { db, role, time, extra } of TABLES) {
+    await clean(db);
+    const seed = await exec(
+      db,
+      `INSERT INTO audit_logs ("id", "action", ${extra[0]}, "${time}", "longKeep") VALUES ('${id}', '${TAG}-update', ${extra[1]}, ${ago(10)}, false)`,
+    );
+    if (!seed.ok) {
+      failures.push(`${db}: could not seed the update-guard row: ${seed.out.trim()}`);
+      continue;
+    }
+    try {
+      const change = (set) => exec(db, `SET ROLE ${role}; UPDATE audit_logs SET ${set} WHERE "id" = '${id}' RETURNING "id"`);
+      const refused = await change(`"action" = 'rewritten'`);
+      if (refused.ok || !refused.out.includes('never changed') && !refused.out.includes('may be scrubbed')) {
+        failures.push(`${db}: changing a row of the trail should be refused, got: ${refused.out.trim()}`);
+      }
+      const when = await change(`"${time}" = ${ago(900)}`);
+      if (when.ok) failures.push(`${db}: moving a row back in time should be refused, got: ${when.out.trim()}`);
+      if (db === 'hydromart_hr') {
+        const scrub = await change(`"before" = NULL, "after" = NULL`);
+        if (!scrub.ok || !scrub.out.includes(id)) failures.push(`${db}: scrubbing the snapshots should be allowed, got: ${scrub.out.trim()}`);
+      }
+    } finally {
+      await clean(db);
+    }
+  }
+  return failures;
+}
+
 /** Returns 0 when the guard holds on both databases, 1 (after printing why) when it does not. */
 export async function checkAuditGuard(
   compose = ['-f', 'docker-compose.yml', '-f', 'docker-compose.test.yml'],
   exec = (db, sql) => psql(compose, db, sql),
 ) {
-  const failures = (await Promise.all(TABLES.map((t) => checkOne(exec, t)))).flat();
+  const failures = [...(await Promise.all(TABLES.map((t) => checkOne(exec, t)))).flat(), ...(await checkUpdates(exec))];
   for (const f of failures) console.error(`audit-guard: ${f}`);
-  if (failures.length === 0) console.log('audit-guard: audit_logs refuses early deletion on auth and hr, and allows it once due');
+  if (failures.length === 0) console.log('audit-guard: audit_logs refuses early deletion and any change on auth and hr (hr may scrub its snapshots), and allows deletion once due');
   return failures.length === 0 ? 0 : 1;
 }
