@@ -109,7 +109,13 @@ export class NotificationService {
     const onRoster = depotId !== null && rolesFor(cap).some((r) => effectiveScope(r) !== 'GLOBAL');
     const local = onRoster && this.depotStaff ? await this.depotStaff.staffIdsForDepot(depotId) : [];
     const above =
-      onRoster && this.overseers ? await this.overseers.overseersOfDepot(depotId).catch(() => []) : [];
+      onRoster && this.overseers
+        ? await this.overseers.overseersOfDepot(depotId).catch((error: unknown) => {
+            // Managers and owners come only from this lookup: say so, or "nobody was told" has no cause.
+            this.logger.warn(`Overseers of depot ${depotId} could not be read: ${(error as Error).message}`);
+            return [] as string[];
+          })
+        : [];
     // SUPER_ADMIN holds every capability; it is nobody's queue, and waking every superuser for
     // every courier's cash would only teach them to mute approvals they do need.
     const networkRoles = rolesFor(cap).filter((r) => r !== 'SUPER_ADMIN' && effectiveScope(r) === 'GLOBAL');

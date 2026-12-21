@@ -51,7 +51,7 @@ describe('NotificationHttpAdapter.notify', () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200 } as Response);
     await new NotificationHttpAdapter(makeConfig()).notify(
       'LEAVE_SUBMITTED',
-      '0811',
+      '081234567890',
       { ...VARS, notFor: 'auth-1' },
       null,
       'depot-1',
@@ -59,11 +59,32 @@ describe('NotificationHttpAdapter.notify', () => {
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toEqual({
       event: 'LEAVE_SUBMITTED',
-      phone: '0811',
+      phone: '081234567890',
       vars: { ...VARS, notFor: 'auth-1' },
       depotId: 'depot-1',
     });
     expect(body).not.toHaveProperty('customerId');
+  });
+
+  it('cleans up the phone a decision row carries, and never lets a hand-typed one hide the request from the people who decide it', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200 } as Response);
+    const adapter = new NotificationHttpAdapter(makeConfig());
+    await adapter.notify('LEAVE_SUBMITTED', '0812-3456 (7890)', VARS, null, 'depot-1');
+    await adapter.notify('LEAVE_SUBMITTED', '+62 812 3456 7890', VARS, null, 'depot-1');
+    await adapter.notify('LEAVE_SUBMITTED', '-', VARS, null, 'depot-1');
+    await adapter.notify('LEAVE_SUBMITTED', 'belum ada', VARS, null, 'depot-1');
+    expect(fetchMock.mock.calls.map(([, opts]) => JSON.parse(opts.body).phone)).toEqual([
+      '081234567890',
+      '+6281234567890',
+      '+620000000000',
+      '+620000000000',
+    ]);
+  });
+
+  it('leaves the phone of a personal notification as it is: that one is dialled', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200 } as Response);
+    await new NotificationHttpAdapter(makeConfig()).notify('LEAVE_APPROVED', '0812-3456-7890', VARS, 'auth-1');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).phone).toBe('0812-3456-7890');
   });
 
   it('carries a dedupe key when the sender gives one, and none otherwise', async () => {
@@ -87,8 +108,8 @@ describe('NotificationHttpAdapter.notify', () => {
 
   it('files a decision for an employee with no depot without a depotId', async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200 } as Response);
-    await new NotificationHttpAdapter(makeConfig()).notify('LEAVE_SUBMITTED', '0811', VARS, null, null);
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ event: 'LEAVE_SUBMITTED', phone: '0811', vars: VARS });
+    await new NotificationHttpAdapter(makeConfig()).notify('LEAVE_SUBMITTED', '081234567890', VARS, null, null);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ event: 'LEAVE_SUBMITTED', phone: '081234567890', vars: VARS });
   });
 
   it('skips silently when the crm url is unset', async () => {

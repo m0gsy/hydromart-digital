@@ -23,7 +23,10 @@ export class ApproverDirectoryHttpAdapter implements ApproverDirectoryPort {
       const chunk = ids.slice(i, i + ApproverDirectoryHttpAdapter.BY_IDS_MAX);
       const rows = await this.post<unknown>('customers/by-ids', { ids: chunk });
       for (const row of Array.isArray(rows) ? rows : []) {
-        const { id, role } = (row ?? {}) as { id?: unknown; role?: unknown };
+        const { id, role, status } = (row ?? {}) as { id?: unknown; role?: unknown; status?: unknown };
+        // A suspended or deleted account is nobody's approver, and nobody's audience: it reads as no account
+        // (as in profileOf), so a person who left the company is not woken with the pay of those who stayed.
+        if (typeof status === 'string' && status !== 'ACTIVE') continue;
         if (typeof id === 'string' && typeof role === 'string') roles.set(id, role);
       }
     }
