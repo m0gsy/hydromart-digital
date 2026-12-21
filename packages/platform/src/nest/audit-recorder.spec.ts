@@ -95,7 +95,7 @@ describe('the global recorder', () => {
       actorId: 'u-1',
       ip: '203.0.113.9',
       userAgent: 'Hydromart/1.23 Android',
-      metadata: { note: 'ok', service: 'order-service', method: 'POST' },
+      metadata: { note: 'ok', audit: { service: 'order-service', method: 'POST' } },
     });
   });
 
@@ -176,6 +176,16 @@ describe('the global recorder', () => {
     ).rejects.toThrow(ForbiddenException);
     await Promise.resolve();
     expect(recorded[0]).toMatchObject({ kind: 'REFUSED', success: false, metadata: { status: 403 } });
+  });
+
+  it('never lets the label of where a row was taken replace a field of the request, or the reverse', async () => {
+    await run(recorder(), post('payments', { body: { method: 'CASH', service: 'express', amount: 5 } }));
+    expect(recorded[0]!.metadata).toMatchObject({
+      method: 'CASH',
+      service: 'express',
+      amount: 5,
+      audit: { service: 'order-service', method: 'POST' },
+    });
   });
 
   it('puts the id of what a write created on its row', async () => {

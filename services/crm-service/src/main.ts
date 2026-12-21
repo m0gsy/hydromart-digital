@@ -55,9 +55,7 @@ async function bootstrap(): Promise<void> {
   );
 
   enableMetrics(app, 'crm-service');
-
   // Every mutating request is recorded (who, what, from where); money changes are written first.
-
   enableAuditTrail(app, 'crm-service');
   await app.listen(config.port, '0.0.0.0');
   logger.log(`crm-service listening on port ${config.port}`, 'Bootstrap');

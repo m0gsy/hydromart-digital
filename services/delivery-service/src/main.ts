@@ -77,9 +77,7 @@ async function bootstrap(): Promise<void> {
   );
 
   enableMetrics(app, 'delivery-service');
-
   // Every mutating request is recorded (who, what, from where); money changes are written first.
-
   enableAuditTrail(app, 'delivery-service');
   await app.listen(config.port, '0.0.0.0');
   logger.log(`delivery-service listening on port ${config.port}`, 'Bootstrap');

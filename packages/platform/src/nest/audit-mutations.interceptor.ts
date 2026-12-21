@@ -233,7 +233,9 @@ export class AuditMutationsInterceptor implements NestInterceptor {
       keepGps: /location|ping|track/i.test(action),
     };
     const where = this.where(req);
-    const labels = this.options.service ? { service: this.options.service, method } : {};
+    // Under one key of its own: a request body can carry a field called `method` (a payment's, a delivery's) and
+    // the label must neither replace it nor be replaced by it.
+    const labels = this.options.service ? { audit: { service: this.options.service, method } } : {};
 
     const metadataNow = (): Record<string, unknown> => {
       const body = redactBody(req.body, redact) ?? {};
