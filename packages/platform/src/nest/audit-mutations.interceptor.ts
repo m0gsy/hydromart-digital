@@ -122,6 +122,8 @@ export function describeRoute(
 /** AAS-09: a list this short, of plain values this short, IS the change, so it is kept whole. */
 const KEEP_ITEMS = 20;
 const KEEP_CHARS = 120;
+/** A longer string is a document, not a change: the row keeps the start of it (and a body can never swell the row past what the trail accepts). */
+const MAX_VALUE_CHARS = 500;
 const isShortPrimitiveList = (v: unknown[]): boolean =>
   v.length <= KEEP_ITEMS &&
   v.every(
@@ -149,7 +151,7 @@ export function redactBody(body: unknown, options: RedactOptions = {}): Record<s
       // "[3 item]": the entry said a list changed and not to what (AAS-09).
       out[k] = Array.isArray(v) ? (isShortPrimitiveList(v) ? v : `[${v.length} item]`) : '[object]';
     } else {
-      out[k] = v;
+      out[k] = typeof v === 'string' && v.length > MAX_VALUE_CHARS ? `${v.slice(0, MAX_VALUE_CHARS)}…` : v;
     }
   }
   return out;

@@ -85,6 +85,12 @@ describe('redactBody (CA-2-67)', () => {
     });
   });
 
+  it('keeps the start of a very long text, not all of it', () => {
+    const out = redactBody({ description: 'x'.repeat(600), short: 'y'.repeat(500) });
+    expect(out?.description).toBe(`${'x'.repeat(500)}…`);
+    expect(out?.short).toBe('y'.repeat(500));
+  });
+
   it('HD-18: keeps a subscriber number (msisdn) out of the trail', () => {
     expect(redactBody({ msisdn: '+628123456789', note: 'x' })).toEqual({ msisdn: '[redacted]', note: 'x' });
   });
