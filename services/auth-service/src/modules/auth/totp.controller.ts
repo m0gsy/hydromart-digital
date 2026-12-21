@@ -11,7 +11,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Can, SelfScoped } from '@hydromart/platform';
+import { AuditSelfRecorded, Can, SelfScoped } from '@hydromart/platform';
 import { Request } from 'express';
 
 import { OtpChallengeResult } from '../../application/results';
@@ -49,6 +49,7 @@ export class TotpController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Start setting up my authenticator: a new secret shown once, and an SMS code' })
   @ApiOkResponse({ type: TotpEnrolmentDto })
+  @AuditSelfRecorded('writes auth.totp.enrolment_started itself')
   startEnrolment(
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: Request,
@@ -61,6 +62,7 @@ export class TotpController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Confirm with the first app code and the SMS code; recovery codes once' })
   @ApiOkResponse({ type: TotpRecoveryCodesDto })
+  @AuditSelfRecorded('writes auth.totp.enrolled / failed itself')
   confirmEnrolment(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: TotpConfirmDto,
@@ -74,6 +76,7 @@ export class TotpController {
   @Delete(':customerId')
   @ApiOperation({ summary: "Reset another person's authenticator (SUPER_ADMIN)" })
   @ApiOkResponse({ type: TotpResetDto })
+  @AuditSelfRecorded('writes auth.totp.reset itself, actor and target')
   reset(
     @CurrentUser() user: AuthenticatedUser,
     @Param('customerId', new ParseUUIDPipe()) customerId: string,

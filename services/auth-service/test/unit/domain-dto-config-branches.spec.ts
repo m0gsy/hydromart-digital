@@ -286,6 +286,8 @@ describe('AuditLogDto.from', () => {
     ipAddress: null,
     userAgent: null,
     metadata,
+    kind: 'CHANGE',
+    longKeep: false,
     createdAt: new Date('2026-01-01T00:00:00Z'),
     actorEmail: null,
     actorName: null,
@@ -294,6 +296,12 @@ describe('AuditLogDto.from', () => {
 
   it('lifts a string target out of metadata', () => {
     expect(AuditLogDto.from(item({ target: 'Depot A' })).target).toBe('Depot A');
+  });
+
+  it("shows head office where a change came from and keeps that off a depot's own screen", () => {
+    const row = { ...item(null), ipAddress: '203.0.113.9', userAgent: 'Hydromart/1.23' };
+    expect(AuditLogDto.from(row)).toMatchObject({ ip: '203.0.113.9', userAgent: 'Hydromart/1.23', kind: 'CHANGE' });
+    expect(AuditLogDto.from(row, false)).toMatchObject({ ip: null, userAgent: null });
   });
 
   it('leaves target null when metadata has none', () => {

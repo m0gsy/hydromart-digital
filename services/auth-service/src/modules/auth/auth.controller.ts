@@ -1,4 +1,5 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { AuditSelfRecorded } from '@hydromart/platform';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 
@@ -36,6 +37,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Register with a phone number and receive a verification code' })
   @ApiOkResponse({ type: OtpChallengeResponseDto })
+  @AuditSelfRecorded('writes auth.register.requested itself')
   async register(@Body() dto: RegisterDto, @Req() req: Request): Promise<OtpChallengeResponseDto> {
     const result = await this.registration.register({
       phone: dto.phone,
@@ -54,6 +56,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify an OTP and receive an authenticated session' })
   @ApiOkResponse({ type: SessionResponseDto })
+  @AuditSelfRecorded('writes auth.otp.verified / auth.otp.failed itself')
   async verifyOtp(@Body() dto: VerifyOtpDto, @Req() req: Request): Promise<SessionResponseDto> {
     const session = await this.otpVerification.verify({
       phone: dto.phone,
@@ -69,6 +72,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Resend the verification code (subject to a cooldown)' })
   @ApiOkResponse({ type: OtpChallengeResponseDto })
+  @AuditSelfRecorded('writes auth.otp.resent itself')
   async resendOtp(
     @Body() dto: ResendOtpDto,
     @Req() req: Request,
@@ -86,6 +90,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Start a phone login by requesting an OTP' })
   @ApiOkResponse({ type: OtpChallengeResponseDto })
+  @AuditSelfRecorded('writes auth.login.* itself, with the address and browser')
   async login(@Body() dto: LoginDto, @Req() req: Request): Promise<OtpChallengeResponseDto> {
     const result = await this.loginService.requestLogin({
       phone: dto.phone,
@@ -105,6 +110,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate a refresh token and receive a new session' })
   @ApiOkResponse({ type: SessionResponseDto })
+  @AuditSelfRecorded('writes auth.token.refreshed / reuse_detected itself')
   async refresh(@Body() dto: RefreshTokenDto, @Req() req: Request): Promise<SessionResponseDto> {
     const session = await this.tokens.refresh({
       refreshToken: dto.refreshToken,

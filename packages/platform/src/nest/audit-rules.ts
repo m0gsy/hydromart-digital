@@ -29,9 +29,13 @@ export const NOT_LONG_KEEP_SOURCE =
 const LONG_KEEP = new RegExp(LONG_KEEP_SOURCE, 'i');
 const NOT_LONG_KEEP = new RegExp(NOT_LONG_KEEP_SOURCE, 'i');
 
-/** True for a money, price, pay or access change: the row is kept ten years, not two. */
+/**
+ * True for a money, price, pay or access change: the row is kept ten years, not two. Everything refused when
+ * the trail is down is kept ten years too, whether or not its name says "money" (a product, a dispute).
+ */
 export function isLongKeep(action: string): boolean {
-  return LONG_KEEP.test(action) && !NOT_LONG_KEEP.test(action);
+  const base = action.replace(/\.requested$/, '');
+  return (LONG_KEEP.test(base) && !NOT_LONG_KEEP.test(base)) || REFUSE_FIRST.has(base);
 }
 
 /**
@@ -43,8 +47,15 @@ const READ_OVER_POST = /[.](quote|identify|simulate|preview|for-orders|by-phone|
 /** A POST that produces a file: the row says who took the data, not who changed it. */
 const DOWNLOAD_OVER_POST = /(^|[.-])(export|export-logs|revenue-export[.]pdf)([.-]|$)/;
 
-/** What kind of row a mutating request makes. */
+/** Sign-in, OTP and token rows: the same two patterns the SQL used to sort the rows already there. */
+export const LOGIN_SOURCE = '^auth\\.(register|otp|login|token|logout|handoff|machine)(\\.|_|$)';
+export const LOGIN_TOTP_SOURCE = '^auth\\.totp\\.(enrolment_started|enrolled|failed|recovery_code_used)$';
+const LOGIN = new RegExp(LOGIN_SOURCE);
+const LOGIN_TOTP = new RegExp(LOGIN_TOTP_SOURCE);
+
+/** What kind of row an action makes. */
 export function kindOfAction(action: string): AuditKind {
+  if (LOGIN.test(action) || LOGIN_TOTP.test(action)) return 'LOGIN';
   if (READ_OVER_POST.test(action)) return 'VIEW';
   if (DOWNLOAD_OVER_POST.test(action)) return 'DOWNLOAD';
   return 'CHANGE';
@@ -52,17 +63,134 @@ export function kindOfAction(action: string): AuditKind {
 
 /**
  * Money and price changes that are REFUSED (503, "try again") when their row cannot be saved first: there
- * must never be a refund, a payout or a new price with nobody's name on it. Listed by the action the
- * request makes, and checked against the real route list by audit-rules.spec.ts.
+ * must never be a refund, a payout or a new price with nobody's name on it.
  *
- * Deliberately a list and not "everything long-kept": the counter keeps selling when the trail is down.
+ * An exact list of the actions `describeRoute` makes of the real routes, read from the controllers on
+ * 21 Dec 2026 (600 mutating routes; these are the money, price, pay and pricing-structure ones, outside
+ * hr-service, which refuses in its own recorder). Exact, not a pattern: a pattern that is a word too wide
+ * would refuse a counter sale. `scripts/check-audit-rules.mjs` fails when an entry names no route any more.
+ *
+ * Deliberately NOT here: the counter keeps selling when the trail is down (the walk-in sale and its payment,
+ * the cashier shift, the courier's cash hand-in), a customer is never refused, and a change of ACCESS raises
+ * an alarm and goes ahead.
  */
-const REFUSE_FIRST: readonly RegExp[] = [];
+export const REFUSE_FIRST: ReadonlySet<string> = new Set([
+  'ai.drafts.price-overrides.created',
+  'approvals.created',
+  'approvals.decide',
+  'cashbook.created',
+  'cashbook.reverse',
+  'cashier-shifts.liability.settle',
+  'commission.schemes.apply.created',
+  'courier-earning-rules.created',
+  'courier-earning-rules.deleted',
+  'courier.expenses.created',
+  'courier.withdrawals.created',
+  'depot-drafts.activate',
+  'depot-fixed-costs.import.created',
+  'depots.changed',
+  'depots.created',
+  'depots.daily-close',
+  'depots.daily-close.reopen',
+  'depots.import.created',
+  'depots.inventory',
+  'depots.inventory.import',
+  'depots.monthly-close',
+  'depots.monthly-close.reopen',
+  'depots.owners',
+  'depots.price-overrides',
+  'depots.price-overrides.import',
+  'depots.pricing.rules',
+  'depots.qris',
+  'expenses.approve',
+  'expenses.reject',
+  'external.partner-bills.generate.created',
+  'inventory.changed',
+  'legal-entities.changed',
+  'legal-entities.created',
+  'legal-entities.depots.created',
+  'legal-entities.depots.deleted',
+  'loyalty.adjust.created',
+  'order-disputes.resolve',
+  'orders.walk-in.void',
+  'partner-bills.approve',
+  'partner-bills.generate.created',
+  'partner-bills.paid',
+  'partner-bills.void',
+  'payments.refund',
+  'payments.refund.approve',
+  'payments.refund.reject',
+  'payout.bank-account.changed',
+  'payout.hq.bank-accounts.reject',
+  'payout.hq.bank-accounts.verify',
+  'payout.hq.courier-withdrawals.failed',
+  'payout.hq.courier-withdrawals.paid',
+  'payout.hq.release-requests.approve',
+  'payout.hq.release-requests.reject',
+  'payout.hq.release.created',
+  'payout.hq.withdrawals.failed',
+  'payout.hq.withdrawals.paid',
+  'payout.withdrawals.created',
+  'price-overrides.approve',
+  'price-overrides.reject',
+  'products.changed',
+  'products.created',
+  'products.deleted',
+  'products.import.created',
+  'promotions.changed',
+  'promotions.created',
+  'promotions.deleted',
+  'promotions.promo-rules.changed',
+  'promotions.promo-rules.created',
+  'promotions.promo-rules.deleted',
+  'resellers.changed',
+  'resellers.created',
+  'resellers.import.created',
+  'rewards.items.changed',
+  'rewards.items.created',
+  'sales-import.created',
+  'settings.changed',
+  'settings.deleted',
+  'settlements.approve-charge',
+  'settlements.dispute',
+  'settlements.reject-charge',
+  'settlements.verify',
+  'system-settings.changed',
+  'tax-settings.changed',
+  'vouchers.changed',
+  'vouchers.created',
+  'vouchers.deleted',
+  'vouchers.grant',
+  'wholesale-tiers.changed',
+  'wholesale-tiers.created',
+  'wholesale-tiers.deleted',
+]);
 
-/** Never refused, whatever else says so: a counter sale and every leg of it, the courier's cash and the depot's floor work. */
-const NEVER_REFUSE: readonly RegExp[] = [];
+/**
+ * Never refused, whatever else says so: a counter sale and every leg of it, and the courier's cash and the
+ * depot's floor work. A guard on top of the list above (a test holds them apart), so one wrong entry added
+ * to that list cannot take the counter down with it.
+ */
+export const NEVER_REFUSE: ReadonlySet<string> = new Set([
+  'orders.walk-in.created',
+  'orders.walk-in.quote.created',
+  'orders.walk-in.identify.created',
+  'orders.checkout.created',
+  'payments.created',
+  'payments.staff.created',
+  'payments.confirm',
+  'payments.fail',
+  'payments.proof',
+  'cashier-shifts.created',
+  'cashier-shifts.close',
+  'driver.settlement.created',
+  'shift-handovers.created',
+  'shift-handovers.sign',
+  'driver.gallon-returns.created',
+  'depots.gallon-issues',
+]);
 
 /** True when the INTENT row must be saved before this action runs (and the action is refused when it cannot be). */
 export function mustRecordFirst(action: string): boolean {
-  return REFUSE_FIRST.some((p) => p.test(action)) && !NEVER_REFUSE.some((p) => p.test(action));
+  return REFUSE_FIRST.has(action) && !NEVER_REFUSE.has(action);
 }

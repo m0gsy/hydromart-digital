@@ -152,8 +152,25 @@ export function redactBody(body: unknown, options: RedactOptions = {}): Record<s
   return out;
 }
 
+/** What the recorder is told about where it runs. All optional: the per-controller use (a service's own sink) passes none. */
+export interface AuditInterceptorOptions {
+  /** The service the recorder runs in: stamped on every row, so a row says where the request was taken. */
+  service?: string;
+  /** A money action whose row cannot be saved first is refused with 503 (the global recorder; the old per-controller use fails open). */
+  refuseFirst?: boolean;
+  /** Which actions are written first. The real list unless a test says otherwise. */
+  mustRecordFirst?: (action: string) => boolean;
+}
+
+export const AUDIT_INTERCEPTOR_OPTIONS = 'AUDIT_INTERCEPTOR_OPTIONS';
+
+const SEEN = '__auditRecorded';
+const AUDIT_REFUSED = 'The audit trail is unavailable, so this change was not made.';
+const AUDIT_RETRY =
+  'Catatan aktivitas sedang tidak bisa disimpan, jadi perubahan ini belum dilakukan. Coba lagi sebentar.';
+
 /**
- * Records every state-changing request on the controllers it is attached to.
+ * Records every state-changing request.
  *
  * CA-2-67: three groups of privileged writes left no trace at all — money settings, role
  * and RBAC-matrix changes, and admin-service's API keys, feature flags, webhooks and
@@ -161,23 +178,31 @@ export function redactBody(body: unknown, options: RedactOptions = {}): Record<s
  * cross-service ingest path it needed had existed since H-29.
  *
  * Why an interceptor and not a call in each handler: the handlers are thin pass-throughs
- * and most of them do not even take `@CurrentUser()`, so hand-placing ~20 calls would mean
+ * and most of them do not even take `@CurrentUser()`, so hand-placing ~400 calls would mean
  * threading an actor through services that have no other use for one — and the next
- * controller somebody adds would silently not be covered. `scripts/check-audit-coverage.mjs`
- * fails the build when a mutating route in a covered service is neither intercepted nor
- * exempted with a written reason, so the coverage is the gate, not a habit.
+ * controller somebody adds would silently not be covered. Installed ONCE per service
+ * (`enableAuditTrail`), so a new controller is covered the day it is written.
  *
- * **Fail-open, like the rest of the trail.** An API key that was already rotated cannot be
- * un-rotated because the record of it did not save. A dropped entry is logged at `error`.
+ * Once per request: the old per-controller instances may still sit under this one, and the first
+ * to see a request marks it, so a row is never filed twice. A handler that writes a fuller row of
+ * its own says so with `@AuditSelfRecorded`. A call from another service (the internal key) is the
+ * caller's own request, already recorded where it started.
  *
- * Reads are ignored: GET traffic is the bulk of every console and a trail nobody can read
- * through is the same as no trail.
+ * Money and price changes (`mustRecordFirst`) are written BEFORE they run, and refused when the trail
+ * is down: there is never a refund with nobody's name on it. Every other write is recorded after, with
+ * retries, and a gap is alarmed. A counter sale is never refused.
+ *
+ * Reads are ignored here: the gateway records who opened and downloaded what.
  */
 @Injectable()
 export class AuditMutationsInterceptor implements NestInterceptor {
   private readonly logger = new Logger(AuditMutationsInterceptor.name);
 
-  constructor(@Optional() @Inject(AUDIT_MUTATION_SINK) private readonly sink?: AuditMutationSink) {}
+  constructor(
+    @Optional() @Inject(AUDIT_MUTATION_SINK) private readonly sink?: AuditMutationSink,
+    @Optional() private readonly reflector?: Reflector,
+    @Optional() @Inject(AUDIT_INTERCEPTOR_OPTIONS) private readonly options: AuditInterceptorOptions = {},
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const req = context.switchToHttp().getRequest();
@@ -185,6 +210,7 @@ export class AuditMutationsInterceptor implements NestInterceptor {
     if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
       return next.handle();
     }
+    if (req?.[SEEN]) return next.handle();
     // HD-2: a change made by the AI web or a machine account is the one case that fails
     // CLOSED. Plan Eksekusi section 4: every such change is recorded with the account type,
     // the workflow and the AI proposal it came from, and if it cannot be recorded it is
@@ -194,89 +220,169 @@ export class AuditMutationsInterceptor implements NestInterceptor {
     if (!this.sink && !via) {
       return next.handle();
     }
+    if (this.selfRecorded(context)) return next.handle();
+    if (req?.headers?.['x-internal-key']) return next.handle();
+    req[SEEN] = true;
 
     const url = String(req.originalUrl ?? req.url ?? '');
     const { action, target } = describeRoute(method, url);
     const actorId: string | null = req.user?.sub ?? null;
-    const body = redactBody(req.body) ?? {};
-    // The depot-scoped audit view filters on a TOP-LEVEL `depotId`. A write addressed by path
-    // (`PATCH /depots/:depotId`) or made by a depot-assigned account carried it only inside
-    // `params` or not at all, so those rows never reached the depot's own screen. Body wins:
-    // it is what the caller said they were acting on.
-    const scope =
-      body.depotId === undefined
-        ? (req.params?.depotId ?? req.user?.depotId ?? undefined)
-        : undefined;
-    const metadata = {
-      ...body,
-      ...(typeof scope === 'string' && scope ? { depotId: scope } : {}),
-      ...(req.params && Object.keys(req.params).length ? { params: req.params } : {}),
-      ...(via
-        ? {
-            via,
-            workflow: headerValue(req, 'x-workflow'),
-            proposalId: headerValue(req, 'x-ai-proposal'),
-            // HD-17: the AI web's suggestion a draft came from; the same id is on the row.
-            suggestionId: headerValue(req, 'x-ai-suggestion-id'),
-          }
-        : {}),
+    const kind = kindOfAction(action);
+    const redact: RedactOptions = {
+      customer: req.user?.role === 'CUSTOMER',
+      keepGps: /location|ping|track/i.test(action),
+    };
+    const where = this.where(req);
+    const labels = this.options.service ? { service: this.options.service, method } : {};
+
+    const metadataNow = (): Record<string, unknown> => {
+      const body = redactBody(req.body, redact) ?? {};
+      // The depot-scoped audit view filters on a TOP-LEVEL `depotId`. A write addressed by path
+      // (`PATCH /depots/:depotId`) or made by a depot-assigned account carried it only inside
+      // `params` or not at all, so those rows never reached the depot's own screen. Body wins:
+      // it is what the caller said they were acting on.
+      const scope =
+        body.depotId === undefined
+          ? (req.params?.depotId ?? req.user?.depotId ?? undefined)
+          : undefined;
+      return {
+        ...body,
+        ...(typeof scope === 'string' && scope ? { depotId: scope } : {}),
+        ...(req.params && Object.keys(req.params).length ? { params: req.params } : {}),
+        ...(via
+          ? {
+              via,
+              workflow: headerValue(req, 'x-workflow'),
+              proposalId: headerValue(req, 'x-ai-proposal'),
+              // HD-17: the AI web's suggestion a draft came from; the same id is on the row.
+              suggestionId: headerValue(req, 'x-ai-suggestion-id'),
+            }
+          : {}),
+        ...labels,
+      };
     };
 
-    const write = (success: boolean, extra?: Record<string, unknown>): void => {
+    const event = (
+      row: { action: string; kind: AuditKind; success: boolean },
+      extra?: Record<string, unknown>,
+    ): AuditEvent => {
       // AAS-09: a handler that read the row it is about to replace parks it on the request
       // (`req.auditBefore`). Read at write time, after the handler ran, and redacted like
       // the body — so a singleton policy change records what it changed FROM.
       const before = redactBody(req.auditBefore);
-      void this.sink!.record({
-        action,
+      return {
+        action: row.action,
         actorId,
         target,
-        success,
-        metadata: { ...metadata, ...(before ? { before } : {}), ...extra },
-      }).catch((err) => {
-        this.logger.error(`audit entry dropped for ${action}: ${(err as Error).message}`);
-      });
+        success: row.success,
+        ...(row.kind !== 'CHANGE' ? { kind: row.kind } : {}),
+        ...where,
+        metadata: { ...metadataNow(), ...(before ? { before } : {}), ...extra },
+      };
+    };
+
+    const write = (success: boolean, extra?: Record<string, unknown>): void => {
+      // A refused request (401/403 from inside a handler) is a REFUSED row, not a failed change.
+      const refused = !success && extra?.status !== undefined && [401, 403].includes(Number(extra.status));
+      void this.sink!
+        .record(event({ action, kind: refused ? 'REFUSED' : kind, success }, extra))
+        .catch((err) => {
+          this.logger.error(`audit entry dropped for ${action}: ${(err as Error).message}`);
+        });
     };
 
     // Deferred, so the handler is not even asked for until the decision to run it is made.
     const handled = defer(() =>
       next.handle().pipe(
         tap({
-          next: () => write(true),
+          next: (body: unknown) => {
+            const id =
+              body && typeof body === 'object' && typeof (body as { id?: unknown }).id === 'string'
+                ? (body as { id: string }).id
+                : undefined;
+            write(true, id ? { createdId: id } : undefined);
+          },
           // A refused change is a decision too — a failed attempt to grant oneself a
           // capability is exactly what this trail exists to show.
-          error: (err: unknown) => write(false, { error: (err as Error)?.message?.slice(0, 200) }),
+          error: (err: unknown) =>
+            write(false, {
+              error: (err as Error)?.message?.slice(0, 200),
+              ...(err instanceof HttpException ? { status: err.getStatus() } : {}),
+            }),
         }),
       ),
     );
-    if (!via) {
-      return handled;
-    }
-    if (!this.sink) {
-      return throwError(() => new ServiceUnavailableException(AUDIT_REFUSED));
-    }
-    return from(
-      this.sink.recordOrThrow({
-        action: `${action}.requested`,
-        actorId,
-        target,
-        success: true,
-        metadata,
-      }),
-    ).pipe(
-      // Placed before switchMap, so it sees only the record: a handler's own error passes.
-      catchError((err: unknown) => {
-        this.logger.error(
-          `audit entry failed, change refused: ${action}: ${(err as Error).message}`,
-        );
+
+    if (via) {
+      if (!this.sink) {
         return throwError(() => new ServiceUnavailableException(AUDIT_REFUSED));
-      }),
-      switchMap(() => handled),
+      }
+      return from(
+        this.sink.recordOrThrow({
+          ...event({ action: `${action}.requested`, kind: 'INTENT', success: true }),
+        }),
+      ).pipe(
+        // Placed before switchMap, so it sees only the record: a handler's own error passes.
+        catchError((err: unknown) => {
+          this.logger.error(
+            `audit entry failed, change refused: ${action}: ${(err as Error).message}`,
+          );
+          return throwError(() => new ServiceUnavailableException(AUDIT_REFUSED));
+        }),
+        switchMap(() => handled),
+      );
+    }
+
+    if (this.options.refuseFirst && kind === 'CHANGE' && (this.options.mustRecordFirst ?? mustRecordFirst)(action)) {
+      return from(
+        this.sink!.recordOrThrow(event({ action: `${action}.requested`, kind: 'INTENT', success: true })),
+      ).pipe(
+        catchError((err: unknown) => {
+          // Only an outage of the trail refuses the change. A 4xx or a missing configuration is our own
+          // fault, which "try again" does not fix: the change goes ahead and the gap is raised.
+          if (err instanceof AuditWriteError && err.retryable) {
+            this.logger.error(`audit trail down, change refused: ${action}: ${err.message}`);
+            reportDegraded('audit-trail');
+            return throwError(
+              () =>
+                new ServiceUnavailableException({
+                  statusCode: 503,
+                  error: 'AUDIT_UNAVAILABLE',
+                  message: AUDIT_RETRY,
+                }),
+            );
+          }
+          this.logger.error(`audit entry for ${action} cannot be written (${(err as Error).message}); change NOT refused`);
+          reportDegraded('audit-trail');
+          return of(undefined);
+        }),
+        switchMap(() => handled),
+      );
+    }
+    return handled;
+  }
+
+  /** A handler (or its controller) that writes its own, fuller row. */
+  private selfRecorded(context: ExecutionContext): boolean {
+    if (!this.reflector) return false;
+    return Boolean(
+      this.reflector.getAllAndOverride(AUDIT_SELF_RECORDED_KEY, [context.getHandler(), context.getClass()]),
     );
   }
-}
 
-const AUDIT_REFUSED = 'The audit trail is unavailable, so this change was not made.';
+  /** Where the request came from: the address and browser as the platform's own helper reads them (a proxy header only behind our own proxy). */
+  private where(req: unknown): { ip?: string; userAgent?: string } {
+    try {
+      const { ipAddress, userAgent } = getRequestContext(req as Parameters<typeof getRequestContext>[0]);
+      return {
+        ...(ipAddress ? { ip: ipAddress } : {}),
+        ...(userAgent ? { userAgent: String(userAgent) } : {}),
+      };
+    } catch {
+      return {};
+    }
+  }
+}
 
 /** A caller-supplied label for the trail: one string, trimmed, bounded. */
 function headerValue(req: { headers?: Record<string, unknown> }, name: string): string | null {

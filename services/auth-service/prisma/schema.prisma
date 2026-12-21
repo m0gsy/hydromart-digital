@@ -207,6 +207,10 @@ model AuditLog {
   userAgent  String?
   /// Non-sensitive structured context (never store secrets/PII beyond identifiers).
   metadata   Json?
+  /// CHANGE | INTENT | VIEW | DOWNLOAD | REFUSED | LOGIN (see @hydromart/platform audit-rules).
+  kind       String   @default("CHANGE")
+  /// Money, price, pay and access rows: kept 3650 days, the rest 730 (the database refuses earlier deletion).
+  longKeep   Boolean  @default(false)
   createdAt  DateTime @default(now())
 
   @@index([customerId])

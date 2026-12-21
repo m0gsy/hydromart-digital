@@ -110,14 +110,27 @@ export {
   SELF_SCOPED_KEY,
   MachineCan,
   MACHINE_CAPABILITY_KEY,
+  AuditSelfRecorded,
+  AUDIT_SELF_RECORDED_KEY,
 } from './nest/decorators';
 export { assertCapability } from './nest/capability';
 export {
   recordAuditEvent,
   recordAuditEventOrThrow,
+  AuditWriteError,
   type AuditEvent,
   type AuditTrailConfig,
 } from './nest/audit-trail';
+export {
+  AUDIT_KINDS,
+  KEEP_DAYS,
+  KEEP_DAYS_LONG,
+  isLongKeep,
+  kindOfAction,
+  mustRecordFirst,
+  type AuditKind,
+} from './nest/audit-rules';
+export { HttpAuditSink, enableAuditTrail } from './nest/audit-recorder';
 export {
   AuditMutationsInterceptor,
   AUDIT_MUTATION_SINK,

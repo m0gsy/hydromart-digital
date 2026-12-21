@@ -6,7 +6,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 
-import { configureDepotScope, enableMetrics, httpCapabilityLoader, httpDepotScopeResolver, protectDocs, startCapabilityRefresh } from '@hydromart/platform';
+import { configureDepotScope, enableMetrics, httpCapabilityLoader, httpDepotScopeResolver, protectDocs, startCapabilityRefresh, enableAuditTrail } from '@hydromart/platform';
 
 import { AppModule } from './app.module';
 import { ForecastConfigService } from './config/forecast-config.service';
@@ -54,6 +54,10 @@ async function bootstrap(): Promise<void> {
   );
 
   enableMetrics(app, 'forecast-service');
+
+  // Every mutating request is recorded (who, what, from where); money changes are written first.
+
+  enableAuditTrail(app, 'forecast-service');
   await app.listen(config.port, '0.0.0.0');
   logger.log(`forecast-service listening on port ${config.port}`, 'Bootstrap');
 }

@@ -15,6 +15,8 @@ import {
   httpDepotScopeResolver,
   protectDocs,
   startCapabilityRefresh,
+  AUDIT_MUTATION_SINK,
+  enableAuditTrail,
 } from '@hydromart/platform';
 
 import { AppModule } from './app.module';
@@ -88,6 +90,8 @@ async function bootstrap(): Promise<void> {
   }
 
   enableMetrics(app, 'auth-service');
+  // Every mutating request is recorded; auth-service writes its own table directly instead of posting to itself.
+  enableAuditTrail(app, 'auth-service', { sink: app.get(AUDIT_MUTATION_SINK, { strict: false }) });
   await app.listen(config.port, '0.0.0.0');
   logger.log(`auth-service listening on port ${config.port}`, 'Bootstrap');
 }

@@ -9,10 +9,13 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
+
+import { AUDIT_KINDS } from '@hydromart/platform';
 
 import { AuditLogListItem } from '../../../application/ports/audit-log.repository';
 import { AUDIT_CATEGORIES } from '../../../application/services/audit.service';
@@ -71,6 +74,26 @@ export class AuditQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   success?: string;
+
+  @ApiPropertyOptional({
+    description: 'Comma-separated kinds of row: CHANGE, INTENT, VIEW, DOWNLOAD, REFUSED, LOGIN.',
+    example: 'CHANGE,REFUSED',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z]+(,[A-Z]+){0,5}$/)
+  @MaxLength(60)
+  kind?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Only rows that name this depot.' })
+  @IsOptional()
+  @IsUUID()
+  depotId?: string;
+
+  @ApiPropertyOptional({ enum: AUDIT_CATEGORY_KEYS, description: 'Category chip filter.' })
+  @IsOptional()
+  @IsIn(AUDIT_CATEGORY_KEYS)
+  type?: string;
 }
 
 /** Depot-scoped audit list (design 8b). depotId is required; type is a category chip. */
@@ -133,6 +156,23 @@ export class IngestAuditDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ enum: AUDIT_KINDS, description: 'What sort of row this is; CHANGE when absent.' })
+  @IsOptional()
+  @IsIn([...AUDIT_KINDS])
+  kind?: string;
+
+  @ApiPropertyOptional({ description: 'The caller address as the sending service saw it.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  ip?: string;
+
+  @ApiPropertyOptional({ description: 'The caller browser or app as the sending service saw it.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  userAgent?: string;
 }
 
 export class AuditLogDto {
@@ -145,9 +185,14 @@ export class AuditLogDto {
   @ApiProperty({ nullable: true }) target!: string | null;
   @ApiProperty() success!: boolean;
   @ApiProperty({ nullable: true, type: Object }) metadata!: Record<string, unknown> | null;
+  @ApiProperty({ enum: AUDIT_KINDS }) kind!: string;
+  @ApiProperty() longKeep!: boolean;
+  @ApiProperty({ nullable: true }) ip!: string | null;
+  @ApiProperty({ nullable: true }) userAgent!: string | null;
   @ApiProperty() createdAt!: string;
 
-  static from(item: AuditLogListItem): AuditLogDto {
+  /** `withDevice`: head office reads where a change came from; a depot's own screen does not. */
+  static from(item: AuditLogListItem, withDevice = true): AuditLogDto {
     const target =
       item.metadata && typeof item.metadata.target === 'string' ? item.metadata.target : null;
     return {
@@ -160,6 +205,10 @@ export class AuditLogDto {
       target,
       success: item.success,
       metadata: item.metadata,
+      kind: item.kind,
+      longKeep: item.longKeep,
+      ip: withDevice ? item.ipAddress : null,
+      userAgent: withDevice ? item.userAgent : null,
       createdAt: item.createdAt.toISOString(),
     };
   }

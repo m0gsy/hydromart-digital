@@ -15,9 +15,14 @@ import { PrismaService } from '../prisma.service';
 export class AuditLogPrismaRepository implements AuditLogRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async deleteOlderThan(cutoff: Date): Promise<number> {
+  async deleteOlderThan(cutoff: Date, longKeepCutoff?: Date): Promise<number> {
     const { count } = await this.prisma.auditLog.deleteMany({
-      where: { createdAt: { lt: cutoff } },
+      where: {
+        OR: [
+          { longKeep: false, createdAt: { lt: cutoff } },
+          ...(longKeepCutoff ? [{ longKeep: true, createdAt: { lt: longKeepCutoff } }] : []),
+        ],
+      },
     });
     return count;
   }
@@ -31,6 +36,8 @@ export class AuditLogPrismaRepository implements AuditLogRepository {
         ipAddress: entry.ipAddress,
         userAgent: entry.userAgent,
         metadata: (entry.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+        ...(entry.kind ? { kind: entry.kind } : {}),
+        ...(entry.longKeep ? { longKeep: true } : {}),
       },
     });
   }
@@ -43,6 +50,7 @@ export class AuditLogPrismaRepository implements AuditLogRepository {
       ...(query.action ? { action: query.action } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(query.success !== undefined ? { success: query.success } : {}),
+      ...(query.kinds?.length ? { kind: { in: query.kinds } } : {}),
       ...(query.from || query.to
         ? {
             createdAt: {
@@ -89,6 +97,8 @@ export class AuditLogPrismaRepository implements AuditLogRepository {
         ipAddress: row.ipAddress,
         userAgent: row.userAgent,
         metadata: (row.metadata ?? null) as Record<string, unknown> | null,
+        kind: row.kind,
+        longKeep: row.longKeep,
         createdAt: row.createdAt,
         actorEmail: actor?.email ?? null,
         actorName: actor?.fullName ?? null,

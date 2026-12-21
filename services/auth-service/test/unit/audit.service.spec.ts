@@ -138,7 +138,78 @@ describe('AuditService', () => {
   });
 });
 
+describe('AuditService: what kind of row, and how long it is kept', () => {
+  const entry = (action: string, over: Record<string, unknown> = {}) => ({
+    customerId: 'u-1',
+    action,
+    success: true,
+    ipAddress: null,
+    userAgent: null,
+    ...over,
+  });
+
+  it('files a sign-in as LOGIN and a money change as a ten-year row', async () => {
+    const repo = new InMemoryAuditLogRepository();
+    const service = new AuditService(repo);
+    await service.record(entry('auth.login.succeeded'));
+    await service.record(entry('auth.access.matrix.changed'));
+    await service.record(entry('orders.notes'));
+    expect(repo.entries.map((e) => [e.kind, e.longKeep])).toEqual([
+      ['LOGIN', false],
+      ['CHANGE', true],
+      ['CHANGE', false],
+    ]);
+  });
+
+  it('keeps the kind a service names, and never keeps a view or a download ten years', async () => {
+    const repo = new InMemoryAuditLogRepository();
+    const service = new AuditService(repo);
+    await service.ingest({ actorId: 'u-1', action: 'inventory.changed.requested', kind: 'INTENT' });
+    await service.ingest({ actorId: 'u-1', action: 'payments.export', kind: 'DOWNLOAD' });
+    await service.ingest({ actorId: 'u-1', action: 'dashboard.money', kind: 'VIEW' });
+    expect(repo.entries.map((e) => [e.kind, e.longKeep])).toEqual([
+      ['INTENT', true],
+      ['DOWNLOAD', false],
+      ['VIEW', false],
+    ]);
+  });
+
+  it('carries the address and browser of a row a service filed', async () => {
+    const repo = new InMemoryAuditLogRepository();
+    await new AuditService(repo).ingest({
+      actorId: 'u-1',
+      action: 'refunds.approve',
+      ipAddress: '203.0.113.9',
+      userAgent: 'Hydromart/1.23',
+    });
+    expect(repo.entries[0]).toMatchObject({ ipAddress: '203.0.113.9', userAgent: 'Hydromart/1.23' });
+  });
+
+  it('lists only the kinds asked for', async () => {
+    const repo = new InMemoryAuditLogRepository();
+    const service = new AuditService(repo);
+    await service.record(entry('auth.login.succeeded'));
+    await service.record(entry('orders.notes'));
+    const only = await service.list({ page: 1, limit: 10, kinds: ['CHANGE'] });
+    expect(only.items.map((i) => i.action)).toEqual(['orders.notes']);
+  });
+});
+
 describe('AuditService.purgeOlderThan (retention enforcement)', () => {
+  it('lets money and access rows outlive the policy: ten years, whatever the cutoff says', async () => {
+    const repo = new InMemoryAuditLogRepository();
+    const service = new AuditService(repo);
+    const cutoff = new Date(Date.now() - 730 * 86_400_000);
+    await service.purgeOlderThan(cutoff);
+    expect(repo.purgedBefore).toEqual(cutoff);
+    const longKeep = repo.purgedLongKeepBefore!;
+    expect(Date.now() - longKeep.getTime()).toBeGreaterThanOrEqual(3650 * 86_400_000 - 1000);
+    // A policy that keeps longer than ten years is never overruled in the other direction.
+    const old = new Date(Date.now() - 4000 * 86_400_000);
+    await service.purgeOlderThan(old);
+    expect(repo.purgedLongKeepBefore).toEqual(old);
+  });
+
   it('passes the cutoff straight to the repository and reports the count', async () => {
     const repo = new InMemoryAuditLogRepository();
     await repo.record({
