@@ -1,6 +1,6 @@
 import { CallHandler, ExecutionContext, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { firstValueFrom, of, switchMap, throwError } from 'rxjs';
 
 import { enableAuditTrail, HttpAuditSink } from './audit-recorder';
 import { AuditMutationsInterceptor, redactBody } from './audit-mutations.interceptor';
@@ -358,3 +358,42 @@ describe('enableAuditTrail', () => {
   });
 });
 
+
+describe('what a handler says it is replacing', () => {
+  it('lands on the row as `before`, from the service that reads the old value, without the request threaded through', async () => {
+    const recorded: AuditEvent[] = [];
+    const sink = {
+      record: jest.fn(async (e: AuditEvent) => void recorded.push(e)),
+      recordOrThrow: jest.fn(async () => undefined),
+    };
+    const interceptor = new AuditMutationsInterceptor(sink, new Reflector(), { service: 'depot-service' });
+    const { parkAuditBefore } = await import('./audit-before');
+    const req = post('inventory/12', {
+      method: 'PATCH',
+      body: { price: 20000 },
+    });
+    await firstValueFrom(
+      interceptor.intercept(ctx(req), {
+        handle: () =>
+          of('ok').pipe(
+            // The old price is read somewhere down the call, asynchronously, as in a service.
+            switchMap(async (v) => {
+              await new Promise((r) => setImmediate(r));
+              parkAuditBefore({ price: 18000, name: 'Galon', bankAccount: '123' });
+              return v;
+            }),
+          ),
+      }),
+    );
+    await Promise.resolve();
+    expect(recorded[0]!.metadata).toMatchObject({
+      price: 20000,
+      before: { price: 18000, name: 'Galon', bankAccount: '[redacted]' },
+    });
+  });
+
+  it('does nothing, quietly, outside a request', async () => {
+    const { parkAuditBefore } = await import('./audit-before');
+    expect(() => parkAuditBefore({ price: 1 })).not.toThrow();
+  });
+});

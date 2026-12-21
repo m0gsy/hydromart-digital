@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 
-import { Role } from '@hydromart/platform';
+import { Role, parkAuditBefore } from '@hydromart/platform';
 
 import { HIERARCHY_REPOSITORY, HierarchyRepository } from '../ports/hierarchy.repository';
 
@@ -123,11 +123,14 @@ export class HierarchyService {
       }
       cursor = next;
     }
+    // Who it was before, for the audit trail: the reporting line decides who approves what.
+    parkAuditBefore({ superiorId: await this.repo.superiorOf(staffId) });
     await this.repo.setSuperior(staffId, superiorId, actorId);
   }
 
-  clearSuperior(staffId: string): Promise<void> {
-    return this.repo.clearSuperior(staffId);
+  async clearSuperior(staffId: string): Promise<void> {
+    parkAuditBefore({ superiorId: await this.repo.superiorOf(staffId) });
+    await this.repo.clearSuperior(staffId);
   }
 
   grantDepot(staffId: string, depotId: string, actorId: string | null): Promise<void> {

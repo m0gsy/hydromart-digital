@@ -133,6 +133,7 @@ export {
   type AuditKind,
 } from './nest/audit-rules';
 export { HttpAuditSink, enableAuditTrail } from './nest/audit-recorder';
+export { parkAuditBefore, parkAuditBeforeOf, parkAuditBeforeRow } from './nest/audit-before';
 export {
   AuditMutationsInterceptor,
   AUDIT_MUTATION_SINK,

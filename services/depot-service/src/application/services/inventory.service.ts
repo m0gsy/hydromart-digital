@@ -7,6 +7,7 @@ import {
   ImportSummary,
   assertDepotAccess,
   runImport,
+  parkAuditBeforeOf,
 } from '@hydromart/platform';
 
 import {
@@ -465,6 +466,8 @@ export class InventoryService {
     user?: AuthenticatedUser,
   ): Promise<ItemView> {
     const item = await this.require(itemId, user);
+    // What this replaces, for the audit trail: the old selling price is half of "the price changed".
+    parkAuditBeforeOf(item, patch);
     if (patch.sellPrice !== undefined) {
       await this.assertDirectPrice(
         item.depotId,

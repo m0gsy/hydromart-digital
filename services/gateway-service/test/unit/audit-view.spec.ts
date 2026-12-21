@@ -35,6 +35,8 @@ function harness(over: { windowMs?: number; maxKeys?: number; maxInFlight?: numb
     const req = {
       method: o.method ?? 'GET',
       path,
+      // The proxy rewrites `path` (the service segment goes) before the answer; `originalUrl` keeps what was asked.
+      originalUrl: `${path}?x=1`,
       query: o.query ?? {},
       headers: { authorization: o.auth ?? 'Bearer good', 'user-agent': 'Hydromart/1.23', 'x-forwarded-for': '203.0.113.9' },
       socket: { remoteAddress: '10.0.0.5' },
@@ -83,6 +85,12 @@ describe('the view recorder', () => {
     });
     // A search term is never kept.
     expect(JSON.stringify(recorded[0])).not.toContain('budi');
+  });
+
+  it('names a path with nothing but ids by its service, and says nothing it does not know', async () => {
+    const { recorded, serve } = harness();
+    await serve('/orders/api/v1/12');
+    expect(recorded[0]).toMatchObject({ action: 'orders.viewed', target: '12' });
   });
 
   it('files an attachment as a DOWNLOAD', async () => {
@@ -158,7 +166,7 @@ describe('the view recorder', () => {
     const handler = viewAudit({ subjectOf: () => 'u-1', sink: slow, maxInFlight: 1 });
     const fire = (path: string) => {
       const res = Object.assign(new EventEmitter(), { statusCode: 200, getHeader: () => undefined }) as unknown as Response;
-      handler({ method: 'GET', path, query: {}, headers: {}, socket: {} } as unknown as Request, res, () => undefined);
+      handler({ method: 'GET', path, originalUrl: path, query: {}, headers: {}, socket: {} } as unknown as Request, res, () => undefined);
       res.emit('finish');
     };
     fire('/a/api/v1/one');
@@ -172,7 +180,7 @@ describe('the view recorder', () => {
     const handler = viewAudit({ subjectOf: () => 'u-1', sink: failing });
     const res = Object.assign(new EventEmitter(), { statusCode: 200, getHeader: () => undefined }) as unknown as Response;
     const next = jest.fn();
-    handler({ method: 'GET', path: '/a/api/v1/one', query: {}, headers: {}, socket: {} } as unknown as Request, res, next);
+    handler({ method: 'GET', path: '/a/api/v1/one', originalUrl: '/a/api/v1/one', query: {}, headers: {}, socket: {} } as unknown as Request, res, next);
     expect(() => res.emit('finish')).not.toThrow();
     await Promise.resolve();
     await Promise.resolve();
@@ -186,7 +194,7 @@ describe('the view recorder', () => {
       sink: failing,
     });
     const res2 = Object.assign(new EventEmitter(), { statusCode: 200, getHeader: () => undefined }) as unknown as Response;
-    throwing({ method: 'GET', path: '/a/api/v1/two', query: {}, headers: {}, socket: {} } as unknown as Request, res2, () => undefined);
+    throwing({ method: 'GET', path: '/a/api/v1/two', originalUrl: '/a/api/v1/two', query: {}, headers: {}, socket: {} } as unknown as Request, res2, () => undefined);
     expect(() => res2.emit('finish')).not.toThrow();
   });
 });

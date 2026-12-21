@@ -12,6 +12,8 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Observable, catchError, defer, from, of, switchMap, tap, throwError } from 'rxjs';
 
+import { AuditBeforeStore, auditBeforeStorage } from './audit-before';
+
 import { getRequestContext } from '../http/request-context';
 import { type AuditKind, kindOfAction, mustRecordFirst } from './audit-rules';
 import { AuditEvent, AuditWriteError } from './audit-trail';
@@ -233,6 +235,8 @@ export class AuditMutationsInterceptor implements NestInterceptor {
       keepGps: /location|ping|track/i.test(action),
     };
     const where = this.where(req);
+    // What the handler says it is replacing (`parkAuditBefore`), read when the row is written.
+    const parked: AuditBeforeStore = {};
     // Under one key of its own: a request body can carry a field called `method` (a payment's, a delivery's) and
     // the label must neither replace it nor be replaced by it.
     const labels = this.options.service ? { audit: { service: this.options.service, method } } : {};
@@ -271,7 +275,7 @@ export class AuditMutationsInterceptor implements NestInterceptor {
       // AAS-09: a handler that read the row it is about to replace parks it on the request
       // (`req.auditBefore`). Read at write time, after the handler ran, and redacted like
       // the body — so a singleton policy change records what it changed FROM.
-      const before = redactBody(req.auditBefore);
+      const before = redactBody(req.auditBefore ?? parked.before);
       return {
         action: row.action,
         actorId,
@@ -295,7 +299,11 @@ export class AuditMutationsInterceptor implements NestInterceptor {
 
     // Deferred, so the handler is not even asked for until the decision to run it is made.
     const handled = defer(() =>
-      next.handle().pipe(
+      // Subscribed INSIDE the store: the handler starts on subscribe, and a store entered before that
+      // would not be the one it runs in.
+      new Observable<unknown>((subscriber) =>
+        auditBeforeStorage.run(parked, () => next.handle().subscribe(subscriber)),
+      ).pipe(
         tap({
           next: (body: unknown) => {
             const id =

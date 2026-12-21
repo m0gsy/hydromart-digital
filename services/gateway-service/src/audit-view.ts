@@ -97,7 +97,8 @@ export function viewAudit(options: ViewAuditOptions): RequestHandler {
     const refused = status === 403;
     if (!(read && status >= 200 && status < 300) && !refused) return;
 
-    const parts = splitPath(req.path);
+    // `originalUrl`, not `path`: the proxy rewrites the path (it drops the service segment) before the answer.
+    const parts = splitPath((req.originalUrl ?? req.path).split('?')[0]!);
     if (!parts) return;
     if (QUIET.some((q) => q.test(parts.rest))) return;
     const actor = options.subjectOf(req);

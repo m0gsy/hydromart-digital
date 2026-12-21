@@ -5,6 +5,7 @@ import {
   addLocalDays,
   assertDepotAccess,
   dayStartUtc,
+  parkAuditBefore,
 } from '@hydromart/platform';
 
 import { DepotConfigService } from '../../config/depot-config.service';
@@ -185,6 +186,15 @@ export class DailyCloseService {
       return existing;
     }
     await this.assertMonthOpen(depotId, businessDate);
+    // The figures that were sealed: reopening a day is how a closed book gets changed.
+    parkAuditBefore({
+      closedBy: existing.closedBy,
+      cashInIdr: existing.cashInIdr,
+      cashOutIdr: existing.cashOutIdr,
+      konterIdr: existing.konterIdr,
+      codDepositedIdr: existing.codDepositedIdr,
+      codExpectedIdr: existing.codExpectedIdr,
+    });
     return this.closes.reopen(depotId, businessDate, actorId);
   }
 }

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { assertFresh } from '@hydromart/platform';
+import { assertFresh, parkAuditBeforeOf, parkAuditBeforeRow } from '@hydromart/platform';
 
 import { WholesaleTier } from '../../domain/wholesale-tier';
 import { DepotNotFoundError, WholesaleTierNotFoundError } from '../../domain/errors';
@@ -68,12 +68,16 @@ export class WholesaleTierService {
     patch: UpdateWholesaleTierData,
     seenUpdatedAt?: string,
   ): Promise<WholesaleTier> {
-    assertFresh((await this.require(id)).updatedAt, seenUpdatedAt);
+    const current = await this.require(id);
+    assertFresh(current.updatedAt, seenUpdatedAt);
+    // What this replaces, for the audit trail: a wholesale price is money.
+    parkAuditBeforeOf(current, patch);
     return this.tiers.update(id, patch);
   }
 
   async remove(id: string): Promise<void> {
-    await this.require(id);
+    // What the delete takes away, for the audit trail.
+    parkAuditBeforeRow(await this.require(id));
     await this.tiers.delete(id);
   }
 }

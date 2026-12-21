@@ -8,6 +8,7 @@ import {
   localDayKey,
   maskedPhoneLabel,
   money,
+  parkAuditBefore,
 } from '@hydromart/platform';
 
 import {
@@ -2228,6 +2229,8 @@ export class OrderService {
     // they did not pick. They cancel and order again instead.
     if (order.isPickup) throw new PickupOrderFixedError();
     if (order.depotId === depotId) return order;
+    // Where it was, for the audit trail: the row's own `depotId` is where it goes.
+    parkAuditBefore({ depotId: order.depotId, status: order.status });
     if (!REROUTABLE_STATUSES.has(order.status)) {
       throw new OrderNotReroutableError(order.status);
     }

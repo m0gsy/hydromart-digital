@@ -30,7 +30,7 @@ import {
   VoucherRepository,
 } from '../ports/voucher.repository';
 import { PROMO_TOKENS } from '../tokens';
-import { BUSINESS_TIME_ZONE, assertFresh } from '@hydromart/platform';
+import { BUSINESS_TIME_ZONE, assertFresh, parkAuditBefore, parkAuditBeforeOf } from '@hydromart/platform';
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -356,6 +356,8 @@ export class VoucherService {
   ): Promise<VoucherRecord> {
     const current = await this.getById(id);
     assertFresh(current.updatedAt, seenUpdatedAt);
+    // What this replaces, for the audit trail: a voucher's value and limits are money.
+    parkAuditBeforeOf(current, patch);
     // PRM-6: the same money rules `create` enforces. A patch that changes only the value
     // is judged against the type the voucher already has.
     this.assertMoneySane(
@@ -380,7 +382,8 @@ export class VoucherService {
 
   /** Soft-disable a voucher (admin). */
   async deactivate(id: string): Promise<VoucherRecord> {
-    await this.getById(id);
+    const current = await this.getById(id);
+    parkAuditBefore({ active: current.active });
     return this.repo.update(id, { active: false });
   }
 
