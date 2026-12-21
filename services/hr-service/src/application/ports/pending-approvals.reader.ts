@@ -24,7 +24,20 @@ export interface LeavePendingFilter {
   items?: number;
 }
 
+export interface HeldPunchFilter {
+  /** Undefined: every depot. A list holds the count to those depots. */
+  depotIds: readonly string[] | undefined;
+  /** The asker's own employee record, if they have one: nobody decides their own day (HR-1). */
+  notEmployeeId: string | null;
+}
+
 /** HD-11: leave applications as the AI web's Command Center counts them for one person. */
 export interface PendingApprovalsReader {
   leave(filter: LeavePendingFilter): Promise<PendingSummary>;
+  /**
+   * Punches held PENDING for HR to decide (a late offline sync, or a face the engine could not judge).
+   * Only the morning summary asks: the AI web's queue contract names eight queues and this is not one.
+   * `oldestAt` is when the oldest went PENDING.
+   */
+  heldPunches(filter: HeldPunchFilter): Promise<PendingSummary>;
 }

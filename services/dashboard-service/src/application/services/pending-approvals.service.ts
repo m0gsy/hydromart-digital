@@ -1,19 +1,24 @@
-import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 
 import { can, currentDepotOverrides, type Capability } from '@hydromart/access';
-import { AuthenticatedUser, PendingItem, Role, depotScopeIds, effectiveScope, isDepotLocked } from '@hydromart/platform';
+import {
+  AuthenticatedUser,
+  PendingItem,
+  Role,
+  depotScopeIds,
+  effectiveScope,
+  isDepotLocked,
+  resolveDepotScope,
+} from '@hydromart/platform';
 
 import { assertNoPersonalData } from '../ai-read/masking';
 import { DashboardSourcesPort } from '../ports/dashboard-sources.port';
 
-import {
-  PendingApprovalSourcesPort,
-  PendingQueueKey,
-} from '../ports/pending-approval-sources.port';
+import { AnyQueueKey, PendingApprovalSourcesPort } from '../ports/pending-approval-sources.port';
 import { DASHBOARD_TOKENS } from '../tokens';
 
 interface QueueDef {
-  key: PendingQueueKey;
+  key: AnyQueueKey;
   /** Holding any of these lets the caller decide what waits here. */
   decidedWith: readonly Capability[];
   /** Its items belong to a depot, so the count is held to the caller's depots. */
@@ -44,8 +49,18 @@ export const PENDING_QUEUES: readonly QueueDef[] = [
   { key: 'approvals', decidedWith: ['approvals'], depotBound: true, href: '/dashboard/approvals' },
 ];
 
+/**
+ * Queues the morning summary adds to the eight above. The AI web's contract fixes those eight, so these
+ * are appended only to the answer crm asks for (`forAccount`), never to `forCaller`.
+ */
+export const SUMMARY_ONLY_QUEUES: readonly QueueDef[] = [
+  // Punches held PENDING for HR (a late offline sync, or a face the engine could not judge): a daily
+  // worker is not paid for a day that stays PENDING. Whoever holds hrAdmin decides them.
+  { key: 'heldPunches', decidedWith: ['hrAdmin'], depotBound: true, href: '/hr/attendance' },
+];
+
 export interface PendingQueue {
-  key: PendingQueueKey;
+  key: AnyQueueKey;
   /** Null only with `error`: the queue's service could not answer, which is not zero. */
   count: number | null;
   oldestAt: string | null;
@@ -88,6 +103,14 @@ export class PendingApprovalsService {
    * cannot be read comes back `count: null, error: 'unavailable'`, and the rest still answer.
    */
   async forCaller(user: AuthenticatedUser, items?: number): Promise<PendingApprovals> {
+    return this.forQueues(user, PENDING_QUEUES, items);
+  }
+
+  private async forQueues(
+    user: AuthenticatedUser,
+    queues: readonly QueueDef[],
+    items?: number,
+  ): Promise<PendingApprovals> {
     const own = isDepotLocked(user.role) && user.depotId ? [user.depotId] : undefined;
     const scope = scopeOf(user);
     // The network's depots, read at most once and only when a depot-level override makes
@@ -99,21 +122,38 @@ export class PendingApprovalsService {
         () => null,
       ));
     const rows = await Promise.all(
-      PENDING_QUEUES.map((q) => this.answer(q, user, own, scope, networkDepots, items)),
+      queues.map((q) => this.answer(q, user, own, scope, networkDepots, items)),
     );
     return { queues: rows.filter((r): r is PendingQueue => r !== null) };
   }
 
   /**
    * AI-9: the same answer for another account, asked by crm for the morning summary with the
-   * internal key (no token to read the depots from). Only a network-wide role is answerable: a
-   * depot-scoped one needs its resolved depots, and an empty scope would read as "0 waiting".
+   * internal key (no token to read the depots from), plus the queues only the summary reads.
+   *
+   * A network-wide role is answered for the network. A role whose depots are a resolved set (a manager) is
+   * answered for the depots depot-service resolves for that account: with the internal key there is no
+   * token to read them from, so they are asked for, and a lookup that cannot answer is a 503 and never a
+   * count of 0, which would tell a manager with work waiting that nothing is. A role tied to a single
+   * depot is not answerable: the account's own depot is not known here.
    */
   async forAccount(accountId: string, role: string): Promise<PendingApprovals> {
-    if (effectiveScope(role) !== 'GLOBAL') {
-      throw new BadRequestException('Only a network-wide role can be asked for another account');
+    const queues = [...PENDING_QUEUES, ...SUMMARY_ONLY_QUEUES];
+    const scope = effectiveScope(role);
+    if (scope === 'GLOBAL') {
+      return this.forQueues({ sub: accountId, role: role as Role, phone: null, depotId: null }, queues);
     }
-    return this.forCaller({ sub: accountId, role: role as Role, phone: null, depotId: null });
+    if (scope !== 'RESOLVED') {
+      throw new BadRequestException('Only a network-wide or a resolved-depot role can be asked for another account');
+    }
+    const depotIds = await resolveDepotScope(accountId, role as Role);
+    if (depotIds === null) {
+      throw new ServiceUnavailableException('The depots of this account cannot be resolved');
+    }
+    return this.forQueues(
+      { sub: accountId, role: role as Role, phone: null, depotId: null, depotIds },
+      queues,
+    );
   }
 
   /** Null: the caller does not decide this queue at all, so it is left out of the answer. */
@@ -169,7 +209,7 @@ export class PendingApprovalsService {
   }
 
   /** An item whose text trips the personal-data check is dropped, never the queue; its text is not logged. */
-  private clean(key: PendingQueueKey, items: PendingItem[]): PendingItem[] {
+  private clean(key: AnyQueueKey, items: PendingItem[]): PendingItem[] {
     return items.filter((item) => {
       try {
         assertNoPersonalData(item);

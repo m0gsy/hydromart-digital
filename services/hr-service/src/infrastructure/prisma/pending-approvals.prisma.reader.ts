@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { depotWhere, type PendingItem } from '@hydromart/platform';
 
 import {
+  HeldPunchFilter,
   LeavePendingFilter,
   PendingApprovalsReader,
   PendingSummary,
@@ -16,6 +17,20 @@ import { LEAVE_TYPE_WORD } from '../../domain/leave';
 @Injectable()
 export class PendingApprovalsPrismaReader implements PendingApprovalsReader {
   constructor(private readonly prisma: PrismaService) {}
+
+  async heldPunches(filter: HeldPunchFilter): Promise<PendingSummary> {
+    const agg = await this.prisma.attendance.aggregate({
+      where: {
+        status: 'PENDING',
+        ...(filter.depotIds ? { depotId: depotWhere(filter.depotIds) } : {}),
+        ...(filter.notEmployeeId ? { employeeId: { not: filter.notEmployeeId } } : {}),
+      },
+      _count: { _all: true },
+      // The last write is when a row went (or last stood) PENDING: the same clock the 48-hour alarm uses.
+      _min: { updatedAt: true },
+    });
+    return { count: agg._count._all, oldestAt: agg._min.updatedAt };
+  }
 
   async leave(filter: LeavePendingFilter): Promise<PendingSummary> {
     const where = {
