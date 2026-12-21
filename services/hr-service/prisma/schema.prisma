@@ -1043,6 +1043,8 @@ model AuditLog {
   before   Json?
   after    Json?
   ip       String?
+  /// Pay, loans, allowances, bonuses, HR settings and the pay rate: kept 3650 days (the database refuses earlier deletion).
+  longKeep Boolean  @default(false)
   at       DateTime @default(now())
 
   @@index([entity, entityId])

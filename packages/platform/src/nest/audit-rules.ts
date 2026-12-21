@@ -47,6 +47,32 @@ const READ_OVER_POST = /[.](quote|identify|simulate|preview|for-orders|by-phone|
 /** A POST that produces a file: the row says who took the data, not who changed it. */
 const DOWNLOAD_OVER_POST = /(^|[.-])(export|export-logs|revenue-export[.]pdf)([.-]|$)/;
 
+/*
+ * hr-service writes its own trail, and names an action by the route it served ("POST payroll/:id/approve", or
+ * "DENIED PATCH employees/:id" for a refused attempt). Pay, loans, allowances, bonuses, HR settings and the
+ * employee record that carries the pay rate are kept ten years. The SAME text as the pattern in
+ * services/hr-service/prisma/migrations/20261221100000_audit_trail_columns/migration.sql (a test reads it).
+ */
+export const HR_LONG_KEEP_SOURCE =
+  '^(DENIED )?(POST|PUT|PATCH|DELETE) (payroll|bonuses|bonus-rules|deductions|allowances|loans|loan-requests|hr/settings|employee-legal-entities|employees($|/import|/:id($|/account)))';
+const HR_LONG_KEEP = new RegExp(HR_LONG_KEEP_SOURCE, 'i');
+
+/** The same for an HR route action: kept ten years. */
+export function isHrLongKeep(action: string): boolean {
+  return HR_LONG_KEEP.test(action);
+}
+
+/**
+ * The HR actions written BEFORE they run (and refused when the row cannot be saved): pay, loans, allowances,
+ * bonuses, deductions, HR settings and the employee record that carries the pay rate. Not a refused attempt
+ * ("DENIED ...") and not an employee's login account.
+ */
+const HR_REFUSE_FIRST = /^(POST|PUT|PATCH|DELETE) (payroll|bonuses|bonus-rules|deductions|allowances|loans|loan-requests|hr\/settings|employee-legal-entities|employees($|\/import|\/:id$))/i;
+
+export function isHrMustRecordFirst(action: string): boolean {
+  return HR_REFUSE_FIRST.test(action);
+}
+
 /** Sign-in, OTP and token rows: the same two patterns the SQL used to sort the rows already there. */
 export const LOGIN_SOURCE = '^auth\\.(register|otp|login|token|logout|handoff|machine)(\\.|_|$)';
 export const LOGIN_TOTP_SOURCE = '^auth\\.totp\\.(enrolment_started|enrolled|failed|recovery_code_used)$';

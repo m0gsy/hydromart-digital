@@ -126,6 +126,8 @@ export {
   KEEP_DAYS,
   KEEP_DAYS_LONG,
   isLongKeep,
+  isHrLongKeep,
+  isHrMustRecordFirst,
   kindOfAction,
   mustRecordFirst,
   type AuditKind,

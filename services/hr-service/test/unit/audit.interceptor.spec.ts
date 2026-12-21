@@ -3,6 +3,7 @@ import {
   CallHandler,
   ExecutionContext,
   ForbiddenException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { firstValueFrom, of, throwError } from 'rxjs';
@@ -40,8 +41,9 @@ function build() {
   const recorded: AuditWrite[] = [];
   const audit = {
     record: async (e: AuditWrite) => void recorded.push(e),
+    recordFirst: async (e: AuditWrite) => void recorded.push(e),
   } as unknown as AuditService;
-  return { interceptor: new AuditInterceptor(audit), recorded };
+  return { interceptor: new AuditInterceptor(audit), recorded, audit };
 }
 
 describe('AuditInterceptor', () => {
@@ -192,8 +194,9 @@ describe('AuditInterceptor', () => {
       await expect(firstValueFrom(interceptor.intercept(context, handler))).rejects.toBeInstanceOf(
         ForbiddenException,
       );
-      expect(recorded).toHaveLength(1);
-      expect(recorded[0]).toMatchObject({
+      // The pay record is written before it runs (the attempt), then the refusal says it did not happen.
+      expect(recorded.map((r) => r.action)).toEqual(['PATCH employees/:id', 'DENIED PATCH employees/:id']);
+      expect(recorded[1]).toMatchObject({
         action: 'DENIED PATCH employees/:id',
         actorId: 'actor-1',
         after: { monthlyRate: '[redacted]' },
@@ -224,5 +227,77 @@ describe('AuditInterceptor', () => {
       await expect(firstValueFrom(interceptor.intercept(context, handler))).rejects.toBe(boom);
       expect(recorded).toHaveLength(0);
     });
+  });
+});
+
+/*
+ * Pay is written first. A payroll run, a kasbon, a bonus or a change to the pay rate must never happen with
+ * nobody's name on it; anything else (a leave, an attendance) is recorded after, as before, and never refused.
+ */
+describe('AuditInterceptor: pay is written before it runs', () => {
+  it('writes the row, then runs the handler, and does not write a second row for the same success', async () => {
+    const order: string[] = [];
+    const recorded: AuditWrite[] = [];
+    const audit = {
+      recordFirst: async (e: AuditWrite) => {
+        order.push('row');
+        recorded.push(e);
+      },
+      record: async (e: AuditWrite) => void recorded.push(e),
+    } as unknown as AuditService;
+    const interceptor = new AuditInterceptor(audit);
+    const { context } = ctx('POST', '/api/v1/payroll/11111111-1111-1111-1111-111111111111/approve', null, { note: 'ok' }, '/api/v1/payroll/:id/approve');
+    await firstValueFrom(
+      interceptor.intercept(context, {
+        handle: () => {
+          order.push('handler');
+          return of({ id: 'x' });
+        },
+      }),
+    );
+    await Promise.resolve();
+    expect(order).toEqual(['row', 'handler']);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ action: 'POST payroll/:id/approve', entity: 'payroll' });
+  });
+
+  it('refuses the request, with words a person can act on, when the row cannot be saved, and never runs it', async () => {
+    const audit = {
+      recordFirst: async () => {
+        throw new Error('db down');
+      },
+      record: async () => undefined,
+    } as unknown as AuditService;
+    const handle = jest.fn(() => of('done'));
+    const { context } = ctx('POST', '/api/v1/payroll/generate', null, {}, '/api/v1/payroll/generate');
+    const rejection = await firstValueFrom(new AuditInterceptor(audit).intercept(context, { handle })).catch((e) => e);
+    expect(rejection).toBeInstanceOf(ServiceUnavailableException);
+    expect(String((rejection as ServiceUnavailableException).message)).toContain('Coba lagi sebentar');
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it('says so in a second row when the pay action failed after its row was written', async () => {
+    const { interceptor, recorded } = build();
+    const { context } = ctx('POST', '/api/v1/loans', null, { amount: 1 }, '/api/v1/loans');
+    await expect(
+      firstValueFrom(interceptor.intercept(context, { handle: () => throwError(() => new BadRequestException('x')) })),
+    ).rejects.toThrow(BadRequestException);
+    await Promise.resolve();
+    expect(recorded.map((r) => r.action)).toEqual(['POST loans', 'FAILED POST loans']);
+  });
+
+  it.each([
+    ['POST', '/api/v1/leave', '/api/v1/leave'],
+    ['POST', '/api/v1/attendance/manual', '/api/v1/attendance/manual'],
+    ['POST', '/api/v1/employees/22222222-2222-2222-2222-222222222222/account', '/api/v1/employees/:id/account'],
+  ])('does not write %s %s first, and never refuses it', async (method, path, route) => {
+    const audit = {
+      recordFirst: async () => {
+        throw new Error('must not be asked');
+      },
+      record: async () => undefined,
+    } as unknown as AuditService;
+    const { context, handler } = ctx(method, path, 'ok', {}, route);
+    await expect(firstValueFrom(new AuditInterceptor(audit).intercept(context, handler))).resolves.toBe('ok');
   });
 });

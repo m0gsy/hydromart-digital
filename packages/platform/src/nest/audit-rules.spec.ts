@@ -5,12 +5,15 @@ import {
   AUDIT_KINDS,
   KEEP_DAYS,
   KEEP_DAYS_LONG,
+  HR_LONG_KEEP_SOURCE,
   LOGIN_SOURCE,
   LOGIN_TOTP_SOURCE,
   LONG_KEEP_SOURCE,
   NEVER_REFUSE,
   NOT_LONG_KEEP_SOURCE,
   REFUSE_FIRST,
+  isHrLongKeep,
+  isHrMustRecordFirst,
   isLongKeep,
   kindOfAction,
   mustRecordFirst,
@@ -167,5 +170,43 @@ describe('what is refused when the trail is down', () => {
   it('is a list of a believable size (the route list read on 21 Dec 2026 gave 89 distinct actions)', () => {
     expect(REFUSE_FIRST.size).toBeGreaterThan(80);
     expect(REFUSE_FIRST.size).toBeLessThan(120);
+  });
+});
+
+describe("hr-service's own trail", () => {
+  const HR_MIGRATION = readFileSync(
+    join(__dirname, '../../../../services/hr-service/prisma/migrations/20261221100000_audit_trail_columns/migration.sql'),
+    'utf8',
+  );
+
+  it('keeps pay the same ten years the SQL sorted the rows already there by', () => {
+    expect(HR_MIGRATION).toContain(HR_LONG_KEEP_SOURCE);
+  });
+
+  it('keeps pay, loans, allowances, bonuses, HR settings and the pay rate ten years, a refused attempt too', () => {
+    for (const action of [
+      'POST payroll/:id/approve',
+      'POST payroll/generate',
+      'PATCH employees/:id',
+      'POST employees/import',
+      'DELETE bonuses/:id',
+      'PATCH loan-requests/:id/decide',
+      'PUT hr/settings',
+      'DENIED PATCH employees/:id',
+    ]) {
+      expect(isHrLongKeep(action)).toBe(true);
+    }
+    for (const action of ['POST leave', 'POST attendance/manual', 'PATCH announcements/:id', 'POST employees/:id/face/enroll']) {
+      expect(isHrLongKeep(action)).toBe(false);
+    }
+  });
+
+  it('writes pay first, and not a refused attempt, a leave, an attendance or a login account', () => {
+    for (const action of ['POST payroll/:id/pay', 'POST payroll/generate-batch', 'PATCH employees/:id', 'POST loans', 'PUT hr/settings']) {
+      expect(isHrMustRecordFirst(action)).toBe(true);
+    }
+    for (const action of ['DENIED POST payroll/:id/pay', 'POST leave', 'POST attendance/manual', 'POST employees/:id/account', 'PATCH attendance/:id/decide']) {
+      expect(isHrMustRecordFirst(action)).toBe(false);
+    }
   });
 });

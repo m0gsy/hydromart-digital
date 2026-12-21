@@ -4,12 +4,13 @@ import {
   ForbiddenException,
   Injectable,
   NestInterceptor,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { AuthenticatedUser, getRequestContext } from '@hydromart/platform';
+import { AuthenticatedUser, getRequestContext, isHrMustRecordFirst } from '@hydromart/platform';
 import { Request } from 'express';
-import { Observable, throwError } from 'rxjs';
-import { catchError, tap } from 'rxjs/operators';
+import { Observable, from, throwError } from 'rxjs';
+import { catchError, switchMap, tap } from 'rxjs/operators';
 
 import { AuditService } from '../../application/services/audit.service';
 
@@ -64,15 +65,63 @@ export class AuditInterceptor implements NestInterceptor {
       });
     };
 
-    return next.handle().pipe(
-      tap((body) => write(false, body)),
-      // HR-14: a refused attempt is the row an investigation asks for. Only 401/403 - a 400
-      // or 409 touched nobody.
-      catchError((err: unknown) => {
-        if (err instanceof ForbiddenException || err instanceof UnauthorizedException) write(true);
-        return throwError(() => err);
-      }),
+    const handled = () =>
+      next.handle().pipe(
+        // A pay action's row was written before it ran; do not write it a second time.
+        tap((body) => {
+          if (!first) write(false, body);
+        }),
+        // HR-14: a refused attempt is the row an investigation asks for. Only 401/403 - a 400
+        // or 409 touched nobody.
+        catchError((err: unknown) => {
+          if (err instanceof ForbiddenException || err instanceof UnauthorizedException) write(true);
+          // A pay action that failed after its row was written says so, so the row is not read as done.
+          else if (first) void this.audit.record(this.row(request, user, `FAILED ${action}`, undefined, submitted, ipAddress, entity, entityId));
+          return throwError(() => err);
+        }),
+      );
+
+    /*
+     * Pay, loans, allowances, bonuses, deductions, HR settings and the employee record that carries the pay
+     * rate are written BEFORE they run, and refused (503) when the row cannot be saved: there is never a payroll
+     * run with nobody's name on it. Everything else is recorded after, as before, and never refuses anything.
+     */
+    const first = isHrMustRecordFirst(action);
+    if (!first) return handled();
+    return from(
+      this.audit.recordFirst(this.row(request, user, action, undefined, submitted, ipAddress, entity, entityId)),
+    ).pipe(
+      catchError(() =>
+        throwError(
+          () =>
+            new ServiceUnavailableException(
+              'Catatan aktivitas sedang tidak bisa disimpan, jadi perubahan ini belum dilakukan. Coba lagi sebentar.',
+            ),
+        ),
+      ),
+      switchMap(() => handled()),
     );
+  }
+
+  private row(
+    _request: Request,
+    user: AuthenticatedUser | undefined,
+    action: string,
+    body: unknown,
+    submitted: Record<string, unknown> | null,
+    ip: string | null,
+    entity: string,
+    entityId: string | null,
+  ) {
+    return {
+      actorId: user?.sub ?? null,
+      action,
+      entity,
+      entityId: entityId ?? this.bodyId(body),
+      before: null,
+      after: submitted,
+      ip,
+    };
   }
 
   /**
