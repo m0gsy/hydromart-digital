@@ -3,6 +3,7 @@
 import { useT } from '@/lib/locale-context';
 
 import {
+  Bell,
   Buildings,
   CalendarCheck,
   ChartBar,
@@ -24,9 +25,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { ConsoleSignOut } from '@/components/console-sign-out';
+import { UnreadBadge } from '@/components/notifications/unread-badge';
 import { useAuth } from '@/lib/auth-context';
 import { hrNavItems, type HrHref } from '@/lib/hr-nav';
+import { canViewOpsNotifications, notificationHome } from '@/lib/roles';
 import { normalisePath } from '@/lib/screen-chrome';
+import { useOpsUnreadCount } from '@/lib/unread';
 
 /**
  * The rail's icons, one per row of `lib/hr-nav.ts` (and its /hq door). Here rather than in that
@@ -76,6 +80,10 @@ export function HrRail() {
    * because the Ops app prunes the whole `/hq` subtree.
    */
   const items = hrNavItems(customer?.role);
+  // Leave and kasbon wait for a signature here, and the feed that says so lives in another console: a way
+  // there from this rail, with the count of what has not been read.
+  const feed = canViewOpsNotifications(customer?.role) ? notificationHome(customer?.role) : null;
+  const unread = useOpsUnreadCount(feed !== null);
 
   return (
     <nav
@@ -83,6 +91,16 @@ export function HrRail() {
       className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-app px-3 py-6 sm:flex"
     >
       <p className="px-3 pb-2 text-xs font-bold uppercase tracking-wide text-muted">HR</p>
+      {feed && (
+        <Link
+          href={feed}
+          className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
+        >
+          <Bell size={20} weight="regular" />
+          <span className="flex-1">{t('hq.notifications.title')}</span>
+          <UnreadBadge count={unread} label={t('opsFix.notif.bellAria', { n: unread })} />
+        </Link>
+      )}
       {items.map(({ href, label }) => {
         const Icon = HR_ICONS[href];
         const active = href === '/hr' ? pathname === '/hr' : pathname.startsWith(href);

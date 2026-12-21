@@ -130,6 +130,20 @@ notifications: {
   // Staff operational feed: recent ops alerts (low stock, …), each with the caller's
   // own read receipt. Reads are per staff member and persist server-side.
   ops: '/crm/api/v1/notifications/ops',
+  // One page of the same feed: the server cuts it by event and by unread, and starts after the last
+  // row of the previous page, so a chip is not "the 50 newest, filtered here" (head office's 50 newest
+  // were 49 weekly reports and one settlement, and every other chip was empty).
+  opsPage: (p: { events?: readonly string[]; cursor?: string; unread?: boolean }) => {
+    const q = new URLSearchParams();
+    if (p.events) q.set('events', p.events.join(','));
+    if (p.cursor) q.set('cursor', p.cursor);
+    if (p.unread) q.set('unread', '1');
+    const s = q.toString();
+    return s ? `/crm/api/v1/notifications/ops?${s}` : '/crm/api/v1/notifications/ops';
+  },
+  // One row, for the detail a tap opens when the row has no screen of its own for this reader.
+  opsOne: (id: string) => `/crm/api/v1/notifications/ops/${id}`,
+  meOne: (id: string) => `/crm/api/v1/notifications/me/${id}`,
   opsRead: (id: string) => `/crm/api/v1/notifications/ops/${id}/read`,
   opsReadAll: '/crm/api/v1/notifications/ops/read-all',
 },
@@ -140,6 +154,8 @@ push: {
   vapidKey: '/crm/api/v1/push/vapid-public-key',
   subscribe: '/crm/api/v1/push/subscriptions',
   unsubscribe: '/crm/api/v1/push/subscriptions',
+  // A push to the caller's own devices, answering how many it reached.
+  test: '/crm/api/v1/push/test',
 },
 
 // Depot broadcasts (design 8a). Courier lists their depot's announcements + marks read;

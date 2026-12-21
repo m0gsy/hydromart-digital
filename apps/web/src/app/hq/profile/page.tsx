@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { IdentificationBadge } from '@phosphor-icons/react';
 
+import { DevicePushRow } from '@/components/dashboard/ops-push';
 import { HqPageHeader } from '@/components/hq/page-header';
 import { Card, ErrorState, Skeleton, Toggle } from '@/components/ui';
 import { useToast } from '@/components/toast';
@@ -72,6 +73,10 @@ export default function HqProfilePage() {
         <div className="mb-3">
           <p className="text-sm font-extrabold">{t('hq.profile.notifTitle')}</p>
           <p className="text-xs text-muted">{t('hq.profile.notifBody')}</p>
+        </div>
+        {/* This browser's own registration, and a test: head office had no device registered at all. */}
+        <div className="mb-4 rounded-xl border border-app">
+          <DevicePushRow />
         </div>
         {query.loading && <Skeleton className="h-40 w-full" />}
         {query.error && <ErrorState message={t('hq.profile.notifError')} onRetry={query.reload} />}

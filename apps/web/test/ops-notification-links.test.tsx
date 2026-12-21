@@ -32,6 +32,11 @@ vi.mock('@/lib/ops-notifications', async () => {
     }),
   };
 });
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => '/dashboard/notifications',
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ customer: { id: 'u-1', role: 'KEPALA_DEPOT' }, ready: true }),
 }));

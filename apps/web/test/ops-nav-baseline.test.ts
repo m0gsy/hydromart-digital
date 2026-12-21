@@ -77,12 +77,17 @@ const ADDED: Record<string, string[]> = {
   MANAGER: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits'],
   SUPER_ADMIN: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits', 'quality /dashboard/quality', 'held /dashboard/held', 'prospects /dashboard/prospects'],
   // AREA-2a: B2B prospects, a row for every holder of b2bProspectRead or b2bProspectWork.
-  MARKETING: ['prospects /dashboard/prospects'],
+  MARKETING: ['prospects /dashboard/prospects', 'notifications /dashboard/notifications'],
+  // Notification plan 2026-12-21: the staff feed opens to every staff role (`ownNotifPrefs`, not `opsNotif`),
+  // because an assistant supervisor, HR, finance and marketing are sent notifications (a leave to sign, a refund to
+  // decide, an announcement) and had no list to read them in.
+  FINANCE: ['notifications /dashboard/notifications'],
+  HR: ['notifications /dashboard/notifications'],
   // and the head of depot's /dashboard (their operator home) is a row with the page's gate.
   // HD-14: quality hold, lab tests and permits; the orders a hold holds back.
   KEPALA_DEPOT: ['operations /dashboard', 'visits /dashboard/visits', 'quality /dashboard/quality', 'held /dashboard/held', 'prospects /dashboard/prospects'],
   // HD-15B PR-5: supervisor visits, a door for every holder of visitRead.
-  ASSISTANT_SUPERVISOR: ['visits /dashboard/visits'],
+  ASSISTANT_SUPERVISOR: ['visits /dashboard/visits', 'notifications /dashboard/notifications'],
   SUPERVISOR: ['visits /dashboard/visits'],
 };
 // PR-3d merged three screens into their twins; their rows went with them (the routes redirect).

@@ -150,7 +150,10 @@ export const canViewFranchise = (role: string | null | undefined) => can('franch
 export const canViewOwnAttendance = (role: string | null | undefined) => can('hrViewOwn', role);
 export const canViewPayout = (role: string | null | undefined) => can('payout', role);
 export const canManageStaff = (role: string | null | undefined) => can('staffAdmin', role);
-export const canViewOpsNotifications = (role: string | null | undefined) => can('opsNotif', role);
+// Every staff role has a list: what is addressed to them, the decisions their capability covers, and the
+// depot alerts only with `opsNotif` (crm-service cuts the rows). It used to be `opsNotif`, so an assistant
+// supervisor, finance, a franchise owner and marketing got notifications and no list to read them in.
+export const canViewOpsNotifications = (role: string | null | undefined) => can('ownNotifPrefs', role);
 export const canViewTracking = (role: string | null | undefined) => can('tracking', role);
 // Cancelling the order behind a delivery needs `orderFulfilment` on top of `tracking` (D3).
 export const canCancelDelivery = (role: string | null | undefined) =>

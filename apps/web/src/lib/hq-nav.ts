@@ -54,7 +54,7 @@ export const HQ_GROUPS: HqRailGroup[] = [
     headKey: 'overview',
     items: [
       { href: '/hq', labelKey: 'overview', cap: 'dashboard' },
-      { href: '/hq/notifications', labelKey: 'notifications', cap: 'opsNotif' },
+      { href: '/hq/notifications', labelKey: 'notifications', cap: 'ownNotifPrefs' },
     ],
   },
   {

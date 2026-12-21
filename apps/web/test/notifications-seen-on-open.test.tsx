@@ -27,6 +27,7 @@ let customer: { id: string; role: string } | null = null;
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => '/notifications',
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');

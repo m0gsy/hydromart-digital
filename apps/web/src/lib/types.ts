@@ -2184,6 +2184,8 @@ export interface OpsNotification {
    * or null when it opens nothing. Older rows carry null and stay plain text.
    */
   destination?: string | null;
+  /** Head office only: how many devices the push went to and on how many it arrived; null otherwise. */
+  delivery?: { devices: number; delivered: number } | null;
 }
 
 // Retur galon (depot-service GallonReturn). Empties handed back + deposit refunded.

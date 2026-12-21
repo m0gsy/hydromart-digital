@@ -51,7 +51,7 @@ export function PushForeground() {
     const offPush = onPluginEvent(
       'PushNotifications',
       'pushNotificationReceived',
-      (notification: { title?: string; body?: string; data?: { url?: string } }) => {
+      (notification: { title?: string; body?: string; data?: { url?: string; n?: string } }) => {
         // Either half can be absent — a data-only message has neither, and there is
         // nothing to show for one of those.
         const text = [notification?.title, notification?.body].filter(Boolean).join(' — ');
@@ -68,7 +68,9 @@ export function PushForeground() {
         // Loaded on the tap, not with every page (notification-access carries the nav tables).
         const open = (to: string) =>
           void import('@/lib/notification-access')
-            .then(({ pushTarget }) => router.push(pushTarget(to, getSession()?.customer?.role)))
+            .then(({ pushTarget }) =>
+              router.push(pushTarget(to, getSession()?.customer?.role, notification?.data?.n)),
+            )
             .catch(() => router.push(to));
         toast(text, 'info', path ? () => open(path) : undefined);
         /*
@@ -86,7 +88,8 @@ export function PushForeground() {
               body: notification?.body ?? text,
               // The one `ensureChannel()` creates and FCM files into (`lib/push.ts`).
               channelId: 'hydromart_orders',
-              extra: path ? { url: path } : undefined,
+              // `n` rides along so a tap on this tray copy can open the notification itself too.
+              extra: path ? { url: path, ...(notification?.data?.n ? { n: notification.data.n } : {}) } : undefined,
             },
           ],
         });

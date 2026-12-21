@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Bell, ChartBar, Gavel, House, User } from '@phosphor-icons/react';
 
+import { UnreadBadge } from '@/components/notifications/unread-badge';
 import { CenterState } from '@/components/ui';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { useT } from '@/lib/locale-context';
 import { canUseManagerConsole } from '@/lib/roles';
 import { normalisePath } from '@/lib/screen-chrome';
+import { useOpsUnreadCount } from '@/lib/unread';
 
 const TABS = [
   { href: '/m/manager', label: 'hrFix.mgrNav.home', icon: House },
@@ -24,6 +26,7 @@ function ManagerNav() {
   const { t } = useT();
   // The APK export runs with `trailingSlash: true`: a path with or without its final slash is one screen.
   const pathname = normalisePath(usePathname() ?? '');
+  const unread = useOpsUnreadCount(true);
   return (
     <nav className="sticky bottom-0 flex border-t border-[color:var(--border)] bg-[color:var(--surface)] pb-[max(0.5rem,var(--safe-area-inset-bottom,env(safe-area-inset-bottom)))]">
       {TABS.map(({ href, label, icon: Icon }) => {
@@ -37,7 +40,14 @@ function ManagerNav() {
               active ? 'text-brand-700' : 'text-[color:var(--text-muted)]'
             }`}
           >
-            <Icon size={22} weight={active ? 'fill' : 'regular'} />
+            <span className="relative">
+              <Icon size={22} weight={active ? 'fill' : 'regular'} />
+              {href === '/m/manager/notifications' && (
+                <span className="absolute -right-2.5 -top-1.5">
+                  <UnreadBadge count={unread} label={t('opsFix.notif.bellAria', { n: unread })} />
+                </span>
+              )}
+            </span>
             {t(label)}
           </Link>
         );

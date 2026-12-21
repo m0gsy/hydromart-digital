@@ -48,13 +48,20 @@ describe('notification events: web mirrors crm-service', () => {
     expect([...OPS_EVENTS].sort()).toEqual([...crmOpsEvents()].sort());
   });
 
-  it('shows the AI team and Sales report notices to an HQ reader on "all" and on their chip, whatever the depot', () => {
+  it('shows the AI team and Sales report notices to an HQ reader on "all" and on their chip, and keeps the routine report off "Utama"', () => {
     const row = (event: string) => ({ id: event, event, createdAt: '2026-11-26T00:00:00Z', readAt: null, depotId: null }) as never;
     const feed = ['AI_AGENT_FLAG', 'AI_AGENT_CAP', 'AI_AGENT_STOPPED', 'SALES_WEEKLY_REPORT'].map(row);
     const unread = () => false;
     expect(filterOpsFeed(feed, 'all', unread)).toHaveLength(4);
     expect(filterOpsFeed(feed, 'orders', unread).map((n) => n.event)).toEqual(['AI_AGENT_FLAG', 'AI_AGENT_CAP', 'AI_AGENT_STOPPED']);
-    expect(filterOpsFeed(feed, 'sales', unread).map((n) => n.event)).toEqual(['SALES_WEEKLY_REPORT']);
+    expect(filterOpsFeed(feed, 'reports', unread).map((n) => n.event)).toEqual(['SALES_WEEKLY_REPORT']);
+    expect(filterOpsFeed(feed, 'sales', unread)).toEqual([]);
+    // "Utama" is everything but the routine reports: head office's newest fifty were forty-nine of them.
+    expect(filterOpsFeed(feed, 'main', unread).map((n) => n.event)).toEqual([
+      'AI_AGENT_FLAG',
+      'AI_AGENT_CAP',
+      'AI_AGENT_STOPPED',
+    ]);
   });
 
   it('files every ops event under a feed chip', () => {

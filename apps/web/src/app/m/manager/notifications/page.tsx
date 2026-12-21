@@ -1,11 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { Suspense, useMemo } from 'react';
 import { Bell, CaretRight, Siren, WarningOctagon, type Icon } from '@phosphor-icons/react';
 
+import {
+  LoadMoreFooter,
+  NotificationDetail,
+  OpenedNotificationNotice,
+  useOpenedNotification,
+} from '@/components/notifications/notification-detail';
 import { Badge, CenterState, ErrorState, Skeleton } from '@/components/ui';
+import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { endpoints } from '@/lib/endpoints';
 import { useT } from '@/lib/locale-context';
 import { feedHref } from '@/lib/notification-access';
 import { OPS_FILTERS, groupOpsFeedByDay, useOpsNotifications } from '@/lib/ops-notifications';
@@ -27,7 +35,17 @@ function dayBucket(iso: string, today: string, yesterday: string): string {
   return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
 }
 
-function NotifRow({ n, read, onRead }: { n: OpsNotification; read: boolean; onRead: () => void }) {
+function NotifRow({
+  n,
+  read,
+  onRead,
+  onOpen,
+}: {
+  n: OpsNotification;
+  read: boolean;
+  onRead: () => void;
+  onOpen: () => void;
+}) {
   const { t } = useT();
   const { customer } = useAuth();
   const style = EVENT_STYLE[n.event] ?? { icon: Bell, wrap: 'bg-brand-50', fg: 'text-brand-700' };
@@ -63,18 +81,43 @@ function NotifRow({ n, read, onRead }: { n: OpsNotification; read: boolean; onRe
       {inner}
     </Link>
   ) : (
-    <button type="button" onClick={onRead} className={className}>
+    // No screen of its own for this reader: the alert opens in full, so it is never a dead end.
+    <button
+      type="button"
+      onClick={() => {
+        onRead();
+        onOpen();
+      }}
+      className={className}
+    >
       {inner}
     </button>
   );
 }
 
-export default function ManagerNotificationsPage() {
+function ManagerNotificationsBody() {
   const { t } = useT();
+  const { customer } = useAuth();
   // Same feed, filters, grouping and read receipts as the desktop ops centre — only the
   // presentation is mobile-first (design 11a parity).
-  const { feed, all, visible, filter, setFilter, isRead, unreadCount, markRead, markAllRead } =
-    useOpsNotifications();
+  const {
+    feed,
+    all,
+    visible,
+    filter,
+    setFilter,
+    isRead,
+    unreadCount,
+    markRead,
+    markAllRead,
+    hasMore,
+    loadMore,
+    loadingMore,
+    moreError,
+  } = useOpsNotifications();
+  const detail = useOpenedNotification<OpsNotification>(all, (id) =>
+    api.get(endpoints.notifications.opsOne(id), true),
+  );
 
   const groups = useMemo(
     () => groupOpsFeedByDay(visible, (iso) => dayBucket(iso, t('opsFix.notif.today'), t('opsFix.notif.yesterday'))),
@@ -111,16 +154,21 @@ export default function ManagerNotificationsPage() {
         ))}
       </div>
 
+      <OpenedNotificationNotice error={detail.error} loading={detail.loading} onRetry={detail.retry} />
+
       {feed.loading ? (
         <Skeleton className="h-64 w-full" />
       ) : feed.error ? (
         <ErrorState message={feed.error} onRetry={feed.reload} />
-      ) : all.length === 0 ? (
+      ) : visible.length === 0 && filter === 'all' ? (
         <CenterState icon={<Bell size={32} />} title={t('dashB.notifications.empty')}>
           {t('dashB.notifications.emptyBody')}
         </CenterState>
       ) : visible.length === 0 ? (
-        <CenterState icon={<Bell size={32} />} title={t('opsFix.notif.noUnread')}>
+        <CenterState
+          icon={<Bell size={32} />}
+          title={filter === 'unread' ? t('opsFix.notif.noUnread') : t('opsFix.notif.emptyFilter')}
+        >
           {t('opsFix.notif.readNote')}
         </CenterState>
       ) : (
@@ -131,12 +179,29 @@ export default function ManagerNotificationsPage() {
                 {g.label}
               </p>
               {g.items.map((n) => (
-                <NotifRow key={n.id} n={n} read={isRead(n)} onRead={() => markRead(n)} />
+                <NotifRow
+                  key={n.id}
+                  n={n}
+                  read={isRead(n)}
+                  onRead={() => markRead(n)}
+                  onOpen={() => detail.open(n)}
+                />
               ))}
             </div>
           ))}
         </div>
       )}
+      <LoadMoreFooter hasMore={hasMore} loading={loadingMore} error={moreError} onMore={() => void loadMore()} />
+      <NotificationDetail notification={detail.opened} role={customer?.role} onClose={detail.close} />
     </div>
+  );
+}
+
+export default function ManagerNotificationsPage() {
+  // useSearchParams (the ?n= a tapped push carries) needs a Suspense boundary in an exported page.
+  return (
+    <Suspense fallback={null}>
+      <ManagerNotificationsBody />
+    </Suspense>
   );
 }
