@@ -7,6 +7,16 @@
 // conflict in the same file. Splitting it by area changes no path and no call site:
 // `endpoints` is still one object, assembled in ./index.ts.
 
+/** `?events=a,b&cursor=…&unread=1` for the paged staff feed, or nothing when no filter is asked for. */
+const opsFeedQuery = (p: { events?: readonly string[]; cursor?: string; unread?: boolean }): string => {
+  const q = new URLSearchParams();
+  if (p.events) q.set('events', p.events.join(','));
+  if (p.cursor) q.set('cursor', p.cursor);
+  if (p.unread) q.set('unread', '1');
+  const s = q.toString();
+  return s ? `?${s}` : '';
+};
+
 export const identity = {
 auth: {
   register: '/auth/api/v1/auth/register',
@@ -133,14 +143,10 @@ notifications: {
   // One page of the same feed: the server cuts it by event and by unread, and starts after the last
   // row of the previous page, so a chip is not "the 50 newest, filtered here" (head office's 50 newest
   // were 49 weekly reports and one settlement, and every other chip was empty).
-  opsPage: (p: { events?: readonly string[]; cursor?: string; unread?: boolean }) => {
-    const q = new URLSearchParams();
-    if (p.events) q.set('events', p.events.join(','));
-    if (p.cursor) q.set('cursor', p.cursor);
-    if (p.unread) q.set('unread', '1');
-    const s = q.toString();
-    return s ? `/crm/api/v1/notifications/ops?${s}` : '/crm/api/v1/notifications/ops';
-  },
+  // Written as one template (the query is built by `opsFeedQuery` above) so scripts/check-endpoint-contracts.mjs can
+  // read the path and hold every call of it to the verb crm-service declares.
+  opsPage: (p: { events?: readonly string[]; cursor?: string; unread?: boolean }) =>
+    `/crm/api/v1/notifications/ops${opsFeedQuery(p)}`,
   // One row, for the detail a tap opens when the row has no screen of its own for this reader.
   opsOne: (id: string) => `/crm/api/v1/notifications/ops/${id}`,
   meOne: (id: string) => `/crm/api/v1/notifications/me/${id}`,
