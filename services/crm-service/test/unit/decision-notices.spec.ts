@@ -96,6 +96,27 @@ describe('a leave request reaches everyone who may decide it', () => {
     expect(held.pushed[0]!.payload.url).toBe('/notifications');
   });
 
+  it('holds stage two behind the same leave-screen brake as stage one', async () => {
+    const waiting = (service: NotificationService) =>
+      service.notify(
+        NotificationEvent.LEAVE_WAITING_HR,
+        '+62811',
+        { name: 'Sari', type: 'cuti tahunan', from: '6 Juli', to: '8 Juli', leaveId: 'lv-1' },
+        null,
+        'dep-1',
+      );
+    const live = build({ leaveScreen: true });
+    await waiting(live.service);
+    await drain();
+    expect(live.pushed[0]!.payload.url).toBe('/hr/leave?id=lv-1');
+    expect(live.repo.records[0]!.destination).toBe('/hr/leave?id=lv-1');
+
+    const held = build({ leaveScreen: false });
+    await waiting(held.service);
+    await drain();
+    expect(held.pushed[0]!.payload.url).toBe('/notifications');
+  });
+
   it('carries the notification id on every push, so a tap can open its detail', async () => {
     const { service, pushed, repo } = build();
     await leave(service);
@@ -194,6 +215,73 @@ describe('the feed shows a decision to the people who may make it', () => {
     expect(asHr.map((n) => n.event)).toEqual([NotificationEvent.LEAVE_SUBMITTED]);
     expect(asFinance).toEqual([]);
     expect(elsewhere).toEqual([]);
+  });
+
+  it('keeps the leave of somebody with no depot from a manager of one, and shows it to HR', async () => {
+    const { service, repo } = build();
+    await leave(service, {}, null);
+    await drain();
+    const id = repo.records[0]!.id;
+    // A manager is tied to depots: a row that names none is not one of theirs, and they cannot decide it either.
+    expect(await service.listOpsFeed('mg-1', ['dep-1'], undefined, 'MANAGER')).toEqual([]);
+    expect(await service.getOps(id, 'mg-1', ['dep-1'], 'MANAGER')).toBeNull();
+    expect(await service.markOpsRead(id, 'mg-1', ['dep-1'], 'MANAGER')).toBeNull();
+    expect(await service.markAllOpsRead('mg-1', ['dep-1'], 50, 'MANAGER')).toBe(0);
+    // HR reads every depot, and the row with it.
+    expect((await service.listOpsFeed('hr-1', undefined, undefined, 'HR')).map((n) => n.event)).toEqual([
+      NotificationEvent.LEAVE_SUBMITTED,
+    ]);
+    expect((await service.getOps(id, 'hr-1', undefined, 'HR'))?.id).toBe(id);
+    expect(await service.markOpsRead(id, 'hr-1', undefined, 'HR')).toBeInstanceOf(Date);
+  });
+
+  it('shows stage two of a leave to those who hold hrAdmin, at the depot of the row, and to nobody else', async () => {
+    const { service } = build();
+    await service.notify(
+      NotificationEvent.LEAVE_WAITING_HR,
+      '+62811',
+      { name: 'Sari', type: 'cuti tahunan', from: '6 Juli', to: '8 Juli', leaveId: 'lv-1' },
+      null,
+      'dep-1',
+    );
+    await drain();
+    const kinds = async (id: string, depots: string[] | undefined, role: string) =>
+      (await service.listOpsFeed(id, depots, undefined, role)).map((n) => n.event);
+    expect(await kinds('hr-1', undefined, 'HR')).toEqual([NotificationEvent.LEAVE_WAITING_HR]);
+    expect(await kinds('ho-1', undefined, 'HEAD_OFFICE')).toEqual([NotificationEvent.LEAVE_WAITING_HR]);
+    // The manager signed stage one and does not hold hrAdmin; finance never did.
+    expect(await kinds('mg-1', ['dep-1'], 'MANAGER')).toEqual([]);
+    expect(await kinds('fi-1', undefined, 'FINANCE')).toEqual([]);
+    // An account that has no depot yet reads only what is addressed to it.
+    expect(
+      (await service.listOpsFeed('hr-2', [], undefined, 'HR', { personalOnly: true })).map((n) => n.event),
+    ).toEqual([]);
+  });
+
+  it('marks every row read, not only the page of fifty the list opens with', async () => {
+    const { service } = build();
+    for (let i = 0; i < 120; i += 1) {
+      await service.notify(
+        NotificationEvent.STOCK_LOW,
+        '+62800',
+        { depot: 'A', item: `Galon ${i}`, quantity: '1', minimum: '9' },
+        null,
+        'dep-1',
+      );
+    }
+    await drain();
+    expect(await service.markAllOpsRead('mg-1', ['dep-1'], undefined, 'MANAGER')).toBe(120);
+    expect(await service.markAllOpsRead('mg-1', ['dep-1'], undefined, 'MANAGER')).toBe(0);
+    // A caller that asks for more than the ceiling still gets the ceiling.
+    expect(await service.markAllOpsRead('mg-2', ['dep-1'], 5_000_000, 'MANAGER')).toBe(120);
+  });
+
+  it('answers nothing, not everything, for an event filter that matches nothing', async () => {
+    const { service } = build();
+    await leave(service);
+    await drain();
+    expect(await service.listOpsFeed('hr-1', undefined, undefined, 'HR', { events: [] })).toEqual([]);
+    expect(await service.listOpsFeed('hr-1', undefined, undefined, 'HR', { events: undefined })).toHaveLength(1);
   });
 
   it('never shows it to an account that has no depot yet, whatever its role', async () => {

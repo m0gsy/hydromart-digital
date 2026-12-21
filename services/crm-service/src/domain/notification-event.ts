@@ -670,10 +670,14 @@ export const PREFERRED_ROLES_FOR_EVENT: Partial<Record<NotificationEvent, readon
  *
  * LEAVE_SUBMITTED, LOAN_REQUEST_SUBMITTED and APPROVAL_REQUESTED stay here for the rows filed before
  * they became decisions (one per supervisor, addressed to them); a row filed since carries no
- * customerId and is read by whoever holds its capability (UNADDRESSED_DECISION_EVENTS).
+ * customerId and is read by whoever holds its capability, at that row's depot (UNADDRESSED_DECISION_EVENTS).
+ * LEAVE_WAITING_HR is filed that way from the start. All four name a depot, so a row with no depot (an
+ * employee who has none) is read only by an unscoped reader: a manager or an owner of one depot must not read
+ * the leave of somebody who belongs to none of theirs, and cannot decide it either.
  */
 export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.LEAVE_SUBMITTED,
+  NotificationEvent.LEAVE_WAITING_HR,
   NotificationEvent.LEAVE_APPROVED,
   NotificationEvent.LEAVE_REJECTED,
   NotificationEvent.LOAN_REQUEST_SUBMITTED,
@@ -722,8 +726,8 @@ export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
 
 /**
  * The decisions that used to be personal rows and are now filed once, with no recipient, for
- * everyone who may decide them. The feed reads a row of these with no customerId as the reader's own
- * when their capability (and depot) allows it.
+ * everyone who may decide them. The feed reads a row of these with no customerId when the reader holds
+ * the capability, and, for a reader tied to depots, only at one of their depots.
  */
 export const UNADDRESSED_DECISION_EVENTS: NotificationEvent[] = PERSONAL_OPS_EVENTS.filter(
   (event) => APPROVER_CAP_FOR_EVENT[event] !== undefined,

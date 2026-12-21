@@ -39,6 +39,8 @@ export interface OpsFeedPage {
   /** The id of the last row of the previous page: the page starts just after it. */
   after?: string;
   unreadOnly?: boolean;
+  /** The decision events the reader may decide (see `decidable` below). */
+  decidable?: readonly string[];
 }
 
 export interface NotificationRepository {
@@ -108,12 +110,20 @@ export interface NotificationRepository {
     page?: OpsFeedPage,
   ): Promise<OpsNotificationRecord[]>;
 
+  /*
+   * `decidable` (here and in the three below): the decision events this reader may decide. A decision
+   * filed with no recipient is theirs only for an event in this list, and, when they are tied to depots, only
+   * at one of those depots (a row with no depot is read by an unscoped reader alone). Rows addressed to
+   * them are theirs whatever it holds. Omitted, it is empty: nothing filed for whoever may decide it.
+   */
+
   /** One row of the feed the same reader would get from `listOpsFeedFor`, or null when it is not theirs to see. */
   findOpsFor(
     id: string,
     events: string[],
     staffId: string,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<OpsNotificationRecord | null>;
 
   /** One row of a customer's own inbox, or null when it is someone else's or does not exist. */
@@ -131,6 +141,7 @@ export interface NotificationRepository {
     events: string[],
     staffId: string,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<Date | null>;
 
   /** Idempotent mark-all over the same feed window. Returns how many rows were newly marked. */
@@ -140,5 +151,6 @@ export interface NotificationRepository {
     staffId: string,
     limit: number,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<number>;
 }

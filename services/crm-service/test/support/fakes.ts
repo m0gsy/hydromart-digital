@@ -38,7 +38,7 @@ import {
   OpsNotificationRecord,
   RecordNotificationData,
 } from '../../src/application/ports/notification.repository';
-import { PERSONAL_OPS_EVENTS, UNADDRESSED_DECISION_EVENTS } from '../../src/domain/notification-event';
+import { PERSONAL_OPS_EVENTS } from '../../src/domain/notification-event';
 
 let seq = 0;
 const nextDate = (): Date => new Date(1_800_000_000_000 + (seq += 1) * 1000);
@@ -336,13 +336,20 @@ export class InMemoryNotificationRepository implements NotificationRepository {
   /**
    * What the reader's feed would show them, mirroring the Prisma filter row for row: this depot's rows
    * plus the ones belonging to no depot; personal rows only to their addressee; a decision filed with
-   * no recipient to whoever the caller already cut the events to.
+   * no recipient only for an event the reader may decide, and, when they are tied to depots, only at one
+   * of theirs (a decision with no depot is an unscoped reader's alone).
    */
-  private visible(r: NotificationRecord, staffId: string, depotIds?: readonly string[]): boolean {
+  private visible(
+    r: NotificationRecord,
+    staffId: string,
+    depotIds?: readonly string[],
+    decidable: readonly string[] = [],
+  ): boolean {
     if (depotIds && r.depotId !== null && !depotIds.includes(r.depotId)) return false;
     if (!PERSONAL_OPS_EVENTS.includes(r.event as never)) return true;
     if (r.customerId === staffId) return true;
-    return r.customerId === null && UNADDRESSED_DECISION_EVENTS.includes(r.event as never);
+    if (r.customerId !== null || !decidable.includes(r.event)) return false;
+    return !depotIds || (r.depotId !== null && depotIds.includes(r.depotId));
   }
 
   async listOpsFeedFor(
@@ -361,7 +368,7 @@ export class InMemoryNotificationRepository implements NotificationRepository {
       rows = at < 0 ? [] : rows.slice(at + 1);
     }
     return rows
-      .filter((r) => this.visible(r, staffId, depotIds))
+      .filter((r) => this.visible(r, staffId, depotIds, page.decidable))
       .filter((r) => !page.unreadOnly || !this.reads.has(`${r.id}:${staffId}`))
       .slice(0, limit)
       .map((r) => ({ ...r, readAt: this.reads.get(`${r.id}:${staffId}`) ?? null }));
@@ -372,9 +379,10 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     events: string[],
     staffId: string,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<OpsNotificationRecord | null> {
     const r = this.records.find((x) => x.id === id && events.includes(x.event));
-    if (!r || !this.visible(r, staffId, depotIds)) return null;
+    if (!r || !this.visible(r, staffId, depotIds, decidable)) return null;
     return { ...r, readAt: this.reads.get(`${r.id}:${staffId}`) ?? null };
   }
 
@@ -393,9 +401,10 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     events: string[],
     staffId: string,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<Date | null> {
     const found = this.records.find((r) => r.id === notificationId && events.includes(r.event));
-    if (!found || !this.visible(found, staffId, depotIds)) return null;
+    if (!found || !this.visible(found, staffId, depotIds, decidable)) return null;
     const key = `${notificationId}:${staffId}`;
     const existing = this.reads.get(key);
     if (existing) return existing;
@@ -409,9 +418,10 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     staffId: string,
     limit: number,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<number> {
     let marked = 0;
-    const visible = this.window(events, limit).filter((r) => this.visible(r, staffId, depotIds));
+    const visible = this.window(events, limit).filter((r) => this.visible(r, staffId, depotIds, decidable));
     for (const r of visible) {
       const key = `${r.id}:${staffId}`;
       if (this.reads.has(key)) continue;

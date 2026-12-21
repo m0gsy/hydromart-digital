@@ -155,7 +155,8 @@ export class OpsFeedQueryDto {
   @ApiPropertyOptional({ description: 'Comma-separated events: only these.' })
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
+  // A filter chip on the head-office list names a dozen groups of events: the longest is well under this.
+  @MaxLength(4000)
   events?: string;
 
   @ApiPropertyOptional({ format: 'uuid', description: 'The id of the last row of the previous page.' })

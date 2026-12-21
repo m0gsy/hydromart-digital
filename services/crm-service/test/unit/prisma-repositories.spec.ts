@@ -9,16 +9,22 @@ import { CampaignPrismaRepository } from '../../src/infrastructure/prisma/campai
 import { NotificationPrismaRepository } from '../../src/infrastructure/prisma/notification.prisma.repository';
 import { BroadcastPrismaRepository } from '../../src/infrastructure/prisma/broadcast.prisma.repository';
 import { PushSubscriptionPrismaRepository } from '../../src/infrastructure/prisma/push.prisma.repository';
-import { PERSONAL_OPS_EVENTS, UNADDRESSED_DECISION_EVENTS } from '../../src/domain/notification-event';
+import { PERSONAL_OPS_EVENTS } from '../../src/domain/notification-event';
 
-/** The row-level clause every ops feed read carries: what is addressed to the reader, or filed for whoever may decide it. */
-const PERSONAL_CLAUSE = (staffId: string) => ({
+/**
+ * The row-level clause every ops feed read carries: what is addressed to the reader, or filed for whoever may
+ * decide it: only for an event the reader may decide, and at their depots when they are tied to some.
+ */
+const PERSONAL_CLAUSE = (staffId: string, decidable: string[] = [], depotIds?: string[]) => ({
   OR: [
     { event: { notIn: PERSONAL_OPS_EVENTS } },
     { customerId: staffId },
-    { customerId: null, event: { in: UNADDRESSED_DECISION_EVENTS } },
+    ...(decidable.length > 0
+      ? [{ customerId: null, event: { in: decidable }, ...(depotIds ? { depotId: { in: depotIds } } : {}) }]
+      : []),
   ],
 });
+const DEPOT_CLAUSE = (depotIds: string[]) => ({ OR: [{ depotId: { in: depotIds } }, { depotId: null }] });
 
 const recipientRow = () => ({
   id: 'rcpt-1',
@@ -489,6 +495,53 @@ describe('NotificationPrismaRepository', () => {
     notification.findUnique.mockResolvedValueOnce(null);
     expect(await repo.listOpsFeedFor(['stock.low'], 'staff-1', 5, undefined, { after: 'gone' })).toEqual([]);
     expect(notification.findMany).not.toHaveBeenCalled();
+  });
+
+  it('listOpsFeedFor reads a decision filed for nobody only for an event the reader may decide, and at their depots', async () => {
+    notification.findMany.mockResolvedValue([]);
+    await repo.listOpsFeedFor(['LEAVE_SUBMITTED'], 'staff-1', 5, undefined, { decidable: ['LEAVE_SUBMITTED'] });
+    expect(notification.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { event: { in: ['LEAVE_SUBMITTED'] }, AND: [PERSONAL_CLAUSE('staff-1', ['LEAVE_SUBMITTED'])] },
+      }),
+    );
+    // Tied to depots, the same row is theirs only at one of them: a row with no depot is an unscoped reader's alone.
+    await repo.listOpsFeedFor(['LEAVE_SUBMITTED'], 'staff-1', 5, ['d1'], { decidable: ['LEAVE_SUBMITTED'] });
+    expect(notification.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          event: { in: ['LEAVE_SUBMITTED'] },
+          AND: [DEPOT_CLAUSE(['d1']), PERSONAL_CLAUSE('staff-1', ['LEAVE_SUBMITTED'], ['d1'])],
+        },
+      }),
+    );
+    // Nothing to decide, nothing read that was filed for nobody.
+    await repo.listOpsFeedFor(['LEAVE_SUBMITTED'], 'staff-1', 5, ['d1'], { decidable: [] });
+    expect(notification.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { event: { in: ['LEAVE_SUBMITTED'] }, AND: [DEPOT_CLAUSE(['d1']), PERSONAL_CLAUSE('staff-1')] },
+      }),
+    );
+  });
+
+  it('findOpsFor, markOpsRead and markAllOpsRead read a decision through the same rule as the feed', async () => {
+    const decidable = ['LEAVE_SUBMITTED'];
+    const clause = [DEPOT_CLAUSE(['d1']), PERSONAL_CLAUSE('staff-1', decidable, ['d1'])];
+    notification.findFirst.mockResolvedValue(null);
+    await repo.findOpsFor('n1', decidable, 'staff-1', ['d1'], decidable);
+    expect(notification.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { event: { in: decidable }, AND: [...clause, { id: 'n1' }] } }),
+    );
+    await repo.markOpsRead('n1', decidable, 'staff-1', ['d1'], decidable);
+    expect(notification.findFirst).toHaveBeenLastCalledWith({
+      where: { event: { in: decidable }, AND: [...clause, { id: 'n1' }] },
+      select: { id: true },
+    });
+    notification.findMany.mockResolvedValue([]);
+    await repo.markAllOpsRead(decidable, 'staff-1', 50, ['d1'], decidable);
+    expect(notification.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { event: { in: decidable }, AND: clause } }),
+    );
   });
 
   it('findOpsFor reads one row through the same filter as the feed, with the reader receipt', async () => {

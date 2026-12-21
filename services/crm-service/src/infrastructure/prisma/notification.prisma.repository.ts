@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { PERSONAL_OPS_EVENTS, UNADDRESSED_DECISION_EVENTS } from '../../domain/notification-event';
+import { PERSONAL_OPS_EVENTS } from '../../domain/notification-event';
 import { phoneVariants } from '../../domain/phone-variants';
 import { normalizeWaPhone } from '../../domain/wa-phone';
 
@@ -179,7 +179,12 @@ export class NotificationPrismaRepository implements NotificationRepository {
    * The rows one staff member's ops feed is made of. One definition for the feed AND for
    * read-all (CRM-06), so "mark all read" can never touch a row the feed would not show.
    */
-  private opsFeedWhere(events: string[], staffId: string, depotIds?: readonly string[]) {
+  private opsFeedWhere(
+    events: string[],
+    staffId: string,
+    depotIds?: readonly string[],
+    decidable: readonly string[] = [],
+  ) {
     return {
       event: { in: events },
       AND: [
@@ -187,13 +192,23 @@ export class NotificationPrismaRepository implements NotificationRepository {
         // before the column existed, and the platform-wide ones).
         ...(depotIds ? [{ OR: [{ depotId: { in: [...depotIds] } }, { depotId: null }] }] : []),
         // CRM-3: somebody's leave or kasbon is theirs alone, whatever depot scope says. A decision
-        // filed with no recipient (one row for everyone who may decide it) is the reader's when
-        // `events` lets it through: the caller has already cut that list to what they may decide.
+        // filed with no recipient (one row for everyone who may decide it) is the reader's only for an
+        // event they may decide, and, when they are tied to depots, only at one of THEIR depots: the
+        // clause above lets a row with no depot through for everyone, which is right for a platform-wide
+        // alert and wrong for the leave of somebody who belongs to no depot.
         {
           OR: [
             { event: { notIn: PERSONAL_OPS_EVENTS } },
             { customerId: staffId },
-            { customerId: null, event: { in: UNADDRESSED_DECISION_EVENTS } },
+            ...(decidable.length > 0
+              ? [
+                  {
+                    customerId: null,
+                    event: { in: [...decidable] },
+                    ...(depotIds ? { depotId: { in: [...depotIds] } } : {}),
+                  },
+                ]
+              : []),
           ],
         },
       ],
@@ -207,7 +222,7 @@ export class NotificationPrismaRepository implements NotificationRepository {
     depotIds?: readonly string[],
     page: OpsFeedPage = {},
   ): Promise<OpsNotificationRecord[]> {
-    const base = this.opsFeedWhere(events, staffId, depotIds);
+    const base = this.opsFeedWhere(events, staffId, depotIds, page.decidable);
     const and: Prisma.NotificationWhereInput[] = [...base.AND];
     if (page.after) {
       const cursor = await this.prisma.notification.findUnique({
@@ -246,8 +261,9 @@ export class NotificationPrismaRepository implements NotificationRepository {
     events: string[],
     staffId: string,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<OpsNotificationRecord | null> {
-    const base = this.opsFeedWhere(events, staffId, depotIds);
+    const base = this.opsFeedWhere(events, staffId, depotIds, decidable);
     const row = await this.prisma.notification.findFirst({
       where: { ...base, AND: [...base.AND, { id }] },
       include: { opsReads: { where: { staffId }, select: { readAt: true } } },
@@ -267,10 +283,11 @@ export class NotificationPrismaRepository implements NotificationRepository {
     events: string[],
     staffId: string,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<Date | null> {
     // Only a row this reader's own feed would show them: not a customer's inbox row, not another
     // person's leave or kasbon, not a depot's alert they have no part in.
-    const base = this.opsFeedWhere(events, staffId, depotIds);
+    const base = this.opsFeedWhere(events, staffId, depotIds, decidable);
     const found = await this.prisma.notification.findFirst({
       where: { ...base, AND: [...base.AND, { id: notificationId }] },
       select: { id: true },
@@ -289,9 +306,10 @@ export class NotificationPrismaRepository implements NotificationRepository {
     staffId: string,
     limit: number,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<number> {
     const rows = await this.prisma.notification.findMany({
-      where: this.opsFeedWhere(events, staffId, depotIds),
+      where: this.opsFeedWhere(events, staffId, depotIds, decidable),
       orderBy: { createdAt: 'desc' },
       take: limit,
       select: { id: true },

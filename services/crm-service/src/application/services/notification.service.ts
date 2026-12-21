@@ -20,6 +20,7 @@ import {
   PREFERRED_ROLES_FOR_EVENT,
   STAFF_TOGGLE_FOR_EVENT,
   APPROVER_CAP_FOR_EVENT,
+  UNADDRESSED_DECISION_EVENTS,
   renderMessage,
   templateFor,
 } from '../../domain/notification-event';
@@ -125,7 +126,13 @@ export class NotificationService {
 
   /** Only the event behind a brake pays for reading it. */
   private async destinationOptions(event: NotificationEvent): Promise<DestinationOptions> {
-    if (event !== NotificationEvent.LEAVE_SUBMITTED || !this.brakes) return {};
+    // Both leave events open the same screen, behind the same brake.
+    if (
+      (event !== NotificationEvent.LEAVE_SUBMITTED && event !== NotificationEvent.LEAVE_WAITING_HR) ||
+      !this.brakes
+    ) {
+      return {};
+    }
     return { leaveScreen: await this.brakes.leaveScreenLive() };
   }
 
@@ -485,11 +492,14 @@ export class NotificationService {
     role?: string | null,
     options: OpsFeedOptions = {},
   ): Promise<OpsNotificationRecord[]> {
-    let events: string[] = this.feedEvents(role, depotIds, options.personalOnly);
-    if (options.events && options.events.length > 0) events = events.filter((e) => options.events!.includes(e));
+    const scope = this.feedScope(role, depotIds, options.personalOnly);
+    let events: string[] = scope.events;
+    // [] is a filter that matches nothing (every name asked for was unknown), not "no filter".
+    if (options.events) events = events.filter((e) => options.events!.includes(e));
     return this.repo.listOpsFeedFor(events, staffId, clampLimit(limit), depotIds, {
       after: options.after,
       unreadOnly: options.unreadOnly,
+      decidable: scope.decidable,
     });
   }
 
@@ -501,7 +511,8 @@ export class NotificationService {
     role?: string | null,
     personalOnly = false,
   ): Promise<OpsNotificationRecord | null> {
-    return this.repo.findOpsFor(id, this.feedEvents(role, depotIds, personalOnly), staffId, depotIds);
+    const scope = this.feedScope(role, depotIds, personalOnly);
+    return this.repo.findOpsFor(id, scope.events, staffId, depotIds, scope.decidable);
   }
 
   /** One row of a customer's own inbox; null when it is not theirs. */
@@ -510,26 +521,33 @@ export class NotificationService {
   }
 
   /**
-   * Flow 6b: a decision's row is for the readers who may make it. A courier's cash and its
-   * shortfall is not the other couriers' business, and a price change is head office's. What is
-   * addressed to one person is theirs whatever their role (the repository holds it to them), and
-   * every other depot alert needs `opsNotif`. `undefined` (no reader named) is every event.
+   * Flow 6b: what a reader's feed is made of. A decision's row is for the readers who may make it: a
+   * courier's cash and its shortfall is not the other couriers' business, and a price change is head
+   * office's. Anything addressed to one person is theirs whatever their role (the repository holds it to
+   * them, a leave that was filed for one supervisor before decisions went to everybody included), and every
+   * other depot alert needs `opsNotif`.
+   *
+   * `decidable` is the part of that for the decisions filed with no recipient: the events the reader
+   * holds the capability for. The repository reads such a row as theirs only for these, and at their own
+   * depots. `undefined` (no reader named) is every event and every decision.
    */
-  private feedEvents(
+  private feedScope(
     role: string | null | undefined,
     depotIds?: readonly string[],
     personalOnly = false,
-  ): NotificationEvent[] {
-    if (role === undefined) return OPS_EVENTS;
-    return OPS_EVENTS.filter((event) => {
-      const cap = APPROVER_CAP_FOR_EVENT[event];
-      const personal = PERSONAL_OPS_EVENTS.includes(event);
-      // A decision is never read without its capability, depot-less accounts included: its row can
-      // carry no depot, and a row with no depot is shown to every depot's reader.
-      if (personalOnly) return personal && !cap;
-      if (personal && !cap) return true;
-      return can(cap ?? 'opsNotif', role as string, depotIds);
+  ): { events: NotificationEvent[]; decidable: NotificationEvent[] } {
+    if (role === undefined) return { events: OPS_EVENTS, decidable: UNADDRESSED_DECISION_EVENTS };
+    const events = OPS_EVENTS.filter((event) => {
+      if (PERSONAL_OPS_EVENTS.includes(event)) return true;
+      if (personalOnly) return false;
+      return can(APPROVER_CAP_FOR_EVENT[event] ?? 'opsNotif', role as string, depotIds);
     });
+    const decidable = personalOnly
+      ? []
+      : UNADDRESSED_DECISION_EVENTS.filter((event) =>
+          can(APPROVER_CAP_FOR_EVENT[event]!, role as string, depotIds),
+        );
+    return { events, decidable };
   }
 
   /** Mark one ops notification read for this staff member. Idempotent; null when it is not in their feed. */
@@ -540,23 +558,24 @@ export class NotificationService {
     role?: string | null,
     personalOnly = false,
   ): Promise<Date | null> {
-    return this.repo.markOpsRead(notificationId, this.feedEvents(role, depotIds, personalOnly), staffId, depotIds);
+    const scope = this.feedScope(role, depotIds, personalOnly);
+    return this.repo.markOpsRead(notificationId, scope.events, staffId, depotIds, scope.decidable);
   }
 
-  /** Mark the whole current feed window read for this staff member. Idempotent. */
+  /**
+   * Mark the whole current feed read for this staff member. Idempotent. The list shows a page of fifty and
+   * loads more on request, so "all" is every row they have loaded and then some: up to `MARK_ALL_LIMIT`.
+   */
   async markAllOpsRead(
     staffId: string,
     depotIds?: readonly string[],
-    limit = 50,
+    limit = MARK_ALL_LIMIT,
     role?: string | null,
     personalOnly = false,
   ): Promise<number> {
-    return this.repo.markAllOpsRead(
-      this.feedEvents(role, depotIds, personalOnly),
-      staffId,
-      clampLimit(limit),
-      depotIds,
-    );
+    const scope = this.feedScope(role, depotIds, personalOnly);
+    const window = Math.min(Math.max(limit, 1), MARK_ALL_LIMIT);
+    return this.repo.markAllOpsRead(scope.events, staffId, window, depotIds, scope.decidable);
   }
 }
 
@@ -571,3 +590,4 @@ export interface OpsFeedOptions {
 }
 
 const clampLimit = (limit: number): number => Math.min(Math.max(limit, 1), 100);
+const MARK_ALL_LIMIT = 1000;

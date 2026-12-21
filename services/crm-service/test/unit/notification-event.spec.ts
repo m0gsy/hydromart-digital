@@ -23,11 +23,24 @@ describe('decisions that reach everybody who may make them', () => {
 
   it('keeps the legacy per-person rows private and reads the new unaddressed ones by capability', () => {
     expect([...UNADDRESSED_DECISION_EVENTS].sort()).toEqual(
-      [NotificationEvent.APPROVAL_REQUESTED, NotificationEvent.LEAVE_SUBMITTED, NotificationEvent.LOAN_REQUEST_SUBMITTED].sort(),
+      [
+        NotificationEvent.APPROVAL_REQUESTED,
+        NotificationEvent.LEAVE_SUBMITTED,
+        NotificationEvent.LEAVE_WAITING_HR,
+        NotificationEvent.LOAN_REQUEST_SUBMITTED,
+      ].sort(),
     );
-    for (const event of UNADDRESSED_DECISION_EVENTS) expect(PERSONAL_OPS_EVENTS).toContain(event);
-    // Stage two was never filed per person, so it is not a personal row.
-    expect(PERSONAL_OPS_EVENTS).not.toContain(NotificationEvent.LEAVE_WAITING_HR);
+    for (const event of UNADDRESSED_DECISION_EVENTS) {
+      expect(PERSONAL_OPS_EVENTS).toContain(event);
+      // The feed reads such a row by the capability that decides it, so every one of them names one.
+      expect(APPROVER_CAP_FOR_EVENT[event]).toBeDefined();
+    }
+  });
+
+  it('files stage two of a leave as a decision too, so a depot reader needs the depot AND the capability', () => {
+    // Without this it would be an ordinary depot alert, and a manager of one depot would read the leave of
+    // somebody who belongs to none of theirs.
+    expect(PERSONAL_OPS_EVENTS).toContain(NotificationEvent.LEAVE_WAITING_HR);
   });
 
   it('files an announcement per person, so it is personal, and a rejected punch too', () => {
