@@ -3,6 +3,22 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotificationPort } from '../../application/ports/notification.port';
 import { HrConfigService } from '../../config/hr-config.service';
 
+/** What crm-service accepts as a phone: digits with an optional leading +, 8 to 15 of them. */
+const CRM_PHONE = /^\+?[0-9]{8,15}$/;
+/** A number crm-service accepts that nobody owns: only ever filed on a row that is never dialled. */
+const NO_PHONE = '+620000000000';
+
+/**
+ * A decision row names a depot and no recipient, so its phone is never dialled; crm-service only insists on a
+ * well-formed one. An employee's phone is typed by hand ("0812-3456-7890", or "-" once their record is scrubbed),
+ * and a row crm-service rejects is a request nobody who may decide it is told about. So it is cleaned up, and
+ * replaced when nothing usable is left.
+ */
+export function decisionPhone(phone: string): string {
+  const plain = phone.replace(/[\s().-]/g, '');
+  return CRM_PHONE.test(plain) ? plain : NO_PHONE;
+}
+
 /**
  * Sends an HR notification through crm-service's system-to-system endpoint, authenticated
  * by the shared INTERNAL_SERVICE_KEY (HR triggers have no user token to forward — a leave
@@ -42,7 +58,7 @@ export class NotificationHttpAdapter implements NotificationPort {
         // its depot instead and has no recipient (see NotificationPort).
         body: JSON.stringify({
           event,
-          phone,
+          phone: subjectId ? phone : decisionPhone(phone),
           vars,
           ...(subjectId ? { customerId: subjectId } : {}),
           ...(depotId ? { depotId } : {}),

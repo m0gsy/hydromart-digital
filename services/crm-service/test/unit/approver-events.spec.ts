@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { loadDepotOverrides } from '@hydromart/access';
 
 import { NotificationService } from '../../src/application/services/notification.service';
@@ -26,7 +27,10 @@ const ROLES: Record<string, string> = {
   'sa-1': 'SUPER_ADMIN',
 };
 
-function build(directory?: Partial<ApproverDirectoryPort>) {
+function build(
+  directory?: Partial<ApproverDirectoryPort>,
+  overseersOfDepot: (depotId: string) => Promise<string[]> = async () => ['mg-1'],
+) {
   const pushed: { id: string; payload: PushPayload }[] = [];
   const push = {
     sendToCustomer: async (id: string, payload: PushPayload) => {
@@ -52,7 +56,7 @@ function build(directory?: Partial<ApproverDirectoryPort>) {
     undefined,
     { staffIdsForDepot: async () => ['kd-1', 'op-1', 'cr-1'] },
     undefined,
-    { overseersOfDepot: async () => ['mg-1'] },
+    { overseersOfDepot },
     undefined,
     approvers,
   );
@@ -81,6 +85,18 @@ describe('a decision event goes to the accounts that may decide it', () => {
     // capability and owns no queue. Depot roles come from the roster.
     expect([...(byRoles.mock.calls[0]![0] as string[])].sort()).toEqual(['FINANCE']);
     expect(pushed[0]!.payload.url).toBe('/dashboard/settlements?id=st-1&depot=dep-1');
+  });
+
+  it('still wakes the roster and the network roles when the overseers cannot be read, and says why', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { service, pushed } = build(undefined, async () => {
+      throw new Error('depot-service down');
+    });
+    await settle(service);
+    await drain();
+    expect(pushed.map((p) => p.id).sort()).toEqual(['fi-1', 'kd-1']);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Overseers of depot dep-1 could not be read: depot-service down'));
+    warn.mockRestore();
   });
 
   it('honours a per-depot DENY, as the route would', async () => {
@@ -220,6 +236,20 @@ describe('ApproverDirectoryHttpAdapter', () => {
     expect(roles.size).toBe(250);
     expect(calls.filter((c) => c.url.endsWith('customers/by-ids')).map((c) => (c.body as { ids: string[] }).ids.length)).toEqual([200, 50]);
     expect(calls[0]!.url).toBe('http://auth/api/v1/auth/internal/staff/by-roles');
+  });
+
+  it('does not count a suspended or deleted account as anybody, and takes one with no status as active', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => [
+        { id: 'a', role: 'MANAGER', status: 'ACTIVE' },
+        { id: 'b', role: 'MANAGER', status: 'SUSPENDED' },
+        { id: 'c', role: 'MANAGER', status: 'DELETED' },
+        { id: 'd', role: 'MANAGER' },
+      ],
+    })) as never;
+    const roles = await new ApproverDirectoryHttpAdapter(config).rolesOf(['a', 'b', 'c', 'd']);
+    expect([...roles.keys()]).toEqual(['a', 'd']);
   });
 
   it('reads past junk in an answer instead of trusting its shape', async () => {
