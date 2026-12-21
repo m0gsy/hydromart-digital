@@ -2,7 +2,7 @@ import { privacy as base } from '../id/privacy';
 
 // English — mirrors the shape of id/privacy.ts (the source of truth for keys).
 export const privacy: typeof base = {
-  effective: 'Effective 17 December 2026',
+  effective: 'Effective 21 December 2026',
   intro:
     'Hydromart respects your privacy. The Hydromart app and website are run by PT Indowater Air Minum, the owner of the Hydromart brand, as the controller of your personal data. This policy explains what personal data we collect, why, how long we keep it, and your rights under Indonesia’s Law No. 27 of 2022 on Personal Data Protection (UU PDP).',
   sections: [
@@ -33,6 +33,10 @@ export const privacy: typeof base = {
     {
       heading: 'Storage & retention',
       body: 'Account data is kept while your account is active. Proof-of-delivery data (photo, signature, recipient name, location) is kept for at most 12 months after hand-over, then deleted automatically. Photo/signature files in object storage are removed by a bucket lifecycle rule on the same schedule. A payment-proof photo you upload when paying is kept for at most 12 months after the payment, after which the file is deleted from object storage — the payment record itself is retained as a financial record, without the photo. If you apply for a franchise partnership through the public form, the name, WhatsApp number, and proposed-site location you enter are kept so we can review that application; rejected applications are deleted at most 24 months after the decision. A campaign code on your device stays until you clear the site’s or the app’s data; one recorded with your account or application lasts as long as that account or application, and is removed when your account is deleted.',
+    },
+    {
+      heading: 'Activity log',
+      body: 'To keep data secure and to check the money when a figure does not add up, our system records activity on accounts: what was done (for example placing an order, changing an address, or changing a phone number), when, from which internet address (IP), and from what type of device. For your account as a customer, the record holds only the kind of activity, its time, the internet address, the type of device, and the number or code that identifies the event (for example an order number); what you typed, such as a name, address, or phone number, is not stored with it. Work accounts of staff, couriers, and depot managers are recorded in more detail: adding, changing, deleting, opening, and downloading data, and for couriers their location points while on duty. Only authorised people can see the record: the Director, Head Office, and Super Admin; a depot head and their supervisors see only the changes at their own depot. The record is kept for 2 years. Records about money, prices, pay, and access rights are kept for 10 years because they are needed for financial checks and for legal reasons.',
     },
     {
       heading: 'Security',

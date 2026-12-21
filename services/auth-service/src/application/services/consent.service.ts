@@ -50,8 +50,11 @@ import { AUTH_TOKENS } from '../tokens';
  *
  * 2026-12-17: the privacy policy now names Backblaze (United States), which holds a second, encrypted
  * backup copy it cannot open.
+ *
+ * 2026-12-21: the privacy policy now has an "Activity log" section: what is recorded about an account
+ * (what was done, when, the internet address and device type), who may read it, and how long it is kept.
  */
-export const CONSENT_DOCUMENT_VERSION = '2026-12-17';
+export const CONSENT_DOCUMENT_VERSION = '2026-12-21';
 
 export interface ConsentStateEntry {
   purpose: ConsentPurpose;
