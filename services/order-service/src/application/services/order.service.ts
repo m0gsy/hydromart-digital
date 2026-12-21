@@ -419,7 +419,7 @@ export class OrderService {
   ) {
     // H-10: the effects live here because this is where the adapters and the
     // franchise-owner lookup are; the dispatcher only decides WHEN they run.
-    this.outboxService.register('LOYALTY_AWARD', (id, auth) => this.awardLoyalty(id, auth));
+    this.outboxService.register('LOYALTY_AWARD', (id, auth, last) => this.awardLoyalty(id, auth, last));
     this.outboxService.register('REFERRAL_QUALIFY', (id, auth) => this.qualifyReferral(id, auth));
     this.outboxService.register('INVENTORY_CONSUME', (id, auth) => this.consumeStock(id, auth));
     this.outboxService.register('FRANCHISE_REVENUE', (id, auth) =>
@@ -515,7 +515,7 @@ export class OrderService {
    * retry hours later, and the customer should still hear about it exactly once — which
    * the outbox gives us, because the row is only marked DONE when this returns.
    */
-  private async awardLoyalty(orderId: string, authorization: string): Promise<void> {
+  private async awardLoyalty(orderId: string, authorization: string, finalAttempt = false): Promise<void> {
     const order = await this.getAny(orderId);
     const award = await this.loyalty.awardPoints(
       order.customerId,
@@ -562,9 +562,18 @@ export class OrderService {
       // nothing but the notice: crm dedupes it per order. Only when crm could have taken it and did
       // not (it was down or refused): a customer with no usable number is not told by trying again.
       if (!told && this.notification.canNotify(order.phone)) {
-        throw new Error(
-          `Points for order ${orderId} are credited; only their notice was not accepted by crm-service`,
-        );
+        // On the last try the row would end DEAD, with an alert, for a message the customer can also read as a
+        // balance in the app: a crm outage longer than the retry window would page for every order of the
+        // outage. Say so in the log and let the row finish; the points were never at risk.
+        if (finalAttempt) {
+          this.logger.warn(
+            `Points for order ${orderId} are credited; crm-service never accepted their notice, so it is not sent`,
+          );
+        } else {
+          throw new Error(
+            `Points for order ${orderId} are credited; only their notice was not accepted by crm-service`,
+          );
+        }
       }
     }
   }

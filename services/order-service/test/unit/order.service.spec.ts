@@ -1236,6 +1236,28 @@ describe('OrderService', () => {
         for (const n of notices) expect(n.vars).toMatchObject({ orderNumber: order.orderNumber, points: '60' });
       });
 
+      it('finishes the row on the last try when only the notice is missing, without an alert', async () => {
+        const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+        refuseNotice(); // crm-service stays down for the whole retry window
+        await complete();
+        const row = orders.outbox!.rows.find((r) => r.topic === 'LOYALTY_AWARD')!;
+        // The first try ran on the request that completed the order; four sweeps are tries two to five.
+        let at = Date.now();
+        for (let i = 0; i < 4; i += 1) {
+          at += 60 * 60 * 1000;
+          await outbox.processDue(new Date(at));
+          expect(row.status).toBe('PENDING');
+        }
+        // The sixth is the last: the row would be given up here, so it finishes.
+        at += 60 * 60 * 1000;
+        await outbox.processDue(new Date(at));
+        // The points were credited on the first try; paging someone for the notice would be noise.
+        expect(row.status).toBe('DONE');
+        expect(alerted).not.toHaveBeenCalled();
+        expect(notification.calls.filter((c) => c.event === 'POINTS_EARNED')).toHaveLength(6);
+        alerted.mockRestore();
+      });
+
       it('does not keep retrying a customer crm-service could never reach', async () => {
         refuseNotice();
         notification.reachable = false; // an unusable number, or notifications switched off
