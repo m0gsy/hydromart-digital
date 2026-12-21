@@ -127,6 +127,8 @@ function make(
     person?: Partial<Employee> | null;
     /** HR-2: HR_MAX_SHIFT_HOURS, the longest shift paid as one (production default 18). */
     maxShiftHours?: number;
+    /** Where the notices HR's decisions raise go; absent, none are filed. */
+    notify?: (event: string, phone: string, vars: Record<string, string>, subjectId: string | null) => Promise<void>;
   } = {},
 ) {
   const att = opts.att ?? new FakeAtt();
@@ -162,7 +164,18 @@ function make(
   } as unknown as EmployeeRepository;
   return {
     att,
-    svc: new AttendanceService(att, verifier, faces, employees, config, opts.storage as never),
+    svc: new AttendanceService(
+      att,
+      verifier,
+      faces,
+      employees,
+      config,
+      opts.storage as never,
+      undefined,
+      undefined,
+      undefined,
+      opts.notify ? ({ notify: opts.notify } as never) : undefined,
+    ),
   };
 }
 
@@ -532,6 +545,8 @@ describe('AttendanceService.decide', () => {
       depotId: 'd1',
       status: 'PENDING',
       lateMinutes,
+      // The local day, stored as UTC midnight (see calendarDayText).
+      workDate: new Date('2026-07-24T00:00:00.000Z'),
       checkInAt: AT_0830,
       checkOutAt: null,
     } as Attendance;
@@ -560,6 +575,72 @@ describe('AttendanceService.decide', () => {
     const { svc } = make({ att });
     await svc.decide(hr, 'a1', 'REJECT');
     expect(att.statusPatch).toBe('ABSENT');
+  });
+
+  describe('what the employee is told', () => {
+    const notices = () => {
+      const sent: { event: string; phone: string; vars: Record<string, string>; subjectId: string | null }[] = [];
+      return {
+        sent,
+        notify: async (event: string, phone: string, vars: Record<string, string>, subjectId: string | null) => {
+          sent.push({ event, phone, vars, subjectId });
+        },
+      };
+    };
+    const login = { authSubjectId: 'acct-1', phone: '0811', fullName: 'Budi' };
+
+    it('tells them a held punch stands as late, which a held punch could not say when it was taken', async () => {
+      const { sent, notify } = notices();
+      const { svc } = make({ att: pending(30), person: login, notify });
+      await svc.decide(hr, 'a1', 'APPROVE');
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ event: 'ATTENDANCE_LATE', phone: '0811', subjectId: 'acct-1' });
+      expect(sent[0].vars).toMatchObject({ name: 'Budi', minutes: '30' });
+    });
+
+    it('tells them a rejected punch makes the day an absence', async () => {
+      const { sent, notify } = notices();
+      const { svc } = make({ att: pending(0), person: login, notify });
+      await svc.decide(hr, 'a1', 'REJECT');
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ event: 'ATTENDANCE_REJECTED', phone: '0811', subjectId: 'acct-1' });
+      expect(sent[0].vars.name).toBe('Budi');
+      expect(sent[0].vars.date).toMatch(/\d{4}/);
+    });
+
+    it('says nothing about an on-time punch that is approved, or to an employee with no login', async () => {
+      const onTime = notices();
+      await make({ att: pending(0), person: login, notify: onTime.notify }).svc.decide(hr, 'a1', 'APPROVE');
+      expect(onTime.sent).toEqual([]);
+
+      const noLogin = notices();
+      await make({ att: pending(30), person: { ...login, authSubjectId: null }, notify: noLogin.notify }).svc.decide(
+        hr,
+        'a1',
+        'APPROVE',
+      );
+      const noLoginReject = notices();
+      await make({ att: pending(0), person: { ...login, authSubjectId: null }, notify: noLoginReject.notify }).svc.decide(
+        hr,
+        'a1',
+        'REJECT',
+      );
+      expect(noLogin.sent).toEqual([]);
+      expect(noLoginReject.sent).toEqual([]);
+    });
+
+    it('still saves the decision when the notice cannot be filed', async () => {
+      const att = pending(0);
+      const { svc } = make({
+        att,
+        person: login,
+        notify: async () => {
+          throw new Error('crm down');
+        },
+      });
+      await expect(svc.decide(hr, 'a1', 'REJECT')).resolves.toBeDefined();
+      expect(att.statusPatch).toBe('ABSENT');
+    });
   });
 
   it('refuses to decide a row twice', async () => {

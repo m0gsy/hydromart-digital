@@ -22,8 +22,9 @@ export class CustomerNotificationHttpAdapter implements CustomerNotificationPort
   async send(
     event: 'GALLON_RETURN_REMINDER' | 'APPROVAL_REQUESTED',
     phone: string,
-    customerId: string,
+    customerId: string | null,
     vars: Record<string, string>,
+    depotId?: string | null,
   ): Promise<boolean> {
     const base = this.config.crmServiceUrl;
     const key = this.config.internalServiceKey;
@@ -32,13 +33,20 @@ export class CustomerNotificationHttpAdapter implements CustomerNotificationPort
       const res = await fetch(`${base}/api/v1/notifications/internal`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-internal-key': key },
-        body: JSON.stringify({ event, phone, customerId, vars }),
+        // Same key order as before, so a reminder's body is byte-for-byte what it was.
+        body: JSON.stringify({
+          event,
+          phone,
+          ...(customerId ? { customerId } : {}),
+          vars,
+          ...(depotId ? { depotId } : {}),
+        }),
         signal: AbortSignal.timeout(CustomerNotificationHttpAdapter.TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`crm-service responded ${res.status}`);
       return true;
     } catch (error) {
-      this.logger.warn(`${event} for ${customerId} not sent: ${(error as Error).message}`);
+      this.logger.warn(`${event} for ${customerId ?? `depot ${depotId ?? '-'}`} not sent: ${(error as Error).message}`);
       return false;
     }
   }

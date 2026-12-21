@@ -286,11 +286,17 @@ function make(
       return assistant ?? null;
     },
   };
-  const sent: { event: string; subjectId: string }[] = [];
+  const sent: { event: string; subjectId: string | null; depotId: string | null | undefined }[] = [];
   const sentVars: Record<string, string>[] = [];
   const notifications = {
-    notify: async (event: string, _p: string, vars: Record<string, string>, subjectId: string) => {
-      sent.push({ event, subjectId });
+    notify: async (
+      event: string,
+      _p: string,
+      vars: Record<string, string>,
+      subjectId: string | null,
+      depotId?: string | null,
+    ) => {
+      sent.push({ event, subjectId, depotId });
       sentVars.push(vars);
     },
   };
@@ -344,11 +350,14 @@ describe('addWorkingDays and monthlyBasePay', () => {
 });
 
 describe('LoanRequestService.submit', () => {
-  it('files a request and tells the person who decides it', async () => {
+  it('files a request and tells everybody who may decide it, by depot and not by name', async () => {
     const { svc, sent, sentVars } = make();
     const r = await svc.submit(staff, APPLY);
     expect(r).toMatchObject({ status: 'PENDING', depotId: DEPOT_A, loanId: null });
-    expect(sent).toEqual([{ event: 'LOAN_REQUEST_SUBMITTED', subjectId: ASV }]);
+    // One row for the depot and no recipient: crm finds the assistant supervisor, the managers above,
+    // the depot's owners and HR. The applicant is kept out of the push.
+    expect(sent).toEqual([{ event: 'LOAN_REQUEST_SUBMITTED', subjectId: null, depotId: DEPOT_A }]);
+    expect(sentVars[0].notFor).toBe(staff.sub);
     // The copy reads "Rp{{amount}}": "Rp500.000", never "Rp500000".
     expect(sentVars[0].amount).toBe('500.000');
   });
@@ -397,10 +406,12 @@ describe('LoanRequestService.submit', () => {
     await expect(svc.submit(staff, APPLY)).resolves.toMatchObject({ status: 'PENDING' });
   });
 
-  it('says nothing to nobody when the depot has no assistant recorded', async () => {
+  // The notice names the depot, not the assistant: crm finds the managers, the owners and HR as well,
+  // so a depot with no assistant recorded is no longer a depot where nobody is told.
+  it('files the notice even when the depot has no assistant recorded', async () => {
     const { svc, sent } = make({ assistant: null });
     await svc.submit(staff, APPLY);
-    expect(sent).toEqual([]);
+    expect(sent).toEqual([{ event: 'LOAN_REQUEST_SUBMITTED', subjectId: null, depotId: DEPOT_A }]);
   });
 });
 

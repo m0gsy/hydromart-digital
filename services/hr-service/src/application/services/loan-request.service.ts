@@ -15,7 +15,7 @@ import {
   localDayKey,
 } from '@hydromart/platform';
 
-import { LoanRequest } from '../../../prisma/generated/client';
+import { Employee, LoanRequest } from '../../../prisma/generated/client';
 import {
   LOAN_REQUEST_REPOSITORY,
   loanNoteFor,
@@ -197,7 +197,7 @@ export class LoanRequestService {
       }
       throw err;
     }
-    await this.notifyDecider(employee.depotId, employee.fullName, input.amount);
+    await this.notifyDeciders(employee, input.amount);
     return request;
   }
 
@@ -514,26 +514,23 @@ export class LoanRequestService {
    * a kasbon is never refused because crm-service blinked — the opposite rule to the money
    * path above, which is exactly why the two are written apart rather than shared.
    *
-   * The two-hop lookup is not ceremony: `notify` wants a PHONE NUMBER, and every id on this
-   * path is an auth account id. The same hop `leave.service.ts` makes to notify a
-   * supervisor.
+   * One row with the depot and no recipient: crm-service finds everybody who may decide a
+   * kasbon there (the depot's assistant supervisor and the managers above, its owners, HR). This used
+   * to look up the one assistant supervisor and file a row for them, so a depot with no assistant
+   * had nobody told, and a manager or owner who may decide it never was. The applicant is not woken.
    */
-  private async notifyDecider(depotId: string, name: string, amount: number): Promise<void> {
-    let deciderAccountId: string | null = null;
-    try {
-      deciderAccountId = await this.supervision.assistantOfDepot(depotId);
-    } catch {
-      return; // a notification, not the decision — see above
-    }
-    if (!deciderAccountId) return;
-    const decider = await this.employees.findByAuthSubjectId(deciderAccountId);
-    if (!decider?.authSubjectId) return;
+  private async notifyDeciders(employee: Employee, amount: number): Promise<void> {
     await this.notifications.notify(
       'LOAN_REQUEST_SUBMITTED',
-      decider.phone,
-      // "Rp{{amount}}" in the copy: "Rp500.000", never "Rp500000".
-      { name, amount: Math.round(amount).toLocaleString('id-ID') },
-      decider.authSubjectId,
+      employee.phone,
+      {
+        name: employee.fullName,
+        // "Rp{{amount}}" in the copy: "Rp500.000", never "Rp500000".
+        amount: Math.round(amount).toLocaleString('id-ID'),
+        ...(employee.authSubjectId ? { notFor: employee.authSubjectId } : {}),
+      },
+      null,
+      employee.depotId,
     );
   }
 

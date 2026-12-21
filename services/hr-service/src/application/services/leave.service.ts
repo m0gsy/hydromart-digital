@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -46,7 +47,6 @@ import { HOLIDAY_REPOSITORY, HolidayRepository } from '../ports/holiday.reposito
 import { LEAVE_REPOSITORY, LeaveRepository } from '../ports/leave.repository';
 import { NOTIFICATION_PORT, NotificationPort } from '../ports/notification.port';
 import { PAYROLL_REPOSITORY, PayrollRepository } from '../ports/payroll.repository';
-import { SUPERVISION_PORT, SupervisionPort } from '../ports/supervision.port';
 import { EmployeeService } from './employee.service';
 
 export interface SubmitLeaveInput {
@@ -71,6 +71,8 @@ const OVERLAP_MESSAGE = 'Sudah ada pengajuan cuti pada rentang tanggal tersebut'
  */
 @Injectable()
 export class LeaveService {
+  private readonly logger = new Logger(LeaveService.name);
+
   constructor(
     @Inject(LEAVE_REPOSITORY) private readonly repo: LeaveRepository,
     @Inject(ATTENDANCE_REPOSITORY) private readonly attendance: AttendanceRepository,
@@ -78,7 +80,6 @@ export class LeaveService {
     private readonly config: HrConfigService,
     @Optional() @Inject(HOLIDAY_REPOSITORY) private readonly holidays?: HolidayRepository,
     @Optional() @Inject(NOTIFICATION_PORT) private readonly notifications?: NotificationPort,
-    @Optional() @Inject(SUPERVISION_PORT) private readonly supervision?: SupervisionPort,
     // Last again (HR-8): absent (specs), no slip is asked about when leave is approved or revoked.
     @Optional() @Inject(PAYROLL_REPOSITORY) private readonly payrolls?: PayrollRepository,
   ) {}
@@ -161,7 +162,7 @@ export class LeaveService {
     );
     if (!request) throw new ConflictException(OVERLAP_MESSAGE);
 
-    await this.notifySupervisor(employee, request);
+    await this.notifyDeciders(employee, request);
     return request;
   }
 
@@ -436,6 +437,8 @@ export class LeaveService {
     }
 
     await this.notifyEmployee(updated);
+    // Stage one signed: the request now waits for HR, who had no way to know.
+    if (updated.status === 'PENDING_HR') await this.notifyWaitingHr(updated, ctx.actor);
     return updated;
   }
 
@@ -565,24 +568,19 @@ export class LeaveService {
   }
 
   /**
-   * Fail-open by construction: the notification port itself never throws (see A2), and the
-   * supervision lookup swallows its own failures.
+   * Stage one waits for a signature: tell everybody who may give it. One row with the depot and no
+   * recipient; crm-service finds the people (the depot's supervision chain, its owners, and the
+   * network roles holding `leaveApprove`), because the one supervisor this used to find is not the
+   * only person who may decide, and an employee with no login, whom HR files for, had nobody told at
+   * all. The applicant is never woken for their own request.
    *
-   * The reporting line comes from depot-service's supervision table, not from
-   * `Employee.supervisorId`. That column stopped being written when `/hq/hierarchy` became
-   * the single place a superior is recorded; reading it here would notify whoever happened
-   * to be in an older copy. Approval rights are unaffected — leave is approved by role
-   * (MANAGER/HR/SUPER_ADMIN) plus the depot scope, never by this link.
+   * Fail-open by construction: the notification port itself never throws (see A2).
    */
-  private async notifySupervisor(employee: Employee, request: LeaveRequest): Promise<void> {
-    if (!this.notifications || !this.supervision || !employee.authSubjectId) return;
-    const superiorAccountId = await this.supervision.superiorOf(employee.authSubjectId);
-    if (!superiorAccountId) return;
-    const supervisor = await this.employees.findByAuthSubjectId(superiorAccountId);
-    if (!supervisor?.authSubjectId) return;
+  private async notifyDeciders(employee: Employee, request: LeaveRequest): Promise<void> {
+    if (!this.notifications) return;
     await this.notifications.notify(
       'LEAVE_SUBMITTED',
-      supervisor.phone,
+      employee.phone,
       {
         name: employee.fullName,
         // People read these: "cuti tahunan … 6 Juli 2026", never ANNUAL or 2026-07-06.
@@ -591,9 +589,40 @@ export class LeaveService {
         to: calendarDayText(request.endDate),
         // Flow 6a: crm opens this request (an id, never copy: no template names it).
         leaveId: request.id,
+        ...(employee.authSubjectId ? { notFor: employee.authSubjectId } : {}),
       },
-      supervisor.authSubjectId,
+      null,
+      request.depotId,
     );
+  }
+
+  /**
+   * Stage two waits for HR. Not the applicant, and not whoever signed stage one (the same person may
+   * not sign both, see assertMayDecide). A failed lookup costs the notice, never the decision that
+   * is already saved.
+   */
+  private async notifyWaitingHr(request: LeaveRequest, stageOneSigner: string): Promise<void> {
+    if (!this.notifications) return;
+    try {
+      const employee = await this.employees.findByIdInternal(request.employeeId);
+      if (!employee) return;
+      await this.notifications.notify(
+        'LEAVE_WAITING_HR',
+        employee.phone,
+        {
+          name: employee.fullName,
+          type: LEAVE_TYPE_WORD[request.type],
+          from: calendarDayText(request.startDate),
+          to: calendarDayText(request.endDate),
+          leaveId: request.id,
+          notFor: [employee.authSubjectId, stageOneSigner].filter(Boolean).join(','),
+        },
+        null,
+        request.depotId,
+      );
+    } catch (error) {
+      this.logger.warn(`Leave ${request.id} is waiting for HR but nobody was told: ${(error as Error).message}`);
+    }
   }
 
   private async notifyEmployee(

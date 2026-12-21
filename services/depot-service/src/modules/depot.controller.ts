@@ -223,6 +223,11 @@ export class DepotController {
    * be woken by the alerts that are theirs (stock, meters, couriers) and not only the staff
    * assigned to the depot. Ids only - the roster is not a directory.
    *
+   * The depot's CURRENT OWNERS are in the answer too: a franchise owner runs their own depot and may
+   * decide its leave, kasbon and approvals, yet is on no supervision chain, so every alert and decision
+   * that went to "the people above the depot" never reached them. crm checks each id against the
+   * capability it is waking people for, so an owner is only woken for what an owner may do.
+   *
    * Declared before `:id` so that param route does not swallow it.
    */
   @ApiOkResponse({ type: InternalOverseersResponseDto })
@@ -232,7 +237,8 @@ export class DepotController {
   @ApiOperation({ summary: 'Account ids that oversee one depot (internal service auth)' })
   async internalOverseers(@Param('id', ParseUUIDPipe) id: string): Promise<{ ids: string[] }> {
     const depot = await this.depots.get(id, false);
-    return { ids: (await this.hierarchy?.overseersOfAssistant(depot.assistantSupervisorId)) ?? [] };
+    const chain = (await this.hierarchy?.overseersOfAssistant(depot.assistantSupervisorId)) ?? [];
+    return { ids: [...new Set([...chain, ...ownerIdsOf(depot)])] };
   }
 
   /**

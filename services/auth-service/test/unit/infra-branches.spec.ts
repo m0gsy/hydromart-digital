@@ -159,7 +159,7 @@ describe('CustomerNotificationHttpAdapter', () => {
   it('no-ops when CRM notifications are not configured', async () => {
     const fetchMock = jest.spyOn(global, 'fetch');
     const adapter = new CustomerNotificationHttpAdapter(buildTestConfig());
-    await expect(adapter.sendWelcome('+6281234567890', 'Budi')).resolves.toBeUndefined();
+    await expect(adapter.sendWelcome('+6281234567890', 'Budi', 'cust-1')).resolves.toBeUndefined();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -169,23 +169,30 @@ describe('CustomerNotificationHttpAdapter', () => {
       .mockResolvedValue({ ok: true, status: 200 } as Response);
     const adapter = new CustomerNotificationHttpAdapter(enabledConfig);
 
-    await adapter.sendWelcome('+6281234567890', 'Budi');
+    await adapter.sendWelcome('+6281234567890', 'Budi', 'cust-1');
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://crm.example/api/v1/notifications/internal');
     expect((init.headers as Record<string, string>)['x-internal-key']).toBe('internal-key');
+    // The row is addressed to the customer, or it sits in nobody's inbox.
+    expect(JSON.parse(init.body as string)).toEqual({
+      event: 'CUSTOMER_REGISTERED',
+      phone: '+6281234567890',
+      vars: { name: 'Budi' },
+      customerId: 'cust-1',
+    });
   });
 
   it('swallows a non-ok response (fail-open)', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 503 } as Response);
     const adapter = new CustomerNotificationHttpAdapter(enabledConfig);
-    await expect(adapter.sendWelcome('+6281234567890', 'Budi')).resolves.toBeUndefined();
+    await expect(adapter.sendWelcome('+6281234567890', 'Budi', 'cust-1')).resolves.toBeUndefined();
   });
 
   it('swallows a transport error (fail-open)', async () => {
     jest.spyOn(global, 'fetch').mockRejectedValue(new Error('network down'));
     const adapter = new CustomerNotificationHttpAdapter(enabledConfig);
-    await expect(adapter.sendWelcome('+6281234567890', 'Budi')).resolves.toBeUndefined();
+    await expect(adapter.sendWelcome('+6281234567890', 'Budi', 'cust-1')).resolves.toBeUndefined();
   });
 
   /*
@@ -203,7 +210,7 @@ describe('CustomerNotificationHttpAdapter', () => {
     jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 503 } as Response);
     const adapter = new CustomerNotificationHttpAdapter(enabledConfig);
 
-    await adapter.sendWelcome('+6281234567890', 'Budi');
+    await adapter.sendWelcome('+6281234567890', 'Budi', 'cust-1');
 
     const line = String(warn.mock.calls[0]?.[0] ?? '');
     expect(line).not.toContain('+6281234567890');
@@ -219,7 +226,7 @@ describe('CustomerNotificationHttpAdapter', () => {
     jest.spyOn(global, 'fetch').mockReturnValue(pending);
     const adapter = new CustomerNotificationHttpAdapter(enabledConfig);
 
-    const promise = adapter.sendWelcome('+6281234567890', 'Budi');
+    const promise = adapter.sendWelcome('+6281234567890', 'Budi', 'cust-1');
     jest.advanceTimersByTime(5000); // fires the abort() timeout callback
     rejectFetch(new Error('The operation was aborted'));
 

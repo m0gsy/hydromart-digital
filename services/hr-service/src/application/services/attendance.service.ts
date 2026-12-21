@@ -371,6 +371,24 @@ export class AttendanceService {
     }
   }
 
+  /** Tell the employee HR did not approve their held punch, so the day counts as absent. Fail-soft. */
+  private async notifyRejected(
+    employee: { id: string; phone: string; fullName: string; authSubjectId?: string | null },
+    workDate: Date,
+  ): Promise<void> {
+    if (!this.notifications || !employee.authSubjectId) return;
+    try {
+      await this.notifications.notify(
+        'ATTENDANCE_REJECTED',
+        employee.phone,
+        { name: employee.fullName, date: calendarDayText(workDate) },
+        employee.authSubjectId,
+      );
+    } catch (e) {
+      this.logger.warn(`Rejection notice for ${employee.id} failed: ${(e as Error).message}`);
+    }
+  }
+
   async checkOut(
     user: AuthenticatedUser,
     punch: FacePunch,
@@ -534,6 +552,11 @@ export class AttendanceService {
     const status: AttendanceStatus =
       decision === 'APPROVE' ? (row.lateMinutes > 0 ? 'LATE' : 'PRESENT') : 'ABSENT';
     const updated = await this.repo.patchStatus(row.id, status);
+    // The employee is told what HR decided: a late punch that stands as late (they had no notice, since a
+    // held punch sends none when it is taken), or a rejection that makes the day an absence. An approval
+    // that is on time is no news.
+    if (decision === 'REJECT') await this.notifyRejected(employee, row.workDate);
+    else if (status === 'LATE') await this.notifyLate(employee, row.lateMinutes, row.workDate);
     // The trail names why the punch was held: a punch with a frame and no score is one the
     // face engine could not judge (2026-11-18), not a late offline sync. In photo-only mode no
     // punch has a score, so its absence says nothing about why the day was held.

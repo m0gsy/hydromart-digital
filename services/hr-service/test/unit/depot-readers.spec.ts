@@ -171,7 +171,6 @@ describe('leave rules follow the home depot', () => {
       config as never,
       { listDates } as never,
       { notify: async () => undefined } as never,
-      { assistantOfDepot: async () => null } as never,
     );
     await svc.submit({ sub: 'acct-1', role: 'STAFF_DEPOT' as never, phone: null, depotId: AWAY }, {
       type: 'ANNUAL',

@@ -259,22 +259,21 @@ function make(
           ? EMPLOYEE
           : null,
   } as unknown as EmployeeService;
-  const supervision = {
-    superiorOf: async (accountId: string) =>
-      accountId === EMPLOYEE.authSubjectId ? SUPERVISOR.authSubjectId : null,
-    setSuperior: async () => {},
-    // Kasbon only; leave never asks a depot who its assistant is.
-    assistantOfDepot: async () => null,
-  };
   const config = {
     weeklyOffDays: () => opts.weeklyOff ?? '',
     annualLeaveQuotaDays: () => opts.quota ?? 12,
   } as unknown as HrConfigService;
   const holidays = { listDates: async () => opts.holidays ?? [] } as never;
-  const sent: { event: string; phone: string; vars: Record<string, string> }[] = [];
+  const sent: {
+    event: string;
+    phone: string;
+    vars: Record<string, string>;
+    subjectId: string | null;
+    depotId: string | null | undefined;
+  }[] = [];
   const notifications: NotificationPort = {
-    notify: async (event, phone, vars) => {
-      sent.push({ event, phone, vars });
+    notify: async (event, phone, vars, subjectId, depotId) => {
+      sent.push({ event, phone, vars, subjectId, depotId });
     },
   };
   return {
@@ -287,17 +286,7 @@ function make(
     slips,
     sent,
     employees,
-    supervision,
-    svc: new LeaveService(
-      repo,
-      attendance,
-      employees,
-      config,
-      holidays,
-      notifications,
-      supervision,
-      payrolls,
-    ),
+    svc: new LeaveService(repo, attendance, employees, config, holidays, notifications, payrolls),
   };
 }
 
@@ -523,11 +512,18 @@ describe('LeaveService.submit', () => {
     expect(req.workingDays).toBe(5);
   });
 
-  it('notifies the supervisor, not the applicant', async () => {
+  it('files one decision row for the depot with no recipient, and keeps the applicant out of it', async () => {
     const { sent, svc } = make();
     const request = await svc.submit(staff, APPLY);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ event: 'LEAVE_SUBMITTED', phone: SUPERVISOR.phone });
+    // crm finds everybody who may sign stage one at that depot; this names no one.
+    expect(sent[0]).toMatchObject({
+      event: 'LEAVE_SUBMITTED',
+      phone: EMPLOYEE.phone,
+      subjectId: null,
+      depotId: EMPLOYEE.depotId,
+    });
+    expect(sent[0].vars.notFor).toBe(EMPLOYEE.authSubjectId);
     // Flow 6a: leaveId is what the tap opens.
     // Read by a person: the type and days in words, never ANNUAL or 2026-07-06.
     expect(sent[0].vars).toMatchObject({
@@ -539,24 +535,45 @@ describe('LeaveService.submit', () => {
     });
   });
 
-  // The notification is a courtesy on top of the request; approval rights come from role
-  // and depot scope, never from this link. So a broken link costs the message, not the leave.
-  it('still records the request when the reporting line leads nowhere', async () => {
-    const noSuperior = make();
-    noSuperior.supervision.superiorOf = async () => null;
-    await expect(noSuperior.svc.submit(staff, APPLY)).resolves.toMatchObject({
-      status: 'PENDING_MANAGER',
-    });
-    expect(noSuperior.sent).toEqual([]);
+  // HR files leave for somebody with no login (a courier who phones in sick). Nothing about the notice
+  // depended on the applicant having an account except the old reporting-line lookup, which is gone.
+  it('tells the deciders about a request filed for an employee with no login', async () => {
+    const ctx = make();
+    const noLogin = { ...EMPLOYEE, authSubjectId: null };
+    (ctx.employees as { getById: unknown }).getById = async () => noLogin;
+    await ctx.svc.submitFor(hr, EMPLOYEE.id, APPLY);
+    expect(ctx.sent).toHaveLength(1);
+    expect(ctx.sent[0]).toMatchObject({ event: 'LEAVE_SUBMITTED', subjectId: null, depotId: EMPLOYEE.depotId });
+    expect(ctx.sent[0].vars).not.toHaveProperty('notFor');
+  });
 
-    // Recorded as somebody's superior, but that account has no employee row to phone.
-    const noEmployee = make();
-    (noEmployee.employees as { findByAuthSubjectId: unknown }).findByAuthSubjectId = async () =>
-      null;
-    await expect(noEmployee.svc.submit(staff, APPLY)).resolves.toMatchObject({
-      status: 'PENDING_MANAGER',
+  it('tells HR when stage one is signed, and wakes neither the applicant nor whoever signed it', async () => {
+    const ctx = make();
+    const req = await ctx.svc.submit(staff, APPLY);
+    const signer = manager(DEPOT_A);
+    await ctx.svc.decideManager(signer, req.id, true);
+    expect(ctx.sent.map((s) => s.event)).toEqual(['LEAVE_SUBMITTED', 'LEAVE_WAITING_HR']);
+    const waiting = ctx.sent[1]!;
+    expect(waiting).toMatchObject({ phone: EMPLOYEE.phone, subjectId: null, depotId: DEPOT_A });
+    expect(waiting.vars.leaveId).toBe(req.id);
+    expect(waiting.vars.notFor.split(',').sort()).toEqual([EMPLOYEE.authSubjectId, signer.sub].sort());
+  });
+
+  it('says nothing more when HR signs stage two, except to the employee', async () => {
+    const ctx = make();
+    await approvedRequest(ctx);
+    expect(ctx.sent.map((s) => s.event)).toEqual(['LEAVE_SUBMITTED', 'LEAVE_WAITING_HR', 'LEAVE_APPROVED']);
+  });
+
+  it('still saves the decision when the notice for HR cannot be filed', async () => {
+    const ctx = make();
+    const req = await ctx.svc.submit(staff, APPLY);
+    (ctx.employees as { findByIdInternal: unknown }).findByIdInternal = async () => {
+      throw new Error('db down');
+    };
+    await expect(ctx.svc.decideManager(manager(DEPOT_A), req.id, true)).resolves.toMatchObject({
+      status: 'PENDING_HR',
     });
-    expect(noEmployee.sent).toEqual([]);
   });
 });
 
@@ -653,8 +670,8 @@ describe('LeaveService approval flow', () => {
   it('notifies the employee on approval and on rejection', async () => {
     const ctx = make();
     const approved = await approvedRequest(ctx);
-    expect(ctx.sent.map((s) => s.event)).toEqual(['LEAVE_SUBMITTED', 'LEAVE_APPROVED']);
-    expect(ctx.sent[1].vars.leaveId).toBe(approved.id);
+    expect(ctx.sent.map((s) => s.event)).toEqual(['LEAVE_SUBMITTED', 'LEAVE_WAITING_HR', 'LEAVE_APPROVED']);
+    expect(ctx.sent[2].vars.leaveId).toBe(approved.id);
 
     const other = make();
     const req = await other.svc.submit(staff, APPLY);
@@ -861,9 +878,9 @@ describe('LeaveService reads', () => {
 });
 
 describe('LeaveService without optional collaborators', () => {
-  // Nothing to notify when the person has no login yet: the message is skipped, not attempted
-  // against a null recipient.
-  it('skips both notifications when neither party has a linked account', async () => {
+  // The decision notice names a depot, not a person, so it is filed whether or not the applicant has a
+  // login; the notice back to the employee needs their account, and is skipped without one.
+  it('files the decision notice anyway, and tells an employee with no linked account nothing', async () => {
     const repo = new FakeLeaveRepo();
     const attendance = {
       findByEmployeeAndDate: async () => null,
@@ -895,7 +912,7 @@ describe('LeaveService without optional collaborators', () => {
 
     const req = await svc.submit(staff, APPLY);
     await svc.decideManager(manager(DEPOT_A), req.id, false, 'tidak disetujui');
-    expect(sent).toEqual([]);
+    expect(sent).toEqual(['LEAVE_SUBMITTED']);
   });
 
   it('works with no holiday repository and no notification port', async () => {

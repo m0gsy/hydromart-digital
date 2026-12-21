@@ -25,13 +25,13 @@ import {
 } from '../support/fakes';
 
 class FakeCustomerNotification {
-  readonly welcomed: { phone: string; name: string }[] = [];
-  readonly phoneChanges: { oldPhone: string; newPhoneMasked: string; name: string }[] = [];
-  async sendWelcome(phone: string, name: string): Promise<void> {
-    this.welcomed.push({ phone, name });
+  readonly welcomed: { phone: string; name: string; customerId: string }[] = [];
+  readonly phoneChanges: { oldPhone: string; newPhoneMasked: string; name: string; customerId: string }[] = [];
+  async sendWelcome(phone: string, name: string, customerId: string): Promise<void> {
+    this.welcomed.push({ phone, name, customerId });
   }
-  async sendPhoneChanged(oldPhone: string, newPhoneMasked: string, name: string): Promise<void> {
-    this.phoneChanges.push({ oldPhone, newPhoneMasked, name });
+  async sendPhoneChanged(oldPhone: string, newPhoneMasked: string, name: string, customerId: string): Promise<void> {
+    this.phoneChanges.push({ oldPhone, newPhoneMasked, name, customerId });
   }
 }
 
@@ -226,7 +226,7 @@ describe('PhoneChangeService', () => {
       await service.confirm(customerId, code, ctx);
 
       expect(notifications.phoneChanges).toEqual([
-        { oldPhone: OLD, newPhoneMasked: OtpService.maskPhone(NEW), name: 'Budi' },
+        { oldPhone: OLD, newPhoneMasked: OtpService.maskPhone(NEW), name: 'Budi', customerId },
       ]);
     });
 

@@ -84,7 +84,7 @@ export class OtpVerificationService {
     // call anyway so notification wiring can never break the verification flow.
     if (isRegistration) {
       await this.notifications
-        .sendWelcome(saved.phone, saved.fullName ?? 'Pelanggan')
+        .sendWelcome(saved.phone, saved.fullName ?? 'Pelanggan', saved.id)
         .catch(() => undefined);
     }
 
