@@ -1,3 +1,4 @@
+import type { ExportMeta } from './export-log';
 import { saveFile } from './platform';
 
 // Client-side CSV for the bulk-import wizard: the browser parses the file and
@@ -172,8 +173,13 @@ function withExtension(filename: string, blob: Blob): string {
   return ext ? `${filename}${ext}` : filename;
 }
 
-export function downloadBlob(rawName: string, blob: Blob): void {
+export function downloadBlob(rawName: string, blob: Blob, meta?: ExportMeta): void {
   const filename = withExtension(rawName, blob);
+  // The audit trail learns that a file left the app, from the one place every file is saved. Loaded on
+  // demand: most pages that import this file never save one.
+  void import('./export-log')
+    .then((m) => m.recordBrowserExport(filename, meta))
+    .catch(() => undefined);
   // An Android WebView has no download manager listening for the synthetic click, so
   // the user would get no file and no error. F3 writes it out instead.
   if (saveFile(filename, blob)) return;
@@ -187,6 +193,8 @@ export function downloadBlob(rawName: string, blob: Blob): void {
 }
 
 /** Download `csv` as `filename`. BOM so Excel reads it as UTF-8. */
-export function downloadCsv(filename: string, csv: string): void {
-  downloadBlob(filename, new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+export function downloadCsv(filename: string, csv: string, meta?: ExportMeta): void {
+  // Rows, not lines: the header is not a row of data, and an empty file has none.
+  const rowCount = Math.max(0, csv.split(/\r?\n/).filter((l) => l.length > 0).length - 1);
+  downloadBlob(filename, new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), { rowCount, ...meta });
 }

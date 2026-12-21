@@ -8,6 +8,7 @@
 // digits for real.
 
 import { downloadBlob, neutraliseCell, type CsvCell, type CsvRecord } from './csv';
+import type { ExportMeta } from './export-log';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -208,8 +209,9 @@ export async function downloadXlsx(
   headers: string[],
   rows: CsvCell[][],
   sheetName: string,
+  meta?: ExportMeta,
 ): Promise<void> {
-  downloadBlob(filename, await toXlsxBlob(headers, rows, sheetName));
+  downloadBlob(filename, await toXlsxBlob(headers, rows, sheetName), { rowCount: rows.length, ...meta });
 }
 
 export type ImportFileKind = 'spreadsheet' | 'delimited' | 'legacy' | 'unsupported';

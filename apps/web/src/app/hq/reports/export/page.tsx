@@ -149,11 +149,12 @@ export default function HqReportsExportPage() {
     ];
     const body: CsvCell[][] = rows.map((r) => [r.label, r.orders, r.revenue]);
     const name = `pendapatan-${group}-${from}_${to}`;
+    const dataset = t(`hrFix.reportsExport.dataset.${group}`);
     try {
       if (format === 'xlsx') {
-        await downloadXlsx(`${name}.xlsx`, headers, body, 'Pendapatan');
+        await downloadXlsx(`${name}.xlsx`, headers, body, 'Pendapatan', { dataset });
       } else if (format === 'csv') {
-        downloadCsv(`${name}.csv`, toCsv(headers, body));
+        downloadCsv(`${name}.csv`, toCsv(headers, body), { dataset });
       } else {
         // Server-rendered from these SAME rows (see revenue-export-pdf.ts) — never a second
         // fetch, so the PDF cannot show a different number than the preview above it.
@@ -163,21 +164,14 @@ export default function HqReportsExportPage() {
           to: toIso,
           rows: rows.map((r) => ({ label: r.label, orders: r.orders, revenue: r.revenue })),
         });
-        downloadBlob(`${name}.pdf`, blob);
+        downloadBlob(`${name}.pdf`, blob, { dataset, rowCount: rows.length });
       }
     } catch {
       toast(t('hrFix.reportsExport.fileFailed'), 'error');
       return;
     }
-    // The file exists; the log entry is a record of it, so a failure to write one must never
-    // read as a failed export.
-    void Promise.resolve(
-      api.post(
-        endpoints.admin.recordExport,
-        { dataset: t(`hrFix.reportsExport.dataset.${group}`), format: format.toUpperCase(), rowCount: rows.length },
-        true,
-      ),
-    ).catch(() => undefined);
+    // The file's entry in the export log is written by the one place every file is saved (downloadBlob):
+    // a failure to write it must never read as a failed export, and it does not.
   }
 
   const RANGES: RangeKey[] = ['d7', 'd30', 'quarter', 'custom'];

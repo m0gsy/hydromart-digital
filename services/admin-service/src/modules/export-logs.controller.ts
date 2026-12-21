@@ -98,9 +98,13 @@ export class ExportLogsController {
    * and it left no trace here: /hq/exports listed scheduled runs and nothing a human did. The
    * same capability that opens the export screen may record it; the requester is the caller,
    * never a field they send.
+   *
+   * Every file the app builds in the browser reports itself here now (`downloadBlob`), from every screen
+   * a staff member can export from, so the route is open to every staff role (`ownNotifPrefs` is the one
+   * capability they all hold) and closed to customers.
    */
   @ApiOkResponse({ type: ExportLogDto })
-  @Can('orderReports')
+  @Can('ownNotifPrefs')
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Record an export the caller just ran in the browser' })
