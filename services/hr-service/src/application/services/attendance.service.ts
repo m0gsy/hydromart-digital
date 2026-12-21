@@ -353,6 +353,7 @@ export class AttendanceService {
    * day stored as UTC midnight, so its ISO date is the day.
    */
   private static noticeKey(kind: 'late' | 'rejected', employeeId: string, workDate: Date): string {
+    // tz-ok: workDate is already the business-zone day, stored as UTC midnight
     return `attendance-${kind}:${employeeId}:${workDate.toISOString().slice(0, 10)}`;
   }
 
