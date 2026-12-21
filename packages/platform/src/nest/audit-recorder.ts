@@ -12,6 +12,13 @@ import { reportDegraded } from './metrics';
 /** Waits before the second and third try of a row the first try could not file: 2 s, then 10 s. */
 const RETRY_DELAYS_MS = [2_000, 10_000];
 
+/**
+ * Rows being filed (or waiting to try again) at once. A long outage of the trail at a busy hour would otherwise
+ * hold a timer and a request body for every write of the outage; past this a row is dropped and logged, which is
+ * what the retries end in anyway.
+ */
+const MAX_IN_FLIGHT = 500;
+
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, ms);
@@ -32,6 +39,7 @@ const sleep = (ms: number) =>
 export class HttpAuditSink implements AuditMutationSink {
   private readonly logger = new Logger('AuditTrail');
   private failing = false;
+  private inFlight = 0;
 
   constructor(
     private readonly config: AuditTrailConfig,
@@ -46,6 +54,24 @@ export class HttpAuditSink implements AuditMutationSink {
 
   async record(event: AuditEvent): Promise<void> {
     if (!this.configured) return; // the startup check has already said so, once
+    if (this.inFlight >= MAX_IN_FLIGHT) {
+      this.failing = true;
+      reportDegraded('audit-trail');
+      this.logger.error(
+        `Audit entry "${event.action}" was NOT recorded (${MAX_IN_FLIGHT} rows already waiting on the trail) — ` +
+          `service=${this.service} actor=${event.actorId ?? 'system'} target=${event.target ?? 'n/a'}`,
+      );
+      return;
+    }
+    this.inFlight += 1;
+    try {
+      await this.send(event);
+    } finally {
+      this.inFlight -= 1;
+    }
+  }
+
+  private async send(event: AuditEvent): Promise<void> {
     let last: unknown;
     for (let attempt = 0; attempt <= this.delays.length; attempt += 1) {
       try {

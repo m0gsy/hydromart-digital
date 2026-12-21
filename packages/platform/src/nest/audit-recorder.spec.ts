@@ -313,6 +313,19 @@ describe('HttpAuditSink', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('drops a row, and says so, rather than holding every write of a long outage in memory', async () => {
+    const releases: Array<() => void> = [];
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => { releases.push(() => resolve(reply(201))); }));
+    const sink = new HttpAuditSink(config, 'order-service', [], async () => undefined);
+    const waiting = Array.from({ length: 500 }, () => sink.record(event));
+    await Promise.resolve();
+    await sink.record(event); // the 501st: dropped at once, not queued
+    expect(fetchMock).toHaveBeenCalledTimes(500);
+    expect(degraded).toHaveBeenCalledWith('audit-trail');
+    releases.forEach((release) => release());
+    await Promise.all(waiting);
+  });
+
   it('is configured only with both an address and a key', () => {
     expect(new HttpAuditSink({ authServiceUrl: 'http://auth', internalServiceKey: '' }, 'x').configured).toBe(false);
     expect(new HttpAuditSink({ authServiceUrl: '/', internalServiceKey: 'k' }, 'x').configured).toBe(false);
