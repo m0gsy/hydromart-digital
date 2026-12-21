@@ -1612,6 +1612,22 @@ describe('DepotController', () => {
     expect(overseersOfAssistant).toHaveBeenCalledWith('asv-1');
     svc.get.mockResolvedValueOnce({ assistantSupervisorId: null });
     expect(await c.internalOverseers(DEPOT)).toEqual({ ids: [] });
+    // The depot's current owners are woken for what an owner may decide, though no chain holds them:
+    // a co-owner is listed too, and one who is also in the chain is listed once.
+    svc.get.mockResolvedValueOnce({
+      assistantSupervisorId: 'asv-1',
+      ownerId: 'own-1',
+      owners: [
+        { ownerId: 'own-1', sharePct: 60, isPrimary: true },
+        { ownerId: 'own-2', sharePct: 40, isPrimary: false },
+        { ownerId: 'spv-1', sharePct: 0.01, isPrimary: false },
+      ],
+    });
+    expect(await wired.internalOverseers(DEPOT)).toEqual({ ids: ['asv-1', 'spv-1', 'own-1', 'own-2'] });
+    // An owner on a depot with no chain at all (a controller built without the hierarchy), and a depot
+    // read without its owner list: the mirrored primary stands in.
+    svc.get.mockResolvedValueOnce({ assistantSupervisorId: null, ownerId: 'own-3' });
+    expect(await c.internalOverseers(DEPOT)).toEqual({ ids: ['own-3'] });
     await c.manage(user, {} as never);
     expect(svc.browse).toHaveBeenLastCalledWith({}, false);
     await c.mine(user);

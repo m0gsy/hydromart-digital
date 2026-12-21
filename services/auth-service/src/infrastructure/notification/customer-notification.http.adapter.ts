@@ -16,19 +16,29 @@ export class CustomerNotificationHttpAdapter implements CustomerNotificationPort
 
   constructor(private readonly config: AuthConfigService) {}
 
-  async sendWelcome(phone: string, name: string): Promise<void> {
-    await this.send('CUSTOMER_REGISTERED', phone, { name });
+  async sendWelcome(phone: string, name: string, customerId: string): Promise<void> {
+    await this.send('CUSTOMER_REGISTERED', phone, { name }, customerId);
   }
 
   /**
    * K1.4. Goes to the number that has just stopped being the login identity — the only
    * warning a stolen phone change produces.
    */
-  async sendPhoneChanged(oldPhone: string, newPhoneMasked: string, name: string): Promise<void> {
-    await this.send('PHONE_CHANGED', oldPhone, { name, newPhone: newPhoneMasked });
+  async sendPhoneChanged(
+    oldPhone: string,
+    newPhoneMasked: string,
+    name: string,
+    customerId: string,
+  ): Promise<void> {
+    await this.send('PHONE_CHANGED', oldPhone, { name, newPhone: newPhoneMasked }, customerId);
   }
 
-  private async send(event: string, phone: string, vars: Record<string, string>): Promise<void> {
+  private async send(
+    event: string,
+    phone: string,
+    vars: Record<string, string>,
+    customerId: string,
+  ): Promise<void> {
     const { crmUrl, internalKey } = this.config.customerNotifications;
     if (!crmUrl || !internalKey) {
       return; // feature disabled in this environment
@@ -40,7 +50,7 @@ export class CustomerNotificationHttpAdapter implements CustomerNotificationPort
       const response = await fetch(`${crmUrl}/api/v1/notifications/internal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-internal-key': internalKey },
-        body: JSON.stringify({ event, phone, vars }),
+        body: JSON.stringify({ event, phone, vars, customerId }),
         signal: controller.signal,
       }).finally(() => clearTimeout(timeout));
 

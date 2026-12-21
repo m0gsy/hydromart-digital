@@ -317,23 +317,13 @@ describe('ApprovalService', () => {
 });
 
 /*
- * Telling the decider. The item goes to the TOP of the depot's supervision chain - that is
- * where `approvals` (managers) sits - and to nobody when there is no chain, rather than
- * somebody guessed.
+ * Telling the deciders. The item is filed ONCE, with its depot and no recipient, and crm-service finds
+ * everybody who may decide it there: the depot's supervision chain, its owners, and the network roles
+ * holding `approvals`. This used to walk the chain here and page the managers it found, which missed an
+ * owner, HR, and any depot with no assistant supervisor recorded.
  */
-describe('ApprovalService - telling the approver', () => {
-  const ASSISTANT = '33333333-3333-3333-3333-333333333333';
-  const SUPERVISOR = '44444444-4444-4444-4444-444444444444';
-  const TOP_MANAGER = '55555555-5555-5555-5555-555555555555';
-
-  async function build(opts: {
-    assistant?: string | null;
-    superiors?: Record<string, string | null>;
-    alertPhone?: string;
-    send?: jest.Mock;
-    /** Roles auth-service reports; `null` = unreadable, undefined = no roles port wired. */
-    roles?: Record<string, string> | null;
-  }) {
+describe('ApprovalService - telling the deciders', () => {
+  async function build(opts: { alertPhone?: string; send?: jest.Mock } = {}) {
     const depotRepo = new InMemoryDepotRepository();
     const depot = await new DepotService(depotRepo).create({
       code: 'JKT-02',
@@ -351,31 +341,9 @@ describe('ApprovalService - telling the approver', () => {
       operatingHours: {},
       holidays: [],
     });
-    if (opts.assistant !== undefined) {
-      (depotRepo as unknown as { rows: { id: string; assistantSupervisorId: string | null }[] }).rows
-        ?.filter((r) => r.id === depot.id)
-        .forEach((r) => (r.assistantSupervisorId = opts.assistant ?? null));
-    }
     const send = opts.send ?? jest.fn(async () => true);
-    const roleMap = opts.roles;
-    const rolesPort =
-      roleMap === undefined
-        ? undefined
-        : ({
-            rolesOf: jest.fn(async () => (roleMap === null ? null : new Map(Object.entries(roleMap)))),
-          } as never);
-    const hierarchy = {
-      superiorOf: jest.fn(async (id: string) => opts.superiors?.[id] ?? null),
-    } as never;
     const config = buildTestConfig(opts.alertPhone === undefined ? {} : { DEPOT_ALERT_PHONE: opts.alertPhone });
-    const service = new ApprovalService(
-      new InMemoryApprovalRepository(),
-      depotRepo,
-      config,
-      hierarchy,
-      { send } as never,
-      rolesPort,
-    );
+    const service = new ApprovalService(new InMemoryApprovalRepository(), depotRepo, config, { send } as never);
     return { service, depotId: depot.id, send, depotRepo };
   }
 
@@ -385,95 +353,32 @@ describe('ApprovalService - telling the approver', () => {
       SUBMITTER,
     );
 
-  describe('by role', () => {
-    const chain = { [ASSISTANT]: SUPERVISOR, [SUPERVISOR]: TOP_MANAGER };
-
-    it('tells only the people in the chain whose role can decide it', async () => {
-      const { service, depotId, send } = await build({
-        assistant: ASSISTANT,
-        superiors: chain,
-        alertPhone: '0800-ops',
-        roles: { [ASSISTANT]: 'ASSISTANT_SUPERVISOR', [SUPERVISOR]: 'SUPERVISOR', [TOP_MANAGER]: 'MANAGER' },
-      });
-      await big(service, depotId);
-      expect(send).toHaveBeenCalledTimes(1);
-      expect(send.mock.calls[0]![2]).toBe(TOP_MANAGER);
-    });
-
-    it('tells a manager who sits in the MIDDLE of the chain, not just the top', async () => {
-      const { service, depotId, send } = await build({
-        assistant: ASSISTANT,
-        superiors: chain,
-        alertPhone: '0800-ops',
-        // A director-level account above the manager that cannot decide anything.
-        roles: { [ASSISTANT]: 'ASSISTANT_SUPERVISOR', [SUPERVISOR]: 'MANAGER', [TOP_MANAGER]: 'DIREKTUR' },
-      });
-      await big(service, depotId);
-      expect(send.mock.calls.map((c) => c[2])).toEqual([SUPERVISOR]);
-    });
-
-    it('tells every decider when there are several', async () => {
-      const { service, depotId, send } = await build({
-        assistant: ASSISTANT,
-        superiors: chain,
-        alertPhone: '0800-ops',
-        roles: { [ASSISTANT]: 'ASSISTANT_SUPERVISOR', [SUPERVISOR]: 'MANAGER', [TOP_MANAGER]: 'SUPER_ADMIN' },
-      });
-      await big(service, depotId);
-      expect(send.mock.calls.map((c) => c[2]).sort()).toEqual([SUPERVISOR, TOP_MANAGER].sort());
-    });
-
-    it('tells nobody when no one in the chain can decide it', async () => {
-      const { service, depotId, send } = await build({
-        assistant: ASSISTANT,
-        superiors: chain,
-        alertPhone: '0800-ops',
-        roles: { [ASSISTANT]: 'ASSISTANT_SUPERVISOR', [SUPERVISOR]: 'SUPERVISOR', [TOP_MANAGER]: 'DIREKTUR' },
-      });
-      await big(service, depotId);
-      expect(send).not.toHaveBeenCalled();
-    });
-
-    it('does not tell the decider who raised it', async () => {
-      const { service, depotId, send } = await build({
-        assistant: SUBMITTER,
-        superiors: { [SUBMITTER]: TOP_MANAGER },
-        alertPhone: '0800-ops',
-        roles: { [SUBMITTER]: 'MANAGER', [TOP_MANAGER]: 'MANAGER' },
-      });
-      await big(service, depotId);
-      expect(send.mock.calls.map((c) => c[2])).toEqual([TOP_MANAGER]);
-    });
-
-    it('falls back to the top of the chain when the roles cannot be read', async () => {
-      const { service, depotId, send } = await build({
-        assistant: ASSISTANT,
-        superiors: chain,
-        alertPhone: '0800-ops',
-        roles: null,
-      });
-      await big(service, depotId);
-      expect(send.mock.calls.map((c) => c[2])).toEqual([TOP_MANAGER]);
-    });
-  });
-
-  it('pages the top of the chain, not the assistant it starts from', async () => {
-    const { service, depotId, send } = await build({
-      assistant: ASSISTANT,
-      superiors: { [ASSISTANT]: SUPERVISOR, [SUPERVISOR]: TOP_MANAGER },
-      alertPhone: '0800-ops',
-    });
+  it('files one row for the depot with no recipient, and keeps the person who raised it out of the push', async () => {
+    const { service, depotId, send } = await build({ alertPhone: '0800-ops' });
     const approval = await big(service, depotId);
+    expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith(
       'APPROVAL_REQUESTED',
       '0800-ops',
-      TOP_MANAGER,
-      expect.objectContaining({ title: 'Selisih opname', approvalId: approval.id }),
+      null,
+      expect.objectContaining({
+        title: 'Selisih opname',
+        depot: 'Depot Menteng',
+        approvalId: approval.id,
+        notFor: SUBMITTER,
+      }),
+      depotId,
     );
   });
 
+  it('files it whether or not the depot has an assistant supervisor: crm finds the others', async () => {
+    const { service, depotId, send } = await build({ alertPhone: '0800-ops' });
+    await big(service, depotId);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('says nothing for an item that auto-passed', async () => {
-    const { service, depotId, send } = await build({ assistant: ASSISTANT, alertPhone: '0800-ops' });
+    const { service, depotId, send } = await build({ alertPhone: '0800-ops' });
     await service.create(
       { depotId, type: ApprovalType.OPNAME_VARIANCE, title: 'kecil', amountIdr: -1_000 },
       SUBMITTER,
@@ -481,41 +386,15 @@ describe('ApprovalService - telling the approver', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('pages nobody when the depot has no assistant supervisor', async () => {
-    const { service, depotId, send } = await build({ assistant: null, alertPhone: '0800-ops' });
-    await big(service, depotId);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('does not page the person who raised it', async () => {
-    const { service, depotId, send } = await build({ assistant: SUBMITTER, alertPhone: '0800-ops' });
-    await big(service, depotId);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('pages nobody when the depot cannot be read back', async () => {
-    const { service, depotId, send, depotRepo } = await build({
-      assistant: ASSISTANT,
-      alertPhone: '0800-ops',
-    });
+  it('files nothing when the depot cannot be read back', async () => {
+    const { service, depotId, send, depotRepo } = await build({ alertPhone: '0800-ops' });
     jest.spyOn(depotRepo, 'findById').mockResolvedValue(null);
     await big(service, depotId);
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('survives a cycle in the supervision data', async () => {
-    const { service, depotId, send } = await build({
-      assistant: ASSISTANT,
-      superiors: { [ASSISTANT]: SUPERVISOR, [SUPERVISOR]: ASSISTANT },
-      alertPhone: '0800-ops',
-    });
-    await expect(big(service, depotId)).resolves.toBeDefined();
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
   it('does not fail the item when the notice throws, or when there is no ops phone', async () => {
     const boom = await build({
-      assistant: ASSISTANT,
       alertPhone: '0800-ops',
       send: jest.fn(async () => {
         throw new Error('crm down');
@@ -523,7 +402,7 @@ describe('ApprovalService - telling the approver', () => {
     });
     await expect(big(boom.service, boom.depotId)).resolves.toBeDefined();
 
-    const noPhone = await build({ assistant: ASSISTANT, alertPhone: '' });
+    const noPhone = await build({ alertPhone: '' });
     await big(noPhone.service, noPhone.depotId);
     expect(noPhone.send).not.toHaveBeenCalled();
   });

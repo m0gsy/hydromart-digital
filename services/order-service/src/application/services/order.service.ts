@@ -419,7 +419,7 @@ export class OrderService {
   ) {
     // H-10: the effects live here because this is where the adapters and the
     // franchise-owner lookup are; the dispatcher only decides WHEN they run.
-    this.outboxService.register('LOYALTY_AWARD', (id, auth) => this.awardLoyalty(id, auth));
+    this.outboxService.register('LOYALTY_AWARD', (id, auth, last) => this.awardLoyalty(id, auth, last));
     this.outboxService.register('REFERRAL_QUALIFY', (id, auth) => this.qualifyReferral(id, auth));
     this.outboxService.register('INVENTORY_CONSUME', (id, auth) => this.consumeStock(id, auth));
     this.outboxService.register('FRANCHISE_REVENUE', (id, auth) =>
@@ -515,7 +515,7 @@ export class OrderService {
    * retry hours later, and the customer should still hear about it exactly once — which
    * the outbox gives us, because the row is only marked DONE when this returns.
    */
-  private async awardLoyalty(orderId: string, authorization: string): Promise<void> {
+  private async awardLoyalty(orderId: string, authorization: string, finalAttempt = false): Promise<void> {
     const order = await this.getAny(orderId);
     const award = await this.loyalty.awardPoints(
       order.customerId,
@@ -527,7 +527,7 @@ export class OrderService {
     if (award === null) throw new Error(`Loyalty award unverified for order ${orderId}`);
     // The receiver is idempotent per order, so a retry cannot double-credit.
     if (award.points > 0) {
-      await this.notification
+      const told = await this.notification
         .notify(
           'POINTS_EARNED',
           order.phone,
@@ -539,19 +539,41 @@ export class OrderService {
           order.customerId,
           authorization,
         )
-        .catch(() => {});
+        .catch(() => false);
       // The earn that crossed a threshold gets its own message, after the points one. Best
       // effort like it: a customer who misses "you moved up" still has the tier on their card.
+      // The order number rides along so crm dedupes it per order, like the points notice.
       if (award.tierUpgradedTo) {
         await this.notification
           .notify(
             'MEMBERSHIP_TIER_UPGRADED',
             order.phone,
-            { name: order.recipientName, tier: tierLabel(award.tierUpgradedTo) },
+            {
+              name: order.recipientName,
+              tier: tierLabel(award.tierUpgradedTo),
+              orderNumber: order.orderNumber,
+            },
             order.customerId,
             authorization,
           )
-          .catch(() => {});
+          .catch(() => false);
+      }
+      // The points are already credited and the loyalty call above is idempotent, so a retry costs
+      // nothing but the notice: crm dedupes it per order. Only when crm could have taken it and did
+      // not (it was down or refused): a customer with no usable number is not told by trying again.
+      if (!told && this.notification.canNotify(order.phone)) {
+        // On the last try the row would end DEAD, with an alert, for a message the customer can also read as a
+        // balance in the app: a crm outage longer than the retry window would page for every order of the
+        // outage. Say so in the log and let the row finish; the points were never at risk.
+        if (finalAttempt) {
+          this.logger.warn(
+            `Points for order ${orderId} are credited; crm-service never accepted their notice, so it is not sent`,
+          );
+        } else {
+          throw new Error(
+            `Points for order ${orderId} are credited; only their notice was not accepted by crm-service`,
+          );
+        }
       }
     }
   }

@@ -7,6 +7,7 @@ import { loadDepotOverrides } from '@hydromart/access';
 import { AllExceptionsFilter, GlobalValidationPipe } from '@hydromart/platform';
 
 import {
+  HeldPunchFilter,
   LeavePendingFilter,
   PENDING_APPROVALS_READER,
   PendingSummary,
@@ -36,6 +37,10 @@ describe('Pending approvals, internal (HTTP)', () => {
   const decidableSummary = jest.fn<Promise<PendingSummary>, [string, readonly string[] | undefined, number | undefined]>(
     async () => ({ count: 1, oldestAt: null }),
   );
+  const heldPunches = jest.fn<Promise<PendingSummary>, [HeldPunchFilter]>(async () => ({
+    count: 23,
+    oldestAt: OLDEST,
+  }));
   let employee: { id: string } | null = { id: 'emp-me' };
 
   beforeAll(async () => {
@@ -49,7 +54,7 @@ describe('Pending approvals, internal (HTTP)', () => {
       ],
       controllers: [PendingApprovalsController],
       providers: [
-        { provide: PENDING_APPROVALS_READER, useValue: { leave } },
+        { provide: PENDING_APPROVALS_READER, useValue: { leave, heldPunches } },
         { provide: EmployeeService, useValue: { findByAuthSubjectId: async () => employee } },
         { provide: LoanRequestService, useValue: { decidableSummary } },
       ],
@@ -150,6 +155,36 @@ describe('Pending approvals, internal (HTTP)', () => {
     }
   });
 
+  // The morning summary only: punches held PENDING are decided by whoever holds hrAdmin, at the depots they hold
+  // it for, and never by the person whose day it is (HR-1).
+  it('counts held punches for HR, never the day of the person asking', async () => {
+    const res = await get(`held-punches?actorId=${ACTOR}&role=HR`).expect(200);
+    expect(res.body).toEqual({ count: 23, oldestAt: OLDEST.toISOString() });
+    expect(heldPunches).toHaveBeenLastCalledWith({ depotIds: undefined, notEmployeeId: 'emp-me' });
+    employee = null; // an approver with no employee record of their own is normal (head office)
+    try {
+      await get(`held-punches?actorId=${ACTOR}&role=DIREKTUR`).expect(200);
+      expect(heldPunches).toHaveBeenLastCalledWith({ depotIds: undefined, notEmployeeId: null });
+    } finally {
+      employee = { id: 'emp-me' };
+    }
+  });
+
+  it('asks nothing about held punches for a role that does not hold hrAdmin, or only where a depot is denied', async () => {
+    heldPunches.mockClear();
+    const none = await get(`held-punches?actorId=${ACTOR}&role=FINANCE`).expect(200);
+    expect(none.body).toEqual({ count: 0, oldestAt: null });
+    expect(heldPunches).not.toHaveBeenCalled();
+    // A manager holds hrAdmin in the live settings; here the default says no, so grant it per depot.
+    loadDepotOverrides([{ capability: 'hrAdmin', roleKey: 'MANAGER', depotId: D1, effect: 'GRANT' }]);
+    try {
+      await get(`held-punches?actorId=${ACTOR}&role=MANAGER&depotIds=${D1},${D2}`).expect(200);
+      expect(heldPunches).toHaveBeenLastCalledWith(expect.objectContaining({ depotIds: [D1] }));
+    } finally {
+      loadDepotOverrides([]);
+    }
+  });
+
   it('answers kasbon with the decision inbox rule, for the depots given', async () => {
     const res = await get(`kasbon?actorId=${ACTOR}&role=ASSISTANT_SUPERVISOR&depotIds=${D1}&depotIds=${D1}`).expect(200);
     expect(res.body).toEqual({ count: 1, oldestAt: null });
@@ -210,6 +245,29 @@ describe('PendingApprovalsPrismaReader', () => {
       where: { status: 'PENDING_MANAGER' },
       _count: { _all: true },
       _min: { createdAt: true },
+    });
+  });
+});
+
+describe('PendingApprovalsPrismaReader held punches', () => {
+  const aggregate = jest.fn(async () => ({ _count: { _all: 23 }, _min: { updatedAt: OLDEST } }));
+  const reader = new PendingApprovalsPrismaReader({ attendance: { aggregate } } as unknown as PrismaService);
+
+  it('counts the punches still PENDING, held to the depots given and without the own punches of the person asking', async () => {
+    await expect(reader.heldPunches({ depotIds: [D1], notEmployeeId: 'emp-me' })).resolves.toEqual({
+      count: 23,
+      oldestAt: OLDEST,
+    });
+    expect(aggregate).toHaveBeenLastCalledWith({
+      where: { status: 'PENDING', depotId: { in: [D1] }, employeeId: { not: 'emp-me' } },
+      _count: { _all: true },
+      _min: { updatedAt: true },
+    });
+    await reader.heldPunches({ depotIds: undefined, notEmployeeId: null });
+    expect(aggregate).toHaveBeenLastCalledWith({
+      where: { status: 'PENDING' },
+      _count: { _all: true },
+      _min: { updatedAt: true },
     });
   });
 });

@@ -150,7 +150,7 @@ function make(roster: Employee[] = [BUDI, SARI, JOKO], self: Employee = BUDI, to
     list: jest.fn(async () => ({ rows: roster, total: total ?? roster.length })),
   } as unknown as EmployeeRepository;
   const employees = { getSelf: jest.fn(async () => self) } as unknown as EmployeeService;
-  const sent: { event: string; subjectId: string; vars: Record<string, string> }[] = [];
+  const sent: { event: string; subjectId: string | null; vars: Record<string, string> }[] = [];
   const notifications: NotificationPort = {
     notify: jest.fn(async (event, _phone, vars, subjectId) => {
       sent.push({ event, subjectId, vars });

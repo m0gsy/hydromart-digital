@@ -132,6 +132,9 @@ class SpyNotification implements NotificationPort {
     this.calls.push({ event, phone, vars, depotId });
     return true;
   }
+  canNotify(): boolean {
+    return true;
+  }
 }
 
 function order(over: Partial<OrderRecord> = {}): OrderRecord {

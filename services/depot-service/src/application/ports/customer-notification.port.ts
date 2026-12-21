@@ -9,10 +9,16 @@
  * Never throws — `false` covers "not configured" and "crm unreachable" alike.
  */
 export interface CustomerNotificationPort {
+  /**
+   * `customerId` is null for a decision (an approval waiting): it is filed once for `depotId` and
+   * crm-service finds everybody who may decide it there; `vars.notFor` (account ids, comma separated)
+   * keeps out the person who raised it.
+   */
   send(
     event: 'GALLON_RETURN_REMINDER' | 'APPROVAL_REQUESTED',
     phone: string,
-    customerId: string,
+    customerId: string | null,
     vars: Record<string, string>,
+    depotId?: string | null,
   ): Promise<boolean>;
 }

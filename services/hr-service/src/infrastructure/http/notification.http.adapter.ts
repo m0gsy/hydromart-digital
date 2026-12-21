@@ -22,7 +22,9 @@ export class NotificationHttpAdapter implements NotificationPort {
     event: string,
     phone: string,
     vars: Record<string, string>,
-    subjectId: string,
+    subjectId: string | null,
+    depotId?: string | null,
+    dedupeKey?: string,
   ): Promise<void> {
     const { url, internalKey } = this.config.crmService;
     if (!url || !internalKey) {
@@ -36,8 +38,16 @@ export class NotificationHttpAdapter implements NotificationPort {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-internal-key': internalKey },
         // crm names the recipient field `customerId`; for HR it carries the employee's
-        // auth account id, which is the same auth subject crm resolves against.
-        body: JSON.stringify({ event, phone, customerId: subjectId, vars }),
+        // auth account id, which is the same auth subject crm resolves against. A decision names
+        // its depot instead and has no recipient (see NotificationPort).
+        body: JSON.stringify({
+          event,
+          phone,
+          vars,
+          ...(subjectId ? { customerId: subjectId } : {}),
+          ...(depotId ? { depotId } : {}),
+          ...(dedupeKey ? { dedupeKey } : {}),
+        }),
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(`crm-service responded ${res.status}`);

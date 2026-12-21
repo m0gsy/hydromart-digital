@@ -1,7 +1,7 @@
 import { DashboardConfigService } from '../../src/config/dashboard-config.service';
 import {
   PENDING_QUEUE_KEYS,
-  PendingQueueKey,
+  AnyQueueKey,
 } from '../../src/application/ports/pending-approval-sources.port';
 import { PendingApprovalSourcesHttpAdapter } from '../../src/infrastructure/http/pending-approval-sources.http.adapter';
 
@@ -32,7 +32,7 @@ describe('PendingApprovalSourcesHttpAdapter', () => {
 
   const urlOf = (call = 0) => new URL(String(fetchMock.mock.calls[call][0]));
 
-  it.each<[PendingQueueKey, string]>([
+  it.each<[AnyQueueKey, string]>([
     ['priceOverrides', 'http://depot:3007/api/v1/pending-approvals/internal/price-overrides'],
     ['refunds', 'http://payment:3005/api/v1/pending-approvals/internal/refunds'],
     ['expenses', 'http://payout:3016/api/v1/pending-approvals/internal/expenses'],
@@ -41,6 +41,8 @@ describe('PendingApprovalSourcesHttpAdapter', () => {
     ['kasbon', 'http://hr:3018/api/v1/pending-approvals/internal/kasbon'],
     ['franchiseApplications', 'http://depot:3007/api/v1/pending-approvals/internal/franchise-applications'],
     ['approvals', 'http://depot:3007/api/v1/pending-approvals/internal/approvals'],
+    // Not one of the AI web's eight: only the morning summary asks.
+    ['heldPunches', 'http://hr:3018/api/v1/pending-approvals/internal/held-punches'],
   ])('asks the service that holds %s, with the internal key', async (queue, path) => {
     const adapter = new PendingApprovalSourcesHttpAdapter(config());
     await expect(adapter.count(queue, { actorId: ACTOR, role: 'MANAGER' })).resolves.toEqual({

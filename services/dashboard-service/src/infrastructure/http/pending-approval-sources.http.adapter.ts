@@ -4,16 +4,16 @@ import type { PendingItem } from '@hydromart/platform';
 
 import { DashboardConfigService } from '../../config/dashboard-config.service';
 import {
+  AnyQueueKey,
   PendingApprovalSourcesPort,
   PendingAsker,
   PendingCount,
-  PendingQueueKey,
 } from '../../application/ports/pending-approval-sources.port';
 
 type Holder = 'depot' | 'payment' | 'payout' | 'delivery' | 'hr';
 
 /** Which service holds each queue, and the segment of its internal count route. */
-const ROUTES: Record<PendingQueueKey, { holder: Holder; segment: string }> = {
+const ROUTES: Record<AnyQueueKey, { holder: Holder; segment: string }> = {
   priceOverrides: { holder: 'depot', segment: 'price-overrides' },
   refunds: { holder: 'payment', segment: 'refunds' },
   expenses: { holder: 'payout', segment: 'expenses' },
@@ -22,6 +22,8 @@ const ROUTES: Record<PendingQueueKey, { holder: Holder; segment: string }> = {
   kasbon: { holder: 'hr', segment: 'kasbon' },
   franchiseApplications: { holder: 'depot', segment: 'franchise-applications' },
   approvals: { holder: 'depot', segment: 'approvals' },
+  // Morning summary only (not one of the AI web's eight).
+  heldPunches: { holder: 'hr', segment: 'held-punches' },
 };
 
 /**
@@ -37,7 +39,7 @@ export class PendingApprovalSourcesHttpAdapter implements PendingApprovalSources
 
   constructor(private readonly config: DashboardConfigService) {}
 
-  async count(queue: PendingQueueKey, asker: PendingAsker, items?: number): Promise<PendingCount> {
+  async count(queue: AnyQueueKey, asker: PendingAsker, items?: number): Promise<PendingCount> {
     const { depotIds } = asker;
     if (!depotIds || depotIds.length <= PendingApprovalSourcesHttpAdapter.DEPOTS_PER_CALL) {
       return this.countOnce(queue, asker, items);
@@ -66,7 +68,7 @@ export class PendingApprovalSourcesHttpAdapter implements PendingApprovalSources
     return { ...total, items: merged.slice(0, items) };
   }
 
-  private async countOnce(queue: PendingQueueKey, asker: PendingAsker, items?: number): Promise<PendingCount> {
+  private async countOnce(queue: AnyQueueKey, asker: PendingAsker, items?: number): Promise<PendingCount> {
     const { holder, segment } = ROUTES[queue];
     // payment, payout and hr are optional here (blank in a stack without them): unanswered.
     const base = {

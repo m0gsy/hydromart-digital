@@ -42,6 +42,33 @@ describe('OutboxService edges', () => {
     expect(repo.rows.find((r) => r.topic === 'GALLON_ISSUE')!.status).toBe('DEAD');
   });
 
+  it('tells a handler which try is the last one, for the topic the row belongs to', async () => {
+    const seen: boolean[] = [];
+    service.register('LOYALTY_AWARD', async (_id, _auth, last) => {
+      seen.push(last);
+      throw new Error('crm down');
+    });
+    const reversal: boolean[] = [];
+    service.register('PAYMENT_REVERSAL', async (_id, _auth, last) => {
+      reversal.push(last);
+      throw new Error('payment down');
+    });
+    orders.rows.push({ id: 'o1' } as never);
+    repo.enqueue([
+      { topic: 'LOYALTY_AWARD', orderId: 'o1' },
+      { topic: 'PAYMENT_REVERSAL', orderId: 'o1' },
+    ]);
+    jest.spyOn(orders, 'findById').mockResolvedValue({ status: 'COMPLETED' } as never);
+    // Attempts 0..9: the loyalty row gives up after its sixth try, the money row after its tenth.
+    let at = Date.now();
+    for (let i = 0; i < 10; i += 1) {
+      at += 6 * 60 * 60 * 1000;
+      await service.processDue(new Date(at));
+    }
+    expect(seen).toEqual([false, false, false, false, false, true]);
+    expect(reversal).toEqual([false, false, false, false, false, false, false, false, false, true]);
+  });
+
   it('requeues a topic: re-arms an existing row, creates a missing one', async () => {
     repo.enqueue([{ topic: 'GALLON_ISSUE_VOID', orderId: 'o1' }]);
     repo.rows[0].status = 'DONE';

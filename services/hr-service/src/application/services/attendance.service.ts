@@ -347,6 +347,16 @@ export class AttendanceService {
     }
   }
 
+  /**
+   * One notice per employee and day for each of these: a punch told as late at check-in can be held at
+   * check-out and approved as late afterwards, and both paths say the same thing. `workDate` is the local
+   * day stored as UTC midnight, so its ISO date is the day.
+   */
+  private static noticeKey(kind: 'late' | 'rejected', employeeId: string, workDate: Date): string {
+    // tz-ok: workDate is already the business-zone day, stored as UTC midnight
+    return `attendance-${kind}:${employeeId}:${workDate.toISOString().slice(0, 10)}`;
+  }
+
   /** Tell the employee their own check-in counted as late. Fail-soft: the punch is saved. */
   private async notifyLate(
     employee: { id: string; phone: string; fullName: string; authSubjectId?: string | null },
@@ -365,9 +375,31 @@ export class AttendanceService {
           date: calendarDayText(workDate),
         },
         employee.authSubjectId,
+        null,
+        AttendanceService.noticeKey('late', employee.id, workDate),
       );
     } catch (e) {
       this.logger.warn(`Late notice for ${employee.id} failed: ${(e as Error).message}`);
+    }
+  }
+
+  /** Tell the employee HR did not approve their held punch, so the day counts as absent. Fail-soft. */
+  private async notifyRejected(
+    employee: { id: string; phone: string; fullName: string; authSubjectId?: string | null },
+    workDate: Date,
+  ): Promise<void> {
+    if (!this.notifications || !employee.authSubjectId) return;
+    try {
+      await this.notifications.notify(
+        'ATTENDANCE_REJECTED',
+        employee.phone,
+        { name: employee.fullName, date: calendarDayText(workDate) },
+        employee.authSubjectId,
+        null,
+        AttendanceService.noticeKey('rejected', employee.id, workDate),
+      );
+    } catch (e) {
+      this.logger.warn(`Rejection notice for ${employee.id} failed: ${(e as Error).message}`);
     }
   }
 
@@ -555,6 +587,12 @@ export class AttendanceService {
       after: snapshot(updated),
       approvedBy: user.sub,
     });
+    // The employee is told what HR decided, after the trail is written (the record comes first, the notice
+    // is fail-soft): a late punch that stands as late (a held punch sends no notice when it is taken, and one
+    // that was told at check-in is not told again), or a rejection that makes the day an absence. An approval
+    // that is on time is no news.
+    if (decision === 'REJECT') await this.notifyRejected(employee, row.workDate);
+    else if (status === 'LATE') await this.notifyLate(employee, row.lateMinutes, row.workDate);
     return updated;
   }
 

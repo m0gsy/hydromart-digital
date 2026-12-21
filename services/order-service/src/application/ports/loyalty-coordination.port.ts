@@ -5,8 +5,9 @@
  * its own RBAC. `depotId` is forwarded so loyalty-service can apply a per-depot earn-rate
  * override instead of the global rate.
  *
- * Returns the points actually awarded (0 when the order already earned or the subtotal is
- * too small), or null when the award cannot be verified; the outbox retries null. Callers must NOT recompute the figure
+ * Returns the points the order has earned (the same figure on a retry of a call whose answer was
+ * lost, 0 when the subtotal is too small or the sale was reversed), or null when the award cannot be
+ * verified; the outbox retries null. Callers must NOT recompute the figure
  * from the subtotal: the earn rate is per-depot, so a local divisor quotes the wrong number
  * at every depot that overrode it.
  */

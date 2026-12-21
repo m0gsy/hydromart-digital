@@ -95,6 +95,33 @@ describe('CustomerNotificationHttpAdapter', () => {
     );
   });
 
+  it('files a decision with its depot and no customer: no customerId in the body', async () => {
+    fetchMock.mockResolvedValue(ok({}));
+    const sent = await new CustomerNotificationHttpAdapter(config()).send(
+      'APPROVAL_REQUESTED',
+      '+62811',
+      null,
+      { title: 'Selisih opname', notFor: 'acct-1' },
+      'depot-1',
+    );
+    expect(sent).toBe(true);
+    const body = JSON.parse(fetchMock.mock.calls.at(-1)![1].body as string);
+    expect(body).toEqual({
+      event: 'APPROVAL_REQUESTED',
+      phone: '+62811',
+      vars: { title: 'Selisih opname', notFor: 'acct-1' },
+      depotId: 'depot-1',
+    });
+    expect(body).not.toHaveProperty('customerId');
+  });
+
+  it('names the depot in the log line when a decision could not be filed', async () => {
+    fetchMock.mockResolvedValue(failed(503));
+    await expect(
+      new CustomerNotificationHttpAdapter(config()).send('APPROVAL_REQUESTED', '+62811', null, {}, 'depot-1'),
+    ).resolves.toBe(false);
+  });
+
   // The whole reason this port returns a boolean: the sweep records "we asked" only on true.
   it('says NOT sent when crm refuses', async () => {
     fetchMock.mockResolvedValue(failed(400));

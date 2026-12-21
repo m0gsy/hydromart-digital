@@ -184,6 +184,9 @@ describe('AttendanceService', () => {
         // The day in words (24 July 2026 in WIB), never "2026-07-24".
         expect.objectContaining({ name: 'Budi', minutes: '30', date: '24 Juli 2026' }),
         'acct-1',
+        null,
+        // The same fact is told once, even when HR approves the punch after a held check-out.
+        'attendance-late:e1:2026-07-24',
       );
     });
 

@@ -389,6 +389,7 @@ describe('LoyaltyService', () => {
   it('awards floor(subtotal / rate) points on a completed order (BR-013)', async () => {
     const result = await service.earnForOrder('cust-1', randomUUID(), 60000);
     expect(result.pointsEarned).toBe(60);
+    expect(result.pointsOnRecord).toBe(60);
     expect(result.alreadyEarned).toBe(false);
     expect(result.account.pointsBalance).toBe(60);
     expect(result.account.lifetimePoints).toBe(60);
@@ -427,6 +428,29 @@ describe('LoyaltyService', () => {
     expect(again.pointsEarned).toBe(0);
     expect(again.account.pointsBalance).toBe(60);
     expect(repo.txns.filter((t) => t.type === PointsTxnType.EARN)).toHaveLength(1);
+  });
+
+  // The first call committed and its answer was lost: the retry credits nothing and still says what the
+  // order earned, so order-service can send the notice the lost answer would have triggered.
+  it('reports what the order earned on the retry of a call whose answer was lost', async () => {
+    const orderId = randomUUID();
+    await service.earnForOrder('cust-1', orderId, 60000);
+    const again = await service.earnForOrder('cust-1', orderId, 60000);
+    expect(again.pointsEarned).toBe(0);
+    expect(again.pointsOnRecord).toBe(60);
+  });
+
+  it('reports nothing earned for a sale reversed before it earned, so nobody is told about points that never existed', async () => {
+    const orderId = randomUUID();
+    await service.reverseEarnForOrder('cust-1', orderId, 'Batal');
+    const late = await service.earnForOrder('cust-1', orderId, 60000);
+    expect(late.pointsOnRecord).toBe(0);
+    expect(late.pointsEarned).toBe(0);
+  });
+
+  it('reports nothing earned for an order below the earn threshold', async () => {
+    const small = await service.earnForOrder('cust-1', randomUUID(), 500);
+    expect(small.pointsOnRecord).toBe(0);
   });
 
   it('upgrades the tier once lifetime points cross a threshold', async () => {

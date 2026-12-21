@@ -74,6 +74,21 @@ export class PendingApprovalsController {
     return { ...sum, items };
   }
 
+  @ApiOkResponse({ description: '{ count, oldestAt }: punches held PENDING that this person may decide (HR morning summary)' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('held-punches')
+  @ApiOperation({ summary: "Punches held for HR that wait for this person's decision (internal)" })
+  async heldPunches(@Query() query: PendingSummaryQueryDto): Promise<PendingSummary> {
+    // Whoever holds `hrAdmin` decides a held punch (the attendance decide route), at the depots they hold
+    // it for; a depot-level GRANT or DENY is read per depot, as RolesGuard reads it.
+    const depotIds = query.depotIds ? query.depotIds.filter((d) => can('hrAdmin', query.role, [d])) : undefined;
+    if (depotIds ? depotIds.length === 0 : !can('hrAdmin', query.role)) return { count: 0, oldestAt: null };
+    const me = await this.employees.findByAuthSubjectId(query.actorId);
+    return this.reader.heldPunches({ depotIds, notEmployeeId: me?.id ?? null });
+  }
+
   @ApiOkResponse({ description: '{ count, oldestAt }: PENDING kasbon this person may decide (K1/K2)' })
   @Public()
   @UseGuards(InternalAuthGuard)

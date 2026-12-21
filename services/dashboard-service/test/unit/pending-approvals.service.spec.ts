@@ -1,12 +1,12 @@
 import { loadCustomRoles, loadDepotOverrides, loadRoleSettings } from '@hydromart/access';
-import { AuthenticatedUser, Role } from '@hydromart/platform';
+import { AuthenticatedUser, Role, configureDepotScope, resetDepotScope } from '@hydromart/platform';
 
 import { DashboardSourcesPort } from '../../src/application/ports/dashboard-sources.port';
 
 import {
   PendingApprovalSourcesPort,
   PendingAsker,
-  PendingQueueKey,
+  AnyQueueKey,
 } from '../../src/application/ports/pending-approval-sources.port';
 import {
   PENDING_QUEUES,
@@ -27,7 +27,7 @@ const user = (role: Role | string, over: Partial<AuthenticatedUser> = {}): Authe
 });
 
 /** network: the depots the network has; null or 'THROW' is a depot list that cannot be read. */
-function make(fail: PendingQueueKey[] = [], network: string[] | null | 'THROW' = [D1, D2, D3]) {
+function make(fail: AnyQueueKey[] = [], network: string[] | null | 'THROW' = [D1, D2, D3]) {
   const listed = { calls: 0 };
   const depots = {
     allDepots: async () => {
@@ -36,7 +36,7 @@ function make(fail: PendingQueueKey[] = [], network: string[] | null | 'THROW' =
       return network && network.map((id) => ({ id, code: id, name: id, active: true, ownershipType: 'OWN' }));
     },
   } as unknown as DashboardSourcesPort;
-  const asked: Array<[PendingQueueKey, PendingAsker]> = [];
+  const asked: Array<[AnyQueueKey, PendingAsker]> = [];
   const sources: PendingApprovalSourcesPort = {
     count: async (queue, asker) => {
       asked.push([queue, asker]);
@@ -258,18 +258,61 @@ describe('PendingApprovalsService', () => {
   });
   // AI-9: crm asks for another account's answer with the internal key.
   describe('forAccount', () => {
-    it('answers what forCaller answers for that role, counted for that account', async () => {
+    afterEach(() => resetDepotScope());
+
+    it('answers what forCaller answers for that role, counted for that account, plus the held punches', async () => {
       const { svc, asked } = make();
       const viaAccount = await svc.forAccount('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'DIREKTUR');
       const viaCaller = await make().svc.forCaller(user('DIREKTUR'));
-      expect(viaAccount).toEqual(viaCaller);
+      // The AI web's queues exactly as it gets them, then the one queue only the morning summary reads.
+      expect(viaAccount.queues.slice(0, viaCaller.queues.length)).toEqual(viaCaller.queues);
+      expect(viaAccount.queues.at(-1)).toEqual({
+        key: 'heldPunches',
+        count: 3,
+        oldestAt: OLDEST,
+        href: '/hr/attendance',
+      });
       expect(asked.length).toBeGreaterThan(0);
       expect(asked.every(([, a]) => a.actorId === 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')).toBe(true);
     });
 
-    it('refuses a depot-scoped role, whose empty scope would read as nothing waiting', async () => {
+    it('never adds the held punches to what the AI web is told (its contract names eight queues)', async () => {
+      const { svc } = make();
+      for (const role of [Role.SUPER_ADMIN, Role.DIREKTUR, Role.HR]) {
+        expect(keys(await svc.forCaller(user(role)))).not.toContain('heldPunches');
+      }
+    });
+
+    it('leaves the held punches out for a role that does not decide them', async () => {
+      const { svc } = make();
+      expect(keys(await svc.forAccount('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'FINANCE'))).not.toContain('heldPunches');
+    });
+
+    it('answers a manager for the depots depot-service resolves, never for "every depot"', async () => {
+      configureDepotScope(async () => [D1, D2]);
+      const { svc, asked } = make();
+      const answer = await svc.forAccount('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'MANAGER');
+      expect(answer.queues.length).toBeGreaterThan(0);
+      const depotBound = asked.filter(([queue]) => PENDING_QUEUES.find((q) => q.key === queue)?.depotBound);
+      expect(depotBound.length).toBeGreaterThan(0);
+      for (const [, asker] of depotBound) expect(asker.depotIds).toEqual([D1, D2]);
+    });
+
+    it('is a 503 when the depots of a manager cannot be resolved, and never a count of 0', async () => {
+      // Not configured at all: the resolver answers "unknown".
       await expect(make().svc.forAccount('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'MANAGER')).rejects.toThrow(
-        /network-wide/,
+        /cannot be resolved/,
+      );
+      // Configured, and depot-service is down.
+      configureDepotScope(async () => {
+        throw new Error('depot-service down');
+      });
+      await expect(make().svc.forAccount('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'MANAGER')).rejects.toThrow();
+    });
+
+    it('refuses a role tied to one depot, whose depot is not known here', async () => {
+      await expect(make().svc.forAccount('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'STAFF_DEPOT')).rejects.toThrow(
+        /network-wide or a resolved-depot role/,
       );
     });
 
@@ -284,8 +327,8 @@ describe('PendingApprovalsService', () => {
 describe('PendingApprovalsService items (HD-AK3a)', () => {
   const good = { id: 'i1', title: 'Klaim biaya bahan bakar', amountRp: 1, requesterRole: 'KURIR', createdAt: OLDEST, depotId: null, href: '/x' };
   const leaky = { ...good, id: 'i2', title: 'Hubungi 081234567890' };
-  const build = (fail: PendingQueueKey[] = []) => {
-    const calls: Array<[PendingQueueKey, number | undefined]> = [];
+  const build = (fail: AnyQueueKey[] = []) => {
+    const calls: Array<[AnyQueueKey, number | undefined]> = [];
     const sources: PendingApprovalSourcesPort = {
       count: async (queue, _asker, items) => {
         calls.push([queue, items]);

@@ -47,6 +47,50 @@ describe('NotificationHttpAdapter.notify', () => {
     });
   });
 
+  it('files a decision with its depot and no recipient: no customerId at all', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200 } as Response);
+    await new NotificationHttpAdapter(makeConfig()).notify(
+      'LEAVE_SUBMITTED',
+      '0811',
+      { ...VARS, notFor: 'auth-1' },
+      null,
+      'depot-1',
+    );
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toEqual({
+      event: 'LEAVE_SUBMITTED',
+      phone: '0811',
+      vars: { ...VARS, notFor: 'auth-1' },
+      depotId: 'depot-1',
+    });
+    expect(body).not.toHaveProperty('customerId');
+  });
+
+  it('carries a dedupe key when the sender gives one, and none otherwise', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200 } as Response);
+    await new NotificationHttpAdapter(makeConfig()).notify(
+      'ATTENDANCE_LATE',
+      '0811',
+      VARS,
+      'auth-1',
+      null,
+      'attendance-late:e1:2026-07-24',
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      event: 'ATTENDANCE_LATE',
+      phone: '0811',
+      customerId: 'auth-1',
+      vars: VARS,
+      dedupeKey: 'attendance-late:e1:2026-07-24',
+    });
+  });
+
+  it('files a decision for an employee with no depot without a depotId', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200 } as Response);
+    await new NotificationHttpAdapter(makeConfig()).notify('LEAVE_SUBMITTED', '0811', VARS, null, null);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ event: 'LEAVE_SUBMITTED', phone: '0811', vars: VARS });
+  });
+
   it('skips silently when the crm url is unset', async () => {
     await expect(
       new NotificationHttpAdapter(makeConfig('', 'k')).notify('LEAVE_APPROVED', '0811', {}, 'a'),

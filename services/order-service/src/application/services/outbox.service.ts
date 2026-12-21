@@ -32,8 +32,13 @@ export interface OutboxSweepResult {
   ok: boolean;
 }
 
-/** Runs one effect for one order. Registered by OrderService, which owns the adapters. */
-export type OutboxHandler = (orderId: string, authorization: string) => Promise<void>;
+/**
+ * Runs one effect for one order. Registered by OrderService, which owns the adapters.
+ *
+ * `finalAttempt` is true on the try after which the row is given up (DEAD, with an alert): an effect whose
+ * missing part is only a courtesy (a notice) uses it to finish instead of paging someone for it.
+ */
+export type OutboxHandler = (orderId: string, authorization: string, finalAttempt: boolean) => Promise<void>;
 
 @Injectable()
 export class OutboxService {
@@ -207,18 +212,18 @@ export class OutboxService {
     ) {
       return;
     }
-    await handler(message.orderId, authorization);
+    await handler(message.orderId, authorization, message.attempts + 1 >= OutboxService.maxAttempts(message.topic));
+  }
+
+  private static maxAttempts(topic: OutboxTopic): number {
+    return topic === 'PAYMENT_REVERSAL' || topic === 'PAYMENT_REFUND_REQUEST' || topic === 'GALLON_ISSUE_VOID'
+      ? OutboxService.MAX_ATTEMPTS_PAYMENT_REVERSAL
+      : OutboxService.MAX_ATTEMPTS;
   }
 
   private nextAttemptFor(message: OutboxMessageRecord, now: Date): Date | null {
     const attempts = message.attempts + 1;
-    const max =
-      message.topic === 'PAYMENT_REVERSAL' ||
-      message.topic === 'PAYMENT_REFUND_REQUEST' ||
-      message.topic === 'GALLON_ISSUE_VOID'
-        ? OutboxService.MAX_ATTEMPTS_PAYMENT_REVERSAL
-        : OutboxService.MAX_ATTEMPTS;
-    if (attempts >= max) return null;
+    if (attempts >= OutboxService.maxAttempts(message.topic)) return null;
     return new Date(now.getTime() + OutboxService.BASE_BACKOFF_MS * 2 ** (attempts - 1));
   }
 }

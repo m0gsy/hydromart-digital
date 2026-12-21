@@ -19,6 +19,10 @@ const ONCE_PER_ORDER = new Set([
   'ORDER_DELIVERED',
   'ORDER_COMPLETED',
   'ORDER_CANCELLED',
+  // The points earned by an order and the tier they lifted the customer into: awarded once, but the
+  // award is retried until crm has the notice, so the retry must not be a second message.
+  'POINTS_EARNED',
+  'MEMBERSHIP_TIER_UPGRADED',
 ]);
 
 /** The key crm dedupes on, or undefined for an event that may legitimately repeat. */
@@ -52,6 +56,10 @@ export class NotificationHttpAdapter implements NotificationPort {
   private readonly logger = new Logger(NotificationHttpAdapter.name);
 
   constructor(private readonly config: OrderConfigService) {}
+
+  canNotify(phone: string): boolean {
+    return Boolean(this.config.internalServiceKey) && CRM_PHONE_RE.test(dial(phone));
+  }
 
   async notify(
     event: string,

@@ -20,13 +20,13 @@ import {
 } from '../support/fakes';
 
 class FakeCustomerNotification {
-  readonly welcomed: { phone: string; name: string }[] = [];
-  readonly phoneChanges: { oldPhone: string; newPhoneMasked: string; name: string }[] = [];
-  async sendWelcome(phone: string, name: string): Promise<void> {
-    this.welcomed.push({ phone, name });
+  readonly welcomed: { phone: string; name: string; customerId: string }[] = [];
+  readonly phoneChanges: { oldPhone: string; newPhoneMasked: string; name: string; customerId: string }[] = [];
+  async sendWelcome(phone: string, name: string, customerId: string): Promise<void> {
+    this.welcomed.push({ phone, name, customerId });
   }
-  async sendPhoneChanged(oldPhone: string, newPhoneMasked: string, name: string): Promise<void> {
-    this.phoneChanges.push({ oldPhone, newPhoneMasked, name });
+  async sendPhoneChanged(oldPhone: string, newPhoneMasked: string, name: string, customerId: string): Promise<void> {
+    this.phoneChanges.push({ oldPhone, newPhoneMasked, name, customerId });
   }
 }
 
@@ -106,8 +106,9 @@ describe('OtpVerificationService', () => {
     expect(audit.actions()).toEqual(
       expect.arrayContaining([AuditAction.OTP_VERIFIED, AuditAction.LOGIN_SUCCEEDED]),
     );
+    // Addressed to the customer's own account, so it lands in their inbox rather than in nobody's.
     expect(notifications.welcomed).toEqual([
-      { phone: pending.phone, name: activated!.fullName ?? 'Pelanggan' },
+      { phone: pending.phone, name: activated!.fullName ?? 'Pelanggan', customerId: pending.id },
     ]);
   });
 

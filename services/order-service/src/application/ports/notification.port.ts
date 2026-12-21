@@ -28,4 +28,12 @@ export interface NotificationPort {
      */
     depotId?: string | null,
   ): Promise<boolean>;
+
+  /**
+   * Whether a `false` from `notify` for this number would be a failure worth trying again: the
+   * integration is switched on and the number is one crm-service would take. A caller that holds
+   * something it must not lose (the points a customer has just earned) retries only then; an
+   * unusable number or a deployment with notifications off is not made better by another attempt.
+   */
+  canNotify(phone: string): boolean;
 }

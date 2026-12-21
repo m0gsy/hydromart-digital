@@ -99,8 +99,15 @@ describe('the MORNING_SUMMARY event', () => {
     expect(destinationFor(NotificationEvent.MORNING_SUMMARY, {})).not.toContain('undefined');
   });
 
-  it('is asked of the Direksi, in one constant that is easy to change', () => {
-    expect(MORNING_SUMMARY_ROLES).toEqual(['DIREKTUR']);
+  it('is asked of the Direksi, the manager, HR and finance, in one constant that is easy to change', () => {
+    expect(MORNING_SUMMARY_ROLES).toEqual(['DIREKTUR', 'MANAGER', 'HR', 'FINANCE']);
+  });
+
+  it('says the held punches in words, as one more queue', () => {
+    const text = summaryOf([q('heldPunches', 23, '2026-12-15T01:00:00.000Z', '/hr/attendance')])!;
+    expect(text.summary).toBe('Absen tertahan 23');
+    expect(text.href).toBe('/hr/attendance');
+    expect(text.oldest).toBe(' Tertua sejak 15 Des.');
   });
 });
 
@@ -195,6 +202,29 @@ describe('MorningSummaryService', () => {
     const { service, repo } = build({ 'di-1': [q('refunds', null, null, '/hq/refunds', 'unavailable'), q('leave', 1, null, '/hr/leave')] });
     await service.run(EVENT, '2026-11-25');
     expect(repo.records[0]!.message).toBe('Persetujuan yang menunggu Anda: Cuti 1, Refund belum terbaca.');
+  });
+
+  it('files a summary for each of the four roles, each with only the queues it was told it decides, and none for a role with nothing waiting', async () => {
+    const { service, repo, forAccount } = build(
+      {
+        'di-1': QUEUES,
+        'mg-1': [q('leave', 2, '2026-11-20T01:00:00.000Z', '/hr/leave')],
+        'hr-1': [q('leave', 1, null, '/hr/leave'), q('heldPunches', 23, '2026-11-18T01:00:00.000Z', '/hr/attendance')],
+        'fi-1': [],
+      },
+      { 'di-1': 'DIREKTUR', 'mg-1': 'MANAGER', 'hr-1': 'HR', 'fi-1': 'FINANCE', 'ho-1': 'HEAD_OFFICE' },
+    );
+    await expect(service.run(EVENT, '2026-11-25')).resolves.toMatchObject({ recipients: 4, notified: 3, nothingWaiting: 1 });
+    expect(forAccount.mock.calls.map((c) => c.join(':')).sort()).toEqual([
+      'di-1:DIREKTUR',
+      'fi-1:FINANCE',
+      'hr-1:HR',
+      'mg-1:MANAGER',
+    ]);
+    const byAccount = Object.fromEntries(repo.records.map((r) => [r.customerId, r.message]));
+    expect(byAccount['mg-1']).toBe('Persetujuan yang menunggu Anda: Cuti 2. Tertua sejak 20 Nov.');
+    expect(byAccount['hr-1']).toContain('Absen tertahan 23');
+    expect(byAccount).not.toHaveProperty('fi-1');
   });
 
   it('asks only accounts that hold a recipient role now', async () => {

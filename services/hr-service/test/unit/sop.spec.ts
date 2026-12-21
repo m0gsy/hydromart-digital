@@ -537,7 +537,7 @@ describe('SopService', () => {
 
   describe('the publish notice', () => {
     it('tells each person with a login once, through the announcement event, and survives a failure', async () => {
-      const notify = jest.fn(async (_e: string, phone: string, _vars?: Record<string, string>, _sub?: string) => {
+      const notify = jest.fn(async (_e: string, phone: string, _vars?: Record<string, string>, _sub?: string | null) => {
         if (phone === '08-e2') throw new Error('crm down');
       });
       roster.push(staff('e6', D1, { authSubjectId: null }));
@@ -569,7 +569,7 @@ describe('SopService', () => {
       const gate = new Promise<void>((r) => (release = r));
       let inFlight = 0;
       let peak = 0;
-      const notify = jest.fn(async (_e: string, phone: string, _v?: Record<string, string>, _s?: string) => {
+      const notify = jest.fn(async (_e: string, phone: string, _v?: Record<string, string>, _s?: string | null) => {
         inFlight += 1;
         peak = Math.max(peak, inFlight);
         await gate;

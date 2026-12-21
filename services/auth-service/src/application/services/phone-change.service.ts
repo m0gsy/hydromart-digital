@@ -164,7 +164,7 @@ export class PhoneChangeService {
     // The only warning a stolen change produces. Fail-open: the change is already made and
     // already proved, and a messaging outage must not undo it.
     await this.notifications
-      .sendPhoneChanged(oldPhone, OtpService.maskPhone(target), saved.fullName ?? 'Pelanggan')
+      .sendPhoneChanged(oldPhone, OtpService.maskPhone(target), saved.fullName ?? 'Pelanggan', saved.id)
       .catch(() => undefined);
 
     return toPublicCustomer(saved);

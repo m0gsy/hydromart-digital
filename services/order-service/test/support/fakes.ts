@@ -1852,6 +1852,11 @@ export class FakeNotification implements NotificationPort {
     // a fake that quietly answered `false` would make every caller look un-notified.
     return true;
   }
+  /** Whether a refused notice is worth trying again; a test for the number crm would not take sets it false. */
+  reachable = true;
+  canNotify(): boolean {
+    return this.reachable;
+  }
 }
 
 export class FakePromo implements PromoPort {

@@ -5,7 +5,11 @@
  * blocks registration.
  */
 export interface CustomerNotificationPort {
-  sendWelcome(phone: string, name: string): Promise<void>;
+  /**
+   * `customerId` addresses the row to the customer's own inbox. Without it crm stored the welcome and the
+   * phone-change warning against nobody: 42 welcomes in 90 days were in no one's list.
+   */
+  sendWelcome(phone: string, name: string, customerId: string): Promise<void>;
   /**
    * K1.4. Tells the number that has just STOPPED being the login identity that it has.
    *
@@ -18,5 +22,10 @@ export interface CustomerNotificationPort {
    *
    * Fail-open like the welcome: the change has already been made and proved.
    */
-  sendPhoneChanged(oldPhone: string, newPhoneMasked: string, name: string): Promise<void>;
+  sendPhoneChanged(
+    oldPhone: string,
+    newPhoneMasked: string,
+    name: string,
+    customerId: string,
+  ): Promise<void>;
 }

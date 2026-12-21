@@ -256,7 +256,10 @@ export class InternalActiveResponseDto {
 }
 
 export class InternalOverseersResponseDto {
-  @ApiProperty({ type: [String], description: 'Assistant supervisor and everyone above them.' })
+  @ApiProperty({
+    type: [String],
+    description: "Assistant supervisor and everyone above them, then the depot's current owners.",
+  })
   ids!: string[];
 }
 

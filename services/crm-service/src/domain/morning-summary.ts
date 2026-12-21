@@ -3,11 +3,13 @@ import { localDayKey } from '@hydromart/platform';
 import { PendingQueueAnswer } from '../application/ports/pending-approvals.port';
 
 /**
- * AI-9: who gets the morning summary. Owner default 24 Nov 2026: the Direksi. One place to
- * change it; every role named here must be network-wide (dashboard-service refuses to answer
- * for a depot-scoped role, whose empty depot list would read as "nothing waiting").
+ * AI-9: who gets the morning summary. Owner default 24 Nov 2026: the Direksi; owner decision 21 Dec 2026:
+ * the manager, HR and finance too, each told only of the queues they can decide, and nothing at all when
+ * nothing waits for them. One place to change it. A role may be network-wide or a resolved set of depots (a
+ * manager): dashboard-service answers the latter for the depots depot-service resolves for that account
+ * and refuses, rather than count 0, when it cannot. A role tied to a single depot cannot be named here.
  */
-export const MORNING_SUMMARY_ROLES: readonly string[] = ['DIREKTUR'];
+export const MORNING_SUMMARY_ROLES: readonly string[] = ['DIREKTUR', 'MANAGER', 'HR', 'FINANCE'];
 
 /** Short names for the HD-11 queues, as the summary says them. An unknown key is said as it came. */
 const QUEUE_LABEL: Record<string, string> = {
@@ -19,6 +21,8 @@ const QUEUE_LABEL: Record<string, string> = {
   kasbon: 'Kasbon',
   franchiseApplications: 'Lamaran waralaba',
   approvals: 'Persetujuan depot',
+  // Only the morning summary reads this one: punches held for HR, which a daily worker is not paid for.
+  heldPunches: 'Absen tertahan',
 };
 
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];

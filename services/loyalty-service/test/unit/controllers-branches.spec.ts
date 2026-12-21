@@ -65,6 +65,7 @@ describe('LoyaltyController (delegation)', () => {
     earnForOrder: jest.fn(async () => ({
       account: account(),
       pointsEarned: 60,
+      pointsOnRecord: 60,
       alreadyEarned: false,
       tierUpgradedTo: 'SILVER',
     })),
@@ -156,6 +157,8 @@ describe('LoyaltyController (delegation)', () => {
     } as never);
     expect(loyalty.earnForOrder).toHaveBeenCalledWith('c', 'o', 60000, 'd1');
     expect(out.pointsEarned).toBe(60);
+    // The figure the customer is told on a retry, when pointsEarned is 0: it must survive the controller too.
+    expect(out.pointsOnRecord).toBe(60);
     // order-service reads this to tell the customer, so it must survive the controller.
     expect(out.tierUpgradedTo).toBe('SILVER');
     expect(out.customerId).toBe('cust-1');
