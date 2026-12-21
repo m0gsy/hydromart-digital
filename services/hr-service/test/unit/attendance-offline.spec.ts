@@ -128,7 +128,14 @@ function make(
     /** HR-2: HR_MAX_SHIFT_HOURS, the longest shift paid as one (production default 18). */
     maxShiftHours?: number;
     /** Where the notices HR's decisions raise go; absent, none are filed. */
-    notify?: (event: string, phone: string, vars: Record<string, string>, subjectId: string | null) => Promise<void>;
+    notify?: (
+      event: string,
+      phone: string,
+      vars: Record<string, string>,
+      subjectId: string | null,
+      depotId?: string | null,
+      dedupeKey?: string,
+    ) => Promise<void>;
   } = {},
 ) {
   const att = opts.att ?? new FakeAtt();
@@ -579,11 +586,25 @@ describe('AttendanceService.decide', () => {
 
   describe('what the employee is told', () => {
     const notices = () => {
-      const sent: { event: string; phone: string; vars: Record<string, string>; subjectId: string | null }[] = [];
+      const sent: {
+        event: string;
+        phone: string;
+        vars: Record<string, string>;
+        subjectId: string | null;
+        depotId?: string | null;
+        dedupeKey?: string;
+      }[] = [];
       return {
         sent,
-        notify: async (event: string, phone: string, vars: Record<string, string>, subjectId: string | null) => {
-          sent.push({ event, phone, vars, subjectId });
+        notify: async (
+          event: string,
+          phone: string,
+          vars: Record<string, string>,
+          subjectId: string | null,
+          depotId?: string | null,
+          dedupeKey?: string,
+        ) => {
+          sent.push({ event, phone, vars, subjectId, depotId, dedupeKey });
         },
       };
     };
@@ -596,6 +617,8 @@ describe('AttendanceService.decide', () => {
       expect(sent).toHaveLength(1);
       expect(sent[0]).toMatchObject({ event: 'ATTENDANCE_LATE', phone: '0811', subjectId: 'acct-1' });
       expect(sent[0].vars).toMatchObject({ name: 'Budi', minutes: '30' });
+      // The key check-in used for the same day: crm files the first and drops the second.
+      expect(sent[0].dedupeKey).toBe('attendance-late:e1:2026-07-24');
     });
 
     it('tells them a rejected punch makes the day an absence', async () => {
@@ -606,6 +629,35 @@ describe('AttendanceService.decide', () => {
       expect(sent[0]).toMatchObject({ event: 'ATTENDANCE_REJECTED', phone: '0811', subjectId: 'acct-1' });
       expect(sent[0].vars.name).toBe('Budi');
       expect(sent[0].vars.date).toMatch(/\d{4}/);
+      expect(sent[0].dedupeKey).toBe('attendance-rejected:e1:2026-07-24');
+    });
+
+    it('files the notice after the trail row, so a decision never has a notice and no record', async () => {
+      const order: string[] = [];
+      const att = pending(30);
+      const record = att.recordAdjustment.bind(att);
+      att.recordAdjustment = async (data) => {
+        order.push('trail');
+        await record(data);
+      };
+      const { svc } = make({
+        att,
+        person: login,
+        notify: async () => {
+          order.push('notice');
+        },
+      });
+      await svc.decide(hr, 'a1', 'APPROVE');
+      expect(order).toEqual(['trail', 'notice']);
+    });
+
+    it('says nothing when the trail row cannot be written, and the caller sees the failure', async () => {
+      const { sent, notify } = notices();
+      const att = pending(30);
+      jest.spyOn(att, 'recordAdjustment').mockRejectedValueOnce(new Error('db blip'));
+      const { svc } = make({ att, person: login, notify });
+      await expect(svc.decide(hr, 'a1', 'APPROVE')).rejects.toThrow('db blip');
+      expect(sent).toEqual([]);
     });
 
     it('says nothing about an on-time punch that is approved, or to an employee with no login', async () => {

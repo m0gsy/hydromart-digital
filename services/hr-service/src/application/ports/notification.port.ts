@@ -11,6 +11,10 @@ export const NOTIFICATION_PORT = Symbol('NOTIFICATION_PORT');
  * depot, and crm-service finds everybody who may decide it there. `vars.notFor` (account ids, comma
  * separated) keeps the people it must not wake, such as the applicant, out of it. `phone` is then
  * the applicant's own, which is also what erases the row when that person is erased.
+ *
+ * `dedupeKey`: for a notice the sender can raise twice about one fact (a late punch is told at check-in, and
+ * again if HR approves it after the check-out held it). crm-service files the first and pushes nothing for
+ * the second.
  */
 export interface NotificationPort {
   notify(
@@ -19,5 +23,6 @@ export interface NotificationPort {
     vars: Record<string, string>,
     subjectId: string | null,
     depotId?: string | null,
+    dedupeKey?: string,
   ): Promise<void>;
 }

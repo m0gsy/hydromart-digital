@@ -24,6 +24,7 @@ export class NotificationHttpAdapter implements NotificationPort {
     vars: Record<string, string>,
     subjectId: string | null,
     depotId?: string | null,
+    dedupeKey?: string,
   ): Promise<void> {
     const { url, internalKey } = this.config.crmService;
     if (!url || !internalKey) {
@@ -45,6 +46,7 @@ export class NotificationHttpAdapter implements NotificationPort {
           vars,
           ...(subjectId ? { customerId: subjectId } : {}),
           ...(depotId ? { depotId } : {}),
+          ...(dedupeKey ? { dedupeKey } : {}),
         }),
         signal: controller.signal,
       });
