@@ -6,7 +6,7 @@
 // mengaku pelanggan menyetujui teks yang tidak pernah mereka lihat. Itu persis cacat yang
 // terjadi sampai 29 Agustus 2026 (versi tertulis '1.0', dokumennya belum ada).
 export const privacy = {
-  effective: 'Berlaku sejak 17 Desember 2026',
+  effective: 'Berlaku sejak 21 Desember 2026',
   intro:
     'Hydromart menghormati privasimu. Aplikasi dan situs Hydromart dikelola oleh PT Indowater Air Minum, pemilik merek Hydromart, sebagai pengendali data pribadimu. Kebijakan ini menjelaskan data pribadi apa yang kami kumpulkan, untuk apa, berapa lama kami simpan, dan hak-hakmu berdasarkan UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).',
   sections: [
@@ -43,6 +43,12 @@ export const privacy = {
       // foto bukti transfer 12 bulan (sama dengan bukti pengantaran), pengajuan waralaba
       // yang ditolak 24 bulan.
       body: 'Data akun disimpan selama akunmu aktif. Bukti pengantaran (foto, tanda tangan, nama penerima, lokasi) disimpan maksimal 12 bulan sejak penyerahan, lalu dihapus otomatis. Berkas foto/tanda tangan di penyimpanan objek dihapus melalui aturan siklus-hidup bucket dengan jangka yang sama. Foto bukti transfer yang kamu unggah saat membayar disimpan maksimal 12 bulan sejak pembayaran, lalu berkasnya dihapus dari penyimpanan objek — catatan pembayarannya sendiri tetap disimpan sebagai catatan keuangan, tanpa fotonya. Kalau kamu mengajukan kemitraan waralaba lewat formulir publik, nama, nomor WhatsApp, dan titik lokasi calon depot yang kamu isi kami simpan untuk meninjau pengajuan itu; pengajuan yang ditolak dihapus paling lama 24 bulan sejak keputusannya. Kode kampanye di perangkatmu tersimpan sampai kamu menghapus data situs atau aplikasi; yang tercatat bersama akun atau pengajuanmu mengikuti umur akun atau pengajuan itu, dan ikut dihapus saat akunmu dihapus.',
+    },
+    {
+      heading: 'Catatan aktivitas',
+      // 21 Desember 2026, keputusan pemilik: semua kegiatan dicatat (perubahan, membuka, mengunduh), uang, harga,
+      // gaji dan hak akses 10 tahun, sisanya 2 tahun, dilihat hanya oleh Direktur, Kantor Pusat dan Super Admin.
+      body: 'Demi keamanan data dan untuk memeriksa uang kalau ada selisih, sistem kami mencatat kegiatan di akun: apa yang dilakukan (misalnya memesan, mengubah alamat, atau mengganti nomor telepon), kapan, dari alamat internet (IP) mana, dan dari jenis perangkat apa. Untuk akunmu sebagai pelanggan, catatan hanya memuat jenis kegiatan, waktunya, alamat internet, jenis perangkat, dan nomor atau kode yang mengenali kejadiannya (misalnya nomor pesanan); isi yang kamu ketik, seperti nama, alamat, atau nomor telepon, tidak ikut disimpan. Akun kerja staf, kurir, dan pengelola depot dicatat lebih rinci: menambah, mengubah, menghapus, membuka, dan mengunduh data, dan untuk kurir titik lokasi saat bertugas. Catatan hanya bisa dilihat oleh orang yang berwenang: Direktur, Kantor Pusat, dan Super Admin; kepala depot dan atasannya hanya melihat perubahan di depotnya. Catatan disimpan 2 tahun. Catatan yang menyangkut uang, harga, gaji, dan hak akses disimpan 10 tahun karena dibutuhkan untuk pemeriksaan keuangan dan hukum.',
     },
     {
       heading: 'Keamanan',
