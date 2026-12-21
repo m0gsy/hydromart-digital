@@ -174,6 +174,7 @@ export function destinationFor(
     case NotificationEvent.PAYSLIP_READY:
       return vars.payrollId ? withId('/hr/me/payroll/detail', vars.payrollId) : '/hr/me/payroll';
     case NotificationEvent.ATTENDANCE_LATE:
+    case NotificationEvent.ATTENDANCE_REJECTED:
       return '/hr/me/attendance';
     // HR-6: no self-service page shows the salary account, so the tap opens the employee's own HR hub.
     case NotificationEvent.HR_BANK_ACCOUNT_CHANGED:
@@ -239,6 +240,7 @@ export function destinationFor(
     case NotificationEvent.MORNING_SUMMARY:
       return /^\/[a-z0-9/-]+$/.test(vars.href ?? '') ? vars.href : INBOX;
     case NotificationEvent.LEAVE_SUBMITTED:
+    case NotificationEvent.LEAVE_WAITING_HR:
       return options.leaveScreen ? withId('/hr/leave', vars.leaveId) : INBOX;
     case NotificationEvent.LEAVE_APPROVED:
     case NotificationEvent.LEAVE_REJECTED:

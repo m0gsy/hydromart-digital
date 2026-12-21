@@ -193,6 +193,10 @@ model Notification {
   /// A key the SENDER derives from the event it is reporting; unique, so a retried send is a no-op.
   /// Null for rows without one (every row before this column, every caller that sends none).
   dedupeKey  String?            @unique
+  /// How many devices the push for this row was sent to, and on how many it arrived. Null for rows
+  /// written before the columns existed and for rows nothing was pushed for.
+  devices    Int?
+  delivered  Int?
   createdAt  DateTime           @default(now())
 
   opsReads OpsNotificationRead[]

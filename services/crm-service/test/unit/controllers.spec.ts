@@ -63,6 +63,14 @@ describe('HealthController', () => {
 });
 
 describe('PushController', () => {
+  it("sends a test push to the caller's own devices only and says how far it got", async () => {
+    const push = { sendToCustomer: jest.fn().mockResolvedValue({ devices: 2, delivered: 1 }) };
+    const controller = new PushController(push as never, {} as never);
+    expect(await controller.test(user)).toEqual({ devices: 2, delivered: 1 });
+    expect(push.sendToCustomer).toHaveBeenCalledTimes(1);
+    expect(push.sendToCustomer.mock.calls[0]![0]).toBe('user-1');
+  });
+
   it('returns the configured VAPID public key', () => {
     const controller = new PushController({} as never, { vapid: { publicKey: 'pub' } } as never);
     expect(controller.vapidPublicKey()).toEqual({ key: 'pub' });
@@ -145,11 +153,16 @@ describe('NotificationController', () => {
       readAt: null,
     };
     const notifications = { listOpsFeed: jest.fn().mockResolvedValue([ops]) };
-    const out = await new NotificationController(notifications as never).listOps(user);
+    const out = await new NotificationController(notifications as never).listOps(user, {});
     // O6: the caller's depot scope rides along. This `user` is an HQ role with no depot of
     // its own, so the scope is `undefined` — "every depot", which is what it saw before.
     // Flow 6b: and the reader's role, which decides the decision rows they see.
-    expect(notifications.listOpsFeed).toHaveBeenCalledWith('user-1', undefined, undefined, user.role);
+    expect(notifications.listOpsFeed).toHaveBeenCalledWith('user-1', undefined, undefined, user.role, {
+      events: undefined,
+      after: undefined,
+      unreadOnly: undefined,
+      personalOnly: false,
+    });
     expect(out[0].readAt).toBeNull();
   });
 
@@ -160,8 +173,83 @@ describe('NotificationController', () => {
     };
     const notifications = { listOpsFeed: jest.fn().mockResolvedValue([ops]) };
     const staff = { sub: 'staff-1', role: 'STAFF_DEPOT', depotId: 'depot-a' } as never;
-    await new NotificationController(notifications as never).listOps(staff);
-    expect(notifications.listOpsFeed).toHaveBeenCalledWith('staff-1', ['depot-a'], undefined, 'STAFF_DEPOT');
+    await new NotificationController(notifications as never).listOps(staff, {});
+    expect(notifications.listOpsFeed).toHaveBeenCalledWith('staff-1', ['depot-a'], undefined, 'STAFF_DEPOT', {
+      events: undefined,
+      after: undefined,
+      unreadOnly: undefined,
+      personalOnly: false,
+    });
+  });
+
+  it('reads only what is addressed to a depot-bound account that has no depot yet', async () => {
+    const notifications = { listOpsFeed: jest.fn().mockResolvedValue([]) };
+    const nobody = { sub: 'staff-2', role: 'KEPALA_DEPOT', depotId: null } as never;
+    await new NotificationController(notifications as never).listOps(nobody, {});
+    expect(notifications.listOpsFeed).toHaveBeenCalledWith('staff-2', [], undefined, 'KEPALA_DEPOT', {
+      events: undefined,
+      after: undefined,
+      unreadOnly: undefined,
+      personalOnly: true,
+    });
+  });
+
+  it('passes the feed filters through and drops event names this service does not file', async () => {
+    const notifications = { listOpsFeed: jest.fn().mockResolvedValue([]) };
+    const ctrl = new NotificationController(notifications as never);
+    await ctrl.listOps(user, {
+      events: 'STOCK_LOW, NOT_AN_EVENT ,LEAVE_SUBMITTED',
+      cursor: '2c4e6a3e-0000-4000-8000-000000000001',
+      unread: true,
+      limit: 20,
+    } as never);
+    expect(notifications.listOpsFeed).toHaveBeenCalledWith('user-1', undefined, 20, user.role, {
+      events: ['STOCK_LOW', 'LEAVE_SUBMITTED'],
+      after: '2c4e6a3e-0000-4000-8000-000000000001',
+      unreadOnly: true,
+      personalOnly: false,
+    });
+    // Only unknown names means a filter that matches nothing, not the whole feed.
+    await ctrl.listOps(user, { events: 'NOPE' } as never);
+    expect(notifications.listOpsFeed).toHaveBeenLastCalledWith('user-1', undefined, undefined, user.role, {
+      events: [],
+      after: undefined,
+      unreadOnly: undefined,
+      personalOnly: false,
+    });
+  });
+
+  it('shows delivery counts to head office only, and hides the stored phone of a row addressed to someone else', async () => {
+    const row: OpsNotificationRecord = {
+      ...notifRecord({ event: NotificationEvent.LEAVE_SUBMITTED, customerId: null, phone: '+628111' }),
+      readAt: null,
+      devices: 3,
+      delivered: 2,
+    };
+    const notifications = { listOpsFeed: jest.fn().mockResolvedValue([row]) };
+    const ctrl = new NotificationController(notifications as never);
+    const hq = await ctrl.listOps({ sub: 'u1', role: 'DIREKTUR' } as never, {});
+    expect(hq[0].delivery).toEqual({ devices: 3, delivered: 2 });
+    expect(hq[0].phone).toBe('');
+    const manager = await ctrl.listOps({ sub: 'u2', role: 'MANAGER', depotIds: ['d1'] } as never, {});
+    expect(manager[0].delivery).toBeNull();
+  });
+
+  it('opens one row of the feed, or says it is not theirs', async () => {
+    const row: OpsNotificationRecord = { ...notifRecord({ event: NotificationEvent.STOCK_LOW }), readAt: null };
+    const notifications = { getOps: jest.fn().mockResolvedValueOnce(row).mockResolvedValueOnce(null) };
+    const ctrl = new NotificationController(notifications as never);
+    expect((await ctrl.getOps('n1', user)).id).toBe('n1');
+    expect(notifications.getOps).toHaveBeenCalledWith('n1', 'user-1', undefined, user.role, false);
+    await expect(ctrl.getOps('n2', user)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("opens one row of the customer's own inbox, or says it is not theirs", async () => {
+    const notifications = { getMine: jest.fn().mockResolvedValueOnce(notifRecord()).mockResolvedValueOnce(null) };
+    const ctrl = new NotificationController(notifications as never);
+    expect((await ctrl.getMine('n1', user)).id).toBe('n1');
+    expect(notifications.getMine).toHaveBeenCalledWith('n1', 'user-1');
+    await expect(ctrl.getMine('n2', user)).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('marks one ops notification read', async () => {

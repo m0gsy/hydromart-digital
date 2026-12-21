@@ -109,6 +109,13 @@ describe('FcmSenderAdapter — sending', () => {
     });
   });
 
+  it('carries the notification id next to the url, as strings, when the payload has one', async () => {
+    grantThen(res(200, { name: 'projects/hydromart-test/messages/1' }));
+    await new FcmSenderAdapter(config()).send(SUB, { ...PAYLOAD, n: 'n-123' });
+    const sent = fetchMock.mock.calls.find(([url]) => url === SEND_URL);
+    expect(JSON.parse(sent![1].body as string).message.data).toEqual({ url: '/orders', n: 'n-123' });
+  });
+
   it('sends an empty data object when the payload carries no url', async () => {
     grantThen(res(200, {}));
     await new FcmSenderAdapter(config()).send(SUB, { title: 'a', body: 'b' });

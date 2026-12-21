@@ -1,13 +1,55 @@
 import {
+  APPROVER_CAP_FOR_EVENT,
   NOTIFICATION_TEMPLATES,
   NotificationEvent,
   OPS_EVENTS,
   PERSONAL_OPS_EVENTS,
   OVERSEER_EVENTS,
+  PREFERRED_ROLES_FOR_EVENT,
   STAFF_TOGGLE_FOR_EVENT,
+  UNADDRESSED_DECISION_EVENTS,
   renderMessage,
   templateFor,
 } from '../../src/domain/notification-event';
+
+describe('decisions that reach everybody who may make them', () => {
+  it('maps leave, kasbon, a depot approval and stage two of leave to the capability that decides them', () => {
+    expect(APPROVER_CAP_FOR_EVENT[NotificationEvent.LEAVE_SUBMITTED]).toBe('leaveApprove');
+    expect(APPROVER_CAP_FOR_EVENT[NotificationEvent.LEAVE_WAITING_HR]).toBe('hrAdmin');
+    expect(APPROVER_CAP_FOR_EVENT[NotificationEvent.LOAN_REQUEST_SUBMITTED]).toBe('kasbonApprove');
+    expect(APPROVER_CAP_FOR_EVENT[NotificationEvent.APPROVAL_REQUESTED]).toBe('approvals');
+    expect(PREFERRED_ROLES_FOR_EVENT[NotificationEvent.LEAVE_WAITING_HR]).toEqual(['HR']);
+  });
+
+  it('keeps the legacy per-person rows private and reads the new unaddressed ones by capability', () => {
+    expect([...UNADDRESSED_DECISION_EVENTS].sort()).toEqual(
+      [
+        NotificationEvent.APPROVAL_REQUESTED,
+        NotificationEvent.LEAVE_SUBMITTED,
+        NotificationEvent.LEAVE_WAITING_HR,
+        NotificationEvent.LOAN_REQUEST_SUBMITTED,
+      ].sort(),
+    );
+    for (const event of UNADDRESSED_DECISION_EVENTS) {
+      expect(PERSONAL_OPS_EVENTS).toContain(event);
+      // The feed reads such a row by the capability that decides it, so every one of them names one.
+      expect(APPROVER_CAP_FOR_EVENT[event]).toBeDefined();
+    }
+  });
+
+  it('files stage two of a leave as a decision too, so a depot reader needs the depot AND the capability', () => {
+    // Without this it would be an ordinary depot alert, and a manager of one depot would read the leave of
+    // somebody who belongs to none of theirs.
+    expect(PERSONAL_OPS_EVENTS).toContain(NotificationEvent.LEAVE_WAITING_HR);
+  });
+
+  it('files an announcement per person, so it is personal, and a rejected punch too', () => {
+    expect(PERSONAL_OPS_EVENTS).toContain(NotificationEvent.HR_ANNOUNCEMENT);
+    expect(PERSONAL_OPS_EVENTS).toContain(NotificationEvent.ATTENDANCE_REJECTED);
+    expect(OPS_EVENTS).toContain(NotificationEvent.LEAVE_WAITING_HR);
+    expect(OPS_EVENTS).toContain(NotificationEvent.ATTENDANCE_REJECTED);
+  });
+});
 
 describe('notification event catalogue', () => {
   it('has a non-empty template for every event', () => {

@@ -161,6 +161,18 @@ describe('destinationFor', () => {
     expect(destinationFor(NotificationEvent.LEAVE_SUBMITTED, {}, { leaveScreen: true })).toBe('/hr/leave');
   });
 
+  it('sends stage two of a leave request to the same screen, behind the same brake', () => {
+    expect(destinationFor(NotificationEvent.LEAVE_WAITING_HR, { leaveId: 'l-1' })).toBe('/notifications');
+    expect(destinationFor(NotificationEvent.LEAVE_WAITING_HR, { leaveId: 'l-1' }, { leaveScreen: true })).toBe(
+      '/hr/leave?id=l-1',
+    );
+  });
+
+  it("opens the employee's own attendance page for a rejected punch, like a late one", () => {
+    expect(destinationFor(NotificationEvent.ATTENDANCE_REJECTED)).toBe('/hr/me/attendance');
+    expect(destinationFor(NotificationEvent.ATTENDANCE_LATE)).toBe('/hr/me/attendance');
+  });
+
   /*
    * The kasbon events are the exception, and it is a deliberate one: unlike leave, the two
    * directions land on two screens that are not role-ambiguous. Waking somebody's phone and

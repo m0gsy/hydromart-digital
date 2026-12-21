@@ -8,10 +8,11 @@ import { NotificationStatus } from '../../domain/notification-status';
 import {
   NotificationRecord,
   NotificationRepository,
+  OpsFeedPage,
   OpsNotificationRecord,
   RecordNotificationData,
 } from '../../application/ports/notification.repository';
-import { NotificationStatus as PrismaNotificationStatus } from '../../../prisma/generated/client';
+import { NotificationStatus as PrismaNotificationStatus, Prisma } from '../../../prisma/generated/client';
 import { PrismaService } from './prisma.service';
 
 // Prisma enums are structurally distinct from the domain enums; rows are typed with a
@@ -26,6 +27,8 @@ interface NotificationRow {
   error: string | null;
   destination: string | null;
   depotId: string | null;
+  devices?: number | null;
+  delivered?: number | null;
   createdAt: Date;
 }
 
@@ -147,6 +150,11 @@ export class NotificationPrismaRepository implements NotificationRepository {
     return rows.flatMap((r) => (r.dedupeKey ? [r.dedupeKey] : []));
   }
 
+  async markDelivery(id: string, devices: number, delivered: number): Promise<void> {
+    // updateMany for the same reason as markFailed: the row may be purged before the push settles.
+    await this.prisma.notification.updateMany({ where: { id }, data: { devices, delivered } });
+  }
+
   async markFailed(id: string, error: string): Promise<void> {
     // `updateMany` rather than `update`: a retention purge can delete the row between the
     // write and the push settling, and a rejected promise there would land in a `.catch`
@@ -171,15 +179,38 @@ export class NotificationPrismaRepository implements NotificationRepository {
    * The rows one staff member's ops feed is made of. One definition for the feed AND for
    * read-all (CRM-06), so "mark all read" can never touch a row the feed would not show.
    */
-  private opsFeedWhere(events: string[], staffId: string, depotIds?: readonly string[]) {
+  private opsFeedWhere(
+    events: string[],
+    staffId: string,
+    depotIds?: readonly string[],
+    decidable: readonly string[] = [],
+  ) {
     return {
       event: { in: events },
       AND: [
         // O6: this depot's rows, plus the ones that belong to no depot (every row written
         // before the column existed, and the platform-wide ones).
         ...(depotIds ? [{ OR: [{ depotId: { in: [...depotIds] } }, { depotId: null }] }] : []),
-        // CRM-3: somebody's leave or kasbon is theirs alone, whatever depot scope says.
-        { OR: [{ event: { notIn: PERSONAL_OPS_EVENTS } }, { customerId: staffId }] },
+        // CRM-3: somebody's leave or kasbon is theirs alone, whatever depot scope says. A decision
+        // filed with no recipient (one row for everyone who may decide it) is the reader's only for an
+        // event they may decide, and, when they are tied to depots, only at one of THEIR depots: the
+        // clause above lets a row with no depot through for everyone, which is right for a platform-wide
+        // alert and wrong for the leave of somebody who belongs to no depot.
+        {
+          OR: [
+            { event: { notIn: PERSONAL_OPS_EVENTS } },
+            { customerId: staffId },
+            ...(decidable.length > 0
+              ? [
+                  {
+                    customerId: null,
+                    event: { in: [...decidable] },
+                    ...(depotIds ? { depotId: { in: [...depotIds] } } : {}),
+                  },
+                ]
+              : []),
+          ],
+        },
       ],
     };
   }
@@ -189,12 +220,33 @@ export class NotificationPrismaRepository implements NotificationRepository {
     staffId: string,
     limit: number,
     depotIds?: readonly string[],
+    page: OpsFeedPage = {},
   ): Promise<OpsNotificationRecord[]> {
+    const base = this.opsFeedWhere(events, staffId, depotIds, page.decidable);
+    const and: Prisma.NotificationWhereInput[] = [...base.AND];
+    if (page.after) {
+      const cursor = await this.prisma.notification.findUnique({
+        where: { id: page.after },
+        select: { id: true, createdAt: true },
+      });
+      // A cursor that names nothing (purged, or made up) has no next page: an empty answer, never the first page again.
+      if (!cursor) return [];
+      and.push({
+        OR: [
+          { createdAt: { lt: cursor.createdAt } },
+          { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+        ],
+      });
+    }
     // One query: the feed window plus *this* staff member's receipts (the relation filter
     // keeps other staff's reads out, so `opsReads` holds at most one row per notification).
     const rows = await this.prisma.notification.findMany({
-      where: this.opsFeedWhere(events, staffId, depotIds),
-      orderBy: { createdAt: 'desc' },
+      where: {
+        ...base,
+        AND: and,
+        ...(page.unreadOnly ? { opsReads: { none: { staffId } } } : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       include: { opsReads: { where: { staffId }, select: { readAt: true } } },
     });
@@ -204,10 +256,40 @@ export class NotificationPrismaRepository implements NotificationRepository {
     }));
   }
 
-  async markOpsRead(notificationId: string, events: string[], staffId: string): Promise<Date | null> {
-    // Scoped to the ops event set so a staff member cannot mark a customer's inbox row.
+  async findOpsFor(
+    id: string,
+    events: string[],
+    staffId: string,
+    depotIds?: readonly string[],
+    decidable?: readonly string[],
+  ): Promise<OpsNotificationRecord | null> {
+    const base = this.opsFeedWhere(events, staffId, depotIds, decidable);
+    const row = await this.prisma.notification.findFirst({
+      where: { ...base, AND: [...base.AND, { id }] },
+      include: { opsReads: { where: { staffId }, select: { readAt: true } } },
+    });
+    if (!row) return null;
+    const { opsReads, ...rest } = row;
+    return { ...this.toRecord(rest), readAt: opsReads[0]?.readAt ?? null };
+  }
+
+  async findForCustomer(id: string, customerId: string): Promise<NotificationRecord | null> {
+    const row = await this.prisma.notification.findFirst({ where: { id, customerId } });
+    return row ? this.toRecord(row) : null;
+  }
+
+  async markOpsRead(
+    notificationId: string,
+    events: string[],
+    staffId: string,
+    depotIds?: readonly string[],
+    decidable?: readonly string[],
+  ): Promise<Date | null> {
+    // Only a row this reader's own feed would show them: not a customer's inbox row, not another
+    // person's leave or kasbon, not a depot's alert they have no part in.
+    const base = this.opsFeedWhere(events, staffId, depotIds, decidable);
     const found = await this.prisma.notification.findFirst({
-      where: { id: notificationId, event: { in: events } },
+      where: { ...base, AND: [...base.AND, { id: notificationId }] },
       select: { id: true },
     });
     if (!found) return null;
@@ -224,9 +306,10 @@ export class NotificationPrismaRepository implements NotificationRepository {
     staffId: string,
     limit: number,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<number> {
     const rows = await this.prisma.notification.findMany({
-      where: this.opsFeedWhere(events, staffId, depotIds),
+      where: this.opsFeedWhere(events, staffId, depotIds, decidable),
       orderBy: { createdAt: 'desc' },
       take: limit,
       select: { id: true },

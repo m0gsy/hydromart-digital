@@ -16,6 +16,7 @@ import {
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -122,9 +123,59 @@ export class OpsNotificationDto extends NotificationDto {
   })
   readAt!: Date | null;
 
-  static fromOps(record: OpsNotificationRecord): OpsNotificationDto {
-    return { ...NotificationDto.from(record), readAt: record.readAt };
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Head office only: how many devices the push went to and on how many it arrived. Null for everyone else, and for rows nothing was pushed for.',
+  })
+  delivery?: { devices: number; delivered: number } | null;
+
+  /**
+   * `viewerId`: a row addressed to someone else keeps its stored phone to itself (a decision row carries
+   * the number of the person it is about, which the reader has no use for here).
+   * `withDelivery`: head office reads how far the push got.
+   */
+  static fromOps(record: OpsNotificationRecord, viewerId?: string, withDelivery = false): OpsNotificationDto {
+    const base = NotificationDto.from(record);
+    const own = viewerId === undefined || record.customerId === viewerId;
+    return {
+      ...base,
+      phone: own ? base.phone : '',
+      readAt: record.readAt,
+      delivery:
+        withDelivery && typeof record.devices === 'number' && typeof record.delivered === 'number'
+          ? { devices: record.devices, delivered: record.delivered }
+          : null,
+    };
   }
+}
+
+/** `GET notifications/ops`: everything optional, so the call every installed app already makes keeps working. */
+export class OpsFeedQueryDto {
+  @ApiPropertyOptional({ description: 'Comma-separated events: only these.' })
+  @IsOptional()
+  @IsString()
+  // A filter chip on the head-office list names a dozen groups of events: the longest is well under this.
+  @MaxLength(4000)
+  events?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'The id of the last row of the previous page.' })
+  @IsOptional()
+  @IsUUID()
+  cursor?: string;
+
+  @ApiPropertyOptional({ description: '1 or true: only what the caller has not read.' })
+  @IsOptional()
+  @Transform(({ value }) => value === '1' || value === 'true' || value === true)
+  unread?: boolean;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }
 
 export class OpsReadResultDto {

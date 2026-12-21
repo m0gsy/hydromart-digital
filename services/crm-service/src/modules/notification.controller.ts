@@ -8,10 +8,12 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
+import { can } from '@hydromart/access';
 import {
   AuthenticatedUser,
   Can,
@@ -24,8 +26,10 @@ import {
 } from '@hydromart/platform';
 
 import { NotificationService } from '../application/services/notification.service';
+import { OPS_EVENTS } from '../domain/notification-event';
 import {
   NotificationDto,
+  OpsFeedQueryDto,
   OpsNotificationDto,
   OpsReadAllResultDto,
   OpsReadResultDto,
@@ -57,20 +61,64 @@ export class NotificationController {
 
   // Staff operational feed (PRD 10d): recent operational alerts (low stock, …), each
   // carrying the caller's own read receipt — reads are per staff member, not shared.
-  @Can('opsNotif')
+  //
+  // `ownNotifPrefs`, every staff role, and not `opsNotif`: an assistant supervisor, finance, a
+  // franchise owner and marketing all receive notifications (a leave to sign, a refund to decide, an
+  // announcement) and had no list to read them in. What each one sees is cut by the service: what is
+  // addressed to them, the decisions their capability covers, and the depot alerts only with opsNotif.
+  @Can('ownNotifPrefs')
   @Get('ops')
   @ApiOperation({ summary: 'List recent operational notifications (staff ops center)' })
   @ApiOkResponse({ type: OpsNotificationDto, isArray: true })
-  async listOps(@CurrentUser() user: AuthenticatedUser): Promise<OpsNotificationDto[]> {
+  async listOps(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: OpsFeedQueryDto,
+  ): Promise<OpsNotificationDto[]> {
     // O6: a depot's staff see their own depot's alerts (plus the ones belonging to no
     // depot). Head office and the director have no depot of their own — `depotScopeIds`
     // answers `undefined` for them, which is "every depot", exactly as before this filter.
     // The reader's role: a decision's row is shown to those who may make it (flow 6b).
-    const records = await this.notifications.listOpsFeed(user.sub, depotScopeIds(user), undefined, user.role);
-    return records.map((record) => OpsNotificationDto.fromOps(record));
+    const scope = readerScope(user);
+    const records = await this.notifications.listOpsFeed(user.sub, scope.depotIds, query.limit, user.role, {
+      events: parseEvents(query.events),
+      after: query.cursor,
+      unreadOnly: query.unread,
+      personalOnly: scope.personalOnly,
+    });
+    const headOffice = can('hqBackOffice', user.role);
+    return records.map((record) => OpsNotificationDto.fromOps(record, user.sub, headOffice));
   }
 
-  @Can('opsNotif')
+  // One row of the same feed: the detail a tap opens when the row has no screen of its own for this reader.
+  @Can('ownNotifPrefs')
+  @Get('ops/:id')
+  @ApiOperation({ summary: 'One operational notification, as the caller would see it in their feed' })
+  @ApiOkResponse({ type: OpsNotificationDto })
+  async getOps(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<OpsNotificationDto> {
+    const scope = readerScope(user);
+    const record = await this.notifications.getOps(id, user.sub, scope.depotIds, user.role, scope.personalOnly);
+    if (!record) throw new NotFoundException('Operational notification not found');
+    return OpsNotificationDto.fromOps(record, user.sub, can('hqBackOffice', user.role));
+  }
+
+  // The customer inbox's own detail: a row with no screen of its own opens here.
+  @Roles(Role.CUSTOMER)
+  @Get('me/:id')
+  @ApiOperation({ summary: "One of the current customer's notifications" })
+  @ApiOkResponse({ type: NotificationDto })
+  async getMine(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<NotificationDto> {
+    const record = await this.notifications.getMine(id, user.sub);
+    if (!record) throw new NotFoundException('Notification not found');
+    return NotificationDto.from(record);
+  }
+
+  @Can('ownNotifPrefs')
   @Post('ops/:id/read')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark one operational notification read (idempotent)' })
@@ -79,18 +127,22 @@ export class NotificationController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<OpsReadResultDto> {
-    const readAt = await this.notifications.markOpsRead(id, user.sub);
+    const scope = readerScope(user);
+    const readAt = await this.notifications.markOpsRead(id, user.sub, scope.depotIds, user.role, scope.personalOnly);
     if (!readAt) throw new NotFoundException('Operational notification not found');
     return { readAt };
   }
 
-  @Can('opsNotif')
+  @Can('ownNotifPrefs')
   @Post('ops/read-all')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark the whole operational feed read (idempotent)' })
   @ApiOkResponse({ type: OpsReadAllResultDto })
   async markAllOpsRead(@CurrentUser() user: AuthenticatedUser): Promise<OpsReadAllResultDto> {
-    return { marked: await this.notifications.markAllOpsRead(user.sub, depotScopeIds(user), undefined, user.role) };
+    const scope = readerScope(user);
+    return {
+      marked: await this.notifications.markAllOpsRead(user.sub, scope.depotIds, undefined, user.role, scope.personalOnly),
+    };
   }
 
   /*
@@ -167,4 +219,26 @@ export class NotificationController {
     );
     return NotificationDto.from(record);
   }
+}
+
+/**
+ * The depots a staff reader's feed is cut to. An account whose role is tied to a depot but has none
+ * assigned (`depotScopeIds` refuses it) is not turned away any more: it still has what is addressed to
+ * it, so it reads that and nothing else.
+ */
+function readerScope(user: AuthenticatedUser): { depotIds?: readonly string[]; personalOnly: boolean } {
+  try {
+    return { depotIds: depotScopeIds(user), personalOnly: false };
+  } catch {
+    return { depotIds: [], personalOnly: true };
+  }
+}
+
+/** `events=A,B`: the names this service files into the staff feed; anything else is ignored, not trusted. */
+function parseEvents(raw: string | undefined): string[] | undefined {
+  if (!raw) return undefined;
+  const known = new Set<string>(OPS_EVENTS);
+  const asked = raw.split(',').map((e) => e.trim()).filter((e) => known.has(e));
+  // Every name unknown means a filter that matches nothing, not "no filter": an empty feed, not the whole one.
+  return asked.length > 0 ? asked : [];
 }

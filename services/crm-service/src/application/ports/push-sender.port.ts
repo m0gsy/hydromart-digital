@@ -5,6 +5,8 @@ export interface PushPayload {
   body: string;
   /** Relative URL to open when the notification is clicked. */
   url?: string;
+  /** The id of the stored notification, so a tap can open its detail when its screen is not open to the reader. */
+  n?: string;
 }
 
 /**

@@ -12,6 +12,9 @@ export interface NotificationRecord {
   destination: string | null;
   /** O6: the depot an operational row belongs to; null for customer rows and legacy rows. */
   depotId: string | null;
+  /** Devices the push was sent to and devices it arrived on; null/absent when nothing was recorded. */
+  devices?: number | null;
+  delivered?: number | null;
   createdAt: Date;
 }
 
@@ -29,6 +32,15 @@ export interface RecordNotificationData {
 /** A feed row plus the *calling* staff member's own read receipt (null = unread by them). */
 export interface OpsNotificationRecord extends NotificationRecord {
   readAt: Date | null;
+}
+
+/** The next page of a feed, and whether to keep only what the reader has not read. */
+export interface OpsFeedPage {
+  /** The id of the last row of the previous page: the page starts just after it. */
+  after?: string;
+  unreadOnly?: boolean;
+  /** The decision events the reader may decide (see `decidable` below). */
+  decidable?: readonly string[];
 }
 
 export interface NotificationRepository {
@@ -95,13 +107,42 @@ export interface NotificationRepository {
     staffId: string,
     limit: number,
     depotIds?: readonly string[],
+    page?: OpsFeedPage,
   ): Promise<OpsNotificationRecord[]>;
+
+  /*
+   * `decidable` (here and in the three below): the decision events this reader may decide. A decision
+   * filed with no recipient is theirs only for an event in this list, and, when they are tied to depots, only
+   * at one of those depots (a row with no depot is read by an unscoped reader alone). Rows addressed to
+   * them are theirs whatever it holds. Omitted, it is empty: nothing filed for whoever may decide it.
+   */
+
+  /** One row of the feed the same reader would get from `listOpsFeedFor`, or null when it is not theirs to see. */
+  findOpsFor(
+    id: string,
+    events: string[],
+    staffId: string,
+    depotIds?: readonly string[],
+    decidable?: readonly string[],
+  ): Promise<OpsNotificationRecord | null>;
+
+  /** One row of a customer's own inbox, or null when it is someone else's or does not exist. */
+  findForCustomer(id: string, customerId: string): Promise<NotificationRecord | null>;
+
+  /** How many devices the push went to and how many it arrived on. A row nobody can find any more is not an error. */
+  markDelivery(id: string, devices: number, delivered: number): Promise<void>;
 
   /**
    * Idempotent read receipt. Returns the read timestamp (the existing one when already
-   * read), or null when no notification with that id is in the ops event set.
+   * read), or null when the notification is not one this reader's feed would show them.
    */
-  markOpsRead(notificationId: string, events: string[], staffId: string): Promise<Date | null>;
+  markOpsRead(
+    notificationId: string,
+    events: string[],
+    staffId: string,
+    depotIds?: readonly string[],
+    decidable?: readonly string[],
+  ): Promise<Date | null>;
 
   /** Idempotent mark-all over the same feed window. Returns how many rows were newly marked. */
   /** Marks the same window `listOpsFeedFor` shows this staff member (depot scope and personal rows included). */
@@ -110,5 +151,6 @@ export interface NotificationRepository {
     staffId: string,
     limit: number,
     depotIds?: readonly string[],
+    decidable?: readonly string[],
   ): Promise<number>;
 }

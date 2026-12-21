@@ -82,22 +82,29 @@ describe('NotificationService', () => {
    * CRM-3: a kasbon amount or a leave rejection reason belongs to one employee. It carries no
    * depot, so the depot filter showed it to every staff account in the network.
    */
-  it('shows a personal HR row to its recipient only, and an announcement to everyone', async () => {
+  it('shows a personal HR row to its recipient only, and an announcement once to each person it went to', async () => {
     await service.notify(
       NotificationEvent.LOAN_REQUEST_REJECTED,
       '+62811',
       { name: 'Sari', amount: '500000', reason: 'utang lama' },
       'emp-sari',
     );
+    // hr-service files one announcement row per employee, the same text for each.
     await service.notify(NotificationEvent.HR_ANNOUNCEMENT, '+62812', { title: 'Libur', body: 'Senin' }, 'emp-sari');
+    await service.notify(NotificationEvent.HR_ANNOUNCEMENT, '+62813', { title: 'Libur', body: 'Senin' }, 'emp-budi');
 
     const own = await service.listOpsFeed('emp-sari');
+    const budi = await service.listOpsFeed('emp-budi');
     const other = await service.listOpsFeed('staff-1', ['depot-1']);
     const hq = await service.listOpsFeed('hq-1');
     expect(own.map((n) => n.event)).toContain(NotificationEvent.LOAN_REQUEST_REJECTED);
+    // One announcement each, not one per employee in everybody's feed.
+    expect(own.filter((n) => n.event === NotificationEvent.HR_ANNOUNCEMENT)).toHaveLength(1);
+    expect(budi.filter((n) => n.event === NotificationEvent.HR_ANNOUNCEMENT)).toHaveLength(1);
+    expect(budi.map((n) => n.event)).not.toContain(NotificationEvent.LOAN_REQUEST_REJECTED);
     for (const feed of [other, hq]) {
       expect(feed.map((n) => n.event)).not.toContain(NotificationEvent.LOAN_REQUEST_REJECTED);
-      expect(feed.map((n) => n.event)).toContain(NotificationEvent.HR_ANNOUNCEMENT);
+      expect(feed.map((n) => n.event)).not.toContain(NotificationEvent.HR_ANNOUNCEMENT);
     }
   });
 });
