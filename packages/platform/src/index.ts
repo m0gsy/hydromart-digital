@@ -130,6 +130,7 @@ export {
   isHrMustRecordFirst,
   kindOfAction,
   mustRecordFirst,
+  refuseFirstEnabled,
   type AuditKind,
 } from './nest/audit-rules';
 export { HttpAuditSink, enableAuditTrail } from './nest/audit-recorder';

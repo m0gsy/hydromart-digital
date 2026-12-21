@@ -276,6 +276,27 @@ describe('AuditInterceptor: pay is written before it runs', () => {
     expect(handle).not.toHaveBeenCalled();
   });
 
+  it('writes a pay action after it ran, and never refuses it, while AUDIT_REFUSE_FIRST is off (the break-glass)', async () => {
+    const saved = process.env.AUDIT_REFUSE_FIRST;
+    process.env.AUDIT_REFUSE_FIRST = 'off';
+    try {
+      const after: AuditWrite[] = [];
+      const audit = {
+        recordFirst: async () => {
+          throw new Error('must not be asked');
+        },
+        record: async (e: AuditWrite) => void after.push(e),
+      } as unknown as AuditService;
+      const { context, handler } = ctx('POST', '/api/v1/payroll/generate', 'done', {}, '/api/v1/payroll/generate');
+      await expect(firstValueFrom(new AuditInterceptor(audit).intercept(context, handler))).resolves.toBe('done');
+      await Promise.resolve();
+      expect(after.map((r) => r.action)).toEqual(['POST payroll/generate']);
+    } finally {
+      if (saved === undefined) delete process.env.AUDIT_REFUSE_FIRST;
+      else process.env.AUDIT_REFUSE_FIRST = saved;
+    }
+  });
+
   it('says so in a second row when the pay action failed after its row was written', async () => {
     const { interceptor, recorded } = build();
     const { context } = ctx('POST', '/api/v1/loans', null, { amount: 1 }, '/api/v1/loans');

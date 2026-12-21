@@ -6,6 +6,7 @@ import {
   AuditMutationSink,
   AuditMutationsInterceptor,
 } from './audit-mutations.interceptor';
+import { refuseFirstEnabled } from './audit-rules';
 import { AuditTrailConfig, AuditWriteError, recordAuditEventOrThrow, type AuditEvent } from './audit-trail';
 import { reportDegraded } from './metrics';
 
@@ -143,10 +144,16 @@ export function enableAuditTrail(
     );
     reportDegraded('audit-trail');
   }
+  const refuseFirst = refuseFirstEnabled();
+  if (!refuseFirst) {
+    new Logger('AuditTrail').warn(
+      `${serviceName}: AUDIT_REFUSE_FIRST=off, so money actions go ahead when the trail cannot be written (the alarm is raised instead of a refusal). Turn it back on once the trail is healthy.`,
+    );
+  }
   app.useGlobalInterceptors(
     new AuditMutationsInterceptor(sink, app.get(Reflector, { strict: false }), {
       service: serviceName,
-      refuseFirst: true,
+      refuseFirst,
       ...opts.options,
     }),
   );

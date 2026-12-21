@@ -1,4 +1,4 @@
-import { CallHandler, ExecutionContext, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { CallHandler, ExecutionContext, ForbiddenException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { firstValueFrom, of, switchMap, throwError } from 'rxjs';
 
@@ -407,6 +407,48 @@ describe('enableAuditTrail', () => {
     process.env = { ...env, NODE_ENV: 'production', AUTH_SERVICE_URL: '', INTERNAL_SERVICE_KEY: '' };
     enableAuditTrail(app() as never, 'order-service');
     expect(degraded).toHaveBeenCalledWith('audit-trail');
+  });
+
+  describe('what the installed recorder does with a refund while the trail is down', () => {
+    const refund = () =>
+      post('payments/3f2504e0-4f89-11d3-9a0c-0305e82c3301/refund', { user: { sub: 'u-1', role: 'FINANCE' } });
+    const down = () => ({
+      record: jest.fn(async () => undefined),
+      recordOrThrow: jest.fn(async () => {
+        throw new AuditWriteError('trail down', true);
+      }),
+    });
+    const installed = (sink: ReturnType<typeof down>) => {
+      const a = app();
+      enableAuditTrail(a as never, 'payment-service', { sink });
+      return a.useGlobalInterceptors.mock.calls[0]![0] as AuditMutationsInterceptor;
+    };
+
+    it('refuses it, and does not run it, by default', async () => {
+      jest.spyOn(metrics, 'reportDegraded').mockImplementation(() => undefined);
+      process.env = { ...env, AUDIT_REFUSE_FIRST: undefined } as NodeJS.ProcessEnv;
+      const run = jest.fn(() => of('refunded'));
+      const interceptor = installed(down());
+      await expect(firstValueFrom(interceptor.intercept(ctx(refund()), { handle: run }))).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it('lets it through, records it afterwards and says so at startup, when AUDIT_REFUSE_FIRST is off', async () => {
+      jest.spyOn(metrics, 'reportDegraded').mockImplementation(() => undefined);
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      process.env = { ...env, AUDIT_REFUSE_FIRST: 'off' };
+      const sink = down();
+      const interceptor = installed(sink);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('AUDIT_REFUSE_FIRST=off'));
+      const run = jest.fn(() => of('refunded'));
+      await expect(firstValueFrom(interceptor.intercept(ctx(refund()), { handle: run }))).resolves.toBe('refunded');
+      await Promise.resolve();
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(sink.recordOrThrow).not.toHaveBeenCalled();
+      expect(sink.record).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('installs the sink it is given (auth-service writes straight to its own table)', () => {

@@ -17,6 +17,10 @@ x-shared: &shared
   # key is a two-step roll (old value here, new value above, redeploy at whatever pace
   # CI/CD allows) instead of a flag day across every service at once. Blank = no rotation.
   INTERNAL_SERVICE_KEY_PREVIOUS: ${INTERNAL_SERVICE_KEY_PREVIOUS:-}
+  # Break-glass for the audit trail's refuse-first rule (docs/RUNBOOK_INCIDENTS.md, ServiceDegraded, audit-trail):
+  # `off` records money actions AFTER they run and raises the alarm instead of refusing them while the trail
+  # cannot be written. Anything else keeps the rule. Set it only while the trail itself is what blocks a refund.
+  AUDIT_REFUSE_FIRST: ${AUDIT_REFUSE_FIRST:-on}
   # The per-client limit every BACKEND service applies, per source IP per minute. It was never
   # passed to the services at all, so they ran the Joi default of 100 — and since every request
   # reaches them through the gateway, that was 100 per minute for ALL users of a service
