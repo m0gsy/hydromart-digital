@@ -43,6 +43,10 @@ const EXEMPT = {
     "the AI web's sign-in handoff (AI-3b). It works only with the AI web's PKCE challenge, state " +
     'and return address in its query and then sends the browser to the AI web; a bare visit only ' +
     'says the link is incomplete, which test/ai-handoff.test.tsx covers',
+  '/open':
+    'the page a tapped push opens (`/open?to=<screen>&n=<id>`). It draws nothing of its own: it picks the ' +
+    "reader's screen and replaces itself with it, and a bare visit has no `to` and goes home. " +
+    'test/notification-reach.test.ts and test/flow-6a2-taps.test.tsx cover where it sends',
 };
 
 const walk = (dir, out = []) => {

@@ -3,6 +3,7 @@
 import { Bell } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
+import { PushTestButton } from '@/components/notifications/device-push';
 import { useToast } from '@/components/toast';
 import { Toggle } from '@/components/ui';
 import { useAuth } from '@/lib/auth-context';
@@ -87,6 +88,12 @@ export function DevicePushRow() {
         <p className="text-[11px] text-[color:var(--text-muted)]">
           {t('dashA.account.devicePush.sub')}
         </p>
+        {/* Registered is not the same as reachable: the test says which. */}
+        {state === 'subscribed' && (
+          <div className="mt-2">
+            <PushTestButton />
+          </div>
+        )}
       </div>
       <Toggle
         on={state === 'subscribed'}

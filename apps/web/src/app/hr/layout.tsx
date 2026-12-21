@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { AccessDeniedHq } from '@/components/hq/access-denied';
 import { HrBottomNav } from '@/components/hr/hr-bottom-nav';
 import { HrRail } from '@/components/hr/hr-rail';
+import { DevicePushBanner } from '@/components/notifications/device-push';
 import { RequireAuth } from '@/components/require-auth';
 import { useAuth } from '@/lib/auth-context';
 import { DepotProvider } from '@/lib/depot-context';
@@ -31,7 +32,10 @@ export default function HrLayout({ children }: { children: React.ReactNode }) {
         {/* The check-in page names the depot you punch for today (useDepot); a failed list fetch
             only hides that line. */}
         <DepotProvider>
-          <div className="mx-auto w-full max-w-[1216px] px-4 pb-10 pt-6 sm:px-8">{children}</div>
+          <div className="mx-auto w-full max-w-[1216px] px-4 pb-10 pt-6 sm:px-8">
+            <DevicePushBanner />
+            {children}
+          </div>
         </DepotProvider>
       </RequireAuth>
     );
@@ -47,7 +51,10 @@ export default function HrLayout({ children }: { children: React.ReactNode }) {
         <DepotProvider>
           <div className="flex">
             <HrRail />
-            <div className="min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 sm:pb-10">{children}</div>
+            <div className="min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 sm:pb-10">
+              <DevicePushBanner />
+              {children}
+            </div>
             {/* CA-1-33: below 640px the rail is gone, and this is what replaces it. */}
             <HrBottomNav />
           </div>

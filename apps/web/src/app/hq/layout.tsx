@@ -7,6 +7,7 @@ import { AccessDeniedHq } from '@/components/hq/access-denied';
 import { HqBottomNav } from '@/components/hq/hq-bottom-nav';
 import { HqHubTabs } from '@/components/hq/hq-hub-tabs';
 import { HqRail } from '@/components/hq/hq-rail';
+import { DevicePushBanner } from '@/components/notifications/device-push';
 import { capForHqPath } from '@/lib/hq-nav';
 import { RequireAuth } from '@/components/require-auth';
 import { useAuth } from '@/lib/auth-context';
@@ -68,6 +69,7 @@ export default function HqLayout({ children }: { children: React.ReactNode }) {
         <div className="flex">
           <HqRail />
           <div className="min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 sm:pb-10">
+            <DevicePushBanner />
             <HqHubTabs />
             {children}
           </div>

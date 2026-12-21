@@ -1,3 +1,4 @@
+import { webTwin } from './deep-link';
 import { notificationHref } from './notification-link';
 import { notificationHome } from './roles';
 import { canOpenRoute } from './route-access';
@@ -22,11 +23,31 @@ export function feedHref(
   return href && role && !canOpenRoute(href, role) ? null : href;
 }
 
+/** `path` with one more query parameter, whatever query it already carries. */
+function withParam(path: string, key: string, value: string): string {
+  return `${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
+}
+
 /**
  * Where a tapped push lands for this reader, the tray and the in-app toast alike. A depot
- * alert reaches every account at the depot, not only the roles that may open its screen:
- * those land on their own feed, where the alert is, instead of a page that refuses them.
+ * alert reaches every account that may decide it or must know of it, not only the roles that
+ * may open its screen, and a tap must never end on a page that refuses the reader. In order:
+ *
+ * 1. the screen the notification names, when this reader may open it here;
+ * 2. its twin on the other console (a manager's phone approval opens the depot console's
+ *    approvals for a franchise owner or HR, who hold the capability but not the manager's
+ *    phone console);
+ * 3. the reader's own notification list, with the notification opened on top (`?n=<id>`): the
+ *    full text, the time, and what it is about. Never a bare list the person has to search.
  */
-export function pushTarget(path: string, role: string | null | undefined): string {
-  return role && !canOpenRoute(path, role) ? notificationHome(role) : path;
+export function pushTarget(
+  path: string,
+  role: string | null | undefined,
+  notificationId?: string | null,
+): string {
+  if (!role || canOpenRoute(path, role)) return path;
+  const twin = webTwin(path);
+  if (twin !== path && canOpenRoute(twin, role)) return twin;
+  const home = notificationHome(role);
+  return notificationId ? withParam(home, 'n', notificationId) : home;
 }

@@ -1,12 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { Suspense, useMemo } from 'react';
 import { Bell, CaretRight, Lock, Package, Siren, Warning, type Icon } from '@phosphor-icons/react';
 
+import {
+  LoadMoreFooter,
+  NotificationDetail,
+  OpenedNotificationNotice,
+  useOpenedNotification,
+} from '@/components/notifications/notification-detail';
 import { RequireAuth } from '@/components/require-auth';
 import { Badge, Card, CenterState, ErrorState, Skeleton } from '@/components/ui';
+import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { endpoints } from '@/lib/endpoints';
 import { feedHref } from '@/lib/notification-access';
 import { isNativeShell } from '@/lib/platform';
 import { useT, type TVars } from '@/lib/locale-context';
@@ -34,15 +42,25 @@ function dayBucket(iso: string, t: T): string {
   return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
 }
 
-function NotifRow({ n, read, onToggle }: { n: OpsNotification; read: boolean; onToggle: () => void }) {
+function NotifRow({
+  n,
+  read,
+  onToggle,
+  onOpen,
+}: {
+  n: OpsNotification;
+  read: boolean;
+  onToggle: () => void;
+  onOpen: () => void;
+}) {
   const { t } = useT();
   const { customer } = useAuth();
   const style = EVENT_STYLE[n.event];
   const RIcon = style?.icon ?? FALLBACK_STYLE.icon;
   const failed = n.status === 'FAILED';
   // The row opens what the alert is about (an order, the payments screen); tapping it also
-  // marks it read. A row with nowhere to go keeps its old behaviour: tap to toggle read.
-  // Flow 6a: plain text when this role may not open the screen the alert is about.
+  // marks it read. A row with nowhere to go for this reader opens its detail (the full text, what it is, when),
+  // so no notification is a dead end. Flow 6a: no link when this role may not open the screen it is about.
   const href = feedHref(n.destination, customer?.role, !isNativeShell());
   const className = `flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-[color:var(--surface-soft)] ${read ? 'opacity-65' : ''}`;
   const title = style ? t(style.labelKey) : t(`notifications.events.${n.event}`);
@@ -68,7 +86,14 @@ function NotifRow({ n, read, onToggle }: { n: OpsNotification; read: boolean; on
       {inner}
     </Link>
   ) : (
-    <button type="button" onClick={onToggle} className={className}>
+    <button
+      type="button"
+      onClick={() => {
+        onToggle();
+        onOpen();
+      }}
+      className={className}
+    >
       {inner}
     </button>
   );
@@ -91,8 +116,26 @@ function FilterChip({ active, count, onClick, children }: { active: boolean; cou
 
 function NotificationsBody() {
   const { t } = useT();
-  const { feed, all, visible, filter, setFilter, isRead, unreadCount, markRead, markAllRead } =
-    useOpsNotifications();
+  const { customer } = useAuth();
+  const {
+    feed,
+    all,
+    visible,
+    filter,
+    setFilter,
+    isRead,
+    unreadCount,
+    markRead,
+    markAllRead,
+    hasMore,
+    loadMore,
+    loadingMore,
+    moreError,
+  } = useOpsNotifications();
+  // A tapped push that this role may not open lands here with ?n=<id>: its detail opens on top of the list.
+  const detail = useOpenedNotification<OpsNotification>(all, (id) =>
+    api.get(endpoints.notifications.opsOne(id), true),
+  );
 
   // Group the filtered feed by day bucket, preserving the newest-first order.
   const groups = useMemo(() => groupOpsFeedByDay(visible, (iso) => dayBucket(iso, t)), [visible, t]);
@@ -115,6 +158,7 @@ function NotificationsBody() {
         )}
       </div>
       <p className="text-[12.5px] text-muted">{t('dashB.notifications.subtitle')}</p>
+      <OpenedNotificationNotice error={detail.error} loading={detail.loading} onRetry={detail.retry} />
 
       <div className="flex flex-wrap gap-2">
         {OPS_FILTERS.map((f) => (
@@ -133,12 +177,15 @@ function NotificationsBody() {
         <Skeleton className="h-64 w-full" />
       ) : feed.error ? (
         <ErrorState message={feed.error} onRetry={feed.reload} />
-      ) : all.length === 0 ? (
+      ) : visible.length === 0 && filter === 'all' ? (
         <CenterState title={t('dashB.notifications.empty')} icon={<Bell size={40} weight="fill" />}>
           {t('dashB.notifications.emptyBody')}
         </CenterState>
       ) : visible.length === 0 ? (
-        <CenterState title={t('opsFix.notif.noUnread')} icon={<Bell size={40} weight="fill" />}>
+        <CenterState
+          title={filter === 'unread' ? t('opsFix.notif.noUnread') : t('opsFix.notif.emptyFilter')}
+          icon={<Bell size={40} weight="fill" />}
+        >
           {t('opsFix.notif.readNote')}
         </CenterState>
       ) : (
@@ -147,12 +194,25 @@ function NotificationsBody() {
             <div key={g.label}>
               <p className="px-3 pb-1 pt-2 text-[10.5px] font-bold uppercase tracking-wide text-[color:var(--text-muted)]">{g.label}</p>
               {g.items.map((n) => (
-                <NotifRow key={n.id} n={n} read={isRead(n)} onToggle={() => markRead(n)} />
+                <NotifRow
+                  key={n.id}
+                  n={n}
+                  read={isRead(n)}
+                  onToggle={() => markRead(n)}
+                  onOpen={() => detail.open(n)}
+                />
               ))}
             </div>
           ))}
         </Card>
       )}
+      <LoadMoreFooter hasMore={hasMore} loading={loadingMore} error={moreError} onMore={() => void loadMore()} />
+      <NotificationDetail
+        notification={detail.opened}
+        role={customer?.role}
+        desk={!isNativeShell()}
+        onClose={detail.close}
+      />
     </div>
   );
 }
@@ -173,7 +233,10 @@ function Gate() {
 export default function OpsNotificationsPage() {
   return (
     <RequireAuth>
-      <Gate />
+      {/* useSearchParams (the ?n= a tapped push carries) needs a Suspense boundary in an exported page. */}
+      <Suspense fallback={null}>
+        <Gate />
+      </Suspense>
     </RequireAuth>
   );
 }

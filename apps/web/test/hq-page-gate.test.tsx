@@ -35,6 +35,8 @@ vi.mock('@/components/require-auth', () => ({
 vi.mock('@/components/hq/hq-rail', () => ({ HqRail: () => <nav data-testid="rail" /> }));
 vi.mock('@/components/hq/hq-bottom-nav', () => ({ HqBottomNav: () => null }));
 vi.mock('@/components/hq/command-palette', () => ({ CommandPalette: () => null }));
+// The device strip needs the locale and toast providers; what it shows is tested on its own.
+vi.mock('@/components/notifications/device-push', () => ({ DevicePushBanner: () => null }));
 
 import HqLayout from '@/app/hq/layout';
 import { LocaleProvider } from '@/lib/locale-context';

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowsClockwise,
   Bell,
@@ -21,10 +21,15 @@ import type { Icon } from '@phosphor-icons/react';
 
 import Link from 'next/link';
 
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import { notificationHref } from '@/lib/notification-link';
 
+import {
+  NotificationDetail,
+  OpenedNotificationNotice,
+  useOpenedNotification,
+} from '@/components/notifications/notification-detail';
 import { RequireAuth } from '@/components/require-auth';
 import { CenterState, ErrorState, Skeleton, Spinner } from '@/components/ui';
 import { useAuth } from '@/lib/auth-context';
@@ -69,8 +74,13 @@ const EVENT_STYLE: Partial<Record<NotificationEvent, { icon: Icon; fg: string; b
 
 function Feed() {
   const { t } = useT();
+  const { customer } = useAuth();
   const { data, error, loading, reload } = useAsync<Notification[]>(() =>
     api.get(endpoints.notifications.me, true),
+  );
+  // A row with no screen of its own opens in full, and so does the one a tapped push names (?n=).
+  const detail = useOpenedNotification<Notification>(data ?? [], (id) =>
+    api.get(endpoints.notifications.meOne(id), true),
   );
 
   // ponytail: read-state lives in localStorage (a single "last seen" timestamp) —
@@ -138,6 +148,7 @@ function Feed() {
       </div>
 
       <div className="mt-4">
+        <OpenedNotificationNotice error={detail.error} loading={detail.loading} onRetry={detail.retry} />
         {loading ? (
           <div className="flex flex-col gap-2.5">
             {[0, 1, 2].map((i) => (
@@ -179,14 +190,15 @@ function Feed() {
                   {inner}
                 </Link>
               ) : (
-                <div key={n.id} className={className}>
+                <button key={n.id} type="button" onClick={() => detail.open(n)} className={`${className} w-full text-left`}>
                   {inner}
-                </div>
+                </button>
               );
             })}
           </div>
         )}
       </div>
+      <NotificationDetail notification={detail.opened} role={customer?.role} onClose={detail.close} />
     </div>
   );
 }
@@ -208,7 +220,11 @@ function Feed() {
 function InboxDoor() {
   const { customer, ready } = useAuth();
   const router = useRouter();
-  const staffFeed = customer && customer.role !== 'CUSTOMER' ? notificationHome(customer.role) : null;
+  // A tapped push names its notification (?n=): the staff list opens it, so it must survive the redirect.
+  const wanted = useSearchParams().get('n');
+  const home = customer && customer.role !== 'CUSTOMER' ? notificationHome(customer.role) : null;
+  const staffFeed =
+    home && wanted ? `${home}${home.includes('?') ? '&' : '?'}n=${encodeURIComponent(wanted)}` : home;
 
   useEffect(() => {
     if (ready && staffFeed) router.replace(staffFeed);
@@ -227,7 +243,10 @@ function InboxDoor() {
 export default function NotificationsPage() {
   return (
     <RequireAuth>
-      <InboxDoor />
+      {/* useSearchParams (the ?n= a tapped push carries) needs a Suspense boundary in an exported page. */}
+      <Suspense fallback={null}>
+        <InboxDoor />
+      </Suspense>
     </RequireAuth>
   );
 }

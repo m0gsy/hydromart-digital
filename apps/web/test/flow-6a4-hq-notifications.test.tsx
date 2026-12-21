@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /*
@@ -52,17 +52,35 @@ describe('/hq/notifications', () => {
     ]);
     render(<HqNotificationsPage />);
 
-    const approval = await screen.findByRole('link', { name: 'notifications.events.APPROVAL_REQUESTED' });
+    // The whole row is the link now (title, text and time), so the name is matched, not equalled.
+    const approval = await screen.findByRole('link', { name: /notifications\.events\.APPROVAL_REQUESTED/ });
     expect(approval.getAttribute('href')).toBe('/dashboard/approvals/detail?id=a-1');
-    expect(screen.getByRole('link', { name: 'notifications.events.STOCK_LOW' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /notifications\.events\.STOCK_LOW/ }).getAttribute('href')).toBe(
       '/dashboard/inventory?low=1&depot=d-1',
     );
-    // No destination: plain text, not a link.
-    expect(screen.queryByRole('link', { name: 'notifications.events.BROADCAST' })).toBeNull();
+    // No destination: not a link. The row opens the alert in full instead (a button).
+    expect(screen.queryByRole('link', { name: /notifications\.events\.BROADCAST/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /notifications\.events\.BROADCAST/ })).toBeTruthy();
 
+    // A chip asks the server for its own kind (the newest fifty are not always that kind) and then shows it.
     fireEvent.click(screen.getByRole('button', { name: 'opsFix.notif.filterStock' }));
+    await screen.findByText('pesan n-2');
     expect(screen.queryByText('pesan n-1')).toBeNull();
-    expect(screen.getByText('pesan n-2')).toBeTruthy();
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(1));
+    expect(String(get.mock.calls.at(-1)![0])).toContain('events=');
+    expect(String(get.mock.calls.at(-1)![0])).toContain('STOCK_LOW');
+  });
+
+  it('opens an alert in full when its row has no screen, and offers the next page when the page was full', async () => {
+    get.mockResolvedValue(
+      Array.from({ length: 50 }, (_, i) => row(`n-${i}`, 'BROADCAST', null)),
+    );
+    render(<HqNotificationsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /pesan n-0/ }));
+    // The detail sheet shows the full text, the kind and the time.
+    expect((await screen.findAllByText('pesan n-0')).length).toBeGreaterThan(1);
+    // A full page may have another behind it.
+    expect(screen.getByRole('button', { name: 'common.loadMore' })).toBeTruthy();
   });
 
   // Review: a reader refused the screen gets text, not a link; an empty kind says so; with
@@ -72,12 +90,12 @@ describe('/hq/notifications', () => {
     get.mockResolvedValue([{ ...row('n-2', 'STOCK_LOW', '/dashboard/inventory?low=1'), readAt: '2026-11-20T02:00:00.000Z' }]);
     render(<HqNotificationsPage />);
     await screen.findByText('pesan n-2');
-    expect(screen.queryByRole('link', { name: 'notifications.events.STOCK_LOW' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /notifications\.events\.STOCK_LOW/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'hq.notifications.markAll' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'opsFix.notif.filterUnread' }));
-    expect(screen.getByText('opsFix.notif.noUnread')).toBeTruthy();
+    expect(await screen.findByText('opsFix.notif.noUnread')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'opsFix.notif.filterCourier' }));
-    expect(screen.getByText('hq.notifications.emptyFilter')).toBeTruthy();
+    expect(await screen.findByText('hq.notifications.emptyFilter')).toBeTruthy();
   });
 });

@@ -65,7 +65,10 @@ import {
 } from '@phosphor-icons/react';
 
 import { ConsoleSignOut } from '@/components/console-sign-out';
+import { UnreadBadge } from '@/components/notifications/unread-badge';
 import { HQ_GROUPS, currentHqHub, hqHubsFor } from '@/lib/hq-nav';
+import { canViewOpsNotifications } from '@/lib/roles';
+import { useOpsUnreadCount } from '@/lib/unread';
 import { useAuth } from '@/lib/auth-context';
 import { useT } from '@/lib/locale-context';
 import { useTheme } from '@/lib/theme-context';
@@ -181,6 +184,8 @@ export function HqRail() {
   // the list it belongs to.
   const hubs = hqHubsFor(role);
   const currentHub = currentHqHub(pathname, role);
+  // The hub that holds the notification feed carries the unread count, and opens the feed while there is one.
+  const opsUnread = useOpsUnreadCount(canViewOpsNotifications(role));
 
   return (
     <aside className="surface sticky top-0 hidden h-dvh w-[242px] shrink-0 flex-col overflow-y-auto border-r border-app px-3.5 py-4 lg:flex">
@@ -203,10 +208,12 @@ export function HqRail() {
         {hubs.map((hub) => {
           const on = hub.headKey === currentHub;
           const Ic = hqHubIcon(hub.headKey);
+          const feed = hub.items.find((i) => i.href === '/hq/notifications');
+          const unread = feed ? opsUnread : 0;
           return (
             <Link
               key={hub.headKey}
-              href={hub.items[0]!.href}
+              href={unread > 0 && feed ? feed.href : hub.items[0]!.href}
               aria-current={on ? 'page' : undefined}
               className={
                 'flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-[13.5px] transition-colors ' +
@@ -221,6 +228,7 @@ export function HqRail() {
                 className={on ? 'text-brand-600' : 'text-[color:var(--text-muted)]'}
               />
               <span className="flex-1">{t(`hq.groups.${hub.headKey}`)}</span>
+              <UnreadBadge count={unread} label={t('opsFix.notif.bellAria', { n: unread })} />
             </Link>
           );
         })}

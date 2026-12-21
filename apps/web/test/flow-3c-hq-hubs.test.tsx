@@ -104,8 +104,10 @@ describe('the HQ hub table', () => {
     expect(currentHqHub('/hq/staff/import', 'SUPER_ADMIN')).toBe('staff');
   });
 
-  it('a role without the overview has no Ringkasan row leading to its profile', () => {
-    expect(hqHubsFor('FINANCE').map((h) => h.headKey)).not.toContain('overview');
+  it('a role without the dashboard has no Ringkasan row leading to the dashboard it is refused', () => {
+    // Its overview hub holds the notification list alone (every staff role has one), never `/hq`.
+    const overview = hqHubsFor('FINANCE').find((h) => h.headKey === 'overview');
+    expect(overview?.items.map((i) => i.href)).toEqual(['/hq/notifications']);
     expect(hqHubsInLandingOrder('FINANCE')[0]!.headKey).toBe('finance');
   });
 

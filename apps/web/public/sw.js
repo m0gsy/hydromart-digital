@@ -97,7 +97,8 @@ self.addEventListener('push', (event) => {
         body: data.body || '',
         icon: '/icon-192.png',
         badge: '/icon-192.png',
-        data: { url },
+        // `n` is the id of the stored notification, so a tap can open its detail when its screen is not open to the reader.
+        data: { url, n: data.n || null },
       });
     }),
   );
@@ -218,7 +219,14 @@ self.addEventListener('notificationclick', (event) => {
   // carry a stale shape are the ones already delivered to somebody's phone, and those
   // never pass through the push handler again.
   const raw = (event.notification.data && event.notification.data.url) || '/';
-  const url = rewriteLegacyPath(raw);
+  // A push that carries its notification id goes through /open: the worker cannot tell which role is signed
+  // in, so it cannot choose between the screen the notification names and the reader's own list with the
+  // notification opened. That page can. A push without an id (an older server) opens its screen as before.
+  const nid = event.notification.data && event.notification.data.n;
+  const named = rewriteLegacyPath(raw);
+  const url = nid
+    ? '/open?to=' + encodeURIComponent(named) + '&n=' + encodeURIComponent(String(nid))
+    : named;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       const target = new URL(url, self.location.origin);

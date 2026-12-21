@@ -7,6 +7,7 @@ vi.mock('@/components/require-auth', () => ({ RequireAuth: ({ children }: { chil
 vi.mock('@/components/hr/hr-rail', () => ({ HrRail: () => null }));
 vi.mock('@/components/hr/hr-bottom-nav', () => ({ HrBottomNav: () => null }));
 vi.mock('@/components/hq/access-denied', () => ({ AccessDeniedHq: () => null }));
+vi.mock('@/components/notifications/device-push', () => ({ DevicePushBanner: () => null }));
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ customer: { role: 'STAFF_DEPOT' } }) }));
 vi.mock('@/lib/api', () => ({ api: { get: vi.fn().mockResolvedValue([]) } }));
 

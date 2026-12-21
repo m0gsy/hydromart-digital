@@ -2,6 +2,7 @@
 
 import { OperatorShell } from '@/components/operator/operator-shell';
 import { OpsPushPrompt } from '@/components/dashboard/ops-push';
+import { DevicePushBanner } from '@/components/notifications/device-push';
 import { OpsBottomNav } from '@/components/dashboard/ops-bottom-nav';
 import { HubTabs } from '@/components/dashboard/hub-tabs';
 import { AllDepotsNotice, NoDepotScopeNotice } from '@/components/dashboard/all-depots-notice';
@@ -38,6 +39,7 @@ function ConsoleFrame({ children }: { children: React.ReactNode }) {
       <div className="flex">
         <OpsRail />
         <div className="min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 sm:pb-10">
+          <DevicePushBanner />
           <NoDepotScopeNotice />
           <AllDepotsNotice />
           <HubTabs />

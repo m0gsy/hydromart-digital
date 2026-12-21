@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { api } from './api';
+import { api, ApiError } from './api';
 import { endpoints } from './endpoints';
 import { useAsync } from './use-async';
 import type { OpsNotification } from './types';
@@ -14,8 +14,12 @@ import type { OpsNotification } from './types';
  * "mark unread": an alert someone has seen is seen).
  */
 
-export type OpsNotifGroup = 'orders' | 'stock' | 'courier' | 'sales' | 'hr';
-export type OpsNotifFilter = 'all' | 'unread' | OpsNotifGroup;
+export type OpsNotifGroup = 'orders' | 'stock' | 'courier' | 'sales' | 'reports' | 'hr';
+/**
+ * `main`: everything except the routine reports. Head office's newest fifty were forty-nine weekly sales
+ * reports and one settlement, so the one chip that is not a filter on one kind of alert is the one it opens on.
+ */
+export type OpsNotifFilter = 'all' | 'main' | 'unread' | OpsNotifGroup;
 
 /** Chip row, shared so desktop and mobile offer the same filters (styling stays local). */
 export const OPS_FILTERS: { key: OpsNotifFilter; labelKey: string }[] = [
@@ -27,7 +31,15 @@ export const OPS_FILTERS: { key: OpsNotifFilter; labelKey: string }[] = [
   { key: 'stock', labelKey: 'opsFix.notif.filterStock' },
   { key: 'courier', labelKey: 'opsFix.notif.filterCourier' },
   { key: 'sales', labelKey: 'opsFix.notif.filterSales' },
+  { key: 'reports', labelKey: 'opsFix.notif.filterReports' },
   { key: 'hr', labelKey: 'opsFix.notif.filterHr' },
+];
+
+/** Head office's chips: "Utama" first (its default), "Semua" last. */
+export const HQ_FILTERS: { key: OpsNotifFilter; labelKey: string }[] = [
+  { key: 'main', labelKey: 'opsFix.notif.filterMain' },
+  ...OPS_FILTERS.filter((f) => f.key !== 'all'),
+  { key: 'all', labelKey: 'opsFix.notif.filterAll' },
 ];
 
 /**
@@ -68,7 +80,7 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   LAB_TEST_DUE: 'stock',
   QUALITY_HOLD: 'stock',
   // AI-26: the weekly Sales report is a sales matter, like a new franchise application.
-  SALES_WEEKLY_REPORT: 'sales',
+  SALES_WEEKLY_REPORT: 'reports',
   // AI-31: an agent needs a person's attention, the same bucket as the access request.
   AI_AGENT_FLAG: 'orders',
   AI_AGENT_CAP: 'orders',
@@ -94,7 +106,8 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   STOCK_UNTRACKED: 'stock',
   METER_VARIANCE: 'stock',
   COURIER_INCIDENT: 'courier',
-  DEPOT_SALES_UPDATE: 'sales',
+  // The daily figure and the weekly report are routine reports, not alerts: 3,448 daily figures in 90 days.
+  DEPOT_SALES_UPDATE: 'reports',
   LEAVE_SUBMITTED: 'hr',
   LEAVE_WAITING_HR: 'hr',
   LEAVE_APPROVED: 'hr',
@@ -119,6 +132,7 @@ export function filterOpsFeed(
   return feed.filter((n) => {
     if (filter === 'unread') return !isRead(n);
     if (filter === 'all') return true;
+    if (filter === 'main') return OPS_EVENT_GROUP[n.event] !== 'reports';
     return OPS_EVENT_GROUP[n.event] === filter;
   });
 }
@@ -138,17 +152,68 @@ export function groupOpsFeedByDay(
   return out;
 }
 
-export function useOpsNotifications() {
-  const feed = useAsync<OpsNotification[]>(() => api.get(endpoints.notifications.ops, true), []);
-  const [filter, setFilter] = useState<OpsNotifFilter>('all');
+/** The server's page size (crm-service answers fifty by default). A page this full may have another behind it. */
+const PAGE = 50;
+
+/** What the server is asked for a chip: the events of its group, or the unread, or everything. */
+export function queryForFilter(filter: OpsNotifFilter): { events?: string[]; unread?: boolean } {
+  if (filter === 'all') return {};
+  if (filter === 'unread') return { unread: true };
+  const events = Object.entries(OPS_EVENT_GROUP)
+    .filter(([, group]) => (filter === 'main' ? group !== 'reports' : group === filter))
+    .map(([event]) => event);
+  return { events };
+}
+
+export function useOpsNotifications(initialFilter: OpsNotifFilter = 'all') {
+  const [filter, setFilter] = useState<OpsNotifFilter>(initialFilter);
+  const query = useMemo(() => queryForFilter(filter), [filter]);
+  // The first page is cut by the chip on the SERVER: a chip over the newest fifty rows is empty whenever
+  // the newest fifty are something else.
+  const feed = useAsync<OpsNotification[]>(
+    () => api.get(endpoints.notifications.opsPage(query), true),
+    [filter],
+  );
+  const [later, setLater] = useState<OpsNotification[]>([]);
+  const [lastPage, setLastPage] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  // A new first page (another chip, or a refetch on coming back to the app) starts the pages over.
+  useEffect(() => {
+    setLater([]);
+    setLastPage(null);
+    setMoreError(null);
+  }, [feed.data]);
+
   // Optimistic overlay over the server receipts: the row greys out immediately instead of
   // waiting on a refetch. Cleared naturally on reload, when the server value takes over.
   const [justRead, setJustRead] = useState<Set<string>>(new Set());
 
-  const all = useMemo(() => feed.data ?? [], [feed.data]);
+  const all = useMemo(() => [...(feed.data ?? []), ...later], [feed.data, later]);
+  const hasMore = (lastPage ?? feed.data?.length ?? 0) >= PAGE;
   const isRead = useCallback((n: OpsNotification) => n.readAt != null || justRead.has(n.id), [justRead]);
   const unreadCount = all.filter((n) => !isRead(n)).length;
   const visible = useMemo(() => filterOpsFeed(all, filter, isRead), [all, filter, isRead]);
+
+  /** The next page, starting after the last row shown. A failure is said under the rows and the button retries it. */
+  const loadMore = useCallback(async () => {
+    const last = all[all.length - 1];
+    if (!last || loadingMore) return;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      const page = await api.get<OpsNotification[]>(
+        endpoints.notifications.opsPage({ ...query, cursor: last.id }),
+        true,
+      );
+      setLater((prev) => [...prev, ...page]);
+      setLastPage(page.length);
+    } catch (e) {
+      setMoreError(e instanceof ApiError ? e.message : 'Something went wrong.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [all, loadingMore, query]);
 
   /** Undo one optimistic mark. Non-blocking still, but no longer silently wrong. */
   const unmark = useCallback((ids: string[]) => {
@@ -182,5 +247,19 @@ export function useOpsNotifications() {
       .catch(() => unmark(ids));
   }, [all, unmark]);
 
-  return { feed, all, visible, filter, setFilter, isRead, unreadCount, markRead, markAllRead };
+  return {
+    feed,
+    all,
+    visible,
+    filter,
+    setFilter,
+    isRead,
+    unreadCount,
+    markRead,
+    markAllRead,
+    hasMore,
+    loadMore,
+    loadingMore,
+    moreError,
+  };
 }

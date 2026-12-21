@@ -78,7 +78,7 @@ export function NativeBridge() {
   // answer. Refs because both are read by listeners registered once, outside React's
   // render cycle — a state value would be a stale copy there.
   const decidedRef = useRef(false);
-  const heldRef = useRef<string | null>(null);
+  const heldRef = useRef<{ raw: string; n?: string } | null>(null);
   const router = useRouter();
 
   // The native safe-area values do not survive a navigation in an exported build — see
@@ -126,10 +126,10 @@ export function NativeBridge() {
      * Undecided and blocked are both "not now": the URL goes in `held` and is only spent
      * once the verdict says this build may serve it.
      */
-    const open = (raw: string | undefined) => {
+    const open = (raw: string | undefined, notificationId?: string) => {
       if (!raw) return;
       if (blockedRef.current || !decidedRef.current) {
-        heldRef.current = raw;
+        heldRef.current = { raw, n: notificationId };
         return;
       }
       const path = resolveDeepLink(raw);
@@ -141,7 +141,7 @@ export function NativeBridge() {
       // Loaded on the tap, not with every page (notification-access carries the nav tables).
       const role = getSession()?.customer?.role;
       void import('@/lib/notification-access')
-        .then(({ pushTarget }) => router.push(pushTarget(path, role)))
+        .then(({ pushTarget }) => router.push(pushTarget(path, role, notificationId)))
         .catch(() => router.push(path));
     };
 
@@ -165,7 +165,7 @@ export function NativeBridge() {
       }
       const held = heldRef.current;
       heldRef.current = null;
-      if (held) open(held);
+      if (held) open(held.raw, held.n);
     });
 
     // F3b, the two ways a route arrives from outside the app. An App Link is Android
@@ -179,8 +179,8 @@ export function NativeBridge() {
     const offTap = onPluginEvent(
       'PushNotifications',
       'pushNotificationActionPerformed',
-      (event: { notification?: { data?: { url?: string } } }) =>
-        open(event?.notification?.data?.url),
+      (event: { notification?: { data?: { url?: string; n?: string } } }) =>
+        open(event?.notification?.data?.url, event?.notification?.data?.n),
     );
     /*
      * O4. A push that arrives while the app is OPEN is now re-posted as a real OS
@@ -193,8 +193,8 @@ export function NativeBridge() {
     const offLocalTap = onPluginEvent(
       'LocalNotifications',
       'localNotificationActionPerformed',
-      (event: { notification?: { extra?: { url?: string } } }) =>
-        open(event?.notification?.extra?.url),
+      (event: { notification?: { extra?: { url?: string; n?: string } } }) =>
+        open(event?.notification?.extra?.url, event?.notification?.extra?.n),
     );
 
     // A link that started the app from cold may have been delivered before this listener
