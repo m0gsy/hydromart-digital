@@ -166,8 +166,10 @@ export const ERASURE_EXEMPTION_LIST: ErasureExemption[] = [
   {
     dataset: 'auth.audit_logs',
     reason:
-      'Jejak audit keamanan: siapa masuk, dari mana, kapan. Kelas OPERATIONAL, jendela ' +
-      '734 hari dengan eksekutor retensi yang berjalan. Menghapusnya atas permintaan ' +
+      'Jejak audit: siapa masuk, mengubah, membuka, mengunduh atau ditolak, dari mana dan kapan. ' +
+      'Kelas OPERATIONAL, jendela 734 hari; catatan uang, harga, gaji dan hak akses disimpan ' +
+      '10 tahun (3650 hari), dengan eksekutor retensi yang berjalan dan penjaga di database yang ' +
+      'menolak penghapusan sebelum waktunya dan perubahan baris. Menghapusnya atas permintaan ' +
       'berarti menghapus bukti bahwa penghapusan itu sendiri diminta dan disetujui.',
   },
   {
