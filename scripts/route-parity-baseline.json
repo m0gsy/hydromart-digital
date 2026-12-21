@@ -1,7 +1,9 @@
 {
   "orphans": [
     "DELETE hr: /employees/:/face",
+    "GET crm: /notifications/me/:",
     "GET customer: /profile/directory",
+    "POST crm: /push/test",
     "POST hr: /attendance/me/face/enroll",
     "POST payout: /payout/withdrawals"
   ]

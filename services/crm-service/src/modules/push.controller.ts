@@ -73,6 +73,24 @@ export class PushController {
     });
   }
 
+  /**
+   * "Kirim percobaan": a push to the caller's OWN devices only, so a person can tell an app that
+   * never registered from one that registered and was not shown. Answers how many devices there
+   * were and on how many it arrived.
+   */
+  @ApiOkResponse({ description: '{ devices, delivered }' })
+  @SelfScoped()
+  @Post('test')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send a test notification to your own registered devices' })
+  test(@CurrentUser() user: AuthenticatedUser): Promise<{ devices: number; delivered: number }> {
+    return this.push.sendToCustomer(user.sub, {
+      title: 'Hydromart',
+      body: 'Notifikasi percobaan. Kalau ini muncul di perangkat Anda, notifikasi sudah aktif.',
+      url: '/notifications',
+    });
+  }
+
   @ApiOkResponse({ description: 'No content.' })
   @SelfScoped()
   @Delete('subscriptions')

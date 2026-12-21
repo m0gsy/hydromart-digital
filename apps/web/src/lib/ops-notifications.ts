@@ -96,6 +96,7 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   COURIER_INCIDENT: 'courier',
   DEPOT_SALES_UPDATE: 'sales',
   LEAVE_SUBMITTED: 'hr',
+  LEAVE_WAITING_HR: 'hr',
   LEAVE_APPROVED: 'hr',
   LEAVE_REJECTED: 'hr',
   HR_ANNOUNCEMENT: 'hr',
@@ -105,6 +106,7 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   SHIFT_REMINDER: 'hr',
   PAYSLIP_READY: 'hr',
   ATTENDANCE_LATE: 'hr',
+  ATTENDANCE_REJECTED: 'hr',
   HR_BANK_ACCOUNT_CHANGED: 'hr',
 };
 

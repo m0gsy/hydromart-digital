@@ -235,6 +235,10 @@ export enum NotificationEvent {
   // {{name}}, {{type}}, {{from}}, {{to}}; a rejection adds {{reason}}. HR_ANNOUNCEMENT
   // carries {{title}} and {{body}}.
   LEAVE_SUBMITTED = 'LEAVE_SUBMITTED',
+  // Stage two of a leave request: the supervisor has signed it and it waits for HR. To the HR
+  // account that decides it (APPROVER_CAP_FOR_EVENT, preferring the HR role). Tokens: {{name}},
+  // {{type}}, {{from}}, {{to}}; `leaveId` rides along for the tap.
+  LEAVE_WAITING_HR = 'LEAVE_WAITING_HR',
   LEAVE_APPROVED = 'LEAVE_APPROVED',
   LEAVE_REJECTED = 'LEAVE_REJECTED',
   LOAN_REQUEST_SUBMITTED = 'LOAN_REQUEST_SUBMITTED',
@@ -247,6 +251,9 @@ export enum NotificationEvent {
   PAYSLIP_READY = 'PAYSLIP_READY',
   // To the employee only: their check-in was recorded late. Tokens: {{name}}, {{minutes}}, {{date}}.
   ATTENDANCE_LATE = 'ATTENDANCE_LATE',
+  // To the employee only: HR rejected a punch that had been held for review, so the day counts as
+  // absent. Tokens: {{name}}, {{date}}.
+  ATTENDANCE_REJECTED = 'ATTENDANCE_REJECTED',
   // HR-6: to the employee only, whoever made the change (HR or the employee themselves): the salary
   // account on file was changed. Tokens: {{bank}}, {{account}}. The account arrives masked (last
   // four digits), so the notice can never become a place the full number is stored.
@@ -359,6 +366,8 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
     'Halo {{name}}, slip gaji {{period}} sudah tersedia. Buka menu Gaji saya untuk melihatnya.',
   [NotificationEvent.ATTENDANCE_LATE]:
     'Halo {{name}}, absen masuk Anda pada {{date}} tercatat terlambat {{minutes}} menit.',
+  [NotificationEvent.ATTENDANCE_REJECTED]:
+    'Halo {{name}}, absen Anda pada {{date}} tidak disetujui HR, jadi hari itu dicatat tidak hadir. Hubungi HR bila ada yang keliru.',
   // Names both fields whatever changed: a change to the number alone still reads whole.
   [NotificationEvent.HR_BANK_ACCOUNT_CHANGED]:
     'Rekening gaji Anda diubah. Bank: {{bank}}, nomor rekening: {{account}}. Jika Anda tidak meminta perubahan ini, segera hubungi HR.',
@@ -418,6 +427,8 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
     'Halo {{name}}, pesanan {{orderNumber}} sudah selesai. Bagaimana kesannya? Beri penilaian sebentar — masukanmu membantu depot memperbaiki layanan ⭐',
   [NotificationEvent.LEAVE_SUBMITTED]:
     'Pengajuan cuti {{type}} dari {{name}} ({{from}} s/d {{to}}) menunggu persetujuan Anda.',
+  [NotificationEvent.LEAVE_WAITING_HR]:
+    'Pengajuan cuti {{type}} dari {{name}} ({{from}} s/d {{to}}) sudah disetujui atasan dan menunggu keputusan HR.',
   [NotificationEvent.LEAVE_APPROVED]:
     'Halo {{name}}, cuti {{type}} tanggal {{from}} s/d {{to}} sudah DISETUJUI. Selamat beristirahat!',
   [NotificationEvent.LEAVE_REJECTED]:
@@ -499,6 +510,7 @@ export const OPS_EVENTS: NotificationEvent[] = [
   // HR events go to staff, so they belong in the ops feed, not a customer inbox. The
   // employee's own leave decisions included — the recipient is an employee either way.
   NotificationEvent.LEAVE_SUBMITTED,
+  NotificationEvent.LEAVE_WAITING_HR,
   NotificationEvent.LEAVE_APPROVED,
   NotificationEvent.LEAVE_REJECTED,
   // Kasbon is HR too, and the recipient is an employee at both ends — the decider on the
@@ -514,6 +526,7 @@ export const OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.SHIFT_REMINDER,
   NotificationEvent.PAYSLIP_READY,
   NotificationEvent.ATTENDANCE_LATE,
+  NotificationEvent.ATTENDANCE_REJECTED,
   NotificationEvent.HR_BANK_ACCOUNT_CHANGED,
 ];
 
@@ -628,13 +641,36 @@ export const APPROVER_CAP_FOR_EVENT: Partial<Record<NotificationEvent, Capabilit
   // HD-12: whoever may read the WhatsApp cost screen.
   [NotificationEvent.WA_CAP_WARNING]: 'waCostRead',
   [NotificationEvent.WA_CAP_REACHED]: 'waCostRead',
+  // Leave, kasbon and a depot approval used to be filed once per person, for the one supervisor the
+  // sender found, so everyone else who may decide them never heard. The sender files ONE row with
+  // the depot, and these are the accounts it reaches (the depot's overseers incl. its owners, and the
+  // network roles holding the capability).
+  [NotificationEvent.LEAVE_SUBMITTED]: 'leaveApprove',
+  [NotificationEvent.LEAVE_WAITING_HR]: 'hrAdmin',
+  [NotificationEvent.LOAN_REQUEST_SUBMITTED]: 'kasbonApprove',
+  [NotificationEvent.APPROVAL_REQUESTED]: 'approvals',
+};
+
+/**
+ * Of the accounts holding the capability, these roles are the ones told; only when none of them
+ * has an active account does it fall back to everybody holding it. Stage two of a leave request
+ * is HR's step: `hrAdmin` is also held by supervisors and managers, who already signed stage one.
+ */
+export const PREFERRED_ROLES_FOR_EVENT: Partial<Record<NotificationEvent, readonly string[]>> = {
+  [NotificationEvent.LEAVE_WAITING_HR]: ['HR'],
 };
 
 /**
  * CRM-3: ops events addressed to ONE employee — their leave, their kasbon. They carry the
  * amount, the rejection reason and the phone, and no depot (an HR decision is not a depot
  * alert), so the depot filter let every staff account in the network read them. They are
- * shown to their recipient only. HR_ANNOUNCEMENT is deliberately absent: it is for everyone.
+ * shown to their recipient only. HR_ANNOUNCEMENT is in the list too: the sender files one row per
+ * person (hr-service announcement.service.ts and sop.service.ts), so without it the first
+ * announcement would sit in every staff member's feed once per employee.
+ *
+ * LEAVE_SUBMITTED, LOAN_REQUEST_SUBMITTED and APPROVAL_REQUESTED stay here for the rows filed before
+ * they became decisions (one per supervisor, addressed to them); a row filed since carries no
+ * customerId and is read by whoever holds its capability (UNADDRESSED_DECISION_EVENTS).
  */
 export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.LEAVE_SUBMITTED,
@@ -649,6 +685,8 @@ export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.SHIFT_REMINDER,
   NotificationEvent.PAYSLIP_READY,
   NotificationEvent.ATTENDANCE_LATE,
+  NotificationEvent.ATTENDANCE_REJECTED,
+  NotificationEvent.HR_ANNOUNCEMENT,
   // HR-6: the masked salary account belongs to its employee alone, never to a depot's feed.
   NotificationEvent.HR_BANK_ACCOUNT_CHANGED,
   // AI-9: counts for one recipient, shown to that recipient only.
@@ -681,6 +719,15 @@ export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.PARTNER_BILL,
   NotificationEvent.PARTNER_BILL_VOID,
 ];
+
+/**
+ * The decisions that used to be personal rows and are now filed once, with no recipient, for
+ * everyone who may decide them. The feed reads a row of these with no customerId as the reader's own
+ * when their capability (and depot) allows it.
+ */
+export const UNADDRESSED_DECISION_EVENTS: NotificationEvent[] = PERSONAL_OPS_EVENTS.filter(
+  (event) => APPROVER_CAP_FOR_EVENT[event] !== undefined,
+);
 
 // English. Same tokens, same order, same meaning — including the operational ones, which go
 // to a depot's own number: a depot run in English gets its alerts in English too.
@@ -768,6 +815,8 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
     'Hi {{name}}, your {{period}} payslip is ready. Open My Payroll to view it.',
   [NotificationEvent.ATTENDANCE_LATE]:
     'Hi {{name}}, your check-in on {{date}} was recorded {{minutes}} minutes late.',
+  [NotificationEvent.ATTENDANCE_REJECTED]:
+    'Hi {{name}}, HR did not approve your attendance on {{date}}, so that day is recorded as absent. Contact HR if this is wrong.',
   [NotificationEvent.HR_BANK_ACCOUNT_CHANGED]:
     'Your salary account was changed. Bank: {{bank}}, account number: {{account}}. If you did not ask for this change, contact HR right away.',
   [NotificationEvent.ORDER_CONFIRMED]:
@@ -822,6 +871,8 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
     'Hi {{name}}, order {{orderNumber}} is complete. How was it? Leave a quick rating — your feedback helps the depot improve ⭐',
   [NotificationEvent.LEAVE_SUBMITTED]:
     '{{type}} leave request from {{name}} ({{from}} to {{to}}) is waiting for your approval.',
+  [NotificationEvent.LEAVE_WAITING_HR]:
+    'The {{type}} leave request from {{name}} ({{from}} to {{to}}) was approved by the supervisor and is waiting for HR.',
   [NotificationEvent.LEAVE_APPROVED]:
     'Hi {{name}}, your {{type}} leave from {{from}} to {{to}} has been APPROVED. Enjoy the break!',
   [NotificationEvent.LEAVE_REJECTED]:

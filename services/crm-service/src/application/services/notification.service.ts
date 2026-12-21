@@ -16,6 +16,8 @@ import {
   NotificationEvent,
   OPS_EVENTS,
   OVERSEER_EVENTS,
+  PERSONAL_OPS_EVENTS,
+  PREFERRED_ROLES_FOR_EVENT,
   STAFF_TOGGLE_FOR_EVENT,
   APPROVER_CAP_FOR_EVENT,
   renderMessage,
@@ -90,8 +92,17 @@ export class NotificationService {
    * staff and its overseers, plus every account in a network-wide role holding the capability,
    * each checked with `can(cap, role, [depot])` so a per-depot GRANT/DENY decides as the route
    * would. Throws when the directory cannot be read; the caller logs and pushes nobody.
+   *
+   * `notFor`: accounts never woken by this one (the person the request is about, or whoever already
+   * signed the stage before). `prefer`: when any of these roles holds an account that may decide it,
+   * only those are told.
    */
-  private async approversFor(cap: Capability, depotId: string | null): Promise<string[]> {
+  private async approversFor(
+    cap: Capability,
+    depotId: string | null,
+    prefer: readonly string[] = [],
+    notFor: ReadonlySet<string> = new Set(),
+  ): Promise<string[]> {
     if (!this.approvers) return [];
     // A capability only network roles hold (the refund queue) has nobody to find on a roster.
     const onRoster = depotId !== null && rolesFor(cap).some((r) => effectiveScope(r) !== 'GLOBAL');
@@ -102,12 +113,14 @@ export class NotificationService {
     // every courier's cash would only teach them to mute approvals they do need.
     const networkRoles = rolesFor(cap).filter((r) => r !== 'SUPER_ADMIN' && effectiveScope(r) === 'GLOBAL');
     const network = await this.approvers.staffIdsByRoles(networkRoles);
-    const ids = [...new Set([...local, ...above, ...network])];
+    const ids = [...new Set([...local, ...above, ...network])].filter((id) => !notFor.has(id));
     const roles = await this.approvers.rolesOf(ids);
-    return ids.filter((id) => {
+    const holders = ids.filter((id) => {
       const role = roles.get(id);
       return role !== undefined && can(cap, role, depotId ? [depotId] : undefined);
     });
+    const preferred = holders.filter((id) => prefer.includes(roles.get(id) ?? ''));
+    return preferred.length > 0 ? preferred : holders;
   }
 
   /** Only the event behind a brake pays for reading it. */
@@ -230,13 +243,19 @@ export class NotificationService {
     message: string,
     depotId: string | null,
     vars: Record<string, string>,
+    destination: DestinationOptions,
+    notificationId: string,
   ): void {
-    const url = destinationFor(event, vars, { depotId });
+    // The options the stored row used, so the tap on the push opens the same screen as the tap on the row.
+    const url = destinationFor(event, vars, { ...destination, depotId });
     const cap = APPROVER_CAP_FOR_EVENT[event];
+    // `notFor` (comma-separated account ids) keeps the person a request is about, and whoever
+    // already signed the stage before, out of the push for the stage they cannot decide.
+    const notFor = new Set((vars.notFor ?? '').split(',').map((id) => id.trim()).filter(Boolean));
     // Flow 6b: a decision goes to the accounts that may make it; any other depot alert to the
     // depot's staff (and its overseers for the alerts that say something is wrong).
     const recipients = cap
-      ? this.approversFor(cap, depotId)
+      ? this.approversFor(cap, depotId, PREFERRED_ROLES_FOR_EVENT[event], notFor)
       : depotId && this.depotStaff
         ? this.recipientsForDepot(event, depotId)
         : null;
@@ -245,6 +264,7 @@ export class NotificationService {
       .then(async (ids) => {
         if (ids.length === 0) {
           this.logger.warn(`${event} for depot ${depotId}: no staff to push to`);
+          this.recordDelivery(notificationId, 0, 0);
           return;
         }
         this.emailStaff(event, ids, vars, url);
@@ -256,6 +276,7 @@ export class NotificationService {
               title: 'Hydromart',
               body: message,
               url,
+              n: notificationId,
             }),
           ),
         );
@@ -272,8 +293,17 @@ export class NotificationService {
         this.logger.log(
           `${event} depot ${depotId}: ${ids.length} staff, ${optedOut} opted out, ${devices} devices, ${delivered} delivered`,
         );
+        this.recordDelivery(notificationId, devices, delivered);
       })
       .catch((e) => this.logger.warn(`Ops push for ${event} failed: ${(e as Error).message}`));
+  }
+
+  /** Fire-and-forget: what the push reached, kept on the row so the HQ list can say "sent" from "arrived". */
+  private recordDelivery(notificationId: string, devices: number, delivered: number): void {
+    // Promise.resolve().then so that even a repository that throws before returning a promise is a log line.
+    void Promise.resolve()
+      .then(() => this.repo.markDelivery(notificationId, devices, delivered))
+      .catch((e) => this.logger.warn(`could not record the delivery of ${notificationId}: ${(e as Error).message}`));
   }
 
   /**
@@ -402,6 +432,7 @@ export class NotificationService {
                 title: 'Hydromart',
                 body: message,
                 url: destinationFor(event, vars, destination),
+                n: record.id,
               })
             : undefined,
         )
@@ -409,6 +440,7 @@ export class NotificationService {
         // a return value, not a throw. No device at all is not a failure: the inbox row is the
         // delivery.
         .then((sent) => {
+          if (sent) this.recordDelivery(record.id, sent.devices, sent.delivered);
           if (sent && sent.devices > 0 && sent.delivered === 0) {
             failed(new Error(`push tidak sampai ke ${sent.devices} perangkat`));
           }
@@ -422,7 +454,7 @@ export class NotificationService {
       // No customer to push to, but a depot whose staff this is for. The preference check
       // above is deliberately NOT applied: it is a customer's mute on their own order
       // updates, not a staff member's opt-out from an incident at the depot they work at.
-      this.pushToDepotStaff(event, message, depotId, vars);
+      this.pushToDepotStaff(event, message, depotId, vars, destination, record.id);
     }
     // The number that received this is no longer the customer's: its WhatsApp consent ends with it.
     if (event === NotificationEvent.PHONE_CHANGED) void this.whatsapp?.phoneChanged(phone);
@@ -442,32 +474,73 @@ export class NotificationService {
   /**
    * Staff operational feed (PRD 10d): recent notifications for operational events, with
    * the caller's own read receipts. Read state is per staff member, never shared.
+   *
+   * `personalOnly`: an account whose role is tied to a depot but has none assigned yet. It has no
+   * depot's alerts to read and no decision to make, only what is addressed to it.
    */
   async listOpsFeed(
     staffId: string,
     depotIds?: readonly string[],
     limit = 50,
     role?: string | null,
+    options: OpsFeedOptions = {},
   ): Promise<OpsNotificationRecord[]> {
-    return this.repo.listOpsFeedFor(this.feedEvents(role, depotIds), staffId, clampLimit(limit), depotIds);
+    let events: string[] = this.feedEvents(role, depotIds, options.personalOnly);
+    if (options.events && options.events.length > 0) events = events.filter((e) => options.events!.includes(e));
+    return this.repo.listOpsFeedFor(events, staffId, clampLimit(limit), depotIds, {
+      after: options.after,
+      unreadOnly: options.unreadOnly,
+    });
+  }
+
+  /** One row of the staff feed, as this reader would see it; null when it is not theirs. */
+  async getOps(
+    id: string,
+    staffId: string,
+    depotIds?: readonly string[],
+    role?: string | null,
+    personalOnly = false,
+  ): Promise<OpsNotificationRecord | null> {
+    return this.repo.findOpsFor(id, this.feedEvents(role, depotIds, personalOnly), staffId, depotIds);
+  }
+
+  /** One row of a customer's own inbox; null when it is not theirs. */
+  async getMine(id: string, customerId: string): Promise<NotificationRecord | null> {
+    return this.repo.findForCustomer(id, customerId);
   }
 
   /**
    * Flow 6b: a decision's row is for the readers who may make it. A courier's cash and its
-   * shortfall is not the other couriers' business, and a price change is head office's: the
-   * depot feed is read by everyone at the depot. `undefined` (no reader named) is every event.
+   * shortfall is not the other couriers' business, and a price change is head office's. What is
+   * addressed to one person is theirs whatever their role (the repository holds it to them), and
+   * every other depot alert needs `opsNotif`. `undefined` (no reader named) is every event.
    */
-  private feedEvents(role: string | null | undefined, depotIds?: readonly string[]): NotificationEvent[] {
+  private feedEvents(
+    role: string | null | undefined,
+    depotIds?: readonly string[],
+    personalOnly = false,
+  ): NotificationEvent[] {
     if (role === undefined) return OPS_EVENTS;
     return OPS_EVENTS.filter((event) => {
       const cap = APPROVER_CAP_FOR_EVENT[event];
-      return !cap || can(cap, role, depotIds);
+      const personal = PERSONAL_OPS_EVENTS.includes(event);
+      // A decision is never read without its capability, depot-less accounts included: its row can
+      // carry no depot, and a row with no depot is shown to every depot's reader.
+      if (personalOnly) return personal && !cap;
+      if (personal && !cap) return true;
+      return can(cap ?? 'opsNotif', role as string, depotIds);
     });
   }
 
-  /** Mark one ops notification read for this staff member. Idempotent; null when unknown. */
-  async markOpsRead(notificationId: string, staffId: string): Promise<Date | null> {
-    return this.repo.markOpsRead(notificationId, OPS_EVENTS, staffId);
+  /** Mark one ops notification read for this staff member. Idempotent; null when it is not in their feed. */
+  async markOpsRead(
+    notificationId: string,
+    staffId: string,
+    depotIds?: readonly string[],
+    role?: string | null,
+    personalOnly = false,
+  ): Promise<Date | null> {
+    return this.repo.markOpsRead(notificationId, this.feedEvents(role, depotIds, personalOnly), staffId, depotIds);
   }
 
   /** Mark the whole current feed window read for this staff member. Idempotent. */
@@ -476,9 +549,25 @@ export class NotificationService {
     depotIds?: readonly string[],
     limit = 50,
     role?: string | null,
+    personalOnly = false,
   ): Promise<number> {
-    return this.repo.markAllOpsRead(this.feedEvents(role, depotIds), staffId, clampLimit(limit), depotIds);
+    return this.repo.markAllOpsRead(
+      this.feedEvents(role, depotIds, personalOnly),
+      staffId,
+      clampLimit(limit),
+      depotIds,
+    );
   }
+}
+
+/** What narrows a staff feed beyond who is reading it. */
+export interface OpsFeedOptions {
+  /** Only these events (the feed's own filter chips, applied on the server so a page is not mostly filtered out). */
+  events?: string[];
+  /** The id of the last row of the previous page. */
+  after?: string;
+  unreadOnly?: boolean;
+  personalOnly?: boolean;
 }
 
 const clampLimit = (limit: number): number => Math.min(Math.max(limit, 1), 100);

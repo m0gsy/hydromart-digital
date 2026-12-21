@@ -9,7 +9,16 @@ import { CampaignPrismaRepository } from '../../src/infrastructure/prisma/campai
 import { NotificationPrismaRepository } from '../../src/infrastructure/prisma/notification.prisma.repository';
 import { BroadcastPrismaRepository } from '../../src/infrastructure/prisma/broadcast.prisma.repository';
 import { PushSubscriptionPrismaRepository } from '../../src/infrastructure/prisma/push.prisma.repository';
-import { PERSONAL_OPS_EVENTS } from '../../src/domain/notification-event';
+import { PERSONAL_OPS_EVENTS, UNADDRESSED_DECISION_EVENTS } from '../../src/domain/notification-event';
+
+/** The row-level clause every ops feed read carries: what is addressed to the reader, or filed for whoever may decide it. */
+const PERSONAL_CLAUSE = (staffId: string) => ({
+  OR: [
+    { event: { notIn: PERSONAL_OPS_EVENTS } },
+    { customerId: staffId },
+    { customerId: null, event: { in: UNADDRESSED_DECISION_EVENTS } },
+  ],
+});
 
 const recipientRow = () => ({
   id: 'rcpt-1',
@@ -350,6 +359,8 @@ describe('NotificationPrismaRepository', () => {
     create: jest.fn(),
     findMany: jest.fn(),
     findFirst: jest.fn(),
+    findUnique: jest.fn(),
+    updateMany: jest.fn(),
   };
   const opsNotificationRead = {
     upsert: jest.fn(),
@@ -426,9 +437,9 @@ describe('NotificationPrismaRepository', () => {
       where: {
         event: { in: ['stock.low', 'courier.incident'] },
         // CRM-3: a personal HR row is visible to its recipient only.
-        AND: [{ OR: [{ event: { notIn: PERSONAL_OPS_EVENTS } }, { customerId: 'staff-1' }] }],
+        AND: [PERSONAL_CLAUSE('staff-1')],
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 5,
       include: { opsReads: { where: { staffId: 'staff-1' }, select: { readAt: true } } },
     });
@@ -444,13 +455,71 @@ describe('NotificationPrismaRepository', () => {
       expect.objectContaining({
         where: {
           event: { in: ['stock.low'] },
-          AND: [
-            { OR: [{ depotId: { in: ['d1'] } }, { depotId: null }] },
-            { OR: [{ event: { notIn: PERSONAL_OPS_EVENTS } }, { customerId: 'staff-1' }] },
-          ],
+          AND: [{ OR: [{ depotId: { in: ['d1'] } }, { depotId: null }] }, PERSONAL_CLAUSE('staff-1')],
         },
       }),
     );
+  });
+
+  it('listOpsFeedFor pages after a cursor row and can keep only the unread', async () => {
+    const at = new Date('2026-01-05T00:00:00Z');
+    notification.findUnique.mockResolvedValueOnce({ id: 'notif-9', createdAt: at });
+    notification.findMany.mockResolvedValue([]);
+    await repo.listOpsFeedFor(['stock.low'], 'staff-1', 5, undefined, { after: 'notif-9', unreadOnly: true });
+    expect(notification.findUnique).toHaveBeenCalledWith({
+      where: { id: 'notif-9' },
+      select: { id: true, createdAt: true },
+    });
+    expect(notification.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          event: { in: ['stock.low'] },
+          AND: [
+            PERSONAL_CLAUSE('staff-1'),
+            { OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: 'notif-9' } }] },
+          ],
+          opsReads: { none: { staffId: 'staff-1' } },
+        },
+      }),
+    );
+  });
+
+  it('listOpsFeedFor answers nothing for a cursor that names no row, not the first page again', async () => {
+    notification.findMany.mockClear();
+    notification.findUnique.mockResolvedValueOnce(null);
+    expect(await repo.listOpsFeedFor(['stock.low'], 'staff-1', 5, undefined, { after: 'gone' })).toEqual([]);
+    expect(notification.findMany).not.toHaveBeenCalled();
+  });
+
+  it('findOpsFor reads one row through the same filter as the feed, with the reader receipt', async () => {
+    const readAt = new Date('2026-01-02');
+    notification.findFirst.mockResolvedValueOnce({ ...notifRow(), opsReads: [{ readAt }] });
+    const row = await repo.findOpsFor('notif-1', ['stock.low'], 'staff-1', ['d1']);
+    expect(notification.findFirst).toHaveBeenLastCalledWith({
+      where: {
+        event: { in: ['stock.low'] },
+        AND: [{ OR: [{ depotId: { in: ['d1'] } }, { depotId: null }] }, PERSONAL_CLAUSE('staff-1'), { id: 'notif-1' }],
+      },
+      include: { opsReads: { where: { staffId: 'staff-1' }, select: { readAt: true } } },
+    });
+    expect(row?.readAt).toEqual(readAt);
+    expect(row).not.toHaveProperty('opsReads');
+    notification.findFirst.mockResolvedValueOnce(null);
+    expect(await repo.findOpsFor('nope', ['stock.low'], 'staff-1')).toBeNull();
+  });
+
+  it("findForCustomer reads one row of the customer's own inbox only", async () => {
+    notification.findFirst.mockResolvedValueOnce(notifRow());
+    expect((await repo.findForCustomer('notif-1', 'cust-1'))?.id).toBe('notif-1');
+    expect(notification.findFirst).toHaveBeenLastCalledWith({ where: { id: 'notif-1', customerId: 'cust-1' } });
+    notification.findFirst.mockResolvedValueOnce(null);
+    expect(await repo.findForCustomer('notif-1', 'someone-else')).toBeNull();
+  });
+
+  it('markDelivery stores the device counts without failing on a purged row', async () => {
+    notification.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(repo.markDelivery('gone', 3, 2)).resolves.toBeUndefined();
+    expect(notification.updateMany).toHaveBeenLastCalledWith({ where: { id: 'gone' }, data: { devices: 3, delivered: 2 } });
   });
 
   it('markOpsRead upserts within the ops event set and keeps the first timestamp', async () => {
@@ -458,8 +527,9 @@ describe('NotificationPrismaRepository', () => {
     notification.findFirst.mockResolvedValue({ id: 'notif-1' });
     opsNotificationRead.upsert.mockResolvedValue({ readAt });
     expect(await repo.markOpsRead('notif-1', ['stock.low'], 'staff-1')).toEqual(readAt);
+    // Only a row the reader's own feed would show them.
     expect(notification.findFirst).toHaveBeenCalledWith({
-      where: { id: 'notif-1', event: { in: ['stock.low'] } },
+      where: { event: { in: ['stock.low'] }, AND: [PERSONAL_CLAUSE('staff-1'), { id: 'notif-1' }] },
       select: { id: true },
     });
     expect(opsNotificationRead.upsert).toHaveBeenCalledWith({

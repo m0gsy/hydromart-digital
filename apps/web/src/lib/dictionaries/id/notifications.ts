@@ -90,11 +90,13 @@ export const notifications = {
     COURIER_INCIDENT: 'Insiden kurir',
     DEPOT_SALES_UPDATE: 'Penjualan depot hari ini',
     LEAVE_SUBMITTED: 'Pengajuan cuti masuk',
+    LEAVE_WAITING_HR: 'Pengajuan cuti menunggu HR',
     LEAVE_APPROVED: 'Cuti disetujui',
     LEAVE_REJECTED: 'Cuti ditolak',
     HR_ANNOUNCEMENT: 'Pengumuman HR',
     PAYSLIP_READY: 'Slip gaji tersedia',
     ATTENDANCE_LATE: 'Absen terlambat',
+    ATTENDANCE_REJECTED: 'Absen tidak disetujui',
     HR_BANK_ACCOUNT_CHANGED: 'Rekening gaji diubah',
   } satisfies Record<NotificationEvent, string>,
 };

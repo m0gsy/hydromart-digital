@@ -87,7 +87,7 @@ export class FcmSenderAdapter implements PushSenderPort {
             notification: { title: payload.title, body: payload.body },
             // Data values must be strings — FCM rejects the whole message otherwise, and
             // the click handler reads `url` from here.
-            data: payload.url ? { url: payload.url } : {},
+            data: { ...(payload.url ? { url: payload.url } : {}), ...(payload.n ? { n: payload.n } : {}) },
             // HIGH wakes a phone in Doze or with the app killed; the default priority can
             // sit until the next maintenance window, which is a new order arriving late.
             // The channel id must equal the one the app creates (`ensureChannel` in
