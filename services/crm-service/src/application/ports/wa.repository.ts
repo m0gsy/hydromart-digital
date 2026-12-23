@@ -69,7 +69,11 @@ export interface WaConsentRepository {
   /** When the AI web last pulled the STOP list; null if it never has. */
   peerLastOkAt(peer: string): Promise<Date | null>;
   stampPeer(peer: string, now: Date, lastSeq: bigint): Promise<void>;
-  /** Retention: phones idle past the cutoff go, unless any purpose of the phone ends in a STOP (do-not-contact). */
+  /**
+   * Retention: phones idle past the cutoff go, unless any purpose of the phone ends in a STOP (do-not-contact); the
+   * opt-in codes older than the cutoff go with them (any not used, or used by a phone with no consent row left).
+   * Returns the rows deleted from both tables.
+   */
   purgeBefore(cutoff: Date): Promise<number>;
 }
 

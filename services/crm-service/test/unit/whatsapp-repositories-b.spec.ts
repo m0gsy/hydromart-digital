@@ -113,17 +113,32 @@ describe('WaConsentPrismaRepository (sender release)', () => {
   });
 
   it('purges grants older than the cutoff but never a number whose newest row is a STOP', async () => {
-    $executeRaw.mockResolvedValue(6);
-    await expect(repo.purgeBefore(at)).resolves.toBe(6);
+    $executeRaw.mockResolvedValueOnce(6).mockResolvedValueOnce(2);
+    // both tables' rows are counted
+    await expect(repo.purgeBefore(at)).resolves.toBe(8);
     const [strings, cutoff] = $executeRaw.mock.calls[0];
     const sql = strings.join('?');
     expect(cutoff).toBe(at);
     // idle past the cutoff, and spared when ANY purpose's newest row is a STOP (decided per phone and purpose)
+    expect(sql).toContain('DELETE FROM "wa_consents"');
     expect(sql).toContain('HAVING MAX("recordedAt") < ?');
     expect(sql).toContain('DISTINCT ON ("phone", "purpose")');
     expect(sql).toContain('ORDER BY "phone", "purpose", "seq" DESC');
     expect(sql).toContain('NOT IN');
     expect(sql).toContain('n."granted" = false');
+  });
+
+  it('then purges the opt-in codes past the cutoff whose phone has no consent row left, after the consents', async () => {
+    $executeRaw.mockResolvedValue(0);
+    await repo.purgeBefore(at);
+    expect($executeRaw).toHaveBeenCalledTimes(2);
+    const [strings, cutoff] = $executeRaw.mock.calls[1];
+    const sql = strings.join('?');
+    expect(cutoff).toBe(at);
+    expect(sql).toContain('DELETE FROM "wa_opt_in_codes"');
+    expect(sql).toContain('c."createdAt" < ?');
+    expect(sql).toContain('c."usedPhone" IS NULL OR NOT EXISTS');
+    expect(sql).toContain('w."phone" = c."usedPhone"');
   });
 });
 

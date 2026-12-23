@@ -91,11 +91,18 @@ export class WaConsentPrismaRepository implements WaConsentRepository {
   async purgeBefore(cutoff: Date): Promise<number> {
     // A phone goes only when its newest row is older than the cutoff AND no purpose of it ends in a STOP
     // (newest row per phone and purpose): a MARKETING stop from the AI web survives a newer UTILITY grant.
-    return this.prisma.$executeRaw`DELETE FROM "wa_consents" WHERE "phone" IN (
+    const consents = await this.prisma.$executeRaw`DELETE FROM "wa_consents" WHERE "phone" IN (
       SELECT "phone" FROM "wa_consents" GROUP BY "phone" HAVING MAX("recordedAt") < ${cutoff})
       AND "phone" NOT IN (
       SELECT n."phone" FROM (SELECT DISTINCT ON ("phone", "purpose") "phone", "granted" FROM "wa_consents" ORDER BY "phone", "purpose", "seq" DESC) n
       WHERE n."granted" = false)`;
+    // The DAFTAR code is part of that proof (it links a customer to the phone that used it), so it leaves with it: a code
+    // older than the cutoff goes once no consent row of its phone is left (a STOP number keeps its rows, so its code too),
+    // and one never used goes at the same age. Two statements, not a transaction: this repository also runs on a
+    // transaction's client, and a code left by a failed second statement goes on the next daily run.
+    const codes = await this.prisma.$executeRaw`DELETE FROM "wa_opt_in_codes" c WHERE c."createdAt" < ${cutoff}
+      AND (c."usedPhone" IS NULL OR NOT EXISTS (SELECT 1 FROM "wa_consents" w WHERE w."phone" = c."usedPhone"))`;
+    return consents + codes;
   }
 
   async stampPeer(peer: string, now: Date, lastSeq: bigint): Promise<void> {

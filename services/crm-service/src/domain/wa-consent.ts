@@ -145,9 +145,12 @@ export type WaKeyword =
 /**
  * An inbound text, trimmed, upper-cased, punctuation stripped, the WHOLE message only: "stop saya" is not STOP
  * (it is ordinary chat that gets the one auto-reply), "DAFTAR AB23CD45" is a registration.
+ * NFKC first, as the AI web's parser does on the shared number: a full-width "ＳＴＯＰ" is STOP to both, never STOP
+ * to one and chat to the other.
  */
 export function parseKeyword(text: string): WaKeyword {
   const t = text
+    .normalize('NFKC')
     .toUpperCase()
     .replace(/[^\p{L}\p{N}\s]/gu, '')
     .replace(/\s+/g, ' ')
