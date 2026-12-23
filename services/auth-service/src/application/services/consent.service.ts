@@ -53,8 +53,12 @@ import { AUTH_TOKENS } from '../tokens';
  *
  * 2026-12-21: the privacy policy now has an "Activity log" section: what is recorded about an account
  * (what was done, when, the internet address and device type), who may read it, and how long it is kept.
+ *
+ * 2026-12-23: the privacy policy now has a "WhatsApp" section: the customer service number 0811-151-921 is
+ * run by PT Hydromart Kelola Profesional as the controller of its conversations and notifications, what is
+ * kept and for how long; and it names Meta (WhatsApp Business Platform), which delivers those messages.
  */
-export const CONSENT_DOCUMENT_VERSION = '2026-12-21';
+export const CONSENT_DOCUMENT_VERSION = '2026-12-23';
 
 export interface ConsentStateEntry {
   purpose: ConsentPurpose;
