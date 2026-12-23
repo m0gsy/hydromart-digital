@@ -558,8 +558,11 @@ loopback only.
   (never its bank account) and the total while the order is CREATED and unpaid (`waQris` on
   `GET orders/track/:token`, now `Cache-Control: no-store`), and takes the receipt with no login at
   `POST payments/api/v1/payments/track/:token/proof` (10 per minute per client; the link token is the credential).
-  One receipt per payment: a later upload stores nothing, and a receipt sent after the order was cancelled is kept
-  on its latest payment for the refund and the depot is told. The same first-receipt rule now holds in the app: a
+  One receipt per payment, and only on a PENDING one: a later upload stores nothing. A receipt sent after the order
+  was cancelled lands on a PENDING QRIS payment (opened for it if the cancellation failed the old one) and the depot
+  is told, as PAY-1 does for the app: staff confirming it in Pembayaran makes the cancelled-order reconcile refund
+  the money; rejecting it ends there. Each tracking-link receipt is on the audit trail as
+  `payment.proof.tracking_link` (actor `tracking-link`). The same first-receipt rule now holds in the app: a
   second upload used to delete the receipt staff were checking. New internal routes (internal key, no new env):
   order `GET orders/internal/track/:token`, depot `GET depots/internal/:id/qris`. The depot needs its QRIS
   uploaded (Depot form > QRIS), or the page shows no card and the order waits at the accept gate.

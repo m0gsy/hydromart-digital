@@ -17,7 +17,8 @@ export const track = {
   qrisAlt: 'QRIS depot',
   proofPick: 'Unggah bukti bayar',
   proofUploading: 'Mengunggah…',
-  proofSent: 'Bukti bayar terkirim. Depot memeriksa pembayaranmu lalu menerima pesanan.',
+  proofSent:
+    'Bukti bayar terkirim. Depot memeriksa pembayaranmu lalu menerima pesanan. Salah foto? Balas chat WhatsApp Hydromart dan ketik 4 untuk CS.',
   proofKept:
     'Pesanan sudah dibatalkan. Bukti bayarmu tersimpan; balas chat WhatsApp Hydromart dan ketik 4 untuk CS supaya dana dikembalikan.',
   proofFailed: 'Bukti bayar belum terkirim. Coba lagi.',

@@ -14,7 +14,8 @@ export const track = {
   qrisAlt: 'Depot QRIS',
   proofPick: 'Upload receipt',
   proofUploading: 'Uploading…',
-  proofSent: 'Receipt sent. The depot checks your payment, then accepts the order.',
+  proofSent:
+    'Receipt sent. The depot checks your payment, then accepts the order. Wrong photo? Reply to the Hydromart WhatsApp chat and type 4 for CS.',
   proofKept:
     'This order was cancelled. Your receipt is kept; reply to the Hydromart WhatsApp chat and type 4 for CS to get your money back.',
   proofFailed: 'The receipt was not sent. Try again.',
