@@ -34,6 +34,7 @@ import {
   AuthenticatedUser,
   Can,
   CurrentUser,
+  DomainError,
   InternalAuthGuard,
   Public,
   SelfScoped,
@@ -448,7 +449,10 @@ export class PaymentController {
    * its drawer; a delivery order's depot is read from order-service), for the AI read API. The
    * caller has already cut the depot list and the window to what the asker may read.
    */
-  @ApiOkResponse({ description: '`{ rows, unplaced }`: rows by depot, channel, method (and age or order); unplaced = paid orders with no depot, counted nowhere.' })
+  @ApiOkResponse({
+    description:
+      '`{ rows, unplaced }`: rows by depot, channel, method (and age or order); unplaced = paid orders with no depot, counted nowhere.',
+  })
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
@@ -697,7 +701,9 @@ export class PaymentController {
   @UseFilters(MulterExceptionFilter)
   // One file and nothing else: the first public multipart route, and multer buffers in memory.
   @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: MAX_PROOF_BYTES, files: 1, fields: 0, parts: 1 } }),
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_PROOF_BYTES, files: 1, fields: 0, parts: 1 },
+    }),
   )
   async uploadTrackedProof(
     @Req() req: TrackedRequest,
@@ -709,17 +715,20 @@ export class PaymentController {
     const ext = proofExt(file);
     const order = req.trackedOrder!;
     const target = await this.payments.trackedProofTarget(order);
-    const outcome = target.cancelled ? 'KEPT_CANCELLED' : 'SENT';
-    if (target.payment?.proofUrl) return { outcome };
+    if (target.payment?.proofUrl) return { outcome: target.cancelled ? 'KEPT_CANCELLED' : 'SENT' };
     const url = await this.putProof(file, ext);
-    let attached = false;
+    let result: { attached: boolean; cancelled: boolean };
     try {
-      attached = await this.payments.attachTrackedProof(order, target, url);
-    } finally {
-      // Lost to another receipt, or refused: the file is nobody's evidence.
-      if (!attached) await this.discardProof(url);
+      result = await this.payments.attachTrackedProof(order, target, url);
+    } catch (error) {
+      // Refused (a domain error, thrown before anything names the file): nobody's evidence. Any
+      // other failure may come after the row took it, so the file stays (an orphan is cheaper).
+      if (error instanceof DomainError) await this.discardProof(url);
+      throw error;
     }
-    return { outcome };
+    // Lost to another receipt: the first one stands.
+    if (!result.attached) await this.discardProof(url);
+    return { outcome: result.cancelled ? 'KEPT_CANCELLED' : 'SENT' };
   }
 
   private async putProof(file: Express.Multer.File, ext: ProofExt): Promise<string> {

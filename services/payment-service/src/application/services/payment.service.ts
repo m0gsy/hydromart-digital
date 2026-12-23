@@ -1,6 +1,13 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import { Inject, Injectable, Logger, Optional, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import {
   AccountNameResolver,
   AuthenticatedUser,
@@ -36,6 +43,7 @@ import {
   WhatsAppOrderUnreadableError,
   TrackedOrderNotPayableError,
   TrackedOrderPaidError,
+  TrackedOrderRefundedError,
   TrackedPaymentChangedError,
 } from '../../domain/errors';
 import {
@@ -198,7 +206,6 @@ const AGING_BUCKETS: readonly { label: string; maxDays: number }[] = [
   { label: '4-7', maxDays: 7 },
   { label: '8+', maxDays: Number.POSITIVE_INFINITY },
 ];
-/** One row of {@link PaymentService.moneyByDepot}. */
 /** HD-4: where a tracking-link receipt goes. `payment` null = a cancelled order with no live payment. */
 export interface TrackedProofTarget {
   payment: PaymentRecord | null;
@@ -208,6 +215,7 @@ export interface TrackedProofTarget {
 /** HD-4: the audit actor of a receipt sent from a tracking link, which has no signed-in user. */
 const TRACKING_LINK_ACTOR = 'tracking-link';
 
+/** One row of {@link PaymentService.moneyByDepot}. */
 export interface MoneyDepotRow {
   depotId: string;
   channel: 'counter' | 'delivery';
@@ -338,7 +346,9 @@ export class PaymentService {
    * the live payment if there is one; otherwise `payment` is null and the receipt opens a PENDING
    * row of its own, because the payment failed at cancellation is a dead end nothing refunds.
    * That is the state PAY-1 leaves a cancelled order's receipt in (`holdProofForReview`): staff
-   * confirm it (the cancelled-order reconcile then returns the money) or reject it.
+   * confirm it (the cancelled-order reconcile then returns the money) or reject it. A cancelled
+   * order whose money was already refunded takes no receipt: a stale page re-sending the same
+   * photo would otherwise open a row whose confirmation refunds the same transfer twice.
    */
   async trackedProofTarget(order: TrackedOrder): Promise<TrackedProofTarget> {
     if (order.status === 'CREATED') {
@@ -354,35 +364,56 @@ export class PaymentService {
     }
     const active = await this.payments.findActiveByOrder(order.orderId);
     if (active?.status === PaymentStatus.PAID) throw new TrackedOrderPaidError();
+    if (!active) {
+      const history = await this.payments.findByOrderIds([order.orderId]);
+      if (history.some((p) => p.status === PaymentStatus.REFUNDED)) {
+        throw new TrackedOrderRefundedError();
+      }
+    }
     return { payment: active, cancelled: true };
   }
 
   /**
    * HD-4: attach a tracking-link receipt to the target (opening the cancelled order's PENDING row
    * when it has none), only while that payment is PENDING, and the first receipt wins. Recorded
-   * on the audit trail and the depot is told. False when another receipt won; throws when the
-   * payment was settled while the receipt uploaded, so the page reloads instead of claiming SENT.
+   * on the audit trail and the depot is told. `attached` false: another receipt won.
+   *
+   * A payment settled while the photo uploaded (expired, rejected, failed by a cancellation) is
+   * decided again once, from the order's status now: a cancel mid-upload then keeps the receipt
+   * for staff instead of dropping it. Settled again, or the status unreadable: 409, reload.
    */
   async attachTrackedProof(
     order: TrackedOrder,
     target: TrackedProofTarget,
     proofUrl: string,
-  ): Promise<boolean> {
-    const payment = target.payment ?? (await this.openPaymentForLateReceipt(order));
-    const { record, attached } = await this.payments.attachProofIfFirst(payment.id, proofUrl, {
-      onlyPending: true,
-    });
-    if (!attached) {
-      if (record.proofUrl) return false;
-      throw new TrackedPaymentChangedError();
+  ): Promise<{ attached: boolean; cancelled: boolean }> {
+    let current = target;
+    for (let attempt = 0; ; attempt += 1) {
+      const payment = current.payment ?? (await this.openPaymentForLateReceipt(order));
+      const { record, attached } = await this.payments.attachProofIfFirst(payment.id, proofUrl, {
+        onlyPending: true,
+      });
+      if (attached) {
+        await this.audit(TRACKING_LINK_ACTOR, 'payment.proof.tracking_link', record, {
+          amountIdr: record.amount,
+          method: record.method,
+          cancelledOrder: current.cancelled,
+        });
+        await this.orderCoordination.notifyPaymentEvent(
+          order.orderId,
+          'PROOF_UPLOADED',
+          record.amount,
+        );
+        return { attached: true, cancelled: current.cancelled };
+      }
+      if (record.proofUrl) return { attached: false, cancelled: current.cancelled };
+      if (attempt > 0) throw new TrackedPaymentChangedError();
+      const statuses = await this.orderCoordination.getOrderStatuses([order.orderId]);
+      const status = statuses.get(order.orderId);
+      if (!status) throw new TrackedPaymentChangedError();
+      current = await this.trackedProofTarget({ ...order, status });
+      if (current.payment?.proofUrl) return { attached: false, cancelled: current.cancelled };
     }
-    await this.audit(TRACKING_LINK_ACTOR, 'payment.proof.tracking_link', record, {
-      amountIdr: record.amount,
-      method: record.method,
-      cancelledOrder: target.cancelled,
-    });
-    await this.orderCoordination.notifyPaymentEvent(order.orderId, 'PROOF_UPLOADED', record.amount);
-    return true;
   }
 
   /** A PENDING QRIS row for a receipt that reached a cancelled order with no live payment. */
@@ -498,7 +529,10 @@ export class PaymentService {
       // shift close. A delivery order's payment belongs to the order's depot, not a till.
       // A pick-up rung up by staff is paid at ITS depot's counter whatever the client sent, so the
       // cash cannot fall out of the drawer (and the daily report's COD column) by an omitted field.
-      depotId: order?.isPickup && input.staffFor ? (order.depotId ?? input.depotId ?? null) : (input.depotId ?? null),
+      depotId:
+        order?.isPickup && input.staffFor
+          ? (order.depotId ?? input.depotId ?? null)
+          : (input.depotId ?? null),
       // C2: and WHICH drawer. `sumDepotCash` used to sum a depot over a time window with no
       // cashier dimension, so two shifts open at once each claimed the whole window.
       cashierShiftId: await this.resolveShift(input),
@@ -726,7 +760,8 @@ export class PaymentService {
     let orderDepot = new Map<string, string | null>();
     const lookups = [...new Set(raw.filter((r) => !r.counterDepotId).map((r) => r.orderId))];
     try {
-      if (lookups.length > 0) orderDepot = await this.orderCoordination.getOrderDepotsStrict(lookups);
+      if (lookups.length > 0)
+        orderDepot = await this.orderCoordination.getOrderDepotsStrict(lookups);
     } catch (error) {
       // A delivery payment is placed in a depot only by order-service. A partial or failed read
       // must not turn into counter-only numbers that look complete: refuse, so the caller says belum_ada.
@@ -739,8 +774,12 @@ export class PaymentService {
           `Depot pesanan belum bisa dipastikan: ${error.orderIds.length} pesanan tidak dikenal order-service.`,
         );
       }
-      this.logger.warn(`Order depots unavailable for the money report: ${(error as Error).message}`);
-      throw new ServiceUnavailableException('Depot pesanan belum bisa dipastikan sekarang; coba lagi nanti.');
+      this.logger.warn(
+        `Order depots unavailable for the money report: ${(error as Error).message}`,
+      );
+      throw new ServiceUnavailableException(
+        'Depot pesanan belum bisa dipastikan sekarang; coba lagi nanti.',
+      );
     }
     const rows = new Map<string, MoneyDepotRow>();
     // Paid orders that exist but have no depot: kept out of every depot's number, but counted so the answer can say so.
@@ -755,8 +794,14 @@ export class PaymentService {
       }
       if (!depotId || !wanted.has(depotId)) continue;
       const channel = r.counterDepotId ? 'counter' : 'delivery';
-      const age = kind === 'pending' ? AGING_BUCKETS[Math.min(r.bucket, AGING_BUCKETS.length - 1)].label : undefined;
-      const key = kind === 'refunded' ? `${depotId}#${r.orderId}` : `${depotId}#${channel}#${r.method}#${age ?? ''}`;
+      const age =
+        kind === 'pending'
+          ? AGING_BUCKETS[Math.min(r.bucket, AGING_BUCKETS.length - 1)].label
+          : undefined;
+      const key =
+        kind === 'refunded'
+          ? `${depotId}#${r.orderId}`
+          : `${depotId}#${channel}#${r.method}#${age ?? ''}`;
       const row = rows.get(key) ?? {
         depotId,
         channel,
@@ -770,7 +815,10 @@ export class PaymentService {
       row.count += r.count;
       rows.set(key, row);
     }
-    return { rows: [...rows.values()], unplaced: { orders: unplacedOrders.size, amountIdr: unplacedIdr } };
+    return {
+      rows: [...rows.values()],
+      unplaced: { orders: unplacedOrders.size, amountIdr: unplacedIdr },
+    };
   }
 
   /** PLP-13: refunds per order for the P&L. A month holds far fewer than this per network. */
@@ -1267,7 +1315,8 @@ export class PaymentService {
     // once, so a part would strand the rest with nothing able to return it.
     if (refundAmount < payment.amount) {
       const statuses = await this.orderCoordination.getOrderStatuses([payment.orderId]);
-      if (statuses.get(payment.orderId) === 'CANCELLED') throw new PartialRefundOnCancelledOrderError();
+      if (statuses.get(payment.orderId) === 'CANCELLED')
+        throw new PartialRefundOnCancelledOrderError();
     }
     // Already waiting on HQ: the first request stands. Asking again must not slide the due date
     // the customer was promised, nor add another "requested" row to the audit trail.
@@ -1294,9 +1343,7 @@ export class PaymentService {
       return grown ?? (await this.getAny(id));
     }
     if (forceQueue || refundAmount > this.config.refundApprovalThreshold) {
-      this.logger.log(
-        `Refund for ${id} (${refundAmount}) queued for HQ approval by ${changedBy}`,
-      );
+      this.logger.log(`Refund for ${id} (${refundAmount}) queued for HQ approval by ${changedBy}`);
       await this.audit(changedBy, 'payment.refund.requested', payment, {
         amountIdr: refundAmount,
         thresholdIdr: this.config.refundApprovalThreshold,
@@ -1337,7 +1384,13 @@ export class PaymentService {
       }
       throw new PaymentNotRefundableError(current.status);
     }
-    return this.executeRefund(payment, changedBy, reason ?? null, RefundApproval.NONE, refundAmount);
+    return this.executeRefund(
+      payment,
+      changedBy,
+      reason ?? null,
+      RefundApproval.NONE,
+      refundAmount,
+    );
   }
 
   /** Flow 6b: a refund waiting in the HQ queue is announced to the accounts that decide it. */
@@ -1345,7 +1398,9 @@ export class PaymentService {
     if (!this.refundAlert) return;
     void this.refundAlert
       .requested({ paymentId, depotId, amount })
-      .catch((e: unknown) => this.logger.warn(`Refund alert for ${paymentId} failed: ${(e as Error).message}`));
+      .catch((e: unknown) =>
+        this.logger.warn(`Refund alert for ${paymentId} failed: ${(e as Error).message}`),
+      );
   }
 
   /**
@@ -1514,7 +1569,10 @@ export class PaymentService {
         this.logger.error(
           `Order ${orderId} was cancelled after a part-refund: ${remainderIdr} of payment ${latest.id} is still owed to the customer`,
         );
-        await this.audit(changedBy, 'payment.refund.remainder_owed', latest, { remainderIdr, reason });
+        await this.audit(changedBy, 'payment.refund.remainder_owed', latest, {
+          remainderIdr,
+          reason,
+        });
       }
       return null;
     }
@@ -1604,7 +1662,9 @@ export class PaymentService {
     ) {
       // Until the courier deposits, the deposit reads this live PAID row: approving first would
       // make the held cash vanish again. The queue shows this reason beside "Setujui".
-      const number = (await this.orderCoordination.getOrderNumbers([orderId]).catch(() => null))?.get(orderId);
+      const number = (
+        await this.orderCoordination.getOrderNumbers([orderId]).catch(() => null)
+      )?.get(orderId);
       const held = `Uang tunai masih dipegang kurir — setujui setelah kurir menyetor (${number ?? orderId.slice(0, 8)}). ${reason}`;
       return this.refund(active.id, changedBy, held, undefined, undefined, true);
     }
@@ -1708,10 +1768,12 @@ export class PaymentService {
     // Fails CLOSED. The superuser may override for a courier who never deposits (audited).
     let beforeDeposit = false;
     if (this.courierDeposit && payment.method === PaymentMethod.CASH && !payment.depotId) {
-      const status = await this.courierDeposit.statusFor(payment.orderId).catch((error: unknown) => {
-        this.logger.warn(`courier deposit lookup failed: ${(error as Error).message}`);
-        throw new CourierDepositUnreadableError();
-      });
+      const status = await this.courierDeposit
+        .statusFor(payment.orderId)
+        .catch((error: unknown) => {
+          this.logger.warn(`courier deposit lookup failed: ${(error as Error).message}`);
+          throw new CourierDepositUnreadableError();
+        });
       if (status === 'AWAITING_DEPOSIT') {
         if (!opts.isSuperAdmin) throw new RefundAwaitingCourierDepositError();
         beforeDeposit = true;

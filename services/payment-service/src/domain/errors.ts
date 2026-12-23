@@ -63,7 +63,9 @@ export class PartialRefundOnCancelledOrderError extends DomainError {
   readonly code = 'PAYMENT_PARTIAL_REFUND_CANCELLED';
   readonly status = HTTP_STATUS.UNPROCESSABLE;
   constructor() {
-    super('Pesanan ini sudah dibatalkan, jadi refundnya harus penuh - sisanya tidak bisa dikembalikan terpisah.');
+    super(
+      'Pesanan ini sudah dibatalkan, jadi refundnya harus penuh - sisanya tidak bisa dikembalikan terpisah.',
+    );
   }
 }
 
@@ -238,6 +240,17 @@ export class TrackedOrderNotPayableError extends DomainError {
   readonly status = HTTP_STATUS.CONFLICT;
   constructor() {
     super('Pesanan ini tidak lagi menunggu pembayaran.');
+  }
+}
+
+/** HD-4: a cancelled order whose money was already refunded; a new receipt goes to CS, not to a second refund. */
+export class TrackedOrderRefundedError extends DomainError {
+  readonly code = 'TRACKED_ORDER_REFUNDED';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super(
+      'Dana pesanan ini sudah dikembalikan. Kalau ada pembayaran lain, balas chat WhatsApp Hydromart dan ketik 4 untuk CS.',
+    );
   }
 }
 
