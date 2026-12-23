@@ -16,6 +16,10 @@ const SEGMENT_ENV: Record<string, string> = {
   'b2b-prospects': 'CUSTOMER_SERVICE_URL',
   products: 'PRODUCT_SERVICE_URL',
   orders: 'ORDER_SERVICE_URL',
+  // The machine order routes in contracts/ai-v1 (/order/api/v1/machine/orders/*: n8n's order
+  // status lookup for the WhatsApp menu, and WhatsApp ordering) are published under the singular
+  // segment, like `depot` below. Without it every one of them answers 404. Same upstream.
+  order: 'ORDER_SERVICE_URL',
   payments: 'PAYMENT_SERVICE_URL',
   deliveries: 'DELIVERY_SERVICE_URL',
   depots: 'DEPOT_SERVICE_URL',

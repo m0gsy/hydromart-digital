@@ -173,6 +173,9 @@ describe('GatewayConfigService', () => {
     expect(map.auth).toBe('http://auth:1'); // trailing slash stripped
     expect(map.customers).toBe('http://customer:1');
     expect(map['b2b-prospects']).toBe('http://customer:1');
+    // the machine order routes in contracts/ai-v1 use the singular /order segment
+    expect(map.orders).toBe('http://order:1');
+    expect(map.order).toBe('http://order:1');
     // depot-service is reused across several public segments
     // the AI web's contract (contracts/ai-v1) uses the singular /depot segment
     expect(map.depot).toBe('http://depot:1');
