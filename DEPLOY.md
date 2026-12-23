@@ -560,8 +560,9 @@ loopback only.
   `POST payments/api/v1/payments/track/:token/proof` (10 per minute per client; the link token is the credential).
   One receipt per payment, and only on a PENDING one: a later upload stores nothing. A receipt sent after the order
   was cancelled lands on a PENDING QRIS payment (opened for it if the cancellation failed the old one) and the depot
-  is told, as PAY-1 does for the app: staff confirming it in Pembayaran makes the cancelled-order reconcile refund
-  the money; rejecting it ends there. Each tracking-link receipt is on the audit trail as
+  is told, as PAY-1 does for the app (the reconciliation screen counts it as unsettled): staff confirming it on the
+  order ("Konfirmasi lunas") makes the cancelled-order reconcile refund the money; rejecting it ends there. A
+  cancelled order already refunded takes no receipt (409, the page points to CS). Each tracking-link receipt is on the audit trail as
   `payment.proof.tracking_link` (actor `tracking-link`). The same first-receipt rule now holds in the app: a
   second upload used to delete the receipt staff were checking. New internal routes (internal key, no new env):
   order `GET orders/internal/track/:token`, depot `GET depots/internal/:id/qris`. The depot needs its QRIS
