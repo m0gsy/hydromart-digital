@@ -695,7 +695,10 @@ export class PaymentController {
   @ApiOperation({ summary: 'Upload the receipt of a WhatsApp QRIS order from its tracking link' })
   @ApiConsumes('multipart/form-data')
   @UseFilters(MulterExceptionFilter)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PROOF_BYTES } }))
+  // One file and nothing else: the first public multipart route, and multer buffers in memory.
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MAX_PROOF_BYTES, files: 1, fields: 0, parts: 1 } }),
+  )
   async uploadTrackedProof(
     @Req() req: TrackedRequest,
     @UploadedFile() file?: Express.Multer.File,
@@ -705,12 +708,16 @@ export class PaymentController {
     }
     const ext = proofExt(file);
     const order = req.trackedOrder!;
-    const payment = await this.payments.trackedProofPayment(order);
-    const outcome = order.status === 'CANCELLED' ? 'KEPT_CANCELLED' : 'SENT';
-    if (payment.proofUrl) return { outcome };
+    const target = await this.payments.trackedProofTarget(order);
+    const outcome = target.cancelled ? 'KEPT_CANCELLED' : 'SENT';
+    if (target.payment?.proofUrl) return { outcome };
     const url = await this.putProof(file, ext);
-    if (!(await this.payments.attachTrackedProof(order, payment.id, url))) {
-      await this.discardProof(url);
+    let attached = false;
+    try {
+      attached = await this.payments.attachTrackedProof(order, target, url);
+    } finally {
+      // Lost to another receipt, or refused: the file is nobody's evidence.
+      if (!attached) await this.discardProof(url);
     }
     return { outcome };
   }

@@ -232,18 +232,20 @@ export class TrackedOrderPaidError extends DomainError {
   }
 }
 
-/**
- * HD-4: a receipt sent from the tracking link of an order that no longer waits for its money
- * (accepted, on its way, done), or of a cancelled one that never had a payment to keep it on.
- */
+/** HD-4: a receipt sent from the tracking link of an order that no longer waits for its money (accepted, on its way, done). */
 export class TrackedOrderNotPayableError extends DomainError {
   readonly code = 'TRACKED_ORDER_NOT_PAYABLE';
   readonly status = HTTP_STATUS.CONFLICT;
-  constructor(cancelled: boolean) {
-    super(
-      cancelled
-        ? 'Pesanan sudah dibatalkan. Kalau sudah terlanjur bayar, balas chat WhatsApp Hydromart dan ketik 4 untuk CS.'
-        : 'Pesanan ini tidak lagi menunggu pembayaran.',
-    );
+  constructor() {
+    super('Pesanan ini tidak lagi menunggu pembayaran.');
+  }
+}
+
+/** HD-4: the payment was settled (paid, failed, expired) while the receipt was uploading. */
+export class TrackedPaymentChangedError extends DomainError {
+  readonly code = 'TRACKED_PAYMENT_CHANGED';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('Status pembayaran baru saja berubah. Muat ulang halaman ini.');
   }
 }

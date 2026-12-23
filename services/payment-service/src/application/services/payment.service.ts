@@ -36,6 +36,7 @@ import {
   WhatsAppOrderUnreadableError,
   TrackedOrderNotPayableError,
   TrackedOrderPaidError,
+  TrackedPaymentChangedError,
 } from '../../domain/errors';
 import {
   EXPIRABLE_PENDING_METHODS,
@@ -198,6 +199,15 @@ const AGING_BUCKETS: readonly { label: string; maxDays: number }[] = [
   { label: '8+', maxDays: Number.POSITIVE_INFINITY },
 ];
 /** One row of {@link PaymentService.moneyByDepot}. */
+/** HD-4: where a tracking-link receipt goes. `payment` null = a cancelled order with no live payment. */
+export interface TrackedProofTarget {
+  payment: PaymentRecord | null;
+  cancelled: boolean;
+}
+
+/** HD-4: the audit actor of a receipt sent from a tracking link, which has no signed-in user. */
+const TRACKING_LINK_ACTOR = 'tracking-link';
+
 export interface MoneyDepotRow {
   depotId: string;
   channel: 'counter' | 'delivery';
@@ -322,34 +332,79 @@ export class PaymentService {
   }
 
   /**
-   * HD-4: the payment a receipt from a WhatsApp QRIS order's tracking link belongs to, decided
-   * before anything is stored. CREATED: the order's active QRIS payment (opened if the last one
-   * failed or none was ever recorded), refused once PAID. CANCELLED: the latest payment, kept as
-   * evidence for the refund. Any other status no longer waits for money.
+   * HD-4: where a receipt from a WhatsApp QRIS order's tracking link goes, decided before anything
+   * is stored. CREATED: the order's active QRIS payment (opened if the last one failed or none was
+   * recorded), refused once PAID. CANCELLED (also when it was cancelled after the guard read it):
+   * the live payment if there is one; otherwise `payment` is null and the receipt opens a PENDING
+   * row of its own, because the payment failed at cancellation is a dead end nothing refunds.
+   * That is the state PAY-1 leaves a cancelled order's receipt in (`holdProofForReview`): staff
+   * confirm it (the cancelled-order reconcile then returns the money) or reject it.
    */
-  async trackedProofPayment(order: TrackedOrder): Promise<PaymentRecord> {
+  async trackedProofTarget(order: TrackedOrder): Promise<TrackedProofTarget> {
     if (order.status === 'CREATED') {
-      const payment = await this.ensureForWhatsAppOrder(order.orderId, 'QRIS');
-      if (payment.status === PaymentStatus.PAID) throw new TrackedOrderPaidError();
-      return payment;
+      try {
+        const payment = await this.ensureForWhatsAppOrder(order.orderId, 'QRIS');
+        if (payment.status === PaymentStatus.PAID) throw new TrackedOrderPaidError();
+        return { payment, cancelled: false };
+      } catch (error) {
+        if (!(error instanceof OrderNotPayableError)) throw error;
+      }
+    } else if (order.status !== 'CANCELLED') {
+      throw new TrackedOrderNotPayableError();
     }
-    if (order.status === 'CANCELLED') {
-      const [latest] = await this.payments.findByOrderIds([order.orderId]);
-      if (latest) return latest;
-    }
-    throw new TrackedOrderNotPayableError(order.status === 'CANCELLED');
+    const active = await this.payments.findActiveByOrder(order.orderId);
+    if (active?.status === PaymentStatus.PAID) throw new TrackedOrderPaidError();
+    return { payment: active, cancelled: true };
   }
 
   /**
-   * HD-4: attach a tracking-link receipt (the first one wins) and tell the depot when it landed,
-   * also on a cancelled order: there it is money to give back. False when another receipt won.
+   * HD-4: attach a tracking-link receipt to the target (opening the cancelled order's PENDING row
+   * when it has none), only while that payment is PENDING, and the first receipt wins. Recorded
+   * on the audit trail and the depot is told. False when another receipt won; throws when the
+   * payment was settled while the receipt uploaded, so the page reloads instead of claiming SENT.
    */
-  async attachTrackedProof(order: TrackedOrder, paymentId: string, proofUrl: string): Promise<boolean> {
-    const { record, attached } = await this.payments.attachProofIfFirst(paymentId, proofUrl);
-    if (attached) {
-      await this.orderCoordination.notifyPaymentEvent(order.orderId, 'PROOF_UPLOADED', record.amount);
+  async attachTrackedProof(
+    order: TrackedOrder,
+    target: TrackedProofTarget,
+    proofUrl: string,
+  ): Promise<boolean> {
+    const payment = target.payment ?? (await this.openPaymentForLateReceipt(order));
+    const { record, attached } = await this.payments.attachProofIfFirst(payment.id, proofUrl, {
+      onlyPending: true,
+    });
+    if (!attached) {
+      if (record.proofUrl) return false;
+      throw new TrackedPaymentChangedError();
     }
-    return attached;
+    await this.audit(TRACKING_LINK_ACTOR, 'payment.proof.tracking_link', record, {
+      amountIdr: record.amount,
+      method: record.method,
+      cancelledOrder: target.cancelled,
+    });
+    await this.orderCoordination.notifyPaymentEvent(order.orderId, 'PROOF_UPLOADED', record.amount);
+    return true;
+  }
+
+  /** A PENDING QRIS row for a receipt that reached a cancelled order with no live payment. */
+  private async openPaymentForLateReceipt(order: TrackedOrder): Promise<PaymentRecord> {
+    try {
+      return await this.payments.create({
+        orderId: order.orderId,
+        customerId: order.customerId,
+        method: PaymentMethod.QRIS,
+        amount: money(order.total),
+        reference: null,
+        instruction: this.offlineInstruction(PaymentMethod.QRIS, false),
+        gatewayData: null,
+      });
+    } catch (error) {
+      // A receipt racing this one opened it first: both go for its row, the first one wins.
+      if (error instanceof PaymentAlreadyExistsError) {
+        const winner = await this.payments.findActiveByOrder(order.orderId);
+        if (winner) return winner;
+      }
+      throw error;
+    }
   }
 
   /**
@@ -1940,7 +1995,9 @@ export class PaymentService {
       },
       {
         action,
-        actorId: changedBy || null,
+        // auth's ingest takes an account UUID only and answered 400 to a system name
+        // ('reconciliation', 'tracking-link'), dropping the row; the name rides in metadata.
+        actorId: ACCOUNT_ID.test(changedBy) ? changedBy : null,
         target: payment.reference ?? payment.id,
         success,
         /*
@@ -1954,6 +2011,7 @@ export class PaymentService {
          */
         metadata: {
           ...metadata,
+          ...(ACCOUNT_ID.test(changedBy) ? {} : { by: changedBy || 'system' }),
           paymentId: payment.id,
           orderId: payment.orderId,
           depotId: payment.depotId,

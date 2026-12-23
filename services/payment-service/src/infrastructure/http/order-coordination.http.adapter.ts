@@ -33,11 +33,13 @@ export class OrderCoordinationHttpAdapter implements OrderCoordinationPort {
         `${orderServiceUrl}/api/v1/orders/internal/track/${encodeURIComponent(token)}`,
         { headers: { 'x-internal-key': internalServiceKey }, signal: controller.signal },
       );
-      if (res.status === 404) return null;
-      if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as (Partial<TrackedOrder> & { code?: string }) | null;
+      // Only order-service's own "no such order" is an unknown link. A bare 404 (a release
+      // without this route, mid-deploy) is an outage, not a stranger's guess.
+      if (res.status === 404 && body?.code === 'ORDER_NOT_FOUND') return null;
+      if (!res.ok || !body) {
         throw new Error(`order-service responded ${res.status}`);
       }
-      const body = (await res.json()) as Partial<TrackedOrder>;
       if (
         typeof body.orderId !== 'string' ||
         typeof body.customerId !== 'string' ||

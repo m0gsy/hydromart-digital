@@ -978,6 +978,8 @@ describe('PaymentService', () => {
   // H-29: every one of these decisions used to leave nothing behind but a log line that
   // rotates. "Who approved the Rp 2,000,000 refund" has to be answerable from a table.
   describe('audit trail', () => {
+    // Actors are account UUIDs, as the controllers pass them; auth's ingest takes nothing else.
+    const [FINANCE, HQ, CASHIER_1, CASHIER_2] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
     const auditedService = () =>
       new PaymentService(
         repo,
@@ -1000,8 +1002,8 @@ describe('PaymentService', () => {
     it('records the request and then the settlement of an approved refund', async () => {
       const svc = auditedService();
       const payment = await paidOver(150_000);
-      await svc.refund(payment.id, 'finance', 'galon bocor');
-      await svc.approveRefund(payment.id, 'hq');
+      await svc.refund(payment.id, FINANCE, 'galon bocor');
+      await svc.approveRefund(payment.id, HQ);
 
       const logged = entries(fetchMock);
       expect(logged.map((e) => e.action)).toEqual([
@@ -1009,12 +1011,12 @@ describe('PaymentService', () => {
         'payment.refund.settled',
       ]);
       expect(logged[0]).toMatchObject({
-        actorId: 'finance',
+        actorId: FINANCE,
         success: true,
         metadata: { amountIdr: 150_000, thresholdIdr: 100_000, reason: 'galon bocor' },
       });
       expect(logged[1]).toMatchObject({
-        actorId: 'hq',
+        actorId: HQ,
         metadata: { approval: RefundApproval.APPROVED, paymentId: payment.id },
       });
     });
@@ -1024,19 +1026,19 @@ describe('PaymentService', () => {
     it('PPA-06: records who confirmed a payment and who rejected one', async () => {
       const svc = auditedService();
       const a = await initiate(PaymentMethod.VA, 50_000);
-      await svc.confirm(a.id, 'cashier-1');
+      await svc.confirm(a.id, CASHIER_1);
       const b = await initiate(PaymentMethod.VA, 60_000);
-      await svc.fail(b.id, 'cashier-2');
+      await svc.fail(b.id, CASHIER_2);
 
       const logged = entries(fetchMock);
       expect(logged.map((e) => e.action)).toEqual(['payment.confirmed', 'payment.rejected']);
       expect(logged[0]).toMatchObject({
-        actorId: 'cashier-1',
+        actorId: CASHIER_1,
         success: true,
         metadata: { paymentId: a.id, amountIdr: 50_000 },
       });
       expect(logged[1]).toMatchObject({
-        actorId: 'cashier-2',
+        actorId: CASHIER_2,
         success: false,
         metadata: { paymentId: b.id, amountIdr: 60_000 },
       });
@@ -1045,13 +1047,13 @@ describe('PaymentService', () => {
     it('records a rejection as an unsuccessful decision, with who refused it', async () => {
       const svc = auditedService();
       const payment = await paidOver(150_000);
-      await svc.refund(payment.id, 'finance');
+      await svc.refund(payment.id, FINANCE);
       orders.orderStatuses.set(payment.orderId, 'DELIVERED');
-      await svc.rejectRefund(payment.id, 'hq', 'tidak valid');
+      await svc.rejectRefund(payment.id, HQ, 'tidak valid');
 
       const rejected = entries(fetchMock).find((e) => e.action === 'payment.refund.rejected');
       expect(rejected).toMatchObject({
-        actorId: 'hq',
+        actorId: HQ,
         success: false,
         metadata: { amountIdr: 150_000, reason: 'tidak valid' },
       });
@@ -1060,7 +1062,7 @@ describe('PaymentService', () => {
     it('records a below-threshold refund too — nobody approved it, and that is the record', async () => {
       const svc = auditedService();
       const payment = await paidOver(80_000);
-      await svc.refund(payment.id, 'finance');
+      await svc.refund(payment.id, FINANCE);
 
       const logged = entries(fetchMock);
       expect(logged).toHaveLength(1);
@@ -1096,9 +1098,9 @@ describe('PaymentService', () => {
     it("records the rejector's own reason, not the requester's", async () => {
       const svc = auditedService();
       const payment = await paidOver(150_000);
-      await svc.refund(payment.id, 'finance', 'galon bocor'); // the REQUESTER's words
+      await svc.refund(payment.id, FINANCE, 'galon bocor'); // the REQUESTER's words
       orders.orderStatuses.set(payment.orderId, 'DELIVERED');
-      await svc.rejectRefund(payment.id, 'hq', 'sudah diganti di tempat');
+      await svc.rejectRefund(payment.id, HQ, 'sudah diganti di tempat');
 
       const rejected = entries(fetchMock).find((e) => e.action === 'payment.refund.rejected');
       expect(rejected.metadata.reason).toBe('sudah diganti di tempat');
@@ -1110,9 +1112,20 @@ describe('PaymentService', () => {
       fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
       const svc = auditedService();
       const payment = await paidOver(80_000);
-      await expect(svc.refund(payment.id, 'finance')).resolves.toMatchObject({
+      await expect(svc.refund(payment.id, FINANCE)).resolves.toMatchObject({
         status: PaymentStatus.REFUNDED,
       });
+    });
+
+    it('records a system actor as no account, with its name in the metadata', async () => {
+      const svc = auditedService();
+      const payment = await paidOver(80_000);
+      await svc.refund(payment.id, 'reconciliation');
+
+      const settled = entries(fetchMock).find((e) => e.action === 'payment.refund.settled');
+      // auth answers 400 to a non-UUID actorId, and the row was lost.
+      expect(settled.actorId).toBeUndefined();
+      expect(settled.metadata).toMatchObject({ by: 'reconciliation', paymentId: payment.id });
     });
   });
 

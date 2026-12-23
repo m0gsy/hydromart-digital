@@ -39,10 +39,12 @@ export class InMemoryPaymentRepository implements PaymentRepository {
   async attachProofIfFirst(
     id: string,
     proofUrl: string,
+    opts: { onlyPending?: boolean } = {},
   ): Promise<{ record: PaymentRecord; attached: boolean }> {
     const row = this.rows.find((r) => r.id === id);
     if (!row) throw new Error(`no payment ${id}`);
     if (row.proofUrl) return { record: row, attached: false };
+    if (opts.onlyPending && row.status !== PaymentStatus.PENDING) return { record: row, attached: false };
     row.proofUrl = proofUrl;
     return { record: row, attached: true };
   }
