@@ -59,6 +59,8 @@ import {
   PickupNoScheduleError,
   PickupNotOfferedError,
   PickupOrderFixedError,
+  WaPaymentUnreadableError,
+  WaQrisNotConfirmedError,
 } from '../../domain/errors';
 import {
   OrderStatus,
@@ -112,7 +114,9 @@ import {
   OrderValue,
   PublicTrackingRecord,
   RatingSummary,
+  WaPaymentMethod,
 } from '../ports/order.repository';
+import type { WaPaymentPort } from '../ports/wa-order.port';
 import { CatalogProduct, ProductCatalogPort } from '../ports/product-catalog.port';
 import { DepotDirectoryPort, DepotLocation } from '../ports/depot-directory.port';
 import { CustomerDirectoryPort } from '../ports/customer-directory.port';
@@ -470,6 +474,12 @@ export class OrderService {
     @Optional()
     @Inject(ORDER_TOKENS.TaxRate)
     private readonly taxRate?: TaxRatePort,
+    // WhatsApp ordering: the accept gate makes sure a WhatsApp order has its payment. Optional
+    // only so the many places that build this service by hand keep compiling; left out, a
+    // WhatsApp order cannot be accepted at all (the gate refuses), never accepted unpaid.
+    @Optional()
+    @Inject(ORDER_TOKENS.WaPayment)
+    private readonly waPayment?: WaPaymentPort,
   ) {
     // H-10: the effects live here because this is where the adapters and the
     // franchise-owner lookup are; the dispatcher only decides WHEN they run.
@@ -1150,6 +1160,8 @@ export class OrderService {
       scheduledFor: CreateOrderData['scheduledFor'];
       idempotencyKey: CreateOrderData['idempotencyKey'];
       snapshot: DeliveryAddressSnapshot;
+      /** WhatsApp ordering: how the order is paid. Absent for every other order. */
+      waPaymentMethod?: WaPaymentMethod;
     },
     authorization: string,
     opts: { clearCart: boolean; customerNotice: boolean },
@@ -1170,6 +1182,18 @@ export class OrderService {
     } = basket;
     const { customerId } = fields;
     const { voucherCode } = settled;
+    /*
+     * Set when the order coming back is the one an EARLIER attempt with this key placed (a
+     * double-tapped Bayar, or n8n retrying a WhatsApp place). That attempt already ran the promo
+     * audit, the notes, the favourite depot and the depot's "pesanan baru": running them again
+     * sent the depot two alerts for one order.
+     */
+    let replayed = false;
+    const replay = async (): Promise<OrderRecord | null> => {
+      const winner = await this.findReplay(customerId, fields.idempotencyKey);
+      if (winner) replayed = true;
+      return winner;
+    };
 
     const { order, gifts: keptGifts } = await this.reserveThenCreateWithGifts(
       depot.id,
@@ -1188,6 +1212,7 @@ export class OrderService {
         taxPercent: settled.taxPercent,
         idempotencyKey: fields.idempotencyKey,
         isPickup: pickup,
+        ...(fields.waPaymentMethod ? { waPaymentMethod: fields.waPaymentMethod } : {}),
         ...fields.snapshot,
         items,
       },
@@ -1218,7 +1243,9 @@ export class OrderService {
               ),
           }
         : undefined,
+      replay,
     );
+    if (replayed) return order;
     // Item 5 fase 1: fire-and-forget audit record, same pattern as every other fail-open
     // call on this path (notify, claimFavoriteDepot). The price was already locked in by
     // the quote in `priceBasket` — this call can never change what the customer was charged. Sends
@@ -1317,7 +1344,7 @@ export class OrderService {
    * `tieredProductIds` is the same exclusion, per line rather than as a total — which the
    * SOP flat galon price needs, because it reprices each galon line individually.
    */
-  private async priceLines(
+  async priceLines(
     depotId: string,
     lines: { productId: string; quantity: number }[],
   ): Promise<{
@@ -3884,6 +3911,41 @@ export class OrderService {
     /** A wrong input being undone: never an order a courier has, or has had. */
     onlyBeforeCourier = false,
   ): Promise<OrderRecord> {
+    return this.transitionStatus(
+      true,
+      orderId,
+      to,
+      changedBy,
+      note,
+      authorization,
+      driverName,
+      driverPhone,
+      estimatedArrivalAt,
+      driverId,
+      holdRefund,
+      onlyBeforeCourier,
+    );
+  }
+
+  /**
+   * `updateStatus` itself. `waGate` false is for `confirmPaid` alone: payment-service calls it
+   * BECAUSE the payment is PAID, and asking payment-service back from inside that call is the
+   * one place the gate could only get in the way.
+   */
+  private async transitionStatus(
+    waGate: boolean,
+    orderId: string,
+    to: OrderStatus,
+    changedBy: string,
+    note?: string,
+    authorization = '',
+    driverName?: string,
+    driverPhone?: string,
+    estimatedArrivalAt?: string,
+    driverId?: string,
+    holdRefund = false,
+    onlyBeforeCourier = false,
+  ): Promise<OrderRecord> {
     const order = await this.getAny(orderId);
     if (!canTransitionFor(order.isPickup, order.status, to)) {
       // A live pick-up has no courier, so a courier step (or COMPLETED, which only the handover
@@ -3907,6 +3969,9 @@ export class OrderService {
     // preparing and everything after the order is out for delivery stay open.
     if (HOLD_BLOCKED_STATUSES.has(to) && order.depotId && (await this.depotIsHeld(order.depotId))) {
       throw new DepotOnHoldError();
+    }
+    if (waGate && order.waPaymentMethod && order.status === OrderStatus.CREATED && to === OrderStatus.CONFIRMED) {
+      await this.waAcceptGate(order.id, order.waPaymentMethod);
     }
     // K2.3: staff and delivery-service cancel through here too. The reversal is owed through
     // the outbox, written with the status (see `cancel()` for why it no longer runs first).
@@ -4044,7 +4109,33 @@ export class OrderService {
     if (order.status !== OrderStatus.CREATED) {
       return order;
     }
-    return this.updateStatus(orderId, OrderStatus.CONFIRMED, changedBy);
+    return this.transitionStatus(false, orderId, OrderStatus.CONFIRMED, changedBy);
+  }
+
+  /**
+   * WhatsApp ordering: a depot accepts a WhatsApp order only with its payment in place. A cash
+   * order needs its PENDING CASH row, because that row is what tells the courier to collect and
+   * what the courier's deposit counts; it is created here if placing the order could not. A QRIS
+   * order needs its payment PAID: accepted unpaid, the courier would deliver without collecting,
+   * since a QRIS order carries no cash to collect. Staff confirm the proof in Pembayaran, and that
+   * confirmation accepts the order (`confirmPaid`, which skips this gate).
+   *
+   * ponytail: the consent is not retried here (the plan's step 4): the gate does not know the
+   * buyer's WhatsApp number. A consent that failed at place only means no status updates for that
+   * order, the safe direction; the replay of the place call retries it.
+   */
+  private async waAcceptGate(orderId: string, method: WaPaymentMethod): Promise<void> {
+    let payment: { method: string; status: string };
+    try {
+      if (!this.waPayment) throw new Error('WhatsApp payment port not wired');
+      payment = await this.waPayment.ensure(orderId, method);
+    } catch (err) {
+      this.logger.warn(`WA order ${orderId}: payment not readable at accept: ${(err as Error).message}`);
+      throw new WaPaymentUnreadableError();
+    }
+    const paid = payment.status === 'PAID';
+    const cashOwed = method === 'CASH' && payment.method === 'CASH' && payment.status === 'PENDING';
+    if (!paid && !cashOwed) throw new WaQrisNotConfirmedError();
   }
 
   /**

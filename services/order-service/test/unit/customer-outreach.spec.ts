@@ -28,6 +28,7 @@ const row = (over: Partial<StatusOrderRow> = {}): StatusOrderRow => ({
   depotId: 'd1',
   deliveryWindow: '09:00-12:00',
   scheduledFor: new Date('2026-11-25T02:00:00.000Z'),
+  waPaymentMethod: null,
   items: [{ productName: 'Galon 19L', quantity: 2 }],
   ...over,
 });
@@ -66,7 +67,7 @@ const build = (
 describe('CustomerOutreachService.statusByPhone (HD-18)', () => {
   it('answers running orders then recent ones with payment, depot and WIB times, and nothing personal', async () => {
     const { service, repo } = build({
-      repo: { statusOrders: jest.fn().mockResolvedValue({ running: [row()], recent: [row({ id: 'o2', status: 'COMPLETED', depotId: null, scheduledFor: null })] }) },
+      repo: { statusOrders: jest.fn().mockResolvedValue({ running: [row()], recent: [row({ id: 'o2', status: 'COMPLETED', depotId: null, scheduledFor: null, waPaymentMethod: 'QRIS' })] }) },
       payments: async () => new Map([['o1', { orderId: 'o1', method: 'QRIS', status: 'PAID', hasProof: false }]]),
     });
     const out = await service.statusByPhone('0812');
@@ -83,8 +84,9 @@ describe('CustomerOutreachService.statusByPhone (HD-18)', () => {
       depot: 'Depot Pekayon',
       deliveryWindow: '09:00-12:00',
       scheduledFor: '2026-11-25 09:00',
+      waPaymentMethod: null,
     });
-    expect(out.orders[1]).toMatchObject({ paymentStatus: null, paymentMethod: null, depot: null, scheduledFor: null });
+    expect(out.orders[1]).toMatchObject({ paymentStatus: null, paymentMethod: null, depot: null, scheduledFor: null, waPaymentMethod: 'QRIS' });
     const keys = JSON.stringify(out);
     for (const secret of ['address', 'recipient', 'driver', 'phone', 'customerId']) expect(keys.toLowerCase()).not.toContain(secret);
   });
@@ -211,9 +213,37 @@ describe('CustomerOutreachService reminders (HD-18)', () => {
 describe('controllers (HD-18)', () => {
   it('the machine route answers the service result for the number in the body', async () => {
     const { service } = build();
-    const ctrl = new MachineOrdersController(service);
+    const ctrl = new MachineOrdersController(service, {} as never);
     const out = await ctrl.byPhone({ msisdn: '0812' });
     expect(out.orders).toHaveLength(1);
+  });
+
+  it('the WhatsApp routes hand the body to the WhatsApp order service, placeBy as a date', async () => {
+    const wa = {
+      catalogFor: jest.fn().mockResolvedValue({ kind: 'CATALOG' }),
+      quote: jest.fn().mockResolvedValue({ kind: 'QUOTE' }),
+      place: jest.fn().mockResolvedValue({ kind: 'PLACED' }),
+      cancel: jest.fn().mockResolvedValue({ kind: 'CANCELLED' }),
+    };
+    const ctrl = new MachineOrdersController({} as never, wa as never);
+    const customer = { msisdn: '6281234567890' };
+    await ctrl.waCatalog({ customer });
+    expect(wa.catalogFor).toHaveBeenCalledWith(customer);
+    await ctrl.waQuote({ customer, mode: 'REPEAT' });
+    expect(wa.quote).toHaveBeenCalledWith({ customer, mode: 'REPEAT' });
+    const body = {
+      customer,
+      mode: 'REPEAT' as const,
+      quoteId: 'q1',
+      placeBy: '2026-12-24T03:02:00.000Z',
+      method: 'CASH' as const,
+      expectedTotal: 40000,
+      expectedDelivery: 'ASAP',
+    };
+    await ctrl.waPlace(body);
+    expect(wa.place).toHaveBeenCalledWith({ ...body, placeBy: new Date('2026-12-24T03:02:00.000Z') });
+    await ctrl.waCancel({ orderNumber: 'HM-1', customer });
+    expect(wa.cancel).toHaveBeenCalledWith('HM-1', '6281234567890');
   });
 
   it('the internal routes turn the dto into dates', async () => {

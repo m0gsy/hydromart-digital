@@ -37,6 +37,13 @@ export class MachineOrderDto {
   deliveryWindow!: string | null;
   @ApiProperty({ nullable: true, type: String, example: '2026-11-26 09:00', description: 'The booked slot start, WIB.' })
   scheduledFor!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    enum: ['CASH', 'QRIS'],
+    description: 'How a WhatsApp order is paid; null for an order placed anywhere else (app, counter, subscription).',
+  })
+  waPaymentMethod!: string | null;
 }
 
 export class MachineOrdersResultDto {

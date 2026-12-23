@@ -746,3 +746,30 @@ export class ReportRangeTooLargeError extends DomainError {
     super(`This range covers more than ${maxOrders} orders. Narrow the date range.`);
   }
 }
+
+/** WhatsApp ordering: the accept gate could not make sure the order has its payment. Retrying is worth it. */
+export class WaPaymentUnreadableError extends DomainError {
+  readonly code = 'ORDER_WA_PAYMENT_UNREADABLE';
+  readonly status = HTTP_STATUS.SERVICE_UNAVAILABLE;
+  constructor() {
+    super('Pembayaran pesanan WA belum tercatat, coba lagi sebentar.');
+  }
+}
+
+/** WhatsApp ordering: a QRIS order is accepted once staff confirm its payment, not before. */
+export class WaQrisNotConfirmedError extends DomainError {
+  readonly code = 'ORDER_WA_QRIS_NOT_CONFIRMED';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('QRIS belum dikonfirmasi. Buka menu Pembayaran untuk cek bukti bayar.');
+  }
+}
+
+/** WhatsApp ordering: a service the order needs did not answer. n8n retries, then raises its alarm. */
+export class WaOrderDependencyError extends DomainError {
+  readonly code = 'ORDER_WA_DEPENDENCY_UNAVAILABLE';
+  readonly status = HTTP_STATUS.SERVICE_UNAVAILABLE;
+  constructor(what: string) {
+    super(`Sistem sedang sibuk (${what}), coba lagi beberapa menit.`);
+  }
+}

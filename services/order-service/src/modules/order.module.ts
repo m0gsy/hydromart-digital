@@ -82,6 +82,8 @@ import {
   PaymentsOfOrdersHttpAdapter,
 } from '../infrastructure/http/outreach-lookups.http.adapter';
 import { OrderAuditSink } from '../infrastructure/http/order-audit.sink';
+import { WaOrderService } from '../application/services/wa-order.service';
+import { WaConsentHttpAdapter, WaPaymentHttpAdapter } from '../infrastructure/http/wa-order.http.adapter';
 import { CustomerRemindersInternalController, MachineOrdersController } from './customer-outreach.controller';
 
 const providers: Provider[] = [
@@ -111,6 +113,11 @@ const providers: Provider[] = [
   { provide: CUSTOMER_OUTREACH_REPOSITORY, useClass: CustomerOutreachPrismaRepository },
   { provide: ORDER_TOKENS.AccountByPhone, useClass: AccountByPhoneHttpAdapter },
   { provide: ORDER_TOKENS.PaymentsOfOrders, useClass: PaymentsOfOrdersHttpAdapter },
+  // WhatsApp ordering (HD-3): the order routes for number 2's bot, and the payment and consent
+  // records they make. WaPayment is also the accept gate's (OrderService).
+  WaOrderService,
+  { provide: ORDER_TOKENS.WaPayment, useClass: WaPaymentHttpAdapter },
+  { provide: ORDER_TOKENS.WaConsent, useClass: WaConsentHttpAdapter },
   { provide: AUDIT_MUTATION_SINK, useClass: OrderAuditSink },
   { provide: ORDER_TOKENS.AiCustomerRepository, useClass: AiCustomerPrismaRepository },
   { provide: ORDER_TOKENS.SalesImportRepository, useClass: SalesImportPrismaRepository },

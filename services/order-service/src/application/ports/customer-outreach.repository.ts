@@ -10,6 +10,8 @@ export interface StatusOrderRow {
   depotId: string | null;
   deliveryWindow: string | null;
   scheduledFor: Date | null;
+  /** WhatsApp ordering: CASH or QRIS for an order placed over WhatsApp, null for any other. */
+  waPaymentMethod: string | null;
   items: { productName: string; quantity: number }[];
 }
 

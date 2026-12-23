@@ -90,6 +90,7 @@ export class CustomerOutreachService {
         depot: (r.depotId && depotName.get(r.depotId)) || null,
         deliveryWindow: r.deliveryWindow,
         scheduledFor: r.scheduledFor ? wib(r.scheduledFor) : null,
+        waPaymentMethod: r.waPaymentMethod,
       })),
     };
   }
