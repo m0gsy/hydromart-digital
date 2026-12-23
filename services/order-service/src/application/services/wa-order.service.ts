@@ -7,7 +7,6 @@ import { OrderConfigService } from '../../config/order-config.service';
 import {
   BelowMinimumOrderError,
   CatalogUnavailableError,
-  DepotOnHoldError,
   InsufficientStockError,
   OrderNotCancellableError,
   OutOfServiceAreaError,
@@ -195,7 +194,7 @@ export class WaOrderService {
     const account = await this.account(customer.msisdn);
     if (account.customerId && !account.orderable) return { kind: 'ACCOUNT_BLOCKED' };
     if (!customer.location) return { kind: 'NEED_LOCATION' };
-    const found = await this.depotFor(this.newSnapshot(customer), now);
+    const found = await this.depotFor(this.newSnapshot(customer, customer.location), now);
     if ('kind' in found) return found;
     const products = await this.catalog.listActive(CATALOG_SIZE).catch(() => {
       throw new CatalogUnavailableError();
@@ -350,7 +349,7 @@ export class WaOrderService {
     return (await this.orders.search({ customerId, isWalkIn: false, page: 1, limit: RECENT_ORDERS })).items;
   }
 
-  private newSnapshot(customer: WaCustomer): DeliveryAddressSnapshot {
+  private newSnapshot(customer: WaCustomer, pin: { lat: number; lng: number }): DeliveryAddressSnapshot {
     return {
       recipientName: customer.name?.trim() || WA_RECIPIENT_FALLBACK,
       phone: customer.msisdn,
@@ -359,8 +358,8 @@ export class WaOrderService {
       city: '',
       province: null,
       postalCode: null,
-      latitude: customer.location?.lat ?? null,
-      longitude: customer.location?.lng ?? null,
+      latitude: pin.lat,
+      longitude: pin.lng,
       notes: customer.landmark?.trim() || null,
     };
   }
@@ -425,7 +424,7 @@ export class WaOrderService {
       if (!input.customer.location) return { kind: 'NEED_LOCATION' };
       if (!input.productId || !input.quantity) throw new BadRequestException('productId dan quantity wajib untuk mode NEW.');
       lines = [{ productId: input.productId, quantity: input.quantity }];
-      snapshot = this.newSnapshot(input.customer);
+      snapshot = this.newSnapshot(input.customer, input.customer.location);
     }
 
     const found = await this.depotFor(snapshot, now);
@@ -458,9 +457,9 @@ export class WaOrderService {
         authorization: '',
       });
     } catch (error) {
-      if (error instanceof BelowMinimumOrderError) return { kind: 'BELOW_MINIMUM', minimum: depot.minOrderAmount ?? 0 };
+      // Thrown only for a depot that has a minimum. (A held depot never gets here: depotFor refused it.)
+      if (error instanceof BelowMinimumOrderError) return { kind: 'BELOW_MINIMUM', minimum: depot.minOrderAmount as number };
       if (error instanceof ProductUnavailableError) return { kind: 'PRODUCT_UNAVAILABLE' };
-      if (error instanceof DepotOnHoldError) return { kind: 'DEPOT_ON_HOLD' };
       throw error;
     }
 

@@ -373,6 +373,44 @@ describe('WaOrderService.quote', () => {
   });
 });
 
+describe('WaOrderService edges', () => {
+  it('a depot with no name or city still prices; the address takes an empty city', async () => {
+    const h = build();
+    h.depots.depots = [{ ...depot, name: undefined, city: undefined }];
+    expect(await h.wa.catalogFor({ msisdn: MSISDN, location: PIN })).toMatchObject({ kind: 'CATALOG', depot: { name: '' } });
+    expect(await h.wa.quote(newQuote(h))).toMatchObject({ kind: 'QUOTE', depot: { name: '' } });
+    await placeFromQuote(h);
+    expect(h.orders.rows[0].city).toBe('');
+  });
+
+  it('REPEAT of an order that was all free lines is NO_PREVIOUS_ORDER', async () => {
+    const h = build();
+    await seedOrder(h, {
+      items: [{ productId: h.galon, productName: 'G', sku: 'A', unit: 'G', volumeMl: 19000, isGallon: true, unitPrice: 0, quantity: 1, lineTotal: 0 }],
+    });
+    expect(await h.wa.quote({ mode: 'REPEAT', customer: { msisdn: MSISDN } })).toEqual({ kind: 'NO_PREVIOUS_ORDER' });
+  });
+
+  it('offers cash with no flag reader wired (all flags on)', async () => {
+    const h = build();
+    const bare = new WaOrderService(
+      h.orderService,
+      h.orders,
+      h.accounts,
+      h.customers,
+      h.catalog,
+      h.reseller,
+      h.membership,
+      h.payments,
+      h.waPayment,
+      h.consent,
+      buildTestConfig({ ORDER_WA_ORDER: '1' }),
+    );
+    h.depots.depots = [{ ...depot, acceptsQris: false }];
+    expect(await bare.quote(newQuote(h))).toMatchObject({ kind: 'QUOTE', methods: ['CASH'] });
+  });
+});
+
 describe('WaOrderService.catalogFor', () => {
   it("lists the nearest depot's active products at its own price", async () => {
     const h = build();
@@ -486,6 +524,46 @@ describe('WaOrderService.place', () => {
     const lost = build();
     lost.accountMap.delete(MSISDN);
     await expect(placeFromQuote(lost)).rejects.toBeInstanceOf(WaOrderDependencyError);
+  });
+
+  it('refuses a blocked account and a depot that closed since the summary, writing nothing', async () => {
+    const h = build();
+    const now = new Date();
+    const input = newQuote(h);
+    const q = await h.wa.quote(input, now);
+    if (q.kind !== 'QUOTE') throw new Error(q.kind);
+    const place = { ...input, quoteId: randomUUID(), placeBy: new Date(now.getTime() + 60_000), method: 'CASH' as const, expectedTotal: q.total, expectedDelivery: 'ASAP' };
+    h.accountMap.set(MSISDN, { customerId: h.customerId, orderable: false });
+    expect(await h.wa.place(place, now)).toEqual({ kind: 'ACCOUNT_BLOCKED' });
+    h.accountMap.set(MSISDN, { customerId: h.customerId, orderable: true });
+    h.depots.depots = [{ ...depot, operatingHours: {} }];
+    expect(await h.wa.place(place, now)).toEqual({ kind: 'DEPOT_CLOSED' });
+    expect(h.orders.rows).toHaveLength(0);
+  });
+
+  it('registers a new number with no profile name as nobody named, and survives terms not recorded', async () => {
+    const h = build();
+    h.accountMap.delete(MSISDN);
+    jest.spyOn(h.customers, 'resolveByPhone').mockImplementation(async (phone) => {
+      h.accountMap.set(phone, { customerId: 'fresh', orderable: true });
+      return 'fresh';
+    });
+    h.consent.recordTerms.mockRejectedValueOnce(new Error('auth down'));
+    const input = { ...newQuote(h), customer: { ...newQuote(h).customer, name: '  ' } };
+    const q = await h.wa.quote(input);
+    if (q.kind !== 'QUOTE') throw new Error(q.kind);
+    const out = await h.wa.place({ ...input, quoteId: randomUUID(), placeBy: new Date(Date.now() + 60_000), method: 'CASH', expectedTotal: q.total, expectedDelivery: 'ASAP' });
+    expect(out).toMatchObject({ kind: 'PLACED', updates: 'RECORDED' });
+    expect(h.customers.resolveByPhone).toHaveBeenCalledWith(MSISDN, null, null);
+    expect(h.orders.rows[0].recipientName).toBe('Pelanggan WhatsApp');
+  });
+
+  it('a replay of an order stored without a method answers the tapped one', async () => {
+    const h = build();
+    const quoteId = randomUUID();
+    await seedOrder(h, { status: OrderStatus.CREATED, idempotencyKey: `wa:${quoteId}` });
+    const out = await h.wa.place({ ...newQuote(h), quoteId, placeBy: new Date(Date.now() + 60_000), method: 'QRIS', expectedTotal: 1, expectedDelivery: 'ASAP' });
+    expect(out).toMatchObject({ kind: 'PLACED', method: 'QRIS' });
   });
 
   it('turns a stock shortfall into PRODUCT_UNAVAILABLE and STOP into updates STOPPED', async () => {
@@ -613,6 +691,21 @@ describe('accept gate (OrderService.updateStatus)', () => {
     h.payState.error = null;
     h.payState.status = 'PAID';
     expect((await h.orderService.updateStatus(order.id, OrderStatus.CONFIRMED, 'staff')).status).toBe(OrderStatus.CONFIRMED);
+  });
+
+  it('refuses a cash order whose active payment is not its CASH row', async () => {
+    const h = build();
+    await placeFromQuote(h);
+    h.waPayment.ensure.mockResolvedValueOnce({ method: 'QRIS', status: 'PENDING' });
+    await expect(h.orderService.updateStatus(h.orders.rows[0].id, OrderStatus.CONFIRMED, 'staff')).rejects.toBeInstanceOf(WaQrisNotConfirmedError);
+  });
+
+  it('a WhatsApp order the depot cancels needs no payment check', async () => {
+    const h = build();
+    await placeFromQuote(h, { method: 'QRIS' });
+    h.waPayment.ensure.mockClear();
+    expect((await h.orderService.updateStatus(h.orders.rows[0].id, OrderStatus.CANCELLED, 'staff')).status).toBe(OrderStatus.CANCELLED);
+    expect(h.waPayment.ensure).not.toHaveBeenCalled();
   });
 
   it('confirmPaid never calls payment-service back', async () => {
