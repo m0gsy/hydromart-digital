@@ -540,10 +540,16 @@ loopback only.
   it to n8n's entry in `aiweb-secrets.sh` (never to the AI web's own token: the AI web holds no order scope), one
   release later because auth-service refuses a scope it does not know at boot.
   **Off until switched on per depot:** the depot setting `waOrder` (env default `ORDER_WA_ORDER`, `0`) must be `1`
-  before any quote is priced; every other depot answers `DEPOT_NOT_ENABLED`. Pilot: Jatiwaringin only. Do not
-  switch it on before HD-4 is live: until then a WhatsApp buyer has nowhere to pay a QRIS order or send its proof,
-  so the order waits at the accept gate until the abandon sweep cancels it. The depot also needs its opening
-  hours filled in: a depot with none answers `DEPOT_CLOSED` to WhatsApp.
+  before any quote is priced; every other depot answers `DEPOT_NOT_ENABLED`. Pilot: Jatiwaringin only. A QRIS
+  buyer pays and sends the proof on the order's tracking link (HD-4); a rollback below HD-4 with a depot still on
+  would leave a QRIS order waiting at the accept gate until the abandon sweep cancels it, so set `waOrder` back to
+  0 first. The depot also needs its opening hours filled in: a depot with none answers `DEPOT_CLOSED` to WhatsApp.
+  **Rolling back the AI web pin (HD-7, hydromart-ai af10e1f):** the migration `20261224100000_wa2_order_draft` only
+  adds nullable columns to `wa_menu_sessions`, so an older pin runs on it unchanged. But only the new code empties a
+  draft: a draft holds the customer's pin, address and the ids of the messages that carried them, and the 6-hourly
+  sweep (`purgeDrafts`) clears every draft past its 15-minute expiry and empties those messages. So when ordering has
+  been on, first blank `AIWEB_WA2_ORDER_ENABLED` (env-set, deploy), let one sweep run after the last draft expired,
+  then roll the pin back.
   **Schema:** `orders.waPaymentMethod` (`CASH`/`QRIS`, NULL = not a WhatsApp order) came one release earlier
   (HD-3a, `20261223210000_order_wa_payment_method`). Roll this code back before that migration's `rollback.sql`,
   or every order query fails (P2022).
