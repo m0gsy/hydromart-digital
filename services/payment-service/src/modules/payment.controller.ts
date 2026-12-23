@@ -12,6 +12,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Req,
   ServiceUnavailableException,
   UploadedFile,
   UseFilters,
@@ -19,6 +20,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiConsumes,
@@ -44,6 +46,7 @@ import { StoragePort } from '../application/ports/storage.port';
 import { proofKeyFromUrl } from '../domain/payment-proof';
 import { PaymentProofRetentionService } from '../application/services/payment-proof-retention.service';
 import { MulterExceptionFilter } from './multer-exception.filter';
+import { TrackedOrderGuard, TrackedRequest } from './tracked-order.guard';
 
 import {
   PaymentExpirySweepResult,
@@ -69,6 +72,7 @@ import {
   DepotCashQueryDto,
   VoidForOrderDto,
   PaymentForWaOrderDto,
+  TrackedProofResponseDto,
   InitiatePaymentDto,
   ListPaymentsQueryDto,
   PaymentsForOrdersDto,
@@ -111,6 +115,21 @@ import {
 
 /** A transfer receipt photographed on a phone. Same ceiling the PoD upload uses. */
 const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+
+type ProofExt = Exclude<NonNullable<ReturnType<typeof sniffFileType>>, 'pdf'>;
+
+/**
+ * H-20: `file.mimetype` is whatever the client typed into the multipart part. Trust the bytes:
+ * the bucket serves what lands there straight back to a browser, so an .html or an .svg wearing
+ * an image/jpeg label is a stored XSS aimed at the operator opening it.
+ */
+function proofExt(file: Express.Multer.File): ProofExt {
+  const sniffed = sniffFileType(file.buffer);
+  if (!sniffed || sniffed === 'pdf') {
+    throw new BadRequestException('unsupported file type (allowed: jpeg, png, webp)');
+  }
+  return sniffed;
+}
 
 /** PAY-1: long enough to open the receipt, short enough not to outlive the screen. */
 const PROOF_LINK_TTL_SECONDS = 15 * 60;
@@ -645,22 +664,65 @@ export class PaymentController {
     // Ownership first, before the bytes are even inspected: a stranger guessing payment ids
     // gets the same PaymentNotFound whatever they attach, so the route tells them nothing
     // about which ids exist — and never spends work on a request it will refuse.
-    await this.payments.getForCustomer(user.sub, id);
-    // H-20: `file.mimetype` is whatever the client typed into the multipart part. Trust the
-    // bytes — the bucket serves what lands there straight back to a browser, so an .html or
-    // an .svg wearing an image/jpeg label is a stored XSS aimed at the operator opening it.
-    const sniffed = sniffFileType(file.buffer);
-    const ext = sniffed && sniffed !== 'pdf' ? sniffed : undefined;
-    if (!ext) {
-      throw new BadRequestException('unsupported file type (allowed: jpeg, png, webp)');
+    const payment = await this.payments.getForCustomer(user.sub, id);
+    const ext = proofExt(file);
+    // HD-4 (PAY-5 bug): the first receipt wins (`attachProofIfFirst`), so a second upload never
+    // replaced the first: it used to delete the receipt the row still named and leave the new
+    // file pointing nowhere. A payment with a receipt now stores nothing more.
+    if (payment.proofUrl) return payment;
+    const url = await this.putProof(file, ext);
+    const updated = await this.payments.attachProof(user.sub, id, url);
+    if (updated.proofUrl !== url) await this.discardProof(url);
+    return updated;
+  }
+
+  /**
+   * HD-4 · a WhatsApp QRIS order's receipt, sent from its tracking link without login: the link
+   * token is the credential, as on order-service's `orders/track/:token`. TrackedOrderGuard reads
+   * the order before the upload is buffered. Nothing is written to the bucket unless the receipt
+   * has a payment to go on that holds none yet, and one that loses the race to another receipt
+   * is deleted again (the first receipt wins).
+   *
+   * ponytail: throttled per client only. A per-link limit would add nothing: a link takes one
+   * receipt, and every later upload is answered without storing anything.
+   */
+  @ApiOkResponse({ type: TrackedProofResponseDto })
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseGuards(TrackedOrderGuard)
+  @Post('track/:token/proof')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Upload the receipt of a WhatsApp QRIS order from its tracking link' })
+  @ApiConsumes('multipart/form-data')
+  @UseFilters(MulterExceptionFilter)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PROOF_BYTES } }))
+  async uploadTrackedProof(
+    @Req() req: TrackedRequest,
+    @UploadedFile() file?: Express.Multer.File,
+  ): Promise<{ outcome: 'SENT' | 'KEPT_CANCELLED' }> {
+    if (!file) {
+      throw new BadRequestException('file is required');
     }
-    let url: string;
+    const ext = proofExt(file);
+    const order = req.trackedOrder!;
+    const payment = await this.payments.trackedProofPayment(order);
+    const outcome = order.status === 'CANCELLED' ? 'KEPT_CANCELLED' : 'SENT';
+    if (payment.proofUrl) return { outcome };
+    const url = await this.putProof(file, ext);
+    if (!(await this.payments.attachTrackedProof(order, payment.id, url))) {
+      await this.discardProof(url);
+    }
+    return { outcome };
+  }
+
+  private async putProof(file: Express.Multer.File, ext: ProofExt): Promise<string> {
     try {
-      ({ url } = await this.storage.put({
+      const { url } = await this.storage.put({
         body: file.buffer,
         contentType: SNIFFED_MIME[ext],
         ext,
-      }));
+      });
+      return url;
     } catch (error) {
       this.logger.error(`Payment proof upload failed: ${(error as Error).message}`);
       // 503, not 500: the customer did nothing wrong and retrying in a moment works.
@@ -668,20 +730,17 @@ export class PaymentController {
         'Penyimpanan bukti bayar sedang tidak tersedia. Coba lagi sebentar lagi.',
       );
     }
-    const previous = (await this.payments.getForCustomer(user.sub, id)).proofUrl;
-    const updated = await this.payments.attachProof(user.sub, id, url);
-    // PAY-5: a replaced receipt is somebody's banking screen with nothing pointing at it.
-    // The row now names the new one, so the old object goes; a refusal from the bucket is
-    // logged rather than turning a successful upload into an error.
-    const oldKey = previous && previous !== url ? proofKeyFromUrl(previous) : null;
-    if (oldKey) {
-      await this.storage
-        .remove(oldKey)
-        .catch((error: Error) =>
-          this.logger.error(`Old payment proof ${oldKey} left behind: ${error.message}`),
-        );
-    }
-    return updated;
+  }
+
+  /** A receipt that lost the first-receipt-wins race is nobody's evidence; a refused delete is only logged. */
+  private async discardProof(url: string): Promise<void> {
+    const key = proofKeyFromUrl(url);
+    if (!key) return;
+    await this.storage
+      .remove(key)
+      .catch((error: Error) =>
+        this.logger.error(`Unattached payment proof ${key} left behind: ${error.message}`),
+      );
   }
 
   /*

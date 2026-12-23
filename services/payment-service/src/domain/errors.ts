@@ -222,3 +222,28 @@ export class InvalidWebhookSignatureError extends DomainError {
     super('Invalid webhook signature.');
   }
 }
+
+/** HD-4: a receipt sent from the tracking link of a WhatsApp order whose payment is already confirmed. */
+export class TrackedOrderPaidError extends DomainError {
+  readonly code = 'TRACKED_ORDER_PAID';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('Pembayaran pesanan ini sudah dikonfirmasi depot.');
+  }
+}
+
+/**
+ * HD-4: a receipt sent from the tracking link of an order that no longer waits for its money
+ * (accepted, on its way, done), or of a cancelled one that never had a payment to keep it on.
+ */
+export class TrackedOrderNotPayableError extends DomainError {
+  readonly code = 'TRACKED_ORDER_NOT_PAYABLE';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor(cancelled: boolean) {
+    super(
+      cancelled
+        ? 'Pesanan sudah dibatalkan. Kalau sudah terlanjur bayar, balas chat WhatsApp Hydromart dan ketik 4 untuk CS.'
+        : 'Pesanan ini tidak lagi menunggu pembayaran.',
+    );
+  }
+}

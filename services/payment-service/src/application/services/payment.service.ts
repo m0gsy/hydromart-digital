@@ -34,6 +34,8 @@ import {
   RefundOnCancelledOrderError,
   RefundOrderUnreadableError,
   WhatsAppOrderUnreadableError,
+  TrackedOrderNotPayableError,
+  TrackedOrderPaidError,
 } from '../../domain/errors';
 import {
   EXPIRABLE_PENDING_METHODS,
@@ -64,7 +66,9 @@ import {
   UnsettledMethodAggregate,
 } from '../ports/payment.repository';
 import { PaymentGatewayPort } from '../ports/payment-gateway.port';
-import { OrderCoordinationPort,
+import {
+  OrderCoordinationPort,
+  TrackedOrder,
   UnknownOrdersError,
 } from '../ports/order-coordination.port';
 import { CASHIER_SHIFT_PORT, CashierShiftPort } from '../ports/cashier-shift.port';
@@ -315,6 +319,37 @@ export class PaymentService {
       }
       throw error;
     }
+  }
+
+  /**
+   * HD-4: the payment a receipt from a WhatsApp QRIS order's tracking link belongs to, decided
+   * before anything is stored. CREATED: the order's active QRIS payment (opened if the last one
+   * failed or none was ever recorded), refused once PAID. CANCELLED: the latest payment, kept as
+   * evidence for the refund. Any other status no longer waits for money.
+   */
+  async trackedProofPayment(order: TrackedOrder): Promise<PaymentRecord> {
+    if (order.status === 'CREATED') {
+      const payment = await this.ensureForWhatsAppOrder(order.orderId, 'QRIS');
+      if (payment.status === PaymentStatus.PAID) throw new TrackedOrderPaidError();
+      return payment;
+    }
+    if (order.status === 'CANCELLED') {
+      const [latest] = await this.payments.findByOrderIds([order.orderId]);
+      if (latest) return latest;
+    }
+    throw new TrackedOrderNotPayableError(order.status === 'CANCELLED');
+  }
+
+  /**
+   * HD-4: attach a tracking-link receipt (the first one wins) and tell the depot when it landed,
+   * also on a cancelled order: there it is money to give back. False when another receipt won.
+   */
+  async attachTrackedProof(order: TrackedOrder, paymentId: string, proofUrl: string): Promise<boolean> {
+    const { record, attached } = await this.payments.attachProofIfFirst(paymentId, proofUrl);
+    if (attached) {
+      await this.orderCoordination.notifyPaymentEvent(order.orderId, 'PROOF_UPLOADED', record.amount);
+    }
+    return attached;
   }
 
   /**

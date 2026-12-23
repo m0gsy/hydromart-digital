@@ -57,7 +57,7 @@ export class StaffInitiatePaymentDto extends InitiatePaymentDto {
   depotId?: string;
 }
 
-/** Counter void: reverse whatever payment the order has, named by the order. */
+/** WhatsApp ordering: order-service asks for a WhatsApp order's active payment. */
 export class PaymentForWaOrderDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
@@ -68,6 +68,17 @@ export class PaymentForWaOrderDto {
   method!: 'CASH' | 'QRIS';
 }
 
+/** HD-4: what a receipt from a tracking link came to. */
+export class TrackedProofResponseDto {
+  @ApiProperty({
+    enum: ['SENT', 'KEPT_CANCELLED'],
+    description:
+      'SENT: the receipt waits for the depot to confirm. KEPT_CANCELLED: the order was cancelled; the receipt is kept for the refund.',
+  })
+  outcome!: 'SENT' | 'KEPT_CANCELLED';
+}
+
+/** Counter void: reverse whatever payment the order has, named by the order. */
 export class VoidForOrderDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()

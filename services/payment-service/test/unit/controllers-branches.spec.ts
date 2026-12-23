@@ -467,27 +467,40 @@ describe('PaymentController', () => {
 
     it('stores the receipt and attaches it to the payment', async () => {
       storage.put.mockResolvedValueOnce({ url: 'https://cdn/payment-proof/a.png', key: 'k' });
+      svc.attachProof.mockResolvedValueOnce({ proofUrl: 'https://cdn/payment-proof/a.png' });
       await controller.uploadProof(user, id, { buffer: png } as never);
       expect(svc.attachProof).toHaveBeenCalledWith('cust-1', id, 'https://cdn/payment-proof/a.png');
       // First receipt: nothing to clean up.
       expect(storage.remove).not.toHaveBeenCalled();
     });
 
-    // PAY-5: a replaced receipt is deleted, and a bucket refusing the delete does not
-    // turn the successful upload into an error.
-    it('deletes the receipt it replaces, and survives a refused delete', async () => {
+    // HD-4 (PAY-5 bug): the first receipt wins, so a second upload stores nothing, and one that
+    // lost a race deletes its OWN file, never the receipt the row still names.
+    it('stores nothing when the payment already holds a receipt', async () => {
       svc.getForCustomer.mockResolvedValue({ proofUrl: 'https://cdn/payment-proof/old.png' });
+      await expect(controller.uploadProof(user, id, { buffer: png } as never)).resolves.toEqual({
+        proofUrl: 'https://cdn/payment-proof/old.png',
+      });
+      expect(storage.put).not.toHaveBeenCalled();
+      expect(svc.attachProof).not.toHaveBeenCalled();
+      expect(storage.remove).not.toHaveBeenCalled();
+    });
+
+    it('deletes its own file when another receipt won the race, and survives a refused delete', async () => {
+      svc.getForCustomer.mockResolvedValue({ proofUrl: null });
+      svc.attachProof.mockResolvedValue({ proofUrl: 'https://cdn/payment-proof/winner.png' });
       storage.put.mockResolvedValue({ url: 'https://cdn/payment-proof/new.png', key: 'k' });
       await controller.uploadProof(user, id, { buffer: png } as never);
-      expect(storage.remove).toHaveBeenCalledWith('payment-proof/old.png');
+      expect(storage.remove).toHaveBeenCalledWith('payment-proof/new.png');
+      expect(storage.remove).not.toHaveBeenCalledWith('payment-proof/winner.png');
 
       storage.remove.mockRejectedValueOnce(new Error('denied'));
-      await expect(controller.uploadProof(user, id, { buffer: png } as never)).resolves.toBe(
-        'RESULT',
-      );
-      // An unrecognisable old value is left alone rather than guessed at.
+      await expect(controller.uploadProof(user, id, { buffer: png } as never)).resolves.toEqual({
+        proofUrl: 'https://cdn/payment-proof/winner.png',
+      });
+      // A URL the bucket did not hand out is left alone rather than guessed at.
       storage.remove.mockClear();
-      svc.getForCustomer.mockResolvedValue({ proofUrl: 'typed-by-hand' });
+      storage.put.mockResolvedValue({ url: 'typed-by-hand', key: 'k' });
       await controller.uploadProof(user, id, { buffer: png } as never);
       expect(storage.remove).not.toHaveBeenCalled();
     });
