@@ -15,9 +15,6 @@ import { WhatsAppConsentResultDto } from './dto/internal.dto';
  * @Public() bypasses the JWT guard; InternalAuthGuard (shared key) is then the sole, fail-closed auth.
  */
 @ApiTags('Internal')
-@Public()
-@UseGuards(InternalAuthGuard)
-@ApiSecurity('internal-key')
 @Controller({ path: 'auth/internal', version: '1' })
 export class InternalConsentController {
   constructor(
@@ -26,6 +23,9 @@ export class InternalConsentController {
   ) {}
 
   @ApiOkResponse({ type: WhatsAppConsentResultDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
   @Post('customers/:id/whatsapp-consent')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Record the Terms/Privacy a WhatsApp buyer accepted (internal service auth)' })
