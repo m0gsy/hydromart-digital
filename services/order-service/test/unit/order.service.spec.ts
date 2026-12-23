@@ -5418,15 +5418,12 @@ describe('OrderService', () => {
         expect((await service.publicTracking(order.trackingToken!)).waQris?.proofSent).toBe(true);
       });
 
-      it('still offers it after a FAILED payment (paying again opens a new one)', async () => {
+      it('still offers it after a FAILED payment, also one whose receipt staff rejected', async () => {
         const order = await waOrder();
-        paymentsOfOrders.rows.set(order.id, {
-          orderId: order.id,
-          method: 'QRIS',
-          status: 'FAILED',
-          hasProof: false,
-        });
-        expect((await service.publicTracking(order.trackingToken!)).waQris?.proofSent).toBe(false);
+        for (const hasProof of [false, true]) {
+          paymentsOfOrders.rows.set(order.id, { orderId: order.id, method: 'QRIS', status: 'FAILED', hasProof });
+          expect((await service.publicTracking(order.trackingToken!)).waQris?.proofSent).toBe(false);
+        }
       });
 
       it('is left off once paid, once accepted, for cash, for app orders and without a QRIS', async () => {

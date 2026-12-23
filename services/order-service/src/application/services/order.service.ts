@@ -2671,7 +2671,9 @@ export class OrderService {
         this.depotDirectory.qrisImageUrl(order.depotId),
       ]);
       if (latest?.status === 'PAID' || !qrisImageUrl) return undefined;
-      return { amount: order.total, qrisImageUrl, proofSent: latest?.hasProof === true };
+      // A receipt staff rejected (FAILED) is no receipt: the picker comes back for a new one.
+      const proofSent = latest?.status === 'PENDING' && latest.hasProof === true;
+      return { amount: order.total, qrisImageUrl, proofSent };
     } catch (error) {
       this.logger.warn(`QRIS card left off a tracking page: ${(error as Error).message}`);
       return undefined;
