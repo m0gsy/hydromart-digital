@@ -10,7 +10,7 @@ import { NotificationEvent } from './notification-event';
  * no consent), OTP (SMS) and every staff or ops event (bell, push, email).
  */
 export interface WaTemplateSpec {
-  /** Meta template name: lowercase and underscores only. */
+  /** Meta template name: lowercase letters, digits and underscores only. */
   name: string;
   language: 'id';
   category: 'UTILITY';
@@ -57,10 +57,12 @@ export const WA_TEMPLATE_SPECS = {
     params: ['name', 'orderNumber'],
   },
   [NotificationEvent.PAYMENT_FAILED]: {
-    name: 'hm_payment_failed',
+    // v2: a WhatsApp order has no app, so the reply says where else to pay (the tracking link) and how to get help.
+    // Meta must approve hm_payment_failed_v2 before this ships: until then a send by this name is refused.
+    name: 'hm_payment_failed_v2',
     language: 'id',
     category: 'UTILITY',
-    body: 'Halo {{1}}, pembayaran pesanan {{2}} belum berhasil ({{3}}). Silakan bayar ulang dari aplikasi.',
+    body: 'Halo {{1}}, pembayaran pesanan {{2}} belum berhasil ({{3}}). Silakan bayar ulang lewat aplikasi atau link pesanan, atau balas pesan ini bila butuh bantuan.',
     params: ['name', 'orderNumber', 'reason'],
   },
   [NotificationEvent.REFUND_PROCESSED]: {
