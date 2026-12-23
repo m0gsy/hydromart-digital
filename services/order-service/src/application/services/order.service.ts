@@ -126,12 +126,20 @@ import { CashierShiftPort } from '../ports/cashier-shift.port';
 import { PaymentReversalPort } from '../ports/payment-reversal.port';
 import { OrderPaymentRow, PaymentsOfOrdersPort } from '../ports/outreach-lookups.port';
 import { ForecastCoordinationPort } from '../ports/forecast-coordination.port';
-import { MembershipPort } from '../ports/membership.port';
-import { ResellerDiscountPort } from '../ports/reseller-discount.port';
+import { MembershipPort, MembershipRate } from '../ports/membership.port';
+import {
+  ResellerDiscount,
+  ResellerDiscountPort,
+  ResellerLookup,
+} from '../ports/reseller-discount.port';
 import { NotificationPort } from '../ports/notification.port';
 import { AutoApplyGift } from '../ports/promo-auto-apply.port';
 import { PromoPort, VoucherLine } from '../ports/promo.port';
-import { AutoApplyAppliedLine, PromoAutoApplyPort } from '../ports/promo-auto-apply.port';
+import {
+  AutoApplyAppliedLine,
+  AutoApplyQuoteResult,
+  PromoAutoApplyPort,
+} from '../ports/promo-auto-apply.port';
 import { InventoryPort } from '../ports/inventory.port';
 import { ORDER_TOKENS } from '../tokens';
 import { OutboxTopic, OutboxWrite } from '../ports/outbox.repository';
@@ -291,6 +299,51 @@ export interface CheckoutInput {
    * rather than a second one. Absent = no protection, exactly as before.
    */
   idempotencyKey?: string | null;
+}
+
+/**
+ * A basket priced at its depot: goods, auto promos, gifts and the per-galon shipping fee.
+ * The first of checkout's two pricing steps (`priceBasket`); `settleBasket` adds the
+ * customer's own discount (agen price, or member rate + voucher) on top.
+ */
+export interface PricedBasket {
+  depot: DepotLocation;
+  /** A pick-up pays no shipping and skips the delivery minimum. */
+  pickup: boolean;
+  /** Post-promo lines; `commitPricedOrder` adds the gift rows when it stores them. */
+  items: CreateOrderItemData[];
+  /** Post-promo subtotal. */
+  subtotal: number;
+  tierPricedTotal: number;
+  tieredProductIds: Set<string>;
+  appliedLines: AutoApplyAppliedLine[];
+  voucherLines: VoucherLine[];
+  /** ORDER_DISCOUNT from the auto promo, already capped at `subtotal`. */
+  promoOrderDiscount: number;
+  /** BUNDLE_GIFT products to reserve with the order, and their audit rows. */
+  promoGifts: {
+    items: CreateOrderItemData[];
+    audit: { promoRuleId: string; productId: string; value: number }[];
+  };
+  autoPromoQuote: AutoApplyQuoteResult;
+  /** Per-galon fee times galons, without any express surcharge. */
+  shippingFee: number;
+  catalogFallback: 'DEPOT_UNREACHABLE' | 'NO_DEPOT' | null;
+  reseller: ResellerDiscount | null;
+  resellerUnavailable: boolean;
+}
+
+/** What `settleBasket` adds to a priced basket: the money the order is stored with. */
+export interface SettledBasket {
+  discount: number;
+  /** Shipping plus express, stored as one delivery charge. */
+  deliveryFee: number;
+  total: number;
+  taxAmount: number;
+  taxPercent: number | null;
+  membershipUnavailable: boolean;
+  /** The voucher to burn when the order is written; null for an agen or no voucher. */
+  voucherCode: string | null;
 }
 
 /** Delivery timing a depot offers, as the checkout screen needs to render it. */
@@ -767,13 +820,93 @@ export class OrderService {
     } else {
       throw new CheckoutModeError();
     }
+    const depotId = depot.id;
+
+    // The agen price is read from the caller's token, and fails open: a customer-service
+    // outage prices at retail and the order says so (A5), rather than stopping anyone
+    // ordering water.
+    const basket = await this.priceBasket(customerId, depot, lines, pickup !== null, () =>
+      this.resellerDiscount.get(authorization),
+    );
+
+    // "Antar sekarang" is a paid speed upgrade the depot configures. The checkout screen
+    // used to show a flat Rp5.000 for it that no order ever included: the customer read a
+    // total, and a different one was stored. The price is decided here, from the depot's
+    // own settings, and the client only says which service it wants.
+    //
+    // A depot that has switched express off rejects rather than quietly downgrading the
+    // order to scheduled: the customer asked for a delivery in the next hour, and silently
+    // selling them a different thing is the worse failure.
+    //
+    // Between the two pricing steps on purpose: the order checkout refuses things in is
+    // part of its contract (below-minimum before express, express before a voucher).
+    const express = this.config.express(depotId);
+    // The same closed/break test the screen ran in `deliveryOptions`, applied to the depot
+    // already resolved above — so an express order placed while the counter is shut is
+    // refused rather than billed for a delivery nobody can make.
+    const expressAvailable = express.enabled && (await this.depotIsOpen(depotId, depot));
+    if (input.express && !expressAvailable) throw new ExpressUnavailableError();
+    const expressFee = input.express ? money(express.fee) : 0;
+    // FR-036: a booked day is a real instant, checked against THIS depot's slots. Express and a
+    // schedule are different services, so asking for both is refused rather than guessed at.
+    const schedule = input.scheduledFor
+      ? await this.resolveSchedule(depotId, input.scheduledFor, input.express, depot)
+      : null;
+
+    const settled = await this.settleBasket(basket, {
+      customerId,
+      voucherInput: input.voucherCode,
+      expressFee,
+      // FR-032: the customer's membership tier, read with their token. Fails OPEN (0 rate)
+      // so a loyalty outage never blocks checkout.
+      readMembershipRate: () => this.membership.getDiscountRate(authorization, depotId),
+      authorization,
+    });
+
+    return this.commitPricedOrder(
+      basket,
+      settled,
+      {
+        customerId,
+        // An express order is MARKED as one, whoever placed it: reschedule and the lifecycle
+        // sweep both recognise it by this value, and an API client that sent only the flag used
+        // to leave it indistinguishable from an order with no preference.
+        deliveryWindow: input.express
+          ? EXPRESS_WINDOW
+          : (input.deliveryWindow ?? schedule?.slot ?? null),
+        scheduledFor: schedule?.at ?? null,
+        idempotencyKey,
+        snapshot,
+      },
+      authorization,
+      { clearCart: true, customerNotice: true },
+    );
+  }
+
+  /**
+   * Checkout's first pricing step: the basket priced at `depot` — depot, tier and dynamic
+   * prices, auto promos (cheapest wins, BOGO, gifts, ORDER_DISCOUNT), the delivery minimum
+   * and the per-galon shipping fee. Throws `DepotOnHoldError`, `EmptyCartError`,
+   * `BelowMinimumOrderError`, and whatever the catalog or `readReseller` throw.
+   *
+   * `readReseller` is how the caller learns the agen price: checkout reads it from the
+   * customer's token. It runs alongside the price lookup, as checkout always has.
+   */
+  async priceBasket(
+    customerId: string,
+    depot: DepotLocation,
+    lines: { productId: string; quantity: number }[],
+    pickup: boolean,
+    readReseller: () => Promise<ResellerLookup>,
+  ): Promise<PricedBasket> {
     // HD-14: a depot on a quality hold takes no new order. The flag is read with the depot just
     // now, so there is no cache to outlive a hold.
     if (depot.onHold) throw new DepotOnHoldError();
-
-    // Pricing and reseller status are independent of each other — the reseller lookup only
-    // needs the caller's token — so both are in flight at once (audit S-2). Checkout used to
-    // wait out seven upstream calls end to end.
+    // Checkout refuses an empty cart before it routes; this keeps any other caller from
+    // writing a Rp0 order.
+    if (lines.length === 0) throw new EmptyCartError();
+    // Pricing and reseller status are independent of each other, so both are in flight at
+    // once (audit S-2). Checkout used to wait out seven upstream calls end to end.
     const [
       {
         items: pricedItems,
@@ -785,15 +918,7 @@ export class OrderService {
         catalogFallback,
       },
       resellerLookup,
-    ] = await Promise.all([
-      this.priceLines(depot.id, lines),
-      this.resellerDiscount.get(authorization),
-    ]);
-    // A5: `unavailable` is the half that used to be thrown away. The price still falls back
-    // to retail — a customer-service outage must not stop anyone ordering water — but the
-    // order now says that is what happened.
-    const reseller = resellerLookup.reseller;
-    const resellerUnavailable = resellerLookup.unavailable;
+    ] = await Promise.all([this.priceLines(depot.id, lines), readReseller()]);
 
     // Item 5 fase 1: auto-apply promo rules (SPECIAL_PRICE/BUY_X_GET_Y), computed BEFORE
     // membership/voucher discounting — see Plan 2's Global Constraints for the stacking
@@ -816,7 +941,7 @@ export class OrderService {
     );
     const voucherLines = voucherLinesFor(items, categoryIdByProductId);
     // Item 5 (#11): an ORDER_DISCOUNT is worked out on the subtotal after item promos; it joins
-    // the goods discount below, capped at the subtotal like the rest of the stack. Gifts are
+    // the goods discount, capped at the subtotal like the rest of the stack. Gifts are
     // free products from BUNDLE_GIFT rules; whether they can be delivered is settled at
     // reserve time (they are dropped, the order is not, if their stock is short).
     const promoOrderDiscount = Math.min(Math.max(0, autoPromoQuote.orderDiscountAmount ?? 0), subtotal);
@@ -843,26 +968,58 @@ export class OrderService {
         : depot.deliveryFee;
     const shippingFee = money(perGalonFee * galonQuantity(items));
 
-    // "Antar sekarang" is a paid speed upgrade the depot configures. The checkout screen
-    // used to show a flat Rp5.000 for it that no order ever included: the customer read a
-    // total, and a different one was stored. The price is decided here, from the depot's
-    // own settings, and the client only says which service it wants.
-    //
-    // A depot that has switched express off rejects rather than quietly downgrading the
-    // order to scheduled: the customer asked for a delivery in the next hour, and silently
-    // selling them a different thing is the worse failure.
-    const express = this.config.express(depot.id);
-    // The same closed/break test the screen ran in `deliveryOptions`, applied to the depot
-    // already resolved above — so an express order placed while the counter is shut is
-    // refused rather than billed for a delivery nobody can make.
-    const expressAvailable = express.enabled && (await this.depotIsOpen(depot.id, depot));
-    if (input.express && !expressAvailable) throw new ExpressUnavailableError();
-    const expressFee = input.express ? money(express.fee) : 0;
-    // FR-036: a booked day is a real instant, checked against THIS depot's slots. Express and a
-    // schedule are different services, so asking for both is refused rather than guessed at.
-    const schedule = input.scheduledFor
-      ? await this.resolveSchedule(depot.id, input.scheduledFor, input.express, depot)
-      : null;
+    return {
+      depot,
+      pickup,
+      items,
+      subtotal,
+      tierPricedTotal,
+      tieredProductIds,
+      appliedLines,
+      voucherLines,
+      promoOrderDiscount,
+      promoGifts,
+      autoPromoQuote,
+      shippingFee,
+      catalogFallback,
+      // A5: `unavailable` is the half that used to be thrown away. The price still falls back
+      // to retail, but the order now says that is what happened.
+      reseller: resellerLookup.reseller,
+      resellerUnavailable: resellerLookup.unavailable,
+    };
+  }
+
+  /**
+   * Checkout's second pricing step: the customer's own discount on a priced basket — the
+   * agen price, or the member rate plus a voucher — then the total and its PPN. Throws
+   * `ResellerVoucherNotAllowedError`, `FreeShippingNotForPickupError` and whatever the
+   * voucher quote throws.
+   *
+   * `readMembershipRate` is how the caller learns the member rate; it is started before
+   * the voucher quote and both run at once.
+   */
+  async settleBasket(
+    basket: PricedBasket,
+    opts: {
+      customerId: string;
+      /** The voucher code as the customer typed it; blank or absent for none. */
+      voucherInput: string | null | undefined;
+      expressFee: number;
+      readMembershipRate: () => Promise<MembershipRate>;
+      authorization: string;
+    },
+  ): Promise<SettledBasket> {
+    const {
+      depot,
+      items,
+      subtotal,
+      tierPricedTotal,
+      tieredProductIds,
+      voucherLines,
+      promoOrderDiscount,
+      shippingFee,
+      reseller,
+    } = basket;
 
     // Reseller pricing (reseller-only): an active reseller priced either by percent or by
     // the SOP's flat rupiah-per-galon gets that instead of membership/voucher. Fails open
@@ -872,15 +1029,15 @@ export class OrderService {
     const isReseller = resellerApplies(reseller, depot?.id ?? null);
 
     // voucherCode is null for resellers so the later redeem block is skipped too.
-    const voucherCode = isReseller ? null : input.voucherCode?.trim().toUpperCase() || null;
+    const voucherCode = isReseller ? null : opts.voucherInput?.trim().toUpperCase() || null;
 
     let discount: number;
     // E-5: a tier discount that could not be read is a 0 the customer was charged for, and
-    // it left no trace anywhere. Hoisted out of the branch so the order can be stamped
-    // after it exists, the same way catalogFallback is.
+    // it left no trace anywhere. Returned so the order can be stamped after it exists, the
+    // same way catalogFallback is.
     let membershipUnavailable = false;
     if (isReseller) {
-      if (input.voucherCode?.trim()) throw new ResellerVoucherNotAllowedError();
+      if (opts.voucherInput?.trim()) throw new ResellerVoucherNotAllowedError();
       discount = money(
         Math.min(
           subtotal,
@@ -890,12 +1047,11 @@ export class OrderService {
       );
     } else {
       // FR-032: the customer's membership tier gives an always-on discount on the
-      // subtotal. Fails OPEN (0 rate) so a loyalty outage never blocks checkout.
-      // Scoped to the fulfilling depot — it is the one absorbing the discount, and it
-      // sets both the points needed for a tier and what that tier is worth there.
+      // subtotal. Scoped to the fulfilling depot — it is the one absorbing the discount, and
+      // it sets both the points needed for a tier and what that tier is worth there.
       // Fetched alongside the voucher quote below: the tier rate depends on the depot, the
       // quote on the cart total, and neither on the other (audit S-2).
-      const membershipRateP = this.membership.getDiscountRate(authorization, depot.id);
+      const membershipRateP = opts.readMembershipRate();
 
       // A supplied voucher is validated + priced by the promo-service. Fails CLOSED:
       // an invalid or unreachable voucher rejects checkout (VoucherRejectedError)
@@ -914,7 +1070,7 @@ export class OrderService {
           // refused, because `redeem` fails open and an already-priced order would stand.
           // C-1 (promo-order-integration review #2): POST-promo `subtotal`, not
           // `pricedSubtotal`. A prior fix batch moved this to the pre-promo value "for the
-          // same reason as the minimum-order check" — but `redeem` below was never changed
+          // same reason as the minimum-order check" — but `redeem` was never changed
           // off `subtotal`, so that batch made quote and redeem price the SAME voucher
           // against two DIFFERENT subtotals. `quoteFor`/`redeem` on the counter path have
           // the identical symmetry requirement; the owner's call is that vouchers use the
@@ -922,10 +1078,10 @@ export class OrderService {
           // stays scoped to the minimum-ORDER check alone.
           this.promo.quote(
             voucherCode,
-            customerId,
+            opts.customerId,
             subtotal,
             shippingFee,
-            authorization,
+            opts.authorization,
             depot.id,
             voucherLines,
           )
@@ -946,7 +1102,7 @@ export class OrderService {
       if (quote) {
         if (quote.discountType === 'FREE_SHIPPING') {
           // Nothing to waive on a pick-up, and the quote would pass at Rp0 and burn a use at redeem.
-          if (pickup) throw new FreeShippingNotForPickupError();
+          if (basket.pickup) throw new FreeShippingNotForPickupError();
           voucherShippingDiscount = quote.discount;
         } else {
           voucherValueDiscount = quote.discount;
@@ -968,12 +1124,52 @@ export class OrderService {
     // Stored as one delivery charge, because that is what it is to the customer and to the
     // receipt. ponytail: if a depot ever needs express reported apart from shipping, that
     // is a column on Order, not a second total.
-    const deliveryFee = money(shippingFee + expressFee);
+    const deliveryFee = money(shippingFee + opts.expressFee);
     const total = money(subtotal + deliveryFee - discount);
     // FR-034: the PPN portion of what the customer pays. Prices shown to customers include PPN,
     // so this is carved OUT of the total, never added to it; a tax source that is missing or
     // down records nothing rather than blocking or repricing the order.
     const { amount: taxAmount, percent: taxPercent } = await this.taxPreview(total);
+    return { discount, deliveryFee, total, taxAmount, taxPercent, membershipUnavailable, voucherCode };
+  }
+
+  /**
+   * Writes a priced, settled basket as an order: stock reserved and the voucher burned
+   * first (gifts dropped, not the order, when their stock is short), then the promo audit,
+   * the pricing notes, the favourite depot and the depot's "pesanan baru".
+   *
+   * `clearCart` empties the customer's cart (checkout orders from it); `customerNotice`
+   * sends the buyer's own "pesanan diterima".
+   */
+  async commitPricedOrder(
+    basket: PricedBasket,
+    settled: SettledBasket,
+    fields: {
+      customerId: string;
+      deliveryWindow: CreateOrderData['deliveryWindow'];
+      scheduledFor: CreateOrderData['scheduledFor'];
+      idempotencyKey: CreateOrderData['idempotencyKey'];
+      snapshot: DeliveryAddressSnapshot;
+    },
+    authorization: string,
+    opts: { clearCart: boolean; customerNotice: boolean },
+  ): Promise<OrderRecord> {
+    const {
+      depot,
+      pickup,
+      items,
+      subtotal,
+      shippingFee,
+      voucherLines,
+      appliedLines,
+      autoPromoQuote,
+      promoOrderDiscount,
+      promoGifts,
+      catalogFallback,
+      resellerUnavailable,
+    } = basket;
+    const { customerId } = fields;
+    const { voucherCode } = settled;
 
     const { order, gifts: keptGifts } = await this.reserveThenCreateWithGifts(
       depot.id,
@@ -983,28 +1179,23 @@ export class OrderService {
         customerId,
         depotId: depot.id,
         subtotal,
-        deliveryFee,
-        discount,
-        total,
-        // An express order is MARKED as one, whoever placed it: reschedule and the lifecycle
-        // sweep both recognise it by this value, and an API client that sent only the flag used
-        // to leave it indistinguishable from an order with no preference.
-        deliveryWindow: input.express
-          ? EXPRESS_WINDOW
-          : (input.deliveryWindow ?? schedule?.slot ?? null),
-        scheduledFor: schedule?.at ?? null,
-        taxAmount,
-        taxPercent,
-        idempotencyKey,
-        isPickup: pickup !== null,
-        ...snapshot,
+        deliveryFee: settled.deliveryFee,
+        discount: settled.discount,
+        total: settled.total,
+        deliveryWindow: fields.deliveryWindow,
+        scheduledFor: fields.scheduledFor,
+        taxAmount: settled.taxAmount,
+        taxPercent: settled.taxPercent,
+        idempotencyKey: fields.idempotencyKey,
+        isPickup: pickup,
+        ...fields.snapshot,
         items,
       },
       promoGifts.items,
       authorization,
       // Burned before the order row is written — see reserveThenCreate. A rejected or
       // failed burn aborts the checkout instead of handing out an unpaid discount.
-      // `shippingFee`, NOT `deliveryFee` — the same base the quote above was priced on. The
+      // `shippingFee`, NOT `deliveryFee` — the same base the quote was priced on. The
       // port's parameter is named `shippingFee` and promo-service caps FREE_SHIPPING against
       // it; passing the express-inclusive fee made the ledger record a bigger discount than
       // the order actually received, so a voucher `budgetCap` burned down faster than the
@@ -1030,7 +1221,7 @@ export class OrderService {
     );
     // Item 5 fase 1: fire-and-forget audit record, same pattern as every other fail-open
     // call on this path (notify, claimFavoriteDepot). The price was already locked in by
-    // the quote above — this call can never change what the customer was charged. Sends
+    // the quote in `priceBasket` — this call can never change what the customer was charged. Sends
     // the exact `appliedLines` that quote produced (promo-service trusts this rather than
     // re-deriving — see Global Constraints' 2026-10-04 correction) plus the depot's own
     // per-galon fee/unit count so a SHIPPING_DISCOUNT's audit row is computed correctly.
@@ -1047,10 +1238,10 @@ export class OrderService {
       orderDiscountAmount: promoOrderDiscount,
       gifts: promoGifts.audit.filter((g) => keptGifts.some((k) => k.productId === g.productId)),
     });
-    await this.cart.clear(customerId);
+    if (opts.clearCart) await this.cart.clear(customerId);
     if (catalogFallback) await this.markCatalogPricing(order, catalogFallback);
     if (autoPromoQuote.unavailable) await this.markPromoUnavailable(order);
-    if (membershipUnavailable) await this.markMembershipUnavailable(order);
+    if (settled.membershipUnavailable) await this.markMembershipUnavailable(order);
     if (resellerUnavailable) await this.markResellerUnavailable(order);
     /*
      * §I: the depot they just bought from becomes their depot, if they had none. Until now
@@ -1066,16 +1257,18 @@ export class OrderService {
 
     // FR-093/FR-094: confirm receipt of the placed order over WhatsApp. Fail-open
     // (the adapter never throws) — a notification hiccup must not unwind a placed order.
-    await this.notification.notify(
-      'ORDER_RECEIVED',
-      order.phone,
-      // `orderId` names no token in any template — it is what crm-service turns into the
-      // push notification's destination, so tapping "your order is on its way" opens that
-      // order instead of the inbox. Invisible in the message copy either way.
-      { name: order.recipientName, orderNumber: order.orderNumber, orderId: order.id },
-      order.customerId,
-      authorization,
-    );
+    if (opts.customerNotice) {
+      await this.notification.notify(
+        'ORDER_RECEIVED',
+        order.phone,
+        // `orderId` names no token in any template — it is what crm-service turns into the
+        // push notification's destination, so tapping "your order is on its way" opens that
+        // order instead of the inbox. Invisible in the message copy either way.
+        { name: order.recipientName, orderNumber: order.orderNumber, orderId: order.id },
+        order.customerId,
+        authorization,
+      );
+    }
     await this.notifyDepotOfOrder(order, authorization);
     return order;
   }
