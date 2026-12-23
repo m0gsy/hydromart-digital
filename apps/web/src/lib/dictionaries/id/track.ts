@@ -11,4 +11,14 @@ export const track = {
   eta: 'Perkiraan tiba sekitar {time}',
   deliveredBy: 'Diantar oleh {name}',
   history: 'Riwayat status',
+  // HD-4: the QRIS pay card of a WhatsApp order.
+  qrisTitle: 'Bayar dengan QRIS',
+  qrisBody: 'Scan QRIS depot ini, bayar {amount}, lalu unggah foto bukti bayarnya di sini.',
+  qrisAlt: 'QRIS depot',
+  proofPick: 'Unggah bukti bayar',
+  proofUploading: 'Mengunggah…',
+  proofSent: 'Bukti bayar terkirim. Depot memeriksa pembayaranmu lalu menerima pesanan.',
+  proofKept:
+    'Pesanan sudah dibatalkan. Bukti bayarmu tersimpan; balas chat WhatsApp Hydromart dan ketik 4 untuk CS supaya dana dikembalikan.',
+  proofFailed: 'Bukti bayar belum terkirim. Coba lagi.',
 };

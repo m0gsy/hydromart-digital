@@ -45,6 +45,9 @@ export const money = {
     // K2.1b: the payer attaches their transfer/QRIS receipt to their own payment.
     // Multipart, one call: upload and attach together, because the customer is online.
     proof: (id: string) => `/payments/api/v1/payments/${id}/proof`,
+    // HD-4: a WhatsApp QRIS order's receipt from its public tracking link (no login).
+    trackProof: (token: string) =>
+      `/payments/api/v1/payments/track/${encodeURIComponent(token)}/proof`,
     // HQ settlement dashboard (6a): network unsettled payments by method (FINANCE/SUPER_ADMIN).
     // The same unsettled money by how long it has waited (finance only, network-wide).
     unsettledAging: '/payments/api/v1/payments/unsettled-aging',

@@ -1,11 +1,14 @@
 'use client';
 
+import { useState } from 'react';
 import { CheckCircle, MapPin, Package, Truck } from '@phosphor-icons/react';
 
+import { RemoteImage } from '@/components/remote-image';
 import { Card, CenterState, Skeleton } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, ApiError, uploadFile } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatIDR, mediaUrl } from '@/lib/format';
+import { compressImage } from '@/lib/image';
 import { statusLabel, tone } from '@/lib/order-status';
 import { useAsync } from '@/lib/use-async';
 import { useQueryParam } from '@/lib/use-query-param';
@@ -70,18 +73,31 @@ export default function PublicTrackPage() {
           {copy.notFoundBody}
         </CenterState>
       ) : (
-        <TrackBody tracking={state.data} copy={copy} />
+        <TrackBody tracking={state.data} copy={copy} token={token} onChanged={state.reload} />
       )}
     </div>
   );
 }
 
-function TrackBody({ tracking, copy }: { tracking: PublicTracking; copy: typeof trackID }) {
+function TrackBody({
+  tracking,
+  copy,
+  token,
+  onChanged,
+}: {
+  tracking: PublicTracking;
+  copy: typeof trackID;
+  token: string;
+  onChanged: () => void;
+}) {
   const t = tone(tracking.status);
   const style = TONE_STYLE[t];
 
   return (
     <>
+      {tracking.waQris && (
+        <QrisCard qris={tracking.waQris} copy={copy} token={token} onChanged={onChanged} />
+      )}
       <Card className="flex flex-col items-center gap-2 p-6 text-center">
         <span
           className={`flex h-14 w-14 items-center justify-center rounded-full ${style.bg} ${style.fg}`}
@@ -124,5 +140,93 @@ function TrackBody({ tracking, copy }: { tracking: PublicTracking; copy: typeof 
         </ol>
       </Card>
     </>
+  );
+}
+
+/**
+ * HD-4: a WhatsApp order paid by QRIS, from the link the WhatsApp reply carried. The depot's own
+ * QRIS (never a bank account), the amount, and the receipt upload; order-service sends this card
+ * only while the order is CREATED and unpaid. No login: the link token is the credential, and
+ * payment-service takes one receipt per payment (later uploads store nothing).
+ */
+function QrisCard({
+  qris,
+  copy,
+  token,
+  onChanged,
+}: {
+  qris: NonNullable<PublicTracking['waQris']>;
+  copy: typeof trackID;
+  token: string;
+  onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [kept, setKept] = useState(false);
+
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    // Clearing the input lets the same file be picked again after a failed attempt.
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { outcome } = await uploadFile<{ outcome: 'SENT' | 'KEPT_CANCELLED' }>(
+        endpoints.payments.trackProof(token),
+        await compressImage(file),
+      );
+      // A cancelled order's page reloads without this card, so the answer stays here instead.
+      if (outcome === 'KEPT_CANCELLED') setKept(true);
+      else onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : copy.proofFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (kept) {
+    return (
+      <Card className="p-4 text-center">
+        <p className="text-sm font-semibold" role="status">
+          {copy.proofKept}
+        </p>
+      </Card>
+    );
+  }
+  const src = mediaUrl(qris.qrisImageUrl);
+  return (
+    <Card className="flex flex-col items-center gap-3 p-4 text-center">
+      <h2 className="text-base font-extrabold">{copy.qrisTitle}</h2>
+      {src && (
+        <RemoteImage
+          src={src}
+          alt={copy.qrisAlt}
+          width={224}
+          height={224}
+          className="h-56 w-56 rounded-xl object-contain"
+        />
+      )}
+      <p className="text-sm text-muted">{copy.qrisBody.replace('{amount}', formatIDR(qris.amount))}</p>
+      {qris.proofSent ? (
+        <p className="text-sm font-semibold text-[color:var(--success)]" role="status">
+          {copy.proofSent}
+        </p>
+      ) : (
+        <>
+          {error && (
+            <p className="text-sm font-medium text-[color:var(--danger)]" role="alert">
+              {error}
+            </p>
+          )}
+          {/* `sr-only`, not `hidden`, so the picker stays in the tab order (as ProofUpload). */}
+          <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-app px-4 py-3 text-sm font-bold text-brand-700 hover:border-brand-500 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600">
+            {busy ? copy.proofUploading : copy.proofPick}
+            <input type="file" accept="image/*" onChange={pick} disabled={busy} className="sr-only" />
+          </label>
+        </>
+      )}
+    </Card>
   );
 }

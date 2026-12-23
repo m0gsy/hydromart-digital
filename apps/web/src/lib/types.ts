@@ -3311,6 +3311,8 @@ export interface PublicTracking {
   driverFirstName: string | null;
   estimatedArrivalAt: string | null;
   statusHistory: { status: OrderStatus; changedAt: string }[];
+  /** HD-4: a WhatsApp order to pay by QRIS, still waiting for its money. */
+  waQris?: { amount: number; qrisImageUrl: string; proofSent: boolean };
 }
 
 // One depot's monthly ops review (order-service reports depot-monthly). orders/revenue/
