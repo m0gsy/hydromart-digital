@@ -761,7 +761,7 @@ export class WaQrisNotConfirmedError extends DomainError {
   readonly code = 'ORDER_WA_QRIS_NOT_CONFIRMED';
   readonly status = HTTP_STATUS.CONFLICT;
   // A cash order lands here only when another payment (opened in the app) blocks its CASH row.
-  constructor(method: 'CASH' | 'QRIS' = 'QRIS') {
+  constructor(method: 'CASH' | 'QRIS') {
     super(
       method === 'CASH'
         ? 'Pesanan bayar tunai ini punya pembayaran lain yang belum lunas. Buka menu Pembayaran untuk cek.'

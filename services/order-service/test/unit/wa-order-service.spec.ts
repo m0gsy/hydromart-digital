@@ -506,6 +506,18 @@ describe('WaOrderService.place', () => {
     expect(h.orders.rows).toHaveLength(1);
   });
 
+  it('places at the retail rate when the member read is down, noted on the order, even if the note fails', async () => {
+    const h = build();
+    h.membership.unavailable = true;
+    expect(await placeFromQuote(h)).toMatchObject({ kind: 'PLACED' });
+    expect(h.orders.notes.map((n) => n.note)).toContain(
+      'Diskon membership tidak dihitung: loyalty-service tidak terjangkau saat checkout',
+    );
+    jest.spyOn(h.orders, 'appendNote').mockRejectedValue(new Error('db down'));
+    expect(await placeFromQuote(h)).toMatchObject({ kind: 'PLACED' });
+    expect(h.orders.rows).toHaveLength(2);
+  });
+
   it('writes nothing after placeBy, and refuses a placeBy more than 5 minutes ahead', async () => {
     const h = build();
     const now = new Date();
