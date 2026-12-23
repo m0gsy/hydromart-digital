@@ -794,6 +794,13 @@ export class OrderResponseDto {
   isPickup!: boolean;
   @ApiProperty({
     type: String,
+    enum: ['CASH', 'QRIS'],
+    nullable: true,
+    description: 'WhatsApp ordering: how a WhatsApp order is paid; null for any other order.',
+  })
+  waPaymentMethod!: 'CASH' | 'QRIS' | null;
+  @ApiProperty({
+    type: String,
     format: 'date-time',
     nullable: true,
     description: 'C6: when the counter sale was reversed.',

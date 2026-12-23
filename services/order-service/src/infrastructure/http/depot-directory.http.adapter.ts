@@ -25,6 +25,8 @@ interface DepotResponse {
   serviceArea?: unknown;
   qualityHold?: { active?: boolean } | null;
   acceptsPickup?: boolean;
+  city?: string;
+  acceptsQris?: boolean;
 }
 interface DepotPage {
   items: DepotResponse[];
@@ -107,6 +109,8 @@ export class DepotDirectoryHttpAdapter implements DepotDirectoryPort {
         onHold: d.qualityHold?.active === true,
         // Strictly `true`: anything else (absent, null, a string) is "not offered".
         acceptsPickup: d.acceptsPickup === true,
+        city: typeof d.city === 'string' ? d.city : undefined,
+        acceptsQris: d.acceptsQris === true,
       }));
     } catch (error) {
       this.logger.warn(

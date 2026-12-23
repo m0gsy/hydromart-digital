@@ -296,6 +296,7 @@ export class InMemoryOrderRepository implements OrderRepository {
       taxPercent: rest.taxPercent ?? null,
       isWalkIn: rest.isWalkIn ?? false,
       isPickup: rest.isPickup ?? false,
+      waPaymentMethod: rest.waPaymentMethod ?? null,
       voidedAt: null,
       voidReason: null,
       subscriptionId: rest.subscriptionId ?? null,
@@ -1994,6 +1995,11 @@ export class FakeProductCatalog implements ProductCatalogPort {
     }
     return this.products.get(productId) ?? null;
   }
+  // WhatsApp ordering: the active products in seed order, at most `limit`.
+  async listActive(limit: number): Promise<CatalogProduct[]> {
+    if (this.throwOnGet) throw new Error('catalog down');
+    return [...this.products.values()].filter((p) => p.active).slice(0, limit);
+  }
   // Audit S-7: the batch the order path uses. Counted, because "one call for the whole
   // cart" is the claim the baseline makes.
   batchCalls = 0;
@@ -2047,6 +2053,7 @@ export function buildTestConfig(overrides: Record<string, string> = {}): OrderCo
     ORDER_REVIEW_REQUEST_DELAY_MINUTES: '30',
     ORDER_REVIEW_REQUEST_WINDOW_HOURS: '72',
     ORDER_COUNTER_DELIVERY: '1',
+    ORDER_WA_ORDER: '0',
     ORDER_COUNTER_FIRST_ORDER_DAILY_CAP: '5',
     ORDER_SUBSCRIPTION_DISCOUNT_PCT: '5',
     ORDER_STAFF_COMPLETE_DELIVERED: '1',

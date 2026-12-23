@@ -59,7 +59,7 @@ const build = (
   };
   const config = { abandonMinutes: over.abandon ?? 60 } as unknown as OrderConfigService;
   const customers = { addressById: jest.fn(over.saved ?? (async () => null)) };
-  const service = new CustomerOutreachService(repo, accounts, payments, depots as never, customers as never, config);
+  const service = new CustomerOutreachService(repo, accounts as never, payments, depots as never, customers as never, config);
   return { service, repo, accounts, payments, depots, customers };
 };
 

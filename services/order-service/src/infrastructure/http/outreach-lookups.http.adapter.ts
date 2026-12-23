@@ -11,7 +11,7 @@ const TIMEOUT_MS = 5000;
 /** payment-service's `for-orders` refuses more than this many ids in one call (its ArrayMaxSize). */
 const PAYMENTS_BATCH = 100;
 
-async function postInternal(base: string, key: string, path: string, body: unknown, what: string): Promise<unknown> {
+export async function postInternal(base: string, key: string, path: string, body: unknown, what: string): Promise<unknown> {
   if (!base || !key) throw new Error(`${what}: URL or internal key missing`);
   const res = await fetch(`${base}${path}`, {
     method: 'POST',
@@ -37,6 +37,18 @@ export class AccountByPhoneHttpAdapter implements AccountByPhonePort {
       'auth-service',
     )) as { customerId?: unknown } | null;
     return typeof body?.customerId === 'string' ? body.customerId : null;
+  }
+
+  async accountByPhone(phone: string): Promise<{ customerId: string | null; orderable: boolean }> {
+    const body = (await postInternal(
+      this.config.authServiceUrl,
+      this.config.internalServiceKey,
+      '/api/v1/auth/internal/customers/by-phone',
+      { phone },
+      'auth-service',
+    )) as { customerId?: unknown; orderable?: unknown } | null;
+    const customerId = typeof body?.customerId === 'string' ? body.customerId : null;
+    return { customerId, orderable: customerId !== null && body?.orderable === true };
   }
 }
 

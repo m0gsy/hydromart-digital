@@ -130,6 +130,7 @@ interface OrderRow {
   taxPercent: Decimalish | null;
   isWalkIn: boolean;
   isPickup: boolean;
+  waPaymentMethod: string | null;
   voidedAt: Date | null;
   voidReason: string | null;
   cashierId?: string | null;
@@ -254,6 +255,7 @@ export class OrderPrismaRepository implements OrderRepository {
       taxPercent: row.taxPercent ? row.taxPercent.toNumber() : null,
       isWalkIn: row.isWalkIn,
       isPickup: row.isPickup,
+      waPaymentMethod: row.waPaymentMethod === 'CASH' || row.waPaymentMethod === 'QRIS' ? row.waPaymentMethod : null,
       voidedAt: row.voidedAt,
       voidReason: row.voidReason,
       cashierId: row.cashierId ?? null,

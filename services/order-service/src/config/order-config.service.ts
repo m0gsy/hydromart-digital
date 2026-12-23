@@ -193,6 +193,11 @@ export class OrderConfigService {
     return this.tunable('counterDelivery', this.num('ORDER_COUNTER_DELIVERY'), depotId) === 1;
   }
 
+  /** See the `waOrder` setting: this depot takes WhatsApp orders. Off unless switched on. */
+  waOrder(depotId: string): boolean {
+    return this.tunable('waOrder', this.num('ORDER_WA_ORDER'), depotId) === 1;
+  }
+
   /** See the `counterFirstOrderDailyCap` setting: first-time buyers per cashier per day. */
   counterFirstOrderDailyCap(depotId: string | null = null): number {
     return this.tunable(

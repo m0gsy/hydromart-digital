@@ -41,4 +41,9 @@ export interface ProductCatalogPort {
    * not the freshness.
    */
   getProducts(productIds: string[]): Promise<Map<string, CatalogProduct>>;
+  /**
+   * WhatsApp ordering: the active products in the catalog's own order, at most `limit` (the
+   * WhatsApp list shows ten). Same fail-closed behaviour as `getProducts`.
+   */
+  listActive(limit: number): Promise<CatalogProduct[]>;
 }
