@@ -449,10 +449,7 @@ export class PaymentController {
    * its drawer; a delivery order's depot is read from order-service), for the AI read API. The
    * caller has already cut the depot list and the window to what the asker may read.
    */
-  @ApiOkResponse({
-    description:
-      '`{ rows, unplaced }`: rows by depot, channel, method (and age or order); unplaced = paid orders with no depot, counted nowhere.',
-  })
+  @ApiOkResponse({ description: '`{ rows, unplaced }`: rows by depot, channel, method (and age or order); unplaced = paid orders with no depot, counted nowhere.' })
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
@@ -701,9 +698,7 @@ export class PaymentController {
   @UseFilters(MulterExceptionFilter)
   // One file and nothing else: the first public multipart route, and multer buffers in memory.
   @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: MAX_PROOF_BYTES, files: 1, fields: 0, parts: 1 },
-    }),
+    FileInterceptor('file', { limits: { fileSize: MAX_PROOF_BYTES, files: 1, fields: 0, parts: 1 } }),
   )
   async uploadTrackedProof(
     @Req() req: TrackedRequest,
