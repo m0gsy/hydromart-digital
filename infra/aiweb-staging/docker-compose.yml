@@ -124,6 +124,7 @@ services:
       # SITE_MODE=preview serves /situs/* behind the staging password, noindex (the code's rule in preview).
       SITE_MODE: preview
       WA2_ENABLED: ${STAGING_WA2_ENABLED:-}
+      WA2_ORDER_ENABLED: ${STAGING_WA2_ORDER_ENABLED:-}
       WA2_ACCESS_TOKEN: ${STAGING_WA2_ACCESS_TOKEN:-}
       WA2_APP_SECRET: ${STAGING_WA2_APP_SECRET:-}
       WA2_APP_SECRET_NEXT: ${STAGING_WA2_APP_SECRET_NEXT:-}
