@@ -72,6 +72,7 @@ import { AuditController } from './audit.controller';
 import { AuthController } from './auth.controller';
 import { AvatarController } from './avatar.controller';
 import { InternalAccountController } from './internal.controller';
+import { InternalConsentController } from './internal-consent.controller';
 import { AiCrmController } from './ai-crm.controller';
 import { ExternalAccessController } from './external-access.controller';
 import { ExternalAccessService } from '../../application/services/external-access.service';
@@ -190,6 +191,7 @@ const globalGuards: Provider[] = [
     AvatarController,
     AuditController,
     InternalAccountController,
+    InternalConsentController,
     DataSubjectController,
     ConsentController,
     AccessController,

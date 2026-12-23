@@ -89,6 +89,23 @@ export class ProductCatalogHttpAdapter implements ProductCatalogPort {
     }
   }
 
+  /** The public browse list (active products only), first page. */
+  async listActive(limit: number): Promise<CatalogProduct[]> {
+    const url = `${this.config.productServiceUrl}/api/v1/products?limit=${limit}&page=1`;
+    try {
+      const res = await fetch(url, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(ProductCatalogHttpAdapter.TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`product-service responded ${res.status}`);
+      const body = (await res.json()) as { items?: ProductResponse[] };
+      return (body.items ?? []).filter((row) => row.active).map((row) => this.toProduct(row));
+    } catch (error) {
+      this.logger.error(`Failed to list active products: ${(error as Error).message}`);
+      throw new CatalogUnavailableError();
+    }
+  }
+
   async getProduct(productId: string): Promise<CatalogProduct | null> {
     const url = `${this.config.productServiceUrl}/api/v1/products/${productId}`;
     const controller = new AbortController();

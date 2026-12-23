@@ -621,6 +621,14 @@ export const CAPABILITIES = {
    */
   orderStatusByPhone: ['SUPER_ADMIN'],
   /*
+   * order-service (WhatsApp ordering, plan v3) — catalog, quote, place and cancel an order for one
+   * WhatsApp number (POST machine/orders/wa/catalog|quote, machine/orders/wa,
+   * machine/orders/wa/cancel). Held by the n8n machine account through its token's `scopes`, never
+   * by the AI web's own account. It creates and cancels orders on a customer's behalf, so no custom
+   * role holds it (CUSTOM_FORBIDDEN) and no human role beyond SUPER_ADMIN, who holds every capability.
+   */
+  orderViaWhatsApp: ['SUPER_ADMIN'],
+  /*
    * crm-service (HD-18) — trigger one kind of customer reminder
    * (POST notifications/external/customer-reminders). n8n only says "now"; who is reminded and
    * of what is hydromart's own. It fans notifications out to customers network-wide, so it is
@@ -1283,6 +1291,8 @@ export const CUSTOM_FORBIDDEN: readonly Capability[] = [
   // HD-18: the n8n machine account's two, same reasoning.
   'orderStatusByPhone',
   'customerReminderNotify',
+  // WhatsApp ordering: the n8n machine account's, it creates and cancels orders for a customer.
+  'orderViaWhatsApp',
   // HD-15: the n8n machine account's, same reasoning.
   'maintenanceDueNotify',
   // HD-14: the n8n machine account's permit/lab-test sweep, same reasoning.

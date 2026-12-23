@@ -226,7 +226,7 @@ describe('opt-in code and consent text', () => {
   it('carries a version and the PT placeholder, and names every source the ledger takes', () => {
     expect(WA_CONSENT_TEXT_VERSION).toBe('2026-11-29');
     expect(WA_CONSENT_TEXT_ID).toContain('{PT}');
-    expect(WA_CONSENT_SOURCES).toEqual(['APP', 'CASHIER_QR', 'KEYWORD', 'AIWEB', 'STAFF_REVOKE', 'ERASURE']);
+    expect(WA_CONSENT_SOURCES).toEqual(['APP', 'CASHIER_QR', 'KEYWORD', 'AIWEB', 'STAFF_REVOKE', 'ERASURE', 'WA_ORDER']);
   });
 });
 

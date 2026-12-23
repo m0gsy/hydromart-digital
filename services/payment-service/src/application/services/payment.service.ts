@@ -33,6 +33,7 @@ import {
   RefundAwaitingCourierDepositError,
   RefundOnCancelledOrderError,
   RefundOrderUnreadableError,
+  WhatsAppOrderUnreadableError,
 } from '../../domain/errors';
 import {
   EXPIRABLE_PENDING_METHODS,
@@ -279,6 +280,42 @@ export class PaymentService {
     @Inject(PAYMENT_TOKENS.AccountNames)
     private readonly accountNames?: AccountNameResolver,
   ) {}
+
+  /**
+   * WhatsApp ordering: make sure a WhatsApp order has its active payment, and answer it.
+   *
+   * A cash order needs a PENDING CASH row, or the courier is never asked to collect and the
+   * deposit counts Rp0; a QRIS order needs a PENDING QRIS row for the proof to land on.
+   * order-service calls this when the order is placed, when a proof is uploaded and at the
+   * accept gate, so a call that failed once is repaired by the next.
+   *
+   * An active row (PENDING or PAID) is returned as it is, whatever its method. Otherwise the
+   * row is opened through `initiate` as an internal caller (`staffFor`, no actor): the buyer
+   * and the total come from the ORDER, never from the body, the amount is still checked
+   * against it, a CANCELLED/VOIDED order is refused, and no depot or till is named, so the
+   * courier instruction is the delivery one. Two calls racing: the loser reads the winner.
+   */
+  async ensureForWhatsAppOrder(orderId: string, method: 'CASH' | 'QRIS'): Promise<PaymentRecord> {
+    const active = await this.payments.findActiveByOrder(orderId);
+    if (active) return active;
+    const order = await this.orderCoordination.getOrderForPayment(orderId);
+    // A WhatsApp order always has a buyer; an order with none (or none read) gets no row.
+    if (!order?.customerId) throw new WhatsAppOrderUnreadableError();
+    try {
+      return await this.initiate(order.customerId, {
+        orderId,
+        method: method === 'CASH' ? PaymentMethod.CASH : PaymentMethod.QRIS,
+        amount: order.total,
+        staffFor: true,
+      });
+    } catch (error) {
+      if (error instanceof PaymentAlreadyExistsError) {
+        const winner = await this.payments.findActiveByOrder(orderId);
+        if (winner) return winner;
+      }
+      throw error;
+    }
+  }
 
   /**
    * Starts a payment for an order. At most one active (PENDING/PAID) payment may

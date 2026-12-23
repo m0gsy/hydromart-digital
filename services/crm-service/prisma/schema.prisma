@@ -285,7 +285,7 @@ model WaConsent {
   legalEntity String
   granted     Boolean
   textVersion String
-  /// 'APP' | 'CASHIER_QR' | 'KEYWORD' | 'AIWEB' | 'STAFF_REVOKE' | 'ERASURE'
+  /// 'APP' | 'CASHIER_QR' | 'KEYWORD' | 'AIWEB' | 'STAFF_REVOKE' | 'ERASURE' | 'WA_ORDER'
   source      String
   /// Opt-in code id, Meta wamid or AI web event id; (source, sourceRef) makes a replay a no-op.
   sourceRef   String?

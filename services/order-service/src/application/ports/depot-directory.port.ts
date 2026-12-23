@@ -38,6 +38,13 @@ export interface DepotLocation {
    * promised by a counter nobody switched on is the worse failure.
    */
   acceptsPickup?: boolean;
+  /** WhatsApp ordering: the depot's city, for the address snapshot of a WhatsApp order. */
+  city?: string;
+  /**
+   * WhatsApp ordering: the depot has a QRIS image, so a WhatsApp order may be paid by QRIS.
+   * Absent reads as no QRIS: the bot then offers cash only.
+   */
+  acceptsQris?: boolean;
 }
 
 /**

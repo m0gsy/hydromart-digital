@@ -5,6 +5,7 @@ import { HTTP_STATUS } from '@hydromart/platform';
 
 import { OrderConfigService } from '../../src/config/order-config.service';
 import {
+  CatalogUnavailableError,
   CounterBuyerDirectoryUnconfiguredError,
   InsufficientStockError,
   PaymentReversalFailedError,
@@ -1081,6 +1082,27 @@ describe('ProductCatalogHttpAdapter', () => {
     fetchMock.mockResolvedValue(res({ ok: false, status: 500 }));
     await expect(new ProductCatalogHttpAdapter(makeConfig()).getProduct('p1')).rejects.toThrow();
   });
+  it('listActive: the first page of the public catalog, active rows only', async () => {
+    fetchMock.mockResolvedValue(
+      res({
+        body: {
+          items: [
+            { id: 'p1', name: 'Galon', sku: 'G19', unit: 'Galon', basePrice: 20000, active: true },
+            { id: 'p2', name: 'Lama', sku: 'L', unit: 'Pcs', basePrice: 1000, active: false },
+          ],
+        },
+      }),
+    );
+    const list = await new ProductCatalogHttpAdapter(makeConfig()).listActive(10);
+    expect(list.map((p) => p.id)).toEqual(['p1']);
+    expect(fetchMock.mock.calls[0][0]).toBe('http://product:3003/api/v1/products?limit=10&page=1');
+    fetchMock.mockResolvedValue(res({ body: {} }));
+    expect(await new ProductCatalogHttpAdapter(makeConfig()).listActive(10)).toEqual([]);
+  });
+  it('listActive: an unreadable catalog is CatalogUnavailableError', async () => {
+    fetchMock.mockResolvedValue(res({ ok: false, status: 502 }));
+    await expect(new ProductCatalogHttpAdapter(makeConfig()).listActive(10)).rejects.toBeInstanceOf(CatalogUnavailableError);
+  });
 });
 
 describe('PromoHttpAdapter', () => {
@@ -1762,6 +1784,13 @@ describe('CustomerDirectoryHttpAdapter', () => {
       ).rejects.toBeInstanceOf(CounterBuyerDirectoryUnconfiguredError);
       // Not a network problem, so no network call — and the message says retrying will not help.
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('leaves the depot out for a WhatsApp buyer (no depot yet)', async () => {
+      const fetchMock = jest.fn().mockResolvedValue(res({ body: { customerId: 'c9' } }));
+      (globalThis as { fetch: unknown }).fetch = fetchMock;
+      await expect(new CustomerDirectoryHttpAdapter(config).resolveByPhone('0811', null, null)).resolves.toBe('c9');
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ phone: '0811' });
     });
 
     // The transient case keeps answering null, which is what makes the two tellable apart.

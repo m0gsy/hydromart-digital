@@ -232,6 +232,7 @@ export const dashC = {
       morningSummaryNotify: 'Trigger the Direksi morning summary (n8n machine account)',
       aiAccessRequestNotify: 'Tell the AI access granters someone asked for access (n8n machine account)',
       orderStatusByPhone: 'Read order status for one WhatsApp number (n8n machine account)',
+      orderViaWhatsApp: 'Place and cancel orders for one WhatsApp number (n8n machine account)',
       customerReminderNotify: 'Trigger customer reminders: subscription, points, unpaid (n8n machine account)',
       maintenanceDueNotify: 'Trigger the maintenance-due reminder (n8n machine account)',
       complianceDueNotify: 'Trigger the permit and lab-test reminder (n8n machine account)',

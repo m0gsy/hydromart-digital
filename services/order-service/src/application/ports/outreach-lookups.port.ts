@@ -1,6 +1,12 @@
 /** HD-18: the account behind a phone number, read without creating one (auth-service). THROWS when it cannot answer. */
 export interface AccountByPhonePort {
   customerIdByPhone(phone: string): Promise<string | null>;
+  /**
+   * WhatsApp ordering: the same read, plus whether an order may be placed for that account (a
+   * CUSTOMER that is ACTIVE or PENDING_VERIFICATION). An auth-service that does not say reads as
+   * not orderable. THROWS when it cannot answer.
+   */
+  accountByPhone(phone: string): Promise<{ customerId: string | null; orderable: boolean }>;
 }
 
 export interface OrderPaymentRow {

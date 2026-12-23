@@ -13,6 +13,7 @@ import {
 } from '../../src/domain/errors/auth.errors';
 import { Role } from '../../src/domain/customer/role.enum';
 import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
+import type { Customer } from '../../src/domain/customer/customer.entity';
 import { AccountService } from '../../src/application/services/account.service';
 import type { ProvisionEmployeeInput } from '../../src/application/ports/hr-directory.port';
 import { AuditAction, AuditService } from '../../src/application/services/audit.service';
@@ -1260,11 +1261,31 @@ describe('AccountService', () => {
   it('HD-18: finds the account behind any spelling of a phone and never creates one', async () => {
     const known = makeCustomer({ phone: '+628990009001' });
     customers.seed(known);
-    await expect(service.customerIdByPhone('0899-0009-001')).resolves.toBe(known.id);
-    await expect(service.customerIdByPhone('62899000 9001')).resolves.toBe(known.id);
-    await expect(service.customerIdByPhone('+628990009002')).resolves.toBeNull();
-    await expect(service.customerIdByPhone('not a phone')).resolves.toBeNull();
+    const found = { customerId: known.id, orderable: true };
+    await expect(service.customerByPhone('0899-0009-001')).resolves.toEqual(found);
+    await expect(service.customerByPhone('62899000 9001')).resolves.toEqual(found);
+    const none = { customerId: null, orderable: false };
+    await expect(service.customerByPhone('+628990009002')).resolves.toEqual(none);
+    await expect(service.customerByPhone('not a phone')).resolves.toEqual(none);
     expect(await customers.findByPhone('+628990009002')).toBeNull();
+  });
+
+  it('WhatsApp ordering: only an ACTIVE or PENDING customer account is orderable', async () => {
+    const cases: Array<[Partial<ReturnType<Customer['toProps']>>, boolean]> = [
+      [{ status: CustomerStatus.ACTIVE }, true],
+      [{ status: CustomerStatus.PENDING_VERIFICATION, phoneVerifiedAt: null }, true],
+      [{ status: CustomerStatus.SUSPENDED }, false],
+      [{ status: CustomerStatus.DELETED }, false],
+      [{ role: Role.STAFF_DEPOT, assignedDepotId: 'depot-1' }, false],
+      [{ role: Role.SUPER_ADMIN }, false],
+    ];
+    let n = 0;
+    for (const [overrides, orderable] of cases) {
+      const phone = `+62899100${String(++n).padStart(4, '0')}`;
+      const account = makeCustomer({ phone, ...overrides });
+      customers.seed(account);
+      await expect(service.customerByPhone(phone)).resolves.toEqual({ customerId: account.id, orderable });
+    }
   });
 
   it('pre-registers an unknown phone as a PENDING customer the buyer can claim', async () => {

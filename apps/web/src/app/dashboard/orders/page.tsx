@@ -75,6 +75,7 @@ function QueueRow({ order, selected, onSelect, onDetail }: {
           {isPickupOrder(order) && !order.isWalkIn && (
             <Badge tone="neutral">{t('pickupOps.badge')}</Badge>
           )}
+          {order.waPaymentMethod && <Badge tone="neutral">{t(`wa.orderBadge.${order.waPaymentMethod}`)}</Badge>}
         </div>
         <p className="text-xs text-[color:var(--text-muted)]">
           {[

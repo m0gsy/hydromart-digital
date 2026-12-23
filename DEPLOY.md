@@ -531,6 +531,29 @@ loopback only.
   interval) created while old and new depot-service run side by side makes the old one answer 500 on that depot's
   maintenance list. Do not create volume-only items until the rollout has finished, and a code rollback needs
   `rollback.sql` of that migration too (it resets items due by volume to "healthy for 365 days").
+- **Ordering over WhatsApp** (plan v3, HD-3): a further capability, `orderViaWhatsApp`, for n8n's
+  four order routes on number 2: `POST order/api/v1/machine/orders/wa/catalog`, `.../wa/quote`, `.../wa` (place)
+  and `.../wa/cancel`. Personal data (`msisdn`, name, address, location) sits nested under `customer`, so the audit
+  entry stores only `[object]`; `quoteId`, `placeBy` and `orderNumber` stay on top. A business outcome is 200 with
+  `kind` (`PLACED`, `QUOTE_CHANGED`, `DEPOT_CLOSED`, `NEEDS_CS`, ...); 503 means a dependency did not answer: retry
+  the same body (place is idempotent per `quoteId`, cancel per order). This release only defines the capability:
+  the next PR (HD-5) adds it to n8n's entry in `aiweb-secrets.sh`, never to the AI web's own token, because
+  auth-service refuses a scope it does not know at boot. Until then the four routes answer 403 to n8n.
+  **Off until switched on per depot:** the depot setting `waOrder` (env default `ORDER_WA_ORDER`, `0`) must be `1`
+  before any quote is priced; every other depot answers `DEPOT_NOT_ENABLED`. Pilot: Jatiwaringin only. Do not
+  switch it on before HD-4 is live: until then a WhatsApp buyer has nowhere to pay a QRIS order or send its proof,
+  so the order waits at the accept gate until the abandon sweep cancels it. The depot also needs its opening
+  hours filled in: a depot with none answers `DEPOT_CLOSED` to WhatsApp.
+  **Schema:** `orders.waPaymentMethod` (`CASH`/`QRIS`, NULL = not a WhatsApp order) came one release earlier
+  (HD-3a, `20261223210000_order_wa_payment_method`). Roll this code back before that migration's `rollback.sql`,
+  or every order query fails (P2022).
+  **Accept gate:** a WhatsApp order cannot go CREATED -> CONFIRMED until payment-service holds a live payment for
+  it (a pending CASH row for a cash order, PAID for QRIS): 409 `ORDER_WA_QRIS_NOT_CONFIRMED` sends staff to the
+  Payments menu, 503 `ORDER_WA_PAYMENT_UNREADABLE` means retry. Confirming the QRIS proof accepts the order itself.
+  New internal routes (internal key, no new env): payment `POST payments/internal/for-wa-order`, crm
+  `POST whatsapp/internal/order-consent-preview` and `.../order-consent`, auth
+  `POST auth/internal/customers/:id/whatsapp-consent`. crm's preview answers 503 while its WhatsApp settings are
+  incomplete, so no quote promises status updates that cannot be sent.
 - **Nightly** at 04:40 [`scripts/aiweb-n8n-check.sh`](scripts/aiweb-n8n-check.sh) (log
   `/var/log/hydromart-aiweb-n8n.log`) runs hydromart-ai's `drift.mjs` inside n8n: what is
   published, and the credentials n8n holds, must be what the image's copy of git holds. A drift

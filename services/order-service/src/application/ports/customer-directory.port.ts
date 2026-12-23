@@ -56,5 +56,5 @@ export interface CustomerDirectoryPort {
    * named anybody. It used to fall back to the phone, so the account was created with a
    * phone number standing in as a person's name.
    */
-  resolveByPhone(phone: string, fullName: string | null, depotId: string): Promise<string | null>;
+  resolveByPhone(phone: string, fullName: string | null, depotId: string | null): Promise<string | null>;
 }

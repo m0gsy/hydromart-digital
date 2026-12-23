@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
   PayloadTooLargeException,
@@ -16,6 +17,8 @@ import { AccountService } from '../../src/application/services/account.service';
 import { AuditController } from '../../src/modules/auth/audit.controller';
 import { AvatarController } from '../../src/modules/auth/avatar.controller';
 import { InternalAccountController } from '../../src/modules/auth/internal.controller';
+import { InternalConsentController } from '../../src/modules/auth/internal-consent.controller';
+import { CustomerNotFoundError } from '../../src/domain/errors/auth.errors';
 import { Role } from '../../src/domain/customer/role.enum';
 import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
 import { PublicCustomer } from '../../src/application/results';
@@ -570,10 +573,42 @@ describe('AccessController', () => {
 
 describe('InternalAccountController.customerByPhone (HD-18)', () => {
   it('answers the id the service found, or null', async () => {
-    const account = { customerIdByPhone: jest.fn().mockResolvedValueOnce('c-1').mockResolvedValueOnce(null) };
+    const account = {
+      customerByPhone: jest
+        .fn()
+        .mockResolvedValueOnce({ customerId: 'c-1', orderable: true })
+        .mockResolvedValueOnce({ customerId: null, orderable: false }),
+    };
     const controller = new InternalAccountController(account as never, {} as never, {} as never);
-    await expect(controller.customerByPhone({ phone: '0812' })).resolves.toEqual({ customerId: 'c-1' });
-    await expect(controller.customerByPhone({ phone: '0813' })).resolves.toEqual({ customerId: null });
+    await expect(controller.customerByPhone({ phone: '0812' })).resolves.toEqual({ customerId: 'c-1', orderable: true });
+    await expect(controller.customerByPhone({ phone: '0813' })).resolves.toEqual({ customerId: null, orderable: false });
+  });
+});
+
+describe('InternalConsentController.whatsappConsent (WhatsApp ordering)', () => {
+  it('records what the customer still had to accept', async () => {
+    const account = { getProfile: jest.fn().mockResolvedValue({ id: 'c-1', role: Role.CUSTOMER }) };
+    const consents = { recordWhatsAppAcceptance: jest.fn().mockResolvedValue(['TERMS', 'PRIVACY']) };
+    const controller = new InternalConsentController(account as never, consents as never);
+    await expect(controller.whatsappConsent('c-1')).resolves.toEqual({ recorded: ['TERMS', 'PRIVACY'] });
+    expect(consents.recordWhatsAppAcceptance).toHaveBeenCalledWith('c-1');
+  });
+
+  it('refuses a staff account and records nothing', async () => {
+    const account = { getProfile: jest.fn().mockResolvedValue({ id: 's-1', role: Role.STAFF_DEPOT }) };
+    const consents = { recordWhatsAppAcceptance: jest.fn() };
+    const controller = new InternalConsentController(account as never, consents as never);
+    await expect(controller.whatsappConsent('s-1')).rejects.toBeInstanceOf(ConflictException);
+    expect(consents.recordWhatsAppAcceptance).not.toHaveBeenCalled();
+  });
+
+  it('lets the missing-account error through, so the caller sees 404', async () => {
+    const missing = new CustomerNotFoundError();
+    const account = { getProfile: jest.fn().mockRejectedValue(missing) };
+    const consents = { recordWhatsAppAcceptance: jest.fn() };
+    const controller = new InternalConsentController(account as never, consents as never);
+    await expect(controller.whatsappConsent('x')).rejects.toBe(missing);
+    expect(consents.recordWhatsAppAcceptance).not.toHaveBeenCalled();
   });
 });
 

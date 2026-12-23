@@ -37,4 +37,7 @@ export const ORDER_TOKENS = {
   SalesImportRepository: Symbol('SalesImportRepository'),
   /** HD-6 H3: customer and gallon facts for the AI read API. */
   AiCustomerRepository: Symbol('AiCustomerRepository'),
+  /** WhatsApp ordering: payment-service for-wa-order, and the crm/auth consent records. */
+  WaPayment: Symbol('WaPayment'),
+  WaConsent: Symbol('WaConsent'),
 } as const;

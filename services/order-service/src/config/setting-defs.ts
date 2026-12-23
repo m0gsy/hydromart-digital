@@ -120,6 +120,19 @@ export const SETTING_DEFS: SettingDef[] = [
     envDefault: 1,
   },
   /**
+   * WhatsApp ordering (plan v3): this depot takes orders from the central WhatsApp number. Off by
+   * default everywhere; head office switches it on per depot (pilot: Jatiwaringin). Off means the
+   * bot answers "depot belum melayani pesanan WhatsApp" and no order is made.
+   */
+  {
+    key: 'waOrder',
+    label: 'Pesan lewat WhatsApp (1 = terima, 0 = tidak)',
+    type: 'int',
+    min: 0,
+    max: 1,
+    envDefault: 0,
+  },
+  /**
    * How many first-time buyers one cashier may give the "pelanggan baru" promo to in a day.
    *
    * Per depot because it is a trust decision about that depot's tills. The counter mints an

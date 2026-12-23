@@ -508,6 +508,7 @@ export function OrderDetail({
             {order.isWalkIn && <Badge tone="neutral">{t('hrFix.orderDetail.walkIn')}</Badge>}
             {/* A counter pick-up is already a walk-in; this is the app order collected at the depot. */}
             {pickup && !order.isWalkIn && <Badge tone="neutral">{t('pickupOps.badge')}</Badge>}
+            {order.waPaymentMethod && <Badge tone="neutral">{t(`wa.orderBadge.${order.waPaymentMethod}`)}</Badge>}
             <Badge tone={TONE_BADGE[tone(order.status)]}>{statusLabel(order.status)}</Badge>
           </div>
         </div>

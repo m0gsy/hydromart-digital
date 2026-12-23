@@ -4,7 +4,9 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from
 import { AuditMutationsInterceptor, Can, ExternalAccess, InternalAuthGuard, Public } from '@hydromart/platform';
 
 import { CustomerOutreachService } from '../application/services/customer-outreach.service';
+import { WaOrderService } from '../application/services/wa-order.service';
 import { DueWindowDto, MachineOrdersByPhoneDto, MachineOrdersResultDto } from './dto/customer-outreach.dto';
+import { WaCancelDto, WaCancelResultDto, WaCatalogDto, WaOrderResultDto, WaPlaceDto, WaQuoteDto } from './dto/wa-order.dto';
 
 /**
  * HD-18: where is my order, for one WhatsApp number. Only n8n's machine account (scope
@@ -15,7 +17,10 @@ import { DueWindowDto, MachineOrdersByPhoneDto, MachineOrdersResultDto } from '.
 @ApiBearerAuth()
 @Controller({ path: 'machine/orders', version: '1' })
 export class MachineOrdersController {
-  constructor(private readonly outreach: CustomerOutreachService) {}
+  constructor(
+    private readonly outreach: CustomerOutreachService,
+    private readonly waOrders: WaOrderService,
+  ) {}
 
   @ApiOkResponse({ type: MachineOrdersResultDto })
   @ExternalAccess('machine')
@@ -26,6 +31,54 @@ export class MachineOrdersController {
   @ApiOperation({ summary: 'n8n: the orders of one WhatsApp number (running + last 3 finished), HD-18' })
   byPhone(@Body() dto: MachineOrdersByPhoneDto) {
     return this.outreach.statusByPhone(dto.msisdn);
+  }
+
+  /*
+   * WhatsApp ordering (HD-3): n8n's machine account only (`orderViaWhatsApp`). A business outcome
+   * is a 200 with `kind`; a service that did not answer is a 503, which n8n retries.
+   */
+  @ApiOkResponse({ type: WaOrderResultDto })
+  @ExternalAccess('machine')
+  @Can('orderViaWhatsApp')
+  @UseInterceptors(AuditMutationsInterceptor)
+  @Post('wa/catalog')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "n8n: the nearest depot's products for a WhatsApp order (Pesan baru)" })
+  waCatalog(@Body() dto: WaCatalogDto) {
+    return this.waOrders.catalogFor(dto.customer);
+  }
+
+  @ApiOkResponse({ type: WaOrderResultDto })
+  @ExternalAccess('machine')
+  @Can('orderViaWhatsApp')
+  @UseInterceptors(AuditMutationsInterceptor)
+  @Post('wa/quote')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'n8n: the summary of a WhatsApp order (writes nothing)' })
+  waQuote(@Body() dto: WaQuoteDto) {
+    return this.waOrders.quote(dto);
+  }
+
+  @ApiOkResponse({ type: WaOrderResultDto })
+  @ExternalAccess('machine')
+  @Can('orderViaWhatsApp')
+  @UseInterceptors(AuditMutationsInterceptor)
+  @Post('wa')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'n8n: place a WhatsApp order; one summary (quoteId) places at most one order' })
+  waPlace(@Body() dto: WaPlaceDto) {
+    return this.waOrders.place({ ...dto, placeBy: new Date(dto.placeBy) });
+  }
+
+  @ApiOkResponse({ type: WaCancelResultDto })
+  @ExternalAccess('machine')
+  @Can('orderViaWhatsApp')
+  @UseInterceptors(AuditMutationsInterceptor)
+  @Post('wa/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'n8n: BATAL, a WhatsApp order the buyer drops before a courier (unpaid, no proof)' })
+  waCancel(@Body() dto: WaCancelDto) {
+    return this.waOrders.cancel(dto.orderNumber, dto.customer.msisdn);
   }
 }
 

@@ -200,7 +200,7 @@ export class InternalAccountController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'The customer id behind a phone number, or null (internal service auth)' })
   async customerByPhone(@Body() dto: CustomerByPhoneDto): Promise<CustomerByPhoneResultDto> {
-    return { customerId: await this.account.customerIdByPhone(dto.phone) };
+    return this.account.customerByPhone(dto.phone);
   }
 
   /**

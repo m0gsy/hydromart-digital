@@ -123,6 +123,7 @@ export const CAP_SECTIONS: { key: string; caps: Capability[] }[] = [
       'morningSummaryNotify',
       'aiAccessRequestNotify',
       'orderStatusByPhone',
+      'orderViaWhatsApp',
       'customerReminderNotify',
       'maintenanceDueNotify',
       'complianceDueNotify',

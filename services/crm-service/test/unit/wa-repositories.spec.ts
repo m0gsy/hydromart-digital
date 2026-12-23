@@ -23,14 +23,14 @@ describe('WaConsentPrismaRepository', () => {
     expect(waConsent.createMany).toHaveBeenCalledWith({ data: [input], skipDuplicates: true });
   });
 
-  it('reads the ledger oldest first, and the feed after a cursor without the AI web own rows', async () => {
+  it('reads the newest ledger rows, and the feed after a cursor without the AI web own rows', async () => {
     waConsent.findMany.mockResolvedValue([]);
     await repo.listForPhone('6281');
     await repo.listUtilityForCustomer('c1');
     await repo.listAfter(5n, 500);
     expect(waConsent.findMany.mock.calls).toEqual([
-      [{ where: { phone: '6281' }, orderBy: { seq: 'asc' }, take: 1000 }],
-      [{ where: { customerId: 'c1', purpose: 'UTILITY', waNumber: '1' }, orderBy: { seq: 'asc' }, take: 1000 }],
+      [{ where: { phone: '6281' }, orderBy: { seq: 'desc' }, take: 1000 }],
+      [{ where: { customerId: 'c1', purpose: 'UTILITY', waNumber: '1' }, orderBy: { seq: 'desc' }, take: 1000 }],
       [{ where: { seq: { gt: 5n }, purpose: 'MARKETING', NOT: { source: 'AIWEB' } }, orderBy: { seq: 'asc' }, take: 500 }],
     ]);
   });

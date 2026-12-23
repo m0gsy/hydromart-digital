@@ -129,7 +129,7 @@ export class CustomerDirectoryHttpAdapter implements CustomerDirectoryPort {
   async resolveByPhone(
     phone: string,
     fullName: string | null,
-    depotId: string,
+    depotId: string | null,
   ): Promise<string | null> {
     const key = this.config.internalServiceKey;
     if (!key) throw new CounterBuyerDirectoryUnconfiguredError();
@@ -142,7 +142,8 @@ export class CustomerDirectoryHttpAdapter implements CustomerDirectoryPort {
         headers: { 'Content-Type': 'application/json', 'x-internal-key': key },
         // C9: omitted rather than sent as null when the cashier typed no name — the DTO
         // treats absent as "unnamed", and a null would have to be special-cased there too.
-        body: JSON.stringify({ phone, fullName: fullName ?? undefined, depotId }),
+        // WhatsApp ordering passes no depot (null): omitted, the customer-service DTO has it optional.
+        body: JSON.stringify({ phone, fullName: fullName ?? undefined, depotId: depotId ?? undefined }),
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(`customer-service responded ${res.status}`);

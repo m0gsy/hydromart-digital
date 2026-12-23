@@ -268,6 +268,31 @@ describe('the document version in force', () => {
     expect(marketing).toMatchObject({ decidedAt: null, granted: false, outdated: false });
   });
 
+  describe('recordWhatsAppAcceptance (WhatsApp ordering)', () => {
+    it('records TERMS and PRIVACY for a WhatsApp buyer the ledger never asked, as source whatsapp', async () => {
+      await expect(service.recordWhatsAppAcceptance(CUSTOMER)).resolves.toEqual(['TERMS', 'PRIVACY']);
+      expect(repo.rows.map((r) => [r.purpose, r.granted, r.documentVersion, r.source])).toEqual([
+        ['TERMS', true, CONSENT_DOCUMENT_VERSION, 'whatsapp'],
+        ['PRIVACY', true, CONSENT_DOCUMENT_VERSION, 'whatsapp'],
+      ]);
+      await expect(service.pendingAcceptance(CUSTOMER)).resolves.toEqual([]);
+    });
+
+    it('re-records only what is outdated and never re-stamps a current acceptance', async () => {
+      await repo.recordMany([retired('TERMS'), { ...retired('PRIVACY'), documentVersion: CONSENT_DOCUMENT_VERSION }]);
+      const before = repo.rows.length;
+      await expect(service.recordWhatsAppAcceptance(CUSTOMER)).resolves.toEqual(['TERMS']);
+      expect(repo.rows.slice(before).map((r) => r.purpose)).toEqual(['TERMS']);
+    });
+
+    it('writes nothing for a customer who already accepted the text in force', async () => {
+      await service.recordRegistrationConsent(CUSTOMER);
+      const before = repo.rows.length;
+      await expect(service.recordWhatsAppAcceptance(CUSTOMER)).resolves.toEqual([]);
+      expect(repo.rows).toHaveLength(before);
+    });
+  });
+
   it('never drags MARKETING into re-acceptance, so an opt-in survives a reword', async () => {
     await repo.recordMany([retired('TERMS'), retired('PRIVACY'), retired('MARKETING')]);
 

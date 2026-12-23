@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 
 import { AuthenticatedUser, depotScopeIds } from '@hydromart/platform';
@@ -14,6 +21,8 @@ import {
   generateOptInCode,
   utilityConsentForCustomer,
   WA_OPT_IN_CODE_TTL_MS,
+  WA_ORDER_CONSENT_TEXT_ID,
+  WA_ORDER_CONSENT_TEXT_VERSION,
 } from '../../domain/wa-consent';
 import { WaCategory } from '../../domain/wa-cost';
 import { WA_NUMBER_1 } from '../../domain/wa-replies';
@@ -131,6 +140,49 @@ export class WhatsappConsentService {
     for (const m of await t.messages.cancelQueuedForPhone(phone)) {
       await t.caps.release(m.waNumber, m.monthKey, m.category as WaCategory);
     }
+  }
+
+  /**
+   * WhatsApp ordering: the consent sentence an order summary shows, with the legal entity filled in, and whether
+   * this number's newest number 1 UTILITY choice is STOP (the bot then says no updates will be sent). 503 while
+   * WhatsApp number 1 is not ready: a summary must never promise updates that cannot be sent.
+   */
+  async orderConsentPreview(rawPhone: string): Promise<{ text: string; stopped: boolean }> {
+    const phone = this.orderPhone(rawPhone);
+    const state = consentState(await this.consent.listForPhone(phone), phone, 'UTILITY');
+    return {
+      text: WA_ORDER_CONSENT_TEXT_ID.replace('{PT}', this.config.whatsapp.legalEntityName),
+      stopped: state === 'STOPPED',
+    };
+  }
+
+  /**
+   * WhatsApp ordering: the buyer tapped pay under that sentence, so record the number 1 UTILITY grant, unless the
+   * number's newest choice is STOP (a STOP is never overridden by an order; the bot told them how to undo it).
+   * Idempotent per order: (WA_ORDER, orderId) is unique, so a replayed place or the accept gate's retry writes
+   * nothing new. RECORDED also covers "already recorded for this order".
+   */
+  async recordOrderConsent(input: {
+    customerId: string;
+    phone: string;
+    orderId: string;
+  }): Promise<{ result: 'RECORDED' | 'STOPPED' }> {
+    const phone = this.orderPhone(input.phone);
+    if (consentState(await this.consent.listForPhone(phone), phone, 'UTILITY') === 'STOPPED') {
+      return { result: 'STOPPED' };
+    }
+    await this.consent.append({
+      ...this.row(phone, input.customerId, 'UTILITY', true, 'WA_ORDER', input.orderId, null),
+      textVersion: WA_ORDER_CONSENT_TEXT_VERSION,
+    });
+    return { result: 'RECORDED' };
+  }
+
+  private orderPhone(rawPhone: string): string {
+    if (!this.config.whatsapp.ready) throw new ServiceUnavailableException('WhatsApp number 1 is not ready.');
+    const phone = normalizeWaPhone(rawPhone);
+    if (!phone) throw new BadRequestException('Not a WhatsApp number.');
+    return phone;
   }
 
   row(

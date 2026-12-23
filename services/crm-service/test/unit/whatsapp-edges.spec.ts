@@ -1,9 +1,17 @@
-import { BadRequestException, ExecutionContext, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ExecutionContext,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 
 import { WaOverview, WhatsappAdminService } from '../../src/application/services/whatsapp-admin.service';
 import { WhatsappConsentService, maskWaPhone } from '../../src/application/services/whatsapp-consent.service';
 import { WaTemplateRecord } from '../../src/application/ports/wa.repository';
 import { WA_TEMPLATE_SPECS, WA_UTILITY_EVENTS } from '../../src/domain/wa-templates';
+import { WA_ORDER_CONSENT_TEXT_ID, WA_ORDER_CONSENT_TEXT_VERSION } from '../../src/domain/wa-consent';
 import { buildTemplateParams, waRegisteredReply, WA_REPLY_CODE_INVALID } from '../../src/domain/wa-replies';
 import { verifyMetaSignature } from '../../src/domain/wa-signature';
 import { MetaWhatsappSenderAdapter } from '../../src/infrastructure/whatsapp/meta-whatsapp.sender.adapter';
@@ -86,8 +94,20 @@ describe('webhook controller', () => {
 describe('internal controller', () => {
   const whatsapp = { processQueue: jest.fn() };
   const admin = { purgeMessages: jest.fn().mockResolvedValue({ deleted: 3 }), purgeInbound: jest.fn().mockResolvedValue({ deleted: 4 }), purgeConsents: jest.fn().mockResolvedValue({ deleted: 5 }) };
-  const on = new WhatsappInternalController(waConfig(), whatsapp as never, admin as never);
-  const off = new WhatsappInternalController(waConfig({}), whatsapp as never, admin as never);
+  const consent = {
+    orderConsentPreview: jest.fn().mockResolvedValue({ text: 'kalimat', stopped: false }),
+    recordOrderConsent: jest.fn().mockResolvedValue({ result: 'RECORDED' }),
+  };
+  const on = new WhatsappInternalController(waConfig(), whatsapp as never, admin as never, consent as never);
+  const off = new WhatsappInternalController(waConfig({}), whatsapp as never, admin as never, consent as never);
+
+  it('WhatsApp ordering: the two order-consent routes hand the body to the consent service', async () => {
+    await expect(on.orderConsentPreview({ phone: '6281234567890' })).resolves.toEqual({ text: 'kalimat', stopped: false });
+    expect(consent.orderConsentPreview).toHaveBeenCalledWith('6281234567890');
+    const body = { customerId: 'c-1', phone: '6281234567890', orderId: 'o-1' };
+    await expect(on.orderConsent(body)).resolves.toEqual({ result: 'RECORDED' });
+    expect(consent.recordOrderConsent).toHaveBeenCalledWith(body);
+  });
 
   it('the sweep does nothing and says so while the channel is off (a 404 would page every minute)', async () => {
     await expect(off.processQueue()).resolves.toEqual({ off: true, claimed: 0 });
@@ -127,6 +147,57 @@ describe('consent service', () => {
   beforeEach(() => build());
   const grant = (phone: string, customerId: string | null, purpose: 'UTILITY' | 'MARKETING', granted = true, waNumber = '1', recordedAt?: Date) =>
     consent.append({ phone, customerId, waNumber, purpose, legalEntity: 'PT', granted, textVersion: 'v', source: waNumber === '2' ? 'AIWEB' : 'APP', sourceRef: `${consent.rows.length}`, depotId: null, recordedAt });
+
+  describe('WhatsApp ordering consent', () => {
+    const order = { customerId: 'c-1', phone: '0812-3456-7890', orderId: 'o-1' };
+
+    it('previews the order sentence with the legal entity, for a number that never chose', async () => {
+      const preview = await service.orderConsentPreview('+62 812 3456 7890');
+      expect(preview.stopped).toBe(false);
+      expect(preview.text).toBe(WA_ORDER_CONSENT_TEXT_ID.replace('{PT}', 'PT Contoh'));
+      expect(preview.text).toContain('Hydromart (PT Contoh)');
+      expect(preview.text).not.toContain('{PT}');
+    });
+
+    it('says stopped when the newest number 1 UTILITY choice is STOP, and records nothing then', async () => {
+      await grant('6281234567890', 'c-1', 'UTILITY', false);
+      await expect(service.orderConsentPreview('081234567890')).resolves.toMatchObject({ stopped: true });
+      const before = consent.rows.length;
+      await expect(service.recordOrderConsent(order)).resolves.toEqual({ result: 'STOPPED' });
+      expect(consent.rows).toHaveLength(before);
+    });
+
+    it('records one number 1 UTILITY grant per order, source WA_ORDER, with the order text version', async () => {
+      await expect(service.recordOrderConsent(order)).resolves.toEqual({ result: 'RECORDED' });
+      await expect(service.recordOrderConsent(order)).resolves.toEqual({ result: 'RECORDED' });
+      expect(consent.rows).toHaveLength(1);
+      expect(consent.rows[0]).toMatchObject({
+        phone: '6281234567890',
+        customerId: 'c-1',
+        waNumber: '1',
+        purpose: 'UTILITY',
+        granted: true,
+        source: 'WA_ORDER',
+        sourceRef: 'o-1',
+        textVersion: WA_ORDER_CONSENT_TEXT_VERSION,
+        legalEntity: 'PT Contoh',
+      });
+      await expect(service.orderConsentPreview(order.phone)).resolves.toMatchObject({ stopped: false });
+    });
+
+    it('a STOP from number 2 alone does not block number 1 UTILITY (per number)', async () => {
+      await grant('6281234567890', null, 'UTILITY', false, '2');
+      await expect(service.recordOrderConsent(order)).resolves.toEqual({ result: 'RECORDED' });
+    });
+
+    it('refuses with 503 while number 1 is not ready, and 400 for a number that is not WhatsApp', async () => {
+      await expect(service.orderConsentPreview('nope')).rejects.toThrow(BadRequestException);
+      build({});
+      await expect(service.orderConsentPreview(order.phone)).rejects.toThrow(ServiceUnavailableException);
+      await expect(service.recordOrderConsent(order)).rejects.toThrow(ServiceUnavailableException);
+      expect(consent.rows).toHaveLength(0);
+    });
+  });
 
   it('makes a 30 minute code and the wa.me link to number 1 with DAFTAR prefilled', async () => {
     const made = await service.createCode({ kind: 'SELF', createdBy: 'c1', customerId: 'c1', depotId: null });

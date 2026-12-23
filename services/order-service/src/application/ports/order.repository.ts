@@ -62,6 +62,9 @@ export interface DeliveryAddressSnapshot {
   notes: string | null;
 }
 
+/** WhatsApp ordering: cash to the courier, or the depot's QRIS from the tracking link. */
+export type WaPaymentMethod = 'CASH' | 'QRIS';
+
 export interface OrderRecord extends DeliveryAddressSnapshot {
   /**
    * B1: may depot staff close this order by hand right now?
@@ -109,6 +112,11 @@ export interface OrderRecord extends DeliveryAddressSnapshot {
    * `canTransitionFor`'s shorter graph. Separate from `isWalkIn`, which says who rang it up.
    */
   isPickup: boolean;
+  /**
+   * WhatsApp ordering: how a WhatsApp order is paid. NULL = not a WhatsApp order. The accept gate
+   * reads it (a QRIS order is accepted only once paid), and so does the WhatsApp cancel route.
+   */
+  waPaymentMethod: WaPaymentMethod | null;
   /**
    * C6: when the counter sale was reversed, and why.
    *
@@ -202,6 +210,8 @@ export interface CreateOrderData extends DeliveryAddressSnapshot {
   isWalkIn?: boolean;
   /** The customer collects it at the depot. See `OrderRecord.isPickup`. */
   isPickup?: boolean;
+  /** WhatsApp ordering only. See `OrderRecord.waPaymentMethod`. */
+  waPaymentMethod?: WaPaymentMethod | null;
   /**
    * Who rang up a counter sale. Written only by the walk-in path; a delivery order has no
    * cashier and leaves both null. Deliberately NOT on `OrderRecord`: it is read by exactly one

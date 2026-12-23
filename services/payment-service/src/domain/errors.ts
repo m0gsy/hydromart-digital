@@ -124,6 +124,18 @@ export class RefundOrderUnreadableError extends DomainError {
   }
 }
 
+/**
+ * WhatsApp ordering: order-service could not say whose order it is (coordination off or
+ * unreachable). No payment is created without knowing the buyer and the total.
+ */
+export class WhatsAppOrderUnreadableError extends DomainError {
+  readonly code = 'WA_ORDER_UNREADABLE';
+  readonly status = HTTP_STATUS.SERVICE_UNAVAILABLE;
+  constructor() {
+    super('Pesanan WhatsApp tidak terbaca, pembayarannya belum dicatat. Coba lagi sebentar lagi.');
+  }
+}
+
 /** D1 follow-up: delivery-service could not say whether the courier's deposit lists the order. */
 export class CourierDepositUnreadableError extends DomainError {
   readonly code = 'COURIER_DEPOSIT_UNREADABLE';

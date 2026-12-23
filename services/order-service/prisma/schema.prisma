@@ -102,6 +102,9 @@ model Order {
   /// app order placed as "ambil sendiri" (CREATED -> CONFIRMED -> handed over at the counter).
   /// No courier, no delivery fee. Separate from `isWalkIn`, which says who rang the sale up.
   isPickup       Boolean @default(false)
+  /// WhatsApp ordering: how a WhatsApp order is paid, 'CASH' (to the courier) or 'QRIS' (from the
+  /// tracking link, confirmed by the depot). NULL = not a WhatsApp order. CHECK in the migration.
+  waPaymentMethod String?
 
   /// Who rang up a counter sale: the staff member's auth subject and the label the shift screen
   /// already shows for them (phone or subject — the token carries no display name). Null on every

@@ -34,6 +34,7 @@ const STATUS_SELECT = {
   depotId: true,
   deliveryWindow: true,
   scheduledFor: true,
+  waPaymentMethod: true,
   items: { select: { productName: true, quantity: true } },
 } as const;
 
