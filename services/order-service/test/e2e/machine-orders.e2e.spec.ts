@@ -103,6 +103,7 @@ describe('POST machine/orders/by-phone (HD-18)', () => {
               depotId: 'd-1',
               deliveryWindow: null,
               scheduledFor: null,
+              waPaymentMethod: 'CASH',
               items: [{ productName: 'Galon 19L', quantity: 2 }],
             },
           ],
@@ -152,6 +153,7 @@ describe('POST machine/orders/by-phone (HD-18)', () => {
         depot: 'Depot Pekayon',
         deliveryWindow: null,
         scheduledFor: null,
+        waPaymentMethod: 'CASH',
       },
     ]);
     expect(lookups).toEqual([PHONE]);
