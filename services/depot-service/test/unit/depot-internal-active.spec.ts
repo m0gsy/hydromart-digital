@@ -37,3 +37,31 @@ describe('GET depots/internal/:id/active', () => {
     await expect(c.internalActive(DEPOT)).rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+// HD-4: the pay card on a WhatsApp order's tracking page.
+describe('GET depots/internal/:id/qris', () => {
+  const controller = (get: jest.Mock) => new DepotController({ get } as never, {} as never);
+
+  it("answers an open depot's QRIS and nothing about its bank account", async () => {
+    const get = jest.fn().mockResolvedValue({
+      active: true,
+      paymentQrisImageUrl: 'https://f.invalid/q.png',
+      paymentBankAccountNumber: '1234567890',
+    });
+    await expect(controller(get).internalQris(DEPOT)).resolves.toEqual({
+      qrisImageUrl: 'https://f.invalid/q.png',
+    });
+    // `true` = active only: a closed depot is a 404, never a code to pay.
+    expect(get).toHaveBeenCalledWith(DEPOT, true);
+  });
+
+  it.each([null, '', '  '])('answers null for a depot without a QRIS (%p)', async (url) => {
+    const get = jest.fn().mockResolvedValue({ active: true, paymentQrisImageUrl: url });
+    await expect(controller(get).internalQris(DEPOT)).resolves.toEqual({ qrisImageUrl: null });
+  });
+
+  it('lets a closed or unknown depot be a 404', async () => {
+    const get = jest.fn().mockRejectedValue(new NotFoundException('Depot tidak ditemukan'));
+    await expect(controller(get).internalQris(DEPOT)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});

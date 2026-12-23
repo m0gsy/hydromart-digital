@@ -790,6 +790,38 @@ describe('OrderPrismaRepository', () => {
     expect(out?.driverFirstName).toBeNull();
   });
 
+  // HD-4: internal readers only (the QRIS card, payment-service's receipt upload).
+  it('reads the order behind a link with its buyer, and nothing for an unknown token', async () => {
+    order.findUnique.mockResolvedValue({
+      id: 'o-1',
+      customerId: 'c-1',
+      depotId: 'd-1',
+      status: 'CREATED',
+      waPaymentMethod: 'QRIS',
+      total: { toNumber: () => 46000 },
+    });
+    await expect(repo.findTrackingSubject('tok-1')).resolves.toEqual({
+      orderId: 'o-1',
+      customerId: 'c-1',
+      depotId: 'd-1',
+      status: 'CREATED',
+      waPaymentMethod: 'QRIS',
+      total: 46000,
+    });
+    expect(order.findUnique.mock.calls.at(-1)![0].where).toEqual({ trackingToken: 'tok-1' });
+    order.findUnique.mockResolvedValue({
+      id: 'o-2',
+      customerId: 'c-2',
+      depotId: null,
+      status: 'CREATED',
+      waPaymentMethod: 'BOGUS',
+      total: { toNumber: () => 1 },
+    });
+    expect((await repo.findTrackingSubject('tok-2'))?.waPaymentMethod).toBeNull();
+    order.findUnique.mockResolvedValue(null);
+    await expect(repo.findTrackingSubject('nope')).resolves.toBeNull();
+  });
+
   it('finds an order by id, mapping reviewed=true when a review row exists', async () => {
     order.findUnique.mockResolvedValue({ ...orderRow(), review: { id: 'rev-1' } });
     const out = await repo.findById('ord-1');

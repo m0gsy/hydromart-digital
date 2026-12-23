@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { OrderCoordinationPort, UnknownOrdersError } from '../../application/ports/order-coordination.port';
+import {
+  OrderCoordinationPort,
+  TrackedOrder,
+  UnknownOrdersError,
+} from '../../application/ports/order-coordination.port';
 import { PaymentConfigService } from '../../config/payment-config.service';
 
 /**
@@ -16,6 +20,49 @@ export class OrderCoordinationHttpAdapter implements OrderCoordinationPort {
   private readonly logger = new Logger(OrderCoordinationHttpAdapter.name);
 
   constructor(private readonly config: PaymentConfigService) {}
+
+  async orderByTrackingToken(token: string): Promise<TrackedOrder | null> {
+    const { orderServiceUrl, internalServiceKey } = this.config;
+    if (!orderServiceUrl || !internalServiceKey) {
+      throw new Error('order coordination is not configured');
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), OrderCoordinationHttpAdapter.TIMEOUT_MS);
+    try {
+      const res = await fetch(
+        `${orderServiceUrl}/api/v1/orders/internal/track/${encodeURIComponent(token)}`,
+        { headers: { 'x-internal-key': internalServiceKey }, signal: controller.signal },
+      );
+      const body = (await res.json().catch(() => null)) as (Partial<TrackedOrder> & { code?: string }) | null;
+      // Only order-service's own "no such order" is an unknown link. A bare 404 (a release
+      // without this route, mid-deploy) is an outage, not a stranger's guess.
+      if (res.status === 404 && body?.code === 'ORDER_NOT_FOUND') return null;
+      if (!res.ok || !body) {
+        throw new Error(`order-service responded ${res.status}`);
+      }
+      if (
+        typeof body.orderId !== 'string' ||
+        typeof body.customerId !== 'string' ||
+        typeof body.status !== 'string' ||
+        typeof body.total !== 'number'
+      ) {
+        throw new Error('order-service returned an unreadable tracked order');
+      }
+      return {
+        orderId: body.orderId,
+        customerId: body.customerId,
+        depotId: typeof body.depotId === 'string' ? body.depotId : null,
+        status: body.status,
+        waPaymentMethod:
+          body.waPaymentMethod === 'CASH' || body.waPaymentMethod === 'QRIS'
+            ? body.waPaymentMethod
+            : null,
+        total: body.total,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   async getOrderForPayment(orderId: string): Promise<{
     total: number;

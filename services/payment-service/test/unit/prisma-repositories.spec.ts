@@ -510,6 +510,18 @@ describe('PaymentPrismaRepository', () => {
     expect((await repo.attachProofIfFirst('pay-1', 'https://cdn/c.png')).attached).toBe(false);
   });
 
+  // HD-4: the tracking link attaches only while the payment still waits, in the same statement.
+  it('attachProofIfFirst with onlyPending also needs the row PENDING', async () => {
+    model.updateMany.mockResolvedValue({ count: 0 });
+    model.findUniqueOrThrow.mockResolvedValue({ ...fullRow(), status: 'FAILED', proofUrl: null });
+    const out = await repo.attachProofIfFirst('pay-1', 'https://cdn/d.png', { onlyPending: true });
+    expect(model.updateMany).toHaveBeenCalledWith({
+      where: { id: 'pay-1', proofUrl: null, status: 'PENDING' },
+      data: { proofUrl: 'https://cdn/d.png' },
+    });
+    expect(out).toMatchObject({ attached: false, record: { proofUrl: null } });
+  });
+
   // UU PDP: the window runs from settlement, and from creation when nobody ever settled it.
   // PAY-1 (2026-12 audit): never from a PENDING row — that receipt is what a person still has to
   // check, and without it the row would fall back under the expiry sweep.

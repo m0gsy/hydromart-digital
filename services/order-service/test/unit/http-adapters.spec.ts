@@ -531,6 +531,36 @@ describe('DepotDirectoryHttpAdapter', () => {
       await new DepotDirectoryHttpAdapter(makeConfig()).gallonReturns('d1', new Date(), new Date()),
     ).toBeNull();
   });
+
+  // HD-4: the QRIS pay card on a WhatsApp order's tracking page.
+  it("reads one depot's QRIS from the internal-key route", async () => {
+    fetchMock.mockResolvedValue(res({ body: { qrisImageUrl: 'https://f.invalid/q.png' } }));
+    const out = await new DepotDirectoryHttpAdapter(makeConfig()).qrisImageUrl('d 1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://depot:3007/api/v1/depots/internal/d%201/qris');
+    expect((init as { headers: Record<string, string> }).headers['x-internal-key']).toBe(KEY);
+    expect(out).toBe('https://f.invalid/q.png');
+  });
+
+  it.each([
+    ['the depot has none', { qrisImageUrl: null }],
+    ['the url is blank', { qrisImageUrl: '  ' }],
+    ['the body has no url', {}],
+  ])('reads no QRIS when %s', async (_label, body) => {
+    fetchMock.mockResolvedValue(res({ body }));
+    expect(await new DepotDirectoryHttpAdapter(makeConfig()).qrisImageUrl('d1')).toBeNull();
+  });
+
+  it('reads no QRIS without a key, on non-2xx, or when depot-service is unreachable', async () => {
+    expect(
+      await new DepotDirectoryHttpAdapter(makeConfig({ internalServiceKey: '' })).qrisImageUrl('d1'),
+    ).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(res({ ok: false, status: 404 }));
+    expect(await new DepotDirectoryHttpAdapter(makeConfig()).qrisImageUrl('d1')).toBeNull();
+    fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    expect(await new DepotDirectoryHttpAdapter(makeConfig()).qrisImageUrl('d1')).toBeNull();
+  });
 });
 
 // I1: the ledger every later deposit refund is measured against. This adapter is the one

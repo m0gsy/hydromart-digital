@@ -22,7 +22,11 @@ import {
   PaymentGatewayPort,
   RefundResult,
 } from '../../src/application/ports/payment-gateway.port';
-import { OrderCoordinationPort, UnknownOrdersError } from '../../src/application/ports/order-coordination.port';
+import {
+  OrderCoordinationPort,
+  TrackedOrder,
+  UnknownOrdersError,
+} from '../../src/application/ports/order-coordination.port';
 
 let seq = 0;
 const nextDate = (): Date => new Date(1_800_000_000_000 + (seq += 1) * 1000);
@@ -35,10 +39,12 @@ export class InMemoryPaymentRepository implements PaymentRepository {
   async attachProofIfFirst(
     id: string,
     proofUrl: string,
+    opts: { onlyPending?: boolean } = {},
   ): Promise<{ record: PaymentRecord; attached: boolean }> {
     const row = this.rows.find((r) => r.id === id);
     if (!row) throw new Error(`no payment ${id}`);
     if (row.proofUrl) return { record: row, attached: false };
+    if (opts.onlyPending && row.status !== PaymentStatus.PENDING) return { record: row, attached: false };
     row.proofUrl = proofUrl;
     return { record: row, attached: true };
   }
@@ -473,6 +479,13 @@ export class FakeOrderCoordination implements OrderCoordinationPort {
   orderDepotId: string | null = null;
   /** Self-pickup ("ambil sendiri"): the order is collected at the depot, not delivered. */
   orderIsPickup = false;
+  /** HD-4: tracking token -> the order behind it; an Error makes the read throw. */
+  tracked = new Map<string, TrackedOrder | Error>();
+  async orderByTrackingToken(token: string): Promise<TrackedOrder | null> {
+    const hit = this.tracked.get(token);
+    if (hit instanceof Error) throw hit;
+    return hit ?? null;
+  }
   async getOrderTotal(): Promise<number | null> {
     return this.orderTotal;
   }

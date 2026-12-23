@@ -554,6 +554,19 @@ loopback only.
   `POST whatsapp/internal/order-consent-preview` and `.../order-consent`, auth
   `POST auth/internal/customers/:id/whatsapp-consent`. crm's preview answers 503 while its WhatsApp settings are
   incomplete, so no quote promises status updates that cannot be sent.
+  **Paying a QRIS order (HD-4):** the WhatsApp reply's `/track?token=` link shows the depot's own QRIS image
+  (never its bank account) and the total while the order is CREATED and unpaid (`waQris` on
+  `GET orders/track/:token`, now `Cache-Control: no-store`), and takes the receipt with no login at
+  `POST payments/api/v1/payments/track/:token/proof` (10 per minute per client; the link token is the credential).
+  One receipt per payment, and only on a PENDING one: a later upload stores nothing. A receipt sent after the order
+  was cancelled lands on a PENDING QRIS payment (opened for it if the cancellation failed the old one) and the depot
+  is told, as PAY-1 does for the app (the reconciliation screen counts it as unsettled): staff confirming it on the
+  order ("Konfirmasi lunas") makes the cancelled-order reconcile refund the money; rejecting it ends there. A
+  cancelled order already refunded takes no receipt (409, the page points to CS). Each tracking-link receipt is on the audit trail as
+  `payment.proof.tracking_link` (actor `tracking-link`). The same first-receipt rule now holds in the app: a
+  second upload used to delete the receipt staff were checking. New internal routes (internal key, no new env):
+  order `GET orders/internal/track/:token`, depot `GET depots/internal/:id/qris`. The depot needs its QRIS
+  uploaded (Depot form > QRIS), or the page shows no card and the order waits at the accept gate.
 - **Nightly** at 04:40 [`scripts/aiweb-n8n-check.sh`](scripts/aiweb-n8n-check.sh) (log
   `/var/log/hydromart-aiweb-n8n.log`) runs hydromart-ai's `drift.mjs` inside n8n: what is
   published, and the credentials n8n holds, must be what the image's copy of git holds. A drift

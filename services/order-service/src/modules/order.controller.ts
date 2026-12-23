@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   HttpCode,
   HttpStatus,
@@ -49,6 +50,7 @@ import {
   OrderReviewRecord,
   OrderStatusHistoryRecord,
   PublicTrackingRecord,
+  TrackingSubject,
   RatingSummary,
 } from '../application/ports/order.repository';
 import { Page } from '../application/pagination';
@@ -102,6 +104,7 @@ import {
   RemindStale2ResponseDto,
   ReviewRequestSweepResponseDto,
 } from './dto/responses.generated.dto';
+import { TrackingSubjectResponseDto } from './dto/wa-order.dto';
 
 // Staff roles permitted to advance an order through its lifecycle (BR-012).
 @ApiTags('Orders')
@@ -176,12 +179,31 @@ export class OrderController {
    * never sequential like `orderNumber`), and `publicTracking` answers from its own narrow
    * projection — no recipient name, phone, address or courier phone leave this route.
    */
+  //
+  // no-store: HD-4 puts a WhatsApp order's QRIS pay card here while it is unpaid, and a cached
+  // copy would keep offering it after the money arrived.
   @ApiOkResponse({ type: PublicTrackingResponseDto })
   @Public()
   @Get('track/:token')
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Public order status by tracking link, no auth (#34)' })
   track(@Param('token') token: string): Promise<PublicTrackingRecord> {
     return this.orders.publicTracking(token);
+  }
+
+  /**
+   * HD-4: the order behind a tracking link (buyer, depot, status, WhatsApp method, total), for
+   * payment-service's receipt upload from that link. Internal key only: unlike `track/:token`
+   * it names the buyer.
+   */
+  @ApiOkResponse({ type: TrackingSubjectResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/track/:token')
+  @ApiOperation({ summary: "The order behind a tracking link (internal service auth)" })
+  internalTrack(@Param('token') token: string): Promise<TrackingSubject> {
+    return this.orders.trackingSubject(token);
   }
 
   // Declared before any ':id' route so 'delivery-options' is never read as an order id.

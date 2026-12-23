@@ -176,7 +176,7 @@ export const order: typeof base = {
     proofBody:
       'Upload a photo of the transfer receipt or QRIS slip. The depot sees it when checking the payment, so there is no need to send it over WhatsApp.',
     proofPick: 'Choose a photo',
-    proofReplace: 'Replace the photo',
+    proofSent: 'Receipt sent; the depot will check it. Wrong photo? Contact the depot from Help.',
     proofUploading: 'Uploading…',
     proofFailed: 'The payment proof could not be uploaded. Try again.',
     transferAck: 'Already transferred? The status turns to paid once depot staff confirm.',
