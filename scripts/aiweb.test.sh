@@ -901,8 +901,10 @@ sed -n '/^export const CAPABILITIES = {/,/^}/p' packages/access/src/index.ts | g
   bad "aiweb-secrets.sh cannot find aiAccessRequestNotify in packages/access/src/index.ts"
 # WhatsApp ordering: n8n's entry asks for orderViaWhatsApp (and the AI web's own entry never does), and
 # packages/access declares it where the lookup reads it, so it rides along like the scopes above.
-grep -E '^machine_account AIWEB_N8N ' -A1 scripts/aiweb-secrets.sh | grep -qw orderViaWhatsApp &&
-  ! grep -E '^machine_account AIWEB_APP ' scripts/aiweb-secrets.sh | grep -qw orderViaWhatsApp &&
+# Each call is read whole, its backslash continuations joined, however many lines it is wrapped over.
+calls="$(sed -e ':a' -e '/\\$/N; s/\\\n//; ta' scripts/aiweb-secrets.sh)"
+grep -E '^machine_account AIWEB_N8N ' <<<"$calls" | grep -qw orderViaWhatsApp &&
+  ! grep -E '^machine_account AIWEB_APP ' <<<"$calls" | grep -qw orderViaWhatsApp &&
   ok "orderViaWhatsApp is n8n's scope, never the AI web's own" ||
   bad "aiweb-secrets.sh: orderViaWhatsApp must be on n8n's entry only"
 sed -n '/^export const CAPABILITIES = {/,/^}/p' packages/access/src/index.ts | grep -qE '^  orderViaWhatsApp:' &&

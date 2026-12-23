@@ -536,9 +536,9 @@ loopback only.
   and `.../wa/cancel`. Personal data (`msisdn`, name, address, location) sits nested under `customer`, so the audit
   entry stores only `[object]`; `quoteId`, `placeBy` and `orderNumber` stay on top. A business outcome is 200 with
   `kind` (`PLACED`, `QUOTE_CHANGED`, `DEPOT_CLOSED`, `NEEDS_CS`, ...); 503 means a dependency did not answer: retry
-  the same body (place is idempotent per `quoteId`, cancel per order). This release only defines the capability:
-  the next PR (HD-5) adds it to n8n's entry in `aiweb-secrets.sh`, never to the AI web's own token, because
-  auth-service refuses a scope it does not know at boot. Until then the four routes answer 403 to n8n.
+  the same body (place is idempotent per `quoteId`, cancel per order). HD-3 defined the capability and HD-5 added
+  it to n8n's entry in `aiweb-secrets.sh` (never to the AI web's own token: the AI web holds no order scope), one
+  release later because auth-service refuses a scope it does not know at boot.
   **Off until switched on per depot:** the depot setting `waOrder` (env default `ORDER_WA_ORDER`, `0`) must be `1`
   before any quote is priced; every other depot answers `DEPOT_NOT_ENABLED`. Pilot: Jatiwaringin only. Do not
   switch it on before HD-4 is live: until then a WhatsApp buyer has nowhere to pay a QRIS order or send its proof,
@@ -823,6 +823,10 @@ here, never values. Webhooks are registered at Meta for the host `https://ai.hyd
   `AIWEB_LLM_PERSONAL_DATA_VENDORS=anthropic`, together with the WA2/WA3 lines above. Set `AIWEB_ASSIST_NOTICE_OK` only
   once the privacy policy naming Anthropic is live at the privacy URL below. `LLM_ROUTES` already names `agent:cs-faq`
   and `agent:sales-asisten`, and the LLM key lines are the ones in "The AI web".
+- **Ordering over WhatsApp on number 2 (plan v3).** `AIWEB_WA2_ORDER_ENABLED=true` (or `1`; blank = off, and menu 1
+  then points to the app), with number 2's lines above already on and `HYDROMART_WEB_URL` https (fixed in compose: the
+  tracking and terms links). The flag alone takes no order: a depot prices a quote only with its setting `waOrder` at 1
+  and opening hours filled in (see "Ordering over WhatsApp" above; pilot Jatiwaringin). Staging: `STAGING_WA2_ORDER_ENABLED`.
 - **Ads.** `AIWEB_ADS_ENABLED=true`. Nothing is sent to Meta: the person types an ad in by hand, and the LIVE mark still
   needs the recorded legal opinion and the verified Meta business account on `/iklan/gerbang`.
 - **Further switches (all blank = off).** Production and staging pass these too, and each stays blank until the owner turns
