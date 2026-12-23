@@ -800,7 +800,10 @@ describe('PaymentService', () => {
     // The 1-3 working-day promise is recorded as a due date, 3 working days out.
     expect(queued.refundDueAt).not.toBeNull();
     expect(queued.refundDueAt!.getTime()).toBeGreaterThan(Date.now() + 2 * 86_400_000);
-    expect(queued.refundDueAt!.getTime()).toBeLessThan(Date.now() + 6 * 86_400_000);
+    // At most 6 days: a fixed holiday next to a weekend (Thursday before a Friday Christmas lands on
+    // Wednesday, exactly 6 days on). `toBeLessThan` failed that whenever the clock had not ticked a
+    // millisecond since the refund (CI, 01:48 WIB, 2026-12-24).
+    expect(queued.refundDueAt!.getTime()).toBeLessThanOrEqual(Date.now() + 6 * 86_400_000);
     // Judged on the WIB calendar day, because that is the day the promise is counted in
     // (`isNonWorkingDay`). The UTC weekday was the check here, and it failed for every run
     // between 17:00 and 24:00 UTC on a Tuesday: the due date is Monday 00:xx WIB, which is
