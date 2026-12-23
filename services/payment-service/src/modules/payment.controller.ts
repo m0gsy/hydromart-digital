@@ -68,6 +68,7 @@ import {
   ConfirmPaymentDto,
   DepotCashQueryDto,
   VoidForOrderDto,
+  PaymentForWaOrderDto,
   InitiatePaymentDto,
   ListPaymentsQueryDto,
   PaymentsForOrdersDto,
@@ -176,6 +177,22 @@ export class PaymentController {
   @ApiOperation({ summary: "Reverse a voided counter sale's payment (internal service auth)" })
   voidForOrder(@Body() dto: VoidForOrderDto): Promise<PaymentRecord | null> {
     return this.payments.voidForOrder(dto.orderId, dto.reason, dto.changedBy ?? 'order-service');
+  }
+
+  /**
+   * WhatsApp ordering: order-service makes sure a WhatsApp order has its active payment (a
+   * PENDING CASH row for the courier to collect, a PENDING QRIS row for the proof). Internal-key
+   * only; the buyer and the total are read from the order, never from this body.
+   */
+  @ApiOkResponse({ type: PaymentResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('internal/for-wa-order')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Ensure a WhatsApp order's active payment (internal service auth)" })
+  forWaOrder(@Body() dto: PaymentForWaOrderDto): Promise<PaymentRecord> {
+    return this.payments.ensureForWhatsAppOrder(dto.orderId, dto.method);
   }
 
   /**

@@ -58,6 +58,16 @@ export class StaffInitiatePaymentDto extends InitiatePaymentDto {
 }
 
 /** Counter void: reverse whatever payment the order has, named by the order. */
+export class PaymentForWaOrderDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  orderId!: string;
+
+  @ApiProperty({ enum: ['CASH', 'QRIS'], description: 'How the WhatsApp order is paid (orders.waPaymentMethod).' })
+  @IsIn(['CASH', 'QRIS'])
+  method!: 'CASH' | 'QRIS';
+}
+
 export class VoidForOrderDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
