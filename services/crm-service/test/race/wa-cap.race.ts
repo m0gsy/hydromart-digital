@@ -73,4 +73,26 @@ describeRace('WhatsApp caps and opt-in codes on real Postgres', () => {
     const res = await race(['6281000000001', '6281000000002', '6281000000003'].map((p) => () => consent.claimCode('RACE2345', p, new Date())));
     expect(res.filter((r) => r.status === 'fulfilled' && r.value !== null)).toHaveLength(1);
   });
+
+  it('purge takes an old opt-in code with the consent it proved, and keeps the code of a number that is kept', async () => {
+    const old = new Date('2020-01-01T00:00:00.000Z');
+    const code = (value: string, usedPhone: string | null) =>
+      prisma.waOptInCode.create({
+        data: { code: value, kind: 'SELF', customerId: 'c1', depotId: null, createdBy: 'u', expiresAt: old, usedAt: usedPhone ? old : null, usedPhone, createdAt: old },
+      });
+    await code('KEEPST23', '6281500000011'); // its number said STOP: the rows stay, so the code stays
+    await code('GONE2345', '6281500000012'); // its number's only grant goes
+    await code('NEVERUSE', null); // never used, as old
+    await prisma.waOptInCode.create({ data: { code: 'FRESH234', kind: 'SELF', customerId: 'c1', depotId: null, createdBy: 'u', expiresAt: new Date(Date.now() + 60_000) } });
+    const row = (phone: string, granted: boolean, ref: string) =>
+      consent.append({ phone, customerId: 'c1', waNumber: '1', purpose: 'UTILITY', legalEntity: 'PT', granted, textVersion: 'v', source: 'APP', sourceRef: ref, depotId: null, recordedAt: old });
+    await row('6281500000011', false, 'q1');
+    await row('6281500000012', true, 'q2');
+    await consent.purgeBefore(new Date('2021-01-01T00:00:00.000Z'));
+    const left = (await prisma.waOptInCode.findMany({ select: { code: true } })).map((c) => c.code);
+    expect(left).toEqual(expect.arrayContaining(['KEEPST23', 'FRESH234']));
+    expect(left).not.toContain('GONE2345');
+    expect(left).not.toContain('NEVERUSE');
+    expect(await prisma.waConsent.count({ where: { phone: '6281500000011' } })).toBe(1);
+  });
 });

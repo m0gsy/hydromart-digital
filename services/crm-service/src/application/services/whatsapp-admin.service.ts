@@ -124,7 +124,7 @@ export class WhatsappAdminService {
     return { deleted: await this.messages.purgeInboundBefore(cutoff) };
   }
 
-  /** Grants older than the cutoff; a number whose newest row is a STOP is never purged (do-not-contact). */
+  /** Grants older than the cutoff, and the opt-in codes that proved them; a number whose newest row is a STOP is never purged (do-not-contact). */
   async purgeConsents(cutoff: Date): Promise<{ deleted: number }> {
     return { deleted: await this.consent.purgeBefore(cutoff) };
   }

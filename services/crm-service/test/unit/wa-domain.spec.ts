@@ -59,6 +59,14 @@ describe('parseKeyword', () => {
     expect(parseKeyword('DAFTAR AB23')).toEqual({ kind: 'OTHER' });
     expect(parseKeyword('DAFTAR')).toEqual({ kind: 'OTHER' });
   });
+
+  it('folds full-width letters first, as the AI web does on the shared number', () => {
+    // Full-width forms (U+FF21..), built from code points so the source stays ASCII.
+    const wide = (s: string) => [...s].map((ch) => (ch === ' ' ? ch : String.fromCharCode(ch.charCodeAt(0) + 0xfee0))).join('');
+    expect(wide('STOP')).not.toBe('STOP');
+    expect(parseKeyword(wide('STOP'))).toEqual({ kind: 'STOP' });
+    expect(parseKeyword(wide('DAFTAR AB23CD45'))).toEqual({ kind: 'REGISTER', code: 'AB23CD45' });
+  });
 });
 
 let seq = 0n;
