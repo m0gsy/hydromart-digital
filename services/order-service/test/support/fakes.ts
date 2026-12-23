@@ -1820,11 +1820,11 @@ export class FakeCustomerDirectory implements CustomerDirectoryPort {
 
   /** phone -> customer id, as customer-service would resolve it. Empty = unreachable. */
   readonly byPhone = new Map<string, string>();
-  readonly resolveCalls: { phone: string; fullName: string | null; depotId: string }[] = [];
+  readonly resolveCalls: { phone: string; fullName: string | null; depotId: string | null }[] = [];
   async resolveByPhone(
     phone: string,
     fullName: string | null,
-    depotId: string,
+    depotId: string | null,
   ): Promise<string | null> {
     this.resolveCalls.push({ phone, fullName, depotId });
     return this.byPhone.get(phone) ?? null;

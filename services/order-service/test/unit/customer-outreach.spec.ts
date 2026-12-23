@@ -12,6 +12,7 @@ import {
   AccountByPhoneHttpAdapter,
   PaymentsOfOrdersHttpAdapter,
 } from '../../src/infrastructure/http/outreach-lookups.http.adapter';
+import { WaConsentHttpAdapter, WaPaymentHttpAdapter } from '../../src/infrastructure/http/wa-order.http.adapter';
 import { CustomerOutreachPrismaRepository } from '../../src/infrastructure/prisma/customer-outreach.prisma.repository';
 import { CustomerRemindersInternalController, MachineOrdersController } from '../../src/modules/customer-outreach.controller';
 import { DueWindowDto, MachineOrdersByPhoneDto } from '../../src/modules/dto/customer-outreach.dto';
@@ -282,6 +283,56 @@ describe('http adapters (HD-18)', () => {
     expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ phone: '0812' });
     global.fetch = answer({ customerId: null }) as never;
     await expect(new AccountByPhoneHttpAdapter(config()).customerIdByPhone('0812')).resolves.toBeNull();
+  });
+
+  it('accountByPhone: orderable only when auth-service says so for an account it found', async () => {
+    global.fetch = answer({ customerId: 'c1', orderable: true }) as never;
+    await expect(new AccountByPhoneHttpAdapter(config()).accountByPhone('0812')).resolves.toEqual({ customerId: 'c1', orderable: true });
+    global.fetch = answer({ customerId: 'c1' }) as never;
+    await expect(new AccountByPhoneHttpAdapter(config()).accountByPhone('0812')).resolves.toEqual({ customerId: 'c1', orderable: false });
+    global.fetch = answer({ customerId: null, orderable: true }) as never;
+    await expect(new AccountByPhoneHttpAdapter(config()).accountByPhone('0812')).resolves.toEqual({ customerId: null, orderable: false });
+    global.fetch = answer({}, false) as never;
+    await expect(new AccountByPhoneHttpAdapter(config()).accountByPhone('0812')).rejects.toThrow('auth-service responded 502');
+  });
+
+  it('WhatsApp payment: posts the order and method to payment-service and reads the row back', async () => {
+    const f = answer({ id: 'p1', method: 'CASH', status: 'PENDING' });
+    global.fetch = f as never;
+    await expect(new WaPaymentHttpAdapter(config()).ensure('o1', 'CASH')).resolves.toEqual({ method: 'CASH', status: 'PENDING' });
+    expect(f.mock.calls[0][0]).toBe('http://pay:3007/api/v1/payments/internal/for-wa-order');
+    expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ orderId: 'o1', method: 'CASH' });
+    expect(f.mock.calls[0][1].headers['x-internal-key']).toBe('k');
+    global.fetch = answer({ status: 'PENDING' }) as never;
+    await expect(new WaPaymentHttpAdapter(config()).ensure('o1', 'CASH')).rejects.toThrow('without a method');
+    global.fetch = answer({}, false) as never;
+    await expect(new WaPaymentHttpAdapter(config()).ensure('o1', 'QRIS')).rejects.toThrow('payment-service responded 502');
+  });
+
+  it('WhatsApp consent: preview and number-1 record at crm, terms at auth', async () => {
+    const cfg = config({ crmServiceUrl: 'http://crm:3012' });
+    const f = answer({ text: 'Dengan menekan', stopped: true });
+    global.fetch = f as never;
+    const adapter = new WaConsentHttpAdapter(cfg);
+    await expect(adapter.preview('62812')).resolves.toEqual({ text: 'Dengan menekan', stopped: true });
+    expect(f.mock.calls[0][0]).toBe('http://crm:3012/api/v1/whatsapp/internal/order-consent-preview');
+    global.fetch = answer({ text: '' }) as never;
+    await expect(adapter.preview('62812')).rejects.toThrow('without a text');
+
+    const r = answer({ result: 'STOPPED' });
+    global.fetch = r as never;
+    await expect(adapter.recordUtility({ customerId: 'c1', phone: '62812', orderId: 'o1' })).resolves.toBe('STOPPED');
+    expect(r.mock.calls[0][0]).toBe('http://crm:3012/api/v1/whatsapp/internal/order-consent');
+    expect(JSON.parse(r.mock.calls[0][1].body)).toEqual({ customerId: 'c1', phone: '62812', orderId: 'o1' });
+    global.fetch = answer({ result: 'MAYBE' }) as never;
+    await expect(adapter.recordUtility({ customerId: 'c1', phone: '62812', orderId: 'o1' })).rejects.toThrow('without a result');
+
+    const t = answer({ recorded: ['TERMS'] });
+    global.fetch = t as never;
+    await expect(adapter.recordTerms('c 1')).resolves.toBeUndefined();
+    expect(t.mock.calls[0][0]).toBe('http://auth:3001/api/v1/auth/internal/customers/c%201/whatsapp-consent');
+    global.fetch = answer({}, false) as never;
+    await expect(adapter.recordTerms('c1')).rejects.toThrow('auth-service responded 502');
   });
 
   it('throws, never answers "none", when auth-service cannot answer', async () => {
