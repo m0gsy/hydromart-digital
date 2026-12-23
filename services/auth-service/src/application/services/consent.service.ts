@@ -142,6 +142,28 @@ export class ConsentService {
     await this.consents.recordMany(entries);
   }
 
+  /**
+   * WhatsApp ordering: the customer tapped a pay button under a summary that names the Syarat and
+   * Kebijakan Privasi and links both. Records only what `pendingAcceptance` still lists (never
+   * re-stamps an acceptance already current), with source 'whatsapp', and answers what it recorded.
+   * Two calls racing may both write: the ledger records decisions, so a second row is harmless.
+   */
+  async recordWhatsAppAcceptance(customerId: string): Promise<ConsentPurpose[]> {
+    const pending = await this.pendingAcceptance(customerId);
+    if (pending.length > 0) {
+      await this.consents.recordMany(
+        pending.map((purpose) => ({
+          customerId,
+          purpose,
+          granted: true,
+          documentVersion: CONSENT_DOCUMENT_VERSION,
+          source: 'whatsapp',
+        })),
+      );
+    }
+    return pending;
+  }
+
   /** Every purpose with its current answer — including ones never asked. */
   async stateFor(customerId: string): Promise<ConsentStateEntry[]> {
     const latest = currentConsents(await this.consents.listForCustomer(customerId));

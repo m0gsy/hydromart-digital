@@ -60,6 +60,10 @@ const EXEMPT = new Map([
   ],
 
   [
+    'auth-service:internal-consent.controller.ts:whatsappConsent',
+    'appends Terms/Privacy rows to the consent ledger, and those rows (source whatsapp, version, time) are the record; the machine call that placed the order is in the order-service trail',
+  ],
+  [
     'auth-service:internal.controller.ts:customerByPhone',
     'a READ over POST (it keeps the number out of a URL and the access log): looks an account up by phone and changes nothing; the machine call that asked is in the order-service trail',
   ],

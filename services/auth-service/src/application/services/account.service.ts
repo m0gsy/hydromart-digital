@@ -964,15 +964,24 @@ export class AccountService {
    * `preRegisterCustomer` mints one; a status question must not). The number is read the same way
    * (PhoneNumber), so 0812…, 62812… and +62812… are one account. A number nobody can have, or one
    * with no account, answers null: the caller says nothing more than "no orders".
+   *
+   * `orderable` (WhatsApp ordering): an order may be placed for this account. Only a CUSTOMER that
+   * is ACTIVE or still PENDING_VERIFICATION (a counter or WhatsApp buyer who never logged in) is;
+   * a suspended or deleted account, or a staff account on that number, is not.
    */
-  async customerIdByPhone(rawPhone: string): Promise<string | null> {
+  async customerByPhone(rawPhone: string): Promise<{ customerId: string | null; orderable: boolean }> {
     let phone: string;
     try {
       phone = PhoneNumber.create(rawPhone).value;
     } catch {
-      return null;
+      return { customerId: null, orderable: false };
     }
-    return (await this.customers.findByPhone(phone))?.id ?? null;
+    const found = await this.customers.findByPhone(phone);
+    if (!found) return { customerId: null, orderable: false };
+    const orderable =
+      found.role === Role.CUSTOMER &&
+      (found.status === CustomerStatus.ACTIVE || found.status === CustomerStatus.PENDING_VERIFICATION);
+    return { customerId: found.id, orderable };
   }
 
   /**

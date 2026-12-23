@@ -175,6 +175,21 @@ export class CustomerByPhoneDto {
 export class CustomerByPhoneResultDto {
   @ApiProperty({ format: 'uuid', nullable: true, description: 'Null: no account holds that number.' })
   customerId!: string | null;
+
+  @ApiProperty({
+    description:
+      'WhatsApp ordering: an order may be placed for this account (a CUSTOMER that is ACTIVE or PENDING_VERIFICATION).',
+  })
+  orderable!: boolean;
+}
+
+export class WhatsAppConsentResultDto {
+  @ApiProperty({
+    enum: ['TERMS', 'PRIVACY'],
+    isArray: true,
+    description: 'The purposes recorded now; empty when both were already accepted at the version in force.',
+  })
+  recorded!: string[];
 }
 
 export class PreRegisterResultDto {
