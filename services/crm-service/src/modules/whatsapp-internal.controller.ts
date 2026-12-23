@@ -5,8 +5,10 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { InternalAuthGuard, Public } from '@hydromart/platform';
 
 import { WhatsappAdminService } from '../application/services/whatsapp-admin.service';
+import { WhatsappConsentService } from '../application/services/whatsapp-consent.service';
 import { WhatsappService } from '../application/services/whatsapp.service';
 import { PurgeNotificationsDto } from './dto/notification.dto';
+import { OrderConsentDto, OrderConsentPreviewDto } from './dto/whatsapp.dto';
 import { CrmConfigService } from '../config/crm-config.service';
 
 /**
@@ -25,7 +27,31 @@ export class WhatsappInternalController {
     private readonly config: CrmConfigService,
     private readonly whatsapp: WhatsappService,
     private readonly admin: WhatsappAdminService,
+    private readonly consent: WhatsappConsentService,
   ) {}
+
+  /**
+   * WhatsApp ordering (order-service quote): the consent sentence and whether the number said STOP. 503 while
+   * number 1 is not ready, so the quote fails rather than promise updates.
+   */
+  @ApiOkResponse({ description: '{ text, stopped }' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @Post('order-consent-preview')
+  @HttpCode(HttpStatus.OK)
+  orderConsentPreview(@Body() dto: OrderConsentPreviewDto) {
+    return this.consent.orderConsentPreview(dto.phone);
+  }
+
+  /** WhatsApp ordering (order-service place): record the number 1 UTILITY grant for the order, unless STOPPED. */
+  @ApiOkResponse({ description: "{ result: 'RECORDED' | 'STOPPED' }" })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @Post('order-consent')
+  @HttpCode(HttpStatus.OK)
+  orderConsent(@Body() dto: OrderConsentDto) {
+    return this.consent.recordOrderConsent(dto);
+  }
 
   @ApiOkResponse({ description: 'Counts for this round, or { off: true } while WhatsApp is off.' })
   @Public()

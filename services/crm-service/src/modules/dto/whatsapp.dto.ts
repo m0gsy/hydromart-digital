@@ -142,3 +142,27 @@ export class SetPromoDto {
   @IsBoolean()
   granted!: boolean;
 }
+
+/** WhatsApp ordering: the number an order summary is for (order-service, internal key). */
+export class OrderConsentPreviewDto {
+  @ApiProperty({ example: '6281234567890' })
+  @IsString()
+  @MaxLength(32)
+  phone!: string;
+}
+
+/** WhatsApp ordering: the buyer tapped pay; record the number 1 UTILITY grant for this order. */
+export class OrderConsentDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  customerId!: string;
+
+  @ApiProperty({ example: '6281234567890' })
+  @IsString()
+  @MaxLength(32)
+  phone!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'The order the grant was given for (ledger sourceRef).' })
+  @IsUUID()
+  orderId!: string;
+}

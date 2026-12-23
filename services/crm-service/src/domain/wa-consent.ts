@@ -18,6 +18,16 @@ export const WA_MARKETING_CONSENT_TEXT_VERSION = '2026-12-03';
 export const WA_MARKETING_CONSENT_TEXT_ID =
   'Kamu setuju Hydromart ({PT}) mengirim info promo dan voucher dari depot Hydromart ke nomor WhatsApp ini, paling banyak satu pesan per minggu. Balas STOP kapan saja untuk berhenti.';
 
+/**
+ * WhatsApp ordering (plan v3, owner 14 Dec 2026): the sentence every WhatsApp order summary shows above its pay
+ * buttons. Tapping pay records it as a number 1 UTILITY grant (source WA_ORDER, sourceRef = order id) with this
+ * version, and the Terms/Privacy acceptance in auth. The bot adds the two document links under it.
+ */
+export const WA_ORDER_CONSENT_TEXT_VERSION = '2026-12-14';
+
+export const WA_ORDER_CONSENT_TEXT_ID =
+  'Dengan menekan tombol bayar, kamu setuju dengan Syarat dan Kebijakan Privasi, dan setuju Hydromart ({PT}) mengirim pemberitahuan pesanan ke nomor WhatsApp ini: pesanan dikonfirmasi, kurir berangkat dan tiba, pembayaran, dan pengingat langganan. Balas STOP kapan saja untuk berhenti.';
+
 /** The text version recorded with a ledger row of this purpose. */
 export const consentTextVersion = (purpose: 'UTILITY' | 'MARKETING'): string =>
   purpose === 'MARKETING' ? WA_MARKETING_CONSENT_TEXT_VERSION : WA_CONSENT_TEXT_VERSION;
@@ -29,6 +39,7 @@ export const WA_CONSENT_SOURCES = [
   'AIWEB',
   'STAFF_REVOKE',
   'ERASURE',
+  'WA_ORDER',
 ] as const;
 export type WaConsentSource = (typeof WA_CONSENT_SOURCES)[number];
 export type WaNumber = '1' | '2';
