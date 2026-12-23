@@ -690,6 +690,14 @@ export class PublicTrackingStatusResponseDto {
   changedAt!: string;
 }
 
+export class PublicTrackingWaQrisResponseDto {
+  @ApiProperty({ type: Number })
+  amount!: number;
+  @ApiProperty({ type: String })
+  qrisImageUrl!: string;
+  @ApiProperty({ type: Boolean })
+  proofSent!: boolean;
+}
 export class PublicTrackingResponseDto {
   @ApiProperty({ type: String })
   orderNumber!: string;
@@ -716,6 +724,11 @@ export class PublicTrackingResponseDto {
   estimatedArrivalAt!: string | null;
   @ApiProperty({ type: PublicTrackingStatusResponseDto, isArray: true })
   statusHistory!: PublicTrackingStatusResponseDto[];
+  @ApiPropertyOptional({
+    type: PublicTrackingWaQrisResponseDto,
+    description: 'HD-4: a WhatsApp order to pay by QRIS, still CREATED and unpaid.',
+  })
+  waQris?: PublicTrackingWaQrisResponseDto;
 }
 
 /** Mirrors `OrderRecord` exactly — generated for audit D-6, no field added or removed. */

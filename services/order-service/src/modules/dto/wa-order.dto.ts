@@ -221,3 +221,13 @@ export class WaCancelResultDto {
   @ApiProperty() orderNumber!: string;
   @ApiProperty({ enum: ['CASH', 'QRIS'], nullable: true, type: String }) method!: string | null;
 }
+
+/** HD-4: `GET orders/internal/track/:token`. */
+export class TrackingSubjectResponseDto {
+  @ApiProperty() orderId!: string;
+  @ApiProperty() customerId!: string;
+  @ApiProperty({ type: String, nullable: true }) depotId!: string | null;
+  @ApiProperty() status!: string;
+  @ApiProperty({ enum: ['CASH', 'QRIS'], nullable: true, type: String }) waPaymentMethod!: string | null;
+  @ApiProperty({ description: 'IDR.' }) total!: number;
+}

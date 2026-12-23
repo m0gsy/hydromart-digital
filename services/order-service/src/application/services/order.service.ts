@@ -113,6 +113,7 @@ import {
   OrderReviewRecord,
   OrderValue,
   PublicTrackingRecord,
+  TrackingSubject,
   RatingSummary,
   WaPaymentMethod,
 } from '../ports/order.repository';
@@ -2644,7 +2645,46 @@ export class OrderService {
     if (!tracking) {
       throw new OrderNotFoundError();
     }
-    return tracking;
+    const waQris = await this.waQrisCard(token);
+    return waQris ? { ...tracking, waQris } : tracking;
+  }
+
+  /**
+   * HD-4: the pay card of a WhatsApp order to pay by QRIS while it still waits for its money:
+   * CREATED, latest payment not PAID, and the depot has a QRIS. Any failed read leaves the card
+   * off (never an error): the page still shows the status, and the WhatsApp reply carries the
+   * total. Staff confirming the payment is what moves the order on, so a card shown a moment
+   * after payment only offers a second receipt, which the upload route keeps as evidence.
+   */
+  private async waQrisCard(token: string): Promise<PublicTrackingRecord['waQris']> {
+    try {
+      const order = await this.orders.findTrackingSubject(token);
+      if (
+        !order?.depotId ||
+        order.waPaymentMethod !== 'QRIS' ||
+        order.status !== OrderStatus.CREATED
+      ) {
+        return undefined;
+      }
+      const [latest, qrisImageUrl] = await Promise.all([
+        this.paymentsOfOrders.latestByOrder([order.orderId]).then((m) => m.get(order.orderId)),
+        this.depotDirectory.qrisImageUrl(order.depotId),
+      ]);
+      if (latest?.status === 'PAID' || !qrisImageUrl) return undefined;
+      return { amount: order.total, qrisImageUrl, proofSent: latest?.hasProof === true };
+    } catch (error) {
+      this.logger.warn(`QRIS card left off a tracking page: ${(error as Error).message}`);
+      return undefined;
+    }
+  }
+
+  /** HD-4: the order behind a tracking link, for payment-service's receipt upload. */
+  async trackingSubject(token: string): Promise<TrackingSubject> {
+    const subject = await this.orders.findTrackingSubject(token);
+    if (!subject) {
+      throw new OrderNotFoundError();
+    }
+    return subject;
   }
 
   /** BR-006: a customer may cancel only before a driver is assigned. */

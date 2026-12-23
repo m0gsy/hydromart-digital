@@ -5388,6 +5388,103 @@ describe('OrderService', () => {
         expect(tracking[field]).toBeUndefined();
       }
     });
+
+    // HD-4: the QRIS pay card of a WhatsApp order that still waits for its money.
+    describe('the WhatsApp QRIS pay card', () => {
+      const QRIS = 'https://files.example.invalid/qris/depot.png';
+      const waOrder = async (method: 'CASH' | 'QRIS' | null = 'QRIS') => {
+        await addToCart(20_000, 1);
+        const order = await service.checkout(customer, { deliveryAddress: address });
+        orders.rows.find((r) => r.id === order.id)!.waPaymentMethod = method;
+        depots.qris.set(order.depotId!, QRIS);
+        return order;
+      };
+
+      it('shows the depot QRIS and the total while the order is CREATED and unpaid', async () => {
+        const order = await waOrder();
+        const tracking = await service.publicTracking(order.trackingToken!);
+        expect(tracking.waQris).toEqual({ amount: order.total, qrisImageUrl: QRIS, proofSent: false });
+        expect(paymentsOfOrders.calls).toEqual([[order.id]]);
+      });
+
+      it('says a receipt is in once the PENDING payment carries one', async () => {
+        const order = await waOrder();
+        paymentsOfOrders.rows.set(order.id, {
+          orderId: order.id,
+          method: 'QRIS',
+          status: 'PENDING',
+          hasProof: true,
+        });
+        expect((await service.publicTracking(order.trackingToken!)).waQris?.proofSent).toBe(true);
+      });
+
+      it('still offers it after a FAILED payment (paying again opens a new one)', async () => {
+        const order = await waOrder();
+        paymentsOfOrders.rows.set(order.id, {
+          orderId: order.id,
+          method: 'QRIS',
+          status: 'FAILED',
+          hasProof: false,
+        });
+        expect((await service.publicTracking(order.trackingToken!)).waQris?.proofSent).toBe(false);
+      });
+
+      it('is left off once paid, once accepted, for cash, for app orders and without a QRIS', async () => {
+        const paid = await waOrder();
+        paymentsOfOrders.rows.set(paid.id, {
+          orderId: paid.id,
+          method: 'QRIS',
+          status: 'PAID',
+          hasProof: true,
+        });
+        const accepted = await waOrder();
+        orders.rows.find((r) => r.id === accepted.id)!.status = OrderStatus.CONFIRMED;
+        const cash = await waOrder('CASH');
+        const app = await waOrder(null);
+        const noQris = await waOrder();
+        depots.qris.clear();
+        for (const order of [paid, accepted, cash, app, noQris]) {
+          const tracking = await service.publicTracking(order.trackingToken!);
+          expect(tracking).not.toHaveProperty('waQris');
+          expect(tracking.orderNumber).toBe(order.orderNumber);
+        }
+      });
+
+      it('is left off, never an error, when payment-service cannot answer', async () => {
+        const order = await waOrder();
+        paymentsOfOrders.error = new Error('payment-service unreachable');
+        const tracking = await service.publicTracking(order.trackingToken!);
+        expect(tracking).not.toHaveProperty('waQris');
+        expect(tracking.status).toBe(OrderStatus.CREATED);
+      });
+
+      it('is left off for an order with no depot', async () => {
+        const order = await waOrder();
+        orders.rows.find((r) => r.id === order.id)!.depotId = null;
+        expect(await service.publicTracking(order.trackingToken!)).not.toHaveProperty('waQris');
+        expect(paymentsOfOrders.calls).toEqual([]);
+      });
+    });
+  });
+
+  describe('trackingSubject (HD-4, internal)', () => {
+    it('names the buyer, depot, status, WhatsApp method and total behind a link', async () => {
+      await addToCart(20_000, 1);
+      const order = await service.checkout(customer, { deliveryAddress: address });
+      orders.rows.find((r) => r.id === order.id)!.waPaymentMethod = 'QRIS';
+      await expect(service.trackingSubject(order.trackingToken!)).resolves.toEqual({
+        orderId: order.id,
+        customerId: order.customerId,
+        depotId: order.depotId,
+        status: OrderStatus.CREATED,
+        waPaymentMethod: 'QRIS',
+        total: order.total,
+      });
+    });
+
+    it('refuses an unknown token', async () => {
+      await expect(service.trackingSubject('nope')).rejects.toBeInstanceOf(OrderNotFoundError);
+    });
   });
   /*
    * HD-14 hold drill: a quality hold stops every way of selling at the depot and every courier step

@@ -173,6 +173,32 @@ export class DepotDirectoryHttpAdapter implements DepotDirectoryPort {
     }
   }
 
+  async qrisImageUrl(depotId: string): Promise<string | null> {
+    const { internalServiceKey } = this.config;
+    if (!internalServiceKey) return null;
+    const url = `${this.config.depotServiceUrl}/api/v1/depots/internal/${encodeURIComponent(depotId)}/qris`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DepotDirectoryHttpAdapter.TIMEOUT_MS);
+    try {
+      const res = await fetch(url, {
+        headers: { accept: 'application/json', 'x-internal-key': internalServiceKey },
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        throw new Error(`depot-service responded ${res.status}`);
+      }
+      const body = (await res.json()) as { qrisImageUrl?: unknown };
+      return typeof body.qrisImageUrl === 'string' && body.qrisImageUrl.trim()
+        ? body.qrisImageUrl
+        : null;
+    } catch (error) {
+      this.logger.warn(`Depot QRIS unavailable for ${depotId}: ${(error as Error).message}`);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async findOwner(depotId: string, asOf?: Date): Promise<DepotOwnership | null> {
     const { internalServiceKey } = this.config;
     if (!internalServiceKey) return null;
