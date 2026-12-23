@@ -296,6 +296,7 @@ test('n8n: machine token, then the franchise notification, idempotent, validated
     assert.deepEqual(claims.scopes, [
       'franchiseApplicationNotify', 'morningSummaryNotify', 'aiAccessRequestNotify', 'customerReminderNotify', 'maintenanceDueNotify',
       'salesReportNotify', 'aiLeadNotify', 'aiAgentNotify', 'aiCsNotify', 'orderStatusByPhone', 'complianceDueNotify', 'qualityHoldNotify', 'waOptOutSync', 'partnerBillRemind',
+      'orderViaWhatsApp',
     ]);
 
     const applicationId = randomUUID();
@@ -1445,6 +1446,7 @@ test('AI-10: order status by phone, the public depot list and the fake Graph sen
     const item = orders.components.schemas.MachineOrder;
     for (const f of item.required) assert.ok(one.orders[0][f] !== undefined, 'order has ' + f);
     assert.deepEqual(Object.keys(one.orders[0]).sort(), Object.keys(item.properties).sort(), 'no address, name or courier');
+    assert.equal(one.orders[0].waPaymentMethod, null);
     assert.deepEqual(await (await byPhone('0800000000')).json(), { orders: [] });
     assert.equal((await byPhone('0800000503')).status, 503);
     assert.equal((await byPhone('x'.repeat(33))).status, 400);
@@ -1466,6 +1468,69 @@ test('AI-10: order status by phone, the public depot list and the fake Graph sen
     const calls = await (await fetch(mock.base + '/_mock/calls')).json();
     assert.equal(calls.graphSends, 1);
     assert.ok(!JSON.stringify(calls).includes('6281200000099'), 'the number is not kept');
+  } finally {
+    await mock.close();
+  }
+});
+
+test('HD-3: WhatsApp ordering answers the contract kinds, places a summary once and cancels once', async () => {
+  const mock = await boot();
+  const orders = contract('orders');
+  try {
+    const { accessToken } = await (await json('POST', mock.base, '/auth/api/v1/auth/machine/token', { accountId: MACHINE.id, secret: MACHINE.secret })).json();
+    const call = (path, body, token = accessToken) =>
+      json('POST', mock.base, '/order/api/v1/machine/orders/wa' + path, body, token ? { authorization: 'Bearer ' + token } : {});
+    const customer = { msisdn: '6281200000099' };
+    const kinds = orders.components.schemas.WaOrderResult.properties.kind.enum;
+
+    const catalog = await (await call('/catalog', { customer: { ...customer, location: { lat: -6.25, lng: 106.92 } } })).json();
+    assert.equal(catalog.kind, 'CATALOG');
+    const product = catalog.products[0];
+    assert.deepEqual((await (await call('/catalog', { customer })).json()), { kind: 'NEED_LOCATION' });
+
+    const quote = await (await call('/quote', { mode: 'REPEAT', customer })).json();
+    assert.ok(kinds.includes(quote.kind) && quote.kind === 'QUOTE');
+    for (const f of ['items', 'total', 'delivery', 'expectedDelivery', 'methods', 'address', 'openOrders', 'consent']) assert.ok(quote[f] !== undefined, 'quote has ' + f);
+    const fresh = await (await call('/quote', {
+      mode: 'NEW', productId: product.productId, quantity: 3,
+      customer: { ...customer, location: { lat: -6.25, lng: 106.92 }, address: 'Jl. Contoh No. 99 RT 2', landmark: 'dekat masjid' },
+    })).json();
+    assert.equal(fresh.items[0].quantity, 3);
+    assert.deepEqual(await (await call('/quote', { mode: 'REPEAT', customer: { msisdn: '0800000000' } })).json(), { kind: 'NO_PREVIOUS_ORDER' });
+    assert.deepEqual(await (await call('/quote', { mode: 'REPEAT', customer: { msisdn: '0800000403' } })).json(), { kind: 'ACCOUNT_BLOCKED' });
+    assert.equal((await call('/quote', { mode: 'REPEAT', customer: { msisdn: '0800000503' } })).status, 503);
+
+    const quoteId = randomUUID();
+    const place = { mode: 'REPEAT', customer, quoteId, placeBy: new Date(Date.now() + 120_000).toISOString(), method: 'QRIS', expectedTotal: quote.total, expectedDelivery: 'ASAP' };
+    const placed = await (await call('', place)).json();
+    assert.equal(placed.kind, 'PLACED');
+    assert.equal(placed.updates, 'RECORDED');
+    const again = await (await call('', { ...place, method: 'CASH', placeBy: new Date(Date.now() - 1000).toISOString() })).json();
+    assert.deepEqual([again.orderNumber, again.method], [placed.orderNumber, 'QRIS'], 'one summary, one order');
+    assert.deepEqual(await (await call('', { ...place, quoteId: randomUUID(), placeBy: new Date(Date.now() - 1000).toISOString() })).json(), { kind: 'EXPIRED' });
+    assert.equal((await (await call('', { ...place, quoteId: randomUUID(), expectedTotal: 1 })).json()).kind, 'QUOTE_CHANGED');
+    assert.equal((await call('', { ...place, placeBy: new Date(Date.now() + 6 * 60_000).toISOString() })).status, 400);
+
+    const cancel = (orderNumber, msisdn = customer.msisdn) => call('/cancel', { orderNumber, customer: { msisdn } });
+    assert.deepEqual(await (await cancel(placed.orderNumber, '6289999999')).json(), { kind: 'NOT_FOUND', orderNumber: placed.orderNumber, method: null });
+    assert.deepEqual(await (await cancel(placed.orderNumber)).json(), { kind: 'CANCELLED', orderNumber: placed.orderNumber, method: 'QRIS' });
+    assert.equal((await (await cancel(placed.orderNumber)).json()).kind, 'ALREADY_CANCELLED');
+
+    for (const [path, bad] of [
+      ['/catalog', { customer, extra: 1 }],
+      ['/catalog', { customer: { msisdn: 'x'.repeat(33) } }],
+      ['/quote', { mode: 'LATER', customer }],
+      ['/quote', { mode: 'NEW', customer: { ...customer, location: { lat: 1, lng: 2 }, address: 'pendek' }, productId: product.productId, quantity: 1 }],
+      ['/quote', { mode: 'NEW', customer: { ...customer, location: { lat: 1, lng: 2 } }, productId: product.productId, quantity: 21 }],
+      ['', { ...place, quoteId: 'not-a-uuid' }],
+      ['', { ...place, method: 'TRANSFER' }],
+      ['/cancel', { orderNumber: placed.orderNumber, customer: { msisdn: '1', name: 'x' } }],
+    ]) {
+      assert.equal((await call(path, bad)).status, 400, JSON.stringify(bad));
+    }
+    assert.equal((await call('/quote', { mode: 'REPEAT', customer }, null)).status, 401);
+    const calls = JSON.stringify(await (await fetch(mock.base + '/_mock/calls')).json());
+    assert.ok(!calls.includes('6281200000099'), 'the number is not kept in the calls');
   } finally {
     await mock.close();
   }

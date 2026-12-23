@@ -137,6 +137,450 @@
           }
         }
       }
+    },
+    "/order/api/v1/machine/orders/wa/catalog": {
+      "post": {
+        "summary": "Pesan baru: the nearest depot's products for the pin the buyer sent.",
+        "description": "Finds the nearest depot to customer.location and answers at most 10 active products at that depot's own retail price for one (CATALOG). The final price (agen price, promos) is the quote's. Refusals: NEED_LOCATION, ACCOUNT_BLOCKED, OUT_OF_AREA, DEPOT_NOT_ENABLED, DEPOT_ON_HOLD, DEPOT_CLOSED (closed now and at every slot in the next 4 days, or no opening hours), PRODUCT_UNAVAILABLE.\n\nThe token's scopes must include orderViaWhatsApp. Every business outcome is 200 with a kind. 503 means a service the order needs did not answer: retry (place and cancel are safe to repeat), then raise the alarm.",
+        "security": [
+          {
+            "machineToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workflow",
+            "in": "header",
+            "required": false,
+            "description": "The n8n workflow making the call, recorded in the audit trail as workflow (trimmed, at most 120 characters). Not checked.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "hd-wa-order-catalog"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaCatalogRequest"
+              },
+              "example": {
+                "customer": {
+                  "msisdn": "6281234567890",
+                  "location": {
+                    "lat": -6.25,
+                    "lng": 106.92
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The outcome, as kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaOrderResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR: customer.msisdn missing or longer than 32 characters, a location out of range, or an unknown field. Not worth retrying with the same body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED: no token, an expired one, or one hydromart-digital cannot verify. Get a new token, then retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN: a valid token that may not call this: an AI-web token, or a machine token whose scopes do not include orderViaWhatsApp. Not worth retrying until the scopes change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED: too many calls from this machine account. Wait the seconds in Retry-After, then retry with the same body.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: the audit trail could not record the call, or a service the order needs (auth, depot, catalog, pricing, crm consent text, payment) did not answer. Retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/order/api/v1/machine/orders/wa/quote": {
+      "post": {
+        "summary": "The summary of a WhatsApp order, before the pay buttons. Writes nothing and creates no account.",
+        "description": "Prices the basket the way app checkout does (depot price, auto promos, agen price, member rate, delivery fee, PPN; no voucher, no express). REPEAT takes the paid lines of the last order that was not cancelled, voided, rung up at a counter or made by a subscription, to that order's pinned address or else the primary pinned address (NEED_LOCATION when neither has a pin). Delivery is ASAP when the depot is open now and still open the abandon window later, else the first slot it is open for (DEPOT_CLOSED when none in 4 days). Methods: CASH while cash on delivery is on, QRIS when the depot has a QRIS image and delivery starts within 20 hours. Refusals as for catalog plus NO_PREVIOUS_ORDER, REPEAT_TOO_LARGE (a line over 20), BELOW_MINIMUM, PAYMENT_UNAVAILABLE. The agen price is read fail-closed: 503 rather than retail.\n\nThe token's scopes must include orderViaWhatsApp. Every business outcome is 200 with a kind. 503 means a service the order needs did not answer: retry (place and cancel are safe to repeat), then raise the alarm.",
+        "security": [
+          {
+            "machineToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workflow",
+            "in": "header",
+            "required": false,
+            "description": "The n8n workflow making the call, recorded in the audit trail as workflow (trimmed, at most 120 characters). Not checked.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "hd-wa-order-quote"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaQuoteRequest"
+              },
+              "example": {
+                "mode": "REPEAT",
+                "customer": {
+                  "msisdn": "6281234567890"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The outcome, as kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaOrderResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR: mode not REPEAT or NEW, quantity outside 1-20, an address shorter than 10 or longer than 200 characters, or an unknown field. Not worth retrying with the same body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED: no token, an expired one, or one hydromart-digital cannot verify. Get a new token, then retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN: a valid token that may not call this: an AI-web token, or a machine token whose scopes do not include orderViaWhatsApp. Not worth retrying until the scopes change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED: too many calls from this machine account. Wait the seconds in Retry-After, then retry with the same body.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: the audit trail could not record the call, or a service the order needs (auth, depot, catalog, pricing, crm consent text, payment) did not answer. Retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/order/api/v1/machine/orders/wa": {
+      "post": {
+        "summary": "Place a WhatsApp order: one summary (quoteId) places at most one order.",
+        "description": "An order this quoteId already placed answers PLACED with what was stored (method, total, delivery), re-priced by nothing, whatever the body says now; the payment row and the consents are made again if they were missing. Otherwise the summary is priced again: anything different from expectedTotal, method or expectedDelivery answers QUOTE_CHANGED with the new summary, and after placeBy nothing is written (EXPIRED). A number with no account gets one (PENDING_VERIFICATION) at this call. The order is written like an app order (stock held, promo audit, the depot's \"pesanan baru\"); the buyer gets no ORDER_RECEIVED, the bot's reply is the confirmation. updates says whether status updates were recorded for the number (STOPPED: the number said STOP).\n\nThe token's scopes must include orderViaWhatsApp. Every business outcome is 200 with a kind. 503 means a service the order needs did not answer: retry (place and cancel are safe to repeat), then raise the alarm.",
+        "security": [
+          {
+            "machineToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workflow",
+            "in": "header",
+            "required": false,
+            "description": "The n8n workflow making the call, recorded in the audit trail as workflow (trimmed, at most 120 characters). Not checked.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "hd-wa-order-place"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaPlaceRequest"
+              },
+              "example": {
+                "mode": "REPEAT",
+                "customer": {
+                  "msisdn": "6281234567890"
+                },
+                "quoteId": "0b6f3c2e-6a39-4f3e-9d0e-2b7d8f1c9a10",
+                "placeBy": "2026-12-24T03:02:00.000Z",
+                "method": "CASH",
+                "expectedTotal": 50000,
+                "expectedDelivery": "ASAP"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The outcome, as kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaOrderResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR: quoteId not a UUID, placeBy not a date-time or more than 5 minutes ahead, method not CASH or QRIS, or an unknown field. Not worth retrying with the same body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED: no token, an expired one, or one hydromart-digital cannot verify. Get a new token, then retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN: a valid token that may not call this: an AI-web token, or a machine token whose scopes do not include orderViaWhatsApp. Not worth retrying until the scopes change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED: too many calls from this machine account. Wait the seconds in Retry-After, then retry with the same body.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: the audit trail could not record the call, or a service the order needs (auth, depot, catalog, pricing, crm consent text, payment) did not answer. Retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/order/api/v1/machine/orders/wa/cancel": {
+      "post": {
+        "summary": "BATAL: the buyer drops a WhatsApp order before a courier is assigned.",
+        "description": "Only an order of this number placed over WhatsApp, in CREATED, CONFIRMED or PREPARING and never dispatched, whose payment is neither PAID nor carrying an uploaded proof. It is cancelled the way the app cancels (unpaid payment failed, stock released, the depot told). Outcomes: CANCELLED, ALREADY_CANCELLED (safe retry), TOO_LATE, NEEDS_CS (paid or proof sent: CS and the depot refund it), NOT_WA_ORDER, NOT_FOUND (also another number's order), ACCOUNT_BLOCKED. A payment that cannot be read is a 503 and nothing is cancelled.\n\nThe token's scopes must include orderViaWhatsApp. Every business outcome is 200 with a kind. 503 means a service the order needs did not answer: retry (place and cancel are safe to repeat), then raise the alarm.",
+        "security": [
+          {
+            "machineToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Workflow",
+            "in": "header",
+            "required": false,
+            "description": "The n8n workflow making the call, recorded in the audit trail as workflow (trimmed, at most 120 characters). Not checked.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "hd-wa-order-cancel"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaCancelRequest"
+              },
+              "example": {
+                "orderNumber": "HM-20261224-000123",
+                "customer": {
+                  "msisdn": "6281234567890"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The outcome, as kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaCancelResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR: orderNumber or customer.msisdn missing or too long, or an unknown field. Not worth retrying with the same body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED: no token, an expired one, or one hydromart-digital cannot verify. Get a new token, then retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN: a valid token that may not call this: an AI-web token, or a machine token whose scopes do not include orderViaWhatsApp. Not worth retrying until the scopes change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED: too many calls from this machine account. Wait the seconds in Retry-After, then retry with the same body.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: the audit trail could not record the call, or a service the order needs (auth, depot, catalog, pricing, crm consent text, payment) did not answer. Retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -222,7 +666,8 @@
           "status",
           "depot",
           "deliveryWindow",
-          "scheduledFor"
+          "scheduledFor",
+          "waPaymentMethod"
         ],
         "properties": {
           "orderNumber": {
@@ -305,6 +750,488 @@
               "null"
             ],
             "description": "The booked slot start, WIB (YYYY-MM-DD HH:mm)."
+          },
+          "waPaymentMethod": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "CASH",
+              "QRIS",
+              null
+            ],
+            "description": "How an order placed over WhatsApp is paid; null for an order placed anywhere else (app, counter, subscription). BATAL offers only orders where this is set."
+          }
+        }
+      },
+      "WaLocation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "properties": {
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        }
+      },
+      "WaCustomer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "msisdn"
+        ],
+        "description": "Everything personal sits here, nested: the audit trail records a nested object as \"[object]\".",
+        "properties": {
+          "msisdn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "The WhatsApp number (wa_id)."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "WhatsApp profile name; the recipient name on a new address."
+          },
+          "location": {
+            "$ref": "#/components/schemas/WaLocation"
+          },
+          "address": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 200,
+            "description": "Pesan baru: the address as typed."
+          },
+          "landmark": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Pesan baru: the landmark (patokan) as typed."
+          }
+        }
+      },
+      "WaCatalogRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "customer"
+        ],
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/WaCustomer"
+          }
+        }
+      },
+      "WaQuoteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "customer",
+          "mode"
+        ],
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/WaCustomer"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "REPEAT",
+              "NEW"
+            ],
+            "description": "REPEAT = the last order again (Pesan lagi); NEW = one product to the pin in customer.location."
+          },
+          "productId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "NEW only: a productId from the catalog."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "NEW only."
+          }
+        }
+      },
+      "WaPlaceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "customer",
+          "mode",
+          "quoteId",
+          "placeBy",
+          "method",
+          "expectedTotal",
+          "expectedDelivery"
+        ],
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/WaCustomer"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "REPEAT",
+              "NEW"
+            ],
+            "description": "REPEAT = the last order again (Pesan lagi); NEW = one product to the pin in customer.location."
+          },
+          "productId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "NEW only: a productId from the catalog."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "NEW only."
+          },
+          "quoteId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The bot's id for this summary (the draft). One quoteId places at most one order, however often it is sent."
+          },
+          "placeBy": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The claim time + 120 s. No order is written after it (EXPIRED); more than 5 minutes ahead is a 400."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "QRIS"
+            ],
+            "description": "The pay button tapped."
+          },
+          "expectedTotal": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The summary's total."
+          },
+          "expectedDelivery": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The summary's expectedDelivery."
+          }
+        }
+      },
+      "WaCancelRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderNumber",
+          "customer"
+        ],
+        "properties": {
+          "orderNumber": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "customer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "msisdn"
+            ],
+            "properties": {
+              "msisdn": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            }
+          }
+        }
+      },
+      "WaOrderResult": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "description": "One shape for catalog, quote and place; kind says which fields are present. Business outcomes are all 200.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CATALOG",
+              "QUOTE",
+              "QUOTE_CHANGED",
+              "PLACED",
+              "EXPIRED",
+              "NO_PREVIOUS_ORDER",
+              "NEED_LOCATION",
+              "ACCOUNT_BLOCKED",
+              "OUT_OF_AREA",
+              "DEPOT_NOT_ENABLED",
+              "DEPOT_ON_HOLD",
+              "DEPOT_CLOSED",
+              "PRODUCT_UNAVAILABLE",
+              "BELOW_MINIMUM",
+              "REPEAT_TOO_LARGE",
+              "PAYMENT_UNAVAILABLE"
+            ]
+          },
+          "depot": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "products": {
+            "type": "array",
+            "maxItems": 10,
+            "description": "CATALOG: at most 10, each at the depot retail price for one.",
+            "items": {
+              "type": "object",
+              "required": [
+                "productId",
+                "name",
+                "unitPrice"
+              ],
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "unitPrice": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "items": {
+            "type": "array",
+            "description": "QUOTE, QUOTE_CHANGED: the priced lines, promo lines at unitPrice 0 included.",
+            "items": {
+              "type": "object",
+              "required": [
+                "productId",
+                "name",
+                "quantity",
+                "unitPrice",
+                "lineTotal"
+              ],
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "unitPrice": {
+                  "type": "number"
+                },
+                "lineTotal": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "deliveryFee": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "IDR. QUOTE, QUOTE_CHANGED, PLACED."
+          },
+          "delivery": {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ASAP",
+                  "SLOT"
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "SLOT: the slot start."
+              },
+              "window": {
+                "type": "string",
+                "description": "SLOT: the depot's window, e.g. 09.00-11.00."
+              }
+            }
+          },
+          "expectedDelivery": {
+            "type": "string",
+            "description": "'ASAP' or the slot start (ISO). Send it back unchanged as place's expectedDelivery."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CASH",
+                "QRIS"
+              ]
+            },
+            "description": "The pay buttons to show, and only these."
+          },
+          "address": {
+            "type": "object",
+            "required": [
+              "line",
+              "landmark"
+            ],
+            "properties": {
+              "line": {
+                "type": "string"
+              },
+              "landmark": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "openOrders": {
+            "type": "object",
+            "required": [
+              "count",
+              "latest"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "latest": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "orderNumber": {
+                    "type": "string"
+                  },
+                  "total": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          },
+          "consent": {
+            "type": "object",
+            "required": [
+              "text",
+              "stopped"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "Show exactly this sentence (the server owns the wording and its version)."
+              },
+              "stopped": {
+                "type": "boolean",
+                "description": "The number said STOP: show the STOP line instead of the consent sentence."
+              }
+            }
+          },
+          "minimum": {
+            "type": "number",
+            "description": "BELOW_MINIMUM: the depot minimum (IDR)."
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "PLACED."
+          },
+          "trackingToken": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "PLACED: the key of <web>/track?token=..."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "QRIS"
+            ],
+            "description": "PLACED: the stored method (a replay answers the first tap's)."
+          },
+          "updates": {
+            "type": "string",
+            "enum": [
+              "RECORDED",
+              "STOPPED",
+              "FAILED"
+            ],
+            "description": "PLACED: promise status updates only when RECORDED."
+          }
+        }
+      },
+      "WaCancelResult": {
+        "type": "object",
+        "required": [
+          "kind",
+          "orderNumber",
+          "method"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CANCELLED",
+              "ALREADY_CANCELLED",
+              "TOO_LATE",
+              "NEEDS_CS",
+              "NOT_WA_ORDER",
+              "NOT_FOUND",
+              "ACCOUNT_BLOCKED"
+            ]
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "CASH",
+              "QRIS",
+              null
+            ]
           }
         }
       }

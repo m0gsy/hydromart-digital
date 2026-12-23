@@ -528,6 +528,8 @@ export interface Order extends DeliveryAddress {
    * no courier, no delivery fee, and a shorter status road. Absent on a server that predates it.
    */
   isPickup?: boolean;
+  /** WhatsApp ordering: how a WhatsApp order is paid; null (or absent) for every other order. */
+  waPaymentMethod?: 'CASH' | 'QRIS' | null;
   /** C6: when a counter sale was reversed, and why. Both were written and neither was
    *  ever readable, so a reversal left no trace anybody could look at. */
   voidedAt?: string | null;

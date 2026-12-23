@@ -30,6 +30,7 @@
 //   GET  /depot/api/v1/ai/cs/access    the CS inbox's access read (AI-11)
 //   GET  /depot/api/v1/depots          the public depot list the WhatsApp menu answers opening hours from (AI-10)
 //   POST /order/api/v1/machine/orders/by-phone   n8n's order-status lookup for the WhatsApp menu (HD-18)
+//   POST /order/api/v1/machine/orders/wa[/catalog|/quote|/cancel]   WhatsApp ordering (HD-3): one made-up product
 //   POST /_graph/{version}/{phoneNumberId}/messages   a fake Meta Graph: answers a made-up wamid, keeps no text (AI-10)
 //   GET  /depot/api/v1/ai/crm/access , POST|GET /depot/api/v1/ai/drafts/depots/from-crm[/:prospectId]
 //                                       the CRM calon mitra's access read and depot draft (HD-21a)
@@ -193,6 +194,7 @@ const ACCESS_KEYS = new Set(['eventId', 'requesterAccountId', 'legalEntityIds', 
 const MACHINE_SCOPES = [
   'franchiseApplicationNotify', 'morningSummaryNotify', 'aiAccessRequestNotify', 'customerReminderNotify', 'maintenanceDueNotify',
   'salesReportNotify', 'aiLeadNotify', 'aiAgentNotify', 'aiCsNotify', 'orderStatusByPhone', 'complianceDueNotify', 'qualityHoldNotify', 'waOptOutSync', 'partnerBillRemind',
+  'orderViaWhatsApp',
 ];
 export const AGENT_NOTICE_KINDS = ['FLAG', 'CAP_REACHED', 'STOPPED', 'STOPPED_ALL'];
 export const LEAD_NOTICE_KINDS = ['NEW', 'REMIND', 'ESCALATE'];
@@ -246,6 +248,8 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     notified: new Map(), // lower-case eventId -> notification id
     accessAsks: new Map(), // lower-case ai-access-requested eventId -> { requester, at }
     crmDrafts: new Map(), // lower-case prospectId -> the depot draft (HD-21a)
+    waQuotes: new Map(), // quoteId -> orderNumber (HD-3: one summary, one order)
+    waOrders: new Map(), // orderNumber -> { digits, method, total, status }
     calls: fresh(),
     lastEvent: null,
     lastWa: null,
@@ -583,7 +587,108 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     return [200, { orders: [{
       orderNumber: 'HM-20261128-000001', createdAt: '2026-11-28 09:41', items: [{ name: 'Galon isi ulang 19 L', quantity: 2 }], total: 24000,
       paymentStatus: 'PENDING', paymentMethod: 'CASH', status: 'ON_DELIVERY', depot: 'Depot Contoh Satu', deliveryWindow: '10.00 - 12.00', scheduledFor: '2026-11-28 10:00',
+      waPaymentMethod: null,
     }] }];
+  }
+
+  // WhatsApp ordering (HD-3, contracts/ai-v1/orders.openapi.json Wa*): one made-up depot and product, delivered ASAP.
+  // Numbers ending 800000503 answer 503, 800000403 ACCOUNT_BLOCKED, 800000000 NO_PREVIOUS_ORDER on REPEAT. A quoteId
+  // places once (a replay answers the stored order) and a placed order cancels once; nothing personal is kept.
+  const WA_PRODUCT = { productId: '00000000-0000-4000-8000-0000000000a1', name: 'Galon isi ulang 19 L', unitPrice: 12000 };
+  const WA_FEE = 5000;
+  const WA_CONSENT = 'Dengan menekan tombol bayar, kamu setuju dengan Syarat dan Kebijakan Privasi, dan setuju Hydromart (PT Contoh) mengirim pemberitahuan pesanan ke nomor WhatsApp ini: pesanan dikonfirmasi, kurir berangkat dan tiba, pembayaran, dan pengingat langganan. Balas STOP kapan saja untuk berhenti.';
+  const waObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const waOnly = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
+  const waStr = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max;
+  function waCustomerOk(c, keys = ['msisdn', 'name', 'location', 'address', 'landmark']) {
+    if (!waObj(c) || !waOnly(c, keys) || !waStr(c.msisdn, 1, 32)) return false;
+    if (c.name !== undefined && !waStr(c.name, 0, 100)) return false;
+    if (c.address !== undefined && !waStr(c.address, 10, 200)) return false;
+    if (c.landmark !== undefined && !waStr(c.landmark, 0, 200)) return false;
+    if (c.location !== undefined) {
+      const l = c.location;
+      if (!waObj(l) || !waOnly(l, ['lat', 'lng']) || typeof l.lat !== 'number' || typeof l.lng !== 'number') return false;
+      if (Math.abs(l.lat) > 90 || Math.abs(l.lng) > 180) return false;
+    }
+    return true;
+  }
+  const badWa = () => [400, errorBody(400, 'VALIDATION_ERROR', ['The request is not what the contract asks for'])];
+  const waDigits = (b) => b.customer.msisdn.replace(/\D/g, '');
+  function waGate(req, b) {
+    if (!machineAllowed(req, 'orderViaWhatsApp')) return refusedToken();
+    if (waDigits(b).endsWith('800000503')) return [503, errorBody(503, 'SERVICE_UNAVAILABLE', 'The order service cannot answer now')];
+    if (waDigits(b).endsWith('800000403')) return [200, { kind: 'ACCOUNT_BLOCKED' }];
+    return null;
+  }
+  function waQuoteOf(b, kind = 'QUOTE') {
+    if (b.mode === 'NEW' && !b.customer.location) return { kind: 'NEED_LOCATION' };
+    if (b.mode === 'REPEAT' && waDigits(b).endsWith('800000000')) return { kind: 'NO_PREVIOUS_ORDER' };
+    const quantity = b.mode === 'NEW' ? b.quantity : 2;
+    const subtotal = WA_PRODUCT.unitPrice * quantity;
+    const deliveryFee = WA_FEE * quantity;
+    return {
+      kind, depot: { name: 'Depot Contoh Satu' },
+      items: [{ productId: WA_PRODUCT.productId, name: WA_PRODUCT.name, quantity, unitPrice: WA_PRODUCT.unitPrice, lineTotal: subtotal }],
+      subtotal, deliveryFee, discount: 0, total: subtotal + deliveryFee, delivery: { kind: 'ASAP' }, expectedDelivery: 'ASAP',
+      methods: ['CASH', 'QRIS'],
+      address: b.mode === 'NEW' ? { line: b.customer.address ?? '', landmark: b.customer.landmark ?? null } : { line: 'Jl. Contoh No. 1', landmark: null },
+      openOrders: { count: 0, latest: null }, consent: { text: WA_CONSENT, stopped: false },
+    };
+  }
+  function waQuoteBodyOk(b, extra = []) {
+    if (!waObj(b) || !waOnly(b, ['customer', 'mode', 'productId', 'quantity', ...extra]) || !waCustomerOk(b.customer)) return false;
+    if (b.mode !== 'REPEAT' && b.mode !== 'NEW') return false;
+    if (b.productId !== undefined && !waStr(b.productId, 1, 64)) return false;
+    if (b.quantity !== undefined && !(Number.isInteger(b.quantity) && b.quantity >= 1 && b.quantity <= 20)) return false;
+    if (b.mode === 'NEW' && b.customer.location && (b.productId !== WA_PRODUCT.productId || b.quantity === undefined)) return false;
+    return true;
+  }
+  function waCatalog(req, body) {
+    if (!waObj(body) || !waOnly(body, ['customer']) || !waCustomerOk(body.customer)) return badWa();
+    const gate = waGate(req, body);
+    if (gate) return gate;
+    if (!body.customer.location) return [200, { kind: 'NEED_LOCATION' }];
+    return [200, { kind: 'CATALOG', depot: { name: 'Depot Contoh Satu' }, products: [WA_PRODUCT] }];
+  }
+  function waQuote(req, body) {
+    if (!waQuoteBodyOk(body)) return badWa();
+    return waGate(req, body) ?? [200, waQuoteOf(body)];
+  }
+  function waPlace(req, body) {
+    const extra = ['quoteId', 'placeBy', 'method', 'expectedTotal', 'expectedDelivery'];
+    if (!waQuoteBodyOk(body, extra) || !RX.uuid.test(String(body.quoteId)) || !['CASH', 'QRIS'].includes(body.method)) return badWa();
+    if (!Number.isInteger(body.expectedTotal) || body.expectedTotal < 0 || !waStr(body.expectedDelivery, 1, 40)) return badWa();
+    const placeBy = Date.parse(body.placeBy);
+    if (typeof body.placeBy !== 'string' || Number.isNaN(placeBy) || placeBy > now() + 5 * 60_000) return badWa();
+    const gate = waGate(req, body);
+    if (gate) return gate;
+    const placed = (orderNumber) => {
+      const o = state.waOrders.get(orderNumber);
+      return [200, { kind: 'PLACED', orderNumber, trackingToken: o.token, method: o.method, total: o.total, delivery: { kind: 'ASAP' }, expectedDelivery: 'ASAP', updates: 'RECORDED' }];
+    };
+    const known = state.waQuotes.get(body.quoteId.toLowerCase());
+    if (known) return placed(known);
+    if (now() > placeBy) return [200, { kind: 'EXPIRED' }];
+    const quote = waQuoteOf(body);
+    if (quote.kind !== 'QUOTE') return [200, quote];
+    if (quote.total !== body.expectedTotal || quote.expectedDelivery !== body.expectedDelivery) return [200, { ...quote, kind: 'QUOTE_CHANGED' }];
+    const orderNumber = `HM-MOCK-${String(state.waOrders.size + 1).padStart(6, '0')}`;
+    state.waOrders.set(orderNumber, { digits: waDigits(body), method: body.method, total: quote.total, status: 'CREATED', token: randomUUID() });
+    state.waQuotes.set(body.quoteId.toLowerCase(), orderNumber);
+    return placed(orderNumber);
+  }
+  function waCancel(req, body) {
+    if (!waObj(body) || !waOnly(body, ['orderNumber', 'customer']) || !waStr(body.orderNumber, 1, 40) || !waCustomerOk(body.customer, ['msisdn'])) {
+      return badWa();
+    }
+    const gate = waGate(req, body);
+    if (gate) return gate;
+    const o = state.waOrders.get(body.orderNumber);
+    const answer = (kind) => [200, { kind, orderNumber: body.orderNumber, method: o && o.digits === waDigits(body) ? o.method : null }];
+    if (!o || o.digits !== waDigits(body)) return answer('NOT_FOUND');
+    if (o.status === 'CANCELLED') return answer('ALREADY_CANCELLED');
+    o.status = 'CANCELLED';
+    return answer('CANCELLED');
   }
 
   // The anonymous depot list (PagedPublicDepotResponseDto, trimmed to what the menu reads): made-up depots, no bank data.
@@ -1557,6 +1662,12 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
         const [status, body] = ordersByPhone(req, parseJson(raw));
         return send(res, status, body);
       }
+      const waRoute = { '/order/api/v1/machine/orders/wa/catalog': waCatalog, '/order/api/v1/machine/orders/wa/quote': waQuote,
+        '/order/api/v1/machine/orders/wa': waPlace, '/order/api/v1/machine/orders/wa/cancel': waCancel }[path];
+      if (post && waRoute) {
+        const [status, body] = waRoute(req, parseJson(raw));
+        return send(res, status, body);
+      }
       if (req.method === 'GET' && path === '/depot/api/v1/depots') {
         const [status, body] = publicDepots(url);
         return send(res, status, body);
@@ -1671,6 +1782,8 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
         state.notified.clear();
         state.accessAsks.clear();
         state.crmDrafts.clear();
+        state.waQuotes.clear();
+        state.waOrders.clear();
         state.calls = fresh();
         state.lastEvent = null;
         state.lastWa = null;
