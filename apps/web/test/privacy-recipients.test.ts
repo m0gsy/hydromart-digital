@@ -35,6 +35,8 @@ const RECIPIENTS: { name: string; provenBy: { file: string; needle: string } }[]
   { name: 'Backblaze', provenBy: { file: 'scripts/backup-second-provider.sh', needle: 'BACKUP_OBJECTS_CERT=' } },
   // Since 2026-12-23, when the customer service number moved to the WhatsApp Cloud API.
   { name: 'Meta', provenBy: { file: 'services/crm-service/src/infrastructure/whatsapp/meta-whatsapp.sender.adapter.ts', needle: 'graph.facebook.com' } },
+  // The AI web's suggested replies on that number: its personal-data vendor list is set here (prod: anthropic).
+  { name: 'Anthropic', provenBy: { file: 'infra/aiweb/docker-compose.yml', needle: 'LLM_PERSONAL_DATA_VENDORS' } },
 ];
 
 /*
