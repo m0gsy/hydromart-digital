@@ -117,6 +117,26 @@ describe('payment reconciliation covers the whole day', () => {
     expect(screen.getAllByText('Dibatalkan')).toHaveLength(2);
   });
 
+  it('still counts a cancelled order whose payment waits on a receipt for staff', async () => {
+    get.mockResolvedValue({
+      items: [{ ...order(1), status: 'CANCELLED' }, order(2)],
+      total: 2,
+      page: 1,
+      limit: 100,
+      nextCursor: null,
+    });
+    // PAY-1 / HD-4: the cancellation left o-1's payment PENDING because it holds a receipt.
+    post.mockResolvedValue([
+      { id: 'p-1', orderId: 'o-1', method: 'QRIS', status: 'PENDING', amount: 1000 },
+      { id: 'p-2', orderId: 'o-2', method: 'CASH', status: 'PAID', amount: 1000 },
+    ]);
+    view();
+
+    await screen.findByText(/HM-20261119-000001/);
+    expect(screen.getByText(/1 belum lunas/)).toBeTruthy();
+    expect(screen.queryByText('Dibatalkan')).toBeNull();
+  });
+
   it('a half-typed year neither crashes the screen nor reads a day', async () => {
     serveDay();
     view();

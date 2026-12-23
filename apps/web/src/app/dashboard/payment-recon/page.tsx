@@ -76,7 +76,10 @@ function reconRows(orders: Order[], payments: Payment[]): ReconRow[] {
       amount: o.total,
       method: payment?.method ?? null,
       status: payment?.status ?? null,
-      cancelled: o.status === 'CANCELLED' || o.status === 'VOIDED',
+      // A cancellation fails every PENDING payment except one that holds a receipt (PAY-1, and a
+      // receipt sent from the tracking link after the cancel, HD-4): money the payer says reached
+      // the depot, waiting for staff to confirm (then refunded) or reject. That is still work.
+      cancelled: (o.status === 'CANCELLED' || o.status === 'VOIDED') && payment?.status !== 'PENDING',
     };
   });
 }
