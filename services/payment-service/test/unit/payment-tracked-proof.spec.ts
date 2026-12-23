@@ -249,6 +249,23 @@ describe('OrderCoordinationHttpAdapter.orderByTrackingToken', () => {
     await expect(adapter().orderByTrackingToken('t')).resolves.toBeNull();
   });
 
+  it('gives up on an order-service that does not answer within the timeout', async () => {
+    jest.useFakeTimers();
+    try {
+      jest.spyOn(global, 'fetch').mockImplementation(
+        (_url, init) =>
+          new Promise((_resolve, reject) =>
+            init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+          ),
+      );
+      const pending = adapter().orderByTrackingToken('t');
+      jest.advanceTimersByTime(5000);
+      await expect(pending).rejects.toThrow('aborted');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('throws on non-2xx, an unreadable answer, and when coordination is off', async () => {
     answer({}, 503);
     await expect(adapter().orderByTrackingToken('t')).rejects.toThrow('responded 503');
