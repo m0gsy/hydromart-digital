@@ -362,7 +362,7 @@
     "/order/api/v1/machine/orders/wa": {
       "post": {
         "summary": "Place a WhatsApp order: one summary (quoteId) places at most one order.",
-        "description": "An order this quoteId already placed answers PLACED with what was stored (method, total, delivery), re-priced by nothing, whatever the body says now; the payment row and the consents are made again if they were missing. Otherwise the summary is priced again: anything different from expectedTotal, method or expectedDelivery answers QUOTE_CHANGED with the new summary, and after placeBy nothing is written (EXPIRED). A number with no account gets one (PENDING_VERIFICATION) at this call. The order is written like an app order (stock held, promo audit, the depot's \"pesanan baru\"); the buyer gets no ORDER_RECEIVED, the bot's reply is the confirmation. updates says whether status updates were recorded for the number (STOPPED: the number said STOP).\n\nThe token's scopes must include orderViaWhatsApp. Every business outcome is 200 with a kind. 503 means a service the order needs did not answer: retry (place and cancel are safe to repeat), then raise the alarm.",
+        "description": "An order this quoteId already placed answers PLACED with what was stored (method, total, delivery), re-priced by nothing, whatever the body says now; the payment row and the consents are made again if they were missing. If that order has since been cancelled, the answer is ALREADY_CANCELLED with its orderNumber, never PLACED. Otherwise the summary is priced again: anything different from expectedTotal, method or expectedDelivery answers QUOTE_CHANGED with the new summary, and after placeBy nothing is written (EXPIRED). A number with no account gets one (PENDING_VERIFICATION) at this call. The order is written like an app order (stock held, promo audit, the depot's \"pesanan baru\"); the buyer gets no ORDER_RECEIVED, the bot's reply is the confirmation. updates says whether status updates were recorded for the number (STOPPED: the number said STOP).\n\nThe token's scopes must include orderViaWhatsApp. Every business outcome is 200 with a kind. 503 means a service the order needs did not answer: retry (place and cancel are safe to repeat), then raise the alarm.",
         "security": [
           {
             "machineToken": []
@@ -797,7 +797,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 32,
-            "description": "The WhatsApp number (wa_id)."
+            "description": "The WhatsApp number (wa_id).",
+            "pattern": "^(\\+?62|0)8\\d{7,11}$"
           },
           "name": {
             "type": "string",
@@ -853,8 +854,8 @@
           },
           "productId": {
             "type": "string",
-            "maxLength": 64,
-            "description": "NEW only: a productId from the catalog."
+            "description": "NEW only: a productId from the catalog.",
+            "format": "uuid"
           },
           "quantity": {
             "type": "integer",
@@ -952,7 +953,8 @@
               "msisdn": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 32
+                "maxLength": 32,
+                "pattern": "^(\\+?62|0)8\\d{7,11}$"
               }
             }
           }
@@ -983,7 +985,8 @@
               "PRODUCT_UNAVAILABLE",
               "BELOW_MINIMUM",
               "REPEAT_TOO_LARGE",
-              "PAYMENT_UNAVAILABLE"
+              "PAYMENT_UNAVAILABLE",
+              "ALREADY_CANCELLED"
             ]
           },
           "depot": {

@@ -84,7 +84,9 @@ export type WaRefusal =
         | 'PAYMENT_UNAVAILABLE'
         | 'EXPIRED';
     }
-  | { kind: 'BELOW_MINIMUM'; minimum: number };
+  | { kind: 'BELOW_MINIMUM'; minimum: number }
+  // A pay button tapped again after its order was cancelled: never PLACED for a dead order.
+  | { kind: 'ALREADY_CANCELLED'; orderNumber: string };
 
 export interface WaQuote {
   kind: 'QUOTE' | 'QUOTE_CHANGED';
@@ -200,10 +202,17 @@ export class WaOrderService {
       throw new CatalogUnavailableError();
     });
     if (products.length === 0) return { kind: 'PRODUCT_UNAVAILABLE' };
-    const { items } = await this.orderService.priceLines(
-      found.depot.id,
-      products.map((p) => ({ productId: p.id, quantity: 1 })),
-    );
+    let items;
+    try {
+      ({ items } = await this.orderService.priceLines(
+        found.depot.id,
+        products.map((p) => ({ productId: p.id, quantity: 1 })),
+      ));
+    } catch (error) {
+      // A product switched off between the list and its price read.
+      if (error instanceof ProductUnavailableError) return { kind: 'PRODUCT_UNAVAILABLE' };
+      throw error;
+    }
     return {
       kind: 'CATALOG',
       depot: { name: found.depot.name ?? '' },
@@ -235,6 +244,9 @@ export class WaOrderService {
     if (account.customerId && !account.orderable) return { kind: 'ACCOUNT_BLOCKED' };
     if (account.customerId) {
       const existing = await this.orders.findByIdempotencyKey(account.customerId, key);
+      if (existing?.status === OrderStatus.CANCELLED || existing?.status === OrderStatus.VOIDED) {
+        return { kind: 'ALREADY_CANCELLED', orderNumber: existing.orderNumber };
+      }
       if (existing) return this.placed(existing, msisdn, input.method);
     }
     if (now.getTime() > input.placeBy.getTime()) return { kind: 'EXPIRED' };
@@ -295,7 +307,7 @@ export class WaOrderService {
     const account = await this.account(msisdn);
     const answer = (kind: WaCancelKind, order?: OrderRecord | null) => ({
       kind,
-      orderNumber,
+      orderNumber: order?.orderNumber ?? orderNumber,
       method: order?.waPaymentMethod ?? null,
     });
     if (!account.customerId) return answer('NOT_FOUND');
@@ -340,7 +352,9 @@ export class WaOrderService {
 
   private async ownOrder(customerId: string, orderNumber: string): Promise<OrderRecord | null> {
     const { items } = await this.orders.search({ customerId, orderNumber, page: 1, limit: 5 });
-    return items.find((o) => o.orderNumber === orderNumber) ?? null;
+    // search matches case-insensitively; a buyer may type "hm-..." in lower case.
+    const wanted = orderNumber.toUpperCase();
+    return items.find((o) => o.orderNumber.toUpperCase() === wanted) ?? null;
   }
 
   /** The newest orders of the buyer that were not rung up at a counter, newest first. */

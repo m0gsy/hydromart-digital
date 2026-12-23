@@ -624,8 +624,8 @@ export const CAPABILITIES = {
    * order-service (WhatsApp ordering, plan v3) — catalog, quote, place and cancel an order for one
    * WhatsApp number (POST machine/orders/wa/catalog|quote, machine/orders/wa,
    * machine/orders/wa/cancel). Held by the n8n machine account through its token's `scopes`, never
-   * by the AI web's own account. It creates and cancels orders on a customer's behalf, so no human
-   * role and no custom role holds it (CUSTOM_FORBIDDEN).
+   * by the AI web's own account. It creates and cancels orders on a customer's behalf, so no custom
+   * role holds it (CUSTOM_FORBIDDEN) and no human role beyond SUPER_ADMIN, who holds every capability.
    */
   orderViaWhatsApp: ['SUPER_ADMIN'],
   /*

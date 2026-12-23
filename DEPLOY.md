@@ -536,10 +536,14 @@ loopback only.
   and `.../wa/cancel`. Personal data (`msisdn`, name, address, location) sits nested under `customer`, so the audit
   entry stores only `[object]`; `quoteId`, `placeBy` and `orderNumber` stay on top. A business outcome is 200 with
   `kind` (`PLACED`, `QUOTE_CHANGED`, `DEPOT_CLOSED`, `NEEDS_CS`, ...); 503 means a dependency did not answer: retry
-  the same body (place is idempotent per `quoteId`, cancel per order). `aiweb-secrets.sh` adds the scope to n8n's
-  entry like the others (HD-5), never to the AI web's own token.
+  the same body (place is idempotent per `quoteId`, cancel per order). This release only defines the capability:
+  the next PR (HD-5) adds it to n8n's entry in `aiweb-secrets.sh`, never to the AI web's own token, because
+  auth-service refuses a scope it does not know at boot. Until then the four routes answer 403 to n8n.
   **Off until switched on per depot:** the depot setting `waOrder` (env default `ORDER_WA_ORDER`, `0`) must be `1`
-  before any quote is priced; every other depot answers `DEPOT_NOT_ENABLED`. Pilot: Jatiwaringin only.
+  before any quote is priced; every other depot answers `DEPOT_NOT_ENABLED`. Pilot: Jatiwaringin only. Do not
+  switch it on before HD-4 is live: until then a WhatsApp buyer has nowhere to pay a QRIS order or send its proof,
+  so the order waits at the accept gate until the abandon sweep cancels it. The depot also needs its opening
+  hours filled in: a depot with none answers `DEPOT_CLOSED` to WhatsApp.
   **Schema:** `orders.waPaymentMethod` (`CASH`/`QRIS`, NULL = not a WhatsApp order) came one release earlier
   (HD-3a, `20261223210000_order_wa_payment_method`). Roll this code back before that migration's `rollback.sql`,
   or every order query fails (P2022).

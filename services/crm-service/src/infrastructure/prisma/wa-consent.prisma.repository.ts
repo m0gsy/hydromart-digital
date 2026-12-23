@@ -31,20 +31,26 @@ export class WaConsentPrismaRepository implements WaConsentRepository {
     return count === 1;
   }
 
-  listForPhone(phone: string): Promise<WaConsentRecord[]> {
-    return this.prisma.waConsent.findMany({ where: { phone }, orderBy: { seq: 'asc' }, take: 1000 });
+  // Each list reads the NEWEST rows (one WhatsApp order adds one), handed back oldest first as before:
+  // an oldest-first cap would drop the newest choice, a STOP, once a phone passes it.
+  async listForPhone(phone: string): Promise<WaConsentRecord[]> {
+    return (await this.prisma.waConsent.findMany({ where: { phone }, orderBy: { seq: 'desc' }, take: 1000 })).reverse();
   }
 
-  listForPhones(phones: string[]): Promise<WaConsentRecord[]> {
-    return this.prisma.waConsent.findMany({ where: { phone: { in: phones } }, orderBy: { seq: 'asc' }, take: 5000 });
+  async listForPhones(phones: string[]): Promise<WaConsentRecord[]> {
+    return (
+      await this.prisma.waConsent.findMany({ where: { phone: { in: phones } }, orderBy: { seq: 'desc' }, take: 5000 })
+    ).reverse();
   }
 
-  listUtilityForCustomer(customerId: string): Promise<WaConsentRecord[]> {
-    return this.prisma.waConsent.findMany({
-      where: { customerId, purpose: 'UTILITY', waNumber: '1' },
-      orderBy: { seq: 'asc' },
-      take: 1000,
-    });
+  async listUtilityForCustomer(customerId: string): Promise<WaConsentRecord[]> {
+    return (
+      await this.prisma.waConsent.findMany({
+        where: { customerId, purpose: 'UTILITY', waNumber: '1' },
+        orderBy: { seq: 'desc' },
+        take: 1000,
+      })
+    ).reverse();
   }
 
   /** Not commit-ordered: see the contract on the port (callers re-read an overlap window and dedupe on id). */

@@ -7,6 +7,7 @@ import { CreateOrderData } from '../../src/application/ports/order.repository';
 import {
   CatalogUnavailableError,
   InsufficientStockError,
+  ProductUnavailableError,
   WaOrderDependencyError,
   WaPaymentUnreadableError,
   WaQrisNotConfirmedError,
@@ -423,6 +424,15 @@ describe('WaOrderService.catalogFor', () => {
     });
   });
 
+  it('answers PRODUCT_UNAVAILABLE when a product is switched off between the list and its price', async () => {
+    const h = build();
+    const spy = jest.spyOn(h.orderService, 'priceLines');
+    spy.mockRejectedValueOnce(new ProductUnavailableError(h.galon));
+    expect(await h.wa.catalogFor({ msisdn: MSISDN, location: PIN })).toEqual({ kind: 'PRODUCT_UNAVAILABLE' });
+    spy.mockRejectedValueOnce(new Error('boom'));
+    await expect(h.wa.catalogFor({ msisdn: MSISDN, location: PIN })).rejects.toThrow('boom');
+  });
+
   it('refuses like a quote, and is a 503 when the catalog is down', async () => {
     const h = build();
     expect(await h.wa.catalogFor({ msisdn: MSISDN })).toEqual({ kind: 'NEED_LOCATION' });
@@ -479,6 +489,21 @@ describe('WaOrderService.place', () => {
     expect(h.orders.rows).toHaveLength(1);
     expect(h.waPayment.ensure).toHaveBeenLastCalledWith(h.orders.rows[0].id, 'QRIS');
     expect(h.notification.calls.filter((c) => c.event === 'DEPOT_ORDER_INCOMING')).toHaveLength(1);
+  });
+
+  it('answers ALREADY_CANCELLED, never PLACED, when a pay button is tapped again after the order was cancelled', async () => {
+    const h = build();
+    const input = newQuote(h);
+    const q = await h.wa.quote(input);
+    if (q.kind !== 'QUOTE') throw new Error(q.kind);
+    const place = { ...input, quoteId: randomUUID(), placeBy: new Date(Date.now() + 120_000), method: 'CASH' as const, expectedTotal: q.total, expectedDelivery: 'ASAP' };
+    expect(await h.wa.place(place)).toMatchObject({ kind: 'PLACED' });
+    const order = h.orders.rows[0];
+    expect(await h.wa.cancel(order.orderNumber, MSISDN)).toMatchObject({ kind: 'CANCELLED' });
+    h.waPayment.ensure.mockClear();
+    expect(await h.wa.place(place)).toEqual({ kind: 'ALREADY_CANCELLED', orderNumber: order.orderNumber });
+    expect(h.waPayment.ensure).not.toHaveBeenCalled();
+    expect(h.orders.rows).toHaveLength(1);
   });
 
   it('writes nothing after placeBy, and refuses a placeBy more than 5 minutes ahead', async () => {
@@ -607,6 +632,13 @@ describe('WaOrderService.cancel', () => {
     expect(await h.wa.cancel(order.orderNumber, MSISDN)).toMatchObject({ kind: 'ALREADY_CANCELLED' });
   });
 
+  it('finds the order however the buyer cases its number, and answers the stored spelling', async () => {
+    const h = build();
+    const order = await placed(h);
+    const out = await h.wa.cancel(order.orderNumber.toLowerCase(), MSISDN);
+    expect(out).toEqual({ kind: 'CANCELLED', orderNumber: order.orderNumber, method: 'CASH' });
+  });
+
   it('sends a paid or proofed order to CS without cancelling, and is a 503 when the payment is unreadable', async () => {
     const h = build();
     const order = await placed(h, 'QRIS');
@@ -697,7 +729,10 @@ describe('accept gate (OrderService.updateStatus)', () => {
     const h = build();
     await placeFromQuote(h);
     h.waPayment.ensure.mockResolvedValueOnce({ method: 'QRIS', status: 'PENDING' });
-    await expect(h.orderService.updateStatus(h.orders.rows[0].id, OrderStatus.CONFIRMED, 'staff')).rejects.toBeInstanceOf(WaQrisNotConfirmedError);
+    const refused = h.orderService.updateStatus(h.orders.rows[0].id, OrderStatus.CONFIRMED, 'staff');
+    await expect(refused).rejects.toBeInstanceOf(WaQrisNotConfirmedError);
+    // Staff are told about the stray payment, not about a QRIS this cash order never had.
+    await expect(refused).rejects.toThrow('pembayaran lain yang belum lunas');
   });
 
   it('a WhatsApp order the depot cancels needs no payment check', async () => {

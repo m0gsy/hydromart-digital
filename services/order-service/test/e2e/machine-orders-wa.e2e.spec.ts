@@ -44,7 +44,7 @@ const machineToken = (scopes: string[]): string =>
   es256({ iss: 'hydromart-auth', aud: 'hydromart-machine', sub: MACHINE, scopes, exp: exp() });
 
 const customer = { msisdn: PHONE, name: 'Budi Rahasia', location: { lat: -6.25, lng: 106.92 }, address: ADDRESS, landmark: 'dekat masjid' };
-const quoteBody = { mode: 'NEW', customer, productId: 'p-1', quantity: 2 };
+const quoteBody = { mode: 'NEW', customer, productId: '00000000-0000-4000-8000-0000000000a1', quantity: 2 };
 const placeBody = {
   ...quoteBody,
   quoteId: QUOTE_ID,
@@ -174,6 +174,8 @@ describe('POST machine/orders/wa* (HD-3)', () => {
   it.each([
     ['/catalog', { customer, extra: 1 }],
     ['/catalog', { customer: { ...customer, msisdn: 'x'.repeat(33) } }],
+    ['/catalog', { customer: { ...customer, msisdn: '+6591234567' } }],
+    ['/quote', { ...quoteBody, productId: 'p-1' }],
     ['/catalog', { customer: { ...customer, location: { lat: 91, lng: 0 } } }],
     ['/catalog', { customer: { ...customer, ssn: '1' } }],
     ['/quote', { ...quoteBody, mode: 'LATER' }],

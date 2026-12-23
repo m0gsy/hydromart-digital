@@ -10,6 +10,7 @@ import {
   IsString,
   IsUUID,
   Length,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -27,11 +28,17 @@ export class WaLocationDto {
   @ApiProperty({ example: 106.92 }) @IsNumber() @Min(-180) @Max(180) lng!: number;
 }
 
+// An Indonesian mobile in any common spelling (wa_id 628..., 08..., +628...): what auth and crm both
+// accept. Any other number is a 400 here, not a 503 loop when crm or auth refuses it later.
+const WA_MSISDN = /^(\+?62|0)8\d{7,11}$/;
+const WA_MSISDN_MESSAGE = 'msisdn harus nomor HP Indonesia (628..., 08... atau +628...).';
+
 export class WaCustomerDto {
   @ApiProperty({ example: '6281234567890', description: 'The WhatsApp number (wa_id) the buyer writes from.' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(32)
+  @Matches(WA_MSISDN, { message: WA_MSISDN_MESSAGE })
   msisdn!: string;
 
   @ApiPropertyOptional({ description: 'WhatsApp profile name; the recipient name on a new address.' })
@@ -73,8 +80,7 @@ export class WaQuoteDto extends WaCatalogDto {
 
   @ApiPropertyOptional({ description: 'NEW only: the product picked from the catalog.' })
   @IsOptional()
-  @IsString()
-  @MaxLength(64)
+  @IsUUID()
   productId?: string;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 20, description: 'NEW only.' })
@@ -114,6 +120,7 @@ export class WaCancelCustomerDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(32)
+  @Matches(WA_MSISDN, { message: WA_MSISDN_MESSAGE })
   msisdn!: string;
 }
 
@@ -132,7 +139,8 @@ export class WaCancelDto {
 
 const KINDS =
   'CATALOG, QUOTE, QUOTE_CHANGED, PLACED, EXPIRED, NO_PREVIOUS_ORDER, NEED_LOCATION, ACCOUNT_BLOCKED, OUT_OF_AREA, ' +
-  'DEPOT_NOT_ENABLED, DEPOT_ON_HOLD, DEPOT_CLOSED, PRODUCT_UNAVAILABLE, BELOW_MINIMUM, REPEAT_TOO_LARGE, PAYMENT_UNAVAILABLE';
+  'DEPOT_NOT_ENABLED, DEPOT_ON_HOLD, DEPOT_CLOSED, PRODUCT_UNAVAILABLE, BELOW_MINIMUM, REPEAT_TOO_LARGE, PAYMENT_UNAVAILABLE, ' +
+  'ALREADY_CANCELLED (a pay button tapped again after its order was cancelled)';
 
 export class WaDeliveryDto {
   @ApiProperty({ enum: ['ASAP', 'SLOT'] }) kind!: 'ASAP' | 'SLOT';
@@ -197,7 +205,7 @@ export class WaOrderResultDto {
   @ApiPropertyOptional({ type: WaOpenOrdersDto }) openOrders?: WaOpenOrdersDto;
   @ApiPropertyOptional({ type: WaConsentDto }) consent?: WaConsentDto;
   @ApiPropertyOptional({ description: 'BELOW_MINIMUM: the depot minimum (IDR).' }) minimum?: number;
-  @ApiPropertyOptional({ description: 'PLACED.' }) orderNumber?: string;
+  @ApiPropertyOptional({ description: 'PLACED, ALREADY_CANCELLED.' }) orderNumber?: string;
   @ApiPropertyOptional({ description: 'PLACED: the /track?token= key.' }) trackingToken?: string;
   @ApiPropertyOptional({ enum: ['CASH', 'QRIS'], description: 'PLACED: the stored method.' }) method?: string;
   @ApiPropertyOptional({

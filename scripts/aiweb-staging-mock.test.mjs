@@ -1515,10 +1515,16 @@ test('HD-3: WhatsApp ordering answers the contract kinds, places a summary once 
     assert.deepEqual(await (await cancel(placed.orderNumber, '6289999999')).json(), { kind: 'NOT_FOUND', orderNumber: placed.orderNumber, method: null });
     assert.deepEqual(await (await cancel(placed.orderNumber)).json(), { kind: 'CANCELLED', orderNumber: placed.orderNumber, method: 'QRIS' });
     assert.equal((await (await cancel(placed.orderNumber)).json()).kind, 'ALREADY_CANCELLED');
+    assert.deepEqual(await (await cancel(placed.orderNumber.toLowerCase())).json(), { kind: 'ALREADY_CANCELLED', orderNumber: placed.orderNumber, method: 'QRIS' });
+    const tappedAgain = await (await call('', place)).json();
+    assert.deepEqual(tappedAgain, { kind: 'ALREADY_CANCELLED', orderNumber: placed.orderNumber }, 'never PLACED for a cancelled order');
+    assert.ok(kinds.includes(tappedAgain.kind));
 
     for (const [path, bad] of [
       ['/catalog', { customer, extra: 1 }],
       ['/catalog', { customer: { msisdn: 'x'.repeat(33) } }],
+      ['/catalog', { customer: { msisdn: '+6591234567' } }],
+      ['/quote', { mode: 'NEW', customer: { ...customer, location: { lat: 1, lng: 2 } }, productId: 'galon-19', quantity: 1 }],
       ['/quote', { mode: 'LATER', customer }],
       ['/quote', { mode: 'NEW', customer: { ...customer, location: { lat: 1, lng: 2 }, address: 'pendek' }, productId: product.productId, quantity: 1 }],
       ['/quote', { mode: 'NEW', customer: { ...customer, location: { lat: 1, lng: 2 } }, productId: product.productId, quantity: 21 }],

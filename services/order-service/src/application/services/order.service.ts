@@ -4135,7 +4135,7 @@ export class OrderService {
     }
     const paid = payment.status === 'PAID';
     const cashOwed = method === 'CASH' && payment.method === 'CASH' && payment.status === 'PENDING';
-    if (!paid && !cashOwed) throw new WaQrisNotConfirmedError();
+    if (!paid && !cashOwed) throw new WaQrisNotConfirmedError(method);
   }
 
   /**

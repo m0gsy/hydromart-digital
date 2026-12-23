@@ -103,11 +103,20 @@ describe('WaConsentPrismaRepository (sender release)', () => {
   const repo = new WaConsentPrismaRepository({ waConsent, waOptInCode, $executeRaw } as never);
   beforeEach(() => jest.resetAllMocks());
 
+  it('reads the newest consent rows and hands them back oldest first', async () => {
+    waConsent.findMany.mockResolvedValue([{ seq: 3 }, { seq: 2 }]);
+    await expect(repo.listForPhone('6281')).resolves.toEqual([{ seq: 2 }, { seq: 3 }]);
+    expect(waConsent.findMany).toHaveBeenCalledWith({ where: { phone: '6281' }, orderBy: { seq: 'desc' }, take: 1000 });
+    waConsent.findMany.mockResolvedValue([{ seq: 9 }, { seq: 4 }]);
+    await expect(repo.listUtilityForCustomer('c1')).resolves.toEqual([{ seq: 4 }, { seq: 9 }]);
+    expect(waConsent.findMany.mock.calls[1][0]).toMatchObject({ orderBy: { seq: 'desc' }, take: 1000 });
+  });
+
   it('reads many phones at once, bounded, and a code by id', async () => {
     waConsent.findMany.mockResolvedValue([]);
     waOptInCode.findUnique.mockResolvedValue({ id: 'k1' });
     await repo.listForPhones(['6281', '6282']);
-    expect(waConsent.findMany).toHaveBeenCalledWith({ where: { phone: { in: ['6281', '6282'] } }, orderBy: { seq: 'asc' }, take: 5000 });
+    expect(waConsent.findMany).toHaveBeenCalledWith({ where: { phone: { in: ['6281', '6282'] } }, orderBy: { seq: 'desc' }, take: 5000 });
     await expect(repo.findCodeById('k1')).resolves.toEqual({ id: 'k1' });
     expect(waOptInCode.findUnique.mock.calls[0][0].where).toEqual({ id: 'k1' });
   });

@@ -601,7 +601,8 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
   const waOnly = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
   const waStr = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max;
   function waCustomerOk(c, keys = ['msisdn', 'name', 'location', 'address', 'landmark']) {
-    if (!waObj(c) || !waOnly(c, keys) || !waStr(c.msisdn, 1, 32)) return false;
+    // An Indonesian mobile in any common spelling, as hydromart validates it (else 400).
+    if (!waObj(c) || !waOnly(c, keys) || !waStr(c.msisdn, 1, 32) || !/^(\+?62|0)8\d{7,11}$/.test(c.msisdn)) return false;
     if (c.name !== undefined && !waStr(c.name, 0, 100)) return false;
     if (c.address !== undefined && !waStr(c.address, 10, 200)) return false;
     if (c.landmark !== undefined && !waStr(c.landmark, 0, 200)) return false;
@@ -638,7 +639,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
   function waQuoteBodyOk(b, extra = []) {
     if (!waObj(b) || !waOnly(b, ['customer', 'mode', 'productId', 'quantity', ...extra]) || !waCustomerOk(b.customer)) return false;
     if (b.mode !== 'REPEAT' && b.mode !== 'NEW') return false;
-    if (b.productId !== undefined && !waStr(b.productId, 1, 64)) return false;
+    if (b.productId !== undefined && !RX.uuid.test(String(b.productId))) return false;
     if (b.quantity !== undefined && !(Number.isInteger(b.quantity) && b.quantity >= 1 && b.quantity <= 20)) return false;
     if (b.mode === 'NEW' && b.customer.location && (b.productId !== WA_PRODUCT.productId || b.quantity === undefined)) return false;
     return true;
@@ -667,6 +668,8 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
       return [200, { kind: 'PLACED', orderNumber, trackingToken: o.token, method: o.method, total: o.total, delivery: { kind: 'ASAP' }, expectedDelivery: 'ASAP', updates: 'RECORDED' }];
     };
     const known = state.waQuotes.get(body.quoteId.toLowerCase());
+    // A pay button tapped again after its order was cancelled is never PLACED.
+    if (known && state.waOrders.get(known).status === 'CANCELLED') return [200, { kind: 'ALREADY_CANCELLED', orderNumber: known }];
     if (known) return placed(known);
     if (now() > placeBy) return [200, { kind: 'EXPIRED' }];
     const quote = waQuoteOf(body);
@@ -683,9 +686,11 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     }
     const gate = waGate(req, body);
     if (gate) return gate;
-    const o = state.waOrders.get(body.orderNumber);
-    const answer = (kind) => [200, { kind, orderNumber: body.orderNumber, method: o && o.digits === waDigits(body) ? o.method : null }];
-    if (!o || o.digits !== waDigits(body)) return answer('NOT_FOUND');
+    // Matched however the buyer cases it; the answer carries the stored spelling.
+    const o = state.waOrders.get(body.orderNumber.toUpperCase());
+    const mine = o && o.digits === waDigits(body);
+    const answer = (kind) => [200, { kind, orderNumber: mine ? body.orderNumber.toUpperCase() : body.orderNumber, method: mine ? o.method : null }];
+    if (!mine) return answer('NOT_FOUND');
     if (o.status === 'CANCELLED') return answer('ALREADY_CANCELLED');
     o.status = 'CANCELLED';
     return answer('CANCELLED');
