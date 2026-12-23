@@ -281,6 +281,15 @@ describe('CAPABILITIES', () => {
     expect(CUSTOM_FORBIDDEN).toContain('aiAccessRequestNotify');
   });
 
+  // WhatsApp ordering: n8n only; no human or custom role places or cancels an order for a customer.
+  it('leaves WhatsApp ordering to the machine account', () => {
+    expect(CAPABILITIES.orderViaWhatsApp).toEqual(['SUPER_ADMIN']);
+    for (const role of ['HEAD_OFFICE', 'DIREKTUR', 'KEPALA_DEPOT', 'STAFF_DEPOT', 'FRANCHISE_OWNER', 'CUSTOMER']) {
+      expect(can('orderViaWhatsApp', role)).toBe(false);
+    }
+    expect(CUSTOM_FORBIDDEN).toContain('orderViaWhatsApp');
+  });
+
   // HD-18: n8n only; no human role reads an order by phone or triggers customer reminders.
   it('leaves the HD-18 n8n routes to the machine account', () => {
     for (const cap of ['orderStatusByPhone', 'customerReminderNotify'] as const) {
