@@ -255,6 +255,11 @@ export class InternalActiveResponseDto {
   @ApiProperty() lng!: number;
 }
 
+/** HD-4: `GET depots/internal/:id/qris`. */
+export class InternalQrisResponseDto {
+  @ApiProperty({ type: String, nullable: true }) qrisImageUrl!: string | null;
+}
+
 export class InternalOverseersResponseDto {
   @ApiProperty({
     type: [String],
