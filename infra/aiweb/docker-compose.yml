@@ -181,6 +181,8 @@ services:
       # public site's footer and AI origin: pass-through only, all blank (= off) until the owner sets them with
       # ENV_SET_BLOCK. SITE_MODE is NOT set here: the site stays a 404 in production until its own PR.
       WA2_ENABLED: ${AIWEB_WA2_ENABLED:-}
+      # WhatsApp ordering (plan v3): menu 1 places orders through n8n only while this is true.
+      WA2_ORDER_ENABLED: ${AIWEB_WA2_ORDER_ENABLED:-}
       WA2_ACCESS_TOKEN: ${AIWEB_WA2_ACCESS_TOKEN:-}
       WA2_APP_SECRET: ${AIWEB_WA2_APP_SECRET:-}
       WA2_APP_SECRET_NEXT: ${AIWEB_WA2_APP_SECRET_NEXT:-}
