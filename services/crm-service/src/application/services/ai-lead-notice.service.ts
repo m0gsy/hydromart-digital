@@ -16,7 +16,7 @@ export interface AiLeadNoticeResult {
 }
 
 /**
- * AI-14: n8n relays "a calon mitra filled the public form" (NEW) or "nobody called them in time"
+ * AI-14: n8n relays "a new calon mitra came in" (NEW: the public form, Lead Ads or WhatsApp number 3) or "nobody called them in time"
  * (REMIND / ESCALATE), by ids and place names only. hydromart picks the recipients and writes the
  * words: per legal entity, the staff whose role may read that entity's CRM in the AI web and works
  * the kind's audience, or SUPER_ADMIN while nobody does. REMIND with a person on the lead goes to that
@@ -56,11 +56,9 @@ export class AiLeadNoticeService {
     if (people.length === 0) people = await this.holders(['SUPER_ADMIN']);
     // The person who took the lead is reminded alone; if they left or lost the role, the team is.
     if (dto.kind === 'REMIND' && dto.picAccountId && people.includes(dto.picAccountId)) people = [dto.picAccountId];
-    const vars = {
-      city: dto.city,
-      province: dto.province,
-      link: dto.kind === 'NEW' ? `${origin}/calon-mitra?antrean=1` : `${origin}/calon-mitra/${dto.prospectId}`,
-    };
+    // The lead's own page, also for NEW: the AI web's queue view lists form leads only, so a lead from
+    // WhatsApp or Lead Ads was not in it.
+    const vars = { city: dto.city, province: dto.province, link: `${origin}/calon-mitra/${dto.prospectId}` };
     let notified = 0;
     let failed = 0;
     for (const id of people) {

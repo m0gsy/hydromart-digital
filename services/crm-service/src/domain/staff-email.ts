@@ -58,8 +58,8 @@ export const STAFF_EMAIL_TEMPLATES: Partial<Record<NotificationEvent, StaffEmail
     body: '{{who}} dihentikan. Buka {{link}} (masuk dulu dengan akun hydromart Anda) untuk detailnya.',
   },
   [NotificationEvent.AI_LEAD_NEW]: {
-    subject: 'Calon mitra baru dari formulir',
-    body: 'Calon mitra baru dari formulir di {{city}}, {{province}}. Buka {{link}} (masuk dulu dengan akun hydromart Anda), lalu ambil dalam 2 jam kerja.',
+    subject: 'Calon mitra baru',
+    body: 'Calon mitra baru dari {{city}}. Buka {{link}} (masuk dulu dengan akun hydromart Anda), lalu hubungi dalam 2 jam kerja.',
   },
   [NotificationEvent.AI_LEAD_REMIND]: {
     subject: 'Calon mitra belum dihubungi (2 jam kerja)',

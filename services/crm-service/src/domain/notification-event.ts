@@ -318,7 +318,7 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
   [NotificationEvent.AI_AGENT_CAP]: '{{who}} berhenti: plafon bulan ini tercapai. Buka Tim AI untuk detail. {{link}}',
   [NotificationEvent.AI_AGENT_STOPPED]: '{{who}} dihentikan. Buka Tim AI untuk detail. {{link}}',
   [NotificationEvent.AI_LEAD_NEW]:
-    'Calon mitra baru dari formulir di {{city}}, {{province}}. Buka antrean dan ambil dalam 2 jam kerja. {{link}}',
+    'Calon mitra baru dari {{city}}. Hubungi dalam 2 jam kerja. {{link}}',
   [NotificationEvent.AI_LEAD_REMIND]: 'Calon mitra dari {{city}} belum dihubungi lewat 2 jam kerja. {{link}}',
   [NotificationEvent.AI_LEAD_ESCALATE]:
     'Calon mitra dari {{city}} belum dihubungi lewat 4 jam kerja. Perlu tindakan Sales Lead. {{link}}',
@@ -771,7 +771,7 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
   [NotificationEvent.AI_AGENT_CAP]: "{{who}} stopped: this month's cap is reached. Open Tim AI for details. {{link}}",
   [NotificationEvent.AI_AGENT_STOPPED]: '{{who}} was stopped. Open Tim AI for details. {{link}}',
   [NotificationEvent.AI_LEAD_NEW]:
-    'New calon mitra from the form in {{city}}, {{province}}. Open the queue and take it within 2 working hours. {{link}}',
+    'New calon mitra from {{city}}. Contact them within 2 working hours. {{link}}',
   [NotificationEvent.AI_LEAD_REMIND]: 'The calon mitra from {{city}} has not been contacted after 2 working hours. {{link}}',
   [NotificationEvent.AI_LEAD_ESCALATE]:
     'The calon mitra from {{city}} has not been contacted after 4 working hours. Sales Lead must act. {{link}}',

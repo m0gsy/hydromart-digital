@@ -288,9 +288,9 @@ export class NotificationExternalController {
   }
 
   /*
-   * AI-14: n8n relays a public form lead of the AI web (NEW) or an unmet SLA (REMIND after 2 working
+   * AI-14: n8n relays a new lead of the AI web (NEW: form, Lead Ads, WhatsApp number 3) or an unmet SLA (REMIND after 2 working
    * hours, ESCALATE after 4). Ids and place names only: no name, no phone. hydromart picks the
-   * recipients (Sales; Sales Lead and Direksi for ESCALATE) and writes the words. eventId is the
+   * recipients (Sales; Sales Lead and Direksi for ESCALATE; SUPER_ADMIN while nobody holds those) and writes the words. eventId is the
    * AI web's own: ai-lead:<prospectId> or ai-lead-overdue:<prospectId>:<REMIND|ESCALATE>.
    */
   @ExternalAccess('machine')
@@ -298,7 +298,7 @@ export class NotificationExternalController {
   @UseInterceptors(AuditMutationsInterceptor)
   @Post('ai-lead-notice')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'n8n: tell Sales that a calon mitra filled the public form, or that nobody called in time (AI-14)' })
+  @ApiOperation({ summary: 'n8n: tell Sales, or SUPER_ADMIN while there is no Sales, that a calon mitra came in or that nobody called in time (AI-14)' })
   @ApiOkResponse({ type: AiLeadNoticeResultDto })
   async aiLeadNotice(@Body() dto: AiLeadNoticeDto): Promise<AiLeadNoticeResultDto> {
     const expected = dto.kind === 'NEW' ? `ai-lead:${dto.prospectId}` : `ai-lead-overdue:${dto.prospectId}:${dto.kind}`;
