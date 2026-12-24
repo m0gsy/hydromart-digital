@@ -295,6 +295,14 @@ export class EmployeePrismaRepository implements EmployeeRepository {
     );
   }
 
+  async unlinkedPhones(): Promise<string[]> {
+    const rows = await this.prisma.employee.findMany({
+      where: { authSubjectId: null },
+      select: { phone: true },
+    });
+    return rows.map((r) => r.phone);
+  }
+
   findByAuthSubjectId(authSubjectId: string): Promise<Employee | null> {
     return this.prisma.employee.findUnique({ where: { authSubjectId } });
   }

@@ -188,6 +188,13 @@ export class SetStaffDepotDto {
   depotId?: string | null;
 }
 
+/** The new role of a login with no employee record (SUPER_ADMIN only). */
+export class ChangeStaffRoleDto {
+  @ApiProperty({ example: 'HEAD_OFFICE' })
+  @IsRoleKey()
+  role!: Role;
+}
+
 /** Console switch: `false` suspends the login (and the employee record), `true` restores it. */
 export class SetStaffActiveConsoleDto {
   @ApiProperty({ example: false })

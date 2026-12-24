@@ -402,3 +402,19 @@ describe.each([Role.SUPERVISOR, Role.ASSISTANT_SUPERVISOR])('GET /auth/drivers f
     expect(account.listDrivers).not.toHaveBeenCalled();
   });
 });
+
+describe('AccountController.changeStaffRole', () => {
+  it('hands the service the account, the role and who is asking', async () => {
+    const changeStaffRole = jest.fn().mockResolvedValue({ id: 'a1', role: Role.HEAD_OFFICE });
+    const controller = new AccountController(
+      { changeStaffRole } as never,
+      {} as never,
+      {} as never,
+      phoneChangeStub(),
+    );
+    const boss = { sub: 'boss-1', role: Role.SUPER_ADMIN, phone: '+62811111111' };
+    const res = await controller.changeStaffRole(boss, 'a1', { role: Role.HEAD_OFFICE });
+    expect(changeStaffRole).toHaveBeenCalledWith('a1', Role.HEAD_OFFICE, 'boss-1');
+    expect(res.role).toBe(Role.HEAD_OFFICE);
+  });
+});

@@ -272,6 +272,17 @@ export class SetEmployeeActiveDto {
   active!: boolean;
 }
 
+/** Whether a login has an employee record, asked by auth-service over the internal key. */
+export class EmployeeByAccountDto {
+  @IsUUID()
+  authSubjectId!: string;
+
+  /** The login's number: finds a record that was never linked to an account. */
+  @IsString()
+  @MaxLength(20)
+  phone!: string;
+}
+
 /**
  * A depot transfer made in the staff console, arriving over the internal key.
  *

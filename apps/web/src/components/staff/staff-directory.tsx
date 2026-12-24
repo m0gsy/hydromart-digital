@@ -20,7 +20,7 @@ import { usePagedList } from '@/lib/use-paged-list';
 import { useDebounce } from '@/lib/use-debounce';
 import type { Customer, DepotAdmin, Page } from '@/lib/types';
 import { roleLabel } from '@/lib/custom-role';
-import { useCustomRoles } from '@/lib/use-custom-roles';
+import { useCustomRoles, useDisabledRoles } from '@/lib/use-custom-roles';
 
 const FILTER_ROLES = [
   'STAFF_DEPOT',
@@ -48,6 +48,9 @@ const DEPOT_SCOPED_ROLES: readonly string[] = [
   'SUPERVISOR',
   'MANAGER',
 ];
+
+/** What a login with no employee record can be changed to: roles that work above depot level. */
+const OFFICE_ROLES = FILTER_ROLES.filter((r) => !DEPOT_SCOPED_ROLES.includes(r) && r !== 'FRANCHISE_OWNER');
 
 /** Roles the HR "tambah karyawan" form can actually offer in its jabatan dropdown. */
 function hrManaged(role: string): boolean {
@@ -239,7 +242,13 @@ export function StaffDirectory({
                     ))}
                 </div>
                 {canAdminStaff && <DepotPicker staff={s} depots={depots} onMoved={reloadAll} />}
-                <Badge tone="brand">{roleLabel(t, s.role)}</Badge>
+                {/* Only while HR answered that there is no employee record: an employee's
+                    jabatan is changed in HR, and the service refuses one here. */}
+                {linked && !linked.has(s.id) && canChangeRole(customer, s) ? (
+                  <RolePicker staff={s} onChanged={reloadAll} />
+                ) : (
+                  <Badge tone="brand">{roleLabel(t, s.role)}</Badge>
+                )}
                 <Badge tone={active ? 'success' : 'neutral'}>
                   {active ? t('hq.staff.status.active') : t('hq.staff.status.inactive')}
                 </Badge>
@@ -329,6 +338,78 @@ function DepotPicker({
         {depots.map((d) => (
           <option key={d.id} value={d.id}>
             {d.name}
+          </option>
+        ))}
+      </select>
+      {error && (
+        <p className="text-[11px] font-medium text-[color:var(--danger)]" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** SUPER_ADMIN by name, as the service checks it; never one's own row, a deleted account or an owner. */
+export function canChangeRole(
+  viewer: Pick<Customer, 'id' | 'role'> | null | undefined,
+  staff: Pick<Customer, 'id' | 'role' | 'status'>,
+): boolean {
+  return viewer?.role === 'SUPER_ADMIN' && canResetTotp(viewer, staff) && staff.role !== 'FRANCHISE_OWNER';
+}
+
+/**
+ * Change the role of a login that is not an employee, in place of its role badge.
+ *
+ * Re-inviting the phone was the only way, and an invite opens an employee record with a salary.
+ */
+function RolePicker({ staff, onChanged }: { staff: Customer; onChanged: () => void }) {
+  const { t } = useT();
+  const { confirm } = useConfirm();
+  const disabledRoles = useDisabledRoles();
+  const offered: readonly string[] = OFFICE_ROLES.filter((r) => !disabledRoles.has(r));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function change(role: string) {
+    const ok = await confirm({
+      title: t('common.confirmTitle'),
+      message: t('hq.staff.roleChangeConfirm', {
+        name: staff.fullName || staff.phone,
+        role: roleLabel(t, role),
+      }),
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(endpoints.auth.setStaffRole(staff.id), { role }, true);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('hq.staff.roleChangeFailed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <select
+        aria-label={t('hq.staff.role')}
+        disabled={busy}
+        value={staff.role}
+        onChange={(e) => void change(e.target.value)}
+        className="rounded-lg border border-app bg-transparent px-2 py-1 text-xs font-medium"
+      >
+        {/* A depot, custom or switched-off role is shown as it is, but is not one of the choices. */}
+        {!offered.includes(staff.role) && (
+          <option value={staff.role} disabled>
+            {roleLabel(t, staff.role)}
+          </option>
+        )}
+        {offered.map((r) => (
+          <option key={r} value={r}>
+            {roleLabel(t, r)}
           </option>
         ))}
       </select>

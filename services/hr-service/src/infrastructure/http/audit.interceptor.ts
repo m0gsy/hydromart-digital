@@ -17,10 +17,14 @@ import { AuditService } from '../../application/services/audit.service';
 const MUTATING = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
 /**
- * Scheduler routes that would write a row every tick saying nothing happened. The depot
+ * Routes whose row would say nothing happened. The scheduler ticks one of them; the depot
  * assignment sweep records its own audit row for each assignment it actually applies.
  */
-const QUIET_PATHS = ['/employees/internal/depot-moves/apply-due'];
+const QUIET_PATHS = [
+  '/employees/internal/depot-moves/apply-due',
+  // A question from auth-service, POSTed like every internal call. auth audits the change itself.
+  '/employees/internal/by-account',
+];
 
 /**
  * Writes an AuditLog row for every successful mutating HR request (who did what to which

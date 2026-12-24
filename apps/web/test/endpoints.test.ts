@@ -201,6 +201,7 @@ describe('endpoints', () => {
   it('builds the staff-lifecycle paths this release added', () => {
     expect(endpoints.auth.setStaffDepot('s1')).toBe('/auth/api/v1/auth/staff/s1/depot');
     expect(endpoints.auth.setStaffActive('s1')).toBe('/auth/api/v1/auth/staff/s1/status');
+    expect(endpoints.auth.setStaffRole('s1')).toBe('/auth/api/v1/auth/staff/s1/role');
     expect(endpoints.auth.deleteStaff('s1')).toBe('/auth/api/v1/auth/staff/s1');
     expect(endpoints.hr.createEmployeeAccount('e1')).toBe('/employees/api/v1/employees/e1/account');
   });

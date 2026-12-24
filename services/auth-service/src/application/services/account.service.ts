@@ -27,6 +27,7 @@ import {
   ImportSummary,
   isDepotLocked,
   isDepotResolved,
+  parkAuditBefore,
   Role as PlatformRole,
   runImport,
 } from '@hydromart/platform';
@@ -687,6 +688,57 @@ export class AccountService {
     // Same reason as in `inviteStaffDetailed`: a customer session outlives the promotion.
     if (wasCustomer) await this.sessions.revokeAll(saved.id);
     return toPublicCustomer(saved);
+  }
+
+  /**
+   * The console's role change for a login that is NOT an employee (owner decision 24 Dec 2026).
+   *
+   * Re-inviting the phone was the only way to change such a role, and an invite opens an employee
+   * record with a salary. This one changes the login and nothing else, so it refuses everybody
+   * whose role is decided elsewhere: an employee (their jabatan is changed in HR, where pay
+   * follows it) and a franchise owner (placed by the depot's owner rows).
+   *
+   * The actor is read from the database, not from the token: a SUPER_ADMIN demoted or suspended a
+   * minute ago still holds an access token that says SUPER_ADMIN. That read is also what keeps one
+   * active super admin, since nobody can change their own role.
+   * ponytail: two super admins acting on each other in the same instant (demote against demote,
+   * suspend or delete) can both pass; take the lock of suspendGuardingLastSuperAdmin if that ever
+   * becomes a real risk.
+   */
+  async changeStaffRole(customerId: string, role: Role, actorId: string): Promise<PublicCustomer> {
+    if (customerId === actorId) {
+      throw new BadRequestException('Peran akun sendiri tidak bisa diubah.');
+    }
+    const actor = await this.customers.findById(actorId);
+    if (actor?.role !== Role.SUPER_ADMIN || actor.status !== CustomerStatus.ACTIVE) {
+      throw new ForbiddenException('Hanya super admin aktif yang boleh mengubah peran.');
+    }
+    const staff = await this.customers.findById(customerId);
+    if (!staff || staff.status === CustomerStatus.DELETED) {
+      throw new CustomerNotFoundError();
+    }
+    if (staff.role === Role.CUSTOMER) {
+      throw new InvalidStaffRoleError();
+    }
+    if (staff.role === Role.FRANCHISE_OWNER || role === Role.FRANCHISE_OWNER) {
+      throw new BadRequestException(
+        'Pemilik waralaba diatur lewat undangan dan data pemilik depot, bukan lewat ubah peran.',
+      );
+    }
+    if (!this.hr) {
+      throw new ServiceUnavailableException('hr-service belum dikonfigurasi; peran tidak bisa diubah.');
+    }
+    if (await this.hr.hasEmployee(customerId, staff.phone)) {
+      throw new ConflictException('Akun ini punya data karyawan. Ubah jabatannya di HR.');
+    }
+    parkAuditBefore({ role: staff.role, assignedDepotId: staff.assignedDepotId });
+    // An office role has no depot; left behind, it would keep that depot's alerts coming.
+    const depot = isDepotLocked(role as unknown as PlatformRole) ? undefined : null;
+    const changed = await this.setStaffRole(customerId, role, depot, actor.role);
+    // Every refresh ends here. The access token already issued lives out its short TTL, as it does
+    // for a suspended login.
+    await this.sessions.revokeAll(customerId);
+    return changed;
   }
 
   /**
