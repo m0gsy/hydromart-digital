@@ -51,6 +51,27 @@ describe('AiLeadNoticeService', () => {
     expect(b.notify).toHaveBeenCalledTimes(1); // MARKETING m1 only: DIREKTUR does not hold prospectCrm
   });
 
+  it('tells SUPER_ADMIN while nobody works the entity leads, and only then', async () => {
+    const staff: Record<string, string> = { d1: 'DIREKTUR', s1: 'SUPER_ADMIN' };
+    const { service, notify, directory } = build({ audience: { name: 'PT HKP', active: true, aiReadRoles: ['C_sales', 'MARKETING', 'DIREKTUR'] } });
+    directory.staffIdsByRoles.mockImplementation((async (roles: string[]) => Object.keys(staff).filter((id) => roles.includes(staff[id]!))) as never);
+    directory.rolesOf.mockImplementation((async (ids: string[]) => new Map(ids.map((id) => [id, staff[id]!]))) as never);
+    const told = () => notify.mock.calls.map((c) => c[3]);
+
+    expect(await service.run(DTO)).toEqual({ skipped: false, recipients: 1, notified: 1, whatsapp: 'pending' });
+    await service.run({ ...DTO, kind: 'REMIND' });
+    expect(told()).toEqual(['s1', 's1']);
+
+    notify.mockClear();
+    await service.run({ ...DTO, kind: 'ESCALATE' });
+    expect(told()).toEqual(['d1']); // Direksi is there, so nobody is added
+
+    notify.mockClear();
+    staff['m1'] = 'MARKETING';
+    await service.run(DTO);
+    expect(told()).toEqual(['m1']);
+  });
+
   it('answers skipped for an unknown or switched-off entity', async () => {
     for (const audience of [null, { name: 'x', active: false, aiReadRoles: [] }]) {
       const { service, notify } = build({ audience });
