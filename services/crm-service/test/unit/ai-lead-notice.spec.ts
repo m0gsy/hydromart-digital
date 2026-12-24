@@ -21,11 +21,11 @@ function build(over: { origin?: string; notify?: jest.Mock; audience?: unknown; 
 }
 
 describe('AiLeadNoticeService', () => {
-  it('tells the CRM roles of the entity a new lead, with the queue link and a per-person dedupe key', async () => {
+  it('tells the CRM roles of the entity a new lead, with the lead link and a per-person dedupe key', async () => {
     const { service, notify, directory } = build();
     expect(await service.run(DTO)).toEqual({ skipped: false, recipients: 1, notified: 1, whatsapp: 'pending' });
     expect(notify).toHaveBeenCalledWith(
-      NotificationEvent.AI_LEAD_NEW, '', { city: 'Bekasi', province: 'Jawa Barat', link: 'https://ai.test/calon-mitra?antrean=1' },
+      NotificationEvent.AI_LEAD_NEW, '', { city: 'Bekasi', province: 'Jawa Barat', link: `https://ai.test/calon-mitra/${PROSPECT}` },
       'm1', null, `${DTO.eventId}:${ENTITY}:m1`,
     );
     expect(directory.staffIdsByRoles.mock.calls[0]![0]).toEqual(['MARKETING']);
@@ -49,6 +49,51 @@ describe('AiLeadNoticeService', () => {
     await b.service.run({ ...remind, picAccountId: 'gone' });
     expect(b.notify.mock.calls[0]![0]).toBe(NotificationEvent.AI_LEAD_REMIND);
     expect(b.notify).toHaveBeenCalledTimes(1); // MARKETING m1 only: DIREKTUR does not hold prospectCrm
+  });
+
+  it('tells SUPER_ADMIN while nobody works the entity leads, and only then', async () => {
+    const staff: Record<string, string> = { d1: 'DIREKTUR', s1: 'SUPER_ADMIN' };
+    const { service, notify, directory } = build({ audience: { name: 'PT HKP', active: true, aiReadRoles: ['C_sales', 'MARKETING', 'DIREKTUR'] } });
+    directory.staffIdsByRoles.mockImplementation((async (roles: string[]) => Object.keys(staff).filter((id) => roles.includes(staff[id]!))) as never);
+    directory.rolesOf.mockImplementation((async (ids: string[]) => new Map(ids.map((id) => [id, staff[id]!]))) as never);
+    const told = () => notify.mock.calls.map((c) => c[3]);
+
+    expect(await service.run(DTO)).toEqual({ skipped: false, recipients: 1, notified: 1, whatsapp: 'pending' });
+    await service.run({ ...DTO, kind: 'REMIND' });
+    expect(told()).toEqual(['s1', 's1']);
+
+    notify.mockClear();
+    await service.run({ ...DTO, kind: 'ESCALATE' });
+    expect(told()).toEqual(['d1']); // Direksi is there, so nobody is added
+
+    notify.mockClear();
+    staff['m1'] = 'MARKETING';
+    await service.run(DTO);
+    expect(told()).toEqual(['m1']);
+  });
+
+  it('falls back for ESCALATE without Direksi, reminds a SUPER_ADMIN who took the lead alone, and answers 503 when that read fails', async () => {
+    const audience = { name: 'PT HKP', active: true, aiReadRoles: ['C_sales'] };
+    const { service, notify, directory } = build({ audience });
+    const supers = (roles: string[]) => (roles.includes('SUPER_ADMIN') ? ['s1', 's2'] : []);
+    directory.staffIdsByRoles.mockImplementation((async (roles: string[]) => supers(roles)) as never);
+    directory.rolesOf.mockImplementation((async (ids: string[]) => new Map(ids.map((id) => [id, 'SUPER_ADMIN']))) as never);
+    const told = () => notify.mock.calls.map((c) => c[3]);
+
+    await service.run({ ...DTO, kind: 'ESCALATE' });
+    expect(told()).toEqual(['s1', 's2']);
+
+    notify.mockClear();
+    await service.run({ ...DTO, kind: 'REMIND', picAccountId: 's2' });
+    expect(told()).toEqual(['s2']);
+
+    notify.mockClear();
+    directory.staffIdsByRoles.mockImplementation((async (roles: string[]) => {
+      if (roles.includes('SUPER_ADMIN')) throw new Error('down');
+      return [];
+    }) as never);
+    await expect(service.run(DTO)).rejects.toThrow(/recipients could not be read/);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('answers skipped for an unknown or switched-off entity', async () => {

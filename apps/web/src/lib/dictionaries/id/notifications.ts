@@ -50,7 +50,7 @@ export const notifications = {
     AI_AGENT_FLAG: 'Agen AI menandai sesuatu',
     AI_AGENT_CAP: 'Agen AI mencapai plafon',
     AI_AGENT_STOPPED: 'Agen AI dihentikan',
-    AI_LEAD_NEW: 'Calon mitra baru dari formulir',
+    AI_LEAD_NEW: 'Calon mitra baru',
     AI_LEAD_REMIND: 'Calon mitra belum dihubungi (2 jam kerja)',
     AI_LEAD_ESCALATE: 'Calon mitra belum dihubungi (4 jam kerja)',
     AI_CS_NEW: 'Chat diserahkan ke CS',

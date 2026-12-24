@@ -550,7 +550,7 @@ export class AiAgentNoticeResultDto {
 
 const lowerCase = ({ value }: { value: unknown }): unknown => (typeof value === 'string' ? value.toLowerCase() : value);
 
-/** AI-14: n8n relays a public form lead of the AI web: ids and place names. No name, phone or amount ever passes. */
+/** AI-14: n8n relays a calon mitra of the AI web: ids and place names. No name, phone or amount ever passes. */
 export class AiLeadNoticeDto {
   @ApiProperty({ example: 'ai-lead:7c1f0f64-0b6e-4f4e-9d6a-2f3f7c9a1b11' })
   @IsString()
