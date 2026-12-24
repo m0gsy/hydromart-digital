@@ -72,7 +72,7 @@ describe('AiLeadNoticeService', () => {
     expect(told()).toEqual(['m1']);
   });
 
-  it('falls back for ESCALATE without Direksi, reminds a SUPER_ADMIN who took the lead alone, and retries a failed read', async () => {
+  it('falls back for ESCALATE without Direksi, reminds a SUPER_ADMIN who took the lead alone, and answers 503 when that read fails', async () => {
     const audience = { name: 'PT HKP', active: true, aiReadRoles: ['C_sales'] };
     const { service, notify, directory } = build({ audience });
     const supers = (roles: string[]) => (roles.includes('SUPER_ADMIN') ? ['s1', 's2'] : []);

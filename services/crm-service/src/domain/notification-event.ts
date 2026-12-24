@@ -99,8 +99,8 @@ export enum NotificationEvent {
   AI_AGENT_FLAG = 'AI_AGENT_FLAG',
   AI_AGENT_CAP = 'AI_AGENT_CAP',
   AI_AGENT_STOPPED = 'AI_AGENT_STOPPED',
-  // AI-14: a calon mitra filled the public form on the AI web (NEW), or the lead waited past 2 / 4
-  // working hours (REMIND / ESCALATE). One row per Sales person, raised by POST
+  // AI-14: a calon mitra came in on the AI web (NEW: form, Lead Ads, WhatsApp), or waited past 2 / 4
+  // working hours (REMIND / ESCALATE). One row per recipient, raised by POST
   // notifications/external/ai-lead-notice. Tokens: {{city}}, {{province}}, {{link}}.
   AI_LEAD_NEW = 'AI_LEAD_NEW',
   AI_LEAD_REMIND = 'AI_LEAD_REMIND',
@@ -605,7 +605,7 @@ export const STAFF_TOGGLE_FOR_EVENT: Partial<Record<NotificationEvent, StaffTogg
   [NotificationEvent.AI_AGENT_FLAG]: 'aiAgent',
   [NotificationEvent.AI_AGENT_CAP]: 'aiAgent',
   [NotificationEvent.AI_AGENT_STOPPED]: 'aiAgent',
-  // AI-14: one switch for the three form lead notices on /hq/profile, push and email, default on.
+  // AI-14: one switch for the three calon mitra notices on /hq/profile, push and email, default on.
   [NotificationEvent.AI_LEAD_NEW]: 'aiLead',
   [NotificationEvent.AI_LEAD_REMIND]: 'aiLead',
   [NotificationEvent.AI_LEAD_ESCALATE]: 'aiLead',
