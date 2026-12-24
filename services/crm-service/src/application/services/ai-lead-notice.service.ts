@@ -56,8 +56,7 @@ export class AiLeadNoticeService {
     if (people.length === 0) people = await this.holders(['SUPER_ADMIN']);
     // The person who took the lead is reminded alone; if they left or lost the role, the team is.
     if (dto.kind === 'REMIND' && dto.picAccountId && people.includes(dto.picAccountId)) people = [dto.picAccountId];
-    // The lead's own page, also for NEW: the AI web's queue view lists form leads only, so a lead from
-    // WhatsApp or Lead Ads was not in it.
+    // The lead's own page for every kind, so the link does not depend on what the AI web's queue view lists.
     const vars = { city: dto.city, province: dto.province, link: `${origin}/calon-mitra/${dto.prospectId}` };
     let notified = 0;
     let failed = 0;
