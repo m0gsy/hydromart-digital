@@ -550,6 +550,10 @@ loopback only.
   sweep (`purgeDrafts`) clears every draft past its 15-minute expiry and empties those messages. So when ordering has
   been on, first blank `AIWEB_WA2_ORDER_ENABLED` (env-set, deploy), let one sweep run after the last draft expired,
   then roll the pin back.
+  **Rolling back below hydromart-ai ee0f398 (#120):** the migration `20261224110000_wa_audit_erase` only adds the
+  audit action `ERASE`, so an older pin runs on it. But once somebody has used "Hapus data satu nomor", an older pin
+  cannot open Setelan CS: Prisma refuses an action its client does not know, and that page lists the 20 latest audit
+  rows. `wa_audit` is append-only, so do not delete the row; fix forward instead.
   **Schema:** `orders.waPaymentMethod` (`CASH`/`QRIS`, NULL = not a WhatsApp order) came one release earlier
   (HD-3a, `20261223210000_order_wa_payment_method`). Roll this code back before that migration's `rollback.sql`,
   or every order query fails (P2022).
