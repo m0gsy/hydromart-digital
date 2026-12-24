@@ -58,7 +58,8 @@ export const WA_TEMPLATE_SPECS = {
   },
   [NotificationEvent.PAYMENT_FAILED]: {
     // v2: a WhatsApp order has no app, so the reply says where else to pay (the tracking link) and how to get help.
-    // Meta must approve hm_payment_failed_v2 before this ships: until then a send by this name is refused.
+    // Its wa_templates row is made as DRAFT when HQ first opens /hq/whatsapp, and a send is SKIPPED until HQ marks it
+    // APPROVED there: Meta's approval webhook came before the row existed, so it changed nothing.
     name: 'hm_payment_failed_v2',
     language: 'id',
     category: 'UTILITY',
