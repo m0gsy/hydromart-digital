@@ -710,7 +710,7 @@ export const hq = {
     depotMoveFailed: 'Could not move the depot.',
     depotMoveConfirm: 'Move {name} to {depot}?',
     role: 'Account role',
-    roleChangeConfirm: 'Change the role of {name} to {role}? They will be signed out and must sign in again.',
+    roleChangeConfirm: 'Change the role of {name} to {role}? They must sign in again, within 15 minutes at most.',
     roleChangeFailed: 'Could not change the role.',
     activate: 'Activate',
     deactivate: 'Deactivate',

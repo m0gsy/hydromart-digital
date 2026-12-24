@@ -27,6 +27,7 @@ import {
   ImportSummary,
   isDepotLocked,
   isDepotResolved,
+  parkAuditBefore,
   Role as PlatformRole,
   runImport,
 } from '@hydromart/platform';
@@ -700,8 +701,9 @@ export class AccountService {
    * The actor is read from the database, not from the token: a SUPER_ADMIN demoted or suspended a
    * minute ago still holds an access token that says SUPER_ADMIN. That read is also what keeps one
    * active super admin, since nobody can change their own role.
-   * ponytail: two super admins demoting each other in the same instant both pass; take the lock of
-   * suspendGuardingLastSuperAdmin if that ever becomes a real risk.
+   * ponytail: two super admins acting on each other in the same instant (demote against demote,
+   * suspend or delete) can both pass; take the lock of suspendGuardingLastSuperAdmin if that ever
+   * becomes a real risk.
    */
   async changeStaffRole(customerId: string, role: Role, actorId: string): Promise<PublicCustomer> {
     if (customerId === actorId) {
@@ -726,11 +728,15 @@ export class AccountService {
     if (!this.hr) {
       throw new ServiceUnavailableException('hr-service belum dikonfigurasi; peran tidak bisa diubah.');
     }
-    if (await this.hr.hasEmployee(customerId)) {
+    if (await this.hr.hasEmployee(customerId, staff.phone)) {
       throw new ConflictException('Akun ini punya data karyawan. Ubah jabatannya di HR.');
     }
-    const changed = await this.setStaffRole(customerId, role, undefined, actor.role);
-    // The old role is written in the sessions they hold; sign them out so the new one applies.
+    parkAuditBefore({ role: staff.role, assignedDepotId: staff.assignedDepotId });
+    // An office role has no depot; left behind, it would keep that depot's alerts coming.
+    const depot = isDepotLocked(role as unknown as PlatformRole) ? undefined : null;
+    const changed = await this.setStaffRole(customerId, role, depot, actor.role);
+    // Every refresh ends here. The access token already issued lives out its short TTL, as it does
+    // for a suspended login.
     await this.sessions.revokeAll(customerId);
     return changed;
   }

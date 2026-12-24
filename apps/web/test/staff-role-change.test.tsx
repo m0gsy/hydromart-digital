@@ -10,7 +10,7 @@ const { get, patch, confirm, who, hr } = vi.hoisted(() => ({
   get: vi.fn(),
   patch: vi.fn(),
   confirm: vi.fn(),
-  who: { role: 'SUPER_ADMIN' },
+  who: { role: 'SUPER_ADMIN', off: [] as string[] },
   hr: { linked: [] as string[], down: false },
 }));
 
@@ -24,7 +24,10 @@ vi.mock('@/lib/auth-context', () => ({
 vi.mock('@/lib/locale-context', () => ({ useT: () => ({ t: (k: string) => k, locale: 'id' }) }));
 vi.mock('@/components/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/components/confirm', () => ({ useConfirm: () => ({ confirm }) }));
-vi.mock('@/lib/use-custom-roles', () => ({ useCustomRoles: () => [] }));
+vi.mock('@/lib/use-custom-roles', () => ({
+  useCustomRoles: () => [],
+  useDisabledRoles: () => new Set(who.off),
+}));
 
 import { StaffDirectory, canChangeRole } from '@/components/staff/staff-directory';
 import { ApiError } from '@/lib/api';
@@ -33,6 +36,7 @@ const admin = { id: 'a1', fullName: 'Akun Kantor', phone: '+620000000001', role:
 
 beforeEach(() => {
   who.role = 'SUPER_ADMIN';
+  who.off = [];
   hr.linked = [];
   hr.down = false;
   patch.mockReset().mockResolvedValue({});
@@ -65,6 +69,12 @@ describe('changing the role of a login with no employee record', () => {
       expect(patch).toHaveBeenCalledWith('/auth/api/v1/auth/staff/a1/role', { role: 'HEAD_OFFICE' }, true),
     );
     expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not offer a role that is switched off', async () => {
+    who.off = ['MARKETING'];
+    await draw();
+    expect([...((await picker()) as HTMLSelectElement).options].map((o) => o.value)).not.toContain('MARKETING');
   });
 
   it('saves nothing when the question is declined', async () => {
@@ -102,5 +112,6 @@ describe('changing the role of a login with no employee record', () => {
     expect(canChangeRole(me, { ...row, role: 'FRANCHISE_OWNER' })).toBe(false);
     expect(canChangeRole(me, { ...row, status: 'DELETED' })).toBe(false);
     expect(canChangeRole(null, row)).toBe(false);
+    expect(canChangeRole({ id: 'me', role: 'HEAD_OFFICE' }, row)).toBe(false);
   });
 });

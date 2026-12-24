@@ -1827,6 +1827,25 @@ describe('EmployeeService.update salary-account notice (HR-6)', () => {
   });
 });
 
+describe('EmployeeService.existsForAccount', () => {
+  const ACCOUNT = '00000000-0000-4000-8000-0000000000dd';
+  const OTHER = '00000000-0000-4000-8000-0000000000de';
+
+  it('answers for the linked row, resigned included, and for a row an invite would adopt by phone', async () => {
+    const { repo, svc } = make();
+    await expect(svc.existsForAccount(ACCOUNT, baseInput.phone)).resolves.toBe(false);
+    const row = await svc.provisionFromInvite({ ...baseInput, authSubjectId: ACCOUNT });
+    const held = repo.rows.find((r) => r.id === row.id) as { status: string; authSubjectId: string | null };
+
+    held.status = 'RESIGNED';
+    await expect(svc.existsForAccount(ACCOUNT, '+620000000000')).resolves.toBe(true);
+    // The same number on another login: that record is linked, so it is not this login's.
+    await expect(svc.existsForAccount(OTHER, baseInput.phone)).resolves.toBe(false);
+    held.authSubjectId = null;
+    await expect(svc.existsForAccount(OTHER, baseInput.phone)).resolves.toBe(true);
+  });
+});
+
 describe('EmployeeService.provisionFromInvite re-invite of a linked row (HR-25)', () => {
   const invite = { ...baseInput, authSubjectId: '00000000-0000-4000-8000-0000000000cc', role: 'STAFF_DEPOT' as const };
 

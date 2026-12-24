@@ -313,8 +313,8 @@ export class AccountController {
 
   /**
    * Change the role of a login that is not an employee, without the employee record an invite
-   * would open. `accessMatrixWrite` (SUPER_ADMIN alone), not `staffAdmin`: this can also take a
-   * role away.
+   * would open. `accessMatrixWrite`, not `staffAdmin`: this can also take a role away. The service
+   * refuses anybody who is not an active SUPER_ADMIN, whatever the matrix says.
    */
   @Can('accessMatrixWrite')
   @UseInterceptors(AuditMutationsInterceptor)

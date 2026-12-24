@@ -715,7 +715,7 @@ export const hq = {
     depotMoveFailed: 'Gagal memindahkan depot.',
     depotMoveConfirm: 'Pindahkan {name} ke {depot}?',
     role: 'Peran akun',
-    roleChangeConfirm: 'Ubah peran {name} menjadi {role}? Ia akan dikeluarkan dan harus masuk lagi.',
+    roleChangeConfirm: 'Ubah peran {name} menjadi {role}? Ia harus masuk lagi, paling lambat 15 menit dari sekarang.',
     roleChangeFailed: 'Gagal mengubah peran.',
     activate: 'Aktifkan',
     deactivate: 'Nonaktifkan',

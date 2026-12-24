@@ -169,7 +169,7 @@ export class EmployeesController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Whether a login has an employee record (internal)' })
   async existsByAccount(@Body() dto: EmployeeByAccountDto): Promise<{ exists: boolean }> {
-    return { exists: (await this.employees.findByAuthSubjectId(dto.authSubjectId)) !== null };
+    return { exists: await this.employees.existsForAccount(dto.authSubjectId, dto.phone) };
   }
 
   /** HR emails by login id, for admin-service's staff email. Only accounts with an email answer. */

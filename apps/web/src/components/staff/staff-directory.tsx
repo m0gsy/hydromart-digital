@@ -20,7 +20,7 @@ import { usePagedList } from '@/lib/use-paged-list';
 import { useDebounce } from '@/lib/use-debounce';
 import type { Customer, DepotAdmin, Page } from '@/lib/types';
 import { roleLabel } from '@/lib/custom-role';
-import { useCustomRoles } from '@/lib/use-custom-roles';
+import { useCustomRoles, useDisabledRoles } from '@/lib/use-custom-roles';
 
 const FILTER_ROLES = [
   'STAFF_DEPOT',
@@ -350,12 +350,12 @@ function DepotPicker({
   );
 }
 
-/** SUPER_ADMIN only (accessMatrixWrite), never one's own row, a deleted account or an owner. */
+/** SUPER_ADMIN by name, as the service checks it; never one's own row, a deleted account or an owner. */
 export function canChangeRole(
   viewer: Pick<Customer, 'id' | 'role'> | null | undefined,
   staff: Pick<Customer, 'id' | 'role' | 'status'>,
 ): boolean {
-  return canResetTotp(viewer, staff) && staff.role !== 'FRANCHISE_OWNER';
+  return viewer?.role === 'SUPER_ADMIN' && canResetTotp(viewer, staff) && staff.role !== 'FRANCHISE_OWNER';
 }
 
 /**
@@ -366,6 +366,8 @@ export function canChangeRole(
 function RolePicker({ staff, onChanged }: { staff: Customer; onChanged: () => void }) {
   const { t } = useT();
   const { confirm } = useConfirm();
+  const disabledRoles = useDisabledRoles();
+  const offered: readonly string[] = OFFICE_ROLES.filter((r) => !disabledRoles.has(r));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -399,13 +401,13 @@ function RolePicker({ staff, onChanged }: { staff: Customer; onChanged: () => vo
         onChange={(e) => void change(e.target.value)}
         className="rounded-lg border border-app bg-transparent px-2 py-1 text-xs font-medium"
       >
-        {/* A depot or custom role is shown as it is, but is not one of the choices. */}
-        {!(OFFICE_ROLES as readonly string[]).includes(staff.role) && (
+        {/* A depot, custom or switched-off role is shown as it is, but is not one of the choices. */}
+        {!offered.includes(staff.role) && (
           <option value={staff.role} disabled>
             {roleLabel(t, staff.role)}
           </option>
         )}
-        {OFFICE_ROLES.map((r) => (
+        {offered.map((r) => (
           <option key={r} value={r}>
             {roleLabel(t, r)}
           </option>

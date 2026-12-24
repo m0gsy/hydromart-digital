@@ -388,6 +388,15 @@ export class EmployeeService {
     return this.repo.findByAuthSubjectId(authSubjectId);
   }
 
+  /**
+   * Whether a login has a record here: the linked one, or the one an invite would adopt by phone
+   * (`provisionFromInvite`). A row linked to another account is that person's, not this login's.
+   */
+  async existsForAccount(authSubjectId: string, phone: string): Promise<boolean> {
+    const { linked, oldestByPhone } = await this.repo.findByAuthSubjectIdOrPhone(authSubjectId, phone);
+    return linked !== null || (oldestByPhone !== null && !oldestByPhone.authSubjectId);
+  }
+
   /** Resolve the caller's OWN employee record via the linked auth account (self-service). */
   async getSelf(user: AuthenticatedUser): Promise<Employee> {
     const employee = await this.repo.findByAuthSubjectId(user.sub);

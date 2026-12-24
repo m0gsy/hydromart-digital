@@ -43,8 +43,8 @@ export class HrDirectoryHttpAdapter implements HrDirectoryPort {
     await this.post('employees/internal/depot', { authSubjectId, depotId });
   }
 
-  async hasEmployee(authSubjectId: string): Promise<boolean> {
-    const body = await this.post('employees/internal/by-account', { authSubjectId });
+  async hasEmployee(authSubjectId: string, phone: string): Promise<boolean> {
+    const body = await this.post('employees/internal/by-account', { authSubjectId, phone });
     const exists = (body as { exists?: unknown } | null)?.exists;
     // An answer we cannot read is not "no employee": that would open the role change.
     if (typeof exists !== 'boolean') {
@@ -61,7 +61,7 @@ export class HrDirectoryHttpAdapter implements HrDirectoryPort {
     const { hrUrl, internalKey } = this.config.hrDirectory;
     if (!hrUrl || !internalKey) {
       throw new ServiceUnavailableException(
-        'HR_SERVICE_URL/INTERNAL_SERVICE_KEY belum diset; undangan staf tidak bisa diproses.',
+        'HR_SERVICE_URL/INTERNAL_SERVICE_KEY belum diset; data karyawan tidak bisa dihubungi.',
       );
     }
 

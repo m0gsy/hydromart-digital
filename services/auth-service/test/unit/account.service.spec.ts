@@ -66,7 +66,7 @@ describe('AccountService', () => {
     anonymiseEmployee(authSubjectId: string): Promise<void>;
     /** Accounts hr-service answers "yes, an employee" for. */
     employees: Set<string>;
-    hasEmployee(authSubjectId: string): Promise<boolean>;
+    hasEmployee(authSubjectId: string, phone: string): Promise<boolean>;
   };
 
   const ctx = { ipAddress: '127.0.0.1', userAgent: 'jest' };
@@ -1671,6 +1671,16 @@ describe('AccountService', () => {
       expect((await customers.findById(target.id))?.role).toBe(Role.HEAD_OFFICE);
       expect(revokeAll).toHaveBeenCalledWith(target.id);
       expect(hr.calls).toEqual([]);
+    });
+
+    it('clears the depot of a login that moves to an office role', async () => {
+      const staff = await service.inviteStaff('+628990008007', Role.STAFF_DEPOT, 'Joko', 'depot-1');
+      const changed = await service.changeStaffRole(staff.id, Role.HEAD_OFFICE, boss.id);
+      expect(changed).toMatchObject({ role: Role.HEAD_OFFICE, assignedDepotId: null });
+      // Back to a depot role there is no depot left to stand on.
+      await expect(service.changeStaffRole(staff.id, Role.STAFF_DEPOT, boss.id)).rejects.toBeInstanceOf(
+        StaffDepotRequiredError,
+      );
     });
 
     it('refuses an employee: HR changes their jabatan', async () => {

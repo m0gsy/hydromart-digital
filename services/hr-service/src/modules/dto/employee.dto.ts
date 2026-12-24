@@ -276,6 +276,11 @@ export class SetEmployeeActiveDto {
 export class EmployeeByAccountDto {
   @IsUUID()
   authSubjectId!: string;
+
+  /** The login's number: finds a record that was never linked to an account. */
+  @IsString()
+  @MaxLength(20)
+  phone!: string;
 }
 
 /**
