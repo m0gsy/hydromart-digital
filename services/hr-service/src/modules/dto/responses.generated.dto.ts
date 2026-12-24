@@ -1025,6 +1025,12 @@ export class SetActive2ResponseDto {
   updated!: boolean;
 }
 
+/** Whether a login has an employee record behind it. */
+export class EmployeeByAccountResponseDto {
+  @ApiProperty({ type: Boolean })
+  exists!: boolean;
+}
+
 /** One account's HR email, as admin-service's staff email reads it. */
 export class AccountEmailResponseDto {
   @ApiProperty({ type: String, format: 'uuid' })

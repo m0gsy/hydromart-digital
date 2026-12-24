@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { loadCustomRoles, loadRoleSettings } from '@hydromart/access';
 import {
   CustomerNotFoundError,
@@ -59,6 +64,9 @@ describe('AccountService', () => {
     /** Set to make the push refuse, the way hr-service does for a department mismatch. */
     depotRejects: Error | null;
     anonymiseEmployee(authSubjectId: string): Promise<void>;
+    /** Accounts hr-service answers "yes, an employee" for. */
+    employees: Set<string>;
+    hasEmployee(authSubjectId: string): Promise<boolean>;
   };
 
   const ctx = { ipAddress: '127.0.0.1', userAgent: 'jest' };
@@ -95,6 +103,8 @@ describe('AccountService', () => {
       },
       anonymiseEmployee: async (authSubjectId) => void hr.anonymised.push(authSubjectId),
       anonymised: [],
+      employees: new Set(),
+      hasEmployee: async (authSubjectId) => hr.employees.has(authSubjectId),
     };
     openErasure = new Set();
     service = new AccountService(
@@ -1639,6 +1649,92 @@ describe('AccountService', () => {
       await expect(svc.setStaffDepot(staff.id, 'depot-2')).resolves.toMatchObject({
         assignedDepotId: 'depot-2',
       });
+    });
+  });
+
+  // Owner decision 24 Dec 2026: the role of a login that is not an employee, changed without the
+  // employee record (and salary) a re-invite would open.
+  describe('changeStaffRole', () => {
+    let boss: Customer;
+    let target: Customer;
+    beforeEach(() => {
+      boss = makeCustomer({ phone: '+628990008001', role: Role.SUPER_ADMIN });
+      target = makeCustomer({ phone: '+628990008002', role: Role.SUPER_ADMIN });
+      customers.seed(boss);
+      customers.seed(target);
+    });
+
+    it('changes the role, ends their sessions, and opens no employee record', async () => {
+      const revokeAll = jest.spyOn(sessions, 'revokeAll');
+      const changed = await service.changeStaffRole(target.id, Role.HEAD_OFFICE, boss.id);
+      expect(changed).toMatchObject({ id: target.id, role: Role.HEAD_OFFICE });
+      expect((await customers.findById(target.id))?.role).toBe(Role.HEAD_OFFICE);
+      expect(revokeAll).toHaveBeenCalledWith(target.id);
+      expect(hr.calls).toEqual([]);
+    });
+
+    it('refuses an employee: HR changes their jabatan', async () => {
+      hr.employees.add(target.id);
+      await expect(service.changeStaffRole(target.id, Role.HEAD_OFFICE, boss.id)).rejects.toThrow('data karyawan');
+      expect((await customers.findById(target.id))?.role).toBe(Role.SUPER_ADMIN);
+    });
+
+    it('changes nothing when hr-service cannot answer or is not wired', async () => {
+      hr.hasEmployee = async () => {
+        throw new ServiceUnavailableException('hr down');
+      };
+      await expect(service.changeStaffRole(target.id, Role.HEAD_OFFICE, boss.id)).rejects.toThrow('hr down');
+      const bare = new AccountService(customers, sessions, new AuditService(audit));
+      await expect(bare.changeStaffRole(target.id, Role.HEAD_OFFICE, boss.id)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect((await customers.findById(target.id))?.role).toBe(Role.SUPER_ADMIN);
+    });
+
+    it("refuses one's own role, and an actor who is no longer an active super admin", async () => {
+      await expect(service.changeStaffRole(boss.id, Role.HEAD_OFFICE, boss.id)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      // `target` was demoted a minute ago; the token they still hold says SUPER_ADMIN.
+      await service.changeStaffRole(target.id, Role.HEAD_OFFICE, boss.id);
+      await expect(service.changeStaffRole(boss.id, Role.HEAD_OFFICE, target.id)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      const off = makeCustomer({ phone: '+628990008003', role: Role.SUPER_ADMIN });
+      customers.seed(off);
+      await service.setStaffActiveInternal(off.id, false);
+      await expect(service.changeStaffRole(boss.id, Role.HEAD_OFFICE, off.id)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(service.changeStaffRole(boss.id, Role.HEAD_OFFICE, 'gone')).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect((await customers.findById(boss.id))?.role).toBe(Role.SUPER_ADMIN);
+    });
+
+    it('refuses customers, franchise owners, unknown and deleted accounts', async () => {
+      const customer = makeCustomer({ phone: '+628990008004' });
+      const owner = makeCustomer({ phone: '+628990008005', role: Role.FRANCHISE_OWNER });
+      const deleted = makeCustomer({ phone: '+628990008006', role: Role.HEAD_OFFICE, status: CustomerStatus.DELETED });
+      for (const c of [customer, owner, deleted]) customers.seed(c);
+
+      await expect(service.changeStaffRole(customer.id, Role.HEAD_OFFICE, boss.id)).rejects.toBeInstanceOf(
+        InvalidStaffRoleError,
+      );
+      await expect(service.changeStaffRole(target.id, Role.CUSTOMER, boss.id)).rejects.toBeInstanceOf(
+        InvalidStaffRoleError,
+      );
+      await expect(service.changeStaffRole(owner.id, Role.HEAD_OFFICE, boss.id)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(service.changeStaffRole(target.id, Role.FRANCHISE_OWNER, boss.id)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      for (const id of [deleted.id, 'missing']) {
+        await expect(service.changeStaffRole(id, Role.HEAD_OFFICE, boss.id)).rejects.toBeInstanceOf(
+          CustomerNotFoundError,
+        );
+      }
     });
   });
 

@@ -64,6 +64,15 @@ describe('AuditInterceptor', () => {
     });
   });
 
+  it('writes nothing for the internal routes that change nothing', async () => {
+    const { interceptor, recorded } = build();
+    for (const path of ['depot-moves/apply-due', 'by-account']) {
+      const { context, handler } = ctx('POST', `/api/v1/employees/internal/${path}`, { exists: true });
+      await firstValueFrom(interceptor.intercept(context, handler));
+    }
+    expect(recorded).toEqual([]);
+  });
+
   it('falls back to the response body id when the route has no uuid', async () => {
     const { interceptor, recorded } = build();
     const { context, handler } = ctx('POST', '/api/v1/bonuses', { id: 'b-99' });

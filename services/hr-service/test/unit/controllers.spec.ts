@@ -508,6 +508,7 @@ describe('EmployeesController', () => {
     'anonymiseByAccount',
     'emailsByAccounts',
     'createAccountFor',
+    'findByAuthSubjectId',
   ]);
   const c = new EmployeesController(emp as never);
 
@@ -573,6 +574,14 @@ describe('EmployeesController', () => {
 
     c.createAccount('e1', user);
     expect(emp.createAccountFor).toHaveBeenCalledWith(user, 'e1');
+  });
+
+  it('tells auth-service whether a login is an employee, and nothing else about them', async () => {
+    emp.findByAuthSubjectId.mockResolvedValueOnce({ id: 'e1', status: 'RESIGNED', monthlyRate: 1 } as never);
+    await expect(c.existsByAccount({ authSubjectId: 'a1' })).resolves.toEqual({ exists: true });
+    expect(emp.findByAuthSubjectId).toHaveBeenLastCalledWith('a1');
+    emp.findByAuthSubjectId.mockResolvedValueOnce(null as never);
+    await expect(c.existsByAccount({ authSubjectId: 'a2' })).resolves.toEqual({ exists: false });
   });
 
   it('defaults the import to CREATE and passes UPSERT through when asked', () => {

@@ -95,6 +95,9 @@ auth: {
   // Move an existing staff account to another depot (PATCH, staffAdmin). Not the invite:
   // re-inviting the same phone was the old way, and it re-roled them on the way past.
   setStaffDepot: (id: string) => `/auth/api/v1/auth/staff/${id}/depot`,
+  // PATCH { role }: changes a login that has NO employee record (SUPER_ADMIN). An employee's
+  // jabatan is changed in HR; the service refuses one here.
+  setStaffRole: (id: string) => `/auth/api/v1/auth/staff/${encodeURIComponent(id)}/role`,
   // PATCH { active }: suspends or restores the login AND their HR record (staffAdmin).
   setStaffActive: (id: string) => `/auth/api/v1/auth/staff/${id}/status`,
   // DELETE: anonymises the identity across services and closes the login for good

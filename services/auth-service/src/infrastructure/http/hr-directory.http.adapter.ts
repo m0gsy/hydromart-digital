@@ -43,6 +43,16 @@ export class HrDirectoryHttpAdapter implements HrDirectoryPort {
     await this.post('employees/internal/depot', { authSubjectId, depotId });
   }
 
+  async hasEmployee(authSubjectId: string): Promise<boolean> {
+    const body = await this.post('employees/internal/by-account', { authSubjectId });
+    const exists = (body as { exists?: unknown } | null)?.exists;
+    // An answer we cannot read is not "no employee": that would open the role change.
+    if (typeof exists !== 'boolean') {
+      throw new ServiceUnavailableException('hr-service mengembalikan hasil yang tidak dikenali.');
+    }
+    return exists;
+  }
+
   async anonymiseEmployee(authSubjectId: string): Promise<void> {
     await this.post('employees/internal/anonymise', { authSubjectId });
   }

@@ -21,6 +21,7 @@ import {
   AnonymiseEmployeeDto,
   CreateEmployeeDto,
   EmailsByAccountsDto,
+  EmployeeByAccountDto,
   ImportEmployeesDto,
   ListEmployeesDto,
   ProvisionEmployeeDto,
@@ -31,7 +32,7 @@ import {
   UpdateEmployeeDto,
 } from './dto/employee.dto';
 import { Employee, EmploymentHistory } from '../../prisma/generated/client';
-import { AccountEmailResponseDto, AnonymiseByAccountResponseDto, EmployeeResponseDto, EmploymentHistoryResponseDto, ImportResponseDto, List6ResponseDto, ProvisionMany2ResponseDto, RetentionAnonymise2ResponseDto, RetentionReport2ResponseDto, SetActive2ResponseDto } from './dto/responses.generated.dto';
+import { AccountEmailResponseDto, AnonymiseByAccountResponseDto, EmployeeByAccountResponseDto, EmployeeResponseDto, EmploymentHistoryResponseDto, ImportResponseDto, List6ResponseDto, ProvisionMany2ResponseDto, RetentionAnonymise2ResponseDto, RetentionReport2ResponseDto, SetActive2ResponseDto } from './dto/responses.generated.dto';
 
 /** Employee directory (M1). Read = hrView (incl. depot manager, depot-scoped); write = hrAdmin. */
 @ApiTags('HR Employees')
@@ -154,6 +155,21 @@ export class EmployeesController {
   @ApiOperation({ summary: 'Mirror a console depot transfer onto the employee record' })
   setDepot(@Body() dto: SetEmployeeDepotDto): Promise<{ updated: boolean }> {
     return this.employees.setDepotInternal(dto.authSubjectId, dto.depotId ?? null);
+  }
+
+  /**
+   * auth-service asking whether a login is an employee before the console changes its role: an
+   * employee's jabatan is changed here, in HR, where pay follows it. A RESIGNED row counts.
+   */
+  @ApiOkResponse({ type: EmployeeByAccountResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('internal/by-account')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Whether a login has an employee record (internal)' })
+  async existsByAccount(@Body() dto: EmployeeByAccountDto): Promise<{ exists: boolean }> {
+    return { exists: (await this.employees.findByAuthSubjectId(dto.authSubjectId)) !== null };
   }
 
   /** HR emails by login id, for admin-service's staff email. Only accounts with an email answer. */

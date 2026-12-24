@@ -690,6 +690,52 @@ export class AccountService {
   }
 
   /**
+   * The console's role change for a login that is NOT an employee (owner decision 24 Dec 2026).
+   *
+   * Re-inviting the phone was the only way to change such a role, and an invite opens an employee
+   * record with a salary. This one changes the login and nothing else, so it refuses everybody
+   * whose role is decided elsewhere: an employee (their jabatan is changed in HR, where pay
+   * follows it) and a franchise owner (placed by the depot's owner rows).
+   *
+   * The actor is read from the database, not from the token: a SUPER_ADMIN demoted or suspended a
+   * minute ago still holds an access token that says SUPER_ADMIN. That read is also what keeps one
+   * active super admin, since nobody can change their own role.
+   * ponytail: two super admins demoting each other in the same instant both pass; take the lock of
+   * suspendGuardingLastSuperAdmin if that ever becomes a real risk.
+   */
+  async changeStaffRole(customerId: string, role: Role, actorId: string): Promise<PublicCustomer> {
+    if (customerId === actorId) {
+      throw new BadRequestException('Peran akun sendiri tidak bisa diubah.');
+    }
+    const actor = await this.customers.findById(actorId);
+    if (actor?.role !== Role.SUPER_ADMIN || actor.status !== CustomerStatus.ACTIVE) {
+      throw new ForbiddenException('Hanya super admin aktif yang boleh mengubah peran.');
+    }
+    const staff = await this.customers.findById(customerId);
+    if (!staff || staff.status === CustomerStatus.DELETED) {
+      throw new CustomerNotFoundError();
+    }
+    if (staff.role === Role.CUSTOMER) {
+      throw new InvalidStaffRoleError();
+    }
+    if (staff.role === Role.FRANCHISE_OWNER || role === Role.FRANCHISE_OWNER) {
+      throw new BadRequestException(
+        'Pemilik waralaba diatur lewat undangan dan data pemilik depot, bukan lewat ubah peran.',
+      );
+    }
+    if (!this.hr) {
+      throw new ServiceUnavailableException('hr-service belum dikonfigurasi; peran tidak bisa diubah.');
+    }
+    if (await this.hr.hasEmployee(customerId)) {
+      throw new ConflictException('Akun ini punya data karyawan. Ubah jabatannya di HR.');
+    }
+    const changed = await this.setStaffRole(customerId, role, undefined, actor.role);
+    // The old role is written in the sessions they hold; sign them out so the new one applies.
+    await this.sessions.revokeAll(customerId);
+    return changed;
+  }
+
+  /**
    * Move a staff account to another depot without touching their role or status.
    *
    * Until now the ONLY way to change an account's depot from the console was to re-invite

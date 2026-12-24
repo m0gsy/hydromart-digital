@@ -38,6 +38,7 @@ describe('HrDirectoryHttpAdapter', () => {
     await expect(adapter.setEmployeeActive('cust-1', false)).rejects.toThrow('HR_SERVICE_URL');
     await expect(adapter.setEmployeeDepot('cust-1', 'depot-2')).rejects.toThrow('HR_SERVICE_URL');
     await expect(adapter.anonymiseEmployee('cust-1')).rejects.toThrow('HR_SERVICE_URL');
+    await expect(adapter.hasEmployee('cust-1')).rejects.toThrow('HR_SERVICE_URL');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -85,6 +86,21 @@ describe('HrDirectoryHttpAdapter', () => {
       authSubjectId: 'cust-1',
       depotId: null,
     });
+  });
+
+  it('asks whether a login is an employee, and never reads an odd answer as "no"', async () => {
+    const adapter = new HrDirectoryHttpAdapter(configured);
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ exists: false }) });
+    await expect(adapter.hasEmployee('cust-1')).resolves.toBe(false);
+    expect(fetchMock.mock.calls[0][0]).toBe('http://hr:3018/api/v1/employees/internal/by-account');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ authSubjectId: 'cust-1' });
+
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ exists: true }) });
+    await expect(adapter.hasEmployee('cust-1')).resolves.toBe(true);
+    for (const body of [{}, null, { exists: 'no' }]) {
+      fetchMock.mockResolvedValue({ ok: true, json: async () => body });
+      await expect(adapter.hasEmployee('cust-1')).rejects.toThrow('tidak dikenali');
+    }
   });
 
   // K-4: the whole file in one call. The per-row verdicts are the reason this route exists

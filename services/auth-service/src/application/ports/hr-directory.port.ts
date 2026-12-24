@@ -61,6 +61,12 @@ export interface HrDirectoryPort {
   setEmployeeDepot(authSubjectId: string, depotId: string | null): Promise<void>;
 
   /**
+   * Whether this login has an employee record (a resigned one counts). Asked before the console
+   * changes a role: HR owns an employee's jabatan, because pay follows it.
+   */
+  hasEmployee(authSubjectId: string): Promise<boolean>;
+
+  /**
    * Strip identity from one employee record when HQ deletes their account.
    *
    * The per-person form of the departed-staff retention sweep, and it keeps that sweep's

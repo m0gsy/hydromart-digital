@@ -8,6 +8,7 @@ import {
   HttpStatus,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -32,6 +33,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
 import { ConfirmPhoneChangeDto, RequestPhoneChangeDto } from './dto/change-phone.dto';
 import {
+  ChangeStaffRoleDto,
   ImportStaffDto,
   InviteStaffDto,
   ListDriversQueryDto,
@@ -307,6 +309,24 @@ export class AccountController {
   ): Promise<PublicCustomerDto> {
     const staff = await this.account.setStaffDepot(id, dto.depotId ?? null);
     return PublicCustomerDto.from(staff);
+  }
+
+  /**
+   * Change the role of a login that is not an employee, without the employee record an invite
+   * would open. `accessMatrixWrite` (SUPER_ADMIN alone), not `staffAdmin`: this can also take a
+   * role away.
+   */
+  @Can('accessMatrixWrite')
+  @UseInterceptors(AuditMutationsInterceptor)
+  @Patch('auth/staff/:id/role')
+  @ApiOperation({ summary: 'Change the role of a staff login that has no employee record' })
+  @ApiOkResponse({ type: PublicCustomerDto })
+  async changeStaffRole(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ChangeStaffRoleDto,
+  ): Promise<PublicCustomerDto> {
+    return PublicCustomerDto.from(await this.account.changeStaffRole(id, dto.role, user.sub));
   }
 
   /**
