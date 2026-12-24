@@ -1843,6 +1843,13 @@ describe('EmployeeService.existsForAccount', () => {
     await expect(svc.existsForAccount(OTHER, baseInput.phone)).resolves.toBe(false);
     held.authSubjectId = null;
     await expect(svc.existsForAccount(OTHER, baseInput.phone)).resolves.toBe(true);
+
+    // The login says +62..., the record was typed 08... or 628...
+    for (const typed of ['081200000099', '6281200000099', '+6281200000099']) {
+      (held as unknown as { phone: string }).phone = typed;
+      await expect(svc.existsForAccount(OTHER, '+6281200000099')).resolves.toBe(true);
+    }
+    await expect(svc.existsForAccount(OTHER, '+6281200000098')).resolves.toBe(false);
   });
 });
 

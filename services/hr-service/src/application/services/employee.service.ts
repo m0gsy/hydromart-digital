@@ -17,6 +17,7 @@ import {
   assertDepotAccess,
   depotScopeIds,
   localDayKey,
+  normalizeIdPhone,
   runImport,
 } from '@hydromart/platform';
 
@@ -391,10 +392,16 @@ export class EmployeeService {
   /**
    * Whether a login has a record here: the linked one, or the one an invite would adopt by phone
    * (`provisionFromInvite`). A row linked to another account is that person's, not this login's.
+   * HR keeps a number as it was typed while a login holds +62..., so every spelling is asked.
    */
   async existsForAccount(authSubjectId: string, phone: string): Promise<boolean> {
-    const { linked, oldestByPhone } = await this.repo.findByAuthSubjectIdOrPhone(authSubjectId, phone);
-    return linked !== null || (oldestByPhone !== null && !oldestByPhone.authSubjectId);
+    const e164 = normalizeIdPhone(phone)?.e164;
+    const spellings = e164 ? [e164, e164.slice(1), `0${e164.slice(3)}`] : [phone];
+    for (const spelling of spellings) {
+      const { linked, oldestByPhone } = await this.repo.findByAuthSubjectIdOrPhone(authSubjectId, spelling);
+      if (linked !== null || (oldestByPhone !== null && !oldestByPhone.authSubjectId)) return true;
+    }
+    return false;
   }
 
   /** Resolve the caller's OWN employee record via the linked auth account (self-service). */
