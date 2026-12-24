@@ -104,6 +104,9 @@ class FakeRepo implements EmployeeRepository {
     if (keys.phone && other(await this.findByPhone(keys.phone))) return 'phone';
     return null;
   }
+  async unlinkedPhones(): Promise<string[]> {
+    return this.rows.filter((r) => !r.authSubjectId).map((r) => r.phone);
+  }
   async findByAuthSubjectIdOrPhone(
     authSubjectId: string,
     phone: string,
@@ -1844,8 +1847,16 @@ describe('EmployeeService.existsForAccount', () => {
     held.authSubjectId = null;
     await expect(svc.existsForAccount(OTHER, baseInput.phone)).resolves.toBe(true);
 
-    // The login says +62..., the record was typed 08... or 628...
-    for (const typed of ['081200000099', '6281200000099', '+6281200000099']) {
+    // The login says +62..., the record holds whatever HR typed.
+    for (const typed of [
+      '081200000099',
+      '6281200000099',
+      '+6281200000099',
+      '0812-0000-0099',
+      '+62 812 0000 0099',
+      '+62 (0)812-0000-0099',
+      '81200000099',
+    ]) {
       (held as unknown as { phone: string }).phone = typed;
       await expect(svc.existsForAccount(OTHER, '+6281200000099')).resolves.toBe(true);
     }

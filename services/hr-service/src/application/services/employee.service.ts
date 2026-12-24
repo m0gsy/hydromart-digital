@@ -17,7 +17,6 @@ import {
   assertDepotAccess,
   depotScopeIds,
   localDayKey,
-  normalizeIdPhone,
   runImport,
 } from '@hydromart/platform';
 
@@ -392,16 +391,14 @@ export class EmployeeService {
   /**
    * Whether a login has a record here: the linked one, or the one an invite would adopt by phone
    * (`provisionFromInvite`). A row linked to another account is that person's, not this login's.
-   * HR keeps a number as it was typed while a login holds +62..., so every spelling is asked.
+   * HR keeps a number as it was typed ("0812-3456-7890") while a login holds +62..., and a miss
+   * here lets a role change behind HR's back, so the digits are compared, not the text.
    */
   async existsForAccount(authSubjectId: string, phone: string): Promise<boolean> {
-    const e164 = normalizeIdPhone(phone)?.e164;
-    const spellings = e164 ? [e164, e164.slice(1), `0${e164.slice(3)}`] : [phone];
-    for (const spelling of spellings) {
-      const { linked, oldestByPhone } = await this.repo.findByAuthSubjectIdOrPhone(authSubjectId, spelling);
-      if (linked !== null || (oldestByPhone !== null && !oldestByPhone.authSubjectId)) return true;
-    }
-    return false;
+    if (await this.repo.findByAuthSubjectId(authSubjectId)) return true;
+    const digits = (raw: string) => raw.replace(/\D/g, '').replace(/^(62)?0*/, '');
+    const wanted = digits(phone);
+    return (await this.repo.unlinkedPhones()).some((typed) => digits(typed) === wanted);
   }
 
   /** Resolve the caller's OWN employee record via the linked auth account (self-service). */
