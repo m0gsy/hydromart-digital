@@ -33,6 +33,7 @@ import {
   RatingSummary,
   ProductRevenue,
   PublicTrackingRecord,
+  TrackingSubject,
   RefillSplit,
   ReportRange,
   RetentionCell,
@@ -330,6 +331,18 @@ export class InMemoryOrderRepository implements OrderRepository {
       driverFirstName: row.driverName ? row.driverName.split(' ')[0] : null,
       estimatedArrivalAt: row.estimatedArrivalAt,
       statusHistory: row.history.map((h) => ({ status: h.status, changedAt: h.createdAt })),
+    };
+  }
+  async findTrackingSubject(token: string): Promise<TrackingSubject | null> {
+    const row = this.rows.find((r) => r.trackingToken === token);
+    if (!row) return null;
+    return {
+      orderId: row.id,
+      customerId: row.customerId,
+      depotId: row.depotId,
+      status: row.status,
+      waPaymentMethod: row.waPaymentMethod ?? null,
+      total: row.total,
     };
   }
 
@@ -1428,6 +1441,12 @@ export class FakeDepotDirectory implements DepotDirectoryPort {
   async gallonReturns(depotId: string): Promise<DepotGallonReturns | null> {
     if (this.unreachable) return null;
     return this.returns.get(depotId) ?? { gallons: 0, damaged: 0 };
+  }
+  /** depotId -> its QRIS image; unset reads as a depot with none. */
+  qris = new Map<string, string>();
+  async qrisImageUrl(depotId: string): Promise<string | null> {
+    if (this.unreachable) return null;
+    return this.qris.get(depotId) ?? null;
   }
 }
 

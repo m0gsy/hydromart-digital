@@ -388,6 +388,19 @@ export class EmployeeService {
     return this.repo.findByAuthSubjectId(authSubjectId);
   }
 
+  /**
+   * Whether a login has a record here: the linked one, or the one an invite would adopt by phone
+   * (`provisionFromInvite`). A row linked to another account is that person's, not this login's.
+   * HR keeps a number as it was typed ("0812-3456-7890") while a login holds +62..., and a miss
+   * here lets a role change behind HR's back, so the digits are compared, not the text.
+   */
+  async existsForAccount(authSubjectId: string, phone: string): Promise<boolean> {
+    if (await this.repo.findByAuthSubjectId(authSubjectId)) return true;
+    const digits = (raw: string) => raw.replace(/\D/g, '').replace(/^(62)?0*/, '');
+    const wanted = digits(phone);
+    return (await this.repo.unlinkedPhones()).some((typed) => digits(typed) === wanted);
+  }
+
   /** Resolve the caller's OWN employee record via the linked auth account (self-service). */
   async getSelf(user: AuthenticatedUser): Promise<Employee> {
     const employee = await this.repo.findByAuthSubjectId(user.sub);

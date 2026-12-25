@@ -99,8 +99,8 @@ export enum NotificationEvent {
   AI_AGENT_FLAG = 'AI_AGENT_FLAG',
   AI_AGENT_CAP = 'AI_AGENT_CAP',
   AI_AGENT_STOPPED = 'AI_AGENT_STOPPED',
-  // AI-14: a calon mitra filled the public form on the AI web (NEW), or the lead waited past 2 / 4
-  // working hours (REMIND / ESCALATE). One row per Sales person, raised by POST
+  // AI-14: a calon mitra came in on the AI web (NEW: form, Lead Ads, WhatsApp), or waited past 2 / 4
+  // working hours (REMIND / ESCALATE). One row per recipient, raised by POST
   // notifications/external/ai-lead-notice. Tokens: {{city}}, {{province}}, {{link}}.
   AI_LEAD_NEW = 'AI_LEAD_NEW',
   AI_LEAD_REMIND = 'AI_LEAD_REMIND',
@@ -318,7 +318,7 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
   [NotificationEvent.AI_AGENT_CAP]: '{{who}} berhenti: plafon bulan ini tercapai. Buka Tim AI untuk detail. {{link}}',
   [NotificationEvent.AI_AGENT_STOPPED]: '{{who}} dihentikan. Buka Tim AI untuk detail. {{link}}',
   [NotificationEvent.AI_LEAD_NEW]:
-    'Calon mitra baru dari formulir di {{city}}, {{province}}. Buka antrean dan ambil dalam 2 jam kerja. {{link}}',
+    'Calon mitra baru dari {{city}}. Hubungi dalam 2 jam kerja. {{link}}',
   [NotificationEvent.AI_LEAD_REMIND]: 'Calon mitra dari {{city}} belum dihubungi lewat 2 jam kerja. {{link}}',
   [NotificationEvent.AI_LEAD_ESCALATE]:
     'Calon mitra dari {{city}} belum dihubungi lewat 4 jam kerja. Perlu tindakan Sales Lead. {{link}}',
@@ -605,7 +605,7 @@ export const STAFF_TOGGLE_FOR_EVENT: Partial<Record<NotificationEvent, StaffTogg
   [NotificationEvent.AI_AGENT_FLAG]: 'aiAgent',
   [NotificationEvent.AI_AGENT_CAP]: 'aiAgent',
   [NotificationEvent.AI_AGENT_STOPPED]: 'aiAgent',
-  // AI-14: one switch for the three form lead notices on /hq/profile, push and email, default on.
+  // AI-14: one switch for the three calon mitra notices on /hq/profile, push and email, default on.
   [NotificationEvent.AI_LEAD_NEW]: 'aiLead',
   [NotificationEvent.AI_LEAD_REMIND]: 'aiLead',
   [NotificationEvent.AI_LEAD_ESCALATE]: 'aiLead',
@@ -771,7 +771,7 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
   [NotificationEvent.AI_AGENT_CAP]: "{{who}} stopped: this month's cap is reached. Open Tim AI for details. {{link}}",
   [NotificationEvent.AI_AGENT_STOPPED]: '{{who}} was stopped. Open Tim AI for details. {{link}}',
   [NotificationEvent.AI_LEAD_NEW]:
-    'New calon mitra from the form in {{city}}, {{province}}. Open the queue and take it within 2 working hours. {{link}}',
+    'New calon mitra from {{city}}. Contact them within 2 working hours. {{link}}',
   [NotificationEvent.AI_LEAD_REMIND]: 'The calon mitra from {{city}} has not been contacted after 2 working hours. {{link}}',
   [NotificationEvent.AI_LEAD_ESCALATE]:
     'The calon mitra from {{city}} has not been contacted after 4 working hours. Sales Lead must act. {{link}}',

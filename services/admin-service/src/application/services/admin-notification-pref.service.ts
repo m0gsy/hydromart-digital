@@ -24,7 +24,7 @@ export const HQ_EVENT_IDS = [
   'salesWeekly',
   // AI-31: an AI agent flagged something, reached its cap or was stopped.
   'aiAgent',
-  // AI-14: a calon mitra filled the public form, or waited past the SLA.
+  // AI-14: a calon mitra came in, or waited past the SLA.
   'aiLead',
   // AI-11: a CS chat was handed over, or waits past the SLA (the AI web's CS inbox).
   'aiCs',
@@ -72,7 +72,7 @@ const HQ_DEFAULTS: NotificationChannelPref[] = [
   { id: 'salesWeekly', push: true, email: true, wa: false },
   // AI-31: AI agent notices; WhatsApp is pending until Meta is ready.
   { id: 'aiAgent', push: true, email: true, wa: false },
-  // AI-14: form lead notices; WhatsApp is pending until Meta is ready.
+  // AI-14: calon mitra notices; WhatsApp is pending until Meta is ready.
   { id: 'aiLead', push: true, email: true, wa: false },
   // AI-11: CS chat notices; WhatsApp is pending until Meta is ready.
   { id: 'aiCs', push: true, email: true, wa: false },

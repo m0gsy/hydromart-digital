@@ -12,7 +12,23 @@ export class UnknownOrdersError extends Error {
   }
 }
 
+/** HD-4: the order behind a tracking link, as order-service's internal route names it. */
+export interface TrackedOrder {
+  orderId: string;
+  customerId: string;
+  depotId: string | null;
+  status: string;
+  waPaymentMethod: 'CASH' | 'QRIS' | null;
+  total: number;
+}
+
 export interface OrderCoordinationPort {
+  /**
+   * HD-4: the order a tracking link points at, for a receipt uploaded from that link. Null for a
+   * link order-service does not know. Throws when order-service cannot be asked (coordination
+   * off, unreachable, an unreadable answer): a receipt is never taken for an order nobody named.
+   */
+  orderByTrackingToken(token: string): Promise<TrackedOrder | null>;
   confirmPaid(orderId: string): Promise<void>;
   /**
    * Reads an order's authoritative total to validate a client-supplied payment amount

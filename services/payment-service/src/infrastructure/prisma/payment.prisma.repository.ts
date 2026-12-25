@@ -592,9 +592,10 @@ export class PaymentPrismaRepository implements PaymentRepository {
   async attachProofIfFirst(
     id: string,
     proofUrl: string,
+    opts: { onlyPending?: boolean } = {},
   ): Promise<{ record: PaymentRecord; attached: boolean }> {
     const { count } = await this.prisma.payment.updateMany({
-      where: { id, proofUrl: null },
+      where: { id, proofUrl: null, ...(opts.onlyPending ? { status: PaymentStatus.PENDING } : {}) },
       data: { proofUrl },
     });
     const row = await this.prisma.payment.findUniqueOrThrow({ where: { id } });

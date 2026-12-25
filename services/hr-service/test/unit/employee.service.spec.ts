@@ -104,6 +104,9 @@ class FakeRepo implements EmployeeRepository {
     if (keys.phone && other(await this.findByPhone(keys.phone))) return 'phone';
     return null;
   }
+  async unlinkedPhones(): Promise<string[]> {
+    return this.rows.filter((r) => !r.authSubjectId).map((r) => r.phone);
+  }
   async findByAuthSubjectIdOrPhone(
     authSubjectId: string,
     phone: string,
@@ -1824,6 +1827,40 @@ describe('EmployeeService.update salary-account notice (HR-6)', () => {
     await expect(svc.update(hr, e.id, { bankAccount: '9876543210' })).resolves.toMatchObject({
       bankAccount: '9876543210',
     });
+  });
+});
+
+describe('EmployeeService.existsForAccount', () => {
+  const ACCOUNT = '00000000-0000-4000-8000-0000000000dd';
+  const OTHER = '00000000-0000-4000-8000-0000000000de';
+
+  it('answers for the linked row, resigned included, and for a row an invite would adopt by phone', async () => {
+    const { repo, svc } = make();
+    await expect(svc.existsForAccount(ACCOUNT, baseInput.phone)).resolves.toBe(false);
+    const row = await svc.provisionFromInvite({ ...baseInput, authSubjectId: ACCOUNT });
+    const held = repo.rows.find((r) => r.id === row.id) as { status: string; authSubjectId: string | null };
+
+    held.status = 'RESIGNED';
+    await expect(svc.existsForAccount(ACCOUNT, '+620000000000')).resolves.toBe(true);
+    // The same number on another login: that record is linked, so it is not this login's.
+    await expect(svc.existsForAccount(OTHER, baseInput.phone)).resolves.toBe(false);
+    held.authSubjectId = null;
+    await expect(svc.existsForAccount(OTHER, baseInput.phone)).resolves.toBe(true);
+
+    // The login says +62..., the record holds whatever HR typed.
+    for (const typed of [
+      '081200000099',
+      '6281200000099',
+      '+6281200000099',
+      '0812-0000-0099',
+      '+62 812 0000 0099',
+      '+62 (0)812-0000-0099',
+      '81200000099',
+    ]) {
+      (held as unknown as { phone: string }).phone = typed;
+      await expect(svc.existsForAccount(OTHER, '+6281200000099')).resolves.toBe(true);
+    }
+    await expect(svc.existsForAccount(OTHER, '+6281200000098')).resolves.toBe(false);
   });
 });
 

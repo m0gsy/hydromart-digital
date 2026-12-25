@@ -120,9 +120,9 @@ function CopyButton({
  * object in the bucket. Compressed first, because this is a phone photo of a bank app and
  * the raw file is routinely several times the 5 MB ceiling.
  *
- * Uploading again replaces the previous receipt. That is deliberate: the common case is a
- * customer who photographed the wrong screen, and making them ask staff to clear it would
- * put the operator back to confirming blind.
+ * One receipt per payment: payment-service keeps the first one (a double tap or a retry must
+ * not overwrite the evidence staff are checking), so once it is in, the picker gives way to a
+ * line saying so and pointing a wrong photo at the depot.
  */
 function ProofUpload({
   paymentId,
@@ -173,17 +173,19 @@ function ProofUpload({
           {error}
         </p>
       )}
-      {/* `sr-only`, not `hidden`: display:none takes the input out of the tab order, and
-          the label around it is not focusable, so uploading proof of transfer needed a
-          mouse. Same defect, same fix as components/csv-import.tsx. */}
-      <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-app px-4 py-3 text-sm font-bold text-brand-700 hover:border-brand-500 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600">
-        {busy
-          ? t('order.detail.proofUploading')
-          : src
-            ? t('order.detail.proofReplace')
-            : t('order.detail.proofPick')}
-        <input type="file" accept="image/*" onChange={pick} disabled={busy} className="sr-only" />
-      </label>
+      {src ? (
+        <p className="text-[12.5px] font-semibold" role="status">
+          {t('order.detail.proofSent')}
+        </p>
+      ) : (
+        /* `sr-only`, not `hidden`: display:none takes the input out of the tab order, and
+           the label around it is not focusable, so uploading proof of transfer needed a
+           mouse. Same defect, same fix as components/csv-import.tsx. */
+        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-app px-4 py-3 text-sm font-bold text-brand-700 hover:border-brand-500 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600">
+          {busy ? t('order.detail.proofUploading') : t('order.detail.proofPick')}
+          <input type="file" accept="image/*" onChange={pick} disabled={busy} className="sr-only" />
+        </label>
+      )}
     </div>
   );
 }

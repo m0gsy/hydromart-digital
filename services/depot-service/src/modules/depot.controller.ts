@@ -71,6 +71,7 @@ import {
   InternalContactsResponseDto,
   InternalOwnedResponseDto,
   InternalActiveResponseDto,
+  InternalQrisResponseDto,
   InternalAssistantResponseDto,
   InternalOverseersResponseDto,
   InternalOwnerResponseDto,
@@ -263,6 +264,22 @@ export class DepotController {
     // the attendance fence is centred on the depot's own coordinates when HR set no point.
     // HD-23: the code names the depot in a bill's report beside its name.
     return { active: depot.active, name: depot.name, code: depot.code, lat: depot.lat, lng: depot.lng };
+  }
+
+  /**
+   * HD-4: an open depot's own QRIS image, for the pay card on a WhatsApp order's tracking page
+   * (order-service serves that page without login). The QRIS only: never the bank account,
+   * which stays behind the signed-in `:id/payment-info`. A closed depot is a 404, so a
+   * customer is never invited to pay a depot that cannot confirm the payment.
+   */
+  @ApiOkResponse({ type: InternalQrisResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @Get('internal/:id/qris')
+  @ApiOperation({ summary: "An open depot's QRIS image (internal service auth)" })
+  async internalQris(@Param('id', ParseUUIDPipe) id: string): Promise<{ qrisImageUrl: string | null }> {
+    const depot = await this.depots.get(id, true);
+    return { qrisImageUrl: depot.paymentQrisImageUrl?.trim() ? depot.paymentQrisImageUrl : null };
   }
 
   /**

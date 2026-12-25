@@ -348,6 +348,24 @@ export interface PublicTrackingRecord {
   estimatedArrivalAt: Date | null;
   /** Oldest first. Internal fields (changedBy, note) are deliberately not part of this shape. */
   statusHistory: { status: OrderStatus; changedAt: Date }[];
+  /**
+   * HD-4: a WhatsApp order to pay by QRIS that is still CREATED and unpaid. The depot's own
+   * QRIS (a public image, never a bank account), the amount and whether a receipt is already in.
+   */
+  waQris?: { amount: number; qrisImageUrl: string; proofSent: boolean };
+}
+
+/**
+ * HD-4: who and what a tracking link points at, for the QRIS pay card and payment-service's
+ * receipt upload. It names the buyer, so it is never served on the public route.
+ */
+export interface TrackingSubject {
+  orderId: string;
+  customerId: string;
+  depotId: string | null;
+  status: OrderStatus;
+  waPaymentMethod: WaPaymentMethod | null;
+  total: number;
 }
 
 /**
@@ -636,6 +654,8 @@ export interface OrderRepository {
    * handing those to anyone who guesses, or is handed, the link.
    */
   findByTrackingToken(token: string): Promise<PublicTrackingRecord | null>;
+  /** HD-4: the order behind a tracking link, with its buyer. Internal readers only. */
+  findTrackingSubject(token: string): Promise<TrackingSubject | null>;
   /** The order a previous attempt with this idempotency key already placed, if any (B-13). */
   findByIdempotencyKey(customerId: string, idempotencyKey: string): Promise<OrderRecord | null>;
   /** W14: the counter sale this cashier already rang up under this key, whoever the buyer was. */

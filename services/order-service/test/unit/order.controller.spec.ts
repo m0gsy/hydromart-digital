@@ -28,6 +28,7 @@ function makeService(): Mocked {
     // Pass-through unless a test says the caller may read counter notes.
     attachCounterNotes: jest.fn().mockImplementation(async (_user: unknown, orders: unknown[]) => [...orders]),
     publicTracking: jest.fn().mockResolvedValue({ orderNumber: 'HM-1', status: 'ON_DELIVERY' }),
+    trackingSubject: jest.fn().mockResolvedValue({ orderId: 'o-1', customerId: 'c-1' }),
     quoteCounterBasket: jest.fn().mockResolvedValue({
       subtotal: 60000,
       discount: 15000,
@@ -978,6 +979,19 @@ describe('OrderController', () => {
     // Unlike the internal sweeps above: no guard at all, because there is no internal
     // caller here to hold a key — the token itself is the only credential this route has.
     expect(Reflect.getMetadata('__guards__', handler) ?? []).not.toContain(InternalAuthGuard);
+    // HD-4: the page may carry a QRIS pay card that must not outlive the payment in a cache.
+    expect(Reflect.getMetadata('__headers__', handler)).toEqual([
+      { name: 'Cache-Control', value: 'no-store' },
+    ]);
+  });
+
+  // HD-4: names the buyer, so it takes the internal key, unlike `track`.
+  it('internalTrack: internal key only, and forwards the bare token', async () => {
+    await expect(controller.internalTrack('tok-9')).resolves.toMatchObject({ orderId: 'o-1' });
+    expect(service.trackingSubject).toHaveBeenCalledWith('tok-9');
+    const handler = OrderController.prototype.internalTrack;
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBe(true);
+    expect(Reflect.getMetadata('__guards__', handler)).toContain(InternalAuthGuard);
   });
 
   it('deliveryOptions: a query with no depotId reaches the service as null, not undefined', async () => {

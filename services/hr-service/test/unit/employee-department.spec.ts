@@ -82,6 +82,9 @@ class FakeEmployees implements EmployeeRepository {
     if (keys.nik && (await this.findByNik(keys.nik))) return 'nik';
     return (await this.findByPhone(keys.phone)) ? 'phone' : null;
   }
+  async unlinkedPhones(): Promise<string[]> {
+    return [];
+  }
   async findByAuthSubjectIdOrPhone(
     _authSubjectId: string,
     phone: string,

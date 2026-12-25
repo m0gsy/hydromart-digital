@@ -222,3 +222,41 @@ export class InvalidWebhookSignatureError extends DomainError {
     super('Invalid webhook signature.');
   }
 }
+
+/** HD-4: a receipt sent from the tracking link of a WhatsApp order whose payment is already confirmed. */
+export class TrackedOrderPaidError extends DomainError {
+  readonly code = 'TRACKED_ORDER_PAID';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('Pembayaran pesanan ini sudah dikonfirmasi depot.');
+  }
+}
+
+/** HD-4: a receipt sent from the tracking link of an order that no longer waits for its money (accepted, on its way, done). */
+export class TrackedOrderNotPayableError extends DomainError {
+  readonly code = 'TRACKED_ORDER_NOT_PAYABLE';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('Pesanan ini tidak lagi menunggu pembayaran.');
+  }
+}
+
+/** HD-4: a cancelled order whose money was already refunded; a new receipt goes to CS, not to a second refund. */
+export class TrackedOrderRefundedError extends DomainError {
+  readonly code = 'TRACKED_ORDER_REFUNDED';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super(
+      'Dana pesanan ini sudah dikembalikan. Kalau ada pembayaran lain, balas chat WhatsApp Hydromart dan ketik 4 untuk CS.',
+    );
+  }
+}
+
+/** HD-4: the payment was settled (paid, failed, expired) while the receipt was uploading. */
+export class TrackedPaymentChangedError extends DomainError {
+  readonly code = 'TRACKED_PAYMENT_CHANGED';
+  readonly status = HTTP_STATUS.CONFLICT;
+  constructor() {
+    super('Status pembayaran baru saja berubah. Muat ulang halaman ini.');
+  }
+}

@@ -114,4 +114,10 @@ export interface DepotDirectoryPort {
    * report can say "—" instead of claiming nothing came back.
    */
   gallonReturns(depotId: string, from: Date, to: Date): Promise<DepotGallonReturns | null>;
+  /**
+   * HD-4: the depot's own QRIS image, for a WhatsApp order's pay card on the tracking page.
+   * Null when the depot has none, depot-service is unreachable or the key is unset: the card
+   * is then left off rather than shown without a code to scan.
+   */
+  qrisImageUrl(depotId: string): Promise<string | null>;
 }

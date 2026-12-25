@@ -39,6 +39,7 @@ import {
   RatingSummary,
   ProductRevenue,
   PublicTrackingRecord,
+  TrackingSubject,
   RefillSplit,
   ReportRange,
   RetentionCell,
@@ -494,6 +495,30 @@ export class OrderPrismaRepository implements OrderRepository {
         status: h.status as OrderStatus,
         changedAt: h.createdAt,
       })),
+    };
+  }
+
+  async findTrackingSubject(token: string): Promise<TrackingSubject | null> {
+    const row = await this.prisma.order.findUnique({
+      where: { trackingToken: token },
+      select: {
+        id: true,
+        customerId: true,
+        depotId: true,
+        status: true,
+        waPaymentMethod: true,
+        total: true,
+      },
+    });
+    if (!row) return null;
+    return {
+      orderId: row.id,
+      customerId: row.customerId,
+      depotId: row.depotId,
+      status: row.status as OrderStatus,
+      waPaymentMethod:
+        row.waPaymentMethod === 'CASH' || row.waPaymentMethod === 'QRIS' ? row.waPaymentMethod : null,
+      total: row.total.toNumber(),
     };
   }
 

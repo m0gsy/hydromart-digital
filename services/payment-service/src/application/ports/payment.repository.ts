@@ -137,10 +137,13 @@ export interface PaymentRepository {
    * Stores the receipt only if the payment has none yet (compare-and-set on proofUrl IS NULL).
    * `attached` is false when another upload got there first; the record returned is then the
    * existing one, untouched. The receipt is evidence, so the first one stands.
+   * `onlyPending` (HD-4, the tracking link): also only while the payment is PENDING, so a receipt
+   * never lands on a row a sweep, a cancellation or staff settled a moment earlier.
    */
   attachProofIfFirst(
     id: string,
     proofUrl: string,
+    opts?: { onlyPending?: boolean },
   ): Promise<{ record: PaymentRecord; attached: boolean }>;
 
   /**

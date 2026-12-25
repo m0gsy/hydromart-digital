@@ -47,7 +47,7 @@ export const notifications = {
     AI_AGENT_FLAG: 'AI agent flagged something',
     AI_AGENT_CAP: 'AI agent reached its cap',
     AI_AGENT_STOPPED: 'AI agent stopped',
-    AI_LEAD_NEW: 'New calon mitra from the form',
+    AI_LEAD_NEW: 'New calon mitra',
     AI_LEAD_REMIND: 'Calon mitra not contacted (2 working hours)',
     AI_LEAD_ESCALATE: 'Calon mitra not contacted (4 working hours)',
     AI_CS_NEW: 'Chat handed to CS',

@@ -2721,6 +2721,20 @@ describe('EmployeePrismaRepository', () => {
     });
   });
 
+  it('reads only the phone of records no login is linked to', async () => {
+    const p = makePrisma();
+    m(p, 'employee').findMany.mockResolvedValue([{ phone: '0812-3456-7890' }, { phone: '-' }]);
+
+    await expect(new EmployeePrismaRepository(asService(p)).unlinkedPhones()).resolves.toEqual([
+      '0812-3456-7890',
+      '-',
+    ]);
+    expect(m(p, 'employee').findMany).toHaveBeenCalledWith({
+      where: { authSubjectId: null },
+      select: { phone: true },
+    });
+  });
+
   it('create nests history only when provided', async () => {
     const p = makePrisma();
     const out = sentinel();

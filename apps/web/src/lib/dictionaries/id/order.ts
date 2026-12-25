@@ -181,7 +181,7 @@ export const order = {
     proofBody:
       'Unggah foto bukti transfer atau struk QRIS-nya. Depot melihatnya saat mengecek pembayaran, jadi tidak perlu kirim lewat WhatsApp.',
     proofPick: 'Pilih foto bukti',
-    proofReplace: 'Ganti foto bukti',
+    proofSent: 'Bukti terkirim dan menunggu depot memeriksanya. Salah foto? Hubungi depot dari menu Bantuan.',
     proofUploading: 'Mengunggah…',
     proofFailed: 'Bukti bayar gagal diunggah. Coba lagi.',
     transferAck: 'Sudah transfer? Status berubah menjadi lunas setelah staf depot mengonfirmasi.',

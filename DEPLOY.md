@@ -536,14 +536,24 @@ loopback only.
   and `.../wa/cancel`. Personal data (`msisdn`, name, address, location) sits nested under `customer`, so the audit
   entry stores only `[object]`; `quoteId`, `placeBy` and `orderNumber` stay on top. A business outcome is 200 with
   `kind` (`PLACED`, `QUOTE_CHANGED`, `DEPOT_CLOSED`, `NEEDS_CS`, ...); 503 means a dependency did not answer: retry
-  the same body (place is idempotent per `quoteId`, cancel per order). This release only defines the capability:
-  the next PR (HD-5) adds it to n8n's entry in `aiweb-secrets.sh`, never to the AI web's own token, because
-  auth-service refuses a scope it does not know at boot. Until then the four routes answer 403 to n8n.
+  the same body (place is idempotent per `quoteId`, cancel per order). HD-3 defined the capability and HD-5 added
+  it to n8n's entry in `aiweb-secrets.sh` (never to the AI web's own token: the AI web holds no order scope), one
+  release later because auth-service refuses a scope it does not know at boot.
   **Off until switched on per depot:** the depot setting `waOrder` (env default `ORDER_WA_ORDER`, `0`) must be `1`
-  before any quote is priced; every other depot answers `DEPOT_NOT_ENABLED`. Pilot: Jatiwaringin only. Do not
-  switch it on before HD-4 is live: until then a WhatsApp buyer has nowhere to pay a QRIS order or send its proof,
-  so the order waits at the accept gate until the abandon sweep cancels it. The depot also needs its opening
-  hours filled in: a depot with none answers `DEPOT_CLOSED` to WhatsApp.
+  before any quote is priced; every other depot answers `DEPOT_NOT_ENABLED`. Pilot: Jatiwaringin only. A QRIS
+  buyer pays and sends the proof on the order's tracking link (HD-4); a rollback below HD-4 with a depot still on
+  would leave a QRIS order waiting at the accept gate until the abandon sweep cancels it, so set `waOrder` back to
+  0 first. The depot also needs its opening hours filled in: a depot with none answers `DEPOT_CLOSED` to WhatsApp.
+  **Rolling back the AI web pin (HD-7, hydromart-ai af10e1f):** the migration `20261224100000_wa2_order_draft` only
+  adds nullable columns to `wa_menu_sessions`, so an older pin runs on it unchanged. But only the new code empties a
+  draft: a draft holds the customer's pin, address and the ids of the messages that carried them, and the 6-hourly
+  sweep (`purgeDrafts`) clears every draft past its 15-minute expiry and empties those messages. So when ordering has
+  been on, first blank `AIWEB_WA2_ORDER_ENABLED` (env-set, deploy), let one sweep run after the last draft expired,
+  then roll the pin back.
+  **Rolling back below hydromart-ai ee0f398 (#120):** the migration `20261224110000_wa_audit_erase` only adds the
+  audit action `ERASE`, so an older pin runs on it. But while an `ERASE` row ("Hapus data satu nomor" was used) is among
+  the 20 latest audit rows, an older pin cannot open Setelan CS: that page lists them, and Prisma refuses an action its
+  client does not know. `wa_audit` is append-only, so do not delete the row; fix forward instead.
   **Schema:** `orders.waPaymentMethod` (`CASH`/`QRIS`, NULL = not a WhatsApp order) came one release earlier
   (HD-3a, `20261223210000_order_wa_payment_method`). Roll this code back before that migration's `rollback.sql`,
   or every order query fails (P2022).
@@ -554,6 +564,19 @@ loopback only.
   `POST whatsapp/internal/order-consent-preview` and `.../order-consent`, auth
   `POST auth/internal/customers/:id/whatsapp-consent`. crm's preview answers 503 while its WhatsApp settings are
   incomplete, so no quote promises status updates that cannot be sent.
+  **Paying a QRIS order (HD-4):** the WhatsApp reply's `/track?token=` link shows the depot's own QRIS image
+  (never its bank account) and the total while the order is CREATED and unpaid (`waQris` on
+  `GET orders/track/:token`, now `Cache-Control: no-store`), and takes the receipt with no login at
+  `POST payments/api/v1/payments/track/:token/proof` (10 per minute per client; the link token is the credential).
+  One receipt per payment, and only on a PENDING one: a later upload stores nothing. A receipt sent after the order
+  was cancelled lands on a PENDING QRIS payment (opened for it if the cancellation failed the old one) and the depot
+  is told, as PAY-1 does for the app (the reconciliation screen counts it as unsettled): staff confirming it on the
+  order ("Konfirmasi lunas") makes the cancelled-order reconcile refund the money; rejecting it ends there. A
+  cancelled order already refunded takes no receipt (409, the page points to CS). Each tracking-link receipt is on the audit trail as
+  `payment.proof.tracking_link` (actor `tracking-link`). The same first-receipt rule now holds in the app: a
+  second upload used to delete the receipt staff were checking. New internal routes (internal key, no new env):
+  order `GET orders/internal/track/:token`, depot `GET depots/internal/:id/qris`. The depot needs its QRIS
+  uploaded (Depot form > QRIS), or the page shows no card and the order waits at the accept gate.
 - **Nightly** at 04:40 [`scripts/aiweb-n8n-check.sh`](scripts/aiweb-n8n-check.sh) (log
   `/var/log/hydromart-aiweb-n8n.log`) runs hydromart-ai's `drift.mjs` inside n8n: what is
   published, and the credentials n8n holds, must be what the image's copy of git holds. A drift
@@ -810,6 +833,10 @@ here, never values. Webhooks are registered at Meta for the host `https://ai.hyd
   `AIWEB_LLM_PERSONAL_DATA_VENDORS=anthropic`, together with the WA2/WA3 lines above. Set `AIWEB_ASSIST_NOTICE_OK` only
   once the privacy policy naming Anthropic is live at the privacy URL below. `LLM_ROUTES` already names `agent:cs-faq`
   and `agent:sales-asisten`, and the LLM key lines are the ones in "The AI web".
+- **Ordering over WhatsApp on number 2 (plan v3).** `AIWEB_WA2_ORDER_ENABLED=true` (or `1`; blank = off, and menu 1
+  then points to the app), with number 2's lines above already on and `HYDROMART_WEB_URL` https (fixed in compose: the
+  tracking and terms links). The flag alone takes no order: a depot prices a quote only with its setting `waOrder` at 1
+  and opening hours filled in (see "Ordering over WhatsApp" above; pilot Jatiwaringin). Staging: `STAGING_WA2_ORDER_ENABLED`.
 - **Ads.** `AIWEB_ADS_ENABLED=true`. Nothing is sent to Meta: the person types an ad in by hand, and the LIVE mark still
   needs the recorded legal opinion and the verified Meta business account on `/iklan/gerbang`.
 - **Further switches (all blank = off).** Production and staging pass these too, and each stays blank until the owner turns
