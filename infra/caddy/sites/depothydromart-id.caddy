@@ -6,7 +6,7 @@
 #
 # `site` runs the whole app image, so this file is its wall: only the site's own public paths pass, mapped onto the app's
 # /situs routes (the live pages link to them without the prefix): "/" is /situs, "/peluang" is /situs/peluang, and so
-# are the seven pages, /skrip/<file>, /font/<file>, /brand/<file>, /_hit, /robots.txt and /sitemap.xml; /api/health
+# are the other pages, /skrip/<file>, /font/<file>, /brand/<file>, /_hit, /robots.txt and /sitemap.xml; /api/health
 # passes as it is. Everything else, /situs itself and the app's internal routes included, gets the site's own 404 page
 # from a fixed address. Every address sent to the app is fixed or built from the list's match on the cleaned path, never
 # from the request's own path, so a "/../" in a request cannot reach a path the list does not name. No redirect is sent
@@ -45,7 +45,7 @@ depothydromart.id {
 	# Matched on the cleaned path (no "..", no "//"), and the rewrite takes the name from that match, never from the
 	# request: "/a/../../depot" becomes /situs/depot. With the request's own path the app would get
 	# /situs/a/../../depot and resolve it to its staff page /depot.
-	@public path_regexp public ^/(tentang|peluang|faq|konsultasi|kelola|depot|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[A-Za-z0-9._@-]+)$
+	@public path_regexp public ^/(tentang|peluang|faq|konsultasi|kelola|depot|galeri|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[A-Za-z0-9._@-]+)$
 	handle @public {
 		rewrite * /situs/{re.public.1}
 		reverse_proxy site:3000
