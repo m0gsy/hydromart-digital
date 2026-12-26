@@ -140,8 +140,8 @@
     },
     "/order/api/v1/machine/orders/wa/catalog": {
       "post": {
-        "summary": "Pesan baru: the nearest depot's products for the pin the buyer sent.",
-        "description": "Finds the nearest depot to customer.location and answers at most 10 active products at that depot's own retail price for one (CATALOG). The final price (agen price, promos) is the quote's. Refusals: NEED_LOCATION, ACCOUNT_BLOCKED, OUT_OF_AREA, DEPOT_NOT_ENABLED, DEPOT_ON_HOLD, DEPOT_CLOSED (closed now and at every slot in the next 4 days, or no opening hours), PRODUCT_UNAVAILABLE.\n\nThe token's scopes must include orderViaWhatsApp. Every business outcome is 200 with a kind. 503 means a service the order needs did not answer: retry (place and cancel are safe to repeat), then raise the alarm.",
+        "summary": "Pesan baru: the products of the depot that will serve the pin the buyer sent.",
+        "description": "Finds the nearest depot that takes WhatsApp orders and serves customer.location (a nearer depot without WhatsApp ordering is passed over), and answers at most 10 active products at that depot's own retail price for one (CATALOG). The final price (agen price, promos) is the quote's. Refusals: NEED_LOCATION, ACCOUNT_BLOCKED, OUT_OF_AREA, DEPOT_NOT_ENABLED, DEPOT_ON_HOLD, DEPOT_CLOSED (closed now and at every slot in the next 4 days, or no opening hours), PRODUCT_UNAVAILABLE.\n\nThe token's scopes must include orderViaWhatsApp. Every business outcome is 200 with a kind. 503 means a service the order needs did not answer: retry (place and cancel are safe to repeat), then raise the alarm.",
         "security": [
           {
             "machineToken": []

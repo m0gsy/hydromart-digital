@@ -191,7 +191,7 @@ export class WaOrderService {
     @Optional() @Inject(ORDER_TOKENS.FeatureFlags) private readonly flags?: FeatureFlagReader,
   ) {}
 
-  /** "Pesan baru", step 2: the nearest depot's products at its own retail price, one each. */
+  /** "Pesan baru", step 2: the serving depot's products at its own retail price, one each. */
   async catalogFor(customer: WaCustomer, now = new Date()): Promise<WaCatalog> {
     const account = await this.account(customer.msisdn);
     if (account.customerId && !account.orderable) return { kind: 'ACCOUNT_BLOCKED' };
@@ -378,20 +378,28 @@ export class WaOrderService {
     };
   }
 
-  /** The nearest depot, if it takes WhatsApp orders now or at a slot within the horizon. */
+  /**
+   * The nearest depot that takes WhatsApp orders and serves the pin, now or at a slot within the
+   * horizon. A nearer depot that is not switched on is passed over (owner decision 2026-12-26), so
+   * the pilot depot serves its whole radius; once that depot is on, its buyers go to it again.
+   */
   private async depotFor(
     snapshot: DeliveryAddressSnapshot,
     now: Date,
   ): Promise<{ depot: DepotLocation; timing: WaDeliveryTiming } | WaRefusal> {
     let depot: DepotLocation;
+    let served = false;
     try {
       depot = await this.orderService.resolveDepot(snapshot);
+      served = true;
+      if (!this.config.waOrder(depot.id)) {
+        depot = await this.orderService.resolveDepot(snapshot, (d) => this.config.waOrder(d.id));
+      }
     } catch (error) {
-      if (error instanceof OutOfServiceAreaError) return { kind: 'OUT_OF_AREA' };
+      if (error instanceof OutOfServiceAreaError) return { kind: served ? 'DEPOT_NOT_ENABLED' : 'OUT_OF_AREA' };
       // The directory did not answer (DepotUnavailableError, or the read threw): worth a retry.
       throw new WaOrderDependencyError('depot');
     }
-    if (!this.config.waOrder(depot.id)) return { kind: 'DEPOT_NOT_ENABLED' };
     if (depot.onHold) return { kind: 'DEPOT_ON_HOLD' };
     const timing = waDeliveryTiming({
       hours: depot.operatingHours,
