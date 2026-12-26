@@ -154,6 +154,7 @@ function build(env: Record<string, string> = { ORDER_WA_ORDER: '1' }) {
     accountMap,
     flags,
     orderService,
+    config,
     wa,
     customerId,
     galon,
@@ -324,6 +325,37 @@ describe('WaOrderService.quote', () => {
     h.flags.isEnabled.mockResolvedValue(true);
     expect(await h.wa.quote({ ...newQuote(h), productId: 'gone' })).toEqual({ kind: 'PRODUCT_UNAVAILABLE' });
     await expect(h.wa.quote({ ...newQuote(h), productId: undefined })).rejects.toThrow('productId dan quantity');
+  });
+
+  it('passes over a nearer depot without WhatsApp ordering, inside the radius of one that has it', async () => {
+    const h = build();
+    const nearer: DepotLocation = { ...depot, id: 'depot-nearer', name: 'Depot Jatikramat' };
+    // About 3.3 km from the pin.
+    const pilot: DepotLocation = { ...depot, lat: -6.93, serviceRadiusKm: 5 };
+    h.depots.depots = [nearer, pilot];
+    const on = new Set([pilot.id]);
+    jest.spyOn(h.config, 'waOrder').mockImplementation((id) => on.has(id));
+
+    expect(await h.wa.catalogFor(newQuote(h).customer)).toMatchObject({
+      kind: 'CATALOG',
+      depot: { name: 'Depot Jatiwaringin' },
+    });
+    expect(await h.wa.quote(newQuote(h))).toMatchObject({ kind: 'QUOTE', depot: { name: 'Depot Jatiwaringin' } });
+    expect(await placeFromQuote(h)).toMatchObject({ kind: 'PLACED' });
+    expect(h.orders.rows.map((o) => o.depotId)).toEqual([pilot.id]);
+
+    // The app still routes by distance alone.
+    const pin = { latitude: PIN.lat, longitude: PIN.lng } as Parameters<OrderService['resolveDepot']>[0];
+    expect((await h.orderService.resolveDepot(pin)).id).toBe(nearer.id);
+
+    // Switched on, the nearer depot gets its own buyers back.
+    on.add(nearer.id);
+    expect(await h.wa.quote(newQuote(h))).toMatchObject({ depot: { name: 'Depot Jatikramat' } });
+
+    // The pilot's own radius still holds.
+    on.delete(nearer.id);
+    h.depots.depots = [nearer, { ...pilot, serviceRadiusKm: 3 }];
+    expect(await h.wa.quote(newQuote(h))).toEqual({ kind: 'DEPOT_NOT_ENABLED' });
   });
 
   it('books the first slot the depot is open for when it is closed now, and drops QRIS beyond 20 hours', async () => {

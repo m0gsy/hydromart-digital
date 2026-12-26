@@ -4394,7 +4394,12 @@ export class OrderService {
    */
   // Public since 2026-11-20: a subscription checks its address with the SAME rule the
   // sweep will route it by (subscription.service assertDeliverable).
-  async resolveDepot(address: DeliveryAddressSnapshot): Promise<DepotLocation> {
+  // `takes` leaves depots out before the nearest is picked; WhatsApp ordering passes the depots
+  // that take its orders. Checkout and subscriptions leave it out, so every active depot counts.
+  async resolveDepot(
+    address: DeliveryAddressSnapshot,
+    takes: (depot: DepotLocation) => boolean = () => true,
+  ): Promise<DepotLocation> {
     if (address.latitude == null || address.longitude == null) {
       throw new PinRequiredError();
     }
@@ -4402,7 +4407,7 @@ export class OrderService {
     if (depots === null || depots.length === 0) {
       throw new DepotUnavailableError();
     }
-    const nearest = selectNearestDepot(address.latitude, address.longitude, depots);
+    const nearest = selectNearestDepot(address.latitude, address.longitude, depots.filter(takes));
     if (!nearest) throw new OutOfServiceAreaError();
     return nearest;
   }
