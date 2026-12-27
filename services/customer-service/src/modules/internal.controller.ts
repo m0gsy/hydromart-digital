@@ -41,6 +41,8 @@ import {
  */
 /** CUS-06: the most depots one crm-summaries request may name; an owner has tens, not thousands. */
 const MAX_SUMMARY_DEPOTS = 200;
+/** F-001: as long as an approved export stays downloadable, which is also S3's longest link. */
+const EXPORT_LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @ApiTags('Internal')
@@ -84,10 +86,16 @@ export class InternalController {
    */
   @Get('internal/pdp-export')
   @ApiOperation({ summary: 'Everything customer-service holds for a customer (internal)' })
-  pdpExport(
+  async pdpExport(
     @Query('customerId', ParseUUIDPipe) customerId: string,
   ): Promise<Record<string, unknown>> {
-    return this.pdp.exportFor(customerId);
+    const data = await this.pdp.exportFor(customerId);
+    // F-001: the stored address opens for nobody, and this photo is the person's own data.
+    const reseller = data.reseller as { photoUrl: string | null } | null | undefined;
+    const key = resellerPhotoKey(reseller?.photoUrl);
+    if (!key) return data;
+    const photoUrl = await this.storage.signedUrl(key, EXPORT_LINK_TTL_SECONDS);
+    return { ...data, reseller: { ...reseller, photoUrl } };
   }
 
   @ApiOkResponse({ description: 'No content.' })
