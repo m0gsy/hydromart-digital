@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The public pages of the shop, the file robots.txt points to. Static for the same reason robots.txt is. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://hydromart-digital.com/</loc></url>
+  <url><loc>https://hydromart-digital.com/products</loc></url>
+  <url><loc>https://hydromart-digital.com/help</loc></url>
+  <url><loc>https://hydromart-digital.com/syarat-ketentuan</loc></url>
+  <url><loc>https://hydromart-digital.com/kebijakan-privasi</loc></url>
+</urlset>
