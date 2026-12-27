@@ -25,6 +25,21 @@ function productQuery(q: ProductQuery): string {
   return qs ? `?${qs}` : '';
 }
 
+interface TrendingQuery {
+  depotId?: string;
+  days?: number;
+  limit?: number;
+}
+
+function trendingQuery(q: TrendingQuery): string {
+  const p = new URLSearchParams();
+  if (q.depotId) p.set('depotId', q.depotId);
+  if (q.days) p.set('days', String(q.days));
+  if (q.limit) p.set('limit', String(q.limit));
+  const qs = p.toString();
+  return qs ? `?${qs}` : '';
+}
+
 /** The admin voucher list's filters: status and a search, applied by the server. */
 interface VoucherListFilter {
   status?: 'active' | 'inactive';
@@ -349,14 +364,8 @@ export const shop = {
       `/recommendations/api/v1/recommendations/reorder${limit ? `?limit=${limit}` : ''}`,
     related: (productId: string, limit?: number) =>
       `/recommendations/api/v1/recommendations/products/${productId}/related${limit ? `?limit=${limit}` : ''}`,
-    trending: (q: { depotId?: string; days?: number; limit?: number } = {}) => {
-      const p = new URLSearchParams();
-      if (q.depotId) p.set('depotId', q.depotId);
-      if (q.days) p.set('days', String(q.days));
-      if (q.limit) p.set('limit', String(q.limit));
-      const qs = p.toString();
-      return `/recommendations/api/v1/recommendations/trending${qs ? `?${qs}` : ''}`;
-    },
+    trending: (q: TrendingQuery = {}) =>
+      `/recommendations/api/v1/recommendations/trending${trendingQuery(q)}`,
   },
 
   // Reseller ("agen") registry (customer-service). Staff-only (HQ + depot-manager).
