@@ -253,7 +253,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Courier delivery position, foreground only (`lib/geo.ts`). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- The printer plugin (Ops only) limits this one to Android 11 with maxSdkVersion="30", and the
+         merger copies that limit onto our line (seen in the 1.14.0 and 1.24.0 bundles): on Android 12+
+         the "Gunakan lokasi akurat" switch then does not exist, and no courier can turn it on. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION"
+        tools:remove="android:maxSdkVersion" />
     <!-- F3b: unlocking the stored session. androidx.biometric declares it too; stated
          here so the audit reads it from our own manifest rather than from a transitive. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />

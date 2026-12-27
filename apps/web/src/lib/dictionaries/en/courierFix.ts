@@ -78,6 +78,8 @@ export const courierFix = {
     verifyHeading: 'Shift-start checks',
     atDepot: 'At depot location',
     depotPlacement: 'Assigned depot',
+    depotUnchecked: 'Location is checked when you check in',
+    depotApproximate: 'Phone location is still "Approximate"',
     depotVerified: 'Location verified',
     vehicle: 'Vehicle',
     vehicleMotor: 'Motorcycle',
