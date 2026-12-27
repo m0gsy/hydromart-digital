@@ -2505,6 +2505,7 @@ export const hrFix = {
     body:
       'A location like this can be several kilometres off, so it cannot show you are at the depot, and a shift check-in will be refused. ' +
       'Switch it to "Precise": phone Settings → Apps → Hydromart Ops → Permissions → Location → turn on "Use precise location".',
+    openSettings: 'Open app settings',
   },
   nav: {
     hqConsole: 'HQ console',

@@ -113,6 +113,10 @@ describe('the punch says how sure the phone was', () => {
     currentPosition.mockResolvedValue(fix(2000));
     render(<CheckInPage />);
     expect(await screen.findByText('hrFix.preciseLocation.title')).toBeInTheDocument();
+    // The way out is on this screen too, clocking in or out (2026-12-27).
+    fireEvent.click(screen.getByText('hrFix.checkIn.checkOut'));
+    expect(screen.getByRole('button', { name: 'hrFix.preciseLocation.openSettings' })).toBeInTheDocument();
+    fireEvent.click(screen.getByText('hrFix.checkIn.checkIn'));
     fireEvent.click(screen.getByText('capture'));
     await waitFor(() => expect(runOrQueue).toHaveBeenCalledTimes(1));
   });

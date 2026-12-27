@@ -82,6 +82,8 @@ export const courierFix = {
     verifyHeading: 'Verifikasi mulai shift',
     atDepot: 'Di lokasi depot',
     depotPlacement: 'Depot penempatan',
+    depotUnchecked: 'Lokasi dicek saat kamu check-in',
+    depotApproximate: 'Lokasi HP masih "Perkiraan"',
     depotVerified: 'Lokasi terverifikasi',
     vehicle: 'Kendaraan',
     vehicleMotor: 'Motor',
