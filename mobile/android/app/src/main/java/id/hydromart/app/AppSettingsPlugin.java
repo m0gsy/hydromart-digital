@@ -26,8 +26,9 @@ public class AppSettingsPlugin extends Plugin {
         try {
             getActivity().startActivity(page);
             call.resolve();
-        } catch (ActivityNotFoundException noSuchPage) {
-            call.reject("this phone has no settings page for the app");
+        } catch (ActivityNotFoundException | SecurityException refused) {
+            // Answered, never thrown: Capacitor turns an escaped exception into a crash.
+            call.reject("this phone will not open the settings page for the app");
         }
     }
 }
