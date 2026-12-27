@@ -2,11 +2,14 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { consoleHome, isStaff } from '@/lib/roles';
 import { isServedHere } from '@/lib/deep-link';
 import { useLocation } from '@/lib/location-context';
+import { useFeatureFlag } from '@/lib/feature-flags';
 import { useT } from '@/lib/locale-context';
+import { useAsync } from '@/lib/use-async';
 import { endpoints } from '@/lib/endpoints';
 import { Hero } from '@/components/hero';
 import { PromoCarousel } from '@/components/promo-carousel';
@@ -41,9 +44,38 @@ export default function HomePage() {
   const { t } = useT();
 
   // Depot-scope best-sellers to the chosen location when known.
-  const trending = endpoints.recommendations.trending(
-    location?.depotId ? { depotId: location.depotId } : {},
+  const depotId = location?.depotId ?? null;
+  const nearby = depotId ? { depotId } : {};
+  const trending = endpoints.recommendations.trending(nearby);
+
+  /*
+   * Everything under the hero appears together, once its feeds have answered.
+   *
+   * Each section draws nothing until its own feed lands, so showing them as they came pushed
+   * the rest of the page down while it was being read (layout shift 0.53 on a desktop, where
+   * 0.1 is the limit). These are the sections' own reads: `getCached` shares them, so asking
+   * here costs no request. A feed that hangs holds the others back for three seconds at most.
+   */
+  const recommendationsOn = useFeatureFlag('recommendations.ai');
+  const isCustomer = !!customer && !staffRole;
+  const feeds = useAsync(
+    () =>
+      Promise.race([
+        Promise.allSettled([
+          api.getCached(endpoints.promotions.list),
+          api.getCached(endpoints.products.categories),
+          api.getCached(endpoints.loyalty.tiers(depotId)),
+          recommendationsOn ? api.getCached(endpoints.recommendations.trending(nearby)) : null,
+          recommendationsOn && isCustomer
+            ? api.getCached(endpoints.recommendations.reorder(), true)
+            : null,
+        ]),
+        new Promise((resolve) => setTimeout(resolve, 3000, true)),
+      ]),
+    [trending, depotId, recommendationsOn, isCustomer],
   );
+  // Never back to hidden: a reload keeps the previous answer.
+  const settled = feeds.data !== null;
 
   const membershipAndDepot = (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -55,31 +87,28 @@ export default function HomePage() {
   return (
     <div className="flex flex-col gap-[46px]">
       {customer ? (
-        <>
-          <div className="flex flex-col gap-3.5">
-            <Hero greetingName={customer.fullName} />
-            <ActiveOrderCard />
-          </div>
+        <div className="flex flex-col gap-3.5">
+          <Hero greetingName={customer.fullName} />
+          <ActiveOrderCard />
+        </div>
+      ) : (
+        <Hero />
+      )}
+      {/* While hidden it is a screen tall, so the footer starts below the fold and stays there. */}
+      <div className={`flex flex-col gap-[46px] ${settled ? '' : 'invisible min-h-[100dvh]'}`}>
+        {customer && (
           <ProductRecRail
             title={t('home.rail.reorder')}
             subtitle={t('home.rail.reorderSub')}
             endpoint={endpoints.recommendations.reorder()}
             requiresAuth
           />
-          <PromoCarousel />
-          <CategoryGrid />
-          <ProductRecRail title={t('home.rail.trending')} endpoint={trending} />
-          {membershipAndDepot}
-        </>
-      ) : (
-        <>
-          <Hero />
-          <PromoCarousel />
-          <CategoryGrid />
-          <ProductRecRail title={t('home.rail.trending')} endpoint={trending} />
-          {membershipAndDepot}
-        </>
-      )}
+        )}
+        <PromoCarousel />
+        <CategoryGrid />
+        <ProductRecRail title={t('home.rail.trending')} endpoint={trending} />
+        {membershipAndDepot}
+      </div>
     </div>
   );
 }

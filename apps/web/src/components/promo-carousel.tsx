@@ -47,7 +47,7 @@ function TealCard({ promo }: { promo: Promotion }) {
   return (
     <div className="bg-deep-teal flex h-full flex-col justify-between gap-5 rounded-[22px] p-7 text-white shadow-card">
       <div>
-        <h3 className="text-[22px] font-extrabold tracking-tight">{promo.title}</h3>
+        <h2 className="text-[22px] font-extrabold tracking-tight">{promo.title}</h2>
         {promo.subtitle && <p className="mt-1.5 text-sm text-white/75">{promo.subtitle}</p>}
       </div>
       {promo.voucherCode && (
@@ -83,11 +83,11 @@ export function AmberCard({ promo }: { promo: Promotion }) {
      */
     <div className="flex h-full flex-col justify-between gap-5 rounded-[22px] bg-[color:var(--warning-bg)] p-7 shadow-card">
       <div>
-        <h3 className="text-[22px] font-extrabold tracking-tight text-[#3e2a02] dark:text-[color:var(--warning)]">
+        <h2 className="text-[22px] font-extrabold tracking-tight text-[#3e2a02] dark:text-[color:var(--warning)]">
           {promo.title}
-        </h3>
+        </h2>
         {promo.subtitle && (
-          <p className="mt-1.5 text-sm text-[#8a6a1f] dark:text-[color:var(--warning)]">
+          <p className="mt-1.5 text-sm text-[#5c3d05] dark:text-[color:var(--warning)]">
             {promo.subtitle}
           </p>
         )}
@@ -101,7 +101,7 @@ export function AmberCard({ promo }: { promo: Promotion }) {
             mechanism was built, this call site just never used it. */}
         <Link
           href={(promo.ctaHref && resolveDeepLink(promo.ctaHref)) || '/products'}
-          className="inline-flex rounded-full bg-amber-600 px-[18px] py-[9px] text-[13.5px] font-extrabold text-white transition-transform hover:scale-[1.03]"
+          className="inline-flex rounded-full bg-[#8a6a1f] px-[18px] py-[9px] text-[13.5px] font-extrabold text-white transition-transform hover:scale-[1.03]"
         >
           {promo.ctaLabel || t('home.promo.shopNow')}
         </Link>
@@ -138,7 +138,7 @@ export function PromoCarousel() {
         promo applies to, neither of which this duo draws. It is never redundant, so the
         link shows whenever the carousel does.
       */}
-      <Link href="/promo" className="self-end text-sm font-extrabold text-brand-700 hover:underline">
+      <Link href="/promo" className="self-end text-sm font-extrabold text-brand-800 hover:underline">
         {t('home.promo.seeAll')}
       </Link>
     </section>

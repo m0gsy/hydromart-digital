@@ -3,14 +3,13 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowsClockwise, Drop, MagnifyingGlass } from '@phosphor-icons/react';
+import { ArrowsClockwise, MagnifyingGlass } from '@phosphor-icons/react';
 
-import { RemoteImage } from '@/components/remote-image';
 import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useT } from '@/lib/locale-context';
 import { useAsync } from '@/lib/use-async';
-import type { Category, Page, Product } from '@/lib/types';
+import type { Category } from '@/lib/types';
 
 // Home hero (1c Fresh Flow): teal-tint rounded panel with a big greeting, a
 // rounded-full search pill, quick-search chips, and a designed image slot with a
@@ -52,28 +51,12 @@ export function Hero({ greetingName }: { greetingName?: string | null }) {
     router.push(q ? `/products?search=${encodeURIComponent(q)}` : '/products');
   }
 
-  /*
-   * The right-hand slot used to be a tinted box with a droplet in it — a permanent
-   * "image failed to load" for every visitor, because nothing ever filled it. It now shows a
-   * real catalogue photo, and when the catalogue has none the whole column is dropped
-   * rather than drawing a placeholder that reads as broken.
-   */
-  const featured = useAsync<Product | null>(async () => {
-    const page = await api
-      .getCached<Page<Product>>(endpoints.products.browse({ limit: 12 }))
-      .catch(() => null);
-    return page?.items.find((p) => p.imageUrl) ?? null;
-  }, []);
-  const photo = featured.data?.imageUrl ? featured.data : null;
-
   const first = greetingName ? greetingName.split(' ')[0] : null;
 
   return (
     <section
       aria-label={t('home.hero.aria')}
-      className={`grid items-center gap-8 overflow-hidden rounded-[26px] bg-brand-50 p-8 sm:px-12 sm:py-11 lg:gap-12 ${
-        photo ? 'lg:grid-cols-[1fr_460px]' : ''
-      }`}
+      className="grid items-center gap-8 overflow-hidden rounded-[26px] bg-brand-50 p-8 sm:px-12 sm:py-11 lg:grid-cols-[1fr_460px] lg:gap-12"
     >
       <div className="flex flex-col gap-[18px]">
         <h1 className="text-[34px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[color:var(--text)] sm:text-[42px]">
@@ -100,7 +83,7 @@ export function Hero({ greetingName }: { greetingName?: string | null }) {
           />
           <button
             type="submit"
-            className="absolute right-[7px] top-[7px] flex h-11 items-center rounded-full bg-brand-600 px-6 text-sm font-bold text-on-brand transition-colors hover:bg-brand-700"
+            className="absolute right-[7px] top-[7px] flex h-11 items-center rounded-full bg-[color:var(--brand-pill)] px-6 text-sm font-bold text-on-brand transition-colors hover:bg-brand-800"
           >
             {t('home.hero.searchButton')}
           </button>
@@ -122,40 +105,43 @@ export function Hero({ greetingName }: { greetingName?: string | null }) {
         </div>
       </div>
 
-      {photo && (
-        <div className="relative hidden min-h-[340px] self-stretch lg:block">
-          {/* The catalogue photo is a product shot on an OPAQUE white background. Sitting on the
-              theme's soft surface with padding around it, it read as a white box floating in a
-              dark frame with empty corners, and the dark theme made that look like a cropped
-              picture. The frame is the photo's own white and the picture fills it, so it is
-              one full image in both themes; `object-contain` still shows the whole product. */}
-          <div className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-[18px] bg-white">
-            <RemoteImage
-              src={photo.imageUrl as string}
-              alt={photo.name}
+      <div className="relative hidden min-h-[340px] self-stretch lg:block">
+        {/* The 15 litre gallon of the catalogue, as a file of this site. It used to be looked up
+            in the catalogue after the page had loaded: the text beside it jumped when the photo
+            arrived, and the photo was a 1 MB PNG. The product shot has an opaque white ground,
+            so the frame is white in both themes and `object-contain` shows the whole product. */}
+        <div className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-[18px] bg-white">
+          <picture className="contents">
+            {/* Only this width shows the photo, so only this width downloads it. */}
+            <source media="(min-width: 1024px)" srcSet="/hero-galon.webp" />
+            <img
+              src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA="
+              alt={t('home.hero.photoAlt')}
+              width={680}
+              height={680}
+              fetchPriority="high"
               className="h-full w-full object-contain"
-              fallback={<Drop size={96} weight="thin" className="text-brand-300" />}
             />
-          </div>
-          {/* A real shortcut now, and only for somebody who has orders to repeat: it used to
-              be a card that looked tappable and went nowhere. */}
-          {first && (
-            <Link
-              href="/orders"
-              style={{ boxShadow: '0 10px 28px rgba(11,77,87,0.14)' }}
-              className="absolute -left-6 bottom-4 flex items-center gap-3 rounded-2xl bg-[color:var(--surface)] px-4 py-3 transition-transform hover:-translate-y-0.5"
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50">
-                <ArrowsClockwise size={19} weight="fill" className="text-brand-600" />
-              </span>
-              <div>
-                <div className="text-[13.5px] font-extrabold text-[color:var(--text)]">{t('home.hero.reorderTitle')}</div>
-                <div className="text-[12.5px] text-muted">{t('home.hero.reorderSub')}</div>
-              </div>
-            </Link>
-          )}
+          </picture>
         </div>
-      )}
+        {/* A real shortcut now, and only for somebody who has orders to repeat: it used to
+            be a card that looked tappable and went nowhere. */}
+        {first && (
+          <Link
+            href="/orders"
+            style={{ boxShadow: '0 10px 28px rgba(11,77,87,0.14)' }}
+            className="absolute -left-6 bottom-4 flex items-center gap-3 rounded-2xl bg-[color:var(--surface)] px-4 py-3 transition-transform hover:-translate-y-0.5"
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50">
+              <ArrowsClockwise size={19} weight="fill" className="text-brand-600" />
+            </span>
+            <div>
+              <div className="text-[13.5px] font-extrabold text-[color:var(--text)]">{t('home.hero.reorderTitle')}</div>
+              <div className="text-[12.5px] text-muted">{t('home.hero.reorderSub')}</div>
+            </div>
+          </Link>
+        )}
+      </div>
     </section>
   );
 }

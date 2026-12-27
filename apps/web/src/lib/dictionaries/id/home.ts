@@ -11,6 +11,7 @@ export const home = {
     searchPlaceholder: 'Cari galon, botol, dispenser…',
     searchAria: 'Cari produk',
     searchButton: 'Cari',
+    photoAlt: 'Galon HYDROMART 15 liter',
     reorderTitle: 'Beli lagi',
     reorderSub: 'Ulangi pesanan · 1 ketuk',
     quick: {

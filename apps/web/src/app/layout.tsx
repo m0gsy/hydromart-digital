@@ -48,7 +48,7 @@ export const metadata: Metadata = {
   // the choice is stored in localStorage. Indonesian is the primary market's default.
   title: 'Hydromart — Pesan air minum',
   // i18n-ok: same reason as the title above.
-  description: 'Pesan galon isi ulang dan air kemasan dari depot terdekat, diantar ke rumahmu.',
+  description: 'Pesan galon isi ulang dan air kemasan dari depot HYDROMART terdekat, diantar ke rumahmu.',
   // A static file rather than the app/manifest.ts convention: that convention is a
   // generated route, and the mobile build has to stay free of routes to export.
   manifest: '/manifest.webmanifest',
@@ -72,16 +72,42 @@ export const metadata: Metadata = {
     // i18n-ok: same reason as the title and description above — resolved on the server,
     // before any locale exists.
     title: 'Hydromart — Pesan air minum',
-    description: 'Pesan galon isi ulang dan air kemasan dari depot terdekat, diantar ke rumahmu.',
+    description: 'Pesan galon isi ulang dan air kemasan dari depot HYDROMART terdekat, diantar ke rumahmu.',
     images: ['/icon-512.png'],
   },
   twitter: {
     card: 'summary',
     title: 'Hydromart — Pesan air minum',
-    description: 'Pesan galon isi ulang dan air kemasan dari depot terdekat, diantar ke rumahmu.',
+    description: 'Pesan galon isi ulang dan air kemasan dari depot HYDROMART terdekat, diantar ke rumahmu.',
     images: ['/icon-512.png'],
   },
 };
+
+/**
+ * What a search engine reads to tie this site to the brand: its name, its logo, and the franchise
+ * site and Instagram account that belong to the same company.
+ */
+const BRAND_DATA = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': 'https://hydromart-digital.com/#organization',
+      name: 'HYDROMART',
+      url: 'https://hydromart-digital.com/',
+      logo: 'https://hydromart-digital.com/icon-512.png',
+      sameAs: ['https://depothydromart.id/', 'https://www.instagram.com/hydromart.id/'],
+    },
+    {
+      '@type': 'WebSite',
+      name: 'HYDROMART',
+      alternateName: ['Hydromart', 'Hydromart Digital'],
+      url: 'https://hydromart-digital.com/',
+      inLanguage: 'id',
+      publisher: { '@id': 'https://hydromart-digital.com/#organization' },
+    },
+  ],
+});
 
 export const viewport: Viewport = {
   themeColor: '#0c97ac',
@@ -116,6 +142,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             measured on Android 9 / WebView 69, it dies on `globalThis is not defined` and
             the guard never runs. This is markup, so it runs anyway. See lib/webview-gate. */}
         <script dangerouslySetInnerHTML={{ __html: WEBVIEW_GATE_SCRIPT }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: BRAND_DATA }} />
       </head>
       <body className="min-h-[100dvh] overflow-x-hidden">
         {/* Outside the providers: its WebView-too-old screen has to render even if

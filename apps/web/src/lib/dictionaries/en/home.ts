@@ -13,6 +13,7 @@ export const home: typeof base = {
     searchPlaceholder: 'Search gallons, bottles, dispensers…',
     searchAria: 'Search products',
     searchButton: 'Search',
+    photoAlt: 'HYDROMART 15-litre gallon',
     reorderTitle: 'Buy again',
     reorderSub: 'Reorder · 1 tap',
     quick: {

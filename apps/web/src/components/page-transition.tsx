@@ -26,10 +26,15 @@ export type PageAnimation = 'fadeUp' | 'slideInRight' | 'slideInLeft';
  * Everything else is `fadeUp`, deliberately. Pushed→pushed has no direction available
  * without reading history (`/orders/detail` → `/orders/detail/review` is forward,
  * the reverse is not, and the pathnames alone cannot tell them apart), and guessing
- * would animate backwards half the time. A first paint has no previous screen at all.
+ * would animate backwards half the time.
+ *
+ * A first paint has no previous screen, so nothing moves: the page is already in the HTML, and
+ * fading it in from invisible only made it readable later (Lighthouse did not count the
+ * headline as painted at all, and timed the page by a paragraph far below it).
  */
-export function pageAnimation(from: string | null, to: string): PageAnimation {
-  if (from === null || from === to) return 'fadeUp';
+export function pageAnimation(from: string | null, to: string): PageAnimation | null {
+  if (from === null) return null;
+  if (from === to) return 'fadeUp';
   const before = screenChrome(from).kind;
   const after = screenChrome(to).kind;
   if (before === 'root' && after === 'pushed') return 'slideInRight';
@@ -39,14 +44,20 @@ export function pageAnimation(from: string | null, to: string): PageAnimation {
 
 export function PageTransition({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  // The screen this one replaced. A ref rather than state: it must not itself cause a
-  // render, and it is read during the render that already knows the new pathname.
-  const previous = useRef<string | null>(null);
-  const animation = pageAnimation(previous.current, pathname);
-  previous.current = pathname;
+  // The screen on display and how it came in. A ref rather than state: it must not itself cause
+  // a render, and it is read during the render that already knows the new pathname. The
+  // animation is kept with it, so another render of the same screen does not start one.
+  const shown = useRef<{ path: string; animation: PageAnimation | null } | null>(null);
+  if (shown.current?.path !== pathname) {
+    shown.current = { path: pathname, animation: pageAnimation(shown.current?.path ?? null, pathname) };
+  }
+  const { animation } = shown.current;
 
   return (
-    <div key={pathname} style={{ animation: `${animation} 0.25s var(--ease-out) both` }}>
+    <div
+      key={pathname}
+      style={animation ? { animation: `${animation} 0.25s var(--ease-out) both` } : undefined}
+    >
       {children}
     </div>
   );

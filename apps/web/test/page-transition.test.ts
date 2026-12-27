@@ -7,8 +7,9 @@ import { pageAnimation } from '@/components/page-transition';
  * decided by a pure function and tested here rather than watched in a browser.
  */
 describe('pageAnimation', () => {
-  it('fades the first paint, which has no previous screen', () => {
-    expect(pageAnimation(null, '/products')).toBe('fadeUp');
+  // The page is already in the HTML: starting it from invisible only made it readable later.
+  it('leaves the first paint still, which has no previous screen', () => {
+    expect(pageAnimation(null, '/products')).toBeNull();
   });
 
   it('slides in from the right going from a tab into a screen pushed off it', () => {
