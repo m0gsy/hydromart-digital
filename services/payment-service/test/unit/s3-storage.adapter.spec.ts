@@ -58,8 +58,10 @@ describe('S3StorageAdapter', () => {
    * receipt in the bucket for anyone who still had its link. S3 DELETE is idempotent — a
    * missing key answers 204 — so erasure can be retried without a special case.
    */
-  // PAY-1: presigning is local; no request reaches the bucket.
-  it('signs a GET for one key without sending anything', async () => {
+  // PAY-1: presigning is local; no request reaches the bucket. F-001: dated from the start of a
+  // 5-minute window, so a screen that polls keeps the same link instead of reloading the photo.
+  it('signs a GET for one key without sending anything, the same way within a window', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-27T12:04:59.000Z') });
     const adapter = new S3StorageAdapter(makeConfig());
     await expect(adapter.signedUrl('payment-proof/a.png', 900)).resolves.toBe(
       'https://signed/payment-proof/a.png',
@@ -67,9 +69,10 @@ describe('S3StorageAdapter', () => {
     expect(getSignedUrl).toHaveBeenCalledWith(
       expect.anything(),
       { input: { Bucket: 'hydromart', Key: 'payment-proof/a.png' } },
-      { expiresIn: 900 },
+      { expiresIn: 900, signingDate: new Date('2026-12-27T12:00:00.000Z') },
     );
     expect(send).not.toHaveBeenCalled();
+    jest.useRealTimers();
   });
 
   it('deletes the object by key', async () => {
