@@ -32,6 +32,9 @@ export class S3StorageAdapter implements StoragePort {
   /** Bounded so an unreachable endpoint fails fast instead of hanging the request. */
   private static readonly TIMEOUT_MS = 10_000;
 
+  /** One link per window, so the order screen's 15-second poll does not reload the photo. */
+  private static readonly SIGNING_WINDOW_MS = 5 * 60_000;
+
   private readonly client: S3Client;
 
   constructor(private readonly config: PaymentConfigService) {
@@ -58,12 +61,17 @@ export class S3StorageAdapter implements StoragePort {
     return { url: `${this.config.storagePublicBaseUrl}/${key}`, key };
   }
 
-  /** Pure local signing: the SDK builds the URL without calling the endpoint. */
+  /**
+   * Pure local signing: the SDK builds the URL without calling the endpoint. Dated from the start
+   * of the window, so a link lives between `ttlSeconds` minus 5 minutes and `ttlSeconds`.
+   */
   signedUrl(key: string, ttlSeconds: number): Promise<string> {
+    const window = S3StorageAdapter.SIGNING_WINDOW_MS;
+    const signingDate = new Date(Math.floor(Date.now() / window) * window);
     return getSignedUrl(
       this.client,
       new GetObjectCommand({ Bucket: this.config.s3.bucket, Key: key }),
-      { expiresIn: ttlSeconds },
+      { expiresIn: ttlSeconds, signingDate },
     );
   }
 

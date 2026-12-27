@@ -34,9 +34,10 @@ export function RemoteImage({
   height?: number;
   fallback?: React.ReactNode;
 } & Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'alt' | 'width' | 'height'>) {
-  const [broken, setBroken] = useState(false);
+  // The address that failed, not a flag: an expired signed link is dead, the next one is not.
+  const [broken, setBroken] = useState<string | null>(null);
 
-  if (!src || broken) return <>{fallback}</>;
+  if (!src || broken === src) return <>{fallback}</>;
 
   return (
     <img
@@ -47,7 +48,7 @@ export function RemoteImage({
       loading={priority ? 'eager' : 'lazy'}
       fetchPriority={priority ? 'high' : 'auto'}
       decoding="async"
-      onError={() => setBroken(true)}
+      onError={() => setBroken(src)}
       {...rest}
     />
   );

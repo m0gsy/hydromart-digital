@@ -35,6 +35,9 @@ DELIVERY_STORAGE_PUBLIC_BASE_URL=https://storage.invalid/hydromart-pod
 PRODUCT_STORAGE_S3_ACCESS_KEY_ID=test
 PRODUCT_STORAGE_S3_SECRET_ACCESS_KEY=test
 PRODUCT_STORAGE_PUBLIC_BASE_URL=https://storage.invalid/hydromart-products
+AUTH_STORAGE_S3_BUCKET=hydromart-products
+AUTH_STORAGE_S3_ACCESS_KEY_ID=auth-key
+AUTH_STORAGE_S3_SECRET_ACCESS_KEY=test
 HR_STORAGE_S3_ENDPOINT=https://storage-hr.invalid
 HR_STORAGE_S3_REGION=idn
 HR_STORAGE_S3_ACCESS_KEY_ID=test
@@ -47,7 +50,7 @@ EOF
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/node" <<'EOF'
 #!/usr/bin/env bash
-echo "stub verify for ${STORAGE_S3_BUCKET} at ${STORAGE_S3_ENDPOINT} (key=${STORAGE_S3_ACCESS_KEY_ID}) private=${STORAGE_PRIVATE:-}"
+echo "stub verify for ${STORAGE_S3_BUCKET} at ${STORAGE_S3_ENDPOINT} (key=${STORAGE_S3_ACCESS_KEY_ID}) reader=${STORAGE_READER_ACCESS_KEY_ID:-} private=${STORAGE_PRIVATE:-}"
 [ "${STORAGE_S3_BUCKET}" = "hydromart-pod" ] && exit 1
 exit 0
 EOF
@@ -73,9 +76,12 @@ echo "$out" | grep -q "stub verify for hydromart-facer"; check "reached the last
 echo "$out" | grep -q "hydromart-pod STILL OPEN"; check "named the bucket that failed" "$?"
 [ "$status" -ne 0 ]; check "exited non-zero so a job cannot go green over it" "$?"
 
-# hydromart-pod runs in private mode; the public-read buckets do not.
+# hydromart-pod runs in private mode; the bucket with public folders does not.
 echo "$out" | grep -q "hydromart-pod at .* private=1"; check "the pod bucket runs in private mode" "$?"
-echo "$out" | grep -q "hydromart-products at .* private=$"; check "the products bucket stays public-read" "$?"
+echo "$out" | grep -q "hydromart-products at .* private=$"; check "the products bucket keeps its public folders" "$?"
+# F-001: the services sign links to its closed folders with the AUTH key, so that key is the one tried.
+echo "$out" | grep -q "hydromart-products at .* reader=auth-key"; check "the products bucket is read back with the AUTH key" "$?"
+echo "$out" | grep -q "hydromart-pod at .* reader= "; check "the pod bucket is read back with its own key" "$?"
 echo "$out" | grep -q "hydromart-facer at .* private=1"; check "the facer bucket runs in private mode" "$?"
 
 # Each bucket gets ITS OWN service's credentials, not one shared key that never existed.

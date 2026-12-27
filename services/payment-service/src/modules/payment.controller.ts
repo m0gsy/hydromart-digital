@@ -47,6 +47,7 @@ import { StoragePort } from '../application/ports/storage.port';
 import { proofKeyFromUrl } from '../domain/payment-proof';
 import { PaymentProofRetentionService } from '../application/services/payment-proof-retention.service';
 import { MulterExceptionFilter } from './multer-exception.filter';
+import { ProofLinkInterceptor } from './proof-link.interceptor';
 import { TrackedOrderGuard, TrackedRequest } from './tracked-order.guard';
 
 import {
@@ -132,11 +133,10 @@ function proofExt(file: Express.Multer.File): ProofExt {
   return sniffed;
 }
 
-/** PAY-1: long enough to open the receipt, short enough not to outlive the screen. */
-const PROOF_LINK_TTL_SECONDS = 15 * 60;
-
 @ApiTags('Payments')
 @ApiBearerAuth()
+// F-001: every payment row leaves with an expiring receipt link, never the stored address.
+@UseInterceptors(ProofLinkInterceptor)
 @Controller({ path: 'payments', version: '1' })
 export class PaymentController {
   private readonly logger = new Logger(PaymentController.name);
@@ -757,9 +757,9 @@ export class PaymentController {
   /*
    * PAY-1 — the receipt as a link that expires, for staff who may read this payment.
    *
-   * Same shape as delivery's `proof-links` (CA-4-49) and for the same reasons: a signed URL
-   * on every payment read would be minted whether or not anyone looks, and a redirect would
-   * lose the session cookie across origins. Declared before ':id'-only routes resolve.
+   * Same shape as delivery's `proof-links` (CA-4-49): a redirect would lose the session cookie
+   * across origins. Signed by ProofLinkInterceptor like every other row; what this route adds is
+   * null for a receipt with no key to sign. Declared before ':id'-only routes resolve.
    */
   @ApiOkResponse({ type: ProofLinkResponseDto })
   @Get(':id/proof-link')
@@ -770,10 +770,8 @@ export class PaymentController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<{ proofUrl: string | null }> {
     const payment = await this.payments.getForStaff(id, user);
-    const key = payment.proofUrl ? proofKeyFromUrl(payment.proofUrl) : null;
-    return {
-      proofUrl: key ? await this.storage.signedUrl(key, PROOF_LINK_TTL_SECONDS) : null,
-    };
+    const signable = payment.proofUrl !== null && proofKeyFromUrl(payment.proofUrl) !== null;
+    return { proofUrl: signable ? payment.proofUrl : null };
   }
 
   @ApiOkResponse({ type: PaymentResponseDto })

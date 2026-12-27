@@ -55,7 +55,7 @@ describe('PaymentController', () => {
   const storage = {
     put: jest.fn(),
     remove: jest.fn().mockResolvedValue(undefined),
-    signedUrl: jest.fn().mockResolvedValue('https://signed/payment-proof/a.png?X-Amz-Expires=900'),
+    signedUrl: jest.fn(),
   };
   const proofRetention = { purgeOlderThan: jest.fn().mockResolvedValue({ purged: 4 }) };
   const controller = new PaymentController(
@@ -511,13 +511,13 @@ describe('PaymentController', () => {
     const staff = { sub: 'k', role: 'KEPALA_DEPOT', depotId: 'd1' } as never;
     const id = '00000000-0000-4000-8000-0000000000bb';
 
-    it('signs the stored key for 15 minutes', async () => {
+    // ProofLinkInterceptor signs it on the way out (proof-link.interceptor.spec.ts).
+    it('answers the receipt after the depot check', async () => {
       svc.getForStaff.mockResolvedValue({ proofUrl: 'https://cdn/payment-proof/a.png' });
       await expect(controller.proofLink(staff, id)).resolves.toEqual({
-        proofUrl: 'https://signed/payment-proof/a.png?X-Amz-Expires=900',
+        proofUrl: 'https://cdn/payment-proof/a.png',
       });
       expect(svc.getForStaff).toHaveBeenCalledWith(id, staff);
-      expect(storage.signedUrl).toHaveBeenCalledWith('payment-proof/a.png', 900);
     });
 
     it('answers null when there is no receipt to sign', async () => {
@@ -525,7 +525,6 @@ describe('PaymentController', () => {
       await expect(controller.proofLink(staff, id)).resolves.toEqual({ proofUrl: null });
       svc.getForStaff.mockResolvedValue({ proofUrl: 'no-key-here' });
       await expect(controller.proofLink(staff, id)).resolves.toEqual({ proofUrl: null });
-      expect(storage.signedUrl).not.toHaveBeenCalled();
     });
   });
 });

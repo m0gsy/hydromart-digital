@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '@/lib/locale-context';
 
 import { useConfirm } from '@/components/confirm';
@@ -34,6 +34,9 @@ import { assignBody } from '@/lib/dispatch';
 
 const TONE_BADGE = { active: 'brand', done: 'success', cancelled: 'danger' } as const;
 
+/** Below the 10 minutes payment-service promises for a receipt link. */
+const PROOF_LINK_REFRESH_MS = 9 * 60_000;
+
 /** Payment status + staff "confirm received" for cash/transfer/QRIS (settlement). */
 export function PaymentSettle({ order }: { order: Order }) {
   const { t } = useT();
@@ -59,6 +62,15 @@ export function PaymentSettle({ order }: { order: Order }) {
   // A service-relative proof path only resolves against the gateway; rendering it raw is
   // the same bug that broke the QRIS image on the customer's own payment screen.
   const proofSrc = mediaUrl(payment?.proofUrl);
+
+  // F-001: a receipt link lives 10 to 15 minutes. A screen left open longer asks for a new one
+  // before that, so the photo still opens when the operator gets to it.
+  useEffect(() => {
+    if (!proofSrc) return;
+    const timer = setInterval(reload, PROOF_LINK_REFRESH_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `reload` is new on every render
+  }, [proofSrc]);
 
   async function confirm() {
     if (!payment) return;

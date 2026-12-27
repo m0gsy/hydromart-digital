@@ -12,7 +12,7 @@
  * it — and the second half matters as much as the first: "belum diunggah" has to be SAID,
  * not guessed, or the operator is still confirming blind, just with a nicer panel.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { get, post, uploadFile } = vi.hoisted(() => ({
@@ -106,6 +106,26 @@ describe('K2.1b · the operator can see whether there is a receipt at all', () =
       expect(screen.getByAltText(/bukti bayar/i).getAttribute('src')).toContain('bukti.png'),
     );
     expect(screen.queryByText(/belum diunggah/i)).toBeNull();
+  });
+
+  // F-001: the link expires. The photo that failed on a dead one comes back with the next.
+  it('asks for a fresh receipt link on a screen left open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      proofUrl = 'https://cdn/bukti.png?sig=1';
+      const { PaymentSettle } = await import('@/components/dashboard/order-detail');
+      render(<PaymentSettle order={ORDER as never} />, { wrapper });
+      fireEvent.error(await screen.findByAltText(/bukti bayar/i));
+      expect(screen.queryByAltText(/bukti bayar/i)).toBeNull();
+
+      proofUrl = 'https://cdn/bukti.png?sig=2';
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(9 * 60_000);
+      });
+      expect((await screen.findByAltText(/bukti bayar/i)).getAttribute('src')).toContain('sig=2');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   /*
