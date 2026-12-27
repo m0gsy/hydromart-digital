@@ -16,7 +16,7 @@ import {
 
 import { DriverShell } from '@/components/driver/driver-shell';
 import { FaceCapture } from '@/components/hr/face-capture';
-import { PreciseLocationNotice } from '@/components/hr/precise-location-notice';
+import { PreciseLocationNotice, useApproximateOnly } from '@/components/hr/precise-location-notice';
 import { Button, Card, CenterState, LoadError, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -54,6 +54,7 @@ function CheckIn() {
   const { customer } = useAuth();
   const depotId = customer?.assignedDepotId ?? null;
   const battery = useBatteryLevel();
+  const approximate = useApproximateOnly();
   useEffect(() => watchCompass(), []);
 
   // Already on shift? The check-in screen has nothing to do — go to the task list.
@@ -207,6 +208,8 @@ function CheckIn() {
 
   const queued = (queue.data?.items ?? []).filter((d) => QUEUED.includes(d.status)).length;
   const batteryLow = battery != null && battery < 50;
+  // The server checks the position, in the shift check-in: only a shift it took makes this true.
+  const depotCheck = approximate ? 'depotApproximate' : shift === 'sent' ? 'depotVerified' : 'depotUnchecked';
 
   return (
     <div className="flex flex-1 flex-col px-5 py-6">
@@ -226,8 +229,9 @@ function CheckIn() {
         <ChecklistRow
           icon={<MapPinArea size={18} weight="fill" />}
           title={t('courierFix.checkIn.depotPlacement')}
-          subtitle={t('courierFix.checkIn.depotVerified')}
-          ok
+          subtitle={t(`courierFix.checkIn.${depotCheck}`)}
+          // Nothing has looked at the location yet: neither a tick nor a warning.
+          ok={depotCheck === 'depotUnchecked' ? null : depotCheck === 'depotVerified'}
         />
         {/* ponytail: no vehicle record on the courier profile yet — show a neutral "ready"
             state. Wire a real vehicle field (plate + condition) when the profile has one. */}
@@ -323,23 +327,21 @@ function ChecklistRow({
   icon: React.ReactNode;
   title: string;
   subtitle: string;
-  ok: boolean;
+  /** Null: not checked yet. */
+  ok: boolean | null;
   last?: boolean;
 }) {
   return (
     <div className={`flex items-center gap-3 px-4 py-3.5 ${last ? '' : 'border-b border-[color:var(--border)]'}`}>
-      <span className={`flex size-9 items-center justify-center rounded-xl ${ok ? 'bg-brand-50 text-brand-700' : 'bg-amber-50 text-amber-600'}`}>
+      <span className={`flex size-9 items-center justify-center rounded-xl ${ok === false ? 'bg-amber-50 text-amber-600' : 'bg-brand-50 text-brand-700'}`}>
         {icon}
       </span>
       <div className="flex-1">
         <div className="text-sm font-bold">{title}</div>
         <div className="text-xs text-[color:var(--text-muted)]">{subtitle}</div>
       </div>
-      {ok ? (
-        <CheckCircle size={20} weight="fill" className="text-brand-600" />
-      ) : (
-        <WarningCircle size={20} weight="fill" className="text-amber-500" />
-      )}
+      {ok === true && <CheckCircle size={20} weight="fill" className="text-brand-600" />}
+      {ok === false && <WarningCircle size={20} weight="fill" className="text-amber-500" />}
     </div>
   );
 }

@@ -301,6 +301,70 @@ describe('the brake, and the courier the one tap cannot serve', () => {
 });
 
 /*
+ * 2026-12-27: the checklist said "Lokasi terverifikasi" with a tick on every phone, before any
+ * position was read, right above the red text refusing that same phone. The tick is earned now.
+ */
+describe('the depot row of the checklist', () => {
+  const L = idDict.courierFix.checkIn;
+  const phone = (perms: { location: string; coarseLocation: string }) => {
+    (window as unknown as { Capacitor?: unknown }).Capacitor = {
+      Plugins: { Geolocation: { checkPermissions: () => Promise.resolve(perms) } },
+    };
+  };
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'Capacitor');
+  });
+
+  it('claims nothing before the check-in: the location is checked by it', async () => {
+    phone({ location: 'granted', coarseLocation: 'granted' });
+    draw();
+    await screen.findByRole('button', { name: 'capture' });
+    expect(screen.getByText(L.depotUnchecked)).toBeInTheDocument();
+    expect(screen.queryByText(L.depotVerified)).toBeNull();
+  });
+
+  it('warns on a phone that holds only "Perkiraan"', async () => {
+    phone({ location: 'denied', coarseLocation: 'granted' });
+    draw();
+    expect(await screen.findByText(L.depotApproximate)).toBeInTheDocument();
+    expect(screen.queryByText(L.depotVerified)).toBeNull();
+    expect(screen.queryByText(L.depotUnchecked)).toBeNull();
+  });
+
+  it('is verified once the server took the shift, which is what checks it', async () => {
+    runOrQueue.mockImplementation((job: { kind: string }) =>
+      job.kind === 'hrPunch'
+        ? Promise.reject(new ApiError(422, 'Foto tidak terbaca'))
+        : Promise.resolve({ outcome: 'sent', result: {} }),
+    );
+    const user = userEvent.setup();
+    draw();
+    await user.click(await screen.findByRole('button', { name: 'capture' }));
+    expect(await screen.findByText(L.depotVerified)).toBeInTheDocument();
+    expect(screen.queryByText(L.depotUnchecked)).toBeNull();
+  });
+
+  it('is not verified by a check-in the server refused', async () => {
+    runOrQueue.mockRejectedValue(new ApiError(422, 'Kamu 1391 m dari depot.'));
+    const user = userEvent.setup();
+    draw();
+    await user.click(await screen.findByRole('button', { name: 'capture' }));
+    expect(await screen.findByText('Kamu 1391 m dari depot.')).toBeInTheDocument();
+    expect(screen.queryByText(L.depotVerified)).toBeNull();
+  });
+
+  it('is not verified by a check-in still waiting on the phone', async () => {
+    runOrQueue.mockResolvedValue({ outcome: 'queued' });
+    const user = userEvent.setup();
+    draw();
+    await user.click(await screen.findByRole('button', { name: 'capture' }));
+    expect(await screen.findByText(C.queuedOffline)).toBeInTheDocument();
+    expect(screen.queryByText(L.depotVerified)).toBeNull();
+    expect(screen.getByText(L.depotUnchecked)).toBeInTheDocument();
+  });
+});
+
+/*
  * 2026-11-25: Muhammad Rouf stood in Depot Jatibening and was refused at "1391 m" — his phone held
  * only "Perkiraan". The screen says so before he taps, and the tap itself is never held back by
  * it: whether such a fix is good enough is the server's call.

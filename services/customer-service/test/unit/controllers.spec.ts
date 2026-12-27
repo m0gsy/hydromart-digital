@@ -207,7 +207,7 @@ describe('InternalController', () => {
   const imports = { resolveByPhone: jest.fn() };
   const resellers = { pricingFor: jest.fn(), applyScheduled: jest.fn() };
   const resellerRows = { findById: jest.fn().mockResolvedValue(null) };
-  const storage = { remove: jest.fn().mockResolvedValue(undefined) };
+  const storage = { remove: jest.fn().mockResolvedValue(undefined), signedUrl: jest.fn() };
   const c = new InternalController(
     svc as never,
     imports as never,
@@ -337,6 +337,22 @@ describe('InternalController', () => {
     pdp.exportFor.mockResolvedValue({ profile: {}, addresses: [] });
     expect(await c.pdpExport('c1')).toEqual({ profile: {}, addresses: [] });
     expect(pdp.exportFor).toHaveBeenCalledWith('c1');
+  });
+  // F-001: the folder is closed, so the export carries a link that opens for the 7 days it is valid.
+  it('pdpExport signs the agen photo, and leaves an agen without one alone', async () => {
+    storage.signedUrl.mockResolvedValueOnce('https://signed/resellers/ktp.jpg');
+    pdp.exportFor.mockResolvedValue({
+      profile: {},
+      reseller: { note: 'n', photoUrl: 'https://b/x/resellers/ktp.jpg' },
+    });
+    expect(await c.pdpExport('c1')).toEqual({
+      profile: {},
+      reseller: { note: 'n', photoUrl: 'https://signed/resellers/ktp.jpg' },
+    });
+    expect(storage.signedUrl).toHaveBeenCalledWith('resellers/ktp.jpg', 604_800);
+
+    pdp.exportFor.mockResolvedValue({ profile: {}, reseller: { note: 'n', photoUrl: null } });
+    expect(await c.pdpExport('c1')).toEqual({ profile: {}, reseller: { note: 'n', photoUrl: null } });
   });
   it('pdpAnonymise forwards the customerId from the body', async () => {
     pdp.anonymise.mockResolvedValue(undefined);

@@ -6,6 +6,7 @@
  * the phone comes back from Settings switched to "Tepat".
  */
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PreciseLocationNotice } from '@/components/hr/precise-location-notice';
@@ -17,12 +18,12 @@ const N = idDict.hrFix.preciseLocation;
 type Perms = { location?: string; coarseLocation?: string };
 
 /** A native shell whose location permission reads as `perms`; records reads and requests. */
-function shell(initial: Perms) {
+function shell(initial: Perms, open = vi.fn(() => Promise.resolve())) {
   let perms = initial;
   const checkPermissions = vi.fn(() => Promise.resolve(perms));
   const requestPermissions = vi.fn(() => Promise.resolve(perms));
   (window as unknown as { Capacitor?: unknown }).Capacitor = {
-    Plugins: { Geolocation: { checkPermissions, requestPermissions } },
+    Plugins: { Geolocation: { checkPermissions, requestPermissions }, AppSettings: { open } },
   };
   return {
     set: (next: Perms) => {
@@ -30,6 +31,7 @@ function shell(initial: Perms) {
     },
     checkPermissions,
     requestPermissions,
+    open,
   };
 }
 
@@ -97,6 +99,30 @@ describe('PreciseLocationNotice', () => {
     draw();
     await screen.findByRole('status');
     expect(s.requestPermissions).not.toHaveBeenCalled();
+  });
+
+  // 2026-12-27: three phones at one depot were stuck here with orders waiting. Android had stopped
+  // asking, and the way out was a path through Settings to read, remember and find.
+  it('opens this app’s own page in the phone’s Settings, and asks for nothing', async () => {
+    const s = shell({ location: 'denied', coarseLocation: 'granted' });
+    draw();
+    await userEvent.click(await screen.findByRole('button', { name: N.openSettings }));
+    expect(s.open).toHaveBeenCalledTimes(1);
+    expect(s.requestPermissions).not.toHaveBeenCalled();
+    // Still true until the switch is made, so it still says so.
+    expect(screen.getByRole('status')).toHaveTextContent(N.title);
+  });
+
+  it('keeps the written path on screen when the phone cannot open that page', async () => {
+    const s = shell(
+      { location: 'denied', coarseLocation: 'granted' },
+      vi.fn(() => Promise.reject(new Error('no settings page'))),
+    );
+    draw();
+    await userEvent.click(await screen.findByRole('button', { name: N.openSettings }));
+    await settle();
+    expect(s.open).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Hydromart Ops');
   });
 
   it('goes away when the person comes back from Settings with "Tepat" on', async () => {

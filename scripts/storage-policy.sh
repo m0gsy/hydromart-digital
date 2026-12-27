@@ -8,10 +8,12 @@
 #   GET https://nos.jkt-1.neo.id/hydromart-facer?list-type=2    -> 403   correct
 #
 # hydromart-pod is now PRIVATE (27 Nov 2026): every reader uses presigned links, so this run
-# DELETES its public-read policy and proves an anonymous GET is refused. products stays public-read.
+# DELETES its public-read policy and proves an anonymous GET is refused.
+# hydromart-products is public per FOLDER (F-001, 27 Dec 2026): products/, promotions/ and qris/ are
+# served to anyone; avatars/, resellers/ and payment-proof/ in the same bucket are closed and proven so.
 # hydromart-facer (employee face photos) runs in the same private mode: the verifier refuses public mode there.
 #
-# Serving an object to whoever holds its URL is the intent (products). Handing a stranger the INDEX of
+# Serving a catalog image to whoever holds its URL is the intent. Handing a stranger the INDEX of
 # every proof-of-delivery photo is not — with the list, the URLs stop being secrets. The same
 # run also brings each bucket's lifecycle up to date (evidence expiry + NoncurrentVersionExpiration
 # — see verify-object-storage.mjs), which is why this is worth re-running whenever the rules change,
@@ -107,8 +109,8 @@ for bucket in $BUCKETS; do
     continue
   fi
 
-  # The verifier does the work AND the proof: policy → ACL private → probe object → public
-  # GET → anonymous LIST must not be 200. It exits non-zero if the index is still readable.
+  # The verifier does the work AND the proof: policy → ACL private → one probe object per folder,
+  # asked for as a stranger → anonymous LIST must not be 200. Any of them failing exits non-zero.
   #
   # Each bucket runs as its OWN process. A loop that ran them in one `&&` chain would stop
   # at the first failure and leave the rest unexamined, which is how a second open bucket
@@ -116,7 +118,17 @@ for bucket in $BUCKETS; do
   # hydromart-pod and hydromart-facer are PRIVATE (presigned links only): policy deleted, anonymous GET must be 401/403.
   private=""
   case "$bucket" in hydromart-pod|hydromart-facer) private=1 ;; esac
+  # auth-, customer- and payment-service sign the links to the closed folders with the AUTH key, so
+  # that key is what must still read them. ponytail: a CUSTOMER_/PAYMENT_ key of its own is not
+  # tried; prod sets neither. Another bucket for AUTH means those folders are not in this one.
+  reader_key="" reader_secret=""
+  if [ "$bucket" = hydromart-products ] && [ "${AUTH_STORAGE_S3_BUCKET:-}" = "$bucket" ]; then
+    reader_key="${AUTH_STORAGE_S3_ACCESS_KEY_ID:-}"
+    reader_secret="${AUTH_STORAGE_S3_SECRET_ACCESS_KEY:-}"
+  fi
   if STORAGE_PRIVATE="$private" \
+     STORAGE_READER_ACCESS_KEY_ID="$reader_key" \
+     STORAGE_READER_SECRET_ACCESS_KEY="$reader_secret" \
      STORAGE_S3_ENDPOINT="$endpoint" \
      STORAGE_S3_REGION="$region" \
      STORAGE_S3_ACCESS_KEY_ID="$key" \
@@ -137,4 +149,4 @@ if [ "$failed" -gt 0 ]; then
   echo "private in the provider console; a missing/drifted credential needs .env fixed first."
   exit 1
 fi
-echo "every bucket serves objects and refuses its index."
+echo "every bucket serves only its public folders and refuses its index."

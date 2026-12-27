@@ -224,4 +224,17 @@ if (unjustified.length) {
   process.exit(1);
 }
 
+// A plugin can also narrow a permission we need. The thermal-printer plugin limits FINE to
+// Android 11, and the merger put that on our own line: this name-only audit said OK (seen in the
+// 1.14.0 and 1.24.0 bundles) while no phone on Android 12+ could give Ops a precise position.
+// Only the merged manifest counts: the plugin's own file keeps its limit.
+if (argument) {
+  const xml = readFileSync(files[0], 'utf8');
+  const fine = xml.match(/<uses-permission[^>]*"android\.permission\.ACCESS_FINE_LOCATION"[^>]*>/g) ?? [];
+  if (fine.length !== 1 || fine[0].includes('maxSdkVersion')) {
+    console.error(`\nACCESS_FINE_LOCATION must be declared once, with no maxSdkVersion. Found: ${fine.join(' ') || 'none'}`);
+    process.exit(1);
+  }
+}
+
 console.log(`\n${names.length} permissions, all justified.`);

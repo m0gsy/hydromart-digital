@@ -1,22 +1,24 @@
-// Verify (and make public) an S3-compatible bucket for Hydromart uploads.
+// Verify an S3-compatible bucket for Hydromart uploads and set who may read it.
 // Primary target: BiznetGio NEO (Ceph RGW). Also works for Cloudflare R2 / MinIO.
 //
 // Usage (fill your real access key + secret — do NOT commit them):
 //   STORAGE_S3_ENDPOINT=https://nos.jkt-1.neo.id \
 //   STORAGE_S3_REGION=jkt-1 \
-//   STORAGE_S3_BUCKET=hydromart-pod \
+//   STORAGE_S3_BUCKET=hydromart-products \
 //   STORAGE_S3_ACCESS_KEY_ID=xxxx \
 //   STORAGE_S3_SECRET_ACCESS_KEY=xxxx \
-//   STORAGE_PUBLIC_BASE_URL=https://nos.jkt-1.neo.id/hydromart-pod \
+//   STORAGE_PUBLIC_BASE_URL=https://nos.jkt-1.neo.id/hydromart-products \
 //   node scripts/verify-object-storage.mjs
 //
-// STORAGE_PROBE_PREFIX (default `probe`) picks the prefix to prove, e.g. `resellers` for
-// the agen registration photos customer-service writes.
+// It: opens PUBLIC_PREFIXES to anonymous reads and nothing else, forces the bucket ACL back to
+// `private`, sets a UU PDP lifecycle rule (expire pod/* after POD_RETENTION_DAYS, default 365),
+// then proves it with one probe file per folder: a public one is served to a stranger, a
+// personal one (PERSONAL_PREFIXES) is refused to a stranger and still read with credentials.
+// Last, it PROVES that an anonymous client cannot LIST the bucket. Exit 0 = storage is ready.
 //
-// It: sets a public-read bucket policy, forces the bucket ACL back to `private`, sets a
-// UU PDP lifecycle rule (expire pod/* after POD_RETENTION_DAYS, default 365), PutObjects a
-// probe file, GETs the returned public URL and checks the bytes round-trip, and finally
-// PROVES that an anonymous client cannot LIST the bucket. Exit 0 = storage is ready.
+// STORAGE_READER_ACCESS_KEY_ID / STORAGE_READER_SECRET_ACCESS_KEY: the key the services sign links
+// to the personal folders with, when it is not the bucket's own. While everything was public a key
+// without read rights went unnoticed; behind the closed folders its links would answer 403.
 //
 // STORAGE_PRIVATE=1 is the mode for a bucket that must NOT serve anonymous reads (PRIVATE_BUCKETS
 // below: hydromart-pod, read through presigned links since 27 Nov 2026). It deletes the bucket
@@ -31,7 +33,7 @@
 //
 // The policy below was never the problem — it grants `s3:GetObject` and nothing else. What
 // enables listing on Ceph RGW is a bucket ACL granting READ to AllUsers, which a canned
-// `public-read` sets and which no policy edit removes. Serving an object to whoever holds
+// `public-read` sets and which no policy edit removes. Serving a catalog image to whoever holds
 // its URL is the intent; handing over the index of every proof-of-delivery photo is not.
 
 import { randomUUID } from 'node:crypto';
@@ -89,6 +91,12 @@ if (!privateMode && PRIVATE_BUCKETS.includes(bucket)) {
   process.exit(1);
 }
 
+// F-001: hydromart-products also holds profile photos, agen registration photos (often a KTP) and
+// transfer receipts. This is the list of what a stranger may open; a folder that is not on it is
+// closed, a new one included. PERSONAL_PREFIXES only names the ones worth proving closed.
+const PUBLIC_PREFIXES = ['products', 'promotions', 'qris'];
+const PERSONAL_PREFIXES = ['avatars', 'resellers', 'payment-proof'];
+
 const publicReadPolicy = {
   Version: '2012-10-17',
   Statement: [
@@ -96,10 +104,81 @@ const publicReadPolicy = {
       Effect: 'Allow',
       Principal: { AWS: ['*'] },
       Action: ['s3:GetObject'],
-      Resource: [`arn:aws:s3:::${bucket}/*`],
+      Resource: PUBLIC_PREFIXES.map((prefix) => `arn:aws:s3:::${bucket}/${prefix}/*`),
     },
   ],
 };
+
+const readerKey = process.env.STORAGE_READER_ACCESS_KEY_ID;
+const reader = readerKey
+  ? new S3Client({
+      region,
+      endpoint,
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: readerKey,
+        secretAccessKey: env('STORAGE_READER_SECRET_ACCESS_KEY'),
+      },
+    })
+  : client;
+
+/**
+ * One probe object under `prefix`, read back as a stranger and, for a closed folder, with the
+ * services' credentials. Only 401/403 prove "closed": 404, a 5xx or a network error prove nothing.
+ * Returns whether it held; the probe is deleted either way, and a refused delete only warns.
+ */
+async function prove(prefix, open) {
+  const key = `${prefix}/${randomUUID()}.txt`;
+  const url = `${publicBase}/${key}`;
+  const body = Buffer.from(`hydromart-storage-probe ${key}`);
+  const fail = (why) => {
+    console.error(`✗ ${why}`);
+    return false;
+  };
+  await client.send(
+    new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'text/plain' }),
+  );
+  try {
+    const anon = await fetch(url);
+    const got = Buffer.from(await anon.arrayBuffer());
+    if (open) {
+      if (anon.status !== 200) {
+        return fail(
+          `public GET ${url} -> ${anon.status} (folder not public, or STORAGE_PUBLIC_BASE_URL wrong)`,
+        );
+      }
+      if (!got.equals(body)) return fail(`public GET ${url} -> 200 but bytes differ`);
+      console.log(`✓ public GET ${url} -> 200, bytes match`);
+      return true;
+    }
+    if (anon.status === 200) {
+      return fail(`anonymous GET ${url} -> 200 — the folder is still publicly readable.`);
+    }
+    if (anon.status !== 401 && anon.status !== 403) {
+      return fail(`anonymous GET ${url} -> ${anon.status}: private NOT proven (expected 401/403).`);
+    }
+    console.log(`✓ anonymous GET ${url} -> ${anon.status}, objects need a signed link`);
+    try {
+      const back = await reader.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (!Buffer.from(await back.Body.transformToByteArray()).equals(body)) {
+        return fail(`credentialed GET ${bucket}/${key} -> bytes differ`);
+      }
+    } catch (e) {
+      return fail(
+        `credentialed GET ${bucket}/${key} -> ${e.name}: links signed by the services will not open`,
+      );
+    }
+    console.log(`✓ credentialed GET ${bucket}/${key} -> bytes match`);
+    return true;
+  } finally {
+    try {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      console.log(`✓ probe object ${bucket}/${key} deleted`);
+    } catch (e) {
+      console.warn(`! could not delete probe object ${bucket}/${key} (${e.name}); remove it by hand`);
+    }
+  }
+}
 
 async function main() {
   if (privateMode) {
@@ -116,15 +195,15 @@ async function main() {
       }
     }
   } else {
-    // 1) Make the bucket serve objects publicly (R2: skip — set public via dashboard).
+    // 1) Open the public folders, and only those (R2: skip — set public via dashboard).
     try {
       await client.send(
         new PutBucketPolicyCommand({ Bucket: bucket, Policy: JSON.stringify(publicReadPolicy) }),
       );
-      console.log('✓ public-read bucket policy set');
+      console.log(`✓ bucket policy set: public read on ${PUBLIC_PREFIXES.join('/, ')}/ only`);
     } catch (e) {
       console.warn(
-        `! could not set bucket policy (${e.name}); set public access in the console instead`,
+        `! could not set bucket policy (${e.name}); set public access in the console instead — the proofs below decide`,
       );
     }
   }
@@ -137,7 +216,7 @@ async function main() {
     console.log(
       privateMode
         ? '✓ bucket ACL forced to private'
-        : '✓ bucket ACL forced to private (objects stay readable via the policy)',
+        : '✓ bucket ACL forced to private (public folders stay readable via the policy)',
     );
   } catch (e) {
     console.warn(`! could not set bucket ACL (${e.name}); set it to private in the console`);
@@ -164,59 +243,16 @@ async function main() {
     );
   }
 
-  // 2) Upload a probe object (mirrors the adapter's key shape / content-type).
-  //
-  // The prefix is settable because "the bucket is public" and "the prefix my adapter
-  // writes to is public" are not the same claim once a bucket is shared: agen photos go
-  // under resellers/, avatars under avatars/, proofs under pod/. Probing the prefix the
-  // adapter will actually use is what makes this a check rather than an assumption.
-  const prefix = (process.env.STORAGE_PROBE_PREFIX || 'probe').replace(/^\/+|\/+$/g, '');
-  const key = `${prefix}/${randomUUID()}.txt`;
-  const body = Buffer.from(`hydromart-storage-probe ${key}`);
-  await client.send(
-    new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'text/plain' }),
-  );
-  console.log(`✓ PutObject ${bucket}/${key}`);
-
-  const url = `${publicBase}/${key}`;
-  if (privateMode) {
-    // 3) Private: the credentials read it back, and a stranger is refused. Only 401/403 prove
-    // "private": 404, a 5xx or a network error prove nothing, so they fail as "not proven".
-    const back = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-    if (!Buffer.from(await back.Body.transformToByteArray()).equals(body)) {
-      console.error(`✗ credentialed GET ${bucket}/${key} -> bytes differ`);
-      process.exit(1);
-    }
-    console.log(`✓ credentialed GET ${bucket}/${key} -> bytes match`);
-    const anon = await fetch(url);
-    await anon.arrayBuffer();
-    if (anon.status === 200) {
-      console.error(`✗ anonymous GET ${url} -> 200 — the bucket is still publicly readable.`);
-      process.exit(1);
-    }
-    if (anon.status !== 401 && anon.status !== 403) {
-      console.error(`✗ anonymous GET ${url} -> ${anon.status}: private NOT proven (expected 401/403).`);
-      process.exit(1);
-    }
-    console.log(`✓ anonymous GET ${url} -> ${anon.status}, objects need a signed link`);
-  } else {
-  // 3) Fetch it through the public URL exactly as clients will.
-  const res = await fetch(url);
-  const got = Buffer.from(await res.arrayBuffer());
-  if (res.status !== 200) {
-    console.error(
-      `✗ public GET ${url} -> ${res.status} (bucket not public, or STORAGE_PUBLIC_BASE_URL wrong)`,
-    );
-    process.exit(1);
-  }
-  if (!got.equals(body)) {
-    console.error(`✗ public GET ${url} -> 200 but bytes differ`);
-    process.exit(1);
-  }
-  console.log(`✓ public GET ${url} -> 200, bytes match`);
-  }
+  // 2) One probe per folder. "The bucket is public" and "the folder this adapter writes to is
+  // public" are not the same claim once a bucket is shared, so every folder is asked by name.
+  const expected = privateMode
+    ? [['probe', false]]
+    : [...PUBLIC_PREFIXES.map((p) => [p, true]), ...PERSONAL_PREFIXES.map((p) => [p, false])];
+  let held = true;
+  for (const [prefix, open] of expected) held = (await prove(prefix, open)) && held;
+  if (!held) process.exit(1);
   /*
-   * 4) The half that "public bucket" quietly costs you: anyone holding an object's URL may
+   * 3) The half that "public bucket" quietly costs you: anyone holding an object's URL may
    *    read THAT OBJECT — nobody may read the INDEX. Proved, not assumed, and exactly as a
    *    stranger would: no credentials on this request at all.
    *
@@ -235,14 +271,6 @@ async function main() {
     process.exit(1);
   }
   console.log(`✓ anonymous LIST ${publicBase} -> ${listRes.status}, the index stays private`);
-  // 5) Clean up the probe. Best effort: the proof above is already decided, so a failed delete
-  // (e.g. a key without delete rights) is one warning and never changes the exit code.
-  try {
-    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
-    console.log(`✓ probe object ${bucket}/${key} deleted`);
-  } catch (e) {
-    console.warn(`! could not delete probe object ${bucket}/${key} (${e.name}); remove it by hand`);
-  }
   console.log('\nStorage READY. Set STORAGE_DRIVER=s3 with these values in the service env.');
 }
 

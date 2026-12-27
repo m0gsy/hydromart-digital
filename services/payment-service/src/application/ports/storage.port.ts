@@ -11,9 +11,9 @@ export interface StoragePutResult {
    * The object's stable identifier, `${STORAGE_PUBLIC_BASE_URL}/<key>`.
    *
    * PAY-1: it used to be a live link because the bucket served `payment-proof/*` to anyone —
-   * a photo of somebody's banking app, name, account number and balance. The bucket is
-   * private now (same recipe as delivery CA-4-49); the string stays what every row holds and
-   * nothing renders it. Reads go through `signedUrl`.
+   * a photo of somebody's banking app, name, account number and balance. The folder is
+   * private now (F-001); the string stays what every row holds, and ProofLinkInterceptor swaps
+   * it for a `signedUrl` in every response.
    */
   url: string;
   /** Storage key, e.g. 'payment-proof/<uuid>.jpg'. */

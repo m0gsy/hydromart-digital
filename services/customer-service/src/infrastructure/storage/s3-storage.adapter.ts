@@ -19,8 +19,8 @@ import {
 /**
  * Production storage: S3-compatible object storage, the same adapter depot/auth-service
  * bind. Primary target is BiznetGio NEO (Ceph RGW); path-style addressing keeps it working
- * against MinIO/R2 too. The bucket must serve `resellers/*` publicly — the ops console
- * renders the photo straight off the stored URL.
+ * against MinIO/R2 too. The bucket must NOT serve `resellers/*` publicly (F-001): the photo is
+ * often a KTP, and the consoles receive a `signedUrl` minted per response.
  */
 @Injectable()
 export class S3StorageAdapter implements StoragePort {

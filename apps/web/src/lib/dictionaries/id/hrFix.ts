@@ -2529,6 +2529,7 @@ export const hrFix = {
     body:
       'Lokasi seperti ini bisa meleset beberapa kilometer, jadi kehadiranmu di depot tidak terbukti dan check-in shift akan ditolak. ' +
       'Ubah ke "Tepat": Setelan HP → Aplikasi → Hydromart Ops → Izin → Lokasi → nyalakan "Gunakan lokasi akurat".',
+    openSettings: 'Buka Setelan aplikasi',
   },
   nav: {
     hqConsole: 'Konsol HQ',
