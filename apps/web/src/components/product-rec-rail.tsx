@@ -108,6 +108,8 @@ function RailCard({ item, product }: { item: Recommendation; product?: Product }
           <RemoteImage
             src={imageUrl}
             alt={name}
+            width={320}
+            height={320}
             className="h-full w-full object-cover"
             fallback={<Drop size={56} weight="thin" className="text-brand-300" />}
           />
@@ -193,7 +195,7 @@ export function ProductRecRail({
         action={
           <Link
             href="/products"
-            className="flex min-h-11 shrink-0 items-center gap-1 text-sm font-bold text-brand-600 hover:text-brand-700"
+            className="flex min-h-11 shrink-0 items-center gap-1 text-sm font-bold text-brand-800 hover:text-brand-600"
           >
             {t('home.rail.viewAll')}
             <ArrowRight size={15} />

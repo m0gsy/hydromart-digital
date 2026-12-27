@@ -103,7 +103,7 @@ export function OnboardingTour() {
         <button
           type="button"
           onClick={() => (last ? dismiss() : setStep((s) => s + 1))}
-          className="flex h-[52px] items-center justify-center gap-2 rounded-[14px] bg-brand-600 text-[15px] font-extrabold text-on-brand transition-colors hover:bg-brand-800"
+          className="flex h-[52px] items-center justify-center gap-2 rounded-[14px] bg-[color:var(--brand-pill)] text-[15px] font-extrabold text-on-brand transition-colors hover:bg-brand-800"
         >
           {last ? t('onboarding.start') : t('onboarding.next')}
           {!last && <ArrowRight size={16} weight="bold" />}
