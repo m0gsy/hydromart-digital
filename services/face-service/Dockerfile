@@ -8,7 +8,7 @@
 # own runtime, and the compose healthcheck that will run it can be `node -e fetch(...)`, so
 # there is no curl to install either.
 
-FROM node:22.24.0-bookworm-slim AS builder
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS builder
 # The onnxruntime-node install script fetches GPU builds for linux x64; this is a CPU engine.
 ENV ONNXRUNTIME_NODE_INSTALL=skip
 WORKDIR /app
@@ -52,7 +52,7 @@ RUN npm prune --omit=dev \
      esac \
   && mkdir -p /app/services/face-service/node_modules
 
-FROM node:22.24.0-bookworm-slim AS runtime
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # Debian security fixes this tag (debian 12.15; rebuilt 2026-12-09, measured 2026-12-18) does not carry yet, so the

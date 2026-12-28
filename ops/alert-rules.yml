@@ -367,3 +367,50 @@ groups:
             (RATE_LIMIT_OTP_MAX, 20 an hour) and the per-number cap (OTP_DAILY_MAX_PER_NUMBER, 30 a day)
             each stay quiet. Check the Zenziva balance, and the auth log for "OTP daily cap reached".
             docs/RUNBOOK_INCIDENTS.md#otpsmsvolumehigh.
+
+  # F-016: everything above watches for a broken service. These three watch for somebody working
+  # against a healthy one. Each limit is set from 14 days of production, read on 2026-12-28; move it
+  # when the business does, and write the new number down here.
+  - name: hydromart-abuse
+    rules:
+      - alert: OtpFailuresHigh
+        # Highest 15 minutes in 14 days: fewer than 5. One number allows 5 wrong codes, so 30 is
+        # several numbers being guessed at, not somebody mistyping.
+        expr: |
+          sum by (service) (increase(http_request_duration_seconds_count{service="auth-service", method="POST", route="/api/v1/auth/otp/verify", status=~"4.."}[15m])) > 30
+        for: 0m
+        labels: { severity: warning }
+        annotations:
+          summary: 'More than 30 refused OTP codes in 15 minutes'
+          description: >-
+            {{ $value | printf "%.0f" }} code checks were refused in the last 15 minutes. A real morning has a
+            handful. Somebody may be guessing codes over many numbers.
+            docs/RUNBOOK_INCIDENTS.md#otpfailureshigh--accessrefusedhigh--personaldatareadshigh.
+
+      - alert: AccessRefusedHigh
+        # Highest 15 minutes in 14 days: 93 at the gateway, 33 at any other service.
+        expr: |
+          sum by (service) (increase(http_request_duration_seconds_count{status=~"401|403|429"}[15m])) > 300
+        for: 0m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.service }} refused more than 300 requests in 15 minutes'
+          description: >-
+            {{ $labels.service }} answered 401, 403 or 429 {{ $value | printf "%.0f" }} times in the last 15 minutes,
+            against 93 in the busiest quarter hour measured. A release that broke a permission does this too.
+            docs/RUNBOOK_INCIDENTS.md#otpfailureshigh--accessrefusedhigh--personaldatareadshigh.
+
+      - alert: PersonalDataReadsHigh
+        # Successful reads, the ones no refusal counter sees: lists and records of customers,
+        # resellers and staff. Highest hour in 14 days: about 10. Service-to-service reads
+        # (/internal/) and a person reading their own record (/me) are not counted.
+        expr: |
+          sum by (service) (increase(http_request_duration_seconds_count{service!="gateway-service", method="GET", status=~"2..", route=~"/api/v1/(auth/)?(customers|employees|staff|resellers)(/.*)?", route!~".*/(internal/.*|me)"}[1h])) > 300
+        for: 0m
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $labels.service }} served more than 300 customer or staff records in an hour'
+          description: >-
+            {{ $labels.service }} answered {{ $value | printf "%.0f" }} reads of customer, reseller or staff records in the
+            last hour. An account that pages through everybody looks like this.
+            docs/RUNBOOK_INCIDENTS.md#otpfailureshigh--accessrefusedhigh--personaldatareadshigh.

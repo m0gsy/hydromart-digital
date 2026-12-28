@@ -251,9 +251,10 @@ function worse(current, next) {
 
 /* ---------------------------------------------------------------------- L2.2 */
 /*
- * The storage key that leaked. Code cannot see a key's age, and the provider does not tell
- * us: the only record that a rotation happened is the ledger a human writes at the bottom of
- * docs/RUNBOOK_SECRET_ROTATION.md. That table IS the instrument, so this reads it.
+ * The storage key. Code cannot see a key's age, and the provider does not tell us: the only
+ * record that a rotation happened is the ledger a human writes. That table IS the instrument, so
+ * this reads it. It is kept OUTSIDE this public repo (F-011): ROTATION_RUNBOOK names the file, and
+ * without it the answer is UNKNOWN, because docs/RUNBOOK_SECRET_ROTATION.md holds only the procedure.
  *
  * Two independent halves, because either alone lies:
  *   the ledger row  — was it ever rotated, and was the OLD key revoked. A new key living
@@ -278,7 +279,7 @@ function worse(current, next) {
     /*
      * The ledger row for the S3 key. Two things matter about how it is found.
      *
-     * The runbook holds TWO tables that both have a row for the S3 key: the recommended
+     * The runbook held TWO tables that both have a row for the S3 key: the recommended
      * schedule near the top ("90 hari, dan sekarang") and the rotation record at the bottom
      * ("_(belum pernah — L2.2)_"). The first version of this took the first match and read
      * the SCHEDULE row — it reached the right verdict for the wrong reason, which is the
@@ -302,9 +303,9 @@ function worse(current, next) {
     if (!row) {
       verdict = 'UNKNOWN';
       lines.push(
-        `no ledger row for the S3 key in ${RUNBOOK}. The row was there when this gate was`,
-        'written; if the table was restructured, teach this check the new shape — a missing',
-        'row must never read as "rotated".',
+        `no ledger row for the S3 key in ${RUNBOOK}. The ledger is kept outside this repo:`,
+        'pass its path in ROTATION_RUNBOOK. If the table was restructured, teach this check the',
+        'new shape; a missing row must never read as "rotated".',
       );
     } else {
       const cells = row.split('|').map((c) => c.trim());
@@ -314,7 +315,7 @@ function worse(current, next) {
         `ledger: rotated=${rotated || '(blank)'} · old key revoked=${revoked || '(blank)'}`,
       );
       if (never(rotated)) {
-        lines.push('never rotated. The key that leaked in conversation is still a valid key.');
+        lines.push('never rotated, so every copy of the key ever made is still a valid key.');
         // Anchored, not a substring search. `/ya/` matched the middle of "besok saya cabut" —
         // "I'll revoke it tomorrow" read as "revoked", which is the one sentence in this table
         // whose opposite meaning matters.

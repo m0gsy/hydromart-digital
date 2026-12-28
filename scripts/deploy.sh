@@ -893,6 +893,14 @@ if registry_mode; then
     sleep 30
     image_wait=$((image_wait + 30))
   done
+  # F-012: they exist, and now: did our own workflow build them? Nothing has been started yet.
+  if ! bash scripts/image-signature.sh release "$NEW_SHA"; then
+    log "!! an image for $NEW_SHA is not signed by our Images workflow, or the signature could not be checked"
+    log "   restoring the tree to $PREV_SHA; the running stack was not touched"
+    git reset --hard "$PREV_SHA"
+    alert "deploy aborted: image signatures for $NEW_SHA did not verify (stack still serving $PREV_SHA)"
+    exit 1
+  fi
   # The images for this commit exist and are local now, so record the tag where a bare
   # `docker compose` can find it. Written AFTER the pull, never before: a tag in .env that
   # names images nobody has is worse than no tag at all.
