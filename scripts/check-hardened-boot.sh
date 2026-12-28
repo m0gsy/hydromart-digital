@@ -107,8 +107,9 @@ if has clamav; then
     const pdf = (inside) => Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Names << /EmbeddedFiles << /Names [(a.com) 2 0 R] >> >> >>\nendobj\n2 0 obj\n<< /Type /Filespec /F (a.com) /EF << /F 3 0 R >> >>\nendobj\n3 0 obj\n<< /Type /EmbeddedFile /Length ${inside.length} >>\nstream\n${inside}\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n`, "latin1");
     const ask = (body) => clamdFinds(process.argv[1], 3310, body, 60000).then((found) => (found ? "found" : "clean"), (e) => e.message);
     console.log(await ask(pdf("nothing")), await ask(Buffer.from(eicar)), await ask(pdf(eicar)), await ask(Buffer.alloc(13 * 1024 * 1024)));
-  ' "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${DC[@]}" ps -q clamav)")" 2>&1 || true)"
+  ' "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${DC[@]}" ps -q clamav)")" || true)"
   case "$scanned" in
+    'clean found found clean' | 'clean found found found') bad 'clamd judged a file over StreamMaxLength, which it can only have read in part' ;;
     'clean found found '*) ok "clamd passes a clean PDF, and finds EICAR on its own and inside a PDF (13 MB: ${scanned#clean found found })" ;;
     *) bad "clamd answered: $scanned" ;;
   esac

@@ -7,9 +7,13 @@ const CHUNK = 64 * 1024;
  * clean file. Rejects when there is no clear answer: no connection, a timeout, an ERROR reply, or a
  * connection that closes early. Only "OK" is clean.
  *
+ * clamd answers nobody while it loads new signatures, about half a minute a few times a week, so the wait
+ * is longer than that. It is shorter than the minute the web gives an upload (FILE_TIMEOUT_MS), so that the
+ * person reads our answer and not the browser's.
+ *
  * Node modules only, so scripts/check-hardened-boot.sh can run this very file against the real clamd.
  */
-export function clamdFinds(host: string, port: number, body: Buffer, timeoutMs = 30_000): Promise<string | null> {
+export function clamdFinds(host: string, port: number, body: Buffer, timeoutMs = 45_000): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const socket = connect({ host, port });
     let reply = '';

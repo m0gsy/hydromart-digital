@@ -30,6 +30,9 @@ export class ClamdFileScanAdapter implements FileScanPort {
       if (found.startsWith('Heuristics.Encrypted')) {
         throw new BadRequestException('File ini memakai kata sandi sehingga tidak bisa diperiksa. Hapus kata sandinya, lalu unggah lagi.');
       }
+      if (found.startsWith('Heuristics.Limits')) {
+        throw new BadRequestException('Isi file ini terlalu rumit untuk diperiksa. Simpan ulang sebagai PDF biasa, lalu unggah lagi.');
+      }
       throw new BadRequestException('File ditolak karena terdeteksi mengandung program berbahaya. Periksa komputer atau ponsel asalnya.');
     }
   }

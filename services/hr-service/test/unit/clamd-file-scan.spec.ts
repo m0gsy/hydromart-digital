@@ -73,11 +73,14 @@ describe('clamd (F-027)', () => {
     expect((error as Error).message).toMatch(/program berbahaya/);
   });
 
-  it('says so when the file could not be opened because it asks for a password', async () => {
-    await start((_body, socket) => socket.end('stream: Heuristics.Encrypted.PDF FOUND\0'));
+  it.each([
+    ['asks for a password', 'Heuristics.Encrypted.PDF', /kata sandi/],
+    ['holds more than clamd reads', 'Heuristics.Limits.Exceeded.MaxFiles', /terlalu rumit/],
+  ])('refuses a file that %s, without calling it malware', async (_label, found, words) => {
+    await start((_body, socket) => socket.end(`stream: ${found} FOUND\0`));
     const error = await adapter().assertClean(Buffer.from('x')).catch((e: Error) => e);
     expect(error).toBeInstanceOf(BadRequestException);
-    expect((error as Error).message).toMatch(/kata sandi/);
+    expect((error as Error).message).toMatch(words);
   });
 
   it.each([
