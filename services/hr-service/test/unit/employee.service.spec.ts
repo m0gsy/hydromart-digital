@@ -729,6 +729,20 @@ describe('EmployeeService (M1)', () => {
       expect(repo.rows[0]?.phone).toBe(baseInput.phone);
     });
 
+    // One form can move the depot and correct the number. The number is what gets refused, and by then the
+    // login must not be at the new depot while HR still shows the old one.
+    it('leaves the depot and jabatan of the login alone when the number is refused', async () => {
+      const { svc, identity, repo, id } = await accounted();
+      identity.roleCalls.length = 0;
+      identity.updateStaffProfile = async () => {
+        throw new BadRequestException('Nomor HP ini sudah dipakai akun lain');
+      };
+
+      await expect(svc.update(hr, id, { phone: '08129999', depotId: DEPOT_B })).rejects.toThrow(/sudah dipakai/);
+      expect(identity.roleCalls).toEqual([]);
+      expect(repo.rows[0]?.depotId).toBe(baseInput.depotId);
+    });
+
     // The second save, after HR confirmed closing a never-used customer account on the number.
     it("passes HR's confirmation with a phone change only, and never stores it", async () => {
       const { svc, identity, repo, id } = await accounted();

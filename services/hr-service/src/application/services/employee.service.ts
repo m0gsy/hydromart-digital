@@ -1022,31 +1022,20 @@ export class EmployeeService {
     // dropdown of the depot they were just moved to.
     const depotMoved = input.depotId !== undefined && input.depotId !== current.depotId;
     const roleMoved = input.role !== undefined && input.role !== current.role;
-    if (roleMoved || depotMoved) {
-      const role = (input.role ?? current.role) as HrManagedRole | null;
-      if (current.authSubjectId) {
-        if (!role) {
-          // assignRole carries the role the token must end up with; there is none to send.
-          throw new BadRequestException(
-            'Karyawan ini punya akun login tapi belum punya jabatan. Isi jabatannya dulu.',
-          );
-        }
-        await this.identity.assignRole({
-          customerId: current.authSubjectId,
-          role,
-          depotId: input.depotId ?? current.depotId,
-          grantedBy: user.role,
-        });
-      } else if (roleMoved && input.authSubjectId === undefined) {
-        // No account to move the jabatan onto. This used to pass silently: the promotion
-        // did not happen and nothing said so. It stays refused until the person has a
-        // login — `/hr/employees` flags exactly these rows.
-        throw new BadRequestException(
-          'Karyawan ini belum punya akun login, jabatannya belum bisa diubah. Buatkan akun dulu.',
-        );
-      }
-      // The third case — an account being LINKED in this same write — needs no push: it was
-      // just minted holding this very role.
+    const role = (input.role ?? current.role) as HrManagedRole | null;
+    if ((roleMoved || depotMoved) && current.authSubjectId && !role) {
+      // assignRole carries the role the token must end up with; there is none to send.
+      throw new BadRequestException(
+        'Karyawan ini punya akun login tapi belum punya jabatan. Isi jabatannya dulu.',
+      );
+    }
+    if (roleMoved && !current.authSubjectId && input.authSubjectId === undefined) {
+      // No account to move the jabatan onto. This used to pass silently: the promotion
+      // did not happen and nothing said so. It stays refused until the person has a
+      // login — `/hr/employees` flags exactly these rows.
+      throw new BadRequestException(
+        'Karyawan ini belum punya akun login, jabatannya belum bisa diubah. Buatkan akun dulu.',
+      );
     }
 
     /*
@@ -1058,9 +1047,10 @@ export class EmployeeService {
      * new one and the OTP kept going to the old one, so "nomornya sudah saya betulkan" and
      * "saya tidak bisa masuk" were both true at once.
      *
-     * Before the employee write, like the two pushes above: a refused number (it belongs to
+     * Before the employee write, like the other pushes: a refused number (it belongs to
      * another account) fails the whole edit rather than leaving the records disagreeing —
-     * which is the very condition this closes.
+     * which is the very condition this closes. And before the jabatan and depot, because the
+     * number is what gets refused: the login must not have moved depot by then.
      */
     const nameMoved = input.fullName !== undefined && input.fullName !== current.fullName;
     const phoneMoved = input.phone !== undefined && input.phone !== current.phone;
@@ -1071,6 +1061,15 @@ export class EmployeeService {
         phone: phoneMoved ? input.phone : undefined,
         closeUnusedCustomer: phoneMoved && input.confirmCloseCustomer === true ? true : undefined,
         actorId: actorId(user.sub) ?? undefined,
+        grantedBy: user.role,
+      });
+    }
+    // An account being LINKED in this same write needs no push: it was just minted holding this very role.
+    if ((roleMoved || depotMoved) && current.authSubjectId && role) {
+      await this.identity.assignRole({
+        customerId: current.authSubjectId,
+        role,
+        depotId: input.depotId ?? current.depotId,
         grantedBy: user.role,
       });
     }
