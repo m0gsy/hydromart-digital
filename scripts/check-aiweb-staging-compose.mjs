@@ -186,8 +186,8 @@ for (const [name, svc] of Object.entries(services)) {
   if (JSON.stringify(svc?.cap_drop) !== '["ALL"]') bad(`${where}.cap_drop must be [ALL]`);
   if (!(svc?.security_opt ?? []).includes('no-new-privileges:true')) bad(`${where}.security_opt must hold no-new-privileges:true`);
   if (name === 'db' && JSON.stringify(svc?.cap_add) !== DB_CAPS) bad(`services.db must add exactly ${DB_CAPS}`);
-  // The jobs behind a profile run for a minute in a deploy, and are gone.
-  if (!svc?.profiles && svc?.read_only !== true) bad(`${where} must be read_only: true`);
+  // The two jobs run for a minute in a deploy, and are gone. By name: `profiles: []` would start a service all the same.
+  if (!['migrate', 'n8n-setup'].includes(name) && svc?.read_only !== true) bad(`${where} must be read_only: true`);
   const mem = /^(\d+)([mg])$/.exec(String(svc?.mem_limit ?? ''));
   if (!mem) bad(`${where}.mem_limit is missing: staging has a memory budget`);
   if (!(Number(svc?.cpus) > 0)) bad(`${where}.cpus is missing`);

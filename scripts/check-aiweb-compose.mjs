@@ -193,8 +193,8 @@ for (const [name, svc] of services) {
   if (JSON.stringify(svc?.cap_drop) !== '["ALL"]') bad(`${where}.cap_drop must be [ALL]`);
   if (JSON.stringify(svc?.security_opt) !== '["no-new-privileges:true"]') bad(`${where}.security_opt must be exactly ["no-new-privileges:true"] (a seccomp, apparmor or label option loosens the container)`);
   if (name === 'db' && JSON.stringify(svc?.cap_add) !== DB_CAPS) bad(`services.db must add exactly ${DB_CAPS}`);
-  // The jobs behind a profile run for a minute in a deploy, and are gone.
-  if (!svc?.profiles && svc?.read_only !== true) bad(`${where} must be read_only: true`);
+  // The two jobs run for a minute in a deploy, and are gone. By name: `profiles: []` would start a service all the same.
+  if (!['migrate', 'n8n-setup'].includes(name) && svc?.read_only !== true) bad(`${where} must be read_only: true`);
   if (JSON.stringify(svc?.tmpfs ?? null) !== JSON.stringify(TMPFS[name] ?? null)) bad(`${where}.tmpfs must be exactly ${JSON.stringify(TMPFS[name] ?? null)} (no exec mount, no other size or path)`);
   // No alias, fixed address or priority on any network: an alias on edge could take a hydromart upstream's name in
   // Caddy's DNS, one on private the database's.

@@ -349,6 +349,7 @@ refuses sitesecret 'doc.services.site.environment.LEAD_FORM_SECRET = "${AIWEB_LE
 refuses siterole 'doc.services.site.environment.DATABASE_URL = doc.services.aiweb.environment.DATABASE_URL' 'must connect as ai_site' "the site connecting as the app's role"
 refuses siteimage 'doc.services.site.image = "ghcr.io/m0gsy/hydromart-ai@sha256:" + "0".repeat(64)' 'must run the image aiweb runs' "the site on another image than the app"
 refuses sitero 'doc.services.site.read_only = false' 'services.site must be read_only' "a writable site filesystem"
+refuses siteprof 'doc.services.site.read_only = false; doc.services.site.profiles = []' 'services.site must be read_only' "a writable site behind an empty profile"
 refuses sitemode 'doc.services.aiweb.environment.SITE_MODE = "live"' 'SITE_MODE must not be set' "the staff app serving the site"
 
 # AI-5: n8n's exceptions are exact, and nothing else gets them.

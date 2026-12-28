@@ -79,6 +79,7 @@ mutate "tts-proxy on edge-staging" "${PROXY_BLOCK}"'s/^      - egress-tts$/     
 mutate "the app on egress-tts" '/^  staging-aiweb:/,/^  hydromart-mock:/s/^      edge-staging: {}$/      edge-staging: {}\n      egress-tts: {}/' 'services.staging-aiweb joins'
 mutate "egress-tts made internal" 's/^  egress-tts: {}$/  egress-tts:\n    internal: true/' 'networks.egress-tts must be'
 mutate "tts-proxy running another script" 's|"/proxy/proxy.mjs"|"/proxy/other.mjs"|' 'services.tts-proxy.entrypoint must be exactly'
+mutate "a writable disk behind an empty profile" "${PROXY_BLOCK}"'s/^    read_only: true$/    profiles: []/' 'services.tts-proxy must be read_only'
 mutate "tts-proxy holding a key" "${PROXY_BLOCK}"'s|^    read_only: true$|    read_only: true\n    environment:\n      ELEVENLABS_API_KEY: x|' 'services.tts-proxy has an environment'
 mutate "tts-proxy mounting the host" 's|      - ./tts-proxy:/proxy:ro|      - /:/proxy:ro|' 'mounts "/:/proxy:ro"'
 mutate "the app's proxy pointed elsewhere" 's|HTTPS_PROXY: http://tts-proxy:3128|HTTPS_PROXY: http://n8n:5678|' 'HTTPS_PROXY must be http://tts-proxy:3128'
