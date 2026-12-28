@@ -446,6 +446,19 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
 // Operational (staff-facing) events surfaced in the ops notification center (PRD 10d),
 // as opposed to the customer inbox. STOCK_LOW is the operational alert today; add more
 // staff-targeted events here as they are introduced.
+/**
+ * F-019 (UU PDP Pasal 11): what invites a customer back rather than tells them about something of theirs.
+ * Not sent to anyone under a processing restriction. Points about to lapse are theirs, so that one stays;
+ * campaigns (BROADCAST) already ask for the marketing switch, which a restriction keeps off.
+ */
+export const PROMOTIONAL_EVENTS = [
+  NotificationEvent.REORDER_REMINDER,
+  NotificationEvent.REVIEW_REQUEST,
+  NotificationEvent.VOUCHER_GRANTED,
+  NotificationEvent.VOUCHER_EXPIRING,
+] as const;
+export type PromotionalEvent = (typeof PROMOTIONAL_EVENTS)[number];
+
 export const OPS_EVENTS: NotificationEvent[] = [
   // O6: the depot's own "an order just arrived". The toggle for it has been on the ops
   // settings screen, defaulted ON, since before anything could emit it.

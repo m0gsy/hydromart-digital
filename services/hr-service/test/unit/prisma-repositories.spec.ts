@@ -2391,9 +2391,16 @@ describe('EmployeePrismaRepository retention (M23-21)', () => {
     const p = makePrisma();
     m(p, 'employee').findMany.mockResolvedValue([{ id: 'e1' }, { id: 'e2' }]);
 
-    const out = await new EmployeePrismaRepository(p as never).anonymiseRetentionEligible(CUTOFF);
+    const out = await new EmployeePrismaRepository(p as never).anonymiseRetentionEligible(CUTOFF, [
+      'hr/documents/ktp.jpg',
+    ]);
 
     expect(out).toBe(2);
+    // Whoever still has a file in the bucket waits for the next sweep, row and all.
+    expect(m(p, 'employee').findMany).toHaveBeenCalledWith({
+      where: { ...DEPARTED, documents: { none: { fileKey: { in: ['hr/documents/ktp.jpg'] } } } },
+      select: { id: true },
+    });
     expect(p.$transaction).toHaveBeenCalledTimes(1);
     const ids = { employeeId: { in: ['e1', 'e2'] } };
     // HD-6 A7: the month counts are written first and idempotently, before the raw rows go.

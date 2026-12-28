@@ -411,6 +411,18 @@ export class AlreadyRestrictedError extends DomainError {
 }
 
 /**
+ * Turning promotions on while the use of one's data is limited. The two cannot both be true, and the
+ * account screen would go on saying "no promotions" while they arrived.
+ */
+export class PromotionsWhileRestrictedError extends DomainError {
+  readonly code = 'PDP_PROMOTIONS_WHILE_RESTRICTED';
+  readonly status = HTTP.CONFLICT;
+  constructor() {
+    super('Pemakaian datamu sedang dibatasi, jadi promo tetap mati. Akhiri pembatasannya dulu di Data pribadi saya.');
+  }
+}
+
+/**
  * K1.4: confirm was called with no outstanding phone-change challenge — never requested,
  * already spent, or expired and swept.
  *

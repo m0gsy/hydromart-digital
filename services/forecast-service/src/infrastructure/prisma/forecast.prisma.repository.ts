@@ -1,3 +1,4 @@
+import { ANONYMOUS_CUSTOMER_ID } from '@hydromart/platform';
 import { Injectable } from '@nestjs/common';
 
 import { dateToDay } from '../../domain/series';
@@ -246,6 +247,8 @@ export class ForecastPrismaRepository implements ForecastRepository {
           ? { depotId: { in: [...depotIds] } }
           : { ...(depotId === undefined ? {} : { depotId }) }),
         ...(lastOrderSince ? { lastOrderAt: { gte: lastOrderSince } } : {}),
+        // All of a depot's walk-ins without a number share this id: one row, and nobody to call.
+        customerId: { not: ANONYMOUS_CUSTOMER_ID },
       },
       orderBy: { lastOrderAt: 'asc' }, // oldest / most at-risk first
       take: limit,

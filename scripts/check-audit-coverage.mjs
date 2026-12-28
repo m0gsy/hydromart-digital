@@ -64,6 +64,10 @@ const EXEMPT = new Map([
     'appends Terms/Privacy rows to the consent ledger, and those rows (source whatsapp, version, time) are the record; the machine call that placed the order is in the order-service trail',
   ],
   [
+    'auth-service:internal-consent.controller.ts:restricted',
+    'a READ over POST (the body carries many ids): which customers restrict processing; it changes nothing',
+  ],
+  [
     'auth-service:internal.controller.ts:customerByPhone',
     'a READ over POST (it keeps the number out of a URL and the access log): looks an account up by phone and changes nothing; the machine call that asked is in the order-service trail',
   ],
@@ -110,6 +114,7 @@ const EXEMPT = new Map([
   ['auth-service:avatar.controller.ts:upload', 'a customer changing their own photo'],
   ['auth-service:consent.controller.ts:set', 'recorded in the PDP consent ledger with its legal basis'],
   ['auth-service:data-subject.controller.ts:create', 'recorded in the PDP request ledger'],
+  ['auth-service:data-subject.controller.ts:liftRestriction', 'writes pdp.restriction.lifted itself, and the consent ledger keeps the row'],
   ['auth-service:data-subject.controller.ts:approve', 'the PDP ledger records the decider and the basis'],
   ['auth-service:data-subject.controller.ts:reject', 'the PDP ledger records the decider and the basis'],
 

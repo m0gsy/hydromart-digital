@@ -655,6 +655,8 @@ export class DataSubjectService implements OnApplicationBootstrap {
           'privacy@hydromart-digital.com',
         'Percakapan WhatsApp dengan layanan pelanggan (disimpan PT Hydromart Kelola Profesional); ' +
           'minta lewat privacy@hydromart-digital.com',
+        'Keluhan yang kamu kirim lewat menu Bantuan dan balasannya; minta lewat ' +
+          'privacy@hydromart-digital.com',
       ],
     };
   }

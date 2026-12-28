@@ -21,6 +21,8 @@ export const errors = {
     AUTH_AGE_STATEMENT_REQUIRED:
       'Centang dulu pernyataan bahwa kamu berusia 18 tahun atau lebih, atau sudah diizinkan orang tua atau wali.',
     PDP_ALREADY_RESTRICTED: 'Pemakaian datamu sudah dibatasi.',
+    PDP_PROMOTIONS_WHILE_RESTRICTED:
+      'Pemakaian datamu sedang dibatasi, jadi promo tetap mati. Akhiri pembatasannya dulu di Data pribadi saya.',
     AUTH_OTP_COOLDOWN: 'Kode baru bisa diminta sebentar lagi. Cek SMS yang sudah masuk dulu.',
     AUTH_OTP_UNDELIVERABLE: 'Kode belum bisa dikirim sekarang. Coba lagi.',
     AUTH_ACCOUNT_PENDING_VERIFICATION:

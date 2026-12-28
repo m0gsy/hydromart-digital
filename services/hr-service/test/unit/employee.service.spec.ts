@@ -35,7 +35,10 @@ class FakeRepo implements EmployeeRepository {
   /** Retention enforcement: rows anonymised / embeddings purged, recorded for assertions. */
   anonymised = 0;
   facesPurged = 0;
-  async anonymiseRetentionEligible(): Promise<number> {
+  /** Files the bucket would not delete, as the last sweep reported them. */
+  undeletedFiles: string[] = [];
+  async anonymiseRetentionEligible(_cutoff?: Date, undeletedFiles: string[] = []): Promise<number> {
+    this.undeletedFiles = undeletedFiles;
     return this.anonymised;
   }
   async purgeFaceEmbeddings(): Promise<number> {
@@ -1698,6 +1701,8 @@ describe('EmployeeService photo objects (HR-1)', () => {
     store.remove.mockRejectedValueOnce(new Error('denied'));
     repo.anonymised = 3;
     await expect(service.retentionAnonymise(new Date())).resolves.toEqual({ deleted: 3 });
+    // The scrub is told which file is still there, so it does not throw away the way to find it.
+    expect(repo.undeletedFiles).toEqual(['hr/faces/a.jpg']);
   });
 
   it('does nothing to storage when none is bound', async () => {

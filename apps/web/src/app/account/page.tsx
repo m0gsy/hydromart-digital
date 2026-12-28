@@ -805,9 +805,9 @@ function PrefsBody() {
         { categories: { marketing: value } },
         true,
       );
-    } catch {
+    } catch (err) {
       setLocal(prefs); // revert
-      toast(t('account.prefs.saveError'), 'error');
+      toast(err instanceof ApiError ? err.message : t('account.prefs.saveError'), 'error');
     }
   }
 

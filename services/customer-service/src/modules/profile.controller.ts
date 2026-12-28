@@ -294,6 +294,6 @@ export class ProfileController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: UpdateNotificationsDto,
   ): Promise<NotificationPreferenceRecord> {
-    return this.notifications.update(user.sub, dto);
+    return this.notifications.updateOwn(user.sub, dto);
   }
 }

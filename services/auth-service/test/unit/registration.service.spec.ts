@@ -270,6 +270,8 @@ describe('RegistrationService consent ledger (UU PDP tahap 2)', () => {
     clock.advance(120);
     await service.register({
       phone: '081234567890',
+      // No code has been entered yet: this could be anybody typing somebody else's number.
+      marketingConsent: true,
       context: { ipAddress: null, userAgent: null },
     });
     expect(consents.rows).toHaveLength(2);

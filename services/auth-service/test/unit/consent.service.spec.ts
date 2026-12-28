@@ -230,6 +230,22 @@ describe('ConsentService', () => {
       expect(repo.rows).toHaveLength(rows);
     });
 
+    it('keeps promotions off while it is in force, and gives the switch back after', async () => {
+      const customerData = { export: jest.fn(), anonymise: jest.fn(), setMarketingAllowed: jest.fn() };
+      const svc = new ConsentService(repo, undefined, customerData);
+      await svc.restrict(CUSTOMER);
+      customerData.setMarketingAllowed.mockClear();
+
+      await expect(svc.set(CUSTOMER, 'MARKETING', true)).rejects.toMatchObject({
+        code: 'PDP_PROMOTIONS_WHILE_RESTRICTED',
+      });
+      expect(customerData.setMarketingAllowed).not.toHaveBeenCalled();
+      await svc.set(CUSTOMER, 'MARKETING', false);
+
+      await svc.liftRestriction(CUSTOMER);
+      await expect(svc.set(CUSTOMER, 'MARKETING', true)).resolves.toMatchObject({ granted: true });
+    });
+
     it('records nothing when promotions could not be switched off', async () => {
       const svc = new ConsentService(repo, undefined, {
         export: jest.fn(),

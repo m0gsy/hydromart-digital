@@ -10,7 +10,7 @@ import { ApproverDirectoryPort } from '../ports/approver-directory.port';
 import { StaffEmailPort } from '../ports/staff-email.port';
 import { STAFF_EMAIL_TEMPLATES } from '../../domain/staff-email';
 import { can, rolesFor, type Capability } from '@hydromart/access';
-import { effectiveScope } from '@hydromart/platform';
+import { effectiveScope, type RestrictedCustomers } from '@hydromart/platform';
 import {
   MessageLocale,
   NotificationEvent,
@@ -18,6 +18,8 @@ import {
   OVERSEER_EVENTS,
   PERSONAL_OPS_EVENTS,
   PREFERRED_ROLES_FOR_EVENT,
+  PROMOTIONAL_EVENTS,
+  PromotionalEvent,
   STAFF_TOGGLE_FOR_EVENT,
   APPROVER_CAP_FOR_EVENT,
   UNADDRESSED_DECISION_EVENTS,
@@ -37,6 +39,11 @@ import { DepotOverseersPort } from '../ports/depot-overseers.port';
 import { WhatsappEnqueuePort } from '../ports/whatsapp-enqueue.port';
 import { PushService } from './push.service';
 import { CRM_TOKENS } from '../tokens';
+
+/** Only a promotion can be withheld, so only its sender has to handle a missing row. */
+type FiledRow<E extends NotificationEvent> = E extends PromotionalEvent
+  ? NotificationRecord | null
+  : NotificationRecord;
 
 /**
  * Event-triggered transactional notifications (FR-093/FR-094). Fired by upstream services
@@ -86,6 +93,10 @@ export class NotificationService {
     @Optional()
     @Inject(CRM_TOKENS.WhatsappEnqueue)
     private readonly whatsapp?: WhatsappEnqueuePort,
+    // F-019. Optional like the rest; the module always wires it.
+    @Optional()
+    @Inject(CRM_TOKENS.RestrictedCustomers)
+    private readonly restricted?: RestrictedCustomers,
   ) {}
 
   /**
@@ -360,18 +371,24 @@ export class NotificationService {
     }
   }
 
-  async notify(
-    event: NotificationEvent,
+  async notify<E extends NotificationEvent>(
+    event: E,
     phone: string,
     vars: Record<string, string>,
     customerId: string | null = null,
     depotId: string | null = null,
     dedupeKey: string | null = null,
-  ): Promise<NotificationRecord> {
-    return (await this.notifyOnce(event, phone, vars, customerId, depotId, dedupeKey)).record;
+  ): Promise<FiledRow<E>> {
+    const { record } = await this.notifyOnce(event, phone, vars, customerId, depotId, dedupeKey);
+    return record as FiledRow<E>;
   }
 
-  /** `notify`, also saying whether this call filed the row (false: the dedupe key already had one, nothing was sent). */
+  /**
+   * `notify`, also saying whether this call filed the row (false: the dedupe key already had one, or the
+   * customer limits processing and this is a promotion, which leaves no row at all: `record` is null).
+   *
+   * That question THROWS when it cannot be answered: "could not ask" must not read as "nobody asked".
+   */
   async notifyOnce(
     event: NotificationEvent,
     phone: string,
@@ -379,7 +396,10 @@ export class NotificationService {
     customerId: string | null = null,
     depotId: string | null = null,
     dedupeKey: string | null = null,
-  ): Promise<{ record: NotificationRecord; created: boolean }> {
+  ): Promise<{ record: NotificationRecord | null; created: boolean }> {
+    if (customerId && this.restricted && (PROMOTIONAL_EVENTS as readonly NotificationEvent[]).includes(event)) {
+      if ((await this.restricted([customerId])).has(customerId)) return { record: null, created: false };
+    }
     const message = renderMessage(templateFor(event, await this.localeFor(customerId, event)), vars);
     const destination: DestinationOptions = {
       ...(await this.destinationOptions(event)),

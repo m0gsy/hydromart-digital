@@ -8,6 +8,9 @@
  * server take their headers from. It runs after `next build` (package.json), and not for the mobile export,
  * which has no server to send a header.
  *
+ * A header rule matches its path in any case and a page does not, so /Login is the 404 page under /login's policy:
+ * readable, but without its scripts. Nothing links to such an address.
+ *
  * A page rendered per request, or revalidated, would be served scripts nobody hashed, which is a page that
  * never starts. So the build fails on one, with its name.
  */

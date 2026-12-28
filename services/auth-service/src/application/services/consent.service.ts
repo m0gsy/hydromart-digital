@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 
-import { ConsentNotWithdrawableError } from '../../domain/errors/auth.errors';
+import { ConsentNotWithdrawableError, PromotionsWhileRestrictedError } from '../../domain/errors/auth.errors';
 import {
   CONSENT_PURPOSES,
   ConsentPurpose,
@@ -195,7 +195,8 @@ export class ConsentService {
 
   /** When the restriction in force began, or null when there is none. */
   async restrictedSince(customerId: string): Promise<Date | null> {
-    const row = currentConsents(await this.consents.listForCustomer(customerId)).get('RESTRICTION');
+    const restriction: ConsentPurpose = 'RESTRICTION';
+    const row = currentConsents(await this.consents.listForCustomer(customerId)).get(restriction);
     return row?.granted ? row.recordedAt : null;
   }
 
@@ -278,6 +279,9 @@ export class ConsentService {
   ): Promise<ConsentRecord> {
     if (!granted && !isWithdrawable(purpose)) {
       throw new ConsentNotWithdrawableError(purpose);
+    }
+    if (purpose === 'MARKETING' && granted && (await this.restrictedSince(customerId))) {
+      throw new PromotionsWhileRestrictedError();
     }
     /*
      * CA-3-48 — the switch that records the decision, and the switch that acts on it, were

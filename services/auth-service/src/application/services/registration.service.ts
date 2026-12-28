@@ -126,9 +126,11 @@ export class RegistrationService {
     }
 
     // UU PDP tahap 2: the signup checkboxes become ledger rows. Rows already there are not
-    // repeated, so re-issuing an OTP to a pending signup stacks nothing.
+    // repeated, so re-issuing an OTP to a pending signup stacks nothing. Nobody has proved the number
+    // is theirs yet, so an opt-in to promotions is not taken onto an account that already existed: a
+    // stranger could have ticked it. Its owner has the switch in their settings.
     await this.consents.recordRegistrationConsent(customer.id, {
-      marketing: command.marketingConsent === true,
+      marketing: !existing && command.marketingConsent === true,
       ageStatement: command.ageStatement === true,
     });
 

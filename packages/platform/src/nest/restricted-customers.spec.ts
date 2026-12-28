@@ -1,6 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 
-import { httpRestrictedCustomers } from './restricted-customers';
+import { ANONYMOUS_CUSTOMER_ID, httpRestrictedCustomers } from './restricted-customers';
 
 describe('httpRestrictedCustomers', () => {
   const cfg = { authServiceUrl: 'http://auth:3001/', internalKey: 'k' };
@@ -31,6 +31,18 @@ describe('httpRestrictedCustomers', () => {
     global.fetch = jest.fn() as typeof fetch;
     expect((await httpRestrictedCustomers({})([])).size).toBe(0);
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  // A counter sale without a number: auth-service takes only account ids and refuses the whole batch.
+  it('leaves the id of a walk-in without a number out of the question', async () => {
+    global.fetch = jest.fn(async () => new Response(JSON.stringify({ ids: [] }))) as typeof fetch;
+    await httpRestrictedCustomers(cfg)([ANONYMOUS_CUSTOMER_ID]);
+    expect(global.fetch).not.toHaveBeenCalled();
+    await httpRestrictedCustomers(cfg)(['c1', ANONYMOUS_CUSTOMER_ID]);
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ body: JSON.stringify({ ids: ['c1'] }) }),
+    );
   });
 
   // "Could not ask" must never read as "nobody asked for a restriction".

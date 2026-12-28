@@ -72,7 +72,8 @@ export interface EmployeeRepository {
    * proof that wages were paid and must survive a tax audit (FINANCIAL, 10 years). The
    * employee row itself survives too — deleting it would orphan those money records.
    */
-  anonymiseRetentionEligible(cutoff: Date): Promise<number>;
+  /** Skips anyone who still has one of these files on record (it could not be deleted). */
+  anonymiseRetentionEligible(cutoff: Date, undeletedFiles?: string[]): Promise<number>;
   /** Same scrub, one employee, triggered by HQ deleting their login. 0 = no such row. */
   anonymiseByAuthSubjectId(authSubjectId: string): Promise<number>;
   /**

@@ -54,9 +54,13 @@ export class EmployeePrismaRepository implements EmployeeRepository {
       ON CONFLICT ("employeeId", "month", "depotId") DO NOTHING`;
   }
 
-  async anonymiseRetentionEligible(cutoff: Date): Promise<number> {
+  async anonymiseRetentionEligible(cutoff: Date, undeletedFiles: string[] = []): Promise<number> {
     const doomed = await this.prisma.employee.findMany({
-      where: { status: { in: ['RESIGNED', 'INACTIVE'] }, updatedAt: { lt: cutoff } },
+      where: {
+        status: { in: ['RESIGNED', 'INACTIVE'] },
+        updatedAt: { lt: cutoff },
+        documents: { none: { fileKey: { in: undeletedFiles } } },
+      },
       select: { id: true },
     });
     if (doomed.length === 0) return 0;
@@ -76,8 +80,8 @@ export class EmployeePrismaRepository implements EmployeeRepository {
         where: { entityId: { in: ids } },
         data: { before: Prisma.JsonNull, after: Prisma.JsonNull },
       }),
-      // F-018: the KTP scan and the contract, and why somebody was off sick. The document files are
-      // removed by the caller, from the values photoValuesFor read first.
+      // F-018: the KTP scan and the contract, and why somebody was off sick. The caller has already
+      // deleted the files, from the values photoValuesFor read first.
       this.prisma.employeeDocument.deleteMany({ where: { employeeId: { in: ids } } }),
       this.prisma.leaveRequest.deleteMany({ where: { employeeId: { in: ids } } }),
       // The loan is money and stays; the reason somebody gave for needing it is not.

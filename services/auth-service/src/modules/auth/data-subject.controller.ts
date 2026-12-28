@@ -11,7 +11,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { ConsentService } from '../../application/services/consent.service';
 import { DataSubjectService, DataExport } from '../../application/services/data-subject.service';
@@ -88,6 +88,7 @@ export class DataSubjectController {
     return { since: since?.toISOString() ?? null };
   }
 
+  @ApiNoContentResponse()
   @Roles(Role.CUSTOMER)
   @Delete('me/restriction')
   @HttpCode(HttpStatus.NO_CONTENT)

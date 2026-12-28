@@ -92,13 +92,17 @@ describe('the shared /login door', () => {
     inCustomerApp();
     const { container } = render(<LoginPage />, { wrapper: LocaleProvider });
     expect(container.querySelector('a[href^="/register"]')).not.toBeNull();
-    expect(await sendNumber('phone')).toEqual({ phone: '081234567890', audience: 'CUSTOMER' });
+    expect(await sendNumber('phone')).toEqual({
+      phone: '081234567890',
+      audience: 'CUSTOMER',
+      signupNotice: true,
+    });
   });
 
   it('asks for neither on the web, which serves both', async () => {
     const { container } = render(<LoginPage />, { wrapper: LocaleProvider });
     expect(container.querySelector('a[href^="/register"]')).not.toBeNull();
-    expect(await sendNumber('phone')).toEqual({ phone: '081234567890' });
+    expect(await sendNumber('phone')).toEqual({ phone: '081234567890', signupNotice: true });
   });
 
   // HD-8: an unknown number is signed up through this door, so it carries the campaign codes.
@@ -116,6 +120,7 @@ describe('the shared /login door', () => {
       expect(await sendNumber('phone')).toEqual({
         phone: '081234567890',
         audience: 'CUSTOMER',
+        signupNotice: true,
         firstSource: 'pameran',
         lastSource: 'qr-depot',
       });
