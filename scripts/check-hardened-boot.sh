@@ -69,7 +69,9 @@ until_ok() {
 }
 
 # Its log has to be watched from the start: a container cAdvisor has not seen yet has no counter.
-"${DC[@]}" up -d --no-deps --no-build --quiet-pull "${SERVICES[@]}"
+# Twice: a runner once had port 443 taken for a moment (29 Dec 2026). A port that stays taken still fails.
+start() { "${DC[@]}" up -d --no-deps --no-build --quiet-pull "${SERVICES[@]}"; }
+start || { sleep 10; start; }
 
 if has cadvisor; then
   docker run -d --name hydromart-boot-oom --memory 32m --memory-swap 32m \
