@@ -213,6 +213,8 @@ service yang boleh ia panggil (`infra/service-calls.json`), dan tanda tangannya 
 apakah panggilan itu ada di daftar; apakah `.deploy/service-keys/<service>.env` ada dan lebih baru dari rotasi
 terakhir; apakah kedua container dibuat ulang setelahnya (`$DC ps`). Log service yang dipanggil menyebut
 pemanggilnya di `caller`. Jangan menempelkan isi berkas itu ke mana pun: isinya kunci.
+Setelah `rollback.sh` ke rilis sebelum F-010, 401 yang sama muncul sampai semua container diganti: kode lama belum
+mengenal tanda tangan. Itu selesai sendiri; kalau tidak, `$DC ps` menunjukkan container mana yang belum dibuat ulang.
 
 Ping Discord `Hydromart scheduler: sweep <job> on <host> FAILED` berbeda: satu sweep gagal. `sweep.sh` sudah
 mengulang permintaan yang ditolak cepat sampai 4× dalam semenit, jadi restart saat deploy tidak lagi

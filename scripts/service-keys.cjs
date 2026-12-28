@@ -41,11 +41,19 @@ function serviceKeys(calls, master, previous = '') {
   );
 }
 
-/** One value the way compose reads it: the last line wins, no CR, one layer of quotes off. */
+/**
+ * One value the way compose reads it: the last line wins, no CR, one layer of quotes off. Compose also
+ * drops a comment behind the value and fills in a `$`. A key read differently here gives every container a
+ * key the others do not know, so a value where the two could differ is refused, and the deploy stops.
+ */
 function readEnvFile(path, key) {
-  const lines = readFileSync(path, 'utf8').split(/\r?\n/).filter((l) => l.startsWith(`${key}=`));
-  const value = (lines.at(-1) ?? '').slice(key.length + 1).trim();
-  return /^(['"]).*\1$/.test(value) ? value.slice(1, -1) : value;
+  const lines = [...readFileSync(path, 'utf8').matchAll(new RegExp(`^[ \\t]*(?:export[ \\t]+)?${key}[ \\t]*=(.*)$`, 'gm'))];
+  const raw = (lines.at(-1)?.[1] ?? '').trim();
+  const value = /^(['"]).*\1$/.test(raw) ? raw.slice(1, -1) : raw;
+  if (!/^[\w+/=.:-]*$/.test(value)) {
+    throw new Error(`${key} may hold letters, digits and _ + / = . : - only, with nothing behind it (openssl rand -hex 32)`);
+  }
+  return value;
 }
 
 const ROOT = resolve(__dirname, '..');

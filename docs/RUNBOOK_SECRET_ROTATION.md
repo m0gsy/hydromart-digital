@@ -51,7 +51,8 @@ Aturannya sama untuk semuanya, dan urutannya yang membedakan rotasi dari pemadam
   2. deploy seperti biasa. Service yang sudah dibuat ulang menerima tanda tangan dari kunci baru **dan** kunci
      lama, jadi pemanggil yang belum diganti tetap dilayani. Arah sebaliknya tidak dijamin: pemanggil yang
      sudah baru ke service yang belum dibuat ulang mendapat 401. Satu `up -d` membuat ulang semuanya sekaligus,
-     jadi jendelanya hitungan detik; sweep dan outbox mengulang sendiri;
+     jadi jendelanya hitungan detik. Sweep dan outbox mengulang sendiri, tetapi panggilan langsung (misalnya
+     cek harga saat memesan) tidak. Karena itu rotasi dilakukan setelah pukul 21.00 WIB, saat depot tutup;
   3. setelah **semua** service sehat, kosongkan `INTERNAL_SERVICE_KEY_PREVIOUS` dan deploy lagi — kunci lama
      berhenti berlaku. Kosong berarti tidak ada rotasi yang berjalan.
 - **Kunci S3** — berkas yang sudah diunggah tidak terpengaruh; yang berubah hanya kemampuan

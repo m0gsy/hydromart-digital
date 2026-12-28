@@ -13,8 +13,9 @@ x-shared: &shared
   NODE_ENV: production
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET (min 32 chars)}
   # F-010: the key every service still accepts while the last containers move to keys of their own
-  # (env_file below, made by scripts/service-keys.cjs). These two lines go in the release after that one:
-  # a file's INTERNAL_SERVICE_KEY, which no other service knows, then takes this place.
+  # (env_file below, made by scripts/service-keys.cjs). These two lines, AND the same two in `face`, go in
+  # the release after that one: a file's INTERNAL_SERVICE_KEY, which no other service knows, then takes
+  # this place. Until then every container still holds the server's key.
   INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY}
   # PLAT-5: accepted alongside INTERNAL_SERVICE_KEY during a rotation, so moving to a new
   # key is a two-step roll (old value here, new value above, redeploy at whatever pace

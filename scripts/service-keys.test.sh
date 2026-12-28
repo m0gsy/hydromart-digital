@@ -32,6 +32,13 @@ printf 'INTERNAL_SERVICE_KEY=the-next-key-after-a-rotation\nINTERNAL_SERVICE_KEY
 make c
 [ "$(of c/order SERVICE_KEY_IN_PREVIOUS)" = "$(of a/order SERVICE_KEY_IN)" ] && [ "$(of c/order SERVICE_KEY_IN)" != "$(of a/order SERVICE_KEY_IN)" ] &&
   ok 'a rotation keeps the old key beside the new one' || bad 'a rotation lost the previous key'
+printf ' export INTERNAL_SERVICE_KEY=%s\n' "$MASTER" >"$W/env"
+make e && diff -r "$W/a" "$W/e" >/dev/null && ok 'an exported line gives the same keys, as in compose' || bad 'an exported line gave other keys'
+for v in "$MASTER # the old one" 'half$HOME' "'$MASTER' # quoted"; do
+  printf 'INTERNAL_SERVICE_KEY=%s\n' "$v" >"$W/env"
+  make f && bad "it accepted a value compose reads differently: $v" || ok "a value compose reads differently is refused: $v"
+done
+grep -qF "$MASTER" "$W/log" && bad 'the refusal printed the key' || ok 'the refusal does not print the key'
 printf 'A=1\n' >"$W/env"
 make d && bad 'it accepted an empty key' || ok 'without a key it fails, and the deploy stops'
 
