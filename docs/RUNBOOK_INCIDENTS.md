@@ -162,8 +162,8 @@ plafonnya terlalu rendah untuk beban baru. Naikkan plafon hanya setelah memastik
 
 ## NoOrdersCreated
 
-Menyala bila lima jam berturut-turut, diperiksa 12:00–20:00 WIB, tidak ada satu pun `POST /orders/checkout`
-atau `/orders/walk-in`. **Semua service bisa sehat dan bisnis tetap berhenti.**
+Menyala bila lima jam berturut-turut, diperiksa 12:00–20:00 WIB, tidak ada satu pun `POST /orders/checkout`,
+`/orders/walk-in` atau `/machine/orders/wa` (pesanan WhatsApp). **Semua service bisa sehat dan bisnis tetap berhenti.**
 
 1. **Apakah depotnya memang tutup?** (hari libur di `holidays`, jam operasional kosong.) Kalau ya, ini bukan insiden.
 2. Buka aplikasi pelanggan dari luar dan coba pesan. Gagal → ikuti [Situs tak terjangkau](#situs-tak-terjangkau-dari-luar-workflow-uptime-merah-atau-pelanggan-yang-melapor)
