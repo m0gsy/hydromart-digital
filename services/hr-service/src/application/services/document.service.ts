@@ -66,7 +66,7 @@ export class DocumentService {
     if (file.size > MAX_DOCUMENT_BYTES) {
       throw new PayloadTooLargeException('Ukuran file melebihi 5MB');
     }
-    await this.scan.assertClean(file.buffer); // F-027: HR opens this on their own computer
+    await this.scan.assertClean(file.buffer, user.sub); // F-027: HR opens this on their own computer
 
     // Storage being down is an infrastructure fault, not a bad request: answer 503 (retryable)
     // and log which upload failed, rather than letting it escape as a bare 500.

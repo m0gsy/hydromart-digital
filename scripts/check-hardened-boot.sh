@@ -105,12 +105,18 @@ if has clamav; then
     const { clamdFinds } = await import("./services/hr-service/src/infrastructure/scan/clamd.ts");
     const eicar = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR", "STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"].join("-");
     const pdf = (inside) => Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Names << /EmbeddedFiles << /Names [(a.com) 2 0 R] >> >> >>\nendobj\n2 0 obj\n<< /Type /Filespec /F (a.com) /EF << /F 3 0 R >> >>\nendobj\n3 0 obj\n<< /Type /EmbeddedFile /Length ${inside.length} >>\nstream\n${inside}\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n`, "latin1");
+    // A zip whose one file asks for a password: nobody can look inside, so it may not be called clean.
+    const u = (...pairs) => Buffer.concat(pairs.map(([size, value]) => { const b = Buffer.alloc(size); b.writeUIntLE(value, 0, size); return b; }));
+    const entry = [[2, 20], [2, 1], [2, 0], [2, 0], [2, 33], [4, 0x12345678], [4, 24], [4, 12], [2, 5], [2, 0]];
+    const local = Buffer.concat([u([4, 0x04034b50], ...entry), Buffer.from("a.txt"), Buffer.alloc(24, 9)]);
+    const central = Buffer.concat([u([4, 0x02014b50], [2, 20], ...entry, [2, 0], [2, 0], [2, 0], [4, 0], [4, 0]), Buffer.from("a.txt")]);
+    const locked = Buffer.concat([local, central, u([4, 0x06054b50], [2, 0], [2, 0], [2, 1], [2, 1], [4, central.length], [4, local.length], [2, 0])]).toString("latin1");
     const ask = (body) => clamdFinds(process.argv[1], 3310, body, 60000).then((found) => (found ? "found" : "clean"), (e) => e.message);
-    console.log(await ask(pdf("nothing")), await ask(Buffer.from(eicar)), await ask(pdf(eicar)), await ask(Buffer.alloc(13 * 1024 * 1024)));
+    console.log(await ask(pdf("nothing")), await ask(Buffer.from(eicar)), await ask(pdf(eicar)), await ask(pdf(locked)), await ask(Buffer.alloc(13 * 1024 * 1024)));
   ' "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${DC[@]}" ps -q clamav)")" || true)"
   case "$scanned" in
-    'clean found found clean' | 'clean found found found') bad 'clamd judged a file over StreamMaxLength, which it can only have read in part' ;;
-    'clean found found '*) ok "clamd passes a clean PDF, and finds EICAR on its own and inside a PDF (13 MB: ${scanned#clean found found })" ;;
+    'clean found found found clean' | 'clean found found found found') bad 'clamd judged a file over StreamMaxLength, which it can only have read in part' ;;
+    'clean found found found '*) ok "clamd passes a clean PDF, finds EICAR on its own and inside a PDF, and refuses a locked zip inside one (13 MB: ${scanned#clean found found found })" ;;
     *) bad "clamd answered: $scanned" ;;
   esac
   # Said, not judged: the download is somebody else's server, which turns busy addresses away.

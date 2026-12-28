@@ -42,6 +42,9 @@ red 'a new service without the block' 'extra: must `cap_drop: [ALL]`' $P 's/^ser
 red 'a tmpfs without a size' 'has no size' $P 's#/run:size=8m#/run#'
 red 'an image named by tag alone' 'prometheus: image prom/prometheus:v3.17.0 is not pinned' $P 's#(prom/prometheus:v3.17.0)@sha256:[0-9a-f]+#\1#'
 red 'Postgres named by tag alone' 'postgres: image postgres:16-alpine is not pinned' docker-compose.yml 's#(postgres:16-alpine)@sha256:[0-9a-f]+#\1#'
+red 'hr without its scanner (F-027)' 'hr: CLAMD_HOST must be' $P 's/^      CLAMD_HOST: clamav$/      CLAMD_HOST: ""/'
+red 'the scanner within reach of every service' 'clamav: it answers whoever reaches it' $P 's/^    networks: \[scan\]$/    networks: [default, scan]/'
+red 'another service beside the scanner' 'clamav: it answers whoever reaches it' $P 's/^  order:$/  order:\n    networks: [default, scan]/'
 red 'a Dockerfile on a moving base' 'is not pinned by digest' apps/web/Dockerfile 's#(node:22[^@]*)@sha256:[0-9a-f]+#\1#'
 
 [ "$fails" = 0 ] && echo 'check-hardening: all checks passed' || { echo "check-hardening: $fails FAILED"; exit 1; }

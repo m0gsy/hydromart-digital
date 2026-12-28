@@ -58,6 +58,11 @@ if (flat(flat(prod.hr).environment).CLAMD_HOST !== 'clamav' || !prod.clamav) {
   problems.push('hr: CLAMD_HOST must be the clamav service of this file, or uploaded documents are not scanned');
 }
 
+const scanners = Object.keys(prod).filter((name) => (flat(prod[name]).networks ?? []).includes?.('scan'));
+if (String(flat(prod.clamav).networks) !== 'scan' || scanners.sort().join() !== 'clamav,hr') {
+  problems.push('clamav: it answers whoever reaches it, so it sits on the network `scan` alone, and only hr joins it there');
+}
+
 const dockerfiles = ['services', 'apps']
   .flatMap((dir) => readdirSync(join(ROOT, dir)).map((d) => join(dir, d, 'Dockerfile')))
   .concat(existsSync(join(ROOT, 'docker')) ? readdirSync(join(ROOT, 'docker')).filter((f) => f.endsWith('Dockerfile')).map((f) => join('docker', f)) : [])

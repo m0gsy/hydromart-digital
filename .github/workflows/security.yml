@@ -174,7 +174,10 @@ jobs:
           # Only image names, which carry a tag (`node:22.24.0-alpine`). A stage reference such as
           # `FROM node-base AS runtime` has no ':' and is not pulled. rebuild-stale.sh uses the
           # same rule. The shared base's own Dockerfile (docker/) is scanned with the rest.
-          for BASE in $(grep -hoP '^FROM \K\S+' services/*/Dockerfile apps/*/Dockerfile docker/*.Dockerfile | grep ':' | sort -u); do
+          #
+          # clamav is not a base. It is the one published image we run whose work is opening files that
+          # strangers made (F-027), so it is held to the same rule.
+          for BASE in $(grep -hoP '^FROM \K\S+' services/*/Dockerfile apps/*/Dockerfile docker/*.Dockerfile | grep ':' | sort -u) $(grep -oP '^    image: \Kclamav/\S+' docker-compose.prod.yml); do
             echo "scanning $BASE"
             # .trivyignore carries the residuals we consume but cannot patch, each with a
             # written reason and the condition that deletes it — same rule as the npm audit

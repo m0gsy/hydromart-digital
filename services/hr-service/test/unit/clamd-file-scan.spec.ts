@@ -62,15 +62,18 @@ describe('clamd (F-027)', () => {
       socket.write('stream: O');
       setTimeout(() => socket.end('K\0'), 5); // an answer can arrive in pieces
     });
-    await expect(adapter().assertClean(sent)).resolves.toBeUndefined();
+    await expect(adapter().assertClean(sent, 'hr-1')).resolves.toBeUndefined();
     expect(got.equals(sent)).toBe(true);
   });
 
   it('refuses a file clamd found something in', async () => {
     await start((_body, socket) => socket.end('stream: Win.Test.EICAR_HDB-1 FOUND\0'));
-    const error = await adapter().assertClean(Buffer.from('x')).catch((e: Error) => e);
+    const it = adapter();
+    const error = await it.assertClean(Buffer.from('x'), 'hr-1').catch((e: Error) => e);
     expect(error).toBeInstanceOf(BadRequestException);
     expect((error as Error).message).toMatch(/program berbahaya/);
+    // The refusal is a 400, which the audit trail does not keep: the log is what names the account.
+    expect(it['logger'].warn).toHaveBeenCalledWith('An upload by hr-1 was refused: clamd found Win.Test.EICAR_HDB-1');
   });
 
   it.each([
@@ -78,7 +81,7 @@ describe('clamd (F-027)', () => {
     ['holds more than clamd reads', 'Heuristics.Limits.Exceeded.MaxFiles', /terlalu rumit/],
   ])('refuses a file that %s, without calling it malware', async (_label, found, words) => {
     await start((_body, socket) => socket.end(`stream: ${found} FOUND\0`));
-    const error = await adapter().assertClean(Buffer.from('x')).catch((e: Error) => e);
+    const error = await adapter().assertClean(Buffer.from('x'), 'hr-1').catch((e: Error) => e);
     expect(error).toBeInstanceOf(BadRequestException);
     expect((error as Error).message).toMatch(words);
   });
@@ -91,13 +94,13 @@ describe('clamd (F-027)', () => {
     ['half an answer', 'stream: OK'],
   ])('refuses with 503 when clamd answers %s', async (_label, answer) => {
     await start((_body, socket) => socket.end(answer));
-    await expect(adapter().assertClean(Buffer.from('x'))).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(adapter().assertClean(Buffer.from('x'), 'hr-1')).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
   it('refuses with 503 when nobody listens', async () => {
     await start(() => undefined);
     await stop();
-    await expect(adapter().assertClean(Buffer.from('x'))).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(adapter().assertClean(Buffer.from('x'), 'hr-1')).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
   it('stops waiting', async () => {
@@ -106,6 +109,6 @@ describe('clamd (F-027)', () => {
   });
 
   it('scans nothing without a host: a laptop has no scanner', async () => {
-    await expect(adapter('').assertClean(Buffer.from('x'))).resolves.toBeUndefined();
+    await expect(adapter('').assertClean(Buffer.from('x'), 'hr-1')).resolves.toBeUndefined();
   });
 });
