@@ -26,8 +26,10 @@ grep -oE '\$\{[A-Z0-9_]+:\?' docker-compose.prod.yml | tr -d '${:?' | sort -u |
 # check-caddy-validate.sh judges its content. This one binds the same two ports.
 mkdir "$W/caddy"
 printf ':80 {\n  respond "ok"\n}\nhttps://localhost {\n  tls internal\n  respond "ok"\n}\n' >"$W/caddy/Caddyfile"
-# F-010: each container its own keys, made the way the deploy makes them.
-node scripts/service-keys.cjs --env "$W/env" >/dev/null
+# F-010: each container its own keys, made the way the deploy makes them. The server's key is in a file of
+# its own here, so that compose never sees it: nothing it starts may need it.
+echo 'INTERNAL_SERVICE_KEY=https://ci.example.test/not-a-secret-0123456789' >"$W/server.env"
+node scripts/service-keys.cjs --env "$W/server.env" >/dev/null
 cat >"$W/override.yml" <<YML
 services:
   caddy:
