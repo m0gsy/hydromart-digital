@@ -269,8 +269,13 @@ jobs:
       - name: Start the stack from the published images
         timeout-minutes: 20
         run: |
+          for NAME in $(grep -hoE '[A-Z]+_DATABASE_URL' services/*/prisma/schema.prisma | sort -u); do
+            DB="${NAME%_DATABASE_URL}"
+            export "$NAME=postgresql://hydromart:hydromart@localhost:5432/hydromart_${DB,,}?schema=public"
+          done
           docker compose up -d --wait postgres
-          npm run db:migrate
+          # A fresh Postgres says it is ready on its socket before it listens on TCP (test/integration/run.mjs).
+          for i in 1 2 3 4 5; do npm run db:migrate && break; [ "$i" -lt 5 ] || exit 1; sleep 5; done
           node test/integration/db-roles.mjs
           for SERVICE in $(docker compose config --format json | jq -r '.services | to_entries[] | select(.value.build) | .key'); do
             docker pull --quiet "ghcr.io/${{ github.repository }}-$SERVICE:latest"
