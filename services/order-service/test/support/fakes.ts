@@ -1456,7 +1456,7 @@ export class FakeFranchiseRevenue implements FranchiseRevenuePort {
   /** When set, orderVoided throws it — payout down while a void is in flight. */
   voidError: Error | null = null;
   /** What payout "decided" for the next push. null = the push did not land (fails OPEN). */
-  nextResult: RevenuePostResult | null = { commissionPct: 15 };
+  nextResult: RevenuePostResult | null = { commissionPct: 15, schemeSet: true };
   async orderCompleted(event: OrderRevenueEvent): Promise<RevenuePostResult | null> {
     this.posted.push(event);
     return this.nextResult;
