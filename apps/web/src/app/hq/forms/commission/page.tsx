@@ -46,7 +46,8 @@ export default function HqCommissionFormPage() {
     const changed = items
       .map((d) => {
         const raw = edits[d.id];
-        if (raw === undefined) return null;
+        // A cleared field is not a 0% rate: Number('') is 0, and 0% on purpose raises no alarm.
+        if (raw === undefined || raw.trim() === '') return null;
         const pct = Number(raw);
         if (!Number.isFinite(pct) || pct < 0 || pct > 100) return null;
         if (pct === currentByDepot.get(d.id)) return null;

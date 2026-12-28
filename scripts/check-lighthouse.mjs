@@ -124,10 +124,14 @@ const PAGES = ['/', '/products', '/login', '/driver'];
  * carry the reason — and a bare `null` there is exactly the shape somebody deletes later
  * while tidying up. The recorded 100 stays as the historical measurement it is.
  *
- * The other three pages keep their SEO floor: `/`, `/products` and `/login` are the surfaces
- * customers are meant to find, and a regression there is real.
+ * `/login` joined it on 28 December 2026: Google listed the sign-in door next to the shop, so it
+ * now answers `X-Robots-Tag: noindex` (next.config.mjs). That one audit takes the score from 100
+ * to 66 while every other SEO audit on the page still passes.
+ *
+ * The other two pages keep their SEO floor: `/` and `/products` are the surfaces customers are
+ * meant to find, and a regression there is real.
  */
-const NOINDEX_PAGES = new Set(['/driver']);
+const NOINDEX_PAGES = new Set(['/driver', '/login']);
 
 async function chromePath() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;

@@ -86,6 +86,12 @@ const nextConfig = {
               source: '/:path(hq|dashboard|driver|hr|m)',
               headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
             },
+            // The sign-in doors took two of the shop's places in Google's results. Not in
+            // robots.txt: a crawler that may not fetch the page never reads this header.
+            {
+              source: '/:path(login|register)',
+              headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+            },
             {
               source: '/:path*',
               headers: [

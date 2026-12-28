@@ -138,11 +138,13 @@ fi
 # only in the script itself and its self-test. Measured on 2026-08-29: all three production
 # depots returned `acceptsTransfer:false, acceptsQris:false`, and nobody had been told.
 #
-# Same fixture exclusion as the gate, so the demo depot and test rows do not cry wolf.
+# Same fixture exclusion as the gate, so the demo depot and test rows do not cry wolf. The two
+# depots named below take cash only by the owner's decision (24 Dec 2026); a third one still speaks.
 if docker exec "$PG" true >/dev/null 2>&1; then
   NOPAY="$(docker exec "$PG" psql -U hydromart -d hydromart_depot -tAc       "SELECT coalesce(string_agg(code, ', ' ORDER BY code), '') FROM depots
       WHERE active
         AND code !~ '^(E2E|UAT|HIER|DEMO)-'
+        AND code NOT IN ('BKS-GALAXY', 'BKS-Pekayon')
         AND coalesce(nullif(trim(\"paymentBankAccountNumber\"), ''), nullif(trim(\"paymentQrisImageUrl\"), '')) IS NULL" 2>/dev/null || echo 'unreadable')"
   if [ "$NOPAY" = "unreadable" ]; then
     # An unreadable answer is a finding, not a pass — the outbox probe above learned that
@@ -159,7 +161,7 @@ if docker exec "$PG" true >/dev/null 2>&1; then
     # runs several times a day — a channel that repeats one sentence is a channel people skip.
     alert_once depot-payment "depots with no payment destination: $NOPAY - cash only, silently"
   else
-    log "depot payment probe — every active depot has a bank account or a QRIS image"
+    log "depot payment probe — every active depot has a bank account, a QRIS image, or is cash only by decision"
     alert_clear depot-payment
   fi
 fi
