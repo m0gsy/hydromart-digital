@@ -115,10 +115,12 @@ const SERVICE_KEYS = ['image', 'restart', 'logging', 'mem_limit', 'cpus', 'cap_d
 // n8n keeps its encryption key in memory, in its image's home: a path inside the container. Joined, not quoted whole,
 // which check-hardcoded-paths.mjs refuses as a laptop's /home/<name>.
 const N8N_KEYS = `${posix.join('/home', 'node', '.n8n')}:uid=1000,gid=1000,mode=0700,size=128m`;
+const N8N_CACHE = `${posix.join('/home', 'node', '.cache')}:uid=1000,gid=1000,mode=0700,size=128m`;
 const TMPFS = {
   db: ['/tmp:size=64m', '/run/postgresql:size=1m'],
+  'staging-aiweb': ['/tmp:size=64m'],
   'staging-render': ['/tmp:size=256m'],
-  n8n: [N8N_KEYS],
+  n8n: [N8N_KEYS, N8N_CACHE, '/tmp:size=64m'],
   'n8n-setup': [N8N_KEYS, '/tmp:size=64m'],
 };
 // The named volumes and the only services that mount them. A volume with a driver or driver_opts (type none, o bind,
@@ -183,7 +185,9 @@ for (const [name, svc] of Object.entries(services)) {
   }
   if (JSON.stringify(svc?.cap_drop) !== '["ALL"]') bad(`${where}.cap_drop must be [ALL]`);
   if (!(svc?.security_opt ?? []).includes('no-new-privileges:true')) bad(`${where}.security_opt must hold no-new-privileges:true`);
-  if (name === 'db' && (JSON.stringify(svc?.cap_add) !== DB_CAPS || svc?.read_only !== true)) bad(`services.db must be read_only: true and add exactly ${DB_CAPS}`);
+  if (name === 'db' && JSON.stringify(svc?.cap_add) !== DB_CAPS) bad(`services.db must add exactly ${DB_CAPS}`);
+  // The jobs behind a profile run for a minute in a deploy, and are gone.
+  if (!svc?.profiles && svc?.read_only !== true) bad(`${where} must be read_only: true`);
   const mem = /^(\d+)([mg])$/.exec(String(svc?.mem_limit ?? ''));
   if (!mem) bad(`${where}.mem_limit is missing: staging has a memory budget`);
   if (!(Number(svc?.cpus) > 0)) bad(`${where}.cpus is missing`);
@@ -206,7 +210,6 @@ if (JSON.stringify(Object.keys(render.environment ?? {}).sort()) !== JSON.string
   bad(`services.staging-render.environment must hold exactly RENDER_TOKEN, PAGE_ORIGIN and VIDEO_DATA_DIR (it holds ${Object.keys(render.environment ?? {}).join(', ') || 'nothing'}): no database credential, no vendor key`);
 }
 if (render.environment?.PAGE_ORIGIN !== 'http://aiweb:3000') bad('services.staging-render.environment.PAGE_ORIGIN must be http://aiweb:3000 (the app\'s alias on private, the only origin Chromium may load)');
-if (render.read_only !== true) bad('services.staging-render must be read_only: true');
 for (const [svc, key] of [['staging-aiweb', 'RENDER_TOKEN'], ['staging-render', 'RENDER_TOKEN']]) {
   if (services[svc]?.environment?.[key] !== '${STAGING_RENDER_TOKEN:?set by scripts/aiweb-staging-secrets.sh}') bad(`services.${svc}.environment.${key} must be \${STAGING_RENDER_TOKEN:?set by scripts/aiweb-staging-secrets.sh}`);
 }
@@ -225,7 +228,6 @@ for (const [name, svc] of Object.entries(services)) {
 const proxy = services['tts-proxy'] ?? {};
 if (proxy.image !== appImage) bad('services.tts-proxy.image must be the app\'s digest (it runs node, like the mock)');
 if (JSON.stringify(proxy.entrypoint) !== JSON.stringify(['node', '/proxy/proxy.mjs'])) bad('services.tts-proxy.entrypoint must be exactly ["node", "/proxy/proxy.mjs"]');
-if (proxy.read_only !== true) bad('services.tts-proxy must be read_only: true');
 if (proxy.environment !== undefined) bad('services.tts-proxy has an environment: it needs none and must hold no key');
 const app = services['staging-aiweb']?.environment ?? {};
 if (app.HTTPS_PROXY !== 'http://tts-proxy:3128') bad('services.staging-aiweb.environment.HTTPS_PROXY must be http://tts-proxy:3128');

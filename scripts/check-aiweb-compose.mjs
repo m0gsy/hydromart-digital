@@ -155,11 +155,13 @@ const SERVICE_KEYS = ['image', 'restart', 'logging', 'mem_limit', 'cpus', 'cap_d
 // n8n keeps its encryption key in memory, in its image's home: a path inside the container. Joined, not quoted whole,
 // which check-hardcoded-paths.mjs refuses as a laptop's /home/<name>.
 const N8N_KEYS = `${posix.join('/home', 'node', '.n8n')}:uid=1000,gid=1000,mode=0700,size=128m`;
+const N8N_CACHE = `${posix.join('/home', 'node', '.cache')}:uid=1000,gid=1000,mode=0700,size=128m`;
 const TMPFS = {
   db: ['/tmp:size=64m', '/run/postgresql:size=1m'],
+  aiweb: ['/tmp:size=64m'],
   site: ['/tmp:size=64m'],
   render: ['/tmp:size=256m'],
-  n8n: [N8N_KEYS],
+  n8n: [N8N_KEYS, N8N_CACHE, '/tmp:size=64m'],
   'n8n-setup': [N8N_KEYS, '/tmp:size=64m'],
 };
 
@@ -190,7 +192,9 @@ for (const [name, svc] of services) {
   for (const key of Object.keys(svc ?? {})) if (!SERVICE_KEYS.includes(key) && !FORBIDDEN.includes(key)) bad(`${where} sets \`${key}\`: not a key the AI web's services use`);
   if (JSON.stringify(svc?.cap_drop) !== '["ALL"]') bad(`${where}.cap_drop must be [ALL]`);
   if (JSON.stringify(svc?.security_opt) !== '["no-new-privileges:true"]') bad(`${where}.security_opt must be exactly ["no-new-privileges:true"] (a seccomp, apparmor or label option loosens the container)`);
-  if (name === 'db' && (JSON.stringify(svc?.cap_add) !== DB_CAPS || svc?.read_only !== true)) bad(`services.db must be read_only: true and add exactly ${DB_CAPS}`);
+  if (name === 'db' && JSON.stringify(svc?.cap_add) !== DB_CAPS) bad(`services.db must add exactly ${DB_CAPS}`);
+  // The jobs behind a profile run for a minute in a deploy, and are gone.
+  if (!svc?.profiles && svc?.read_only !== true) bad(`${where} must be read_only: true`);
   if (JSON.stringify(svc?.tmpfs ?? null) !== JSON.stringify(TMPFS[name] ?? null)) bad(`${where}.tmpfs must be exactly ${JSON.stringify(TMPFS[name] ?? null)} (no exec mount, no other size or path)`);
   // No alias, fixed address or priority on any network: an alias on edge could take a hydromart upstream's name in
   // Caddy's DNS, one on private the database's.
@@ -313,7 +317,6 @@ const siteSvc = doc.services?.site;
 if (!siteSvc) {
   bad('no site service: depothydromart.id is served by a second service of the app image (AI-15)');
 } else {
-  if (siteSvc.read_only !== true) bad('services.site must be read_only: true');
   if (JSON.stringify(siteSvc.cap_drop) !== '["ALL"]') bad('services.site must `cap_drop: [ALL]`');
   if (!(siteSvc.security_opt ?? []).includes('no-new-privileges:true')) bad('services.site must set security_opt no-new-privileges:true');
   if (!(siteSvc.tmpfs ?? []).some((t) => String(t).startsWith('/tmp'))) bad('services.site must mount /tmp as a tmpfs (its filesystem is read-only)');
@@ -381,7 +384,6 @@ if (!render) {
     bad(`services.render.environment must hold exactly RENDER_TOKEN, PAGE_ORIGIN and VIDEO_DATA_DIR (it holds ${Object.keys(render.environment ?? {}).join(', ') || 'nothing'}): no database credential, no vendor key`);
   }
   if (render.environment?.PAGE_ORIGIN !== 'http://aiweb:3000') bad("services.render.environment.PAGE_ORIGIN must be http://aiweb:3000 (the app on private, the only origin Chromium may load)");
-  if (render.read_only !== true) bad('services.render must be read_only: true');
   if (render.restart !== 'unless-stopped') bad('services.render.restart must be unless-stopped');
   if (render.profiles !== undefined || render.depends_on !== undefined) bad('services.render must set no profiles and no depends_on: it starts with every deploy, beside the app');
 }

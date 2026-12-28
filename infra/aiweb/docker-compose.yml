@@ -119,6 +119,9 @@ services:
     cpus: 1.0
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
     environment:
       # ai_app: row privileges only. As the owner, a superuser or a BYPASSRLS role the app
       # answers /api/health with 503, and the deploy reports the AI web as not deployed.
@@ -376,11 +379,15 @@ services:
     cpus: 1.0
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    read_only: true
     # n8n writes its settings file (the encryption key in it) and its event log under ~/.n8n. In
     # memory, owned by the image's user (node, 1000) and only by it: nothing of n8n outlives the
     # container but its database, and no key is ever written to the box's disk.
     tmpfs:
       - /home/node/.n8n:uid=1000,gid=1000,mode=0700,size=128m
+      # The editor's files, which it unpacks at every start (32 MB), and its uploads.
+      - /home/node/.cache:uid=1000,gid=1000,mode=0700,size=128m
+      - /tmp:size=64m
     environment:
       DB_TYPE: postgresdb
       DB_POSTGRESDB_HOST: db
