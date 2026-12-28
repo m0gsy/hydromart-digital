@@ -12,6 +12,7 @@ import {
 } from '../../domain/errors';
 import { LedgerEntryRecord, WithdrawalRecord } from '../../domain/ledger';
 import { CommissionSchemeRepository } from '../ports/commission-scheme.repository';
+import { CommissionSchemeRecord } from '../../domain/commission';
 import { RevenueOwner, allocate, assertRevenueOwners } from '../../domain/revenue-split';
 import { CreateLedgerEntryData, LedgerRepository } from '../ports/ledger.repository';
 import { WithdrawalRepository } from '../ports/withdrawal.repository';
@@ -67,6 +68,8 @@ export interface OrderRevenueResult {
   revenue: number;
   commission: number;
   commissionPct: number;
+  /** HQ entered a rate for this depot. False = nobody did, and `commissionPct` 0 is a fallback. */
+  schemeSet: boolean;
 }
 
 /** Is this ledger key `order:<id>:<KIND>` or `order:<id>:<KIND>:<ownerId>`? */
@@ -121,7 +124,9 @@ export class PayoutService {
           ? [{ ownerId: input.franchiseOwnerId, sharePct: 100, isPrimary: true }]
           : []),
     );
-    const pct = await this.commissionPctFor(input.depotId);
+    const scheme = await this.schemeFor(input.depotId);
+    const pct = scheme?.pct ?? 0;
+    const schemeSet = scheme !== null;
     // Charged on the goods, credited on the total: ongkir is money the depot pays a courier,
     // not margin HQ has a claim on, and a voucher HQ funded must not shrink HQ's own cut.
     const commissionBase = input.commissionBaseIdr ?? input.amountIdr;
@@ -131,7 +136,7 @@ export class PayoutService {
     // Any SALE row for this order means the push already landed, whichever shape wrote it.
     const posted = await this.ledger.findByOrder(input.orderId);
     if (posted.some((e) => isRef(e.sourceRef, input.orderId, 'SALE'))) {
-      return { recorded: false, revenue: input.amountIdr, commission, commissionPct: pct };
+      return { recorded: false, revenue: input.amountIdr, commission, commissionPct: pct, schemeSet };
     }
 
     const label = input.orderNumber ?? input.orderId;
@@ -183,11 +188,11 @@ export class PayoutService {
     } catch (error) {
       // Two pushes for one order past the findByOrder check: the unique sourceRef picked a winner.
       if (isUniqueViolation(error)) {
-        return { recorded: false, revenue: input.amountIdr, commission, commissionPct: pct };
+        return { recorded: false, revenue: input.amountIdr, commission, commissionPct: pct, schemeSet };
       }
       throw error;
     }
-    return { recorded: true, revenue: input.amountIdr, commission, commissionPct: pct };
+    return { recorded: true, revenue: input.amountIdr, commission, commissionPct: pct, schemeSet };
   }
 
   /**
@@ -249,11 +254,11 @@ export class PayoutService {
     if (!PayoutService.ledgerPayoutOpen) throw new PayoutByPartnerBillError();
   }
 
-  /** Current scheme percentage for a depot; 0 when the depot has no scheme yet. */
-  private async commissionPctFor(depotId: string | null): Promise<number> {
-    if (!depotId) return 0;
+  /** The scheme in force for a depot; null when the depot has none yet (commission 0). */
+  private async schemeFor(depotId: string | null): Promise<CommissionSchemeRecord | null> {
+    if (!depotId) return null;
     // One row, for this depot (audit S-15). This runs on every completed order.
-    return (await this.schemes.currentForDepot(depotId))?.pct ?? 0;
+    return this.schemes.currentForDepot(depotId);
   }
 
   /** HD-6 H5: HQ's commission from each depot's partner sales over a window (internal, no owner named). */

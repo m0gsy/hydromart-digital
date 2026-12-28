@@ -251,6 +251,8 @@ export class OrderRevenueResponseDto {
   commission!: number;
   @ApiProperty({ type: Number })
   commissionPct!: number;
+  @ApiProperty({ type: Boolean })
+  schemeSet!: boolean;
 }
 
 /** Mirrors the inline response shape this route already returns (audit D-6). */

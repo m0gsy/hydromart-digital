@@ -32,6 +32,8 @@ export interface OrderRevenueEvent {
 export interface RevenuePostResult {
   /** The commission percentage payout actually applied. */
   commissionPct: number;
+  /** HQ entered that rate. False = no scheme row, so a 0 is a fallback nobody decided. */
+  schemeSet: boolean;
 }
 
 export interface FranchiseRevenuePort {

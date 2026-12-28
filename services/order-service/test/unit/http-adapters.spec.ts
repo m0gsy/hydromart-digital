@@ -731,12 +731,22 @@ describe('FranchiseRevenueHttpAdapter', () => {
   // The whole point of the change: payout has always returned commissionPct here, and the
   // adapter threw the body away.
   it('reports the commission payout actually applied', async () => {
+    const adapter = new FranchiseRevenueHttpAdapter(
+      makeConfig({ payoutServiceUrl: 'http://payout:3016' }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      res({ body: { recorded: true, commissionPct: 0, schemeSet: true } }),
+    );
+    await expect(adapter.orderCompleted(event)).resolves.toEqual({
+      commissionPct: 0,
+      schemeSet: true,
+    });
+    // A payout that does not say (an older image mid-deploy) is "not set": the alert stays on.
     fetchMock.mockResolvedValueOnce(res({ body: { recorded: true, commissionPct: 15 } }));
-    await expect(
-      new FranchiseRevenueHttpAdapter(
-        makeConfig({ payoutServiceUrl: 'http://payout:3016' }),
-      ).orderCompleted(event),
-    ).resolves.toEqual({ commissionPct: 15 });
+    await expect(adapter.orderCompleted(event)).resolves.toEqual({
+      commissionPct: 15,
+      schemeSet: false,
+    });
   });
 
   /*

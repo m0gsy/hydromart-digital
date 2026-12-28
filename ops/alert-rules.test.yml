@@ -9,7 +9,7 @@
 #
 # eval_time is seconds from epoch 0 = 1970-01-01T00:00:00 UTC, so `hour()` inside
 # NoOrdersCreated's opening-hours guard is literally the number of hours into the test.
-# 5h therefore lands inside the 04:00-13:00 UTC window the alert is scoped to; 14h, 3h and 1h
+# 7h therefore lands inside the 05:00-13:00 UTC window the alert is scoped to; 14h, 4h and 1h
 # land outside it, which is what makes the guard itself testable. Every route label below is
 # a REAL one (scripts/check-alert-routes.mjs fails on an invented label): the first version of
 # this file wrote route="/orders", a route that does not exist, so it proved that a rule that
@@ -32,20 +32,20 @@ tests:
     #
     # Orders arrive for the first hour (the rule is now ARMED by that history: any attempt in the
     # last 7 days), then the series is ABSENT — `_` is "no sample", which is what a restarted
-    # process leaves. At 5h the last two hours hold no samples at all, and it must still fire.
+    # process leaves. At 7h the last five hours hold no samples at all, and it must still fire.
     input_series:
       - series: 'http_request_duration_seconds_count{route="/api/v1/orders/checkout", method="POST", status="201"}'
         values: '0+1x60 _x400'
     alert_rule_test:
-      - eval_time: 5h
+      - eval_time: 7h
         alertname: NoOrdersCreated
         exp_alerts:
           - exp_labels: { severity: critical }
             exp_annotations:
-              summary: 'No order has been created in 2 hours'
+              summary: 'No order has been created in 5 hours'
               description: >-
-                Nothing has POSTed an order for two hours since opening (checked 11:00-20:00 WIB
-                = 04:00-13:00 UTC, so the whole lookback is inside opening hours). Every service
+                Nothing has POSTed an order for five hours since opening (checked 12:00-20:00 WIB
+                = 05:00-13:00 UTC, so the whole lookback is inside opening hours). Every service
                 may be healthy and the business still stopped: check the customer app can reach
                 the gateway, and that a depot is open.
 
@@ -56,9 +56,9 @@ tests:
     # production does while the gateway is busy and nobody is ordering.
     input_series:
       - series: 'http_request_duration_seconds_count{route="/api/v1/products", method="GET", status="200"}'
-        values: '0+3x400'
+        values: '0+3x500'
     alert_rule_test:
-      - eval_time: 5h
+      - eval_time: 7h
         alertname: NoOrdersCreated
         exp_alerts: []
 
@@ -66,17 +66,17 @@ tests:
     name: the series exists and is flat after earlier orders — the case that always worked
     input_series:
       - series: 'http_request_duration_seconds_count{route="/api/v1/orders/checkout", method="POST", status="201"}'
-        values: '0+1x60 60+0x340'
+        values: '0+1x60 60+0x440'
     alert_rule_test:
-      - eval_time: 5h
+      - eval_time: 7h
         alertname: NoOrdersCreated
         exp_alerts:
           - exp_labels: { severity: critical }
             exp_annotations:
-              summary: 'No order has been created in 2 hours'
+              summary: 'No order has been created in 5 hours'
               description: >-
-                Nothing has POSTed an order for two hours since opening (checked 11:00-20:00 WIB
-                = 04:00-13:00 UTC, so the whole lookback is inside opening hours). Every service
+                Nothing has POSTed an order for five hours since opening (checked 12:00-20:00 WIB
+                = 05:00-13:00 UTC, so the whole lookback is inside opening hours). Every service
                 may be healthy and the business still stopped: check the customer app can reach
                 the gateway, and that a depot is open.
 
@@ -84,9 +84,22 @@ tests:
     name: orders are flowing — stays quiet
     input_series:
       - series: 'http_request_duration_seconds_count{route="/api/v1/orders/checkout", method="POST", status="201"}'
-        values: '0+2x400'
+        values: '0+2x500'
     alert_rule_test:
-      - eval_time: 5h
+      - eval_time: 7h
+        alertname: NoOrdersCreated
+        exp_alerts: []
+
+  - interval: 1m
+    name: four quiet hours at midday — an ordinary lull at 25 orders a day, stays quiet
+    # Orders until 03:00 UTC, then nothing; judged at 07:15 UTC (14:15 WIB), late enough that a
+    # four-hour window would page too. The two-hour window this replaced paged 13 times in the
+    # 22 normal days of December 2026.
+    input_series:
+      - series: 'http_request_duration_seconds_count{route="/api/v1/orders/walk-in", method="POST", status="201"}'
+        values: '0+1x180 180+0x320'
+    alert_rule_test:
+      - eval_time: 7h15m
         alertname: NoOrdersCreated
         exp_alerts: []
 
@@ -94,26 +107,27 @@ tests:
     name: walk-in counter sales count as orders — stays quiet
     input_series:
       - series: 'http_request_duration_seconds_count{route="/api/v1/orders/walk-in", method="POST", status="201"}'
-        values: '0+1x400'
+        values: '0+1x500'
     alert_rule_test:
-      - eval_time: 5h
+      - eval_time: 7h
         alertname: NoOrdersCreated
         exp_alerts: []
 
-  # The two guard cases below are ARMED and SILENT for the last two hours, so they would fire if
+  # The two guard cases below are ARMED and SILENT for the last five hours, so they would fire if
   # the hour-of-day guard were broken — which is what makes them a test of the guard. Being armed
-  # needs a 7-day history before the evaluation time, so they run on the second day: 27h is
-  # 03:00 UTC and 25h is 01:00 UTC, with orders during the first hour of day one.
+  # needs a 7-day history before the evaluation time, so they run on the second day: 28h is
+  # 04:00 UTC and 25h is 01:00 UTC, with orders during the first hour of day one.
   - interval: 10m
-    name: silent at 03:00 UTC — the two-hour lookback still reaches the night, so stay quiet
-    # 03:00 UTC is 10:00 WIB. Looking back two hours from here is 08:00-10:00 WIB: the depot
-    # opening and the overnight quiet before it. The guard used to start at 02:00 UTC and this
-    # fired at 09:10 WIB on any morning the first order came later than that.
+    name: silent at 04:00 UTC — the five-hour lookback still reaches the night, so stay quiet
+    # 04:00 UTC is 11:00 WIB. Looking back five hours from here is 06:00-11:00 WIB: the depot
+    # opening and the overnight quiet before it. A guard that starts too early pages on any
+    # morning the first order comes late. Judged at the END of that hour: at 28h sharp the 10m
+    # `for` has not passed, and a guard that opened at 04:00 would look just as quiet.
     input_series:
       - series: 'http_request_duration_seconds_count{route="/api/v1/orders/checkout", method="POST", status="201"}'
         values: '0+1x6 _x200'
     alert_rule_test:
-      - eval_time: 27h
+      - eval_time: 28h59m
         alertname: NoOrdersCreated
         exp_alerts: []
 
