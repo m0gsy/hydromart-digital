@@ -195,7 +195,7 @@ jobs:
   # F-031: the package gate in ci.yml runs when somebody changes code. An advisory published in a
   # quiet week had nobody to tell. Same two commands, same reviewed allowlist, once a week.
   dependencies:
-    if: github.event_name == 'schedule'
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -215,7 +215,7 @@ jobs:
   # F-031: `image` above scans the bases. This scans what is actually published and running: the
   # base plus everything our builds put on top of it.
   published-images:
-    if: github.event_name == 'schedule'
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -239,7 +239,7 @@ jobs:
   # a page gives away. ZAP's baseline crawls and reads; it attacks nothing. Against a stack made here
   # from the published images, never against production.
   zap:
-    if: github.event_name == 'schedule'
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
