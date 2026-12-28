@@ -39,8 +39,15 @@ cat > "$WORK/bin/curl" <<'SH'
 printf '%s\n' "$*" >> "$SENT"
 SH
 chmod +x "$WORK/bin/curl"
+# Stand-in for `docker exec <postgres> psql`: how many people signed in with a code lately.
+cat > "$WORK/bin/docker" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$ASKED"
+[ -n "${PEOPLE:-}" ] && echo "$PEOPLE" || exit 1
+SH
+chmod +x "$WORK/bin/docker"
 
-export SCENARIO="$WORK/scenario" SENT="$WORK/sent" CALLS="$WORK/calls"
+export SCENARIO="$WORK/scenario" SENT="$WORK/sent" CALLS="$WORK/calls" ASKED="$WORK/asked"
 export COMPOSE="$WORK/compose" ALERT_MEMORY_DIR="$WORK/alerted"
 export ALERT_WEBHOOK_URL="http://webhook.invalid/x" PATH="$WORK/bin:$PATH"
 export OTP_DELIVERY_CHANNEL=zenziva ZENZIVA_MIN_BALANCE=250000 ZENZIVA_EXPIRY_WARN_DAYS=14
@@ -93,6 +100,28 @@ echo 'balance=900000 days=-35' > "$SCENARIO"
 run
 [ "$RC" = 1 ] && grep -q 'ended 35 day' "$WORK/out" && ok "a credit period that already ended: warned, and says how long ago" ||
   bad "an ended credit period must alert (rc=$RC): $(cat "$WORK/out")"
+
+rm -f "$ALERT_MEMORY_DIR/zenziva-expiry"
+BEFORE="$(sent)"
+PEOPLE=1 run
+[ "$RC" = 1 ] && [ "$(sent)" = $((BEFORE + 1)) ] && ok "period ended and only one person got in: still warned" ||
+  bad "one sign-in must not silence the alarm (rc=$RC)"
+
+# Those numbers sign in with a fixed code no SMS carries, on every deploy; a quote in the value
+# must not reach the SQL either.
+REVIEWER_PHONE="+6281100000098, +62811'00000099" PEOPLE=1 run
+grep -qF "string_to_array('+6281100000098,+6281100000099', ',')" "$ASKED" && ok "the fixed-code numbers are left out of the count" ||
+  bad "the REVIEWER_PHONE numbers must not count as working SMS: $(cat "$ASKED")"
+
+PEOPLE=5 run
+[ "$RC" = 0 ] && [ "$(sent)" = $((BEFORE + 1)) ] && [ ! -f "$ALERT_MEMORY_DIR/zenziva-expiry" ] && grep -q 'SMS works' "$WORK/out" &&
+  ok "period ended on paper but codes still arrive: quiet, and the alarm is re-armed" ||
+  bad "working SMS must silence the ended-period alarm (rc=$RC): $(cat "$WORK/out")"
+
+echo 'balance=900000 days=10' > "$SCENARIO"
+PEOPLE=5 run
+[ "$RC" = 1 ] && [ "$(sent)" = $((BEFORE + 2)) ] && ok "a period about to end is warned about even while codes arrive" ||
+  bad "sign-ins today say nothing about a period that ends in 10 days (rc=$RC)"
 
 echo 'balance=900000 days=90' > "$SCENARIO"
 run

@@ -65,8 +65,13 @@ export class FranchiseRevenueHttpAdapter implements FranchiseRevenuePort {
        * Parsed defensively — this whole path fails OPEN, so a body that is not the shape we
        * expect must read as "no answer", never as a commission of zero.
        */
-      const body = (await res.json().catch(() => null)) as { commissionPct?: unknown } | null;
-      return typeof body?.commissionPct === 'number' ? { commissionPct: body.commissionPct } : null;
+      const body = (await res.json().catch(() => null)) as {
+        commissionPct?: unknown;
+        schemeSet?: unknown;
+      } | null;
+      return typeof body?.commissionPct === 'number'
+        ? { commissionPct: body.commissionPct, schemeSet: body.schemeSet === true }
+        : null;
     } catch (error) {
       this.logger.warn(
         `Franchise revenue push failed for ${event.orderNumber}: ${(error as Error).message}`,

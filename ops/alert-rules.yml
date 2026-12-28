@@ -256,9 +256,13 @@ groups:
         # they invented the label. scripts/check-alert-routes.mjs now checks every route
         # selector here, and every route label in the fixtures, against the controllers.
         #
-        # The guard starts at 04:00 UTC (11:00 WIB), not at opening: the window looks back two
-        # hours, so a guard from 02:00 UTC judged the pre-opening night as "no orders in two
-        # hours" and fired at 09:10 WIB any morning the first order came after that.
+        # FIVE HOURS, measured (28 Dec 2026, owner's choice). At about 25 orders a day, two to
+        # four quiet hours at midday are normal: replayed over December, a two-hour window paged
+        # on 13 occasions in 22 normal days, five hours pages 3 times. A dead gateway or a failing
+        # checkout has its own alert (uptime, CheckoutFailing); shorten this as volume grows.
+        #
+        # The guard starts at 05:00 UTC (12:00 WIB), not at opening: the window looks back five
+        # hours, to 07:00 WIB, so an earlier guard would judge the pre-opening night as silence.
         #
         # `or vector(0)` is load-bearing, not defensive. Without it this rule could not fire
         # on the one event it was written for. A counter whose label set has never been seen
@@ -279,16 +283,16 @@ groups:
         # full week with no attempt at all disarms it again; the uptime probe and the scheduler
         # alerts are what speak in that case.
         expr: |
-          (sum(increase(http_request_duration_seconds_count{route=~"/api/v1/orders/(checkout|walk-in)", method="POST"}[2h])) or vector(0)) == 0
+          (sum(increase(http_request_duration_seconds_count{route=~"/api/v1/orders/(checkout|walk-in)", method="POST"}[5h])) or vector(0)) == 0
             and on() (sum(increase(http_request_duration_seconds_count{route=~"/api/v1/orders/(checkout|walk-in)", method="POST"}[7d])) > 0)
-            and on() (hour() >= 4 < 13)
+            and on() (hour() >= 5 < 13)
         for: 10m
         labels: { severity: critical }
         annotations:
-          summary: 'No order has been created in 2 hours'
+          summary: 'No order has been created in 5 hours'
           description: >-
-            Nothing has POSTed an order for two hours since opening (checked 11:00-20:00 WIB
-            = 04:00-13:00 UTC, so the whole lookback is inside opening hours). Every service
+            Nothing has POSTed an order for five hours since opening (checked 12:00-20:00 WIB
+            = 05:00-13:00 UTC, so the whole lookback is inside opening hours). Every service
             may be healthy and the business still stopped: check the customer app can reach
             the gateway, and that a depot is open.
 
