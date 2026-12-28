@@ -59,7 +59,9 @@ main() {
     # F-012. The images of a release that was deployed were checked then, and the answer is kept, so
     # this asks nobody when the site is down. A commit from before signing has nothing to check.
     if ! bash scripts/image-signature.sh release "$TARGET"; then
-      if git show "$TARGET:.github/workflows/images.yml" 2>/dev/null | grep -q 'image-signature.sh sign'; then
+      # `git grep`, not `git show | grep -q`: under pipefail a cut-off writer reads as "no match", and
+      # that would start the very images that just failed.
+      if git grep -q 'image-signature.sh sign' "$TARGET" -- .github/workflows/images.yml; then
         log "!! the images for $TARGET are not the ones our workflow signed; not rolling back to them"
         alert "rollback to $TARGET refused: image signatures did not verify"
         exit 1

@@ -37,7 +37,8 @@ siap kirim.
 3. Simpan bukti sebelum terhapus sendiri. Log container dan catatan Prometheus hanya bertahan beberapa hari:
 
    ```bash
-   $DC logs --since 72h --no-color gateway auth customer > kejadian-$(date +%F).log   # DC: lihat RUNBOOK_INCIDENTS.md bagian 0
+   # DC: lihat RUNBOOK_INCIDENTS.md bagian 0. Isinya data pribadi: di luar folder repo, dan hanya akun ini yang bisa membaca.
+   (umask 077; $DC logs --since 72h --no-color gateway auth customer > ~/kejadian-$(date +%F).log)
    ```
 
    Lalu ekspor layar Audit (`/hq/audit`) untuk orang dan jam yang dicurigai. Simpan keduanya bersama catatan tadi.

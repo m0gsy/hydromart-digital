@@ -102,8 +102,10 @@ if has scheduler; then
 fi
 if has cadvisor; then
   metrics() { in_c cadvisor wget -qO- http://127.0.0.1:8080/metrics; }
-  named() { metrics | grep -q '^container_memory_working_set_bytes{.*name="hydromart-boot-oom"'; }
-  oomed() { metrics | grep '^container_oom_events_total{.*name="hydromart-boot-oom"' | grep -qv ' 0\( [0-9]*\)\?$'; }
+  # Read whole first: `grep -q` leaves at the first match, and under pipefail the writer it cuts off
+  # turns a match into a failure.
+  named() { grep -q '^container_memory_working_set_bytes{.*name="hydromart-boot-oom"' <<<"$(metrics)"; }
+  oomed() { grep '^container_oom_events_total{.*name="hydromart-boot-oom"' <<<"$(metrics)" | grep -v ' 0\( [0-9]*\)\?$' >/dev/null; }
   until_ok 60 'cadvisor names the containers it measures' named
   until_ok 120 'cadvisor counts an OOM kill (ContainerOOMKilled is built on it)' oomed
 fi

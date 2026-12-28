@@ -224,7 +224,8 @@ jobs:
       - name: trivy (every published image)
         run: |
           failed=""
-          for SERVICE in $(grep -oP '\{ service: \K[a-z]+' .github/workflows/images.yml); do
+          SERVICES="$(grep -oP '\{ service: \K[a-z]+' .github/workflows/images.yml)"   # no match fails the step
+          for SERVICE in $SERVICES; do
             echo "::group::$SERVICE"
             docker run --rm -v trivy-cache:/root/.cache \
               -v "$PWD/.trivyignore:/.trivyignore:ro" \
