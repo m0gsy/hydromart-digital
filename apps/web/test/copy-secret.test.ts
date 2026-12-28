@@ -31,6 +31,22 @@ it('waits for the page to come back when the minute ends in another app', async 
   expect(writeText).toHaveBeenLastCalledWith('');
 });
 
+it('waits for a touch where the browser takes nothing less', async () => {
+  await copySecret('hm_live_1');
+  writeText.mockRejectedValue(new DOMException('No user activation.', 'NotAllowedError'));
+  await vi.advanceTimersByTimeAsync(SECRET_ON_CLIPBOARD_MS);
+  window.dispatchEvent(new Event('focus'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(writeText).toHaveBeenCalledTimes(3);
+
+  writeText.mockResolvedValue(undefined);
+  window.dispatchEvent(new Event('pointerup'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(writeText).toHaveBeenCalledTimes(4);
+  window.dispatchEvent(new Event('pointerup')); // taken back: nothing left to do
+  expect(writeText).toHaveBeenCalledTimes(4);
+});
+
 it('tells the caller when nothing was copied, and then has nothing to take back', async () => {
   writeText.mockRejectedValueOnce(new Error('blocked'));
   await expect(copySecret('hm_live_1')).rejects.toThrow('blocked');

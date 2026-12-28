@@ -9,7 +9,6 @@ import { CustomerRepository } from '../ports/customer.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult, RequestContext } from '../results';
 import { AuditAction, AuditService } from './audit.service';
-import { ConsentService } from './consent.service';
 import { OtpService, accountOtpPurpose } from './otp.service';
 
 export interface RegisterCommand {
@@ -62,7 +61,6 @@ export class RegistrationService {
     @Inject(AUTH_TOKENS.CustomerRepository) private readonly customers: CustomerRepository,
     private readonly otp: OtpService,
     private readonly audit: AuditService,
-    private readonly consents: ConsentService,
   ) {}
 
   async register(command: RegisterCommand): Promise<OtpChallengeResult> {
@@ -125,16 +123,19 @@ export class RegistrationService {
       });
     }
 
-    // UU PDP tahap 2: the signup checkboxes become ledger rows. Rows already there are not
-    // repeated, so re-issuing an OTP to a pending signup stacks nothing. Nobody has proved the number
-    // is theirs yet, so an opt-in to promotions is not taken onto an account that already existed: a
-    // stranger could have ticked it. Its owner has the switch in their settings.
-    await this.consents.recordRegistrationConsent(customer.id, {
-      marketing: !existing && command.marketingConsent === true,
-      ageStatement: command.ageStatement === true,
-    });
-
-    const challenge = await this.otp.issue(customer, OtpPurpose.REGISTRATION, undefined, command.context.ipAddress);
+    // UU PDP tahap 2: the signup checkboxes become ledger rows, once the code is typed in. Until then
+    // this could be anybody ticking them on somebody else's number.
+    const challenge = await this.otp.issue(
+      customer,
+      OtpPurpose.REGISTRATION,
+      undefined,
+      command.context.ipAddress,
+      {
+        source: 'registration',
+        ageStatement: command.ageStatement === true,
+        marketing: command.marketingConsent === true,
+      },
+    );
 
     await this.audit.record({
       customerId: customer.id,

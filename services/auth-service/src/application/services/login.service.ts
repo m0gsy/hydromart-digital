@@ -9,7 +9,6 @@ import { CustomerRepository } from '../ports/customer.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult, RequestContext } from '../results';
 import { AuditAction, AuditService } from './audit.service';
-import { ConsentService } from './consent.service';
 import { OtpService, accountOtpPurpose } from './otp.service';
 
 export interface LoginRequestCommand {
@@ -42,7 +41,6 @@ export class LoginService {
     @Inject(AUTH_TOKENS.CustomerRepository) private readonly customers: CustomerRepository,
     private readonly otp: OtpService,
     private readonly audit: AuditService,
-    private readonly consents: ConsentService,
   ) {}
 
   /**
@@ -108,14 +106,15 @@ export class LoginService {
      * Not refused without it, as /register does: a refusal only new numbers get would tell a caller
      * which numbers are new (AUTH-3).
      */
-    if (registering && command.signupNotice) {
-      await this.consents.recordRegistrationConsent(customer.id, {
-        ageStatement: true,
-        source: 'login-notice',
-      });
-    }
-
-    const challenge = await this.otp.issue(customer, purpose, undefined, command.context.ipAddress);
+    const challenge = await this.otp.issue(
+      customer,
+      purpose,
+      undefined,
+      command.context.ipAddress,
+      registering && command.signupNotice
+        ? { source: 'login-notice', ageStatement: true, marketing: false }
+        : null,
+    );
 
     const metadata = {
       ...(command.sessionDrop ? { sessionDrop: command.sessionDrop } : {}),

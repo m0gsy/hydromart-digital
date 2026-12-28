@@ -11,6 +11,7 @@ import {
 } from '../../domain/data-subject/consent';
 import { ConsentLagPage, ConsentLagReader, ConsentRepository } from '../ports/consent.repository';
 import { CustomerDataPort } from '../ports/customer-data.port';
+import { SignupStatement } from '../ports/otp-token.repository';
 import { AUTH_TOKENS } from '../tokens';
 
 /**
@@ -127,16 +128,13 @@ export class ConsentService {
   ) {}
 
   /**
-   * Registration: the signup checkboxes become real rows instead of a remembered click.
-   *
-   * Only what the ledger does not hold yet at this version, so filling the form in twice adds
-   * nothing, and an account that was imported before its owner ever saw the form gets its rows too.
+   * Registration: the signup checkboxes become real rows instead of a remembered click. Called once per
+   * account, when the code of the request that said it is typed in.
    */
   async recordRegistrationConsent(
     customerId: string,
-    { marketing = false, ageStatement = false, source = 'registration' } = {},
+    { marketing, ageStatement, source }: SignupStatement,
   ): Promise<void> {
-    const latest = currentConsents(await this.consents.listForCustomer(customerId));
     // Only record MARKETING when it was actually offered and ticked. Writing `false`
     // for an unasked question would turn "never asked" into "refused". The age statement is the
     // same: an app from before the question (F-021) did not ask it.
@@ -146,18 +144,13 @@ export class ConsentService {
       ...(marketing ? (['MARKETING'] as const) : []),
     ];
     await this.consents.recordMany(
-      said
-        .filter((purpose) => {
-          const row = latest.get(purpose);
-          return !row?.granted || row.documentVersion !== CONSENT_DOCUMENT_VERSION;
-        })
-        .map((purpose) => ({
-          customerId,
-          purpose,
-          granted: true,
-          documentVersion: CONSENT_DOCUMENT_VERSION,
-          source,
-        })),
+      said.map((purpose) => ({
+        customerId,
+        purpose,
+        granted: true,
+        documentVersion: CONSENT_DOCUMENT_VERSION,
+        source,
+      })),
     );
   }
 

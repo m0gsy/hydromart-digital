@@ -1,5 +1,16 @@
 import { OtpPurpose } from '../../domain/otp/otp-purpose.enum';
 
+/**
+ * F-021: what a sign-up request said. It waits on the code that request sent and is recorded when the
+ * code is typed in: until then nobody has proved the number is theirs to speak for.
+ */
+export interface SignupStatement {
+  /** Which screen said it. */
+  source: 'registration' | 'login-notice';
+  ageStatement: boolean;
+  marketing: boolean;
+}
+
 export interface OtpTokenRecord {
   id: string;
   customerId: string;
@@ -13,6 +24,7 @@ export interface OtpTokenRecord {
   targetPhone: string | null;
   /** AUTH-1: the client IP the code was requested from; null when unknown or older. */
   requestIp?: string | null;
+  signupStatement?: SignupStatement | null;
   expiresAt: Date;
   attempts: number;
   consumedAt: Date | null;
@@ -28,6 +40,7 @@ export interface CreateOtpTokenData {
   targetPhone?: string | null;
   /** AUTH-1: who asked, for the per-IP count. Null when the request carried no address. */
   requestIp?: string | null;
+  signupStatement?: SignupStatement | null;
 }
 
 /** What `issueExclusive` answers: refused for one of two reasons (nothing written), or stored. */
