@@ -127,6 +127,8 @@ describe('signInternalCalls', () => {
 
   it('puts a token of its own on a call to a service, which that service accepts', async () => {
     const init = { method: 'POST', headers: { 'x-internal-key': 'own', 'content-type': 'application/json' }, body: '{}' };
+    // Plain http is what services speak to each other inside the compose network.
+    // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
     await fetch(`http://payment:3005${PATH}?orderId=1`, init);
     expect(serviceCaller(request(header()), inside('payment'))).toBe('order');
     expect(sent.mock.calls[0][1]).toMatchObject({ method: 'POST', body: '{}' });
