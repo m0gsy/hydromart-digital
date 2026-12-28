@@ -19,6 +19,7 @@ import { Request } from 'express';
 
 import { Role } from '../domain/role.enum';
 import { AuthenticatedUser } from '../http/authenticated-user';
+import { serviceCaller } from '../http/service-identity';
 import { IS_PUBLIC_KEY } from './decorators';
 import {
   EXTERNAL_ACCESS_KEY,
@@ -28,7 +29,6 @@ import {
   verifyExternalToken,
   type ExternalCaller,
 } from './external-access';
-import { INTERNAL_KEY_HEADER, matchesInternalServiceKey } from './internal-auth.guard';
 
 /**
  * Global guard: verifies the Bearer access token (signed by auth-service) and
@@ -55,13 +55,11 @@ export class JwtAuthGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<Request>();
 
-    // Trusted system principal: a caller presenting the shared internal service key
-    // (used by trusted BFFs/service-to-service calls) is authenticated as SUPER_ADMIN
-    // without a user JWT. PLAT-5: checked against the current key OR the previous one
-    // during a rotation window — see `matchesInternalServiceKey`. Only honored when at
-    // least one real key is set — never for a blank one.
-    const providedKey = request.headers[INTERNAL_KEY_HEADER];
-    if (typeof providedKey === 'string' && matchesInternalServiceKey(providedKey, this.config)) {
+    // Trusted system principal: another service, proving which one it is, is admitted as SUPER_ADMIN
+    // without a user JWT. Never for a blank or unknown key (see `serviceCaller`).
+    const caller = serviceCaller(request, (name) => this.config.get<string>(name));
+    if (caller) {
+      request.internalCaller = caller;
       request.user = { sub: 'system', role: Role.SUPER_ADMIN, phone: null, depotId: null };
       return true;
     }

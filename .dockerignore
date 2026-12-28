@@ -14,6 +14,7 @@
 .git
 .github
 **/.env
+.deploy
 **/.env.*
 !**/.env.example
 !**/.env.production.example

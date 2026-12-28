@@ -187,7 +187,8 @@ export {
 export { ANONYMOUS_CUSTOMER_ID, httpRestrictedCustomers, type RestrictedCustomers } from './nest/restricted-customers';
 export { httpDeviceIntegrity, type DeviceIntegrityToken, type DeviceIntegrityVerdict } from './nest/device-integrity';
 export { httpFeatureFlagReader, type FeatureFlagReader } from './nest/feature-flag-reader';
-export { InternalAuthGuard,INTERNAL_KEY_HEADER } from './nest/internal-auth.guard';
+export { InternalAuthGuard, InternalCallers, INTERNAL_KEY_HEADER } from './nest/internal-auth.guard';
+export { serviceCaller } from './http/service-identity';
 export { LOG_REDACT_PATHS, redactPaths, maskPhone } from './nest/log-redact';
 export { AllExceptionsFilter, isMalformedId } from './nest/all-exceptions.filter';
 export { alertServerError, redactLogText } from './nest/error-alerter';

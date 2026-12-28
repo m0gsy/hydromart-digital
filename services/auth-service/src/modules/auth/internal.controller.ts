@@ -15,7 +15,8 @@ import { AccountService } from '../../application/services/account.service';
 import { AuditService } from '../../application/services/audit.service';
 import { TokenPurgeService } from '../../application/services/token-purge.service';
 import { Public } from '../../common/decorators/public.decorator';
-import { InternalAuthGuard } from '../../common/guards/internal-auth.guard';
+import { InternalAuthGuard, InternalCallers } from '@hydromart/platform';
+import { BACKEND_SERVICES } from './internal-callers';
 import { PublicCustomerDto } from './dto/responses.dto';
 import {
   AssignStaffRoleDto,
@@ -42,8 +43,10 @@ import { PurgeAuditLogs3ResponseDto } from '../dto/responses.generated.dto';
  * here with a fixed role allowlist (`ProvisionStaffDto`) keeps a CSV row from ever
  * minting a HEAD_OFFICE/SUPER_ADMIN account.
  *
- * @Public() bypasses the JWT guard; InternalAuthGuard (shared key) is then the sole,
- * fail-closed auth.
+ * @Public() bypasses the JWT guard; InternalAuthGuard is then the sole, fail-closed auth. Every route
+ * names its callers: these make accounts, change roles and read phone numbers, and the gateway, which
+ * the internet talks to, holds a key for this service too. scripts/check-service-calls.mjs fails when
+ * a service calls a route that does not name it.
  */
 @ApiTags('Internal')
 @Public()
@@ -65,6 +68,7 @@ export class InternalAccountController {
    * service key for a job that never needed one.
    */
   @ApiOkResponse({ type: DepotStaffIdsDto })
+  @InternalCallers('crm', 'customer')
   @Get('staff/depot/:depotId')
   @ApiOperation({ summary: 'Active staff account ids at one depot (internal service auth)' })
   async staffIdsForDepot(
@@ -78,6 +82,7 @@ export class InternalAccountController {
    * depot roster. Ids only, for the same reason as the depot route above.
    */
   @ApiOkResponse({ type: DepotStaffIdsDto })
+  @InternalCallers('crm')
   @Post('staff/by-roles')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Active staff account ids holding any of these roles (internal service auth)' })
@@ -86,6 +91,7 @@ export class InternalAccountController {
   }
 
   @ApiOkResponse({ type: PublicCustomerDto })
+  @InternalCallers('hr')
   @Post('staff')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create or promote a staff account (internal service auth)' })
@@ -102,6 +108,7 @@ export class InternalAccountController {
    * is exactly the place those must not be reachable from.
    */
   @ApiOkResponse({ type: PublicCustomerDto })
+  @InternalCallers('hr')
   @Post('staff/managed')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -126,6 +133,7 @@ export class InternalAccountController {
    * hr-service would bounce the same change between the two services forever.
    */
   @ApiOkResponse({ type: PublicCustomerDto })
+  @InternalCallers('hr')
   @Post('staff/status')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Enable/disable a staff login (internal service auth)' })
@@ -147,6 +155,7 @@ export class InternalAccountController {
    * agrees.
    */
   @ApiOkResponse({ type: PublicCustomerDto })
+  @InternalCallers('admin')
   @Post('customers/status')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Suspend or reinstate an end customer (internal service auth)' })
@@ -162,6 +171,7 @@ export class InternalAccountController {
    * number already belongs to another account; the edit is refused rather than merged.
    */
   @ApiOkResponse({ type: PublicCustomerDto })
+  @InternalCallers('hr')
   @Post('staff/profile')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Update a staff login's name/phone (internal service auth)" })
@@ -178,6 +188,7 @@ export class InternalAccountController {
   // one rung wider (`HR_MANAGED_ROLES`) so a promotion up the supervision chain works
   // without leaving the person's old access in place.
   @ApiOkResponse({ type: PublicCustomerDto })
+  @InternalCallers('hr')
   @Post('staff/role')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Change an existing staff account's role (internal service auth)" })
@@ -187,6 +198,7 @@ export class InternalAccountController {
   }
 
   @ApiOkResponse({ type: PreRegisterResultDto })
+  @InternalCallers('customer')
   @Post('customers/pre-register')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Pre-register an imported customer as PENDING (internal service auth)' })
@@ -196,6 +208,7 @@ export class InternalAccountController {
 
   /** HD-18: read-only counterpart of `customers/pre-register`; never creates an account. */
   @ApiOkResponse({ type: CustomerByPhoneResultDto })
+  @InternalCallers('customer', 'order')
   @Post('customers/by-phone')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'The customer id behind a phone number, or null (internal service auth)' })
@@ -210,6 +223,7 @@ export class InternalAccountController {
    * is where the directory asks for it.
    */
   @ApiOkResponse({ type: PublicCustomerDto, isArray: true })
+  @InternalCallers(...BACKEND_SERVICES)
   @Post('customers/by-ids')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Resolve customer ids to public profiles (internal service auth)' })
@@ -224,6 +238,7 @@ export class InternalAccountController {
    * be deleted, and it is the one holding the compliance rule.
    */
   @ApiOkResponse({ type: PurgeAuditLogs3ResponseDto })
+  @InternalCallers('admin')
   @Post('audit-logs/purge')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete audit rows older than the cutoff (internal service auth)' })
@@ -236,6 +251,7 @@ export class InternalAccountController {
    * the caller supplies the cutoff; the service never deletes within a day of now.
    */
   @ApiOkResponse({ description: '{ otpTokens, refreshTokens }' })
+  @InternalCallers()
   @Post('tokens/purge')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete expired OTP challenges and refresh tokens (internal service auth)' })
@@ -251,6 +267,7 @@ export class InternalAccountController {
    * sweep.sh greps.
    */
   @ApiOkResponse({ description: '{ otpTokens, refreshTokens, ok }' })
+  @InternalCallers('scheduler')
   @Post('tokens/sweep-expired')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Scheduled purge of tokens expired over 30 days ago (internal service auth)' })

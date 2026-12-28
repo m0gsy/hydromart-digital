@@ -30,9 +30,9 @@ function makeConfig(internalKey: string, previousInternalKey?: string): ConfigSe
 
 function makeContext(headers: Record<string, string | undefined>): {
   ctx: ExecutionContext;
-  request: { headers: Record<string, string | undefined>; user?: unknown };
+  request: { headers: Record<string, string | undefined>; user?: unknown; internalCaller?: string };
 } {
-  const request: { headers: Record<string, string | undefined>; user?: unknown } = { headers };
+  const request: { headers: Record<string, string | undefined>; user?: unknown; internalCaller?: string } = { headers };
   const ctx = {
     getHandler: () => undefined,
     getClass: () => undefined,
@@ -50,6 +50,7 @@ describe('JwtAuthGuard internal-key + bearer auth', () => {
 
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
     expect(request.user).toEqual({ sub: 'system', role: Role.SUPER_ADMIN, phone: null, depotId: null });
+    expect(request.internalCaller).toBe('shared-key');
   });
 
   it('(b) rejects a wrong internal key with no bearer token', async () => {

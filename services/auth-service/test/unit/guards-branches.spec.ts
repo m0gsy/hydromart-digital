@@ -3,10 +3,6 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 
-import {
-  InternalAuthGuard,
-  INTERNAL_KEY_HEADER,
-} from '../../src/common/guards/internal-auth.guard';
 import { JwtAuthGuard } from '../../src/common/guards/jwt-auth.guard';
 import { Role } from '../../src/domain/customer/role.enum';
 import { buildTestConfig } from '../support/fakes';
@@ -101,44 +97,5 @@ describe('JwtAuthGuard', () => {
     await expect(
       guard.canActivate(contextFor({ headers: { authorization: 'Bearer expired' } })),
     ).rejects.toBeInstanceOf(UnauthorizedException);
-  });
-});
-
-describe('InternalAuthGuard', () => {
-  const KEY = 'shared-internal-service-key';
-
-  function guardWith(configuredKey: string): InternalAuthGuard {
-    return new InternalAuthGuard(buildTestConfig({ INTERNAL_SERVICE_KEY: configuredKey }));
-  }
-
-  it('accepts a request carrying the correct internal key', () => {
-    const ctx = contextFor({ headers: { [INTERNAL_KEY_HEADER]: KEY } });
-    expect(guardWith(KEY).canActivate(ctx)).toBe(true);
-  });
-
-  it('rejects a missing internal key header', () => {
-    const ctx = contextFor({ headers: {} });
-    expect(() => guardWith(KEY).canActivate(ctx)).toThrow(UnauthorizedException);
-  });
-
-  it('rejects a non-string internal key header', () => {
-    const ctx = contextFor({ headers: { [INTERNAL_KEY_HEADER]: ['a', 'b'] } });
-    expect(() => guardWith(KEY).canActivate(ctx)).toThrow(UnauthorizedException);
-  });
-
-  it('rejects a wrong key of a different length', () => {
-    const ctx = contextFor({ headers: { [INTERNAL_KEY_HEADER]: 'too-short' } });
-    expect(() => guardWith(KEY).canActivate(ctx)).toThrow(UnauthorizedException);
-  });
-
-  it('rejects a wrong key of the same length (timing-safe compare)', () => {
-    const wrong = 'x'.repeat(KEY.length);
-    const ctx = contextFor({ headers: { [INTERNAL_KEY_HEADER]: wrong } });
-    expect(() => guardWith(KEY).canActivate(ctx)).toThrow(UnauthorizedException);
-  });
-
-  it('fails closed when no internal key is configured', () => {
-    const ctx = contextFor({ headers: { [INTERNAL_KEY_HEADER]: 'anything' } });
-    expect(() => guardWith('').canActivate(ctx)).toThrow(UnauthorizedException);
   });
 });

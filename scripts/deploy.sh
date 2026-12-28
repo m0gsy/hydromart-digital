@@ -859,6 +859,15 @@ if ! bash scripts/ensure-db-roles.sh; then
   alert "deploy aborted: the database roles (DB-1) could not be made for $NEW_SHA (stack still serving $PREV_SHA)"
   exit 1
 fi
+# F-010: the keys the services know each other by, one file per container (docker-compose.prod.yml,
+# env_file). Worked out from INTERNAL_SERVICE_KEY, so a deploy that changed nothing writes the same
+# files; on every deploy, so a rotated key or a new line in infra/service-calls.json reaches them.
+if ! node scripts/service-keys.cjs; then
+  log "!! could not write the services' keys (F-010); the stack was not touched"
+  git reset --hard "$PREV_SHA"
+  alert "deploy aborted: the services' keys (F-010) could not be written for $NEW_SHA (stack still serving $PREV_SHA)"
+  exit 1
+fi
 # The images compose actually names — 19 of them, and exactly the set a `pull` fetches.
 IMAGE_TOTAL="$(grep -c 'image: ${IMAGE_PREFIX' docker-compose.prod.yml 2>/dev/null || true)"
 IMAGE_TOTAL="${IMAGE_TOTAL:-0}"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# POST an internal sweep endpoint on a service, authed by the shared key.
+# POST an internal sweep endpoint on a service, signed as the scheduler (sign.sh).
 # Invoked by crond (see crontab). Arg 1 is the route after /api/v1/; arg 2 is the
 # target service host:port (default order:3004).
 #   sh sweep.sh subscriptions/process-due
@@ -15,7 +15,8 @@
 #                had stopped sweeping looked exactly like one with nothing to do —
 #                which is how a broken cron sidecar stays broken for weeks
 set -eu
-. "${SWEEP_ENV_FILE:-/tmp/sweep.env}"   # exports INTERNAL_SERVICE_KEY (crond children do not inherit it)
+. "${SWEEP_ENV_FILE:-/tmp/sweep.env}"   # exports the scheduler's keys (crond children do not inherit them)
+. "$(dirname "$0")/sign.sh"
 
 path="$1"
 host="${2:-order:3004}"
@@ -82,7 +83,7 @@ report_run() {
   # that would break the hand-built JSON below.
   detail="$(printf '%s' "${2:-}" | tr -d '"\\' | tr '\n' ' ' | cut -c1-300)"
   wget -q -O- -T 10 --header='content-type: application/json' \
-    --header="x-internal-key: ${INTERNAL_SERVICE_KEY}" \
+    --header="x-internal-key: $(internal_key "$ADMIN_SERVICE_HOST" /api/v1/sweeps/internal/record)" \
     --post-data="{\"job\":\"${path}\",\"host\":\"${host}\",\"ok\":$1,\"detail\":\"${detail}\"}" \
     "http://${ADMIN_SERVICE_HOST}/api/v1/sweeps/internal/record" >/dev/null 2>&1 || true
 }
@@ -107,7 +108,7 @@ attempt=1
 answered=0
 while :; do
   started="$(date +%s)"
-  if body="$(wget -q -O- -T "$TIMEOUT" --header="x-internal-key: ${INTERNAL_SERVICE_KEY}" \
+  if body="$(wget -q -O- -T "$TIMEOUT" --header="x-internal-key: $(internal_key "$host" "/api/v1/${path}")" \
       --post-data='' "http://${host}/api/v1/${path}")"; then
     answered=1
     break

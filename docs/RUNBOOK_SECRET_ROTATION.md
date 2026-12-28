@@ -43,19 +43,18 @@ Aturannya sama untuk semuanya, dan urutannya yang membedakan rotasi dari pemadam
   langsung tidak valid. Lakukan di jam sepi, dan beri tahu depot lebih dulu, karena setiap
   kasir dan kurir akan diminta masuk lagi di tengah shift kalau tidak. (Nama variabelnya persis
   itu — dokumen ini dulu menulis `JWT_SECRET` / `REFRESH_SECRET`, yang tidak dibaca service mana pun.)
-- **`INTERNAL_SERVICE_KEY`** — **tanpa hari-H** sejak PLAT-5: setiap service menerima kunci saat ini
-  _dan_ `INTERNAL_SERVICE_KEY_PREVIOUS`. Urutannya:
+- **`INTERNAL_SERVICE_KEY`** — kunci ini tinggal di server. Tiap service memegang kunci turunannya sendiri
+  (`scripts/service-keys.cjs`, temuan audit F-010), dan deploy yang menulisnya. Jadi rotasi selalu lewat deploy,
+  bukan `up -d` satu service:
   1. tulis kunci lama ke `INTERNAL_SERVICE_KEY_PREVIOUS` dan kunci baru ke `INTERNAL_SERVICE_KEY`
      (`bash scripts/env-set.sh INTERNAL_SERVICE_KEY_PREVIOUS <lama>`, lalu yang baru);
-  2. deploy seperti biasa. Penerima yang sudah di versi baru menerima kunci baru **dan** kunci lama,
-     jadi pemanggil yang belum diganti tetap dilayani. Arah sebaliknya tidak dijamin: pengirim yang
-     sudah baru ke penerima yang belum dibuat ulang mendapat 401. Kunci itu ada di anchor bersama
-     `x-shared`, jadi satu `up -d` membuat ulang semua service sekaligus dan jendelanya hitungan detik;
-     sweep dan outbox mengulang sendiri;
-  3. setelah **semua** service sehat di versi baru, kosongkan `INTERNAL_SERVICE_KEY_PREVIOUS` dan
-     deploy lagi — kunci lama berhenti berlaku. Kosong berarti tidak ada rotasi yang berjalan.
-     Yang tidak dicakup: pemanggil di luar service (scheduler memakai kunci yang sama dari `.env`,
-     jadi ikut di deploy yang sama; tak ada yang lain).
+  2. deploy seperti biasa. Service yang sudah dibuat ulang menerima tanda tangan dari kunci baru **dan** kunci
+     lama, jadi pemanggil yang belum diganti tetap dilayani. Arah sebaliknya tidak dijamin: pemanggil yang
+     sudah baru ke service yang belum dibuat ulang mendapat 401. Satu `up -d` membuat ulang semuanya sekaligus,
+     jadi jendelanya hitungan detik. Sweep dan outbox mengulang sendiri, tetapi panggilan langsung (misalnya
+     cek harga saat memesan) tidak. Karena itu rotasi dilakukan setelah pukul 21.00 WIB, saat depot tutup;
+  3. setelah **semua** service sehat, kosongkan `INTERNAL_SERVICE_KEY_PREVIOUS` dan deploy lagi — kunci lama
+     berhenti berlaku. Kosong berarti tidak ada rotasi yang berjalan.
 - **Kunci S3** — berkas yang sudah diunggah tidak terpengaruh; yang berubah hanya kemampuan
   menulis yang baru. Cabut kunci lama SETELAH satu unggahan berhasil dengan yang baru.
 - **Zenziva** — kanal OTP adalah pemblokir rilis (L2.1). Jangan merotasi ini pada hari yang

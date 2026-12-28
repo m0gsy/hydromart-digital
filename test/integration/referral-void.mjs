@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 
+import { makeServiceKeys } from './db-roles.mjs';
+
 const require = createRequire(import.meta.url);
 const { PrismaClient: ReferralClient } = require('../../services/referral-service/prisma/generated/client');
 const { PrismaClient: LoyaltyClient } = require('../../services/loyalty-service/prisma/generated/client');
@@ -10,7 +12,7 @@ const port = process.env.ITEST_PG_PORT ?? '15432';
 const referral = new ReferralClient({ datasources: { db: { url: `postgresql://hydromart:hydromart@127.0.0.1:${port}/hydromart_referral` } } });
 const loyalty = new LoyaltyClient({ datasources: { db: { url: `postgresql://hydromart:hydromart@127.0.0.1:${port}/hydromart_loyalty` } } });
 const base = process.env.ITEST_REFERRAL_URL ?? 'http://127.0.0.1:13011';
-const key = 'itest-shared-internal-key-0123456789';
+const key = makeServiceKeys().referral.INTERNAL_SERVICE_KEY;
 
 async function call(path, customerId, orderId) {
   const response = await fetch(`${base}/api/v1/referrals/${path}`, {

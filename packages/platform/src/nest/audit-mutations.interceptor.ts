@@ -199,8 +199,10 @@ const AUDIT_RETRY =
  *
  * Once per request: the old per-controller instances may still sit under this one, and the first
  * to see a request marks it, so a row is never filed twice. A handler that writes a fuller row of
- * its own says so with `@AuditSelfRecorded`. A call from another service (the internal key) is the
- * caller's own request, already recorded where it started.
+ * its own says so with `@AuditSelfRecorded`. A call from another service to a route made for services
+ * is the caller's own request, already recorded where it started. One to a route made for PEOPLE goes in
+ * as super admin (`JwtAuthGuard`), so it is recorded under the calling service's name (F-010), after the
+ * change and never in its way: nobody is at a screen to try again.
  *
  * Money and price changes (`mustRecordFirst`) are written BEFORE they run, and refused when the trail
  * is down: there is never a refund with nobody's name on it. Every other write is recorded after, with
@@ -237,14 +239,17 @@ export class AuditMutationsInterceptor implements NestInterceptor {
       return next.handle();
     }
     if (this.selfRecorded(context)) return next.handle();
-    if (req?.headers?.['x-internal-key']) return next.handle();
+    const service: string | undefined = req?.user?.sub === 'system' ? req.internalCaller : undefined;
+    if (req?.headers?.['x-internal-key'] && !service) return next.handle();
     req[SEEN] = true;
 
     // The row outlives the request and staff read it, so a receipt link's token is not part of its name.
     const url = redactUrl(String(req.originalUrl ?? req.url ?? ''));
     const { action, target } = describeRoute(method, url);
-    const actorId: string | null = req.user?.sub ?? null;
+    const actorId: string | null = service ? null : (req.user?.sub ?? null);
     const kind = kindOfAction(action);
+    // A list another service asked for with a body is not a change, and there are thousands a day.
+    if (service && kind === 'VIEW') return next.handle();
     const redact: RedactOptions = {
       customer: req.user?.role === 'CUSTOMER',
       // Coordinates are kept for exactly one thing: the courier's own position.
@@ -258,7 +263,14 @@ export class AuditMutationsInterceptor implements NestInterceptor {
     // The same id the service's log and a 500 carry, so a row can be followed across services.
     const requestId = headerValue(req, REQUEST_ID_HEADER);
     const labels = this.options.service
-      ? { audit: { service: this.options.service, method, ...(requestId ? { requestId } : {}) } }
+      ? {
+          audit: {
+            service: this.options.service,
+            method,
+            ...(requestId ? { requestId } : {}),
+            ...(service ? { caller: service } : {}),
+          },
+        }
       : {};
 
     const metadataNow = (): Record<string, unknown> => {
@@ -386,7 +398,7 @@ export class AuditMutationsInterceptor implements NestInterceptor {
       );
     }
 
-    if (this.options.refuseFirst && kind === 'CHANGE' && (this.options.mustRecordFirst ?? mustRecordFirst)(action)) {
+    if (this.options.refuseFirst && !service && kind === 'CHANGE' && (this.options.mustRecordFirst ?? mustRecordFirst)(action)) {
       return from(
         this.sink!.recordOrThrow(event({ action: `${action}.requested`, kind: 'INTENT', success: true })),
       ).pipe(

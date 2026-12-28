@@ -67,6 +67,18 @@ describe('the global recorder', () => {
     expect(sink.record).toHaveBeenCalledTimes(1);
   });
 
+  // F-010: a route made for people that another service calls runs as super admin, and used to leave no trace.
+  it('names the service behind a change made with a service key, and never stands in its way', async () => {
+    const system = { user: { sub: 'system', role: 'SUPER_ADMIN' }, internalCaller: 'hr', headers: { 'x-internal-key': 'v1.hr.1.a' } };
+    sink.recordOrThrow.mockRejectedValue(new AuditWriteError('down', true));
+    await run(recorder({ refuseFirst: true, mustRecordFirst: () => true }), post('payments/12/refund', system));
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ actorId: null, metadata: { audit: { service: 'order-service', caller: 'hr' } } });
+
+    await run(recorder(), post('payments/for-orders', system));
+    expect(recorded).toHaveLength(1);
+  });
+
   it('carries the request id, so a row can be matched to the logs of every service it touched', async () => {
     await run(recorder(), post('orders/12/notes', { headers: { 'x-request-id': 'req-12345678' } }));
     await run(recorder(), post('orders/12/notes'));

@@ -6,6 +6,8 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthenticatedUser;
+      /** The service that made this call (platform's service-identity.ts), when one did. */
+      internalCaller?: string;
     }
   }
 }

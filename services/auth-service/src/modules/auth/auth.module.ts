@@ -9,6 +9,7 @@ import {
   AuditMutationsInterceptor,
   DepotScopeGuard,
   RolesGuard,
+  InternalAuthGuard,
 } from '@hydromart/platform';
 
 import { AuthAuditMutationSink } from '../../infrastructure/audit-mutation.sink';
@@ -30,7 +31,6 @@ import { RegistrationService } from '../../application/services/registration.ser
 import { SessionService } from '../../application/services/session.service';
 import { TokenService } from '../../application/services/token.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { InternalAuthGuard } from '../../common/guards/internal-auth.guard';
 import { ConsentController } from './consent.controller';
 import { AccessController } from './access.controller';
 import { DataSubjectController } from './data-subject.controller';

@@ -1,7 +1,8 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { INTERNAL_KEY_HEADER, InternalAuthGuard } from './internal-auth.guard';
+import { signServiceCall } from '../http/service-identity';
+import { INTERNAL_KEY_HEADER, InternalAuthGuard, InternalCallers } from './internal-auth.guard';
 
 const KEY = 'internal-key-that-is-long-enough';
 const PREVIOUS_KEY = 'previous-internal-key-long-enough';
@@ -13,7 +14,7 @@ const guard = (current?: string, previous?: string) =>
   } as unknown as ConfigService);
 
 const ctx = (headers: Record<string, unknown>) =>
-  ({ switchToHttp: () => ({ getRequest: () => ({ headers }) }) }) as unknown as ExecutionContext;
+  ({ getHandler: () => ctx, switchToHttp: () => ({ getRequest: () => ({ headers }) }) }) as unknown as ExecutionContext;
 
 /**
  * This is the ONLY auth on every internal route (they carry `@Public()`), so each
@@ -22,6 +23,13 @@ const ctx = (headers: Record<string, unknown>) =>
 describe('InternalAuthGuard', () => {
   it('admits a request carrying the configured key', () => {
     expect(guard(KEY).canActivate(ctx({ [INTERNAL_KEY_HEADER]: KEY }))).toBe(true);
+  });
+
+  it('leaves the caller’s name on the request, for the log', () => {
+    const request = { headers: { [INTERNAL_KEY_HEADER]: KEY }, internalCaller: undefined };
+    const context = { getHandler: () => ctx, switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
+    guard(KEY).canActivate(context);
+    expect(request.internalCaller).toBe('shared-key');
   });
 
   // The dangerous default: an unset key must not mean "no check", or every internal
@@ -36,6 +44,56 @@ describe('InternalAuthGuard', () => {
     ['a same-length wrong key', KEY, { [INTERNAL_KEY_HEADER]: 'x'.repeat(KEY.length) }],
   ])('rejects %s', (_case, configured, headers) => {
     expect(() => guard(configured).canActivate(ctx(headers))).toThrow(UnauthorizedException);
+  });
+
+  /*
+   * A key is for a service, not for a route. The gateway needs auth for one route (the audit trail), and
+   * without this the same key made whoever broke into it a SUPER_ADMIN.
+   */
+  describe('@InternalCallers', () => {
+    const { serviceKeys } = jest.requireActual<{
+      serviceKeys: (calls: Record<string, string[]>, master: string) => Record<string, Record<string, string>>;
+    }>('../../../../scripts/service-keys.cjs');
+    const keys = serviceKeys({ hr: ['auth'], gateway: ['auth'], auth: [] }, 'a-master-key-that-stays-on-the-server');
+    const PATH = '/api/v1/auth/internal/staff/role';
+
+    class Routes {
+      @InternalCallers('hr')
+      named() {}
+      @InternalCallers()
+      nobody() {}
+      open() {}
+    }
+    const ask = (caller: 'hr' | 'gateway' | null, route: keyof Routes) => {
+      const key = caller ? keys[caller]!.SERVICE_KEYS_OUT!.split('=')[1]! : '';
+      const header = caller
+        ? signServiceCall(key, { caller, callee: 'auth', method: 'POST', path: PATH })
+        : keys.auth!.INTERNAL_SERVICE_KEY;
+      const auth = new InternalAuthGuard({
+        get: (name: string) => (name === 'SERVICE_NAME' ? 'auth' : keys.auth![name]),
+      } as unknown as ConfigService);
+      const request = { method: 'POST', originalUrl: PATH, headers: { [INTERNAL_KEY_HEADER]: header } };
+      return () =>
+        auth.canActivate({
+          getHandler: () => Routes.prototype[route],
+          switchToHttp: () => ({ getRequest: () => request }),
+        } as unknown as ExecutionContext);
+    };
+
+    it('admits the services a route names, and refuses every other one', () => {
+      expect(ask('hr', 'named')()).toBe(true);
+      expect(ask('gateway', 'named')).toThrow(new ForbiddenException('Service gateway may not call this route.'));
+      expect(ask('hr', 'nobody')).toThrow(ForbiddenException);
+    });
+
+    it('leaves a route that names nobody in particular open to any service with a key', () => {
+      expect(ask('gateway', 'open')()).toBe(true);
+    });
+
+    it('lets a script in the service’s own container call its own routes', () => {
+      expect(ask(null, 'named')()).toBe(true);
+      expect(ask(null, 'nobody')()).toBe(true);
+    });
   });
 
   /*

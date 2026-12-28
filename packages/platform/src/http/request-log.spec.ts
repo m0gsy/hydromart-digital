@@ -26,6 +26,11 @@ describe('redactUrl (audit F-032)', () => {
 });
 
 describe('HTTP_LOG_OPTIONS', () => {
+  it('says which of our services called, once a guard has found out', () => {
+    expect(HTTP_LOG_OPTIONS.customProps({})).toEqual({});
+    expect(HTTP_LOG_OPTIONS.customProps({ internalCaller: 'order' })).toEqual({ caller: 'order' });
+  });
+
   it('cleans the address, the parsed query and the params pino logs beside each other', () => {
     const logged = HTTP_LOG_OPTIONS.serializers.req({
       url: '/customers?phone=081234567890',

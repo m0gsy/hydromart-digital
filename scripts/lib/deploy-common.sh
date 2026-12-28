@@ -201,8 +201,9 @@ filter_unhealthy() {
 # Services the release does not wait on. Face plan: the face embedder serves only hr's
 # fallback (FACE_FALLBACK, off by default). A face container that will not start must cost
 # that fallback — never roll back every other fix in the release. It is still reported below
-# (and alerted on by Prometheus as a warning).
-OPTIONAL_SERVICES="${OPTIONAL_SERVICES:-face}"
+# (and alerted on by Prometheus as a warning). clamav (F-027) costs only the upload of documents.
+# It is named one release before it exists: a deploy runs the previous release's copy of this file.
+OPTIONAL_SERVICES="${OPTIONAL_SERVICES:-face clamav}"
 
 # PURE: the space-separated list without the optional services — tested without Docker.
 without_optional() {

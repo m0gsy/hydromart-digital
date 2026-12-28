@@ -86,6 +86,16 @@ Worth knowing before reporting, and worth keeping true:
   every deploy `scripts/check-public-metrics.mjs --url` asks the live API for each of them.
 - **Authorization.** One capability map (`@hydromart/access`) backs both the NestJS
   guards and the web console, so the two cannot drift. Depot scoping fails closed.
+- **Between our own services (F-010).** A service proves which one it is. Each call carries a
+  token good for five minutes, for one method and path of the one service it was made for,
+  signed with a key only those two can work out. A container holds the keys for the calls
+  `infra/service-calls.json` allows it and no others; they are made on the server at every
+  deploy (`scripts/service-keys.cjs`) from `INTERNAL_SERVICE_KEY`. The service called logs the
+  caller's name on the request, and a change made through a route meant for people is in the
+  audit trail under that name. Such a key opens every internal route of the service it is for,
+  so auth-service's internal routes, which make accounts and change roles, also name their
+  callers one by one (`@InternalCallers`). See
+  [`packages/platform/src/http/service-identity.ts`](packages/platform/src/http/service-identity.ts).
 - **Callers outside the platform (HD-2).** The AI web and machine accounts (n8n) use
   ES256 tokens that only auth-service can sign; they never hold `JWT_ACCESS_SECRET` or
   `INTERNAL_SERVICE_KEY`. Such a token reaches only routes marked `@ExternalAccess`
@@ -117,5 +127,6 @@ Worth knowing before reporting, and worth keeping true:
 ## If you find a leaked secret
 
 Assume it is disclosed and say so immediately — rotation is cheap, a quiet
-"probably fine" is not. `INTERNAL_SERVICE_KEY` authenticates as SUPER_ADMIN on every
-service, so it is the one to report first and rotate first.
+"probably fine" is not. Every service's key is worked out from
+`INTERNAL_SERVICE_KEY`, and a service is let in as SUPER_ADMIN, so it is the one to report
+first and rotate first.

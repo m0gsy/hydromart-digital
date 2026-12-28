@@ -12,6 +12,10 @@
 x-shared: &shared
   NODE_ENV: production
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET (min 32 chars)}
+  # F-010: the key every service still accepts while the last containers move to keys of their own
+  # (env_file below, made by scripts/service-keys.cjs). These two lines, AND the same two in `face`, go in
+  # the release after that one: a file's INTERNAL_SERVICE_KEY, which no other service knows, then takes
+  # this place. Until then every container still holds the server's key.
   INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY}
   # PLAT-5: accepted alongside INTERNAL_SERVICE_KEY during a rotation, so moving to a new
   # key is a two-step roll (old value here, new value above, redeploy at whatever pace
@@ -149,8 +153,10 @@ services:
     # build-on-the-VPS path, unchanged.
     image: ${IMAGE_PREFIX:-hydromart-}auth:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/auth-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/auth.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: auth
       AUTH_SERVICE_PORT: 3001
       AUTH_DATABASE_URL: postgresql://hd_auth:${HD_DB_AUTH_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_auth?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET (min 32 chars)}
@@ -249,8 +255,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}customer:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/customer-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/customer.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: customer
       CUSTOMER_SERVICE_PORT: 3002
       CUSTOMER_DATABASE_URL: postgresql://hd_customer:${HD_DB_CUSTOMER_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_customer?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       MAX_ADDRESSES_PER_CUSTOMER: 20
@@ -300,8 +308,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}product:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/product-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/product.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: product
       PRODUCT_SERVICE_PORT: 3003
       PRODUCT_DATABASE_URL: postgresql://hd_product:${HD_DB_PRODUCT_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_product?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # DEPOT_SERVICE_URL comes from *shared (http://depot:3007) — product-service pushes
@@ -325,8 +335,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}order:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/order-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/order.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: order
       ORDER_SERVICE_PORT: 3004
       ORDER_DATABASE_URL: postgresql://hd_order:${HD_DB_ORDER_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_order?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       PRODUCT_SERVICE_URL: http://product:3003
@@ -367,8 +379,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}payment:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/payment-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/payment.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: payment
       PAYMENT_SERVICE_PORT: 3005
       PAYMENT_DATABASE_URL: postgresql://hd_payment:${HD_DB_PAYMENT_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_payment?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # Blank in dev/self-hosted = online charges fail closed until a real gateway is wired.
@@ -412,8 +426,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}delivery:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/delivery-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/delivery.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: delivery
       DELIVERY_SERVICE_PORT: 3006
       DELIVERY_DATABASE_URL: postgresql://hd_delivery:${HD_DB_DELIVERY_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_delivery?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       ORDER_SERVICE_URL: http://order:3004
@@ -456,8 +472,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}depot:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/depot-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/depot.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: depot
       DEPOT_SERVICE_PORT: 3007
       DEPOT_DATABASE_URL: postgresql://hd_depot:${HD_DB_DEPOT_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_depot?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       CRM_SERVICE_URL: http://crm:3012
@@ -532,8 +550,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}dashboard:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/dashboard-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/dashboard.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: dashboard
       DASHBOARD_SERVICE_PORT: 3008
       # CA-2-59: the network P&L reads courier commission, expense claims and refunds.
       # Blank would make those lines read "unavailable" on the report rather than zero.
@@ -564,8 +584,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}loyalty:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/loyalty-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/loyalty.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: loyalty
       LOYALTY_SERVICE_PORT: 3009
       LOYALTY_DATABASE_URL: postgresql://hd_loyalty:${HD_DB_LOYALTY_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_loyalty?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       LOYALTY_EARN_RATE_RUPIAH: 1000
@@ -583,8 +605,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}promo:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/promo-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/promo.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: promo
       PROMO_SERVICE_PORT: 3010
       PROMO_DATABASE_URL: postgresql://hd_promo:${HD_DB_PROMO_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_promo?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       ORDER_SERVICE_URL: http://order:3004
@@ -612,8 +636,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}referral:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/referral-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/referral.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: referral
       REFERRAL_SERVICE_PORT: 3011
       REFERRAL_DATABASE_URL: postgresql://hd_referral:${HD_DB_REFERRAL_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_referral?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       LOYALTY_SERVICE_URL: http://loyalty:3009
@@ -631,8 +657,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}crm:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/crm-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/crm.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: crm
       CRM_SERVICE_PORT: 3012
       # Staff push switches live in admin-service; crm asks before waking a phone. Blank = every
       # switch reads as on (the behaviour before they were wired).
@@ -684,8 +712,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}recommendation:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/recommendation-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/recommendation.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: recommendation
       RECOMMENDATION_SERVICE_PORT: 3013
       RECOMMENDATION_DATABASE_URL: postgresql://hd_recommendation:${HD_DB_RECOMMENDATION_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_recommendation?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       ORDER_SERVICE_URL: http://order:3004
@@ -699,8 +729,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}forecast:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/forecast-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/forecast.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: forecast
       FORECAST_SERVICE_PORT: 3014
       FORECAST_DATABASE_URL: postgresql://hd_forecast:${HD_DB_FORECAST_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_forecast?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       CHURN_WINDOW_DAYS: 45
@@ -717,8 +749,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}payout:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/payout-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/payout.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: payout
       PAYOUT_SERVICE_PORT: 3016
       PAYOUT_DATABASE_URL: postgresql://hd_payout:${HD_DB_PAYOUT_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_payout?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # Where a courier expense receipt is allowed to come from. It is the SAME bucket the
@@ -745,8 +779,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}admin:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/admin-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/admin.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: admin
       ADMIN_SERVICE_PORT: 3017
       ADMIN_DATABASE_URL: postgresql://hd_admin:${HD_DB_ADMIN_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_admin?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # Scheduled-report email, and the email channel of staff notifications (the "Lamaran waralaba
@@ -790,8 +826,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}hr:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/hr-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/hr.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: hr
       HR_SERVICE_PORT: 3018
       HR_DATABASE_URL: postgresql://hd_hr:${HD_DB_HR_PASSWORD:?run scripts/ensure-db-roles.sh}@postgres:5432/hydromart_hr?schema=public&connection_limit=${DB_POOL:-5}&pool_timeout=10
       # Provisions the staff login behind each imported employee row.
@@ -871,8 +909,10 @@ services:
     # onnxruntime); handing it the platform JWT signing secret, the docs password or the alert
     # webhook would turn one decoder bug into a token for every service. It needs the key its
     # one caller presents, and nothing else.
+    env_file: [{ path: .deploy/service-keys/face.env, required: false }]
     environment:
       NODE_ENV: production
+      SERVICE_NAME: face
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY}
       INTERNAL_SERVICE_KEY_PREVIOUS: ${INTERNAL_SERVICE_KEY_PREVIOUS:-}
       FACE_SERVICE_PORT: 3019
@@ -889,8 +929,10 @@ services:
     <<: *svc
     image: ${IMAGE_PREFIX:-hydromart-}gateway:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/gateway-service/Dockerfile }
+    env_file: [{ path: .deploy/service-keys/gateway.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: gateway
       GATEWAY_PORT: 8080
       # Both of these decide whether trusting one X-Forwarded-For hop is safe, and until
       # now neither reached the process — compose read them and the gateway could not.
@@ -1010,7 +1052,7 @@ services:
 
   # Cron sidecar that drives the internal sweep endpoints on order-service (nothing
   # else calls them). Hourly: place due subscription orders. Daily 08:00: refill
-  # reminders. Auths with the shared INTERNAL_SERVICE_KEY over the internal network;
+  # reminders. Signs each call as the scheduler (scripts/scheduler/sign.sh) over the internal network;
   # alpine's busybox crond, no extra image build. Disable with `docker compose ...
   # up -d --scale scheduler=0`.
   #
@@ -1030,8 +1072,10 @@ services:
       - /etc/crontabs:size=1m
     mem_limit: 64m
     cpus: 0.25
+    env_file: [{ path: .deploy/service-keys/scheduler.env, required: false }]
     environment:
       <<: *shared
+      SERVICE_NAME: scheduler
       TZ: ${SCHEDULER_TZ:-${PRICING_TZ:-Asia/Jakarta}}
       # CA-5-01: where sweep.sh posts each tick's outcome, so /hq/health can show a job that
       # has STOPPED — including one that has never run at all, which the per-job marker files

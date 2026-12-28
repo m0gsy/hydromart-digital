@@ -2,8 +2,8 @@ import type { ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 
 import { verifiedExternalCaller } from '../nest/external-access';
-import { INTERNAL_KEY_HEADER, safeEqualSecret } from '../nest/internal-auth.guard';
 import { getRequestContext } from './request-context';
+import { serviceCaller } from './service-identity';
 
 /**
  * The rate-limit tracker a backend service uses, instead of Nest's default `req.ip`.
@@ -37,25 +37,20 @@ export function clientTracker(
 }
 
 /**
- * Whether a request carries the service-to-service secret (current or previous, as
- * `matchesInternalServiceKey` accepts during a rotation).
+ * Whether a request comes from another of our services.
  *
  * Service-to-service calls are not clients: they arrive from a peer that is another service,
  * with no `x-forwarded-for`, so they would all be counted against that one peer. Checkout
  * makes several of them per order, and the adapters that make them fail OPEN, so a limiter
  * applied to them would not return errors, it would silently drop a promo or a discount.
- * The header is compared, not merely present: a bare `x-internal-key: x` on a public route
+ * The header is checked, not merely present: a bare `x-internal-key: x` on a public route
  * must not switch the limiter off.
  */
 export function isInternalCall(
   context: ExecutionContext,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  const provided = context.switchToHttp().getRequest<Request>().headers?.[INTERNAL_KEY_HEADER];
-  if (typeof provided !== 'string' || provided.length === 0) return false;
-  return [env.INTERNAL_SERVICE_KEY, env.INTERNAL_SERVICE_KEY_PREVIOUS].some(
-    (key) => !!key && safeEqualSecret(provided, key),
-  );
+  return serviceCaller(context.switchToHttp().getRequest<Request>(), (name) => env[name]) !== null;
 }
 
 /**

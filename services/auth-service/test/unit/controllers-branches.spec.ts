@@ -358,10 +358,13 @@ describe('AuditController delegation', () => {
       action: 'depot.suspend',
       target: 'Depot A',
       success: true,
-      metadata: { foo: 'bar' },
-    });
+      metadata: { foo: 'bar', recordedBy: 'hr' },
+    }, { internalCaller: 'depot' } as never);
     expect(result).toEqual({ recorded: true });
-    expect(audit.ingest).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'cust-1' }));
+    // The sender may say anything in a row, except who sent it.
+    expect(audit.ingest).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: 'cust-1', metadata: { foo: 'bar', recordedBy: 'depot' } }),
+    );
   });
 
   it('passes the kind, address and browser a service reports on to the trail', async () => {
@@ -372,7 +375,7 @@ describe('AuditController delegation', () => {
       kind: 'INTENT',
       ip: '203.0.113.9',
       userAgent: 'Hydromart/1.23',
-    });
+    }, {} as never);
     expect(audit.ingest).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'INTENT', ipAddress: '203.0.113.9', userAgent: 'Hydromart/1.23' }),
     );
@@ -380,7 +383,7 @@ describe('AuditController delegation', () => {
 
   it('defaults a null actor for a system event', async () => {
     audit.ingest.mockResolvedValue(undefined);
-    await controller.ingest({ action: 'system.rotate', success: true });
+    await controller.ingest({ action: 'system.rotate', success: true }, {} as never);
     expect(audit.ingest).toHaveBeenCalledWith(expect.objectContaining({ actorId: null }));
   });
 });
