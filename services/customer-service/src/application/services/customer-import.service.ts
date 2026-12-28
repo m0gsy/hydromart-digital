@@ -5,10 +5,9 @@ import {
   ImportSummary,
   assertDepotAccess,
   runImport,
-  scopedDepotSet,
 } from '@hydromart/platform';
 
-import { ResellerExistsError } from '../../domain/errors';
+import { CustomerHeldElsewhereError, ResellerExistsError } from '../../domain/errors';
 import { IdentityPort } from '../ports/identity.port';
 import { ProfileRepository } from '../ports/profile.repository';
 import { CUSTOMER_TOKENS } from '../tokens';
@@ -289,15 +288,6 @@ export class CustomerImportService {
       // A reseller hangs off a customer identity, so resolve (or pre-register) the
       // phone first — same claim-it-yourself rule as a plain customer import.
       const { customerId } = await this.identity.preRegisterCustomer(row.phone, row.fullName);
-      // F-023: a sheet may not make another depot's customer this depot's agen. Whoever may act for
-      // both depots can, and an agen already on the registry is a correction, which `update` judges.
-      const home = (await this.profiles.findByCustomerId(customerId))?.favoriteDepotId;
-      const reach = scopedDepotSet(user);
-      if (home && home !== homeDepotId && reach && !reach.includes(home)) {
-        if (!(await this.resellers.findMy(customerId))) {
-          return { status: 'skipped', message: HELD_ELSEWHERE };
-        }
-      }
       try {
         const reseller = await this.resellers.register(user, {
           customerId,
@@ -323,6 +313,10 @@ export class CustomerImportService {
          * `joinDate` is deliberately NOT re-written: when they joined is a fact about the
          * past, and a sheet re-typed months later should not be able to move it.
          */
+        // F-023: said the way the customer sheet says it, as a row left alone and not a broken one.
+        if (err instanceof CustomerHeldElsewhereError) {
+          return { status: 'skipped', message: HELD_ELSEWHERE };
+        }
         if (!(err instanceof ResellerExistsError)) throw err;
         const updated = await this.resellers.update(user, customerId, {
           homeDepotId,

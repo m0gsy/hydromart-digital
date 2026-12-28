@@ -11,7 +11,7 @@ import { Request, Response } from 'express';
 import { DomainError } from '../domain/domain-error';
 import { requestId } from '../http/request-id';
 import { redactUrl } from '../http/request-log';
-import { alertServerError } from './error-alerter';
+import { alertServerError, redactLogText } from './error-alerter';
 
 interface ErrorBody {
   [extra: string]: unknown;
@@ -92,14 +92,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (body.statusCode >= HttpStatus.INTERNAL_SERVER_ERROR && reportedElsewhere(exception)) {
       this.logger.warn(
-        `${request.method} ${url} answered ${body.statusCode}: ${String((exception as Error).message)}`,
+        `${request.method} ${url} answered ${body.statusCode}: ${redactLogText(String((exception as Error).message))}`,
       );
     } else if (body.statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
       const errorId = requestId(request);
       body.errorId = errorId;
       this.logger.error(
-        `Unhandled error ${errorId} on ${request.method} ${url}: ${String(
-          (exception as Error)?.stack ?? exception,
+        `Unhandled error ${errorId} on ${request.method} ${url}: ${redactLogText(
+          String((exception as Error)?.stack ?? exception),
         )}`,
       );
       alertServerError({
@@ -183,7 +183,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (isNumberOutOfRange(exception)) {
       // Still logged: an overflow the server computed itself (a sum, a counter) is a bug, and
       // this keeps its stack in the logs even though the caller is no longer told 500.
-      this.logger.warn(`Number out of range on ${redactUrl(path)}: ${String((exception as Error)?.message)}`);
+      this.logger.warn(
+        `Number out of range on ${redactUrl(path)}: ${redactLogText(String((exception as Error)?.message))}`,
+      );
       return {
         statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
         code: 'NUMBER_OUT_OF_RANGE',

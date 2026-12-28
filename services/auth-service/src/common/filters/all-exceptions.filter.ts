@@ -8,7 +8,13 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 
-import { alertServerError, isMalformedId, redactUrl, requestId } from '@hydromart/platform';
+import {
+  alertServerError,
+  isMalformedId,
+  redactLogText,
+  redactUrl,
+  requestId,
+} from '@hydromart/platform';
 
 import { DomainError } from '../../domain/errors/domain-error';
 
@@ -45,8 +51,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const errorId = requestId(request);
       body.errorId = errorId;
       this.logger.error(
-        `Unhandled error ${errorId} on ${request.method} ${redactUrl(request.url)}: ${String(
-          (exception as Error)?.stack ?? exception,
+        `Unhandled error ${errorId} on ${request.method} ${redactUrl(request.url)}: ${redactLogText(
+          String((exception as Error)?.stack ?? exception),
         )}`,
       );
       alertServerError({

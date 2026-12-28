@@ -5,7 +5,11 @@ import { AuthenticatedUser, Role } from '@hydromart/platform';
 import { ResellerService } from '../../src/application/services/reseller.service';
 import { ProfileRepository } from '../../src/application/ports/profile.repository';
 import { Reseller, ResellerRepository } from '../../src/application/ports/reseller.repository';
-import { ResellerExistsError, ResellerNotFoundError } from '../../src/domain/errors';
+import {
+  CustomerHeldElsewhereError,
+  ResellerExistsError,
+  ResellerNotFoundError,
+} from '../../src/domain/errors';
 
 /** Names are a decoration on the roster; every reseller test here is about the roster. */
 function fakeIdentity() {
@@ -51,11 +55,11 @@ function makeNotifier() {
   return { priceChanged: jest.fn().mockResolvedValue(true) };
 }
 
-// Minimal ProfileRepository stub: only `exists` is used by the service.
-function makeProfiles(exists: boolean) {
+// Minimal ProfileRepository stub: the two calls `register` makes.
+function makeProfiles(exists: boolean, favoriteDepotId: string | null = null) {
   return {
-    exists: jest.fn().mockResolvedValue(exists),
-    create: jest.fn().mockResolvedValue({ customerId: 'x' }),
+    findByCustomerId: jest.fn().mockResolvedValue(exists ? { favoriteDepotId } : null),
+    claimFavoriteDepotIfUnset: jest.fn().mockResolvedValue(favoriteDepotId === null),
   } as unknown as ProfileRepository;
 }
 
@@ -121,7 +125,7 @@ describe('ResellerService', () => {
       monthlyTargetQty: 0,
       joinDate: new Date(),
     });
-    expect(profiles.create).toHaveBeenCalledWith('x');
+    expect(profiles.claimFavoriteDepotIfUnset).toHaveBeenCalledWith('x', 'd1');
     expect(repo.create).toHaveBeenCalled();
   });
 
@@ -281,6 +285,36 @@ describe('ResellerService', () => {
         }),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(repo.create).not.toHaveBeenCalled();
+    });
+
+    describe("another depot's customer (F-023)", () => {
+      const agen = (homeDepotId: string) => ({
+        customerId: 'c1',
+        homeDepotId,
+        monthlyTargetQty: 100,
+        joinDate: new Date('2026-01-01'),
+      });
+      const build = (favoriteDepotId: string) => {
+        const repo = makeRepo();
+        repo.findById.mockResolvedValue(null);
+        repo.create.mockResolvedValue(row());
+        return { repo, svc: new ResellerService(repo, makeProfiles(true, favoriteDepotId), fakeIdentity(), makeNotifier()) };
+      };
+
+      it('is not made an agen by a manager who acts for one depot', async () => {
+        const { repo, svc } = build('d2');
+        await expect(svc.register(manager('d1'), agen('d1'))).rejects.toBeInstanceOf(CustomerHeldElsewhereError);
+        expect(repo.create).not.toHaveBeenCalled();
+      });
+
+      it("is, by head office, and a depot's own customer is by its manager", async () => {
+        const other = build('d2');
+        await other.svc.register(hq, agen('d1'));
+        expect(other.repo.create).toHaveBeenCalledTimes(1);
+        const own = build('d1');
+        await own.svc.register(manager('d1'), agen('d1'));
+        expect(own.repo.create).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('lets HQ register a reseller at any depot', async () => {

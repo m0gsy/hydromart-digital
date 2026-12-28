@@ -1,4 +1,4 @@
-import { alertServerError, redactAlertText } from './error-alerter';
+import { alertServerError, redactAlertText, redactLogText } from './error-alerter';
 import { captureServerError } from './sentry';
 
 // Without the DSN `captureServerError` returns immediately, so the real module cannot show
@@ -347,6 +347,27 @@ describe('a database that cannot be reached is one piece of news', () => {
     hit('/api/v1/b', 500, bug);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(captured).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('redactLogText', () => {
+  it('takes the person out of a stack and leaves the ids and the frames', () => {
+    const stack = [
+      'Error: Unique constraint failed for siti@example.com, 081234567890',
+      '    at save (/app/services/auth/dist/repo.js:10:5)',
+      ...Array.from({ length: 20 }, (_, i) => `    at frame${i} (6f1c0812-3456-4789-8abc-081234567890)`),
+    ].join('\n');
+    const text = redactLogText(stack);
+    expect(text).not.toMatch(/siti@|0812345678 90|for .*081234567890/);
+    expect(text).toContain('[email], [phone]');
+    expect(text).toContain('/app/services/auth/dist/repo.js:10:5');
+    expect(text.split('\n')).toHaveLength(22);
+  });
+
+  it('is not slow on a long echoed input', () => {
+    const started = Date.now();
+    for (const piece of ['a.', 'a:', '://a:', 'a-']) redactLogText(piece.repeat(100_000));
+    expect(Date.now() - started).toBeLessThan(2_000);
   });
 });
 

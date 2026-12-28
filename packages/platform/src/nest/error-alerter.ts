@@ -190,7 +190,7 @@ export function alertServerError({
 }
 
 /** `postgres://user:pass@host` → `postgres://***:***@host`. */
-const CREDENTIALED_URL = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+:[^\s/@]+@/gi;
+const CREDENTIALED_URL = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@]{1,200}:[^\s/@]{1,200}@/gi;
 /**
  * `key=abc`, `"password": "abc"`, `x-internal-key: abc` — the value goes.
  *
@@ -204,13 +204,26 @@ const SECRET_ASSIGNMENT =
   /((?:api[_-]?key|secret|token|password|passwd|pwd|authorization|internal[_-]?key)["'\s]*[:=]\s*)(?:"([^"]*)"|'([^']*)'|([^\s"',;)}]+))/gi;
 /** A bare high-entropy blob (JWT segment, hex key, base64 secret) with no label. */
 const OPAQUE_BLOB = /\b[A-Za-z0-9+_-]{32,}={0,2}\b/g;
-const EMAIL = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g;
+/** The lengths are bounded, here and above, so a long echoed input cannot make either one slow. */
+const EMAIL = /\b[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{1,190}\b/g;
 /**
  * Indonesian mobile numbers, the PII most likely to sit in a domain error.
  * Deliberately narrow (`+628…` / `08…`): a looser digit-run pattern eats
  * timestamps and turns every alert into `[phone]`.
  */
 const PHONE = /(?:\+62|\b0)8\d{7,11}\b/g;
+
+/**
+ * The people and the secrets out of an error, the rest left alone: for our own log, where the whole
+ * stack and the ids in it are what the entry is for. A Prisma or adapter error quotes the row.
+ */
+export function redactLogText(raw: string): string {
+  return raw
+    .replace(CREDENTIALED_URL, '$1***:***@')
+    .replace(SECRET_ASSIGNMENT, '$1***')
+    .replace(EMAIL, '[email]')
+    .replace(PHONE, '[phone]');
+}
 
 const MAX_FRAMES = 6;
 const MAX_CHARS = 1500;
@@ -229,11 +242,7 @@ const MAX_CHARS = 1500;
 export function redactAlertText(raw: string): string {
   const frames = raw.split('\n').slice(0, MAX_FRAMES).join('\n');
   return (
-    frames
-      .replace(CREDENTIALED_URL, '$1***:***@')
-      .replace(SECRET_ASSIGNMENT, '$1***')
-      .replace(EMAIL, '[email]')
-      .replace(PHONE, '[phone]')
+    redactLogText(frames)
       .replace(OPAQUE_BLOB, '[redacted]')
       // Absolute paths locate the deploy and leak the build layout; the frame is
       // just as readable relative to the workspace root.

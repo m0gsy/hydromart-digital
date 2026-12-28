@@ -132,6 +132,14 @@ export function isPrivatePath(path: string): boolean {
   return /^(metrics|docs(-.*)?)$/.test(segments[1] ?? '') || segments.includes('internal');
 }
 
+/**
+ * Every rule below reads the address with one parser, and the proxy sends it on with another: Node's
+ * `url.parse` turns a backslash into a slash. `/orders/\metrics` was then not private to us and
+ * `/metrics` to the service, and `.../auth/\register` spent paid SMS outside the OTP limit. No route
+ * of ours has a backslash in it, so an address that does is nobody's.
+ */
+export const hasBackslash = (url: string): boolean => url.split('?', 1)[0].includes('\\');
+
 /** The path as a router reads it: an encoded letter, a capital or an extra slash changes nothing. */
 function plainSegments(path: string): string[] {
   let decoded = path;
@@ -408,6 +416,11 @@ export function configureGateway(app: INestApplication, config: GatewayConfigSer
   // there is no document for a policy to protect. Everything else helmet does (noSniff,
   // referrer-policy, frameguard, and the rest) is untouched.
   app.use(helmet({ contentSecurityPolicy: false, hsts: false }));
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (!hasBackslash(req.url)) return next();
+    res.status(404).json({ statusCode: 404, message: 'Unknown service route' });
+    return undefined;
+  });
 
   // One id per request, ours and never the caller's: it goes to the service behind this one, into
   // both logs and the audit trail, and back to the browser (audit F-015, F-030).

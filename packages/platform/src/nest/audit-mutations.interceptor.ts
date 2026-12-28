@@ -16,6 +16,7 @@ import { AuditBeforeStore, auditBeforeStorage } from './audit-before';
 
 import { getRequestContext } from '../http/request-context';
 import { REQUEST_ID_HEADER } from '../http/request-id';
+import { redactUrl } from '../http/request-log';
 import { type AuditKind, kindOfAction, mustRecordFirst } from './audit-rules';
 import { AuditEvent, AuditWriteError } from './audit-trail';
 import { AUDIT_SELF_RECORDED_KEY } from './decorators';
@@ -239,7 +240,8 @@ export class AuditMutationsInterceptor implements NestInterceptor {
     if (req?.headers?.['x-internal-key']) return next.handle();
     req[SEEN] = true;
 
-    const url = String(req.originalUrl ?? req.url ?? '');
+    // The row outlives the request and staff read it, so a receipt link's token is not part of its name.
+    const url = redactUrl(String(req.originalUrl ?? req.url ?? ''));
     const { action, target } = describeRoute(method, url);
     const actorId: string | null = req.user?.sub ?? null;
     const kind = kindOfAction(action);

@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'http';
+import { createServer, request as rawRequest, type Server } from 'http';
 import type { AddressInfo } from 'net';
 
 import { INestApplication } from '@nestjs/common';
@@ -134,6 +134,32 @@ describe('Gateway internal-key strip (e2e)', () => {
   ])('answers 404 for %s', async (path) => {
     const res = await request(app.getHttpServer()).get(path).expect(404);
     expect(res.body).toEqual({ statusCode: 404, message: 'Unknown service route' });
+  });
+
+  // Sent by hand: a client library tidies the backslash away before the gateway ever sees it.
+  it.each([
+    ['GET', '/orders/\\metrics'],
+    ['GET', '/auth/api/v1/access/\\internal/overrides'],
+    ['GET', '/orders/api/v1/\\health'],
+    ['POST', '/auth/api/v1/auth/\\register'],
+    ['POST', '/auth/api/v1/auth\\register'],
+  ])('answers 404 for a backslash: %s %s', async (method, path) => {
+    const server = app.getHttpServer() as Server;
+    if (!server.listening) await app.listen(0);
+    const { port } = server.address() as AddressInfo;
+    const status = await new Promise((resolve, reject) => {
+      rawRequest({ port, method, path }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      })
+        .on('error', reject)
+        .end();
+    });
+    expect(status).toBe(404);
+  });
+
+  it('forwards a backslash in the query, which is only text', async () => {
+    await request(app.getHttpServer()).get('/orders/api/v1/x?q=a%5Cb').expect(200);
   });
 
   it('still forwards a path that only looks like one of them', async () => {

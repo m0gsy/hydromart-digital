@@ -129,13 +129,17 @@ describe('PhoneChangeService', () => {
       expect(JSON.stringify(row!.metadata)).not.toContain(NEW);
     });
 
-    it('refuses a number that already belongs to somebody, before spending an SMS', async () => {
+    it('does not say whether the number belongs to somebody (F-022)', async () => {
       await customers.save(makeCustomer({ phone: NEW }));
 
-      await expect(service.request(customerId, NEW, ctx)).rejects.toBeInstanceOf(
-        PhoneAlreadyRegisteredError,
-      );
-      expect(delivery.sent).toHaveLength(0);
+      const other = await customers.save(makeCustomer({ phone: '+6281300000098' }));
+
+      const taken = await service.request(customerId, NEW, ctx);
+      const free = await service.request(other.id, '+6281300000099', ctx);
+
+      expect(Object.keys(taken)).toEqual(Object.keys(free));
+      expect(taken.purpose).toBe(free.purpose);
+      expect(delivery.sent.map((s) => s.phone)).toEqual([NEW, '+6281300000099']);
     });
 
     it('refuses the number the account already has', async () => {

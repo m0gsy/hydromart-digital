@@ -7,13 +7,21 @@ describe('redactUrl (audit F-032)', () => {
     ['/x?EMAIL=a@b.co#top', '/x?EMAIL=[redacted]#top'],
     ['/customers/+6281234567890/orders', '/customers/[phone]/orders'],
     ['/x?to=%2B6281234567890', '/x?to=[phone]'],
+    ['/customers/0812-3456-7890', '/customers/[phone]'],
+    ['/x?to=0812%203456%207890&page=2', '/x?to=[phone]&page=2'],
+    ['/api/v1/orders/track/Abc_123-xyz?token=s3cret', '/api/v1/orders/track/[token]?token=[redacted]'],
+    ['/api/v1/payments/track/Abc123/proof', '/api/v1/payments/track/[token]/proof'],
   ])('%s', (url, clean) => {
     expect(redactUrl(url)).toBe(clean);
   });
 
   it('leaves ids, dates and amounts readable', () => {
-    const url = '/orders/6f1c0812-3456-4789-8abc-081234567890?from=2026-12-28&total=125000';
-    expect(redactUrl(url)).toBe(url);
+    for (const url of [
+      '/orders/6f1c0812-3456-4789-8abc-081234567890?from=2026-12-28&total=125000',
+      '/orders/08123456-7890-4789-8abc-081234567890/lines',
+    ]) {
+      expect(redactUrl(url)).toBe(url);
+    }
   });
 });
 

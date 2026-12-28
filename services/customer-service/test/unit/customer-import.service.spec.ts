@@ -8,7 +8,7 @@ import {
   IdentityPort,
   PreRegisterResult,
 } from '../../src/application/ports/identity.port';
-import { ResellerExistsError } from '../../src/domain/errors';
+import { CustomerHeldElsewhereError, ResellerExistsError } from '../../src/domain/errors';
 
 const DEPOT_A = '11111111-1111-4111-8111-111111111111';
 const DEPOT_B = '22222222-2222-4222-8222-222222222222';
@@ -476,38 +476,15 @@ describe('CustomerImportService.importResellers', () => {
     });
   });
 
-  describe("another depot's customer (F-023)", () => {
-    const build = (agen: unknown) => {
-      const profiles = makeProfiles();
-      profiles.findByCustomerId.mockResolvedValue({ favoriteDepotId: DEPOT_B });
-      const resellers = {
-        findMy: jest.fn().mockResolvedValue(agen),
-        register: jest.fn().mockResolvedValue({ customerId: 'cust-1' }),
-        update: jest.fn().mockResolvedValue({ customerId: 'cust-1' }),
-      };
-      const svc = new CustomerImportService(new FakeIdentity(), profiles as never, {} as never, resellers as never);
-      return { svc, resellers };
-    };
+  it("leaves another depot's customer alone, and says so on the row (F-023)", async () => {
+    const resellers = { register: jest.fn().mockRejectedValue(new CustomerHeldElsewhereError()), update: jest.fn() };
+    const svc = new CustomerImportService(new FakeIdentity(), makeProfiles() as never, {} as never, resellers as never);
 
-    it('is not made an agen of the depot whose sheet names them', async () => {
-      const { svc, resellers } = build(null);
-      const summary = await svc.importResellers(operator(DEPOT_A), DEPOT_A, [RESELLER]);
-      expect(summary).toMatchObject({ created: 0, skipped: 1 });
-      expect(summary.results[0]).toMatchObject({ message: 'Pelanggan ini sudah terdaftar di depot lain' });
-      expect(resellers.register).not.toHaveBeenCalled();
-    });
+    const summary = await svc.importResellers(operator(DEPOT_A), DEPOT_A, [RESELLER]);
 
-    it('is, when the caller may act for every depot', async () => {
-      const { svc, resellers } = build(null);
-      await expect(svc.importResellers(hq, DEPOT_A, [RESELLER])).resolves.toMatchObject({ created: 1 });
-      expect(resellers.register).toHaveBeenCalledTimes(1);
-    });
-
-    it('is still corrected when already an agen here', async () => {
-      const { svc, resellers } = build({ customerId: 'cust-1' });
-      resellers.register.mockRejectedValue(new ResellerExistsError());
-      await expect(svc.importResellers(operator(DEPOT_A), DEPOT_A, [RESELLER])).resolves.toMatchObject({ updated: 1 });
-    });
+    expect(summary).toMatchObject({ created: 0, updated: 0, skipped: 1 });
+    expect(summary.results[0]).toMatchObject({ message: 'Pelanggan ini sudah terdaftar di depot lain' });
+    expect(resellers.update).not.toHaveBeenCalled();
   });
 
   it('refuses a depot the caller cannot touch', async () => {

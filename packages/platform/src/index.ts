@@ -188,7 +188,7 @@ export { httpFeatureFlagReader, type FeatureFlagReader } from './nest/feature-fl
 export { InternalAuthGuard,INTERNAL_KEY_HEADER } from './nest/internal-auth.guard';
 export { LOG_REDACT_PATHS, redactPaths, maskPhone } from './nest/log-redact';
 export { AllExceptionsFilter, isMalformedId } from './nest/all-exceptions.filter';
-export { alertServerError } from './nest/error-alerter';
+export { alertServerError, redactLogText } from './nest/error-alerter';
 export { initSentry, captureServerError } from './nest/sentry';
 export { guardProcess } from './nest/process-guard';
 export { GlobalValidationPipe } from './nest/validation.pipe';
