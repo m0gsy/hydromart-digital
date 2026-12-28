@@ -24,6 +24,8 @@ import { askPlugin, tryPlugin } from './capacitor';
 
 const PLUGIN_STORAGE = 'SecureStorage';
 const PLUGIN_BIOMETRY = 'BiometricAuthNative';
+/** Ours: `SessionVaultPlugin.java`. */
+const PLUGIN_SESSION = 'SessionVault';
 
 /**
  * The storage plugin prefixes keys itself in its JS wrapper; going straight to the
@@ -42,6 +44,19 @@ export const VAULT_KEY = 'hydromart_session';
  * clear on its own schedule, or that a restored backup can roll back, is not a counter.
  */
 export const FAILURES_KEY = 'hydromart_unlock_failures';
+
+/**
+ * Set on a phone whose Keystore let its owner in and then could not open what it had sealed. Some
+ * phones have such a Keystore, and without this every launch would end on an SMS code.
+ */
+const UNSEALABLE_KEY = 'hydromart_session_unsealable';
+
+/**
+ * A Keystore call that failed gets one more try shortly after. The plugin's failures are mostly
+ * transient (the key store busy right after the app resumes), and each unretried one used to
+ * cost a billed SMS: a failed read destroyed the stored session, a failed write left it only in memory.
+ */
+export const VAULT_RETRY_MS = 300;
 
 export type VaultRead =
   /** The entry was read. `data` is null when there is none — a first run, or after a wipe. */
@@ -93,6 +108,76 @@ export async function vaultWrite(value: string, key: string = VAULT_KEY): Promis
 
 export async function vaultClear(key: string = VAULT_KEY): Promise<void> {
   await askPlugin(PLUGIN_STORAGE, 'internalRemoveItem', { prefixedKey: key, sync: false });
+}
+
+/**
+ * F-006: the session itself, where the phone can hold it to its owner.
+ *
+ * `vaultRead` hands the tokens to whoever asks and the prompt after it is only a question: on a rooted
+ * phone the answer can be made "yes". On a phone with a screen lock the session is instead sealed by
+ * `SessionVault` with a key Android itself refuses to use until its owner has just been let in, so the
+ * prompt has to come first, and there is no answer to forge.
+ *
+ * Kept the old way, in `vaultRead`'s store: a phone with no screen lock (nobody to prove), an app
+ * without the plugin, and a phone marked by UNSEALABLE_KEY.
+ */
+export type StoredSession =
+  /** `open` reads it, after the prompt. Null when there is no session at all. */
+  | { ok: true; open: (() => Promise<VaultRead>) | null; sealed: boolean }
+  | { ok: false; code: string };
+
+interface SessionVaultStatus {
+  stored?: boolean;
+  secure?: boolean;
+}
+
+export async function findSession(): Promise<StoredSession> {
+  const status = await tryPlugin<SessionVaultStatus>(PLUGIN_SESSION, 'status');
+  if (!status.ok && status.code !== 'unavailable') return status;
+  if (status.ok && status.value?.stored) return { ok: true, open: openSealed, sealed: true };
+
+  const read = await vaultRead();
+  if (!read.ok) return read;
+  return { ok: true, open: read.data === null ? null : async () => read, sealed: false };
+}
+
+async function openSealed(): Promise<VaultRead> {
+  const read = () => tryPlugin<{ data?: string | null }>(PLUGIN_SESSION, 'read');
+  let res = await read();
+  if (!res.ok && res.code === 'notAuthenticated') {
+    // The prompt was passed with something Android does not accept for a key (an older phone's face
+    // unlock). The phone's own PIN screen does count.
+    const proof = await tryPlugin<void>(PLUGIN_SESSION, 'confirm', {
+      reason: 'Buka sesi Hydromart Anda',
+    });
+    if (!proof.ok) return proof;
+    res = await read();
+  } else if (!res.ok && res.code === 'unreadable') {
+    await new Promise((resolve) => setTimeout(resolve, VAULT_RETRY_MS));
+    res = await read();
+  }
+  if (res.ok) return { ok: true, data: res.value?.data ?? null };
+  // The screen lock was taken off or reset, which ends the key and not the phone's use of one.
+  if (res.code !== 'keyInvalidated') await vaultWrite('1', UNSEALABLE_KEY).catch(() => {});
+  return res;
+}
+
+/** Store the session, sealed where the phone can. Exactly one copy is left, or an old one would be read later. */
+export async function writeSession(value: string): Promise<void> {
+  const status = await tryPlugin<SessionVaultStatus>(PLUGIN_SESSION, 'status');
+  if (status.ok && status.value?.secure) {
+    const unsealable = await vaultRead(UNSEALABLE_KEY);
+    if (unsealable.ok && unsealable.data === null) {
+      const sealed = await tryPlugin<void>(PLUGIN_SESSION, 'write', { data: value });
+      if (sealed.ok) return vaultClear();
+    }
+  }
+  await askPlugin(PLUGIN_SESSION, 'clear');
+  await vaultWrite(value);
+}
+
+export async function clearSession(): Promise<void> {
+  await Promise.all([askPlugin(PLUGIN_SESSION, 'clear'), vaultClear()]);
 }
 
 export type UnlockResult =
@@ -150,6 +235,9 @@ export async function unlockDevice(reason: string): Promise<UnlockResult> {
     androidTitle: 'Hydromart',
     androidSubtitle: reason,
     allowDeviceCredential: true,
+    // AndroidBiometryStrength.strong: the only biometry that also opens a key (F-006). A phone whose
+    // face unlock is weaker asks for its PIN instead.
+    androidBiometryStrength: 1,
     // The extra "confirm" tap after a face match buys nothing here: the next screen is
     // the app the user just opened, not a payment.
     androidConfirmationRequired: false,
