@@ -10,12 +10,11 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
-import { AuditSelfRecorded, AuthenticatedUser, Can, CurrentUser } from '@hydromart/platform';
+import { AuditSelfRecorded, AuthenticatedUser, Can, CurrentUser, InternalAuthGuard } from '@hydromart/platform';
 
 import { AccountService } from '../../application/services/account.service';
 import { AuditService } from '../../application/services/audit.service';
 import { Public } from '../../common/decorators/public.decorator';
-import { InternalAuthGuard } from '../../common/guards/internal-auth.guard';
 import { AuditLogDto, AuditQueryDto, DepotAuditQueryDto, IngestAuditDto } from './dto/audit.dto';
 import { Ingest3ResponseDto, List3ResponseDto } from '../dto/responses.generated.dto';
 

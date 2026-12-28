@@ -15,7 +15,7 @@ import { AccountService } from '../../application/services/account.service';
 import { AuditService } from '../../application/services/audit.service';
 import { TokenPurgeService } from '../../application/services/token-purge.service';
 import { Public } from '../../common/decorators/public.decorator';
-import { InternalAuthGuard } from '../../common/guards/internal-auth.guard';
+import { InternalAuthGuard } from '@hydromart/platform';
 import { PublicCustomerDto } from './dto/responses.dto';
 import {
   AssignStaffRoleDto,

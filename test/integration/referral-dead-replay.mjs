@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 
+import { makeServiceKeys } from './db-roles.mjs';
+
 const require = createRequire(import.meta.url);
 const { PrismaClient: OrderClient } = require('../../services/order-service/prisma/generated/client');
 const { PrismaClient: ReferralClient } = require('../../services/referral-service/prisma/generated/client');
@@ -12,9 +14,10 @@ const db = (name) => `postgresql://hydromart:hydromart@127.0.0.1:${port}/hydroma
 const order = new OrderClient({ datasources: { db: { url: db('order') } } });
 const referral = new ReferralClient({ datasources: { db: { url: db('referral') } } });
 const loyalty = new LoyaltyClient({ datasources: { db: { url: db('loyalty') } } });
-const key = 'itest-shared-internal-key-0123456789';
+const keys = makeServiceKeys();
+const ORDER_KEY = keys.order.INTERNAL_SERVICE_KEY;
 
-async function post(url, body) {
+async function post(url, body, key = ORDER_KEY) {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-internal-key': key },
@@ -41,7 +44,7 @@ try {
     code: `DEAD${referralId.slice(0, 8)}`, status: 'PENDING',
   } });
   const qualified = await post('http://127.0.0.1:13011/api/v1/referrals/qualify',
-    { customerId: referee, orderId });
+    { customerId: referee, orderId }, keys.referral.INTERNAL_SERVICE_KEY);
   assert.equal(qualified.qualified, true);
   assert.equal((await loyalty.loyaltyAccount.findUniqueOrThrow({ where: { customerId: referrer } })).pointsBalance, 500);
 

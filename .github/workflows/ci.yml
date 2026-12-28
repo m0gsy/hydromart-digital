@@ -169,6 +169,14 @@ jobs:
       - name: Prospect key box step self-check
         run: bash scripts/ensure-prospect-key.test.sh
 
+      # F-010: every service has keys of its own for the services it calls. The list of those calls has
+      # to be the one compose gives them addresses for, and the box step that makes the keys must work.
+      - name: Which service may call which
+        run: node scripts/check-service-calls.mjs
+
+      - name: Service keys box step self-check, and the list's gate can go red
+        run: bash scripts/service-keys.test.sh
+
       # F-012: the deploy starts only images our own Images workflow signed, and a rollback does not
       # need the internet to know it.
       - name: Image signature check self-check

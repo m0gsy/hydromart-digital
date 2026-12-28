@@ -3,7 +3,7 @@ import { ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagg
 import { AccountService } from '../../application/services/account.service';
 import { ConsentService } from '../../application/services/consent.service';
 import { Public } from '../../common/decorators/public.decorator';
-import { InternalAuthGuard } from '../../common/guards/internal-auth.guard';
+import { InternalAuthGuard } from '@hydromart/platform';
 import { Role } from '../../domain/customer/role.enum';
 import { LookupCustomerIdsDto, RestrictedCustomersDto, WhatsAppConsentResultDto } from './dto/internal.dto';
 

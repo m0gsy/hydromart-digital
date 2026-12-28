@@ -26,7 +26,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { AuditMutationsInterceptor, Can } from '@hydromart/platform';
+import { AuditMutationsInterceptor, Can, InternalAuthGuard } from '@hydromart/platform';
 
 import {
   AccessMatrixService,
@@ -35,7 +35,6 @@ import {
 } from '../../application/services/access-matrix.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { InternalAuthGuard } from '../../common/guards/internal-auth.guard';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user';
 import {
   AccessMatrixResponseDto,

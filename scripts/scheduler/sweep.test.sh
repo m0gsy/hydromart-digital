@@ -45,6 +45,42 @@ export PATH="$TMP/bin:$PATH"
 run() { sh scripts/scheduler/sweep.sh "$@" >/dev/null 2>&1; }
 health() { sh scripts/scheduler/healthcheck.sh >/dev/null 2>&1; }
 
+# --- signature (F-010) -----------------------------------------------------------
+#
+# sign.sh writes HMAC-SHA256 out in shell. One wrong byte and every sweep is refused, so it is
+# held against Node's over keys that meet every hex digit, and then checked by the code that
+# will check it in production when that has been built.
+HMAC="$(sh -c '. scripts/scheduler/sign.sh; for k in "$@"; do hmac_sha256 "$k" "$(printf "v1\nscheduler\norder\n1\nPOST\n/a")"; done' _ \
+  0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
+  ffffffffffffffffffffffffffffffff66666666666666666666666666666666)"
+WANT="$(node -e '
+for (const k of ["0123456789abcdef".repeat(4), "f".repeat(32) + "6".repeat(32)])
+  console.log(require("node:crypto").createHmac("sha256", k).update("v1\nscheduler\norder\n1\nPOST\n/a").digest("hex"));')"
+[ -n "$HMAC" ] && [ "$HMAC" = "$WANT" ] && ok "the shell HMAC is HMAC-SHA256" \
+  || bad "sign.sh disagrees with Node: $HMAC / $WANT"
+
+# Two hundred real headers: an inner hash with a zero byte, a percent sign or a backslash in it is
+# what a shell gets wrong, and one header does not meet them all.
+sh -c '. scripts/scheduler/sign.sh; i=0
+  while [ $i -lt 200 ]; do printf "%s /api/v1/%s\n" "$(SERVICE_NAME=scheduler SERVICE_KEYS_OUT="order=$1" internal_key order:3004 "/api/v1/$i")" "$i"; i=$((i + 1)); done' _ \
+  "$(printf 'k%.0s' 1 | sha256sum | cut -c1-64)" > "$TMP/headers"
+node -e '
+const { createHmac } = require("node:crypto");
+const { readFileSync } = require("node:fs");
+const key = process.argv[1];
+const rows = readFileSync(process.argv[2], "utf8").trim().split("\n").map((l) => l.split(" "));
+const right = rows.filter(([token, path]) => {
+  const [v, caller, expires, mac] = token.split(".");
+  const left = expires - Date.now() / 1000;
+  return left > 0 && left <= 301 &&
+    mac === createHmac("sha256", key).update([v, caller, "order", expires, "POST", path].join("\n")).digest("hex");
+});
+process.exit(rows.length === 200 && right.length === 200 ? 0 : 1);
+' "$(printf 'k%.0s' 1 | sha256sum | cut -c1-64)" "$TMP/headers" \
+  && ok "two hundred signed headers in a row are right" || bad "a signed header is wrong"
+[ "$(sh -c '. scripts/scheduler/sign.sh; INTERNAL_SERVICE_KEY=own SERVICE_KEYS_OUT=order=x internal_key admin:3017 /a')" = own ] \
+  && ok "a service it has no key for gets the plain key" || bad "expected the plain key"
+
 # --- heartbeat -------------------------------------------------------------------
 echo 0 > "$TMP/wget-exit"
 run subscriptions/process-due

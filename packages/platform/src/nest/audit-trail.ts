@@ -1,5 +1,7 @@
 import { Logger } from '@nestjs/common';
 
+// The gateway takes this file without the rest of the package, and its calls are signed there.
+import '../http/service-identity';
 import type { AuditKind } from './audit-rules';
 
 /**

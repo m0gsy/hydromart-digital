@@ -1,11 +1,13 @@
 #!/bin/sh
-# crond starts jobs with a stripped environment, so the shared internal key never
-# reaches sweep.sh. Snapshot it to a file the jobs source, then run crond in the
+# crond starts jobs with a stripped environment, so the keys this container signs with
+# never reach sweep.sh. Snapshot it to a file the jobs source, then run crond in the
 # foreground.
 set -eu
 : "${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY not set}"
 {
   printf 'export INTERNAL_SERVICE_KEY=%s\n' "$INTERNAL_SERVICE_KEY"
+  printf 'export SERVICE_NAME=%s\n' "${SERVICE_NAME:-scheduler}"
+  printf 'export SERVICE_KEYS_OUT=%s\n' "${SERVICE_KEYS_OUT:-}"
   # H-38: the failure ping and the request timeout are read by every sweep, and crond
   # strips them the same way it strips the key.
   printf 'export ALERT_WEBHOOK_URL=%s\n' "${ALERT_WEBHOOK_URL:-}"

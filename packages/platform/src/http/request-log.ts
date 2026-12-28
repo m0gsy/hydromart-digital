@@ -50,12 +50,15 @@ interface LoggedRequest {
 }
 
 /**
- * The pino-http options every service shares: the request id, and an address with no person in it.
+ * The pino-http options every service shares: the request id, an address with no person in it, and
+ * which of our own services called (known once its guard has run, so it is on the closing line).
  * Spread into `pinoHttp`. pino logs the parsed query and params beside the address, so all three
  * are cleaned. Its own file, free of guards, so the gateway can deep-import it.
  */
 export const HTTP_LOG_OPTIONS = {
   genReqId: requestId,
+  customProps: (req: object): object =>
+    'internalCaller' in req ? { caller: req.internalCaller } : {},
   serializers: {
     req: (req: LoggedRequest): LoggedRequest => ({
       ...req,

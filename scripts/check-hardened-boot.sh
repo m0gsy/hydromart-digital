@@ -26,6 +26,8 @@ grep -oE '\$\{[A-Z0-9_]+:\?' docker-compose.prod.yml | tr -d '${:?' | sort -u |
 # check-caddy-validate.sh judges its content. This one binds the same two ports.
 mkdir "$W/caddy"
 printf ':80 {\n  respond "ok"\n}\nhttps://localhost {\n  tls internal\n  respond "ok"\n}\n' >"$W/caddy/Caddyfile"
+# F-010: each container its own keys, made the way the deploy makes them.
+node scripts/service-keys.cjs --env "$W/env" >/dev/null
 cat >"$W/override.yml" <<YML
 services:
   caddy:
@@ -98,8 +100,29 @@ if has postgres-exporter; then until_ok 30 'postgres-exporter answers' sh -c "$(
 if has web; then
   for path in / /login /kebijakan-privasi; do until_ok 60 "web serves $path" curl -fsS -m 10 "http://127.0.0.1:3000$path"; done
 fi
-if has face; then until_ok 90 'face loaded and checked its models' sh -c "[ \"\$(docker inspect -f '{{.State.Health.Status}}' $("${DC[@]}" ps -q face))\" = healthy ]"; fi
+if has face; then
+  until_ok 90 'face loaded and checked its models' sh -c "[ \"\$(docker inspect -f '{{.State.Health.Status}}' $("${DC[@]}" ps -q face))\" = healthy ]"
+  # F-010: hr is the one service with a key for face. The other stacks do not start face, so it is asked here.
+  asked() { # <service> <key> -> the status face answers that service's signed, empty request with
+    in_c face node -e '
+      const { signServiceCall } = require("@hydromart/platform/dist/http/service-identity");
+      const [caller, key] = process.argv.slice(1);
+      const path = "/api/v1/internal/embed";
+      const token = signServiceCall(key, { caller, callee: "face", method: "POST", path });
+      fetch(`http://127.0.0.1:3019${path}`, { method: "POST", headers: { "x-internal-key": token } })
+        .then((r) => console.log(r.status), () => console.log("no answer"));' "$1" "$2"
+  }
+  hr_key="$(sed -n 's/^SERVICE_KEYS_OUT=.*face=\([0-9a-f]*\).*/\1/p' .deploy/service-keys/hr.env)"
+  as_hr="$(asked hr "$hr_key")"
+  as_other="$(asked order "$hr_key")"
+  [ "$as_other" = 401 ] && [[ "$as_hr" =~ ^4 ]] && [ "$as_hr" != 401 ] &&
+    ok "face lets hr in (its empty request: $as_hr) and nobody who signs as another service" ||
+    bad "face answered hr $as_hr and another service $as_other"
+fi
 if has scheduler; then
+  signed="$(in_c scheduler sh -c '. /scripts/sign.sh; hmac_sha256 "$1" "$2"' _ "$(printf '%064d' 6)" /a)"
+  [ "$signed" = "$(node -p 'require("node:crypto").createHmac("sha256", "6".padStart(64, "0")).update("/a").digest("hex")')" ] &&
+    ok 'the scheduler signs its calls right with the tools of its own image' || bad "the scheduler signed $signed"
   until_ok 130 'crond ran a job, as root' sh -c "[ \"\$($(printf '%q ' "${DC[@]}") exec -T scheduler cat /run/sweep/ran)\" = 0 ]"
 fi
 if has cadvisor; then

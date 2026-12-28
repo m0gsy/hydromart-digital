@@ -24,6 +24,13 @@ describe('InternalAuthGuard', () => {
     expect(guard(KEY).canActivate(ctx({ [INTERNAL_KEY_HEADER]: KEY }))).toBe(true);
   });
 
+  it('leaves the caller’s name on the request, for the log', () => {
+    const request = { headers: { [INTERNAL_KEY_HEADER]: KEY }, internalCaller: undefined };
+    const context = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
+    guard(KEY).canActivate(context);
+    expect(request.internalCaller).toBe('shared-key');
+  });
+
   // The dangerous default: an unset key must not mean "no check", or every internal
   // route on a mis-deployed service is wide open.
   it.each([
