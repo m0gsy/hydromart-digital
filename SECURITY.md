@@ -92,7 +92,9 @@ Worth knowing before reporting, and worth keeping true:
   `infra/service-calls.json` allows it and no others; they are made on the server at every
   deploy (`scripts/service-keys.cjs`) from `INTERNAL_SERVICE_KEY`. The service called logs the
   caller's name on the request, and a change made through a route meant for people is in the
-  audit trail under that name. See
+  audit trail under that name. Such a key opens every internal route of the service it is for,
+  so auth-service's internal routes, which make accounts and change roles, also name their
+  callers one by one (`@InternalCallers`). See
   [`packages/platform/src/http/service-identity.ts`](packages/platform/src/http/service-identity.ts).
 - **Callers outside the platform (HD-2).** The AI web and machine accounts (n8n) use
   ES256 tokens that only auth-service can sign; they never hold `JWT_ACCESS_SECRET` or

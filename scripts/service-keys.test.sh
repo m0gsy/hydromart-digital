@@ -51,7 +51,9 @@ L_STACK="$(grep -nE '^ +until pull_images |^ +rebuild_or_rollback |^converge$' s
 
 # The list's own gate can go red.
 mkdir -p "$W/r/infra" "$W/r/scripts/scheduler"
-fresh() { cp docker-compose.prod.yml docker-compose.test.yml "$W/r/"; cp infra/service-calls.json "$W/r/infra/"; cp scripts/scheduler/crontab "$W/r/scripts/scheduler/"; }
+AUTH=services/auth-service/src/modules/auth
+mapfile -t CALLERS < <(grep -rlE 'auth/internal/|@InternalCallers' services/*/src --include='*.ts')
+fresh() { cp --parents "${CALLERS[@]}" "$W/r/"; cp docker-compose.prod.yml docker-compose.test.yml "$W/r/"; cp infra/service-calls.json "$W/r/infra/"; cp scripts/scheduler/crontab "$W/r/scripts/scheduler/"; }
 red() { # <what> <file> <sed expression>
   fresh
   sed -i "$3" "$W/r/$2"
@@ -67,6 +69,9 @@ red 'a new address in compose' docker-compose.prod.yml 's#^      FACE_SERVICE_PO
 red 'a new target in the crontab' scripts/scheduler/crontab '$a 0 0 * * * sh /scripts/sweep.sh x/y dashboard:3008'
 red 'a service without its file' docker-compose.prod.yml '/service-keys\/order.env/d'
 red 'a service given another one’s file' docker-compose.test.yml 's#service-keys/order.env#service-keys/admin.env#'
+red 'a service given a second file' docker-compose.prod.yml 's#path: .deploy/service-keys/order.env, required: false }#&, { path: .deploy/service-keys/auth.env, required: false }#'
+red 'a route that no longer names its caller' "$AUTH/internal.controller.ts" "/@InternalCallers('hr')/{N;s/'hr')\(\n *@Post('staff\/role')\)/'crm')\1/}"
+red 'a new call to a route that does not name it' services/crm-service/src/infrastructure/http/depot-staff.http.adapter.ts "\$a const x = 'auth/internal/staff/role';"
 red 'a service under another name' docker-compose.prod.yml 's/SERVICE_NAME: hr$/SERVICE_NAME: admin/'
 
 [ "$fails" = 0 ] && echo 'service-keys: all checks passed' || { echo "service-keys: $fails FAILED"; exit 1; }

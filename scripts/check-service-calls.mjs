@@ -5,10 +5,14 @@
 //
 // So the list has to be what docker-compose.prod.yml already says: a service is given the address of
 // every service it calls (*_SERVICE_URL), and the scheduler's targets are in its crontab. And every
-// service with keys has to be handed its file, under its own name, in production and in the test stack.
+// service with keys has to be handed its file, only its own, under its own name, in production and in
+// the test stack.
+//
+// auth-service's internal routes also name their callers one by one (@InternalCallers). A service that
+// calls a route which does not name it is refused in production, so that is checked here too.
 //
 // Run: node scripts/check-service-calls.mjs [repo root]
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.argv[2] ?? '.';
@@ -62,8 +66,46 @@ for (const [file, { services }] of [['docker-compose.prod.yml', prod], ['docker-
   for (const [name, lines] of Object.entries(services)) {
     if (!calls[name]) continue;
     const text = lines.join('\n');
-    if (!text.includes(`path: .deploy/service-keys/${name}.env,`)) problems.push(`${file}: ${name} is not given .deploy/service-keys/${name}.env`);
+    const files = [...text.matchAll(/service-keys\/([^,\s\]}'"]+)/g)].map((m) => m[1]);
+    if (files.join() !== `${name}.env`) problems.push(`${file}: ${name} must be given .deploy/service-keys/${name}.env and no other key file (it has: ${files.join(', ') || 'none'})`);
     if (!new RegExp(`^ +SERVICE_NAME: ${name}$`, 'm').test(text)) problems.push(`${file}: ${name} does not have SERVICE_NAME: ${name}`);
+  }
+}
+
+/** Every .ts file under a folder that is no test. */
+const sources = (dir) =>
+  readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => {
+    const path = `${dir}/${e.name}`;
+    if (e.isDirectory()) return sources(path);
+    return /(?<!\.spec|\.d)\.ts$/.test(e.name) ? [path] : [];
+  });
+
+const AUTH = 'services/auth-service/src/modules/auth';
+const routes = [];
+for (const file of sources(AUTH).filter((f) => /\/internal[\w-]*\.controller\.ts$/.test(f))) {
+  for (const [, names, path] of read(file).matchAll(/@InternalCallers\(([^)]*)\)\n\s*@(?:Get|Post|Put|Patch|Delete)\('([^']+)'\)/g)) {
+    // `...BACKEND_SERVICES`: everybody but the two that have no business reading people.
+    const callers = names.startsWith('...') ? Object.keys(calls).filter((n) => n !== 'gateway' && n !== 'scheduler') : [...names.matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
+    // The path as a caller writes it: whole behind auth/internal/, or as a string of its own that is put there.
+    const written = path.replace(/:\w+/g, String.raw`[^/'"]+`);
+    routes.push({ path, callers, use: new RegExp(`(?:auth/internal/|['"\`])${written}(?=['"\`?\\s]|$)`, 'm') });
+  }
+}
+if (routes.length === 0) problems.push(`no @InternalCallers route found in ${AUTH}: this check no longer reads it`);
+const users = Object.keys(calls).flatMap((name) => {
+  if (name === 'auth') return []; // its own container is always let in
+  if (name === 'scheduler') return [[name, read('scripts/scheduler/crontab')]];
+  const src = `services/${name}-service/src`;
+  // `job: '…'` is the name of a sweep on admin's health screen, not a call.
+  return existsSync(join(root, src)) ? sources(src).map((f) => [name, read(f).replace(/\bjob: '[^']*'/g, '')]) : [];
+});
+let named = 0;
+for (const [name, text] of users) {
+  if (!text.includes('auth/internal/')) continue;
+  for (const { path, callers, use } of routes) {
+    if (!use.test(text)) continue;
+    named++;
+    if (!callers.includes(name)) problems.push(`${name} calls auth/internal/${path}, whose @InternalCallers does not name it`);
   }
 }
 
@@ -72,4 +114,4 @@ if (problems.length > 0) {
   process.exit(1);
 }
 const edges = Object.values(calls).flat().length;
-console.log(`check-service-calls: ${Object.keys(calls).length} services, ${edges} allowed calls, all accounted for`);
+console.log(`check-service-calls: ${Object.keys(calls).length} services, ${edges} allowed calls, all accounted for; ${named} uses of auth's ${routes.length} internal routes, all named`);

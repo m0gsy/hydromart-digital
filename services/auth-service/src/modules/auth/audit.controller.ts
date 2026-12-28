@@ -6,9 +6,11 @@ import {
   HttpStatus,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 
 import { AuditSelfRecorded, AuthenticatedUser, Can, CurrentUser, InternalAuthGuard } from '@hydromart/platform';
 
@@ -98,13 +100,14 @@ export class AuditController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Record a cross-service audit event (internal service auth)' })
   @AuditSelfRecorded('the trail\'s own ingest: it would record itself')
-  async ingest(@Body() dto: IngestAuditDto): Promise<{ recorded: boolean }> {
+  async ingest(@Body() dto: IngestAuditDto, @Req() req: Request): Promise<{ recorded: boolean }> {
     await this.audit.ingest({
       actorId: dto.actorId ?? null,
       action: dto.action,
       target: dto.target,
       success: dto.success,
-      metadata: dto.metadata,
+      // Everything else in the row is what the sender says. This is what its key proves.
+      metadata: { ...dto.metadata, recordedBy: req.internalCaller ?? null },
       kind: dto.kind,
       ipAddress: dto.ip,
       userAgent: dto.userAgent,

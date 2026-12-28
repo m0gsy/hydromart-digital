@@ -3,7 +3,8 @@ import { ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagg
 import { AccountService } from '../../application/services/account.service';
 import { ConsentService } from '../../application/services/consent.service';
 import { Public } from '../../common/decorators/public.decorator';
-import { InternalAuthGuard } from '@hydromart/platform';
+import { InternalAuthGuard, InternalCallers } from '@hydromart/platform';
+import { BACKEND_SERVICES } from './internal-callers';
 import { Role } from '../../domain/customer/role.enum';
 import { LookupCustomerIdsDto, RestrictedCustomersDto, WhatsAppConsentResultDto } from './dto/internal.dto';
 
@@ -26,6 +27,7 @@ export class InternalConsentController {
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
+  @InternalCallers('order')
   @Post('customers/:id/whatsapp-consent')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Record the Terms/Privacy a WhatsApp buyer accepted (internal service auth)' })
@@ -43,6 +45,7 @@ export class InternalConsentController {
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
+  @InternalCallers(...BACKEND_SERVICES)
   @Post('consents/restricted')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Which of these customers restrict processing (internal service auth)' })

@@ -4,6 +4,7 @@ import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 
 import { Role } from '../../src/domain/customer/role.enum';
+import { InternalConsentController } from '../../src/modules/auth/internal-consent.controller';
 import { InternalAccountController } from '../../src/modules/auth/internal.controller';
 import {
   LookupCustomerIdsDto,
@@ -335,5 +336,27 @@ describe('InternalAccountController — depot staff ids (F8)', () => {
     const account = { staffIdsForDepot: jest.fn().mockResolvedValue([]) };
     const controller = new InternalAccountController(account as never, {} as never, {} as never);
     expect(await controller.staffIdsForDepot('dep-1')).toEqual({ ids: [] });
+  });
+});
+
+// F-010: the gateway holds a key for this service, because it writes to the audit trail. These routes make
+// accounts, change roles and read phone numbers, so each one names its callers and none of them is the gateway.
+describe('who may call the internal account routes', () => {
+  const routes = [InternalAccountController, InternalConsentController].flatMap((c) =>
+    Object.getOwnPropertyNames(c.prototype)
+      .map((name) => (c.prototype as unknown as Record<string, object>)[name]!)
+      .filter((handler) => Reflect.hasMetadata('method', handler))
+      .map((handler) => [Reflect.getMetadata('path', handler) as string, Reflect.getMetadata('internalCallers', handler)]),
+  ) as [string, string[] | undefined][];
+
+  it.each(routes)('%s names its callers, and not the gateway', (_path, callers) => {
+    expect(callers).toBeDefined();
+    expect(callers).not.toContain('gateway');
+  });
+
+  it('only hr changes what a member of staff may do', () => {
+    const of = Object.fromEntries(routes);
+    expect(routes).toHaveLength(16);
+    for (const path of ['staff', 'staff/managed', 'staff/role', 'staff/status', 'staff/profile']) expect(of[path]).toEqual(['hr']);
   });
 });
