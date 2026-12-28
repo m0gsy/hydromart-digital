@@ -9,10 +9,10 @@
 # proven by nothing: a scheduler that may not change user runs no sweep, a Caddy that may not bind
 # port 443 is every app down, and each would first be seen on the production box.
 #
-# CI only. It creates networks named like production's and takes ports 80, 443 and 3000.
+# CI only. It creates networks named like production's and takes port 3000.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -n "${CI:-}" ] || { echo 'check-hardened-boot: CI only (it takes ports 80, 443 and 3000)' >&2; exit 2; }
+[ -n "${CI:-}" ] || { echo 'check-hardened-boot: CI only (it takes port 3000)' >&2; exit 2; }
 
 SERVICES=("$@")
 [ $# -gt 0 ] || SERVICES=(scheduler prometheus node-exporter postgres-exporter cadvisor alertmanager grafana caddy clamav)
@@ -23,7 +23,8 @@ W="$(mktemp -d)"
 grep -oE '\$\{[A-Z0-9_]+:\?' docker-compose.prod.yml | tr -d '${:?' | sort -u |
   sed 's#$#=https://ci.example.test/not-a-secret-0123456789#' >"$W/env"
 # The real Caddyfile names real domains, and starting it here would ask Let's Encrypt for them;
-# check-caddy-validate.sh judges its content. This one binds the same two ports.
+# check-caddy-validate.sh judges its content. This one binds the same two ports inside its container; outside, docker
+# picks free ones: on 29 Dec 2026 a runner had its own 443 taken, twice, and main stopped shipping.
 mkdir "$W/caddy"
 printf ':80 {\n  respond "ok"\n}\nhttps://localhost {\n  tls internal\n  respond "ok"\n}\n' >"$W/caddy/Caddyfile"
 # F-010: each container its own keys, made the way the deploy makes them. The server's key is in a file of
@@ -35,6 +36,7 @@ services:
   caddy:
     volumes:
       - $W/caddy:/etc/caddy:ro
+    ports: !override ["127.0.0.1::80", "127.0.0.1::443"]
 YML
 made_url=''
 if [ ! -e ops/alertmanager.webhook-url ]; then
@@ -69,9 +71,7 @@ until_ok() {
 }
 
 # Its log has to be watched from the start: a container cAdvisor has not seen yet has no counter.
-# Twice: a runner once had port 443 taken for a moment (29 Dec 2026). A port that stays taken still fails.
-start() { "${DC[@]}" up -d --no-deps --no-build --quiet-pull "${SERVICES[@]}"; }
-start || { sleep 10; start; }
+"${DC[@]}" up -d --no-deps --no-build --quiet-pull "${SERVICES[@]}"
 
 if has cadvisor; then
   docker run -d --name hydromart-boot-oom --memory 32m --memory-swap 32m \
@@ -92,8 +92,9 @@ for s in "${SERVICES[@]}"; do
 done
 
 if has caddy; then
-  until_ok 30 'caddy answers on port 80' curl -fsS -m 5 http://127.0.0.1/
-  until_ok 30 'caddy answers on port 443 with a certificate it made and stored' curl -fsSk -m 5 https://localhost/
+  http="$("${DC[@]}" port caddy 80)" https="$("${DC[@]}" port caddy 443)"
+  until_ok 30 'caddy answers on port 80' curl -fsS -m 5 "http://$http/"
+  until_ok 30 'caddy answers on port 443 with a certificate it made and stored' curl -fsSk -m 5 "https://localhost:${https##*:}/"
   in_c caddy caddy reload --config /etc/caddy/Caddyfile --force >/dev/null 2>&1 && ok 'caddy reloads its config' || bad 'caddy would not reload'
 fi
 if has prometheus; then until_ok 60 'prometheus is ready' curl -fsS -m 5 http://127.0.0.1:9090/-/ready; fi
