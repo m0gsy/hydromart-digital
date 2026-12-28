@@ -17,7 +17,7 @@ nomor telepon, dan siapa yang menjawab pukul dua pagi — ditandai **PEMILIK: An
 | `ServiceDown`, `ServiceCrashLooping` | infra · critical         | prosesnya mati atau berputar-putar                                                     |
 | `HighErrorRate`, `HighLatencyP95`    | infra · critical/warning | prosesnya hidup tapi menjawab salah atau lambat                                        |
 | `ExporterDown`, host & datastore     | infra                    | yang mengukur ikut mati, disk, memori, Postgres/Redis                                  |
-| **`NoOrdersCreated`**                | **bisnis · critical**    | lima jam tanpa satu pun pesanan (checkout/kasir konter), diperiksa 12:00–20:00 WIB     |
+| **`NoOrdersCreated`**                | **bisnis · critical**    | lima jam tanpa satu pun pesanan (aplikasi/kasir/WhatsApp), diperiksa 12:00–20:00 WIB   |
 | **`CheckoutFailing`**                | **bisnis · critical**    | >5% percobaan checkout menjawab 5xx                                                    |
 | **`PaymentConfirmFailing`**          | **bisnis · critical**    | kaki uang gagal — penjualan tercatat, pembayaran tidak                                 |
 | **`SchedulerSweepsSilent`**          | **bisnis · warning**     | scheduler hidup tapi tidak menyapu apa pun                                             |
