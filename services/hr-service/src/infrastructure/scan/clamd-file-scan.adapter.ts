@@ -15,20 +15,20 @@ export class ClamdFileScanAdapter implements FileScanPort {
 
   constructor(private readonly config: HrConfigService) {}
 
-  async assertClean(body: Buffer): Promise<void> {
+  async assertClean(body: Buffer, uploadedBy: string): Promise<void> {
     const { host, port } = this.config.clamd;
     if (!host) return;
     let found: string | null;
     try {
       found = await clamdFinds(host, port, body);
     } catch (error) {
-      this.logger.error(`An upload was refused because it could not be scanned: ${(error as Error).message}`);
+      this.logger.error(`An upload by ${uploadedBy} was refused because it could not be scanned: ${(error as Error).message}`);
       throw new ServiceUnavailableException('Pemindai file sedang tidak tersedia. Coba lagi sebentar lagi.');
     }
     if (found) {
-      this.logger.warn(`An upload was refused: clamd found ${found}`);
+      this.logger.warn(`An upload by ${uploadedBy} was refused: clamd found ${found}`);
       if (found.startsWith('Heuristics.Encrypted')) {
-        throw new BadRequestException('File ini memakai kata sandi sehingga tidak bisa diperiksa. Hapus kata sandinya, lalu unggah lagi.');
+        throw new BadRequestException('File ini, atau lampiran di dalamnya, memakai kata sandi sehingga tidak bisa diperiksa. Hapus kata sandinya, lalu unggah lagi.');
       }
       if (found.startsWith('Heuristics.Limits')) {
         throw new BadRequestException('Isi file ini terlalu rumit untuk diperiksa. Simpan ulang sebagai PDF biasa, lalu unggah lagi.');

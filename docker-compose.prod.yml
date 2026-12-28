@@ -824,6 +824,7 @@ services:
 
   hr:
     <<: *svc
+    networks: [default, scan]
     image: ${IMAGE_PREFIX:-hydromart-}hr:${IMAGE_TAG:-local}
     build: { context: ., dockerfile: services/hr-service/Dockerfile }
     env_file: [{ path: .deploy/service-keys/hr.env, required: false }]
@@ -912,6 +913,8 @@ services:
       - /bin/sh
       - -c
       - (until [ -S /tmp/clamd.sock ]; do sleep 2; done; exec freshclam --checks=4 --daemon --foreground --stdout) & exec clamd --foreground
+    # Not `default`: clamd answers whoever reaches its port, and only hr-service has business there.
+    networks: [scan]
     mem_limit: 2g
     cpus: 1.0
     tmpfs:
@@ -1375,6 +1378,8 @@ services:
       - caddy_config:/config
 
 networks:
+  # clamav and hr-service. Not internal: freshclam fetches the signatures.
+  scan:
   edge:
     # A fixed name, not `hydromart_edge`, so the other project can declare it `external`.
     name: edge

@@ -14,7 +14,7 @@ import { AuthenticatedUser, SNIFFED_MIME, depotScopeIds, localDayKey, sniffFileT
 import { can } from '@hydromart/access';
 import { audienceMatches, resolveAudience } from '../../domain/announcement';
 import { calendarDayText } from '../../domain/calendar';
-import { audienceTargets, currentVersion, dayKeyOf, inForce } from '../../domain/sop';
+import { audienceTargets, currentVersion, dayKeyOf, inForce, sopFileName } from '../../domain/sop';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
 import { EMPLOYEE_REPOSITORY, EmployeeRepository } from '../ports/employee.repository';
 import { FILE_SCAN_PORT, FileScanPort } from '../ports/file-scan.port';
@@ -161,14 +161,14 @@ export class SopService {
 
   // -- writing ---------------------------------------------------------
 
-  async upload(file: UploadedSopFile | undefined): Promise<{ fileKey: string; fileName: string; sizeBytes: number }> {
+  async upload(user: AuthenticatedUser, file: UploadedSopFile | undefined): Promise<{ fileKey: string; fileName: string; sizeBytes: number }> {
     if (!file) throw new BadRequestException('File SOP wajib diunggah');
     // The multipart Content-Type is whatever the caller typed; the bytes decide.
     if (sniffFileType(file.buffer) !== 'pdf') {
       throw new BadRequestException('File SOP harus berupa PDF');
     }
     if (file.size > MAX_SOP_PDF_BYTES) throw new PayloadTooLargeException('Ukuran file melebihi 10MB');
-    await this.scan.assertClean(file.buffer); // F-027: every member of staff downloads this
+    await this.scan.assertClean(file.buffer, user.sub); // F-027: every member of staff downloads this
     let stored: { url: string; key: string };
     try {
       stored = await this.storage.put({
@@ -184,7 +184,7 @@ export class SopService {
     if (!stored.url) throw new ServiceUnavailableException('Penyimpanan dokumen belum dikonfigurasi');
     return {
       fileKey: stored.key,
-      fileName: (file.originalname ?? 'sop.pdf').slice(0, 200),
+      fileName: sopFileName(file.originalname),
       sizeBytes: file.size,
     };
   }
@@ -552,7 +552,7 @@ export class SopService {
       title,
       body,
       fileKey: input.fileKey ?? null,
-      fileName: input.fileKey ? (input.fileName ?? 'sop.pdf') : null,
+      fileName: input.fileKey ? sopFileName(input.fileName) : null,
       sizeBytes: input.fileKey ? (input.sizeBytes ?? null) : null,
       effectiveFrom,
       allDepots: input.allDepots,

@@ -5,7 +5,7 @@ import { AuthenticatedUser, CAPABILITY_KEY, SELF_SCOPED_KEY } from '@hydromart/p
 
 import { SopRepository, SopVersionWithDepots, SopVersionWrite, SopWithVersions } from '../../src/application/ports/sop.repository';
 import { MAX_SOP_PDF_BYTES, SopService } from '../../src/application/services/sop.service';
-import { audienceTargets, coversDepot, currentVersion, dayKeyOf, inForce } from '../../src/domain/sop';
+import { audienceTargets, coversDepot, currentVersion, dayKeyOf, inForce, sopFileName } from '../../src/domain/sop';
 import { SopPrismaRepository } from '../../src/infrastructure/prisma/sop.prisma.repository';
 import { CreateSopDto, InForceQueryDto, SopVersionDto, UnreadSopDto } from '../../src/modules/dto/sop.dto';
 import { SelfSopController, SopController } from '../../src/modules/sop.controller';
@@ -205,36 +205,51 @@ describe('SopService', () => {
 
   describe('upload', () => {
     it('refuses a missing file, a non-PDF whatever it is called, and an oversized one', async () => {
-      await expect(service.upload(undefined)).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.upload({ buffer: Buffer.from('<html>pdf</html>'), size: 20 })).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.upload({ buffer: PDF, size: MAX_SOP_PDF_BYTES + 1 })).rejects.toBeInstanceOf(PayloadTooLargeException);
+      await expect(service.upload(head, undefined)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.upload(head, { buffer: Buffer.from('<html>pdf</html>'), size: 20 })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.upload(head, { buffer: PDF, size: MAX_SOP_PDF_BYTES + 1 })).rejects.toBeInstanceOf(PayloadTooLargeException);
       expect(storage.put).not.toHaveBeenCalled();
     });
 
     it('stores a PDF under hr/sop and returns its key', async () => {
-      await expect(service.upload({ buffer: PDF, size: 15, originalname: 'sop-galon.pdf' })).resolves.toEqual({
+      await expect(service.upload(head, { buffer: PDF, size: 15, originalname: 'sop-galon.pdf' })).resolves.toEqual({
         fileKey: FILE_KEY,
         fileName: 'sop-galon.pdf',
         sizeBytes: 15,
       });
       expect(storage.put).toHaveBeenCalledWith(expect.objectContaining({ keyPrefix: 'hr/sop', ext: 'pdf', contentType: 'application/pdf' }));
-      expect((await service.upload({ buffer: PDF, size: 15 })).fileName).toBe('sop.pdf');
+      expect((await service.upload(head, { buffer: PDF, size: 15 })).fileName).toBe('sop.pdf');
     });
 
     it('F-027: scans the PDF first, and stores nothing the scanner refuses', async () => {
-      await service.upload({ buffer: PDF, size: 15 });
-      expect(scan.assertClean).toHaveBeenLastCalledWith(PDF);
+      await service.upload(head, { buffer: PDF, size: 15 });
+      expect(scan.assertClean).toHaveBeenLastCalledWith(PDF, head.sub);
       storage.put.mockClear();
       scan.assertClean.mockRejectedValueOnce(new BadRequestException('File ditolak'));
-      await expect(service.upload({ buffer: PDF, size: 15 })).rejects.toThrow('File ditolak');
+      await expect(service.upload(head, { buffer: PDF, size: 15 })).rejects.toThrow('File ditolak');
       expect(storage.put).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['SOP Cuci Galon (v2).pdf', 'SOP Cuci Galon (v2).pdf'],
+      ['SOP.hta', 'SOP.hta.pdf'],
+      ['../../../data/x.pdf', '_.._.._data_x.pdf'],
+      ['C:\\temp\\a.bat', 'C__temp_a.bat.pdf'],
+      ['laporan\u202Efdp.exe', 'laporan_fdp.exe.pdf'],
+      ['.pdf', 'sop.pdf'],
+      ['', 'sop.pdf'],
+      [undefined, 'sop.pdf'],
+      ['a'.repeat(300), `${'a'.repeat(190)}.pdf`],
+    ])('F-027: staff save %j as %j, whatever the publisher typed', async (typed, saved) => {
+      expect(sopFileName(typed)).toBe(saved);
+      expect((await service.upload(head, { buffer: PDF, size: 15, originalname: typed })).fileName).toBe(saved);
     });
 
     it('answers 503 when storage is down or not configured', async () => {
       storage.put.mockRejectedValueOnce(new Error('s3 down'));
-      await expect(service.upload({ buffer: PDF, size: 15 })).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(service.upload(head, { buffer: PDF, size: 15 })).rejects.toBeInstanceOf(ServiceUnavailableException);
       storage.put.mockResolvedValueOnce({ url: '', key: '' });
-      await expect(service.upload({ buffer: PDF, size: 15 })).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(service.upload(head, { buffer: PDF, size: 15 })).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
   });
 
@@ -630,8 +645,8 @@ describe('SopController', () => {
     };
     const c = new SopController(svc as never);
     const file = { buffer: PDF, size: 15 };
-    c.upload(file);
-    expect(svc.upload).toHaveBeenCalledWith(file);
+    c.upload(head, file);
+    expect(svc.upload).toHaveBeenCalledWith(head, file);
     const dto = { title: 'SOP', effectiveFrom: TODAY, allDepots: true } as never;
     c.create(dto, head);
     expect(svc.create).toHaveBeenCalledWith(head, 'SOP', dto);

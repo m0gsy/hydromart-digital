@@ -201,7 +201,7 @@ describe('DocumentService.upload', () => {
   it('F-027: scans the very bytes it stores, and stores nothing the scanner refuses', async () => {
     const clean = make();
     await clean.svc.upload(hr, INPUT, file({ buffer: PDF }));
-    expect(clean.scan.assertClean).toHaveBeenCalledWith(PDF);
+    expect(clean.scan.assertClean).toHaveBeenCalledWith(PDF, 'hr-1');
     expect(clean.puts[0].body).toBe(PDF);
 
     const bad = make({
