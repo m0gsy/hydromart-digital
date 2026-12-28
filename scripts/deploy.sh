@@ -279,11 +279,11 @@ API_HOST="$(tr -d '\r' < .env 2>/dev/null | sed -n 's/^API_DOMAIN=//p' | head -1
 WEB_HOST="$(tr -d '\r' < .env 2>/dev/null | sed -n 's/^WEB_DOMAIN=//p' | head -1 || true)"
 if [ -n "$API_HOST" ]; then
   if node scripts/check-public-metrics.mjs --url "https://$API_HOST" >/tmp/metrics-probe.log 2>&1; then
-    log "public /metrics probe — https://$API_HOST/metrics is not reachable from the internet"
+    log "public /metrics probe — no metrics or internal route answers on https://$API_HOST"
   else
-    log "!! /metrics IS reachable from the internet at https://$API_HOST/metrics"
-    sed 's/^/   /' /tmp/metrics-probe.log | head -12
-    alert "public /metrics is answering on https://$API_HOST - the platform's traffic is readable by anybody"
+    log "!! metrics or an internal route IS reachable from the internet on https://$API_HOST"
+    { grep '^!!' /tmp/metrics-probe.log || true; } | sed 's/^/   /' | head -12
+    alert "metrics or an internal route is answering on https://$API_HOST - see the deploy log"
   fi
   rm -f /tmp/metrics-probe.log
 else

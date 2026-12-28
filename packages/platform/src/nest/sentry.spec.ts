@@ -55,7 +55,13 @@ describe('sentry', () => {
     const scope = { setTag: jest.fn(), setTransactionName: jest.fn() };
     withScope.mockImplementationOnce((fn: (s: unknown) => void) => fn(scope));
     const mod = await import('./sentry');
-    mod.captureServerError(new Error('boom'), { method: 'POST', path: '/orders', status: 500 });
+    mod.captureServerError(new Error('boom'), {
+      method: 'POST',
+      path: '/orders',
+      status: 500,
+      errorId: 'err-1',
+    });
+    expect(scope.setTag).toHaveBeenCalledWith('error_id', 'err-1');
     expect(scope.setTag).toHaveBeenCalledWith('http.method', 'POST');
     expect(scope.setTag).toHaveBeenCalledWith('http.status', '500');
     expect(scope.setTransactionName).toHaveBeenCalledWith('POST /orders');

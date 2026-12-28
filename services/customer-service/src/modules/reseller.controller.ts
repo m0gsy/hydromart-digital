@@ -27,6 +27,7 @@ import {
   ImportSummary,
   SNIFFED_MIME,
   sniffFileType,
+  UPLOAD_LIMITS,
 } from '@hydromart/platform';
 
 import { CUSTOMER_TOKENS } from '../application/tokens';
@@ -151,7 +152,7 @@ export class ResellerController {
   @Post(':customerId/photo')
   @ApiOperation({ summary: "Upload the agen's registration photo; returns the updated row" })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: PHOTO_MAX_BYTES } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { ...UPLOAD_LIMITS, fileSize: PHOTO_MAX_BYTES } }))
   async uploadPhoto(
     @CurrentUser() user: AuthenticatedUser,
     @Param('customerId', ParseUUIDPipe) customerId: string,
@@ -171,6 +172,15 @@ export class ResellerController {
     if (file.size > PHOTO_MAX_BYTES) {
       throw new PayloadTooLargeException('file exceeds 5MB');
     }
+    // F-027: whose agen this is, before anything is stored. Staff of another depot were refused only
+    // after their file was already in the bucket, with nothing pointing at it.
+    let previous: string | null | undefined;
+    try {
+      previous = (await this.resellers.get(user, customerId)).photoUrl;
+    } catch (e) {
+      if (e instanceof ResellerNotFoundError) throw new NotFoundException(e.message);
+      throw e;
+    }
     let url: string;
     try {
       ({ url } = await this.storage.put({
@@ -185,10 +195,9 @@ export class ResellerController {
       );
     }
     try {
-      const previous = (await this.resellers.get(user, customerId)).photoUrl;
       const saved = await this.resellers.update(user, customerId, { photoUrl: url });
       // CUS-1: the photo this replaces is somebody's KTP with nothing pointing at it.
-      const oldKey = previous !== url ? resellerPhotoKey(previous) : null;
+      const oldKey = previous && previous !== url ? resellerPhotoKey(previous) : null;
       if (oldKey) {
         await this.storage
           .remove(oldKey)

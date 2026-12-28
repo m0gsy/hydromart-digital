@@ -70,7 +70,10 @@ function build(existing: { id?: string; addressLine: string; city: string; latit
   const identity = {
     preRegisterCustomer: jest.fn(async () => ({ customerId: 'c-1', status: 'pending' })),
   };
-  const profiles = { upsertFavoriteDepot: jest.fn() };
+  const profiles = {
+    claimFavoriteDepotIfUnset: jest.fn(async () => true),
+    findByCustomerId: jest.fn(async () => null),
+  };
   const svc = new CustomerImportService(identity as never, profiles as never, addresses as never, {} as never);
   return { svc, create, update, identity };
 }

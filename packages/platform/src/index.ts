@@ -69,6 +69,8 @@ export {
 } from './domain/import-runner';
 export { AuthenticatedUser, RequestContext } from './http/authenticated-user';
 export { getRequestContext, isTrustedProxyPeer } from './http/request-context';
+export { REQUEST_ID_HEADER, requestId } from './http/request-id';
+export { HTTP_LOG_OPTIONS, redactUrl } from './http/request-log';
 export {
   clientIpTracker,
   clientTracker,
@@ -204,6 +206,7 @@ export {
 } from './nest/query-bounds';
 export { protectDocs } from './nest/docs-guard';
 export { requiredSecret, optionalSecret, internalServiceKey } from './config/env-secret';
+export { UPLOAD_LIMITS } from './upload/upload-limits';
 export { sniffFileType, SNIFFED_MIME, type SniffedType } from './upload/file-type';
 export {
   SettingType,

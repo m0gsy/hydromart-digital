@@ -1,5 +1,7 @@
 import { hostname } from 'os';
 
+import { redactUrl } from '../http/request-log';
+
 import { captureServerError } from './sentry';
 
 /**
@@ -33,6 +35,8 @@ export interface ServerErrorAlert {
   path: string;
   status: number;
   exception: unknown;
+  /** The id the caller was shown, so a complaint, a log line and this alert can be matched. */
+  errorId?: string;
 }
 
 /*
@@ -86,8 +90,53 @@ function firstInWindow(key: string, seconds: number): boolean {
   return true;
 }
 
-export function alertServerError({ method, path, status, exception }: ServerErrorAlert): void {
+/**
+ * The ROUTE behind an address: no query string, ids as `:id` (audit F-008).
+ *
+ * The throttle was keyed by the whole address, so `?ids=1`, `?ids=2`, ... were each a first
+ * sighting: one caller of one public route could fill the alert channel. Whatever the caller can
+ * vary freely must not be part of the key.
+ */
+const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f-]{27}|\d+|[A-Za-z0-9_-]{20,})$/i;
+function routeOf(path: string): string {
+  return path
+    .split('?')[0]!
+    .split('/')
+    .map((segment) => (ID_SEGMENT.test(segment) ? ':id' : segment))
+    .join('/');
+}
+
+/**
+ * Sentry gets every repeat, because the count is what it is for, up to this many of one error an
+ * hour. Past it the count says nothing new and each event still spends the month's quota, which is
+ * how one script could blind the aggregator for everyone (audit F-008).
+ */
+const SENTRY_MAX_PER_ERROR = 100;
+const SENTRY_WINDOW_MS = 60 * 60_000;
+const sentToSentry = new Map<string, { since: number; count: number }>();
+function underSentryCap(key: string): boolean {
+  const now = Date.now();
+  const seen = sentToSentry.get(key);
+  if (!seen || now - seen.since >= SENTRY_WINDOW_MS) {
+    if (sentToSentry.size > 500) sentToSentry.clear();
+    sentToSentry.set(key, { since: now, count: 1 });
+    return true;
+  }
+  seen.count += 1;
+  return seen.count <= SENTRY_MAX_PER_ERROR;
+}
+
+export function alertServerError({
+  method,
+  path: address,
+  status,
+  exception,
+  errorId,
+}: ServerErrorAlert): void {
   const svc = serviceName();
+  const path = redactUrl(address);
+  const errName = exception instanceof Error ? exception.name : 'UnknownError';
+  const errorKey = `${svc}|${method} ${routeOf(address)}|${errName}`;
   const dbDown = isDbUnreachable(exception);
   /*
    * Sentry first, and deliberately BEFORE the chat dedupe below: the webhook is throttled to one
@@ -96,30 +145,33 @@ export function alertServerError({ method, path, status, exception }: ServerErro
    * this 500 has now happened four hundred times. No-op unless SENTRY_DSN is set.
    *
    * The database being unreachable is the exception: the count says nothing and spends the
-   * month's quota, so it is sent once per service per window.
+   * month's quota, so it is sent once per service per window. So is the hundredth copy of one
+   * error within the hour.
    */
   if (
     !isHealthSignal(path, status) &&
-    (!dbDown || firstInWindow(`${svc}|sentry-db`, DB_UNREACHABLE_WINDOW_SECONDS))
+    (dbDown
+      ? firstInWindow(`${svc}|sentry-db`, DB_UNREACHABLE_WINDOW_SECONDS)
+      : underSentryCap(errorKey))
   ) {
-    captureServerError(exception, { method, path, status });
+    captureServerError(exception, { method, path: routeOf(address), status, errorId });
   }
 
   const url = process.env.ALERT_WEBHOOK_URL;
   if (!url) return; // the chat tier is disabled
 
-  const errName = exception instanceof Error ? exception.name : 'UnknownError';
   // A health 503 and a pool timeout are the same news, and share one message.
   const oneCause = dbDown || isHealthSignal(path, status);
   const allowed = oneCause
     ? firstInWindow(`${svc}|database-unreachable`, DB_UNREACHABLE_WINDOW_SECONDS)
-    : firstInWindow(`${svc}|${method} ${path}|${errName}`, dedupeSeconds());
+    : firstInWindow(errorKey, dedupeSeconds());
   if (!allowed) return; // throttled
 
   const stack =
     exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);
   const text = [
     `🚨 *${svc}* — HTTP ${status} on \`${method} ${path}\``,
+    ...(errorId ? [`id: ${errorId}`] : []),
     '```',
     redactAlertText(stack),
     '```',

@@ -64,6 +64,44 @@ describe('alertServerError', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  // Audit F-008: the key held the whole address, so each value a caller invented was a first
+  // sighting, and one public route could fill the channel.
+  it('sends one alert for addresses that differ only in a parameter or an id', () => {
+    for (let i = 0; i < 10; i += 1) {
+      alert({ path: `/api/v1/flood?ids=${i}` });
+      alert({ path: `/api/v1/flood/${i}/lines` });
+      alert({ path: `/api/v1/flood/6f1c0812-3456-4789-8abc-08123456789${i}/lines` });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops sending one error to Sentry after a hundred copies in the hour', () => {
+    captured.mockClear();
+    jest.useFakeTimers();
+    for (let i = 0; i < 250; i += 1) alert({ path: `/api/v1/quota?ids=${i}` });
+    expect(captured).toHaveBeenCalledTimes(100);
+    alert({ path: '/api/v1/quota-of-another-route' });
+    expect(captured).toHaveBeenCalledTimes(101);
+    jest.advanceTimersByTime(60 * 60_000);
+    alert({ path: '/api/v1/quota?ids=again' });
+    expect(captured).toHaveBeenCalledTimes(102);
+  });
+
+  // F-030: the id on the customer's screen. F-032: and nobody's number above the redacted stack.
+  it('carries the error id, and no phone number in the address', () => {
+    captured.mockClear();
+    alert({ path: '/api/v1/lookup?phone=081234567890', errorId: 'err-12345678' });
+    const { text } = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body) as {
+      text: string;
+    };
+    expect(text).toContain('id: err-12345678');
+    expect(text).not.toContain('081234567890');
+    expect(captured).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ path: '/api/v1/lookup', errorId: 'err-12345678' }),
+    );
+  });
+
   it('still alerts for a DIFFERENT error class on the same route', () => {
     alert({ path: '/api/v1/dup', exception: new TypeError('a') });
     alert({ path: '/api/v1/dup', exception: new RangeError('b') });

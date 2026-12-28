@@ -38,6 +38,7 @@ import {
   SelfScoped,
   SNIFFED_MIME,
   sniffFileType,
+  UPLOAD_LIMITS,
 } from '@hydromart/platform';
 
 import { can } from '@hydromart/access';
@@ -560,7 +561,7 @@ export class DepotController {
     summary: 'Upload the depot static QRIS image (admin); returns the updated depot',
   })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: QRIS_MAX_BYTES } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { ...UPLOAD_LIMITS, fileSize: QRIS_MAX_BYTES } }))
   async uploadQris(
     @Param('depotId', ParseUUIDPipe) id: string,
     @UploadedFile() file?: UploadedImage,

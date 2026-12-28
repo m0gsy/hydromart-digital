@@ -366,6 +366,9 @@ export const shop = {
       `/recommendations/api/v1/recommendations/products/${productId}/related${limit ? `?limit=${limit}` : ''}`,
     trending: (q: TrendingQuery = {}) =>
       `/recommendations/api/v1/recommendations/trending${trendingQuery(q)}`,
+    // Staff only: the public list above carries no sales figures (F-024).
+    depotTrending: (q: TrendingQuery & { depotId: string }) =>
+      `/recommendations/api/v1/recommendations/depot-trending${trendingQuery(q)}`,
   },
 
   // Reseller ("agen") registry (customer-service). Staff-only (HQ + depot-manager).

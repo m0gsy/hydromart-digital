@@ -4,7 +4,8 @@ import { OtpPurpose } from '../../src/domain/otp/otp-purpose.enum';
 import {
   EmailAlreadyRegisteredError,
   InvalidPhoneNumberError,
-  PhoneAlreadyRegisteredError,
+  AccountNotActiveError,
+  StaffAccountError,
 } from '../../src/domain/errors/auth.errors';
 import { OtpService } from '../../src/application/services/otp.service';
 import { ConsentService } from '../../src/application/services/consent.service';
@@ -156,11 +157,38 @@ describe('RegistrationService', () => {
     expect(rows[0]?.email).toBe('budi@example.com');
   });
 
-  it('rejects registration for an already-active phone (BR-001)', async () => {
-    customers.seed(makeCustomer({ phone: '+6281234567890', status: CustomerStatus.ACTIVE }));
+  // F-022: "already registered" told anybody who asked whether a number is a customer.
+  it('answers a number that has an account like a new one, and sends it a LOGIN code', async () => {
+    const owner = makeCustomer({ phone: '+6281234567890', status: CustomerStatus.ACTIVE });
+    customers.seed(owner);
+    const form = { fullName: 'Orang Lain', email: 'lain@example.com', context: ctx };
+
+    const known = await service.register({ phone: owner.phone, ...form });
+    const fresh = await service.register({
+      phone: '081234567891',
+      ...form,
+      email: 'baru@example.com',
+    });
+
+    expect({ ...known, phoneMasked: fresh.phoneMasked }).toEqual(fresh);
+    expect(delivery.sent.map((m) => m.purpose)).toEqual([OtpPurpose.LOGIN, OtpPurpose.REGISTRATION]);
+    // BR-001: still one account for the number, and nothing on it was rewritten by the form.
+    const rows = [...customers.rows.values()].filter((c) => c.phone === owner.phone);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: owner.id, fullName: owner.fullName, email: owner.email });
+    expect(audit.actions()).toContain(AuditAction.LOGIN_REQUESTED);
+  });
+
+  it('sends a staff number to the Ops app and a suspended one to support, with no code', async () => {
+    customers.seed(makeCustomer({ phone: '+6281234567890', role: Role.KEPALA_DEPOT }));
     await expect(service.register({ phone: '081234567890', context: ctx })).rejects.toBeInstanceOf(
-      PhoneAlreadyRegisteredError,
+      StaffAccountError,
     );
+    customers.seed(makeCustomer({ phone: '+6281234567891', status: CustomerStatus.SUSPENDED }));
+    await expect(service.register({ phone: '081234567891', context: ctx })).rejects.toBeInstanceOf(
+      AccountNotActiveError,
+    );
+    expect(delivery.sent).toHaveLength(0);
   });
 
   it('rejects an email already used by another account', async () => {

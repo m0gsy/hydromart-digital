@@ -41,20 +41,12 @@ export interface ProfileRepository {
     favoriteDepotId: string | null,
   ): Promise<CustomerProfileRecord>;
   /**
-   * Ensure a profile exists and point it at this depot, in one statement (audit S-16).
-   * The bulk importer used to ask "does it exist", create it, then update it — three
-   * round-trips per imported row, and rows are processed one at a time on purpose so
-   * each can report its own error.
-   */
-  upsertFavoriteDepot(customerId: string, favoriteDepotId: string): Promise<CustomerProfileRecord>;
-  /**
    * Point a customer at this depot ONLY if they have no favourite yet (§I).
    *
-   * The unqualified upsert above is the importer's: a depot typing somebody into its
-   * spreadsheet is claiming them. This one is order-service reporting a first checkout, and
-   * it must never move a customer a depot already recorded — or the last depot to sell them
-   * water would silently steal them from whoever they actually belong to. Returns whether it
-   * wrote, so the caller can say so.
+   * A first checkout, a counter sale and a depot's import all go through here, and none of them
+   * may move a customer a depot already recorded, or the last depot to sell them water (or to
+   * type their number into a sheet, F-023) would silently steal them from whoever they belong
+   * to. Creates the profile when there is none. Returns whether it wrote.
    */
   claimFavoriteDepotIfUnset(customerId: string, favoriteDepotId: string): Promise<boolean>;
   updateBirthdate(customerId: string, birthdate: Date | null): Promise<CustomerProfileRecord>;

@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { SessionDropReason } from '../../domain/session-drop';
-import { CustomerStatus } from '../../domain/customer/customer-status.enum';
 import { NotStaffError, StaffAccountError } from '../../domain/errors/auth.errors';
 import { Role } from '../../domain/customer/role.enum';
 import { OtpPurpose } from '../../domain/otp/otp-purpose.enum';
@@ -10,7 +9,7 @@ import { CustomerRepository } from '../ports/customer.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult, RequestContext } from '../results';
 import { AuditAction, AuditService } from './audit.service';
-import { OtpService } from './otp.service';
+import { OtpService, accountOtpPurpose } from './otp.service';
 
 export interface LoginRequestCommand {
   phone: string;
@@ -53,8 +52,8 @@ export class LoginService {
    * So there is one door now. A number with no account is pre-registered exactly as
    * `/auth/register` would (PENDING_VERIFICATION, no name, no email) and gets a
    * REGISTRATION code; a number half-way through signup gets the same; an active account
-   * gets its LOGIN code. Every answer has the same shape, and the client is told which code
-   * it is holding rather than inferring it from an error.
+   * gets its LOGIN code. Every answer is the same, down to `purpose`: `otp/verify` works out
+   * which of the two codes the account was sent, so the client never has to know.
    *
    * This widens nothing that `/auth/register` did not already offer: that route has always
    * issued a code to any number a caller names, and the gateway's OTP tier rate-limits both.
@@ -96,15 +95,11 @@ export class LoginService {
         lastSource: command.lastSource ?? command.firstSource ?? null,
       }));
 
-    const registering = customer.status === CustomerStatus.PENDING_VERIFICATION;
+    const purpose = accountOtpPurpose(customer);
+    const registering = purpose === OtpPurpose.REGISTRATION;
     if (!registering) customer.ensureCanAuthenticate();
 
-    const challenge = await this.otp.issue(
-      customer,
-      registering ? OtpPurpose.REGISTRATION : OtpPurpose.LOGIN,
-      undefined,
-      command.context.ipAddress,
-    );
+    const challenge = await this.otp.issue(customer, purpose, undefined, command.context.ipAddress);
 
     const metadata = {
       ...(command.sessionDrop ? { sessionDrop: command.sessionDrop } : {}),
@@ -120,6 +115,8 @@ export class LoginService {
       ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
     });
 
-    return challenge;
+    // F-022: LOGIN whoever asked. Naming the real one told a caller whether the number has an
+    // account, which is the question the shared shape exists to not answer.
+    return { ...challenge, purpose: 'LOGIN' };
   }
 }

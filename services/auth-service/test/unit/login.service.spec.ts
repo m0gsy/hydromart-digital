@@ -58,7 +58,6 @@ describe('LoginService', () => {
   it('registers an unknown phone and issues a code, instead of saying it is unknown', async () => {
     const result = await service.requestLogin({ phone: '081234567890', context: ctx });
 
-    expect(result.purpose).toBe('REGISTRATION');
     expect(result.expiresInSeconds).toBe(300);
     expect(delivery.sent[0]?.purpose).toBe(OtpPurpose.REGISTRATION);
     expect(audit.actions()).toContain(AuditAction.REGISTER_REQUESTED);
@@ -120,18 +119,24 @@ describe('LoginService', () => {
     expect((await customers.findByPhone(customer.phone))?.firstSource).toBeNull();
   });
 
-  it('answers a half-finished signup the same way, so the two are indistinguishable', async () => {
-    const pending = makeCustomer({ status: CustomerStatus.PENDING_VERIFICATION });
+  // F-022: `purpose` used to be the one field that still told them apart.
+  it('answers a new number, a half-finished signup and an active account alike', async () => {
+    const known = makeCustomer({ phone: '+6281234567001' });
+    const pending = makeCustomer({
+      phone: '+6281234567002',
+      status: CustomerStatus.PENDING_VERIFICATION,
+    });
+    customers.seed(known);
     customers.seed(pending);
 
-    const result = await service.requestLogin({ phone: pending.phone, context: ctx });
-    expect(result.purpose).toBe('REGISTRATION');
-  });
-
-  it('says LOGIN for an account that can actually sign in', async () => {
-    customers.seed(makeCustomer());
-    const result = await service.requestLogin({ phone: makeCustomer().phone, context: ctx });
-    expect(result.purpose).toBe('LOGIN');
+    const answers = [];
+    for (const phone of [known.phone, pending.phone, '+6281234567003']) {
+      const answer = await service.requestLogin({ phone, context: ctx });
+      answers.push({ ...answer, phoneMasked: 'own number' });
+    }
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+    expect(answers[0].purpose).toBe('LOGIN');
   });
 
   /*
@@ -193,20 +198,16 @@ describe('LoginService', () => {
     });
 
     it('still signs up an unknown number and lets a customer in', async () => {
-      const fresh = await service.requestLogin({
-        phone: '081234567891',
-        audience: 'CUSTOMER',
-        context: ctx,
-      });
-      expect(fresh.purpose).toBe('REGISTRATION');
+      await service.requestLogin({ phone: '081234567891', audience: 'CUSTOMER', context: ctx });
+      expect(delivery.sent[0]?.purpose).toBe(OtpPurpose.REGISTRATION);
 
       customers.seed(makeCustomer());
-      const back = await service.requestLogin({
+      await service.requestLogin({
         phone: makeCustomer().phone,
         audience: 'CUSTOMER',
         context: ctx,
       });
-      expect(back.purpose).toBe('LOGIN');
+      expect(delivery.sent[1]?.purpose).toBe(OtpPurpose.LOGIN);
     });
   });
 });

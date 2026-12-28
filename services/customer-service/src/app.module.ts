@@ -7,6 +7,7 @@ import { LoggerModule } from 'nestjs-pino';
 import {
   AllExceptionsFilter,
   GlobalValidationPipe,
+  HTTP_LOG_OPTIONS,
   LOG_REDACT_PATHS,
   perClientThrottle,
 } from '@hydromart/platform';
@@ -34,6 +35,7 @@ import { HealthController } from './modules/health.controller';
             transport: isProduction ? undefined : { target: 'pino-pretty' },
             redact: [...LOG_REDACT_PATHS],
             autoLogging: true,
+            ...HTTP_LOG_OPTIONS,
           },
         };
       },

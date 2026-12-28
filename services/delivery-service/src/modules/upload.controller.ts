@@ -13,7 +13,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { Role, Roles, SNIFFED_MIME, sniffFileType } from '@hydromart/platform';
+import { Role, Roles, SNIFFED_MIME, sniffFileType, UPLOAD_LIMITS } from '@hydromart/platform';
 
 import { DELIVERY_TOKENS } from '../application/tokens';
 import { StoragePort } from '../application/ports/storage.port';
@@ -36,7 +36,7 @@ export class UploadController {
   @Post('uploads')
   @ApiOperation({ summary: 'Upload a PoD photo or signature; returns its URL' })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_BYTES } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { ...UPLOAD_LIMITS, fileSize: MAX_BYTES } }))
   async upload(@UploadedFile() file?: Express.Multer.File): Promise<{ url: string }> {
     if (!file) {
       throw new BadRequestException('file is required');

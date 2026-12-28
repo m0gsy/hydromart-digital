@@ -350,7 +350,7 @@ describe('ScheduledReportRunnerService', () => {
   });
 
   it('emails the generated file to the recipients as an attachment', async () => {
-    const { schedules, runner, mailer } = makeRunner(jest.fn().mockResolvedValue([{ a: 1 }]));
+    const { schedules, runner, mailer, logs } = makeRunner(jest.fn().mockResolvedValue([{ a: 1 }]));
     await schedules.create({
       name: 'Harian',
       cadence: ReportCadence.DAILY,
@@ -364,6 +364,8 @@ describe('ScheduledReportRunnerService', () => {
       fileName: 'harian-2026-08-11.csv',
       content: expect.any(Buffer),
     });
+    // F-015: the row named the first recipient only, and it is the one record of who got the file.
+    expect(logs.rows[0].requestedByEmail).toBe('a@b.c, d@e.f');
   });
 
   it('does not email when there are no recipients, or when the report failed', async () => {

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   PayloadTooLargeException,
   ServiceUnavailableException,
@@ -230,8 +231,22 @@ describe('ResellerController', () => {
       ).rejects.toBeInstanceOf(PayloadTooLargeException);
     });
 
+    // F-027: staff of another depot were refused only after their file was already in the bucket.
+    it("stores nothing for an agen the caller may not touch, or one that doesn't exist", async () => {
+      const svc = makeService();
+      const denied = new ForbiddenException();
+      svc.get.mockRejectedValueOnce(denied);
+      await expect(controllerWith(svc).uploadPhoto(user, 'c1', upload())).rejects.toBe(denied);
+      svc.get.mockRejectedValueOnce(new ResellerNotFoundError());
+      await expect(controllerWith(svc).uploadPhoto(user, 'c1', upload())).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(storageMock.put).not.toHaveBeenCalled();
+    });
+
     it('reports storage being down as 503, not as a broken photo', async () => {
       const svc = makeService();
+      svc.get.mockResolvedValue(row);
       storageMock.put.mockRejectedValue(new Error('endpoint unreachable'));
       await expect(controllerWith(svc).uploadPhoto(user, 'c1', upload())).rejects.toBeInstanceOf(
         ServiceUnavailableException,

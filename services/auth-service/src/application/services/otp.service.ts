@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { maskPhone } from '@hydromart/platform';
 
 import { Customer } from '../../domain/customer/customer.entity';
+import { CustomerStatus } from '../../domain/customer/customer-status.enum';
 import { OtpPurpose } from '../../domain/otp/otp-purpose.enum';
 import { OtpGatewayRejectedError } from '../ports/otp-delivery.port';
 import {
@@ -24,6 +25,17 @@ import { OtpChallengeResult } from '../results';
  * OTP challenge lifecycle (PRD FR-002/003/004, BR-002). Codes are stored hashed,
  * single-use, time-limited, attempt-limited, and rate-limited on resend.
  */
+/**
+ * Which of the two sign-in codes this account is sent, and so which one it can redeem: a number
+ * that has never been verified finishes signing up, every other one logs in. Asked of the account
+ * and never of the caller, so login, register and resend can answer alike (F-022).
+ */
+export function accountOtpPurpose(customer: Customer): OtpPurpose.LOGIN | OtpPurpose.REGISTRATION {
+  return customer.status === CustomerStatus.PENDING_VERIFICATION
+    ? OtpPurpose.REGISTRATION
+    : OtpPurpose.LOGIN;
+}
+
 @Injectable()
 export class OtpService {
   private readonly logger = new Logger(OtpService.name);

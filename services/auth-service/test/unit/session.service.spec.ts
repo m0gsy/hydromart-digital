@@ -4,12 +4,14 @@ import {
 } from '../../src/domain/errors/auth.errors';
 import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
 import { Role } from '../../src/domain/customer/role.enum';
+import { AuditAction, AuditService } from '../../src/application/services/audit.service';
 import { SessionService } from '../../src/application/services/session.service';
 import {
   FakeAccessTokenSigner,
   FakeClock,
   FakeCrypto,
   FakeSecurityPolicy,
+  InMemoryAuditLogRepository,
   InMemoryCustomerRepository,
   InMemoryRefreshTokenRepository,
   buildTestConfig,
@@ -23,6 +25,7 @@ describe('SessionService', () => {
   let clock: FakeClock;
   let service: SessionService;
   let policy: FakeSecurityPolicy;
+  let audit: InMemoryAuditLogRepository;
 
   const ctx = { ipAddress: '127.0.0.1', userAgent: 'jest' };
 
@@ -30,6 +33,7 @@ describe('SessionService', () => {
     refreshRepo = new InMemoryRefreshTokenRepository();
     customerRepo = new InMemoryCustomerRepository();
     policy = new FakeSecurityPolicy();
+    audit = new InMemoryAuditLogRepository();
     crypto = new FakeCrypto();
     clock = new FakeClock();
     service = new SessionService(
@@ -40,6 +44,7 @@ describe('SessionService', () => {
       clock,
       policy,
       buildTestConfig(),
+      new AuditService(audit),
     );
   });
 
@@ -85,6 +90,28 @@ describe('SessionService', () => {
     );
     const active = refreshRepo.rows.filter((r) => !r.revokedAt);
     expect(active).toHaveLength(0);
+    // F-015: and it is written down against the account whose session was stolen.
+    expect(audit.entries).toEqual([
+      expect.objectContaining({
+        customerId: customer.id,
+        action: AuditAction.TOKEN_REUSE_DETECTED,
+        success: false,
+        ipAddress: '127.0.0.1',
+      }),
+    ]);
+  });
+
+  it('does not call a signed-out token that is sent again a theft', async () => {
+    const customer = makeCustomer();
+    customerRepo.seed(customer);
+    const first = await service.issueForCustomer(customer, ctx);
+    await service.revokeAll(customer.id);
+    clock.advance(60);
+
+    await expect(service.refresh(first.refreshToken, ctx)).rejects.toBeInstanceOf(
+      InvalidRefreshTokenError,
+    );
+    expect(audit.entries).toEqual([]);
   });
 
   it('rejects an unknown refresh token', async () => {

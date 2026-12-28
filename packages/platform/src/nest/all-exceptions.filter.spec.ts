@@ -171,6 +171,58 @@ describe('AllExceptionsFilter', () => {
     expect(body()).toMatchObject({ statusCode: 500, code: 'INTERNAL_ERROR' });
   });
 
+  // F-030: "gagal bayar" used to be matched to the log by guessing from the clock.
+  it('gives a 5xx an id that is in the answer, the log line and the alert, and a 4xx none', () => {
+    const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+    const { host, body } = hostFor('/api/v1/customers?phone=081234567890', 'GET');
+    filter.catch(new Error('boom'), host);
+    const { errorId } = body() as { errorId: string };
+    expect(errorId).toMatch(/^[0-9a-f-]{36}$/);
+    const line = String((filter['logger'].error as jest.Mock).mock.calls[0][0]);
+    expect(line).toContain(`Unhandled error ${errorId} on GET`);
+    expect(line).not.toContain('081234567890');
+    expect(alerted).toHaveBeenCalledWith(expect.objectContaining({ errorId }));
+
+    const refused = hostFor();
+    filter.catch(new OutOfStockError(), refused.host);
+    expect(refused.body()).not.toHaveProperty('errorId');
+  });
+
+  // F-008: `products/batch?ids=abc` was a 500 and a page, for anybody who typed it.
+  describe('an id that is not a UUID', () => {
+    const prismaError = (code: string, message: string, meta?: object) =>
+      Object.assign(new Error(message), { name: 'PrismaClientKnownRequestError', code, meta });
+
+    it.each([
+      [
+        'a typed query',
+        prismaError('P2023', 'Inconsistent column data: Error creating UUID, invalid character'),
+      ],
+      [
+        'a raw query',
+        prismaError('P2010', 'Raw query failed', {
+          code: '22P02',
+          message: 'invalid input syntax for type uuid: "abc"',
+        }),
+      ],
+    ])('answers 400 from %s, and pages nobody', (_kind, error) => {
+      const alerted = jest.spyOn(alerter, 'alertServerError');
+      jest.spyOn(filter['logger'], 'warn').mockImplementation(() => undefined);
+      const { host, status, body } = hostFor();
+      filter.catch(error, host);
+      expect(status).toHaveBeenCalledWith(400);
+      expect(body()).toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(alerted).not.toHaveBeenCalled();
+    });
+
+    it('leaves a damaged row a 500: that is ours to fix', () => {
+      jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+      const { host, status } = hostFor();
+      filter.catch(prismaError('P2023', 'Inconsistent column data: Could not convert'), host);
+      expect(status).toHaveBeenCalledWith(500);
+    });
+  });
+
   describe('a number too large for its column', () => {
     const prisma = (code: string, meta?: Record<string, unknown>) =>
       Object.assign(new Error('Invalid `prisma.$queryRaw()` invocation'), {

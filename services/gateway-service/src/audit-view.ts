@@ -1,6 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 // Deep imports, like the rest of the gateway: the barrel would pull the JWT guard and @nestjs/jwt.
 import { getRequestContext } from '@hydromart/platform/dist/http/request-context';
+import { requestId } from '@hydromart/platform/dist/http/request-id';
 import type { AuditEvent } from '@hydromart/platform/dist/nest/audit-trail';
 
 /**
@@ -153,7 +154,7 @@ export function viewAudit(options: ViewAuditOptions): RequestHandler {
       ...(context.ipAddress ? { ip: context.ipAddress } : {}),
       ...(context.userAgent ? { userAgent: String(context.userAgent) } : {}),
       metadata: {
-        audit: { service: 'gateway-service', method },
+        audit: { service: 'gateway-service', method, requestId: requestId(req) },
         // The query first: a `?status=` filter must not overwrite the status the gateway answered with.
         ...Object.fromEntries(query),
         via: parts.segment,

@@ -100,8 +100,22 @@ function sentenceFrom(body: unknown): string | undefined {
   return undefined;
 }
 
-/** Flatten NestJS error bodies ({ message: string | string[] }) into one line. */
+/**
+ * F-030: the reference a 5xx answer carries, on the end of whatever sentence is shown, so "gagal
+ * bayar" on a screenshot leads to one log line. Eight characters: enough to search the log with,
+ * short enough to read out over the phone. In the message itself, so every screen and toast has it.
+ */
+function errorRef(body: unknown): string {
+  const id = body && typeof body === 'object' ? (body as { errorId?: unknown }).errorId : undefined;
+  return typeof id === 'string' && id ? ` (ID: ${id.slice(0, 8)})` : '';
+}
+
 function messageFrom(status: number, body: unknown): string {
+  return wordingFor(status, body) + errorRef(body);
+}
+
+/** Flatten NestJS error bodies ({ message: string | string[] }) into one line. */
+function wordingFor(status: number, body: unknown): string {
   const named = translatedByCode(body);
   if (named) return named;
   const sentence = sentenceFrom(body);

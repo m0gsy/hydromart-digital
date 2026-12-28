@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { AuditService } from '../../src/application/services/audit.service';
 import { SessionService } from '../../src/application/services/session.service';
 import { RefreshTokenPrismaRepository } from '../../src/infrastructure/prisma/repositories/refresh-token.prisma.repository';
 import {
@@ -7,6 +8,7 @@ import {
   FakeClock,
   FakeCrypto,
   FakeSecurityPolicy,
+  InMemoryAuditLogRepository,
   InMemoryCustomerRepository,
   buildTestConfig,
   makeCustomer,
@@ -49,6 +51,7 @@ describeRace('SessionService on real Postgres — concurrent refresh', () => {
       new FakeClock(),
       new FakeSecurityPolicy(),
       buildTestConfig(),
+      new AuditService(new InMemoryAuditLogRepository()),
     );
   });
 

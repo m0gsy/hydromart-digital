@@ -31,5 +31,9 @@ describe('endpoints.recommendations', () => {
     expect(endpoints.recommendations.trending({ depotId: 'd1' })).toBe(
       '/recommendations/api/v1/recommendations/trending?depotId=d1',
     );
+    // F-024: the figures are on a staff route; the public one lost them.
+    expect(endpoints.recommendations.depotTrending({ depotId: 'd1', limit: 6 })).toBe(
+      '/recommendations/api/v1/recommendations/depot-trending?depotId=d1&limit=6',
+    );
   });
 });

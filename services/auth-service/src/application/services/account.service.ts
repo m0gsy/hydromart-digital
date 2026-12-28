@@ -830,6 +830,7 @@ export class AccountService {
     if (!customer) {
       throw new CustomerNotFoundError();
     }
+    let phoneMoved = false;
     if (changes.phone !== undefined) {
       const phone = PhoneNumber.create(changes.phone).value;
       if (phone !== customer.phone) {
@@ -838,12 +839,18 @@ export class AccountService {
           await this.closeUnusedCustomer(owner, customerId, changes.closeUnusedCustomer === true);
         }
         customer.changePhone(phone);
+        phoneMoved = true;
       }
     }
     if (changes.fullName !== undefined) {
       customer.updateProfile(changes.fullName, undefined);
     }
-    return toPublicCustomer(await this.customers.save(customer));
+    const saved = await this.customers.save(customer);
+    // F-003: HR moves a number when the phone is lost or the record was wrong. Either way, whoever
+    // holds a session opened with the old number must prove the new one, as after the person's own
+    // number change and after a suspension.
+    if (phoneMoved) await this.sessions.revokeAll(customerId);
+    return toPublicCustomer(saved);
   }
 
   /**

@@ -4,7 +4,7 @@ import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 
-import { perClientThrottle, redactPaths } from '@hydromart/platform';
+import { HTTP_LOG_OPTIONS, perClientThrottle, redactPaths } from '@hydromart/platform';
 
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { GlobalValidationPipe } from './common/pipes/validation.pipe';
@@ -33,6 +33,7 @@ import { HealthModule } from './modules/health/health.module';
             // headers every service must hide; the extras here are auth-specific bodies.
             redact: redactPaths('req.body.refreshToken', 'req.body.idToken', 'req.body.code'),
             autoLogging: true,
+            ...HTTP_LOG_OPTIONS,
           },
         };
       },

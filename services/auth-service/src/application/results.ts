@@ -64,12 +64,9 @@ export interface OtpChallengeResult {
    */
   deliveryPending?: boolean;
   /**
-   * AUTH-3: which flow this code belongs to — the client posts it back to `otp/verify`.
-   *
-   * Login used to answer 404 for a number with no account, which told anybody who asked
-   * whether a phone number banks here. The number is now walked through registration
-   * instead, and the answer is the same shape either way, so the client has to be told
-   * which code it is holding rather than assuming LOGIN.
+   * The door the caller came through (login, or register), never the state of the account: the
+   * public answers must not differ between a number that has one and a number that does not
+   * (AUTH-3, F-022). `otp/verify` accepts either value and asks the account itself.
    */
   purpose: 'LOGIN' | 'REGISTRATION';
   /** Masked phone the code was sent to, e.g. "+62812****789". */

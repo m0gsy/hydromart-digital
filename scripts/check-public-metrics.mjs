@@ -14,8 +14,9 @@
  *   1. the API site in the Caddyfile blocks /metrics before it proxies anything;
  *   2. no site proxies a bare `/metrics` path to a container.
  *
- * With `--url https://api.example` it also ASKS: a live 200 fails this check no matter what
- * the file says, because a config that is not deployed protects nothing.
+ * With `--url https://api.example` it also ASKS, for /metrics and for every /<service>/metrics
+ * the gateway could forward: a live 200 fails this check no matter what the file says, because a
+ * config that is not deployed protects nothing.
  *
  *   node scripts/check-public-metrics.mjs
  *   node scripts/check-public-metrics.mjs --url https://api.hydromart.id
@@ -74,23 +75,48 @@ if (start === -1) {
   }
 }
 
+// F-007: every service has a /metrics of its own, and the gateway forwarded /<service>/metrics to
+// it. The segments are read from the gateway's own table, so a new one is asked about too.
+const gatewayConfig = readFileSync(
+  join(repo, 'services', 'gateway-service', 'src', 'config', 'gateway-config.service.ts'),
+  'utf8',
+);
+const segments = [...gatewayConfig.matchAll(/^ {2}'?([a-z0-9-]+)'?: '[A-Z_]+_SERVICE_URL',$/gm)].map(
+  (m) => m[1],
+);
+if (segments.length < 20) {
+  fail(`only ${segments.length} public segments found in the gateway's table — has it moved?`);
+}
+
 const url = process.argv.includes('--url') ? process.argv[process.argv.indexOf('--url') + 1] : null;
 if (url) {
-  const target = `${url.replace(/\/+$/, '')}/metrics`;
-  try {
-    const res = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
-    if (res.status === 200) {
+  const base = url.replace(/\/+$/, '');
+  const paths = [
+    '/metrics',
+    ...segments.map((s) => `/${s}/metrics`),
+    // F-010: the routes services call each other on, which the public gateway does not carry.
+    '/auth/api/v1/access/internal/overrides',
+    '/orders/api/v1/orders/internal/track/x',
+  ];
+  for (const path of paths) {
+    const target = `${base}${path}`;
+    try {
+      const res = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
       const body = await res.text();
-      fail(
-        `${target} answered 200 with ${body.length} bytes of metrics — the config is not deployed`,
-      );
-    } else {
-      ok(`${target} answered ${res.status}`);
+      if (res.status === 200) {
+        fail(`${target} answered 200 with ${body.length} bytes — the block is not deployed`);
+      } else if (path.includes('/internal') && res.status !== 404) {
+        // 401 is the service itself asking for its key, so the gateway let the request through.
+        fail(`${target} answered ${res.status} — the public gateway reaches an internal route`);
+      } else {
+        ok(`${target} answered ${res.status}`);
+      }
+    } catch (err) {
+      // A network failure is not a pass and not a failure: it is an unanswered question, and
+      // saying so beats a green tick for a host that was simply unreachable.
+      console.log(`??   ${target} could not be reached (${err.message}) — the rest not checked`);
+      break;
     }
-  } catch (err) {
-    // A network failure is not a pass and not a failure: it is an unanswered question, and
-    // saying so beats a green tick for a host that was simply unreachable.
-    console.log(`??   ${target} could not be reached (${err.message}) — not checked`);
   }
 }
 

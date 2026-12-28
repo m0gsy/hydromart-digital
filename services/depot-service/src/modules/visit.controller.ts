@@ -22,7 +22,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, SNIFFED_MIME, sniffFileType } from '@hydromart/platform';
+import { AuthenticatedUser, Can, CurrentUser, SNIFFED_MIME, sniffFileType, UPLOAD_LIMITS } from '@hydromart/platform';
 
 import {
   VisitItemView,
@@ -132,7 +132,7 @@ export class VisitController {
   @Can('visitConduct')
   @UseFilters(MulterExceptionFilter)
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PHOTO_BYTES } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { ...UPLOAD_LIMITS, fileSize: MAX_PHOTO_BYTES } }))
   @ApiOperation({ summary: 'Upload a finding photo (jpg, png or webp, 5 MB) to an open visit' })
   async upload(
     @Param('id', ParseUUIDPipe) id: string,

@@ -75,6 +75,7 @@ describe('PhoneChangeService', () => {
       clock,
       new FakeSecurityPolicy(),
       config,
+      new AuditService(audit),
     );
     service = new PhoneChangeService(
       customers,

@@ -7,7 +7,7 @@ import { ImportAddressRowDto, ImportAddressesDto } from '../../src/modules/dto/c
 const DEPOT = '11111111-1111-1111-1111-111111111111';
 const user = { sub: 'staff-1', role: 'KEPALA_DEPOT', depotIds: [DEPOT] } as never;
 
-function build(opts: { status?: 'active' | 'pending'; existing?: { addressLine: string; city: string }[]; failCreate?: Error } = {}) {
+function build(opts: { status?: 'active' | 'pending'; existing?: { addressLine: string; city: string }[]; failCreate?: Error; home?: string } = {}) {
   const create = jest.fn(async (_c: string, a: Record<string, unknown>) => {
     if (opts.failCreate) throw opts.failCreate;
     return { id: 'addr-1', ...a };
@@ -16,7 +16,10 @@ function build(opts: { status?: 'active' | 'pending'; existing?: { addressLine: 
   const identity = {
     preRegisterCustomer: jest.fn(async () => ({ customerId: 'c-1', status: opts.status ?? 'pending' })),
   };
-  const svc = new CustomerImportService(identity as never, {} as never, addresses as never, {} as never);
+  const profiles = {
+    findByCustomerId: jest.fn(async () => (opts.home ? { favoriteDepotId: opts.home } : null)),
+  };
+  const svc = new CustomerImportService(identity as never, profiles as never, addresses as never, {} as never);
   return { svc, create, identity };
 }
 const row = { phone: '0811', recipientName: 'Siti', addressLine: 'Jl. Melati 3', city: 'Bekasi' };
@@ -33,11 +36,26 @@ describe('CustomerImportService.importAddresses', () => {
     expect(create.mock.calls[1][1]).toMatchObject({ label: 'Rumah' });
   });
 
-  it('leaves an active account alone', async () => {
+  it('leaves an active account alone, and does not say whose it is (F-022)', async () => {
     const { svc, create } = build({ status: 'active' });
     const r = await svc.importAddresses(user, DEPOT, [row]);
-    expect(r.results[0]).toMatchObject({ status: 'skipped', id: 'c-1' });
+    expect(r.results[0]).toMatchObject({ status: 'skipped' });
+    expect(r.results[0].id).toBeUndefined();
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing in the book of another depot's customer (F-023)", async () => {
+    const { svc, create } = build({ home: '22222222-2222-2222-2222-222222222222' });
+    const r = await svc.importAddresses(user, DEPOT, [row]);
+    expect(r.results[0]).toMatchObject({ status: 'skipped', message: 'Pelanggan ini sudah terdaftar di depot lain' });
+    expect(r.results[0].id).toBeUndefined();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("adds to the book of this depot's own customer", async () => {
+    const { svc, create } = build({ home: DEPOT });
+    expect(await svc.importAddresses(user, DEPOT, [row])).toMatchObject({ created: 1 });
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it('skips an address already in the book, whatever the casing and spacing', async () => {

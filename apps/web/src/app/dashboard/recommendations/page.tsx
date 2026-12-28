@@ -23,7 +23,7 @@ function RecommendationsBody() {
   const { scopedId, selected, depots, ready } = useDepot();
   // REAL — depot-scoped trending products from recommendation-service.
   const trending = useAsync<Recommendation[]>(
-    () => (scopedId ? api.get(endpoints.recommendations.trending({ depotId: scopedId, limit: 6 }), true) : Promise.resolve([])),
+    () => (scopedId ? api.get(endpoints.recommendations.depotTrending({ depotId: scopedId, limit: 6 }), true) : Promise.resolve([])),
     [scopedId],
   );
 
@@ -69,9 +69,9 @@ function RecommendationsBody() {
                     {t('dashC.recommendations.skuUnit', { sku: r.sku, unit: r.unit })}
                   </p>
                 </div>
-                {/* REAL — heuristic trending score from recommendation-service. */}
+                {/* REAL — units sold in the window, from recommendation-service. */}
                 <span className="shrink-0 font-bold tabular-nums text-[color:var(--success)]">
-                  {Math.round(r.score)}
+                  {Math.round(r.score ?? 0)}
                 </span>
               </li>
             ))}

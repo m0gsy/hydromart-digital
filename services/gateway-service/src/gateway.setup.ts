@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { INestApplication, Logger } from '@nestjs/common';
 // Deep import, like main.ts: the barrel would pull the JWT guard and @nestjs/jwt. This module
 // needs only @nestjs/common, which the gateway already has.
+import { REQUEST_ID_HEADER, requestId } from '@hydromart/platform/dist/http/request-id';
 import { HttpAuditSink } from '@hydromart/platform/dist/nest/audit-recorder';
 import { reportDegraded } from '@hydromart/platform/dist/nest/metrics';
 import { verifiedExternalCaller } from '@hydromart/platform/dist/nest/external-access';
@@ -13,7 +14,7 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
 import { viewAudit } from './audit-view';
 import { GatewayConfigService } from './config/gateway-config.service';
 import { resolveRoute } from './routing/route-table';
-import { atCookieName, createSessionRouter, readCookie } from './routing/session-bff';
+import { atCookieName, createSessionRouter, isNative, readCookie } from './routing/session-bff';
 import { tokenBucket } from './rate-limit/token-bucket';
 
 // Kept in sync with @hydromart/platform's INTERNAL_KEY_HEADER. Inlined so the
@@ -89,6 +90,82 @@ const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 /** True when the request names an Origin that is not one of the configured web/native origins. */
 export function foreignOrigin(origin: string | undefined, allowed: readonly string[]): boolean {
   return origin !== undefined && !allowed.includes(origin);
+}
+
+/**
+ * A write that another site is making with this browser's cookies (audit F-026).
+ *
+ * `Origin` first: it names who is asking. `Sec-Fetch-Site` second, because a browser can leave
+ * `Origin` out and that used to pass; the browser writes this one itself and a page cannot. The
+ * native shell is cross-site by construction (`https://localhost`), carries a bearer token and no
+ * cookie, and is already named in the allowed origins.
+ *
+ * This is what stands in for an anti-CSRF token here, on top of `SameSite=Lax`: there is no form a
+ * server rendered to put a token in, and both headers are ones a hostile page cannot forge.
+ */
+export function crossSiteWrite(req: Request, allowed: readonly string[]): boolean {
+  if (!UNSAFE_METHODS.has(req.method)) return false;
+  if (foreignOrigin(req.headers.origin, allowed)) return true;
+  return req.headers['sec-fetch-site'] === 'cross-site' && !isNative(req);
+}
+
+const CSRF_REFUSED = {
+  statusCode: 403,
+  code: 'CSRF_ORIGIN_REFUSED',
+  message: 'Permintaan ini berasal dari situs yang tidak dikenali.',
+};
+
+/**
+ * Addresses a service answers inside the docker network and the internet has no business with.
+ *
+ * `/<service>/metrics` (audit F-007): every service mounts it outside its guards because Prometheus
+ * carries no token, and the proxy handed it to anybody. Caddy only covered the gateway's own.
+ *
+ * Any `internal` segment (audit F-010): those routes are service-to-service, called direct, and were
+ * reachable from outside with only the shared key in the way.
+ *
+ * 404 rather than 403, because a refusal that names the path confirms it.
+ */
+export function isPrivatePath(path: string): boolean {
+  const segments = plainSegments(path);
+  return segments[1] === 'metrics' || segments.includes('internal');
+}
+
+/** The path as a router reads it: an encoded letter, a capital or an extra slash changes nothing. */
+function plainSegments(path: string): string[] {
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // A broken escape matches no route behind us either; judge it as it was typed.
+  }
+  return decoded.toLowerCase().split('/').filter(Boolean);
+}
+
+/** `/<service>/api/v1/health`, the one service path whose answer is trimmed for the public. */
+export function isServiceHealth(path: string): boolean {
+  return /^[a-z0-9-]+\/api\/v\d+\/health$/.test(plainSegments(path).join('/'));
+}
+const HEALTH_TIMEOUT_MS = 5_000;
+
+/**
+ * A service's health without its `checks` (audit F-007): up or down is public, how the access rules
+ * are loaded is not. Whoever needs the detail asks the container, as the healthcheck does.
+ */
+async function publicHealth(target: string, res: Response): Promise<void> {
+  try {
+    const upstream = await fetch(`${target}/api/v1/health`, {
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+    });
+    const body = (await upstream.json()) as { service?: string; timestamp?: string };
+    res.status(upstream.status).json({
+      status: upstream.ok ? 'ok' : 'error',
+      service: body.service,
+      timestamp: body.timestamp,
+    });
+  } catch {
+    res.status(503).json({ status: 'error' });
+  }
 }
 
 /**
@@ -330,6 +407,14 @@ export function configureGateway(app: INestApplication, config: GatewayConfigSer
   // there is no document for a policy to protect. Everything else helmet does (noSniff,
   // referrer-policy, frameguard, and the rest) is untouched.
   app.use(helmet({ contentSecurityPolicy: false, hsts: false }));
+
+  // One id per request, ours and never the caller's: it goes to the service behind this one, into
+  // both logs and the audit trail, and back to the browser (audit F-015, F-030).
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    delete req.headers[REQUEST_ID_HEADER];
+    res.setHeader(REQUEST_ID_HEADER, requestId(req));
+    next();
+  });
   app.enableCors({ origin: config.corsOrigins, credentials: true });
 
   // SEC-3: edge rate-limit at the single public ingress (per-IP), using the RATE_LIMIT_*
@@ -454,9 +539,21 @@ export function configureGateway(app: INestApplication, config: GatewayConfigSer
 
   // SEC-4: BFF session lifecycle (login-verify/refresh/logout) — owns httpOnly cookies.
   // Mounted ahead of the proxy; non-session /auth/* paths fall through untouched.
+  // Ahead of it, the check every other cookie write gets: these three routes never reached it.
+  instance.use(
+    /^\/auth\/api\/v\d+\/auth\/(otp\/verify|token\/refresh|logout)\/?$/i,
+    (req, res, next) => {
+      if (crossSiteWrite(req, allowedOrigins)) return void res.status(403).json(CSRF_REFUSED);
+      next();
+    },
+  );
   instance.use('/auth', createSessionRouter(upstreams.auth, secureCookies));
 
   instance.use((req, res, next) => {
+    if (isPrivatePath(req.path)) {
+      res.status(404).json({ statusCode: 404, message: 'Unknown service route' });
+      return;
+    }
     // Defense-in-depth: the internal service key authenticates trusted service-to-service
     // calls as a SUPER_ADMIN system principal (platform JwtAuthGuard). Those calls go
     // direct via *_SERVICE_URL and never transit the gateway, so strip any client-supplied
@@ -470,20 +567,20 @@ export function configureGateway(app: INestApplication, config: GatewayConfigSer
       if (at) {
         // The cookie is sent by the browser on its own, so a write riding on it needs a second
         // proof that the page making it is ours. SameSite=Lax already withholds the cookie from
-        // cross-site requests; this is the layer behind it. A request with no Origin is not a
-        // browser page and passes; one that names an origin we did not configure does not.
-        if (UNSAFE_METHODS.has(req.method) && foreignOrigin(req.headers.origin, allowedOrigins)) {
-          res.status(403).json({
-            statusCode: 403,
-            code: 'CSRF_ORIGIN_REFUSED',
-            message: 'Permintaan ini berasal dari situs yang tidak dikenali.',
-          });
+        // cross-site requests; this is the layer behind it. A request that says nothing about
+        // where it comes from is not a browser page and passes.
+        if (crossSiteWrite(req, allowedOrigins)) {
+          res.status(403).json(CSRF_REFUSED);
           return;
         }
         req.headers.authorization = `Bearer ${at}`;
       }
     }
     const route = resolveRoute(req.path, upstreams);
+    if (route && req.method === 'GET' && isServiceHealth(req.path)) {
+      void publicHealth(route.target, res);
+      return;
+    }
     const proxy = route ? proxies.get(route.segment) : undefined;
     if (!proxy) {
       res.status(404).json({ statusCode: 404, message: 'Unknown service route' });

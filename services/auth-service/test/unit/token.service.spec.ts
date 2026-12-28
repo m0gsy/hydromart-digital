@@ -32,6 +32,7 @@ describe('TokenService', () => {
       new FakeClock(),
       new FakeSecurityPolicy(),
       buildTestConfig(),
+      new AuditService(audit),
     );
     service = new TokenService(sessions, new AuditService(audit));
   });

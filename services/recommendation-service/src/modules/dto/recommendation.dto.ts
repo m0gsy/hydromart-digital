@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -47,6 +47,16 @@ export class TrendingQueryDto {
   @Max(100)
   @Type(() => Number)
   limit?: number;
+}
+
+/**
+ * Omitted first, not redeclared: a subclass keeps the parent's `@IsOptional()`, and a request with
+ * no depot would then answer with the sales of the whole network.
+ */
+export class DepotTrendingQueryDto extends OmitType(TrendingQueryDto, ['depotId'] as const) {
+  @ApiProperty({ format: 'uuid', description: 'The depot. Required: these are its sales.' })
+  @IsUUID()
+  depotId!: string;
 }
 
 export class RebuildQueryDto {

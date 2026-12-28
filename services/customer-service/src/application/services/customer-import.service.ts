@@ -60,6 +60,8 @@ export interface ImportResellerRow {
   note?: string;
 }
 
+const HELD_ELSEWHERE = 'Pelanggan ini sudah terdaftar di depot lain';
+
 /**
  * Bulk import for depot staff: the customers and resellers a depot already serves.
  *
@@ -87,8 +89,8 @@ export class CustomerImportService {
    * nobody. The orchestration belongs on the server, and this is the server half.
    *
    * Deliberately the same rules the import already follows: identity comes from
-   * auth-service, and an account that is already ACTIVE belongs to that person — their
-   * favourite depot is left alone, so the last depot to sell them water cannot claim them.
+   * auth-service, and a favourite depot already recorded is left alone, so the last depot to
+   * sell somebody water cannot claim them.
    */
   async resolveByPhone(
     phone: string,
@@ -111,9 +113,21 @@ export class CustomerImportService {
     const named = fullName?.trim() || undefined;
     const { customerId, status } = await this.identity.preRegisterCustomer(phone, named);
     if (status !== 'active' && depotId) {
-      await this.profiles.upsertFavoriteDepot(customerId, depotId);
+      await this.profiles.claimFavoriteDepotIfUnset(customerId, depotId);
     }
     return { customerId, status };
+  }
+
+  /**
+   * F-023: false when ANOTHER depot already holds this customer.
+   *
+   * The import used to write its own depot over whatever was there. A sheet that happened to hold
+   * depot B's numbers moved those people into depot A's directory, names and address books with
+   * them, and depot B was told nothing.
+   */
+  private async claimFor(customerId: string, depotId: string): Promise<boolean> {
+    if (await this.profiles.claimFavoriteDepotIfUnset(customerId, depotId)) return true;
+    return (await this.profiles.findByCustomerId(customerId))?.favoriteDepotId === depotId;
   }
 
   async importCustomers(
@@ -136,14 +150,14 @@ export class CustomerImportService {
       );
       // An already-verified account belongs to that person, not to the importing depot:
       // don't repoint their home depot or add addresses to their book.
+      // Nor hand back the account's id (F-022): the depot has no business with it.
       if (status === 'active') {
-        return { status: 'skipped', id: customerId, message: 'Nomor sudah punya akun aktif' };
+        return { status: 'skipped', message: 'Nomor sudah punya akun aktif' };
       }
 
-      // One statement, not three (audit S-16): rows are imported one at a time so each can
-      // report its own failure, which makes every round-trip per row a round-trip per row
-      // of the file.
-      await this.profiles.upsertFavoriteDepot(customerId, depotId);
+      if (!(await this.claimFor(customerId, depotId))) {
+        return { status: 'skipped', message: HELD_ELSEWHERE };
+      }
 
       if (row.addressLine) {
         /*
@@ -225,8 +239,11 @@ export class CustomerImportService {
       const pin = pinFromRow(row);
       const { customerId, status } = await this.identity.preRegisterCustomer(row.phone);
       if (status === 'active') {
-        return { status: 'skipped', id: customerId, message: 'Nomor sudah punya akun aktif' };
+        return { status: 'skipped', message: 'Nomor sudah punya akun aktif' };
       }
+      // F-023: the same rule as the customer import, or this file writes in another depot's book.
+      const home = (await this.profiles.findByCustomerId(customerId))?.favoriteDepotId;
+      if (home && home !== depotId) return { status: 'skipped', message: HELD_ELSEWHERE };
       const existing = await this.addresses.list(customerId);
       const already = existing.find(
         (a) => same(a.addressLine) === same(row.addressLine) && same(a.city) === same(row.city),
