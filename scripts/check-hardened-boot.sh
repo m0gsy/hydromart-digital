@@ -9,10 +9,10 @@
 # proven by nothing: a scheduler that may not change user runs no sweep, a Caddy that may not bind
 # port 443 is every app down, and each would first be seen on the production box.
 #
-# CI only. It creates networks named like production's and takes port 3000.
+# CI only. It creates networks named like production's and takes ports 3000, 3300, 9090 and 9093.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -n "${CI:-}" ] || { echo 'check-hardened-boot: CI only (it takes port 3000)' >&2; exit 2; }
+[ -n "${CI:-}" ] || { echo 'check-hardened-boot: CI only (it takes ports 3000, 3300, 9090 and 9093)' >&2; exit 2; }
 
 SERVICES=("$@")
 [ $# -gt 0 ] || SERVICES=(scheduler prometheus node-exporter postgres-exporter cadvisor alertmanager grafana caddy clamav)
