@@ -200,15 +200,26 @@ export class CustomerPrismaRepository implements CustomerRepository {
     });
   }
 
+  async movePhone(id: string, from: string, to: string): Promise<Customer | null> {
+    try {
+      const { count } = await this.prisma.customer.updateMany({
+        where: { id, phone: from, status: { not: toPrismaStatus(CustomerStatus.DELETED) } },
+        data: { phone: to },
+      });
+      return count === 1 ? await this.findById(id) : null;
+    } catch (err) {
+      throw translateUniqueViolation(err);
+    }
+  }
+
   async save(customer: Customer): Promise<Customer> {
     const props = customer.toProps();
     try {
       const row = await this.prisma.customer.update({
         where: { id: props.id },
         data: {
-          // Written since HR became the owner of an employee's contact details: without it
-          // `changePhone` was a no-op that reported success.
-          phone: props.phone,
+          // Not the phone: `movePhone` alone writes it. A profile edit that read the row before the
+          // number moved would put the old one back (F-002).
           email: props.email,
           fullName: props.fullName,
           role: toPrismaRole(props.role),

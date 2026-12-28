@@ -12,6 +12,20 @@ export const hqFix = {
     historyUnavailable: 'Riwayat pesanan tidak bisa dibaca sekarang — ini BUKAN berarti nol.',
     loyaltyUnavailable: 'Data loyalty tidak bisa dibaca sekarang — ini bukan berarti belum punya akun.',
     retry: 'Coba lagi',
+    movePhone: 'Ganti nomor pelanggan',
+    moveHelp:
+      'Untuk pelanggan yang nomor lamanya sudah mati. Pastikan dulu orangnya benar: tanyakan nama, alamat, dan pesanan terakhirnya. Setelah diganti, semua HP keluar dari akun ini dan perubahan tercatat atas nama Anda.',
+    moveNew: 'Nomor baru',
+    moveSave: 'Ganti nomor',
+    moveConfirm: 'Pindahkan akun {name} dari {from} ke {to}? Pemegang nomor baru akan bisa masuk ke akun ini.',
+    moveUnusedTitle: 'Nomor baru sudah punya akun',
+    moveUnusedBody:
+      'Nomor baru dipakai akun atas nama {other} yang belum pernah dipakai belanja. Tutup akun itu, lalu pindahkan nomornya ke sini?',
+    moveUnusedConfirm: 'Tutup dan pindahkan',
+    moveNoName: '(tanpa nama)',
+    moveTaken: 'Nomor baru sudah dipakai akun lain yang punya riwayat. Dua akun tidak bisa digabung.',
+    moveDone: 'Nomor {name} sudah diganti',
+    moveFailed: 'Gagal mengganti nomor.',
   },
   /*
    * CA-2-28 — ekspor yang menolak, bukan ekspor yang terpotong.

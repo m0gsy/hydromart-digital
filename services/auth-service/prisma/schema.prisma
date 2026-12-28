@@ -101,6 +101,8 @@ enum OtpPurpose {
   /// HD-4: setting up an authenticator app. A session alone is not enough; the code
   /// goes to the account's own number, so a stolen session cannot bind its own app.
   TOTP_ENROLMENT
+  /// F-002: the other half of a number change, sent to the number the account has now.
+  PHONE_CHANGE_OLD
 }
 
 /// An identity. In the auth context a "Customer" is any human principal; role

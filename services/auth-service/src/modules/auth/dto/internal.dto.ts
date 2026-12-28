@@ -65,6 +65,17 @@ export class UpdateStaffProfileDto {
   @IsOptional()
   @IsBoolean()
   closeUnusedCustomer?: boolean;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'F-002: who in HR asks. Nobody moves their own number here.' })
+  @IsOptional()
+  @IsUUID()
+  actorId?: string;
+
+  @ApiPropertyOptional({ description: 'F-002: their role. Without it the number of a restricted role is not moved.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  grantedBy?: string;
 }
 
 export class AssignStaffRoleDto {

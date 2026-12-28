@@ -193,11 +193,16 @@ describe('InternalAccountController', () => {
       customerId: 'cust-3',
       phone: '08129999999',
       closeUnusedCustomer: true,
+      actorId: 'hr-1',
+      grantedBy: Role.HR,
     } as never);
     expect(account.updateStaffProfileInternal).toHaveBeenLastCalledWith('cust-3', {
       fullName: undefined,
       phone: '08129999999',
       closeUnusedCustomer: true,
+      // F-002: who asks, so the service can refuse a number HR may not move.
+      actorId: 'hr-1',
+      grantedBy: Role.HR,
     });
   });
 

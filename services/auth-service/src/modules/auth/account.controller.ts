@@ -31,7 +31,12 @@ import { AuthenticatedUser } from '../../common/interfaces/authenticated-user';
 import { CounterLookupResponseDto, CustomerLookupDto } from './dto/customer-lookup.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
-import { ConfirmPhoneChangeDto, RequestPhoneChangeDto } from './dto/change-phone.dto';
+import {
+  ConfirmPhoneChangeDto,
+  CorrectCustomerPhoneDto,
+  PhoneChangeChallengeDto,
+  RequestPhoneChangeDto,
+} from './dto/change-phone.dto';
 import {
   ChangeStaffRoleDto,
   ImportStaffDto,
@@ -43,7 +48,6 @@ import {
 } from './dto/staff.dto';
 import {
   MessageResponseDto,
-  OtpChallengeResponseDto,
   PublicCustomerDto,
   SessionInfoDto,
 } from './dto/responses.dto';
@@ -99,34 +103,35 @@ export class AccountController {
   }
 
   /**
-   * K1.4, step one. Sends a code to the number the caller wants to move to. Nothing about
+   * K1.4, step one. Sends a code to the number the caller wants to move to and one to the
+   * number the account has now (F-002). Nothing about
    * the account changes here — an unconfirmed request leaves only an audit row, which is
    * what a failed hijack attempt should leave.
    */
   @SelfScoped()
   @Post('auth/me/phone')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Send a verification code to a new phone number (K1.4)' })
-  @ApiOkResponse({ type: OtpChallengeResponseDto })
+  @ApiOperation({ summary: 'Send a code to the new phone number and one to the present number (K1.4, F-002)' })
+  @ApiOkResponse({ type: PhoneChangeChallengeDto })
   @AuditSelfRecorded('writes auth.phone.change_requested itself, the number masked')
   async requestPhoneChange(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: RequestPhoneChangeDto,
     @Req() req: Request,
-  ): Promise<OtpChallengeResponseDto> {
+  ): Promise<PhoneChangeChallengeDto> {
     const challenge = await this.phoneChange.request(user.sub, dto.phone, getRequestContext(req));
-    return OtpChallengeResponseDto.from(challenge);
+    return PhoneChangeChallengeDto.fromChange(challenge);
   }
 
   /**
-   * K1.4, step two. Spends the code and moves the account onto the number that code was
+   * K1.4, step two. Spends both codes and moves the account onto the number the new one was
    * delivered to — read off the stored challenge, never off this request. Every session is
    * revoked on success, including this one, so the caller signs in again on the new number.
    */
   @SelfScoped()
   @Post('auth/me/phone/confirm')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Confirm the code and move the account to the new number (K1.4)' })
+  @ApiOperation({ summary: 'Confirm both codes and move the account to the new number (K1.4, F-002)' })
   @ApiOkResponse({ type: PublicCustomerDto })
   @AuditSelfRecorded('writes auth.phone.changed itself, the number masked')
   async confirmPhoneChange(
@@ -134,7 +139,7 @@ export class AccountController {
     @Body() dto: ConfirmPhoneChangeDto,
     @Req() req: Request,
   ): Promise<PublicCustomerDto> {
-    const profile = await this.phoneChange.confirm(user.sub, dto.code, getRequestContext(req));
+    const profile = await this.phoneChange.confirm(user.sub, dto, getRequestContext(req));
     return PublicCustomerDto.from(profile);
   }
 
@@ -181,6 +186,24 @@ export class AccountController {
     const list = (ids ?? '').split(',').map((s) => s.trim());
     const customers = await this.account.lookupByIds(list);
     return customers.map(PublicCustomerDto.from);
+  }
+
+  /**
+   * F-002: a customer whose old number is dead cannot prove it, so a super admin moves the number after
+   * checking who they are. `accessMatrixWrite` as at `auth/staff/:id/role`, and like there the service
+   * refuses anybody who is not an active SUPER_ADMIN, whatever the matrix says.
+   */
+  @Can('accessMatrixWrite')
+  @Patch('auth/customers/:id/phone')
+  @ApiOperation({ summary: 'Move a customer to another phone number (F-002)' })
+  @ApiOkResponse({ type: PublicCustomerDto })
+  @AuditSelfRecorded('writes auth.phone.changed itself, the numbers masked, naming who did it')
+  async correctCustomerPhone(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CorrectCustomerPhoneDto,
+  ): Promise<PublicCustomerDto> {
+    return PublicCustomerDto.from(await this.account.correctCustomerPhone(id, dto, user.sub));
   }
 
   // Staff & roles directory (PRD Module 7). Managing who has which role is a

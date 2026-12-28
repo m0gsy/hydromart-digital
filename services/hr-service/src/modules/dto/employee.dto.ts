@@ -283,6 +283,15 @@ export class EmployeeByAccountDto {
   phone!: string;
 }
 
+/** A login its owner moved to another number, arriving over the internal key (F-002). */
+export class SetEmployeePhoneDto {
+  @IsUUID()
+  authSubjectId!: string;
+
+  @Matches(/^\+628\d{7,11}$/)
+  phone!: string;
+}
+
 /**
  * A depot transfer made in the staff console, arriving over the internal key.
  *
@@ -348,7 +357,7 @@ export class UpdateEmployeeDto {
   @IsOptional() @IsString() @MaxLength(40) bankAccount?: string;
   @IsOptional() @IsString() @MaxLength(120) emergencyName?: string;
   @IsOptional() @IsString() @MaxLength(32) emergencyPhone?: string;
-  @IsOptional() @IsUUID() authSubjectId?: string;
+  // No `authSubjectId` (F-002): pointed at somebody else's login, the next edit of the phone moved theirs.
   @IsOptional() @IsString() @MaxLength(500) photoUrl?: string;
   @IsOptional() @IsUUID() supervisorId?: string;
   @IsOptional() @IsUUID() shiftId?: string;

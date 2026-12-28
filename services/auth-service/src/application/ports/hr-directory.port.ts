@@ -61,6 +61,12 @@ export interface HrDirectoryPort {
   setEmployeeDepot(authSubjectId: string, depotId: string | null): Promise<void>;
 
   /**
+   * The number an employee moved their own login to. HR keeps a copy, and left alone it goes on showing
+   * the number the person gave up.
+   */
+  setEmployeePhone(authSubjectId: string, phone: string): Promise<void>;
+
+  /**
    * Whether this login has an employee record: a resigned one counts, and so does one with this
    * phone that was never linked to an account. Asked before the console changes a role: HR owns
    * an employee's jabatan, because pay follows it.

@@ -18,6 +18,10 @@ export const errors = {
     AUTH_OTP_INVALID: 'Kode verifikasi salah.',
     AUTH_OTP_EXPIRED: 'Kode verifikasi sudah kedaluwarsa. Minta kode baru.',
     AUTH_OTP_MAX_ATTEMPTS: 'Terlalu banyak percobaan. Minta kode baru.',
+    AUTH_PHONE_CHANGE_PROOF_REQUIRED: 'Isi juga kode dari nomor lama.',
+    AUTH_OLD_PHONE_CODE_INVALID: 'Kode dari nomor lama salah atau sudah kedaluwarsa.',
+    AUTH_TOTP_INVALID: 'Kodenya salah atau sudah pernah dipakai. Tunggu kode berikutnya di aplikasi autentikator.',
+    AUTH_TOTP_LOCKED: 'Terlalu banyak kode autentikator yang salah. Coba lagi 15 menit lagi.',
     AUTH_AGE_STATEMENT_REQUIRED:
       'Centang dulu pernyataan bahwa kamu berusia 18 tahun atau lebih, atau sudah diizinkan orang tua atau wali.',
     PDP_ALREADY_RESTRICTED: 'Pemakaian datamu sudah dibatasi.',

@@ -17,7 +17,7 @@ import { AuthConfigService } from '../../config/auth-config.service';
 import { ClockPort } from '../ports/clock.port';
 import { CryptoPort } from '../ports/crypto.port';
 import { OtpDeliveryPort } from '../ports/otp-delivery.port';
-import { OtpTokenRepository, SignupStatement } from '../ports/otp-token.repository';
+import { OtpTokenRecord, OtpTokenRepository, SignupStatement } from '../ports/otp-token.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult } from '../results';
 
@@ -212,6 +212,17 @@ export class OtpService {
     purpose: OtpPurpose,
     code: string,
   ): Promise<SignupStatement | null> {
+    const record = await this.check(customer, purpose, code);
+    await this.spend(record);
+    return record.signupStatement ?? null;
+  }
+
+  /**
+   * The first half of `verify`: is this the code? The guess is counted, right or wrong; the code is not
+   * spent. For a step that takes two codes, so that a typo in one does not use up the other. Whoever calls this must `spend`
+   * the record before acting on it.
+   */
+  async check(customer: Customer, purpose: OtpPurpose, code: string): Promise<OtpTokenRecord> {
     const policy = this.config.otpPolicy;
     const now = this.clock.now();
 
@@ -236,13 +247,27 @@ export class OtpService {
       }
       throw new OtpInvalidError();
     }
+    return record;
+  }
 
-    // Single-use: the write is the claim. A parallel request with the same correct code that
-    // lost it is refused like any other wrong code, and mints nothing.
-    if (!(await this.otpTokens.markConsumed(record.id, now))) {
+  /**
+   * Single-use: the write is the claim. A parallel request with the same correct code that
+   * lost it is refused like any other wrong code, and mints nothing.
+   */
+  async spend(record: OtpTokenRecord): Promise<void> {
+    if (!(await this.otpTokens.markConsumed(record.id, this.clock.now()))) {
       throw new OtpInvalidError();
     }
-    return record.signupStatement ?? null;
+  }
+
+  /** How many times this account typed a code of this purpose in the last 24 hours, right or wrong. */
+  attemptsToday(customerId: string, purpose: OtpPurpose): Promise<number> {
+    return this.otpTokens.attemptsSince(customerId, purpose, new Date(this.clock.now().getTime() - 24 * 60 * 60 * 1000));
+  }
+
+  /** A store reviewer's demo number, whose code is in the listing: receiving it proves nothing. */
+  isReviewerNumber(phone: string): boolean {
+    return this.config.reviewerOtp?.phones.includes(phone) ?? false;
   }
 
   /**

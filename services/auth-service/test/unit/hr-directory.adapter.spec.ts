@@ -37,6 +37,7 @@ describe('HrDirectoryHttpAdapter', () => {
     await expect(adapter.provisionEmployee(INPUT)).rejects.toThrow('HR_SERVICE_URL');
     await expect(adapter.setEmployeeActive('cust-1', false)).rejects.toThrow('HR_SERVICE_URL');
     await expect(adapter.setEmployeeDepot('cust-1', 'depot-2')).rejects.toThrow('HR_SERVICE_URL');
+    await expect(adapter.setEmployeePhone('cust-1', '+628')).rejects.toThrow('HR_SERVICE_URL');
     await expect(adapter.anonymiseEmployee('cust-1')).rejects.toThrow('HR_SERVICE_URL');
     await expect(adapter.hasEmployee('cust-1', '+628')).rejects.toThrow('HR_SERVICE_URL');
     expect(fetchMock).not.toHaveBeenCalled();
@@ -66,6 +67,13 @@ describe('HrDirectoryHttpAdapter', () => {
 
     await adapter.anonymiseEmployee('cust-1');
     expect(fetchMock.mock.calls[1][0]).toBe('http://hr:3018/api/v1/employees/internal/anonymise');
+  });
+
+  it('carries a changed login number to its own route (F-002)', async () => {
+    fetchMock.mockResolvedValue({ ok: true });
+    await new HrDirectoryHttpAdapter(configured).setEmployeePhone('cust-1', '+6281300000001');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://hr:3018/api/v1/employees/internal/phone');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ authSubjectId: 'cust-1', phone: '+6281300000001' });
   });
 
   it('carries a depot transfer, including a null depot, to its own route', async () => {

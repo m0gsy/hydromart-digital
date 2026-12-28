@@ -176,6 +176,15 @@ export class ZenzivaOtpDeliveryAdapter implements OtpDeliveryPort {
         `Kode berlaku selama ${minutes} menit. Jika bukan Anda yang memasangnya, segera hubungi kantor pusat.`,
       ].join('\n');
     }
+    if (message.purpose === OtpPurpose.PHONE_CHANGE_OLD) {
+      return [
+        'Ganti Nomor HYDROMART',
+        '',
+        `Kode ${message.code} memindahkan akun Anda ke nomor lain.`,
+        '',
+        `Berlaku ${minutes} menit. Bukan Anda? Jangan beri tahu siapa pun, lalu hubungi kami.`,
+      ].join('\n');
+    }
     return [
       'Kode Verifikasi HYDROMART',
       '',

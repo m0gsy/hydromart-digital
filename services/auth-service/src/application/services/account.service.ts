@@ -18,6 +18,7 @@ import {
   RoleEscalationError,
   PhoneAlreadyRegisteredError,
   PhoneHeldByUnusedCustomerError,
+  PhoneUnchangedError,
   StaffDepotRequiredError,
 } from '../../domain/errors/auth.errors';
 // The locked-role set is the guards' own definition, imported rather than mirrored: the
@@ -31,7 +32,7 @@ import {
   Role as PlatformRole,
   runImport,
 } from '@hydromart/platform';
-import { canGrantRole, currentCustomRoles, isCustomRoleKey, isRoleDisabled } from '@hydromart/access';
+import { canGrantRole, currentCustomRoles, grantorsFor, isCustomRoleKey, isRoleDisabled } from '@hydromart/access';
 
 import { claimEmail } from './registration.service';
 import { Customer } from '../../domain/customer/customer.entity';
@@ -41,6 +42,7 @@ import { PhoneNumber } from '../../domain/value-objects/phone-number';
 import { anonymisedIdentity } from '../../domain/data-subject/data-subject-request';
 import { CustomerRepository } from '../ports/customer.repository';
 import { CustomerDataPort } from '../ports/customer-data.port';
+import { CustomerNotificationPort } from '../ports/customer-notification.port';
 import { CUSTOMER_FOOTPRINT_PORT, CustomerFootprintPort } from '../ports/customer-footprint.port';
 import { DataSubjectRequestRepository } from '../ports/data-subject-request.repository';
 import {
@@ -52,6 +54,7 @@ import { OWNED_DEPOTS_PORT, OwnedDepotsPort } from '../ports/owned-depots.port';
 import { AUTH_TOKENS } from '../tokens';
 import { PublicCustomer, RequestContext, toPublicCustomer } from '../results';
 import { AuditAction, AuditService } from './audit.service';
+import { OtpService } from './otp.service';
 import { SessionInfo, SessionService } from './session.service';
 
 /**
@@ -113,6 +116,10 @@ export class AccountService {
     // Optional for the same reason; only HR's phone correction asks these two.
     @Optional() @Inject(CUSTOMER_FOOTPRINT_PORT) private readonly footprint?: CustomerFootprintPort,
     @Optional() @Inject(AUTH_TOKENS.CustomerDataPort) private readonly customerData?: CustomerDataPort,
+    // Optional for the same reason; only a number moved by somebody else tells its owner through this.
+    @Optional()
+    @Inject(AUTH_TOKENS.CustomerNotificationPort)
+    private readonly notifications?: CustomerNotificationPort,
   ) {}
 
   /**
@@ -452,6 +459,7 @@ export class AccountService {
     const existing = await this.customers.findByPhone(phone);
     if (existing) {
       const wasCustomer = existing.role === Role.CUSTOMER;
+      AccountService.assertMayTakeRole(existing.role, role, grantedBy);
       await this.assertNoOpenErasure(existing);
       existing.promoteToStaff(role, depotId);
       if (fullName !== undefined && fullName !== null && fullName !== '') {
@@ -673,6 +681,7 @@ export class AccountService {
     if (customer.role !== (role as unknown) && !canGrantRole(grantedBy, role)) {
       throw new RoleEscalationError(role);
     }
+    AccountService.assertMayTakeRole(customer.role, role, grantedBy);
     const depot = depotId === undefined ? customer.assignedDepotId : depotId;
     if (isDepotLocked(role as unknown as PlatformRole) && (depot ?? '') === '') {
       throw new StaffDepotRequiredError();
@@ -688,6 +697,17 @@ export class AccountService {
     // Same reason as in `inviteStaffDetailed`: a customer session outlives the promotion.
     if (wasCustomer) await this.sessions.revokeAll(saved.id);
     return toPublicCustomer(saved);
+  }
+
+  /**
+   * F-002: a role is taken away by those who may hand it out. Inviting a super admin's number as depot
+   * staff, or editing their jabatan, turned the account into one whose number HR may move, and with the
+   * number the account. It also ended the super admin.
+   */
+  private static assertMayTakeRole(current: Role, next: Role, grantedBy?: string): void {
+    if (current !== Role.CUSTOMER && current !== next && !canGrantRole(grantedBy, current)) {
+      throw new RoleEscalationError(current);
+    }
   }
 
   /**
@@ -821,36 +841,126 @@ export class AccountService {
    * exists would hand one person another's session. The repository re-checks on the write
    * itself, which closes the race this pre-check cannot. The one exception is a customer
    * account nobody ever used, which is closed instead once HR confirms (closeUnusedCustomer).
+   *
+   * F-002: the number IS the account, so whoever moves it can take it over. Hence the same rule as for
+   * handing out the role (`canGrantRole`), and never on one's own account: that one is changed on the
+   * account screen, with a code from the old number. `grantedBy` is the role of the person in HR who
+   * asks; a call that does not say it moves no restricted role.
    */
   async updateStaffProfileInternal(
     customerId: string,
-    changes: { fullName?: string | null; phone?: string; closeUnusedCustomer?: boolean },
+    changes: {
+      fullName?: string | null;
+      phone?: string;
+      closeUnusedCustomer?: boolean;
+      actorId?: string;
+      grantedBy?: string;
+    },
   ): Promise<PublicCustomer> {
-    const customer = await this.customers.findById(customerId);
+    let customer = await this.customers.findById(customerId);
     if (!customer) {
       throw new CustomerNotFoundError();
     }
-    let phoneMoved = false;
-    if (changes.phone !== undefined) {
-      const phone = PhoneNumber.create(changes.phone).value;
-      if (phone !== customer.phone) {
-        const owner = await this.customers.findByPhone(phone);
-        if (owner && owner.id !== customerId) {
-          await this.closeUnusedCustomer(owner, customerId, changes.closeUnusedCustomer === true);
-        }
-        customer.changePhone(phone);
-        phoneMoved = true;
+    const phone = changes.phone === undefined ? customer.phone : PhoneNumber.create(changes.phone).value;
+    if (phone !== customer.phone) {
+      if (customer.status === CustomerStatus.DELETED) {
+        throw new BadRequestException('Akun login karyawan ini sudah dihapus, nomornya tidak bisa diganti lagi.');
       }
+      if (customer.role === Role.CUSTOMER) {
+        throw new ForbiddenException('Akun ini akun pelanggan. Nomornya hanya bisa diganti Super Admin.');
+      }
+      if (changes.actorId === customerId) {
+        throw new ForbiddenException(
+          'Nomor login Anda sendiri diganti lewat halaman Akun, dengan kode dari nomor lama. Kalau nomor lama sudah mati, minta Super Admin.',
+        );
+      }
+      if (!canGrantRole(changes.grantedBy, customer.role)) {
+        throw new ForbiddenException(
+          `Nomor login peran ${customer.role} hanya bisa diganti ${grantorsFor(customer.role).join(' atau ')}.`,
+        );
+      }
+      // Hiring somebody makes their customer account the staff login, so HR could hire any customer and then
+      // take the account by moving its number. One that has a history is a super admin's to move.
+      if (changes.grantedBy !== Role.SUPER_ADMIN && !(await this.footprint?.isUnused(customer.id))) {
+        throw new ForbiddenException(
+          'Akun ini juga pernah dipakai sebagai pelanggan (punya pesanan, langganan, atau poin). Nomornya hanya bisa diganti Super Admin.',
+        );
+      }
+      customer = await this.moveLogin(customer, phone, changes);
     }
-    if (changes.fullName !== undefined) {
-      customer.updateProfile(changes.fullName, undefined);
+    if (changes.fullName === undefined) return toPublicCustomer(customer);
+    customer.updateProfile(changes.fullName, undefined);
+    return toPublicCustomer(await this.customers.save(customer));
+  }
+
+  /**
+   * F-002: the way back for a customer whose old number is dead (owner decision 28 Dec 2026). They cannot
+   * get a code there and customers have no authenticator, so a super admin who has checked who they are
+   * moves the number. Staff are not moved here: HR does that, and its record has to follow.
+   *
+   * The actor is read from the database for the reason given at `changeStaffRole`.
+   */
+  async correctCustomerPhone(
+    customerId: string,
+    changes: { phone: string; seenPhone: string; closeUnusedCustomer?: boolean },
+    actorId: string,
+  ): Promise<PublicCustomer> {
+    const actor = await this.customers.findById(actorId);
+    if (actor?.role !== Role.SUPER_ADMIN || actor.status !== CustomerStatus.ACTIVE) {
+      throw new ForbiddenException('Hanya super admin aktif yang boleh mengganti nomor pelanggan.');
     }
-    const saved = await this.customers.save(customer);
-    // F-003: HR moves a number when the phone is lost or the record was wrong. Either way, whoever
-    // holds a session opened with the old number must prove the new one, as after the person's own
-    // number change and after a suspension.
-    if (phoneMoved) await this.sessions.revokeAll(customerId);
-    return toPublicCustomer(saved);
+    const customer = await this.customers.findById(customerId);
+    if (!customer || customer.status === CustomerStatus.DELETED) {
+      throw new CustomerNotFoundError();
+    }
+    if (customer.role !== Role.CUSTOMER) {
+      throw new BadRequestException('Ini akun karyawan. Nomornya diganti lewat data karyawan di HR.');
+    }
+    // What was confirmed on the screen names both numbers, so it has to be about this one.
+    if (customer.phone !== changes.seenPhone) throw AccountService.phoneMovedMeanwhile();
+    const phone = PhoneNumber.create(changes.phone).value;
+    if (phone === customer.phone) throw new PhoneUnchangedError();
+    return toPublicCustomer(await this.moveLogin(customer, phone, { ...changes, actorId }));
+  }
+
+  /** Not a 409: hr-service reads that as "the number is taken". */
+  private static phoneMovedMeanwhile(): BadRequestException {
+    return new BadRequestException('Nomor akun ini baru saja diganti di tempat lain. Muat ulang dulu.');
+  }
+
+  /**
+   * Move an account to another number on somebody else's word, already checked by the caller.
+   *
+   * F-003: the phone is lost or the record was wrong. Either way, whoever holds a session opened with
+   * the old number must prove the new one, as after the person's own change and after a suspension.
+   */
+  private async moveLogin(
+    customer: Customer,
+    phone: string,
+    by: { actorId?: string; closeUnusedCustomer?: boolean },
+  ): Promise<Customer> {
+    const owner = await this.customers.findByPhone(phone);
+    if (owner && owner.id !== customer.id) {
+      await this.closeUnusedCustomer(owner, customer.id, by.closeUnusedCustomer === true);
+    }
+    const from = OtpService.maskPhone(customer.phone);
+    const to = OtpService.maskPhone(phone);
+    const moved = await this.customers.movePhone(customer.id, customer.phone, phone);
+    if (!moved) throw AccountService.phoneMovedMeanwhile();
+    await this.sessions.revokeAll(customer.id);
+    await this.audit.record({
+      customerId: customer.id,
+      action: AuditAction.PHONE_CHANGED,
+      success: true,
+      ipAddress: null,
+      userAgent: null,
+      metadata: { from, to, proof: 'none', by: by.actorId ?? null },
+    });
+    // The person it happens to hears of it, in case it was not them who asked. An outage undoes nothing.
+    await this.notifications
+      ?.sendPhoneChanged(customer.phone, to, moved.fullName ?? 'Pelanggan', moved.id)
+      .catch(() => undefined);
+    return moved;
   }
 
   /**

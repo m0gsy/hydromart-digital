@@ -26,8 +26,13 @@ export interface CustomerRepository {
   findByEmail(email: string): Promise<Customer | null>;
   findByGoogleSub(googleSub: string): Promise<Customer | null>;
   create(data: CreateCustomerData): Promise<Customer>;
-  /** Persist mutations made to an existing aggregate. */
+  /** Persist mutations made to an existing aggregate, except the phone: see `movePhone`. */
   save(customer: Customer): Promise<Customer>;
+  /**
+   * Move the login identity from one number to another, and write nothing else. Null when the account no
+   * longer has the number `from`, or is deleted: somebody else changed it since it was read.
+   */
+  movePhone(id: string, from: string, to: string): Promise<Customer | null>;
   /**
    * Staff directory (PRD Module 7): non-customer accounts, newest first, paginated.
    * Excludes DELETED accounts; filters to one role when given.

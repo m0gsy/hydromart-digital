@@ -28,6 +28,7 @@ import {
   OtpIssueOutcome,
   OtpTokenRecord,
   OtpTokenRepository,
+  PHONE_CHANGE_DAILY_PER_TARGET,
 } from '../../src/application/ports/otp-token.repository';
 import {
   CreateRefreshTokenData,
@@ -180,8 +181,16 @@ export class InMemoryCustomerRepository implements CustomerRepository {
     this.rows.set(customer.id, customer.toProps());
     return customer;
   }
+  async movePhone(id: string, from: string, to: string): Promise<Customer | null> {
+    const props = this.rows.get(id);
+    if (props?.phone !== from || props.status === CustomerStatus.DELETED) return null;
+    this.rows.set(id, { ...props, phone: to });
+    return this.findById(id);
+  }
   async save(customer: Customer): Promise<Customer> {
-    this.rows.set(customer.id, customer.toProps());
+    // Not the phone of an account that exists: only `movePhone` writes that.
+    const props = customer.toProps();
+    this.rows.set(customer.id, { ...props, phone: this.rows.get(customer.id)?.phone ?? props.phone });
     return customer;
   }
   async listStaff(
@@ -310,6 +319,16 @@ export class InMemoryOtpTokenRepository implements OtpTokenRepository {
     // ones asked for from this address. At the per-number cap, only an address the customer has a
     // session from in the last 30 days is let past it.
     const since = now.getTime() - 24 * 60 * 60 * 1000;
+    // F-002: per number moved to, and no known-address exception below.
+    if (data.purpose === OtpPurpose.PHONE_CHANGE && data.targetPhone) {
+      const toTarget = this.rows.filter(
+        (r) =>
+          r.purpose === data.purpose && r.targetPhone === data.targetPhone && r.createdAt.getTime() > since,
+      );
+      if (toTarget.length >= PHONE_CHANGE_DAILY_PER_TARGET) return { dailyLimitReached: true };
+    }
+    const phoneChange =
+      data.purpose === OtpPurpose.PHONE_CHANGE || data.purpose === OtpPurpose.PHONE_CHANGE_OLD;
     const today = this.rows.filter(
       (r) => r.customerId === data.customerId && r.createdAt.getTime() > since,
     );
@@ -317,6 +336,7 @@ export class InMemoryOtpTokenRepository implements OtpTokenRepository {
       const knownSince = now.getTime() - 30 * 24 * 60 * 60 * 1000;
       const known = this.sessions?.rows.some(
         (s) =>
+          !phoneChange &&
           s.customerId === data.customerId &&
           !!data.requestIp &&
           s.ipAddress === data.requestIp &&
@@ -340,6 +360,11 @@ export class InMemoryOtpTokenRepository implements OtpTokenRepository {
       .filter((r) => r.customerId === customerId && r.purpose === purpose && !r.consumedAt)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     return active[0] ? { ...active[0] } : null;
+  }
+  async attemptsSince(customerId: string, purpose: OtpPurpose, since: Date): Promise<number> {
+    return this.rows
+      .filter((r) => r.customerId === customerId && r.purpose === purpose && r.createdAt > since)
+      .reduce((sum, r) => sum + r.attempts, 0);
   }
   async claimAttempt(id: string, maxAttempts: number): Promise<boolean> {
     const row = this.rows.find((r) => r.id === id && !r.consumedAt && r.attempts < maxAttempts);

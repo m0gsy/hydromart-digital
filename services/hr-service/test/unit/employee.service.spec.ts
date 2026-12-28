@@ -594,6 +594,20 @@ describe('EmployeeService (M1)', () => {
     expect(identity.roleCalls).toEqual([]);
   });
 
+  it('takes over a login number its owner changed, without calling auth-service back (F-002)', async () => {
+    const { repo, identity, svc } = make();
+    const authSubjectId = '11111111-1111-4111-8111-111111111111';
+    await svc.create(hr, { ...baseInput, authSubjectId });
+    identity.profileCalls.length = 0;
+
+    await expect(svc.setPhoneInternal(authSubjectId, '+6281300000001')).resolves.toEqual({ updated: true });
+    expect(repo.rows[0]?.phone).toBe('+6281300000001');
+    expect(identity.profileCalls).toEqual([]);
+
+    await expect(svc.setPhoneInternal(authSubjectId, '+6281300000001')).resolves.toEqual({ updated: false });
+    await expect(svc.setPhoneInternal('22222222-2222-4222-8222-222222222222', '+6281300000002')).resolves.toEqual({ updated: false });
+  });
+
   it('reports nothing changed for the same depot, and for an account it does not know', async () => {
     const { repo, svc } = make();
     await svc.create(hr, {
@@ -680,13 +694,18 @@ describe('EmployeeService (M1)', () => {
     it('pushes only the fields that actually changed', async () => {
       const { svc, identity, id } = await accounted();
 
-      await svc.update(hr, id, { fullName: 'Budi Santoso', phone: baseInput.phone });
+      const asker = { ...hr, sub: '99999999-9999-4999-8999-999999999999' };
+      await svc.update(asker, id, { fullName: 'Budi Santoso', phone: baseInput.phone });
 
       expect(identity.profileCalls).toEqual([
         {
           customerId: '11111111-1111-4111-8111-111111111111',
           fullName: 'Budi Santoso',
           phone: undefined,
+          closeUnusedCustomer: undefined,
+          // F-002: auth-service decides by these whose number this person may move.
+          actorId: asker.sub,
+          grantedBy: 'HR',
         },
       ]);
     });
@@ -708,6 +727,20 @@ describe('EmployeeService (M1)', () => {
 
       await expect(svc.update(hr, id, { phone: '08129999' })).rejects.toThrow(/sudah dipakai/);
       expect(repo.rows[0]?.phone).toBe(baseInput.phone);
+    });
+
+    // One form can move the depot and correct the number. The number is what gets refused, and by then the
+    // login must not be at the new depot while HR still shows the old one.
+    it('leaves the depot and jabatan of the login alone when the number is refused', async () => {
+      const { svc, identity, repo, id } = await accounted();
+      identity.roleCalls.length = 0;
+      identity.updateStaffProfile = async () => {
+        throw new BadRequestException('Nomor HP ini sudah dipakai akun lain');
+      };
+
+      await expect(svc.update(hr, id, { phone: '08129999', depotId: DEPOT_B })).rejects.toThrow(/sudah dipakai/);
+      expect(identity.roleCalls).toEqual([]);
+      expect(repo.rows[0]?.depotId).toBe(baseInput.depotId);
     });
 
     // The second save, after HR confirmed closing a never-used customer account on the number.

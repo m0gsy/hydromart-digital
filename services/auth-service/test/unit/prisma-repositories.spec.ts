@@ -105,6 +105,36 @@ describe('CustomerPrismaRepository', () => {
         data: expect.objectContaining({ status: 'ACTIVE' }),
       }),
     );
+    // F-002: a profile edit that read the row before the number moved must not put the old one back.
+    expect(model.update.mock.calls[0]![0].data).not.toHaveProperty('phone');
+  });
+});
+
+// F-002: the number and nothing else, and only while the account still has the one that was read.
+describe('CustomerPrismaRepository.movePhone', () => {
+  const given = (count: number | Error) => {
+    const customer = {
+      updateMany: jest.fn(async () => {
+        if (count instanceof Error) throw count;
+        return { count };
+      }),
+      findUnique: jest.fn().mockResolvedValue({ ...customerRow(), phone: '+6281300000001' }),
+    };
+    return { customer, repo: new CustomerPrismaRepository({ customer } as unknown as PrismaService) };
+  };
+
+  it('writes one column, on the account as it was read', async () => {
+    const { customer, repo } = given(1);
+    await expect(repo.movePhone('cust-1', '+6281234567890', '+6281300000001')).resolves.toMatchObject({ phone: '+6281300000001' });
+    expect(customer.updateMany).toHaveBeenCalledWith({
+      where: { id: 'cust-1', phone: '+6281234567890', status: { not: 'DELETED' } },
+      data: { phone: '+6281300000001' },
+    });
+  });
+
+  it('answers null when that is no longer its number, and passes a failure on', async () => {
+    await expect(given(0).repo.movePhone('cust-1', 'a', 'b')).resolves.toBeNull();
+    await expect(given(new Error('down')).repo.movePhone('cust-1', 'a', 'b')).rejects.toThrow('down');
   });
 });
 
@@ -346,6 +376,13 @@ describe('OtpTokenPrismaRepository', () => {
         expect(model.create).not.toHaveBeenCalled();
       });
 
+      // F-002: a stolen session makes any address known, by refreshing its token there.
+      it.each([OtpPurpose.PHONE_CHANGE, OtpPurpose.PHONE_CHANGE_OLD])('has no exception for %s', async (purpose) => {
+        given([signIn()]);
+        await expect(locked.issueExclusive({ ...owner, purpose }, 60, now, 30, 10)).resolves.toEqual({ dailyLimitReached: true });
+        expect(refreshModel.findFirst).not.toHaveBeenCalled();
+      });
+
       it('does not read the refresh tokens while the per-number cap has room', async () => {
         given([signIn()]);
         model.count.mockImplementation(async ({ where }: { where: { requestIp?: string } }) =>
@@ -354,6 +391,43 @@ describe('OtpTokenPrismaRepository', () => {
         expect('token' in (await locked.issueExclusive(owner, 60, now, 30, 10))).toBe(true);
         expect(refreshModel.findFirst).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  it('counts the codes sent to a number somebody wants to move to, over all accounts (F-002)', async () => {
+    const tx = { $executeRaw: jest.fn(), otpToken: model };
+    const locked = new OtpTokenPrismaRepository({
+      $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx),
+    } as unknown as PrismaService);
+    const now = new Date('2026-10-30T10:00:00Z');
+    const since = new Date('2026-10-29T10:00:00Z');
+    const data = { customerId: 'cust-1', purpose: OtpPurpose.PHONE_CHANGE, codeHash: 'h', targetPhone: '+62812', expiresAt: now };
+    model.count.mockResolvedValueOnce(5);
+    await expect(locked.issueExclusive(data, 60, now, 30, 10)).resolves.toEqual({ dailyLimitReached: true });
+    expect(model.count).toHaveBeenCalledWith({
+      where: { targetPhone: '+62812', purpose: 'PHONE_CHANGE', expiresAt: { gt: since }, createdAt: { gt: since } },
+    });
+    expect(model.create).not.toHaveBeenCalled();
+
+    model.count.mockResolvedValueOnce(4).mockResolvedValueOnce(0);
+    model.findFirst.mockResolvedValue(null);
+    model.create.mockResolvedValue(otpRow);
+    expect('token' in (await locked.issueExclusive(data, 60, now, 30, 10))).toBe(true);
+    // Counted under a lock of the number itself: the other one is per account.
+    expect(tx.$executeRaw.mock.calls.map(([, name]) => name)).toEqual([
+      'otp:cust-1', 'otp-target:+62812', 'otp:cust-1', 'otp-target:+62812',
+    ]);
+  });
+
+  it('adds up the guesses at one purpose since a moment (F-002)', async () => {
+    const aggregate = jest.fn().mockResolvedValueOnce({ _sum: { attempts: 7 } }).mockResolvedValueOnce({ _sum: { attempts: null } });
+    const counting = new OtpTokenPrismaRepository({ otpToken: { aggregate } } as unknown as PrismaService);
+    const since = new Date('2026-10-29T10:00:00Z');
+    await expect(counting.attemptsSince('cust-1', OtpPurpose.PHONE_CHANGE, since)).resolves.toBe(7);
+    await expect(counting.attemptsSince('cust-1', OtpPurpose.PHONE_CHANGE, since)).resolves.toBe(0);
+    expect(aggregate).toHaveBeenCalledWith({
+      where: { customerId: 'cust-1', purpose: 'PHONE_CHANGE', createdAt: { gt: since } },
+      _sum: { attempts: true },
     });
   });
 

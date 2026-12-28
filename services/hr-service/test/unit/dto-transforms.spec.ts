@@ -159,6 +159,13 @@ describe('nested announcement targets', () => {
  * date is paid for no days at all, because payroll clamps the period to joinDate..exitDate.
  * The validator has to let the null through while still rejecting nonsense.
  */
+// F-002: linked to somebody else's login, the next edit of the phone moved that login.
+it('takes no login to link in an employee edit', async () => {
+  const dto = plainToInstance(UpdateEmployeeDto, { authSubjectId: '11111111-1111-4111-8111-111111111111' });
+  const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
+  expect(errors.map((e) => e.property)).toEqual(['authSubjectId']);
+});
+
 describe('UpdateEmployeeDto.exitDate', () => {
   it('accepts an explicit null', async () => {
     const dto = plainToInstance(UpdateEmployeeDto, { exitDate: null });
