@@ -1273,7 +1273,7 @@ describe('OrderService', () => {
       await complete();
       const row = orders.outbox!.rows.find((r) => r.topic === 'FRANCHISE_REVENUE')!;
       expect(row.status).toBe('PENDING');
-      franchiseRevenue.nextResult = { commissionPct: 15 };
+      franchiseRevenue.nextResult = { commissionPct: 15, schemeSet: true };
       await outbox.processDue(new Date(Date.now() + 60 * 60 * 1000));
       expect(row.status).toBe('DONE');
     });
@@ -5751,7 +5751,7 @@ describe('OrderService franchise revenue on completion', () => {
   it('alerts when a franchise depot books a 0% commission, because nothing else would show it', async () => {
     const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
     const { service, order, revenue } = await build(true);
-    revenue.nextResult = { commissionPct: 0 };
+    revenue.nextResult = { commissionPct: 0, schemeSet: false };
 
     await complete(service, order.id);
 
@@ -5771,7 +5771,7 @@ describe('OrderService franchise revenue on completion', () => {
     const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
     const { service, order, revenue, depots, another } = await build(true, 'WARALABA');
     depots.depots = [{ ...depot, name: 'Depot Jatiwaringin' }];
-    revenue.nextResult = { commissionPct: 0 };
+    revenue.nextResult = { commissionPct: 0, schemeSet: false };
 
     await complete(service, order.id);
     const second = await another();
@@ -5792,7 +5792,7 @@ describe('OrderService franchise revenue on completion', () => {
   it('stays once per depot per day across a restart', async () => {
     const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
     const { service, order, revenue, another, orders, restart } = await build(true, 'WARALABA');
-    revenue.nextResult = { commissionPct: 0 };
+    revenue.nextResult = { commissionPct: 0, schemeSet: false };
 
     await complete(service, order.id);
     const second = await another();
@@ -5810,7 +5810,7 @@ describe('OrderService franchise revenue on completion', () => {
   it('still alerts, and books the revenue once, when the once-a-day question goes unanswered', async () => {
     const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
     const { service, order, revenue, orders } = await build(true, 'WARALABA');
-    revenue.nextResult = { commissionPct: 0 };
+    revenue.nextResult = { commissionPct: 0, schemeSet: false };
     jest.spyOn(orders, 'completedEarlier').mockRejectedValue(new Error('db down'));
 
     await complete(service, order.id);
@@ -5820,10 +5820,21 @@ describe('OrderService franchise revenue on completion', () => {
     alerted.mockRestore();
   });
 
+  // A new franchise can run at 0% until its agreement names a number.
+  it('says nothing when HQ entered 0% on purpose', async () => {
+    const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
+    const { service, order, revenue } = await build(true, 'WARALABA');
+    revenue.nextResult = { commissionPct: 0, schemeSet: true };
+    await complete(service, order.id);
+    expect(revenue.posted).toHaveLength(1);
+    expect(alerted).not.toHaveBeenCalled();
+    alerted.mockRestore();
+  });
+
   it('says nothing when the franchise commission is a real rate', async () => {
     const alerted = jest.spyOn(alerter, 'alertServerError').mockImplementation(() => undefined);
     const { service, order, revenue } = await build(true);
-    revenue.nextResult = { commissionPct: 15 };
+    revenue.nextResult = { commissionPct: 15, schemeSet: true };
     await complete(service, order.id);
     expect(alerted).not.toHaveBeenCalled();
     alerted.mockRestore();

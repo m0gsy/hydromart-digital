@@ -9,6 +9,13 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { metadata as deleteAccountMeta } from '@/app/hapus-akun/layout';
+import { metadata as helpMeta } from '@/app/help/layout';
+import { metadata as privacyMeta } from '@/app/kebijakan-privasi/layout';
+import { metadata as productDetailMeta } from '@/app/products/detail/layout';
+import { metadata as productsMeta } from '@/app/products/layout';
+import { metadata as termsMeta } from '@/app/syarat-ketentuan/layout';
+
 // next.config.mjs ships no .d.ts, so its shape is declared here — the same pattern
 // test/security-headers.test.ts uses for the same file.
 type HeaderEntry = { key: string; value: string };
@@ -63,6 +70,19 @@ describe('X-Robots-Tag', () => {
     }
   });
 
+  /*
+   * The sign-in doors are the shop's own pages, so they stay out of robots.txt: a crawler that
+   * may not fetch a page never reads the header that tells it to drop the page.
+   */
+  it.each(['login', 'register'])('keeps /%s out of the results, by header alone', async (path) => {
+    const rules = await nextConfig.headers!();
+    const rule = rules.find((r) => r.source === '/:path(login|register)');
+    expect(rule?.source).toContain(path);
+    expect(rule?.headers).toEqual([{ key: 'X-Robots-Tag', value: 'noindex' }]);
+    const robots = readFileSync(join(process.cwd(), 'public/robots.txt'), 'utf8');
+    expect(robots).not.toMatch(new RegExp(`^Disallow: /${path}$`, 'm'));
+  });
+
   // The security headers it sits next to must survive the edit.
   it('keeps the site-wide security headers', async () => {
     const rules = await nextConfig.headers!();
@@ -97,5 +117,37 @@ describe('shared links', () => {
   it('declares an Open Graph card with an image', () => {
     expect(layout()).toMatch(/openGraph:\s*\{/);
     expect(layout()).toMatch(/images:\s*\['\/icon-512\.png'\]/);
+  });
+});
+
+/*
+ * Measured 28 Dec 2026: every page of the shop had the home page's title and description and
+ * none named its own address, so Google listed five of them as the same page.
+ */
+describe('search titles', () => {
+  const PUBLIC = {
+    '/products': productsMeta,
+    '/help': helpMeta,
+    '/syarat-ketentuan': termsMeta,
+    '/kebijakan-privasi': privacyMeta,
+    '/hapus-akun': deleteAccountMeta,
+  };
+
+  it('gives each public page a title and description of its own', () => {
+    const all = Object.values(PUBLIC);
+    for (const m of all) {
+      expect(m.title).toBeTruthy();
+      expect(m.description).toBeTruthy();
+      // A page that sets `alternates` replaces the root's self-canonical.
+      expect(m.alternates).toBeUndefined();
+    }
+    expect(new Set(all.map((m) => m.title)).size).toBe(all.length);
+    expect(new Set(all.map((m) => m.description)).size).toBe(all.length);
+  });
+
+  it('lets each page name its own address, except the one that serves every product', () => {
+    const root = readFileSync(join(process.cwd(), 'src/app/layout.tsx'), 'utf8');
+    expect(root).toMatch(/alternates:\s*\{\s*canonical:\s*'\.\/'\s*\}/);
+    expect(productDetailMeta.alternates).toEqual({ canonical: null });
   });
 });

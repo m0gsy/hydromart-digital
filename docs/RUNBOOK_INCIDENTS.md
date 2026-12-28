@@ -162,7 +162,7 @@ plafonnya terlalu rendah untuk beban baru. Naikkan plafon hanya setelah memastik
 
 ## NoOrdersCreated
 
-Menyala bila dua jam berturut-turut antara 11:00–20:00 WIB tidak ada satu pun `POST /orders/checkout`
+Menyala bila lima jam berturut-turut, diperiksa 12:00–20:00 WIB, tidak ada satu pun `POST /orders/checkout`
 atau `/orders/walk-in`. **Semua service bisa sehat dan bisnis tetap berhenti.**
 
 1. **Apakah depotnya memang tutup?** (hari libur di `holidays`, jam operasional kosong.) Kalau ya, ini bukan insiden.

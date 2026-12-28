@@ -46,7 +46,11 @@ const jakarta = localFont({
 export const metadata: Metadata = {
   // i18n-ok: static route metadata, resolved on the server before any locale exists —
   // the choice is stored in localStorage. Indonesian is the primary market's default.
-  title: 'Hydromart — Pesan air minum',
+  // A page with a layout.tsx of its own puts its name in the template; the rest keep the default.
+  title: { default: 'Hydromart — Pesan air minum', template: '%s | Hydromart' },
+  // Each page names its own address as the one to index: Next resolves './' against the page
+  // being rendered, so /products?search=botol points at /products.
+  alternates: { canonical: './' },
   // i18n-ok: same reason as the title above.
   description: 'Pesan galon isi ulang dan air kemasan dari depot HYDROMART terdekat, diantar ke rumahmu.',
   // A static file rather than the app/manifest.ts convention: that convention is a
@@ -85,7 +89,7 @@ export const metadata: Metadata = {
 
 /**
  * What a search engine reads to tie this site to the brand: its name, its logo, and the franchise
- * site and Instagram account that belong to the same company.
+ * site, social accounts and Play listing that belong to the same company.
  */
 const BRAND_DATA = JSON.stringify({
   '@context': 'https://schema.org',
@@ -96,7 +100,13 @@ const BRAND_DATA = JSON.stringify({
       name: 'HYDROMART',
       url: 'https://hydromart-digital.com/',
       logo: 'https://hydromart-digital.com/icon-512.png',
-      sameAs: ['https://depothydromart.id/', 'https://www.instagram.com/hydromart.id/'],
+      sameAs: [
+        'https://depothydromart.id/',
+        'https://www.instagram.com/hydromart.id/',
+        'https://www.facebook.com/depothydromart/',
+        'https://www.tiktok.com/@depothydromart',
+        'https://play.google.com/store/apps/details?id=id.hydromart.app',
+      ],
     },
     {
       '@type': 'WebSite',
