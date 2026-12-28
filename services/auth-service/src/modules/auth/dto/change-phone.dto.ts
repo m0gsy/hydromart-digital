@@ -48,6 +48,11 @@ export class ConfirmPhoneChangeDto {
 
 /** F-002: a super admin moving a customer whose old number is dead. */
 export class CorrectCustomerPhoneDto extends RequestPhoneChangeDto {
+  @ApiProperty({ example: '+6281234567890', description: 'The number the screen showed. Refused when the account has another one by now.' })
+  @IsString()
+  @MaxLength(20)
+  seenPhone!: string;
+
   @ApiPropertyOptional({
     description: 'The new number is held by a customer account that was never used: close that one. Without it, 409 AUTH_PHONE_UNUSED_CUSTOMER.',
   })

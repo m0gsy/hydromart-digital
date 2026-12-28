@@ -98,7 +98,7 @@ export class RoleEscalationError extends DomainError {
   readonly code = 'AUTH_ROLE_ESCALATION';
   readonly status = HTTP.FORBIDDEN;
   constructor(role: string) {
-    super(`Peran ${role} hanya boleh diberikan oleh ${grantorsFor(role).join(' atau ')}.`);
+    super(`Peran ${role} hanya boleh diberikan atau dicabut oleh ${grantorsFor(role).join(' atau ')}.`);
   }
 }
 

@@ -105,6 +105,8 @@ describe('CustomerPrismaRepository', () => {
         data: expect.objectContaining({ status: 'ACTIVE' }),
       }),
     );
+    // F-002: a profile edit that read the row before the number moved must not put the old one back.
+    expect(model.update.mock.calls[0]![0].data).not.toHaveProperty('phone');
   });
 });
 
@@ -411,6 +413,10 @@ describe('OtpTokenPrismaRepository', () => {
     model.findFirst.mockResolvedValue(null);
     model.create.mockResolvedValue(otpRow);
     expect('token' in (await locked.issueExclusive(data, 60, now, 30, 10))).toBe(true);
+    // Counted under a lock of the number itself: the other one is per account.
+    expect(tx.$executeRaw.mock.calls.map(([, name]) => name)).toEqual([
+      'otp:cust-1', 'otp-target:+62812', 'otp:cust-1', 'otp-target:+62812',
+    ]);
   });
 
   it('adds up the guesses at one purpose since a moment (F-002)', async () => {

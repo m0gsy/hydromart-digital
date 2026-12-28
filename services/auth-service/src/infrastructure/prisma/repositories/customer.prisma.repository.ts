@@ -218,9 +218,8 @@ export class CustomerPrismaRepository implements CustomerRepository {
       const row = await this.prisma.customer.update({
         where: { id: props.id },
         data: {
-          // Written since HR became the owner of an employee's contact details: without it
-          // `changePhone` was a no-op that reported success.
-          phone: props.phone,
+          // Not the phone: `movePhone` alone writes it. A profile edit that read the row before the
+          // number moved would put the old one back (F-002).
           email: props.email,
           fullName: props.fullName,
           role: toPrismaRole(props.role),

@@ -39,7 +39,8 @@ export interface PhoneChangeChallenge extends OtpChallengeResult {
 /**
  * How often one account may type codes for a phone change in a day. A request makes new codes with five
  * guesses each, so without this a stolen session has a fresh five every minute, and as many wrong
- * authenticator codes to keep the owner's locked with.
+ * authenticator codes to keep the owner's locked with. Counted on the new number's codes: every attempt
+ * types one of those, whatever comes with it.
  */
 const DAILY_ATTEMPTS = 10;
 
@@ -116,10 +117,7 @@ export class PhoneChangeService {
     if (this.otp.isReviewerNumber(customer.phone)) {
       throw new ForbiddenException('Nomor akun contoh tidak bisa diganti.');
     }
-    // Counted on the new number's codes: every attempt types one of those, whatever comes with it.
-    if ((await this.otp.attemptsToday(customer.id, OtpPurpose.PHONE_CHANGE)) >= DAILY_ATTEMPTS) {
-      throw new OtpDailyLimitError();
-    }
+    await this.assertAttemptsLeft(customer.id);
     // Whether the number is somebody's is not said here (F-022): the caller has not shown it is
     // theirs, and the answer would tell any signed-in customer which numbers are customers. The code
     // goes out either way, under the same limits, and `confirm` refuses a number that is taken.
@@ -178,6 +176,7 @@ export class PhoneChangeService {
     }
     let target = pending.targetPhone;
     if (!proof.oldCode && !proof.appCode) throw new PhoneChangeProofRequiredError();
+    await this.assertAttemptsLeft(customerId);
 
     try {
       // Both are looked at before either is spent, so a typo in one leaves the other usable. It does cost
@@ -250,6 +249,11 @@ export class PhoneChangeService {
     }
 
     return toPublicCustomer(saved);
+  }
+
+  private async assertAttemptsLeft(customerId: string): Promise<void> {
+    const typed = await this.otp.attemptsToday(customerId, OtpPurpose.PHONE_CHANGE);
+    if (typed >= DAILY_ATTEMPTS) throw new OtpDailyLimitError();
   }
 
   private async checkOldCode(customer: Customer, code: string): Promise<OtpTokenRecord> {

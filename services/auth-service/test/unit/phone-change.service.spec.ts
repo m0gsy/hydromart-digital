@@ -218,6 +218,10 @@ describe('PhoneChangeService', () => {
         clock.advance(61);
       }
       const sent = delivery.sent.length;
+      // A code asked for before the tenth guess is no way past it either.
+      await otpTokens.create({ customerId, purpose: OtpPurpose.PHONE_CHANGE, codeHash: 'hashed:111111', targetPhone: NEW, expiresAt: new Date(clock.now().getTime() + 60_000) });
+      await expect(service.confirm(customerId, { code: '111111', appCode: '222222' }, ctx)).rejects.toBeInstanceOf(OtpDailyLimitError);
+      expect(totp.proveForPhoneChange).not.toHaveBeenCalled();
       await expect(service.request(customerId, NEW, ctx)).rejects.toBeInstanceOf(OtpDailyLimitError);
       expect(delivery.sent).toHaveLength(sent);
 

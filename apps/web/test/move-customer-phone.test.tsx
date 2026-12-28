@@ -83,7 +83,7 @@ describe('moving a customer to another number', () => {
 
     await agree(asked, 'Ganti nomor');
     await waitFor(() => expect(get.mock.calls.some(([u]) => String(u).endsWith(encodeURIComponent(NEW)))).toBe(true));
-    expect(patch).toHaveBeenCalledWith('/auth/api/v1/auth/customers/c-1/phone', { phone: NEW, closeUnusedCustomer: undefined }, true);
+    expect(patch).toHaveBeenCalledWith('/auth/api/v1/auth/customers/c-1/phone', { phone: NEW, seenPhone: OLD, closeUnusedCustomer: undefined }, true);
   });
 
   it('asks again, naming the account, before it closes an unused one', async () => {
@@ -95,7 +95,7 @@ describe('moving a customer to another number', () => {
     await screen.findByText(asked);
     expect(patch).toHaveBeenCalledTimes(1);
     await agree(asked, 'Tutup dan pindahkan');
-    await waitFor(() => expect(patch).toHaveBeenLastCalledWith(expect.any(String), { phone: NEW, closeUnusedCustomer: true }, true));
+    await waitFor(() => expect(patch).toHaveBeenLastCalledWith(expect.any(String), { phone: NEW, seenPhone: OLD, closeUnusedCustomer: true }, true));
   });
 
   it('says why a number in use cannot be taken', async () => {

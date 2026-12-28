@@ -25,10 +25,11 @@ export function MoveCustomerPhone({ customer, onMoved }: { customer: Customer; o
   const [error, setError] = useState<string | null>(null);
   const name = customer.fullName || customer.phone;
 
+  // stale-write-ok: `seenPhone` is the version here. The server refuses once the account has another number.
   const move = (closeUnusedCustomer?: true) =>
     api.patch<Customer>(
       endpoints.auth.moveCustomerPhone(customer.id),
-      { phone: phone.trim(), closeUnusedCustomer },
+      { phone: phone.trim(), seenPhone: customer.phone, closeUnusedCustomer },
       true,
     );
 

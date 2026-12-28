@@ -96,8 +96,10 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
       // code already on the customer's phone valid.
       const since = new Date(now.getTime() - DAY_MS);
       // F-002: see the port. `expiresAt` is never earlier than `createdAt`, and it is the one with an index.
-      // ponytail: not under the lock, which is per account; two accounts in the same instant can go one over.
+      // Its own lock, because the one above is per account and this counts over all of them. Always taken
+      // second, so two requests never wait for each other.
       if (data.purpose === OtpPurpose.PHONE_CHANGE && data.targetPhone) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`otp-target:${data.targetPhone}`}, 0))`;
         const toTarget = await tx.otpToken.count({
           where: { targetPhone: data.targetPhone, purpose, expiresAt: { gt: since }, createdAt: { gt: since } },
         });

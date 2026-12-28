@@ -459,6 +459,7 @@ export class AccountService {
     const existing = await this.customers.findByPhone(phone);
     if (existing) {
       const wasCustomer = existing.role === Role.CUSTOMER;
+      AccountService.assertMayTakeRole(existing.role, role, grantedBy);
       await this.assertNoOpenErasure(existing);
       existing.promoteToStaff(role, depotId);
       if (fullName !== undefined && fullName !== null && fullName !== '') {
@@ -680,6 +681,7 @@ export class AccountService {
     if (customer.role !== (role as unknown) && !canGrantRole(grantedBy, role)) {
       throw new RoleEscalationError(role);
     }
+    AccountService.assertMayTakeRole(customer.role, role, grantedBy);
     const depot = depotId === undefined ? customer.assignedDepotId : depotId;
     if (isDepotLocked(role as unknown as PlatformRole) && (depot ?? '') === '') {
       throw new StaffDepotRequiredError();
@@ -695,6 +697,17 @@ export class AccountService {
     // Same reason as in `inviteStaffDetailed`: a customer session outlives the promotion.
     if (wasCustomer) await this.sessions.revokeAll(saved.id);
     return toPublicCustomer(saved);
+  }
+
+  /**
+   * F-002: a role is taken away by those who may hand it out. Inviting a super admin's number as depot
+   * staff, or editing their jabatan, turned the account into one whose number HR may move, and with the
+   * number the account. It also ended the super admin.
+   */
+  private static assertMayTakeRole(current: Role, next: Role, grantedBy?: string): void {
+    if (current !== Role.CUSTOMER && current !== next && !canGrantRole(grantedBy, current)) {
+      throw new RoleEscalationError(current);
+    }
   }
 
   /**
@@ -866,6 +879,13 @@ export class AccountService {
           `Nomor login peran ${customer.role} hanya bisa diganti ${grantorsFor(customer.role).join(' atau ')}.`,
         );
       }
+      // Hiring somebody makes their customer account the staff login, so HR could hire any customer and then
+      // take the account by moving its number. One that has a history is a super admin's to move.
+      if (changes.grantedBy !== Role.SUPER_ADMIN && !(await this.footprint?.isUnused(customer.id))) {
+        throw new ForbiddenException(
+          'Akun ini juga pernah dipakai sebagai pelanggan (punya pesanan, langganan, atau poin). Nomornya hanya bisa diganti Super Admin.',
+        );
+      }
       customer = await this.moveLogin(customer, phone, changes);
     }
     if (changes.fullName === undefined) return toPublicCustomer(customer);
@@ -882,7 +902,7 @@ export class AccountService {
    */
   async correctCustomerPhone(
     customerId: string,
-    changes: { phone: string; closeUnusedCustomer?: boolean },
+    changes: { phone: string; seenPhone: string; closeUnusedCustomer?: boolean },
     actorId: string,
   ): Promise<PublicCustomer> {
     const actor = await this.customers.findById(actorId);
@@ -896,9 +916,16 @@ export class AccountService {
     if (customer.role !== Role.CUSTOMER) {
       throw new BadRequestException('Ini akun karyawan. Nomornya diganti lewat data karyawan di HR.');
     }
+    // What was confirmed on the screen names both numbers, so it has to be about this one.
+    if (customer.phone !== changes.seenPhone) throw AccountService.phoneMovedMeanwhile();
     const phone = PhoneNumber.create(changes.phone).value;
     if (phone === customer.phone) throw new PhoneUnchangedError();
     return toPublicCustomer(await this.moveLogin(customer, phone, { ...changes, actorId }));
+  }
+
+  /** Not a 409: hr-service reads that as "the number is taken". */
+  private static phoneMovedMeanwhile(): BadRequestException {
+    return new BadRequestException('Nomor akun ini baru saja diganti di tempat lain. Muat ulang dulu.');
   }
 
   /**
@@ -919,10 +946,7 @@ export class AccountService {
     const from = OtpService.maskPhone(customer.phone);
     const to = OtpService.maskPhone(phone);
     const moved = await this.customers.movePhone(customer.id, customer.phone, phone);
-    if (!moved) {
-      // Not a 409: hr-service reads that as "the number is taken".
-      throw new BadRequestException('Nomor akun ini baru saja diganti di tempat lain. Muat ulang dulu.');
-    }
+    if (!moved) throw AccountService.phoneMovedMeanwhile();
     await this.sessions.revokeAll(customer.id);
     await this.audit.record({
       customerId: customer.id,

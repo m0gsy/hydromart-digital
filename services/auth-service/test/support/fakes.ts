@@ -188,7 +188,9 @@ export class InMemoryCustomerRepository implements CustomerRepository {
     return this.findById(id);
   }
   async save(customer: Customer): Promise<Customer> {
-    this.rows.set(customer.id, customer.toProps());
+    // Not the phone of an account that exists: only `movePhone` writes that.
+    const props = customer.toProps();
+    this.rows.set(customer.id, { ...props, phone: this.rows.get(customer.id)?.phone ?? props.phone });
     return customer;
   }
   async listStaff(
