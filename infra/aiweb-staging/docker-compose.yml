@@ -110,6 +110,9 @@ services:
     cpus: 0.5
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
     environment:
       DATABASE_URL: postgresql://ai_app:${STAGING_DB_APP_PASSWORD:?set by scripts/aiweb-staging-secrets.sh}@db:5432/ai
       # All three are the staging host: the sign-in page and the API are the mock, served by Caddy
@@ -340,8 +343,11 @@ services:
     cpus: 0.5
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    read_only: true
     tmpfs:
       - /home/node/.n8n:uid=1000,gid=1000,mode=0700,size=128m
+      - /home/node/.cache:uid=1000,gid=1000,mode=0700,size=128m
+      - /tmp:size=64m
     volumes:
       - ./n8n-rewrite.mjs:/staging/n8n-rewrite.mjs:ro
     environment:

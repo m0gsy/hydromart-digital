@@ -331,7 +331,9 @@ refuses owner 'doc.services.aiweb.environment.DATABASE_URL = doc.services.migrat
 refuses super 'doc.services.aiweb.environment.DATABASE_URL = "postgresql://postgres:x@db:5432/ai"' 'connects as postgres' "the app connecting as the superuser"
 refuses sock 'doc.services.aiweb.volumes = ["/var/run/docker.sock:/var/run/docker.sock"]' 'only this file' "a bind mount of the docker socket"
 refuses privileged 'doc.services.aiweb.privileged = true' 'sets `privileged`' "a privileged container"
-refuses dbcap 'doc.services.db.cap_add.push("NET_ADMIN")' 'services.db must be read_only' "one capability more for the database"
+refuses dbcap 'doc.services.db.cap_add.push("NET_ADMIN")' 'services.db must add exactly' "one capability more for the database"
+refuses approl 'doc.services.aiweb.read_only = false' 'services.aiweb must be read_only' "a writable disk for the app"
+refuses n8nrol 'delete doc.services.n8n.read_only' 'services.n8n must be read_only' "a writable disk for n8n"
 refuses appcap 'doc.services.aiweb.cap_add = ["CHOWN"]' 'sets `cap_add`' "a capability for the app"
 refuses hostnet 'doc.services.aiweb.network_mode = "host"' 'sets `network_mode`' "the host's network"
 refuses envfile 'doc.services.aiweb.env_file = ["../../.env"]' 'sets `env_file`' "the whole .env handed to a container"
@@ -347,6 +349,7 @@ refuses sitesecret 'doc.services.site.environment.LEAD_FORM_SECRET = "${AIWEB_LE
 refuses siterole 'doc.services.site.environment.DATABASE_URL = doc.services.aiweb.environment.DATABASE_URL' 'must connect as ai_site' "the site connecting as the app's role"
 refuses siteimage 'doc.services.site.image = "ghcr.io/m0gsy/hydromart-ai@sha256:" + "0".repeat(64)' 'must run the image aiweb runs' "the site on another image than the app"
 refuses sitero 'doc.services.site.read_only = false' 'services.site must be read_only' "a writable site filesystem"
+refuses siteprof 'doc.services.site.read_only = false; doc.services.site.profiles = []' 'services.site must be read_only' "a writable site behind an empty profile"
 refuses sitemode 'doc.services.aiweb.environment.SITE_MODE = "live"' 'SITE_MODE must not be set' "the staff app serving the site"
 
 # AI-5: n8n's exceptions are exact, and nothing else gets them.
@@ -430,7 +433,7 @@ refuses rootuser 'doc.services.render.user = "root"' 'sets `user`: not a key' "t
 refuses sysctl 'doc.services.aiweb.sysctls = { "net.ipv4.ip_forward": 1 }' 'sets `sysctls`: not a key' "a sysctl on the app"
 refuses seccomp 'doc.services.render.security_opt.push("seccomp=unconfined")' 'security_opt must be exactly' "seccomp off on the render worker"
 refuses exectmpfs 'doc.services.n8n.tmpfs = doc.services.n8n.tmpfs.map((t) => t + ",exec")' 'services.n8n.tmpfs must be exactly' "an exec tmpfs for n8n"
-refuses apptmpfs 'doc.services.aiweb.tmpfs = ["/tmp:size=1g"]' 'services.aiweb.tmpfs must be exactly null' "a tmpfs on the app"
+refuses apptmpfs 'doc.services.aiweb.tmpfs = ["/tmp:size=1g"]' 'services.aiweb.tmpfs must be exactly' "the app's /tmp grown"
 refuses secrets 'doc.secrets = { s: { file: "/etc/shadow" } }' 'secrets: not a top-level key' "top-level secrets (a host file)"
 refuses include 'doc.include = ["../other.yml"]' 'include: not a top-level key' "an include of another file"
 refuses egressdriver 'doc.networks.egress = { driver: "macvlan" }' 'networks.egress must be exactly {}' "egress on another driver"
