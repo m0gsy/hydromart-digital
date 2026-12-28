@@ -230,6 +230,22 @@ export interface UnsettledAging {
   rows: { method: PaymentMethod; amounts: number[]; counts: number[] }[];
 }
 
+/** F-019: one payment as its payer gets it in a PDP export. */
+export type PersonPaymentExport = Pick<
+  PaymentRecord,
+  | 'orderId'
+  | 'method'
+  | 'status'
+  | 'amount'
+  | 'reference'
+  | 'paidAt'
+  | 'refundedAt'
+  | 'refundedAmount'
+  | 'refundReason'
+  | 'proofUrl'
+  | 'createdAt'
+>;
+
 @Injectable()
 export class PaymentService {
   /**
@@ -692,6 +708,33 @@ export class PaymentService {
     input: ListPaymentsInput,
   ): Promise<Page<PaymentRecord>> {
     return this.search({ ...input, customerId });
+  }
+
+  /**
+   * F-019: every payment of one person, for a PDP export. The till's columns and the gateway's raw
+   * answer stay out. `proofUrl` leaves through ProofLinkInterceptor as a link that expires.
+   */
+  async exportPerson(
+    customerId: string,
+  ): Promise<{ items: PersonPaymentExport[]; truncated: boolean }> {
+    // ponytail: one person's payments; the cap only bounds a pathological account, and says so.
+    const { items, total } = await this.payments.search({ customerId, page: 1, limit: 1000 });
+    return {
+      items: items.map((p) => ({
+        orderId: p.orderId,
+        method: p.method,
+        status: p.status,
+        amount: p.amount,
+        reference: p.reference,
+        paidAt: p.paidAt,
+        refundedAt: p.refundedAt,
+        refundedAmount: p.refundedAmount,
+        refundReason: p.refundReason,
+        proofUrl: p.proofUrl,
+        createdAt: p.createdAt,
+      })),
+      truncated: total > items.length,
+    };
   }
 
   async listAll(input: ListPaymentsInput): Promise<Page<PaymentRecord>> {

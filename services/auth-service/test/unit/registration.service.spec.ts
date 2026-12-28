@@ -66,6 +66,17 @@ describe('RegistrationService', () => {
     expect(otpTokens.rows.at(-1)?.requestIp).toBe('127.0.0.1');
   });
 
+  // F-021: kept when it was said; an app that never asked leaves no row.
+  it('records the age statement with the signup, and nothing when it was not asked', async () => {
+    await service.register({ phone: '081234567890', ageStatement: true, context: ctx });
+    await service.register({ phone: '081234567891', context: ctx });
+    const asked = await customers.findByPhone('+6281234567890');
+    const notAsked = await customers.findByPhone('+6281234567891');
+    const said = (id?: string) => consents.rows.filter((r) => r.customerId === id).map((r) => r.purpose);
+    expect(said(asked?.id)).toEqual(['TERMS', 'PRIVACY', 'AGE_OR_GUARDIAN']);
+    expect(said(notAsked?.id)).toEqual(['TERMS', 'PRIVACY']);
+  });
+
   // HD-8: where the customer came from, on the account's first row only.
   it('keeps both campaign codes on the new account, and a lone one as both', async () => {
     const create = jest.spyOn(customers, 'create');

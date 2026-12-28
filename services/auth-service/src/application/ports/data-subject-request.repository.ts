@@ -30,6 +30,8 @@ export interface DataSubjectRequestRepository {
     customerId: string,
     type: DataSubjectRequestType,
   ): Promise<DataSubjectRequestRecord | null>;
+  /** Open requests (PENDING or IN_PROGRESS) raised before `before`. */
+  countOpenBefore(before: Date): Promise<number>;
   /** The staff queue: PENDING first (oldest first), then recently decided rows. */
   listForStaff(status?: DataSubjectRequestStatus): Promise<DataSubjectRequestRecord[]>;
   /**

@@ -16,6 +16,7 @@ const settingsStub = () => new SettingsCache({ loadAll: async () => [] });
 
 /** Churn ranking is what these tests are about; names are a decoration on it. */
 const noNames = async () => new Map<string, string>();
+const noneRestricted = async () => new Set<string>();
 
 
 // Rows the catalogue no longer knows about, a customer who has never spent anything, a revenue
@@ -51,7 +52,7 @@ describe('ForecastService.depotRollup', () => {
       findRefs: jest.fn().mockResolvedValue([]),
     } as never;
 
-    const [item] = await new ForecastService(repo, config, noNames, settingsStub()).depotRollup({
+    const [item] = await new ForecastService(repo, config, noNames, settingsStub(), noneRestricted).depotRollup({
       depotId: 'dep-1',
       now: new Date('2026-08-01T00:00:00.000Z'),
     });
@@ -71,7 +72,7 @@ describe('ForecastService.depotRollup', () => {
       ]),
     } as never;
 
-    const items = await new ForecastService(repo, config, noNames, settingsStub()).depotRollup({
+    const items = await new ForecastService(repo, config, noNames, settingsStub(), noneRestricted).depotRollup({
       depotId: 'dep-1',
       now: new Date('2026-08-01T00:00:00.000Z'),
     });

@@ -7,6 +7,8 @@ import { ArrowRight, Drop } from '@phosphor-icons/react';
 
 import { BiometricRetry } from '@/components/biometric-retry';
 import { KeepSessionConfirm } from '@/components/keep-session-confirm';
+import { PrivacyLink } from '@/components/privacy-sheet';
+import { TermsLink } from '@/components/terms-sheet';
 import { BrandMark, Button, Card, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { readSources } from '@/lib/attribution';
@@ -133,7 +135,14 @@ function LoginForm() {
         // from, as /register does. The staff door never signs anyone up.
         audience === 'STAFF'
           ? { phone, audience, ...sessionDropField() }
-          : { phone, ...(audience ? { audience } : {}), ...readSources(), ...sessionDropField() },
+          : {
+              phone,
+              ...(audience ? { audience } : {}),
+              // F-021: the notice under the button is what a new number signs up under.
+              signupNotice: true,
+              ...readSources(),
+              ...sessionDropField(),
+            },
       );
       // AUTH-3: the server decides. A number with no account is registered rather than
       // refused, and it answers REGISTRATION so /verify shows the signup wording and posts
@@ -252,9 +261,16 @@ function LoginForm() {
         </p>
       )}
 
-      <p className="text-center text-[11.5px] leading-relaxed text-muted">
-        {t('auth.register.terms')}
-      </p>
+      {/* Nobody signs up at the staff door, so nothing is agreed to there. */}
+      {!opsApp && (
+        <p className="text-center text-[11.5px] leading-relaxed text-muted">
+          {t('auth.login.noticePre')}
+          <PrivacyLink>{t('auth.register.consentPrivacy')}</PrivacyLink>
+          {t('auth.register.consentMid')}
+          <TermsLink>{t('auth.register.consentTerms')}</TermsLink>
+          {t('auth.register.consentPost')}
+        </p>
+      )}
     </form>
   );
 }

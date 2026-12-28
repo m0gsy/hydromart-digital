@@ -3,6 +3,7 @@ import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
 import { Role } from '../../src/domain/customer/role.enum';
 import { NotStaffError, StaffAccountError } from '../../src/domain/errors/auth.errors';
 import { AuditAction, AuditService } from '../../src/application/services/audit.service';
+import { ConsentService } from '../../src/application/services/consent.service';
 import { LoginService } from '../../src/application/services/login.service';
 import { OtpService } from '../../src/application/services/otp.service';
 import {
@@ -10,6 +11,7 @@ import {
   FakeCrypto,
   FakeOtpDelivery,
   InMemoryAuditLogRepository,
+  InMemoryConsentRepository,
   InMemoryCustomerRepository,
   InMemoryOtpTokenRepository,
   buildTestConfig,
@@ -22,6 +24,7 @@ describe('LoginService', () => {
   let otpTokens: InMemoryOtpTokenRepository;
   let audit: InMemoryAuditLogRepository;
   let service: LoginService;
+  let consents: InMemoryConsentRepository;
 
   const ctx = { ipAddress: '127.0.0.1', userAgent: 'jest' };
 
@@ -34,7 +37,8 @@ describe('LoginService', () => {
     const config = buildTestConfig();
     otpTokens = new InMemoryOtpTokenRepository();
     const otp = new OtpService(otpTokens, delivery, crypto, clock, config);
-    service = new LoginService(customers, otp, new AuditService(audit));
+    consents = new InMemoryConsentRepository();
+    service = new LoginService(customers, otp, new AuditService(audit), new ConsentService(consents));
   });
 
   it('issues a login OTP for a registered, active customer', async () => {
@@ -62,6 +66,24 @@ describe('LoginService', () => {
     expect(delivery.sent[0]?.purpose).toBe(OtpPurpose.REGISTRATION);
     expect(audit.actions()).toContain(AuditAction.REGISTER_REQUESTED);
     expect(await customers.findByPhone('+6281234567890')).not.toBeNull();
+  });
+
+  // F-021: this door signs people up too.
+  it('records what the sign-in screen said for a new number, and never for a known one', async () => {
+    await service.requestLogin({ phone: '081234567891', context: ctx });
+    expect(consents.rows).toHaveLength(0); // an app that shows no such notice
+
+    await service.requestLogin({ phone: '081234567890', signupNotice: true, context: ctx });
+    expect(consents.rows.map((r) => [r.purpose, r.source])).toEqual([
+      ['TERMS', 'login-notice'],
+      ['PRIVACY', 'login-notice'],
+      ['AGE_OR_GUARDIAN', 'login-notice'],
+    ]);
+
+    const known = makeCustomer({ id: 'known', phone: '+6281234567899' });
+    customers.seed(known);
+    await service.requestLogin({ phone: known.phone, signupNotice: true, context: ctx });
+    expect(consents.rows).toHaveLength(3);
   });
 
   it('keeps the audit shape unchanged when no sessionDrop or app build is sent', async () => {

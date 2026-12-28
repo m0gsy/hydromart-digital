@@ -8,6 +8,7 @@ import {
   RolesGuard,
   DepotScopeGuard,
   httpAccountNameResolver,
+  httpRestrictedCustomers,
 } from '@hydromart/platform';
 
 import { ForecastConfigService } from '../config/forecast-config.service';
@@ -46,6 +47,15 @@ const providers: Provider[] = [
     inject: [ForecastConfigService],
     useFactory: (config: ForecastConfigService) =>
       httpAccountNameResolver({
+        authServiceUrl: config.authServiceUrl,
+        internalKey: config.internalServiceKey,
+      }),
+  },
+  {
+    provide: FORECAST_TOKENS.RestrictedCustomers,
+    inject: [ForecastConfigService],
+    useFactory: (config: ForecastConfigService) =>
+      httpRestrictedCustomers({
         authServiceUrl: config.authServiceUrl,
         internalKey: config.internalServiceKey,
       }),

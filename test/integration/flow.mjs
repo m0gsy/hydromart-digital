@@ -225,7 +225,7 @@ async function registerCustomer() {
   const phone = nextPhone();
   ok(
     await api('POST', '/auth/api/v1/auth/register', {
-      body: { phone, fullName: 'Integration User' },
+      body: { phone, fullName: 'Integration User', ageStatement: true },
     }),
     'register',
   );

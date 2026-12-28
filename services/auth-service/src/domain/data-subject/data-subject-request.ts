@@ -9,9 +9,12 @@
  * Neither right executes on the customer's click. A request enters a queue that HEAD
  * OFFICE works through, because both are irreversible from the customer's side and an
  * account can be taken over — an automatic delete button is a takeover's best weapon.
+ *
+ * RESTRICT (F-019, Pasal 11) goes through the same queue: keep serving me, stop everything else.
+ * Lifting it again is the customer's own click; it takes nothing away from them.
  */
 
-export const DATA_SUBJECT_REQUEST_TYPES = ['EXPORT', 'DELETE'] as const;
+export const DATA_SUBJECT_REQUEST_TYPES = ['EXPORT', 'DELETE', 'RESTRICT'] as const;
 export type DataSubjectRequestType = (typeof DATA_SUBJECT_REQUEST_TYPES)[number];
 
 // IN_PROGRESS: an approval has claimed the request and is running its side effects. It is not a
@@ -79,6 +82,12 @@ export function isDecidable(record: DataSubjectRequestRecord): boolean {
 export function isApprovable(record: DataSubjectRequestRecord): boolean {
   return record.status === 'PENDING' || record.status === 'IN_PROGRESS';
 }
+
+/**
+ * F-019: how long a request may stay open before ops is told. The law gives 3x24 hours (72, see
+ * apps/web/src/lib/pdp-sla.ts); at 48 there is still a day left to answer in.
+ */
+export const DEADLINE_ALERT_MS = 48 * 60 * 60_000;
 
 /** How long a claim is respected before another approval may take the work over. */
 export const CLAIM_STALE_MS = 10 * 60_000;

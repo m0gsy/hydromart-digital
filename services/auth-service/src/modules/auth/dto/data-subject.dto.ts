@@ -38,6 +38,16 @@ export class RejectDataSubjectRequestDto {
   reason!: string;
 }
 
+export class RestrictionStateDto {
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the restriction in force began; null when there is none.',
+  })
+  since!: string | null;
+}
+
 export class DataSubjectRequestDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) customerId!: string;

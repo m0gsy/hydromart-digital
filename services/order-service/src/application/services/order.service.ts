@@ -428,6 +428,35 @@ interface VoucherBurn {
   burn: (orderId: string) => Promise<unknown>;
 }
 
+/** F-019: one order as its buyer gets it in a PDP export. */
+export type PersonOrderExport = Pick<
+  OrderRecord,
+  | 'orderNumber'
+  | 'status'
+  | 'subtotal'
+  | 'deliveryFee'
+  | 'discount'
+  | 'total'
+  | 'recipientName'
+  | 'phone'
+  | 'addressLine'
+  | 'city'
+  | 'province'
+  | 'postalCode'
+  | 'latitude'
+  | 'longitude'
+  | 'notes'
+  | 'deliveryWindow'
+  | 'isWalkIn'
+  | 'isPickup'
+> & {
+  placedAt: Date;
+  items: Pick<
+    OrderRecord['items'][number],
+    'productName' | 'quantity' | 'unit' | 'unitPrice' | 'lineTotal'
+  >[];
+};
+
 @Injectable()
 export class OrderService {
   private static readonly MAX_LIMIT = 100;
@@ -2248,6 +2277,46 @@ export class OrderService {
 
   async listForCustomer(customerId: string, input: ListOrdersInput): Promise<Page<OrderRecord>> {
     return this.search({ ...input, customerId });
+  }
+
+  /**
+   * F-019: every order of one person, for a PDP export: what they bought, where it went and what it
+   * cost. The courier's phone and the cashier are other people's data and stay out.
+   */
+  async exportPerson(customerId: string): Promise<{ items: PersonOrderExport[]; truncated: boolean }> {
+    // ponytail: one person's orders; the cap only bounds a pathological account, and says so.
+    const { items, total } = await this.orders.search({ customerId, page: 1, limit: 1000 });
+    return {
+      items: items.map((o) => ({
+        orderNumber: o.orderNumber,
+        status: o.status,
+        placedAt: o.createdAt,
+        items: o.items.map(({ productName, quantity, unit, unitPrice, lineTotal }) => ({
+          productName,
+          quantity,
+          unit,
+          unitPrice,
+          lineTotal,
+        })),
+        subtotal: o.subtotal,
+        deliveryFee: o.deliveryFee,
+        discount: o.discount,
+        total: o.total,
+        recipientName: o.recipientName,
+        phone: o.phone,
+        addressLine: o.addressLine,
+        city: o.city,
+        province: o.province,
+        postalCode: o.postalCode,
+        latitude: o.latitude,
+        longitude: o.longitude,
+        notes: o.notes,
+        deliveryWindow: o.deliveryWindow,
+        isWalkIn: o.isWalkIn,
+        isPickup: o.isPickup,
+      })),
+      truncated: total > items.length,
+    };
   }
 
   /**

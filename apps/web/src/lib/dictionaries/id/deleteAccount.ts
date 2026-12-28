@@ -6,8 +6,8 @@
 // FINANCIAL (`retention.ts`, 3650 hari, tidak pernah di-purge).
 export const deleteAccount = {
   title: 'Penghapusan Akun Hydromart',
-  effective: 'Berlaku sejak 8 Agustus 2026',
-  developer: 'Aplikasi: Hydromart dan Hydromart Ops. Pengembang: PT Hydromart Digital.',
+  effective: 'Berlaku sejak 29 Desember 2026',
+  developer: 'Aplikasi: Hydromart dan Hydromart Ops (di Google Play tercantum pengembang m0gsy). Pengelola dan pengendali data: PT Indowater Air Minum.',
   intro:
     'Kamu berhak meminta penghapusan akun dan data pribadimu kapan saja, sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP). Halaman ini menjelaskan caranya, apa yang dihapus, dan apa yang tetap kami simpan beserta alasannya.',
 
@@ -19,7 +19,7 @@ export const deleteAccount = {
     // mengukur 3x24 jam (`lib/pdp-sla.ts` = 72 jam; antrean /hq/pdp menandai baris yang
     // lewat batas itu merah). Dua janji untuk satu kewajiban, dan yang publik justru yang
     // paling longgar. Keputusan pemilik 2026-09-02: samakan ke 3x24 jam.
-    'Kamu akan menerima konfirmasi setelah permintaan diproses. Permintaan diproses paling lambat 3x24 jam sejak diverifikasi.',
+    'Kamu akan menerima konfirmasi setelah permintaan diproses. Permintaan diproses paling lambat 3x24 jam sejak permintaan diterima.',
   ],
 
   sections: [
@@ -55,7 +55,7 @@ export const deleteAccount = {
     },
     {
       heading: 'Mengunduh data sebelum menghapus',
-      body: 'Penghapusan tidak dapat dibatalkan. Kalau kamu ingin menyimpan salinan datamu, ajukan permintaan ekspor lebih dulu lewat Akun & pengaturan → Data pribadi saya → Minta salinan data. Kamu akan menerima berkas JSON berisi data akun, profil, alamat, dan riwayat persetujuanmu.',
+      body: 'Penghapusan tidak dapat dibatalkan. Kalau kamu ingin menyimpan salinan datamu, ajukan permintaan ekspor lebih dulu lewat Akun & pengaturan → Data pribadi saya → Minta salinan data. Kamu akan menerima berkas JSON berisi data akun, profil, alamat, riwayat persetujuan, langganan, pengantaran, pesanan, pembayaran, dan poinmu.',
     },
     {
       heading: 'Kontak',

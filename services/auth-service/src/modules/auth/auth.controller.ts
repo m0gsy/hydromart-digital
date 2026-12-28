@@ -9,6 +9,7 @@ import { RegistrationService } from '../../application/services/registration.ser
 import { TokenService } from '../../application/services/token.service';
 import { getRequestContext } from '../../common/http/request-context';
 import { Public } from '../../common/decorators/public.decorator';
+import { AgeStatementRequiredError } from '../../domain/errors/auth.errors';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -39,11 +40,22 @@ export class AuthController {
   @ApiOkResponse({ type: OtpChallengeResponseDto })
   @AuditSelfRecorded('writes auth.register.requested itself')
   async register(@Body() dto: RegisterDto, @Req() req: Request): Promise<OtpChallengeResponseDto> {
+    /*
+     * F-021. An installed app is a frozen copy of the web app: one from before 1.26.0 shows no such
+     * question, and refusing it would close signup on every phone that has not updated. 1.26.0 cannot
+     * submit without the answer, so an app that sends none is an old one, and its account stays
+     * "never asked" in the ledger. The exception goes when the oldest supported build is 1.26.0
+     * (MOBILE_MIN_VERSION_CODE_BY_ID).
+     */
+    if (dto.ageStatement !== true && !header(req, 'x-app-id', /^id\.hydromart\.app$/)) {
+      throw new AgeStatementRequiredError();
+    }
     const result = await this.registration.register({
       phone: dto.phone,
       fullName: dto.fullName,
       email: dto.email,
       marketingConsent: dto.marketingConsent,
+      ageStatement: dto.ageStatement,
       firstSource: dto.firstSource,
       lastSource: dto.lastSource,
       context: getRequestContext(req),
@@ -97,6 +109,7 @@ export class AuthController {
       audience: dto.audience,
       firstSource: dto.firstSource,
       lastSource: dto.lastSource,
+      signupNotice: dto.signupNotice,
       sessionDrop: dto.sessionDrop,
       appId: header(req, 'x-app-id', /^id\.hydromart\.(app|ops)$/),
       appVersion: header(req, 'x-app-version', /^\d{1,9}$/),

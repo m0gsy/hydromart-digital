@@ -18,6 +18,8 @@ export interface RegisterCommand {
   email?: string;
   /** Optional marketing opt-in ticked at signup. Absent = never asked, not refused. */
   marketingConsent?: boolean;
+  /** F-021: 18 or older, or allowed by a parent or guardian. Absent = never asked. */
+  ageStatement?: boolean;
   /** HD-8: campaign codes of the first and the latest coded link; absent when none. */
   firstSource?: string;
   lastSource?: string;
@@ -123,11 +125,12 @@ export class RegistrationService {
       });
     }
 
-    // UU PDP tahap 2: the signup checkbox becomes a ledger row. Only for a NEW account —
-    // re-issuing an OTP to a pending signup must not stack duplicate consent rows.
-    if (!existing) {
-      await this.consents.recordRegistrationConsent(customer.id, command.marketingConsent === true);
-    }
+    // UU PDP tahap 2: the signup checkboxes become ledger rows. Rows already there are not
+    // repeated, so re-issuing an OTP to a pending signup stacks nothing.
+    await this.consents.recordRegistrationConsent(customer.id, {
+      marketing: command.marketingConsent === true,
+      ageStatement: command.ageStatement === true,
+    });
 
     const challenge = await this.otp.issue(customer, OtpPurpose.REGISTRATION, undefined, command.context.ipAddress);
 

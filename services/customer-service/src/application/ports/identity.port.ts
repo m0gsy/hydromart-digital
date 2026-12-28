@@ -35,6 +35,12 @@ export interface IdentityPort {
   getAccountOwners(ids: string[]): Promise<Map<string, CustomerIdentity>>;
 
   /**
+   * F-019: which of these customers limit what we do with their data. Fails HARD: they are kept off
+   * the lists made to approach people, and "could not ask" must not read as "nobody asked".
+   */
+  restrictedAmong(ids: string[]): Promise<Set<string>>;
+
+  /**
    * The customer account behind a mobile number, or null. Read-only: it never creates one. Fails
    * HARD: "auth-service did not answer" must not read as "not a customer" (B2B prospect intake).
    * A staff phone is a customer row too, so it answers non-null as well.

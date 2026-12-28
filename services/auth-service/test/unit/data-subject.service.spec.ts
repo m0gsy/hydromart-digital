@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { reportDegraded } from '@hydromart/platform';
 
 import {
   CustomerNotFoundError,
@@ -7,6 +8,7 @@ import {
   DataSubjectRequestAlreadyDecidedError,
   DataSubjectRequestNotFoundError,
   AccountHasOpenOrdersError,
+  AlreadyRestrictedError,
   DuplicateDataSubjectRequestError,
 } from '../../src/domain/errors/auth.errors';
 import {
@@ -17,6 +19,11 @@ import {
 import { ConsentService } from '../../src/application/services/consent.service';
 import { DataSubjectService } from '../../src/application/services/data-subject.service';
 import { InMemoryConsentRepository } from '../support/fakes';
+
+jest.mock('@hydromart/platform', () => ({
+  ...jest.requireActual('@hydromart/platform'),
+  reportDegraded: jest.fn(),
+}));
 
 const CUSTOMER = '11111111-1111-1111-1111-111111111111';
 const STAFF = '22222222-2222-2222-2222-222222222222';
@@ -61,6 +68,11 @@ class FakeRequestRepo {
   }
   async listForStaff(status?: DataSubjectRequestStatus) {
     return this.rows.filter((r) => !status || r.status === status).map((r) => ({ ...r }));
+  }
+  async countOpenBefore(before: Date) {
+    return this.rows.filter(
+      (r) => (r.status === 'PENDING' || r.status === 'IN_PROGRESS') && r.requestedAt < before,
+    ).length;
   }
   async release(id: string, staffId: string) {
     const row = this.rows.find((r) => r.id === id);
@@ -437,6 +449,92 @@ describe('DataSubjectService (UU PDP tahap 1)', () => {
     expect(result.export?.held).toEqual({
       subscriptions: [{ addressLine: 'Jl. A 1', latitude: -6.2 }],
       deliveries: { error: expect.stringContaining('deliveries') },
+    });
+  });
+
+  // F-019 (Pasal 11): the same queue; what changes is what the account may be used for.
+  describe('RESTRICT', () => {
+    let ledger: InMemoryConsentRepository;
+    let marketing: jest.Mock;
+    let svc: DataSubjectService;
+    beforeEach(() => {
+      ledger = new InMemoryConsentRepository();
+      marketing = jest.fn();
+      svc = new DataSubjectService(
+        requests as never,
+        customers as never,
+        customerData as never,
+        audit as never,
+        new ConsentService(ledger, undefined, { setMarketingAllowed: marketing } as never),
+      );
+    });
+
+    it('takes effect on approval, erases nothing, and is not asked for twice', async () => {
+      const created = await svc.request(CUSTOMER, 'RESTRICT', null);
+      expect(await ledger.restrictedAmong([CUSTOMER])).toEqual([]);
+
+      const result = await svc.approve(created.id, STAFF);
+
+      expect(result).toEqual({
+        request: expect.objectContaining({ status: 'COMPLETED', processedBy: STAFF }),
+      });
+      expect(await ledger.restrictedAmong([CUSTOMER])).toEqual([CUSTOMER]);
+      expect(requests.anonymised).toEqual([]);
+      expect(audit.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          action: 'pdp.request.restricted',
+          customerId: STAFF,
+          metadata: { requestId: created.id, subject: CUSTOMER },
+        }),
+      );
+      await expect(svc.request(CUSTOMER, 'RESTRICT', null)).rejects.toBeInstanceOf(
+        AlreadyRestrictedError,
+      );
+
+      await svc.liftRestriction(CUSTOMER);
+      expect(await ledger.restrictedAmong([CUSTOMER])).toEqual([]);
+      expect(audit.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: 'pdp.restriction.lifted', customerId: CUSTOMER }),
+      );
+      await expect(svc.request(CUSTOMER, 'RESTRICT', null)).resolves.toBeDefined();
+    });
+
+    it('goes back to PENDING when promotions could not be switched off', async () => {
+      marketing.mockRejectedValueOnce(new Error('customer-service down'));
+      const created = await svc.request(CUSTOMER, 'RESTRICT', null);
+      await expect(svc.approve(created.id, STAFF)).rejects.toThrow('customer-service down');
+      expect(requests.rows[0]).toMatchObject({ status: 'PENDING', processedBy: null });
+      expect(await ledger.restrictedAmong([CUSTOMER])).toEqual([]);
+      await expect(svc.approve(created.id, STAFF)).resolves.toBeDefined();
+    });
+  });
+
+  // F-019: 3x24 hours by law; ops hears at 48, and it clears once the queue is answered.
+  describe('the 48-hour alarm', () => {
+    const said = reportDegraded as jest.Mock;
+    const hours = (n: number) => new Date(Date.parse('2026-07-29T00:00:00.000Z') + n * 3_600_000);
+
+    it('is up while a request has waited 48 hours, and down before that and after', async () => {
+      const created = await service.request(CUSTOMER, 'EXPORT', null);
+      await service.checkDeadlines(hours(48));
+      expect(said).toHaveBeenLastCalledWith('pdp-deadline', false);
+      await service.checkDeadlines(hours(49));
+      expect(said).toHaveBeenLastCalledWith('pdp-deadline', true);
+      await service.reject(created.id, STAFF, 'sudah dijawab');
+      await service.checkDeadlines(hours(49));
+      expect(said).toHaveBeenLastCalledWith('pdp-deadline', false);
+    });
+
+    it('looks at startup and every hour, and a failed look takes nothing down', async () => {
+      jest.useFakeTimers();
+      try {
+        const look = jest.spyOn(requests, 'countOpenBefore').mockRejectedValue(new Error('db down'));
+        service.onApplicationBootstrap();
+        await jest.advanceTimersByTimeAsync(60 * 60_000);
+        expect(look).toHaveBeenCalledTimes(2);
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 

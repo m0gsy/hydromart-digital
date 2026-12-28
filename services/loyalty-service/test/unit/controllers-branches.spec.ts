@@ -78,10 +78,28 @@ describe('LoyaltyController (delegation)', () => {
     countMembers: jest.fn(async () => 42),
     getAccountInScope: jest.fn(async () => account()),
     depotSummary: jest.fn(async () => ({ depotId: 'd1' })),
+    exportPerson: jest.fn(async () => ({ account: null, transactions: [], truncated: false })),
   };
-  const rewards = { expireStale: jest.fn(async () => 3) };
+  const rewards = {
+    expireStale: jest.fn(async () => 3),
+    listMine: jest.fn(async () => [
+      { id: 'r1', code: 'SECRET', rewardName: 'Galon', pointsSpent: 100, status: 'ISSUED', createdAt: 1 },
+    ]),
+  };
   const ctrl = new LoyaltyController(loyalty as never, rewards as never);
   beforeEach(() => jest.clearAllMocks());
+
+  // F-019: what the points were spent on belongs to the copy; a code still good at a counter does not.
+  it('pdpExport() answers one person’s points and rewards', async () => {
+    await expect(ctrl.pdpExport({ customerId: 'c1' })).resolves.toEqual({
+      account: null,
+      transactions: [],
+      truncated: false,
+      redemptions: [{ rewardName: 'Galon', pointsSpent: 100, status: 'ISSUED', createdAt: 1 }],
+    });
+    expect(loyalty.exportPerson).toHaveBeenCalledWith('c1');
+    expect(rewards.listMine).toHaveBeenCalledWith('c1');
+  });
 
   it('tiers() returns the tier table, global when no depot is asked for', () => {
     expect(ctrl.tiers({})).toEqual(['tier']);

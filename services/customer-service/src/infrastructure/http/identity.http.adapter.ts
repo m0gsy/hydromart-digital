@@ -5,6 +5,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 
+import { httpRestrictedCustomers } from '@hydromart/platform';
+
 import { CustomerConfigService } from '../../config/customer-config.service';
 import {
   CustomerIdentity,
@@ -105,6 +107,13 @@ export class IdentityHttpAdapter implements IdentityPort {
    */
   async getAccountOwners(ids: string[]): Promise<Map<string, CustomerIdentity>> {
     return this.lookup(ids, true);
+  }
+
+  restrictedAmong(ids: string[]): Promise<Set<string>> {
+    return httpRestrictedCustomers({
+      authServiceUrl: this.config.authServiceUrl,
+      internalKey: this.config.internalServiceKey,
+    })(ids);
   }
 
   private async lookup(ids: string[], strict: boolean): Promise<Map<string, CustomerIdentity>> {

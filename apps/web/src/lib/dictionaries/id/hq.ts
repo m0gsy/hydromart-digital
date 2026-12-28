@@ -1921,11 +1921,15 @@ export const hq = {
     forceBody: 'Akun ini masih punya pesanan yang belum selesai. Memaksa penghapusan memutus pelanggan dari pesanan itu dan tidak bisa dibatalkan. Tindakan ini dicatat di audit.',
     forceConfirm: 'Ya, paksa hapus',
     title: 'Permintaan data pribadi',
-    subtitle: 'Hak subjek data UU PDP tahap 1: salinan data dan penghapusan akun.',
+    subtitle: 'Hak subjek data UU PDP: salinan data, pembatasan pemakaian, dan penghapusan akun.',
     empty: 'Tidak ada permintaan.',
     filterAll: 'Semua',
     filterPending: 'Menunggu',
-    type: { EXPORT: 'Minta salinan data', DELETE: 'Hapus akun' },
+    type: {
+      EXPORT: 'Minta salinan data',
+      DELETE: 'Hapus akun',
+      RESTRICT: 'Batasi pemakaian data',
+    },
     status: {
       PENDING: 'Menunggu',
       IN_PROGRESS: 'Diproses',

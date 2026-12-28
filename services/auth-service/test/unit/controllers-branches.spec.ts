@@ -612,6 +612,15 @@ describe('InternalConsentController.whatsappConsent (WhatsApp ordering)', () => 
   });
 });
 
+describe('InternalConsentController.restricted (F-019)', () => {
+  it('answers which of the asked customers restrict processing', async () => {
+    const consents = { restrictedAmong: jest.fn().mockResolvedValue(['c-2']) };
+    const controller = new InternalConsentController({} as never, consents as never);
+    await expect(controller.restricted({ ids: ['c-1', 'c-2'] })).resolves.toEqual({ ids: ['c-2'] });
+    expect(consents.restrictedAmong).toHaveBeenCalledWith(['c-1', 'c-2']);
+  });
+});
+
 describe('InternalAccountController.assignStaffRole', () => {
   it('changes an existing account role without ever creating one', async () => {
     const account = { setStaffRole: jest.fn().mockResolvedValue(publicCustomer()) };

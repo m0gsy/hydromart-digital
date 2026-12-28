@@ -39,8 +39,10 @@ describe('DataSubjectController (delegation)', () => {
     })),
     approve: jest.fn(async () => ({ request: { ...row, status: 'COMPLETED' as const } })),
     reject: jest.fn(async () => ({ ...row, status: 'REJECTED' as const, reason: 'no' })),
+    liftRestriction: jest.fn(async () => undefined),
   };
-  const ctrl = new DataSubjectController(service as never);
+  const consents = { restrictedSince: jest.fn(async (): Promise<Date | null> => null) };
+  const ctrl = new DataSubjectController(service as never, consents as never);
   beforeEach(() => jest.clearAllMocks());
 
   it('create() scopes the request to the caller and maps the dates to ISO', async () => {
@@ -102,6 +104,16 @@ describe('DataSubjectController (delegation)', () => {
     expect(out.status).toBe('REJECTED');
   });
 
+  // F-019: both are about the caller alone; no id is taken from anywhere else.
+  it('restriction() and liftRestriction() are about the caller', async () => {
+    expect(await ctrl.restriction(USER)).toEqual({ since: null });
+    consents.restrictedSince.mockResolvedValueOnce(new Date('2026-12-28T00:00:00.000Z'));
+    expect(await ctrl.restriction(USER)).toEqual({ since: '2026-12-28T00:00:00.000Z' });
+    expect(consents.restrictedSince).toHaveBeenLastCalledWith('cust-1');
+    await ctrl.liftRestriction(USER);
+    expect(service.liftRestriction).toHaveBeenCalledWith('cust-1');
+  });
+
   it('export() builds the payload for the caller', async () => {
     await ctrl.export(USER);
     expect(service.exportFor).toHaveBeenCalledWith('cust-1');
@@ -136,6 +148,7 @@ describe('DataSubjectRequestPrismaRepository', () => {
     findUnique: jest.fn(),
     findFirst: jest.fn(),
     findMany: jest.fn(),
+    count: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn(),
   };
@@ -192,6 +205,15 @@ describe('DataSubjectRequestPrismaRepository', () => {
     expect(dataSubjectRequest.findMany).toHaveBeenCalledWith({
       where: { customerId: 'cust-1' },
       orderBy: { requestedAt: 'desc' },
+    });
+  });
+
+  it('counts the open requests raised before a moment', async () => {
+    dataSubjectRequest.count.mockResolvedValue(2);
+    const before = new Date('2026-07-31T00:00:00.000Z');
+    expect(await repo.countOpenBefore(before)).toBe(2);
+    expect(dataSubjectRequest.count).toHaveBeenCalledWith({
+      where: { status: { in: ['PENDING', 'IN_PROGRESS'] }, requestedAt: { lt: before } },
     });
   });
 
@@ -428,6 +450,21 @@ describe('ConsentPrismaRepository', () => {
     expect($transaction).not.toHaveBeenCalled();
   });
 
+  // F-019: the newest RESTRICTION row of each person decides, so a lifted one is not in the answer.
+  it('restrictedAmong reads the newest restriction row per customer', async () => {
+    consentRecord.findMany.mockResolvedValue([
+      { customerId: 'a', granted: true },
+      { customerId: 'b', granted: false },
+    ]);
+    expect(await repo.restrictedAmong(['a', 'b', 'c'])).toEqual(['a']);
+    expect(consentRecord.findMany).toHaveBeenCalledWith({
+      where: { customerId: { in: ['a', 'b', 'c'] }, purpose: 'RESTRICTION' },
+      orderBy: { recordedAt: 'desc' },
+      distinct: ['customerId'],
+      select: { customerId: true, granted: true },
+    });
+  });
+
   it('lists a customer history oldest-first', async () => {
     consentRecord.findMany.mockResolvedValue([row]);
     await repo.listForCustomer('cust-1');
@@ -439,7 +476,9 @@ describe('ConsentPrismaRepository', () => {
 });
 
 describe('isConsentPurpose', () => {
-  it('accepts only the three known purposes', () => {
+  it('accepts only the purposes the ledger knows', () => {
+    expect(isConsentPurpose('RESTRICTION')).toBe(true);
+    expect(isConsentPurpose('AGE_OR_GUARDIAN')).toBe(true);
     expect(isConsentPurpose('TERMS')).toBe(true);
     expect(isConsentPurpose('MARKETING')).toBe(true);
     expect(isConsentPurpose('ANALYTICS')).toBe(false);

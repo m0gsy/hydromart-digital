@@ -711,7 +711,7 @@ export interface RewardRedemption {
 }
 
 /** UU PDP tahap 1 (item 13). Only PENDING rows can still be decided. */
-export type DataSubjectRequestType = 'EXPORT' | 'DELETE';
+export type DataSubjectRequestType = 'EXPORT' | 'DELETE' | 'RESTRICT';
 export type DataSubjectRequestStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED';
 
 export interface DataSubjectRequest {
@@ -730,7 +730,7 @@ export interface DataSubjectRequest {
 }
 
 /** UU PDP tahap 2. `decidedAt: null` = never asked, which is not the same as refused. */
-export type ConsentPurpose = 'TERMS' | 'PRIVACY' | 'MARKETING';
+export type ConsentPurpose = 'TERMS' | 'PRIVACY' | 'MARKETING' | 'AGE_OR_GUARDIAN' | 'RESTRICTION';
 
 export interface ConsentState {
   purpose: ConsentPurpose;

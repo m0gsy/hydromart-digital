@@ -6,6 +6,7 @@ import {
   CONSENT_PURPOSES,
   ConsentPurpose,
   ConsentRecord,
+  LEDGER_PURPOSES,
 } from '../../../domain/data-subject/consent';
 import {
   ConsentLagReport,
@@ -207,7 +208,7 @@ export class ConsentLagReportDto {
 
 export class ConsentHistoryEntryDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
-  @ApiProperty({ enum: CONSENT_PURPOSES }) purpose!: ConsentPurpose;
+  @ApiProperty({ enum: LEDGER_PURPOSES }) purpose!: ConsentPurpose;
   @ApiProperty() granted!: boolean;
   @ApiProperty() documentVersion!: string;
   @ApiProperty({ example: 'account-settings' }) source!: string;

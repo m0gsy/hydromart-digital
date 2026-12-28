@@ -49,6 +49,7 @@ describe('PaymentController', () => {
     availableMethods: jest.fn(),
     listForOrderAs: jest.fn(),
     getForStaff: jest.fn(),
+    exportPerson: jest.fn(),
   };
   // K2.1b: the controller now owns a storage port. `put` resolves to a URL by default;
   // the tests that care about the failure arm override it.
@@ -67,6 +68,11 @@ describe('PaymentController', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     Object.values(svc).forEach((fn) => fn.mockResolvedValue('RESULT'));
+  });
+
+  it('answers a PDP export with one person’s payments (F-019)', async () => {
+    expect(await controller.pdpExport({ customerId: 'c1' })).toBe('RESULT');
+    expect(svc.exportPerson).toHaveBeenCalledWith('c1');
   });
 
   // UU PDP: the retention sweep hands over the policy's cutoff and gets the count back.

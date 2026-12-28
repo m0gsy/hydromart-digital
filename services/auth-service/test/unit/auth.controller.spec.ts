@@ -59,21 +59,46 @@ describe('AuthController', () => {
 
   it('register() forwards the profile fields and request context', async () => {
     const res = await controller.register(
-      { phone: '+628123456789', fullName: 'Budi', email: 'budi@example.com' },
+      { phone: '+628123456789', fullName: 'Budi', email: 'budi@example.com', ageStatement: true },
       req,
     );
     expect(registration.register).toHaveBeenCalledWith({
       phone: '+628123456789',
       fullName: 'Budi',
       email: 'budi@example.com',
+      ageStatement: true,
       context: CONTEXT,
     });
     expect(res).toEqual(CHALLENGE_RESPONSE);
   });
 
+  // F-021. The installed customer app is the only caller that may not have asked yet.
+  it('register() refuses a signup without the age statement, except from an installed app', async () => {
+    const dto = { phone: '+628123456789' };
+    for (const headers of [{}, { 'x-app-id': 'id.hydromart.ops' }, { 'x-app-id': 'id.hydromart.apps' }]) {
+      await expect(controller.register(dto, { ...req, headers } as never)).rejects.toMatchObject({
+        code: 'AUTH_AGE_STATEMENT_REQUIRED',
+      });
+    }
+    await expect(controller.register({ ...dto, ageStatement: false }, req)).rejects.toMatchObject({
+      code: 'AUTH_AGE_STATEMENT_REQUIRED',
+    });
+    expect(registration.register).not.toHaveBeenCalled();
+
+    await controller.register(dto, { ...req, headers: { 'x-app-id': 'id.hydromart.app' } } as never);
+    expect(registration.register).toHaveBeenCalledWith(
+      expect.objectContaining({ ageStatement: undefined }),
+    );
+  });
+
   it('register() forwards the campaign codes (HD-8)', async () => {
     await controller.register(
-      { phone: '+628123456789', firstSource: 'pameran', lastSource: 'meta-iklan' },
+      {
+        phone: '+628123456789',
+        ageStatement: true,
+        firstSource: 'pameran',
+        lastSource: 'meta-iklan',
+      },
       req,
     );
     expect(registration.register).toHaveBeenCalledWith(

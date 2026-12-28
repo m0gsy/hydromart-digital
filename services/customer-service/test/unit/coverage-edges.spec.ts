@@ -94,7 +94,7 @@ describe('DepotCrmService follow-up list', () => {
       {} as never,
       { depotCustomerStats: async () => rows } as never,
       { gallonsByCustomer: async () => null } as never,
-      { getCustomerNames: async () => new Map() } as never,
+      { getCustomerNames: async () => new Map(), restrictedAmong: async () => new Set() } as never,
       buildTestConfig(),
     );
 
@@ -368,7 +368,7 @@ describe('DepotCrmService directory union and ledger (§I, J-2)', () => {
       { claimFavoriteDepotIfUnset: async () => true } as never,
       { depotCustomerStats: async () => [orderer] } as never,
       { gallonsByCustomer: async () => ledger } as never,
-      { getCustomerNames: async () => new Map() } as never,
+      { getCustomerNames: async () => new Map(), restrictedAmong: async () => new Set() } as never,
       buildTestConfig(),
     );
 
@@ -509,7 +509,7 @@ describe('DepotCrmService directory search and name fallbacks', () => {
       {} as never,
       { depotCustomerStats: async () => stats } as never,
       { gallonsByCustomer: async () => null } as never,
-      { getCustomerNames: async () => new Map() } as never,
+      { getCustomerNames: async () => new Map(), restrictedAmong: async () => new Set() } as never,
       buildTestConfig(),
     );
 

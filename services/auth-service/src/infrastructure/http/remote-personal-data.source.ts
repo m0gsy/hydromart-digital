@@ -15,6 +15,10 @@ export const REMOTE_EXPORTS = [
     path: '/api/v1/subscriptions/internal/pdp-export',
   },
   { section: 'deliveries', envKey: 'DELIVERY_SERVICE_URL', path: '/api/v1/proofs/internal/pdp-export' },
+  // F-019: UU PDP Pasal 7 is a right to a copy of all of it, the money included.
+  { section: 'orders', envKey: 'ORDER_SERVICE_URL', path: '/api/v1/orders/internal/pdp-export' },
+  { section: 'payments', envKey: 'PAYMENT_SERVICE_URL', path: '/api/v1/payments/internal/pdp-export' },
+  { section: 'points', envKey: 'LOYALTY_SERVICE_URL', path: '/api/v1/loyalty/internal/pdp-export' },
 ] as const;
 
 /** Same transport as RemoteErasureExecutor: POST the subject with the internal key. */

@@ -54,6 +54,35 @@ describe('PaymentService', () => {
     expect(gateway.charges).toHaveLength(0);
   });
 
+  // F-019: a copy of one's own payments. The till's columns and the gateway's raw answer stay out.
+  it('exports one person’s payments, and says when it was cut', async () => {
+    const paid = await initiate(PaymentMethod.CASH);
+    repo.rows.push({ ...repo.rows[0]!, id: randomUUID(), customerId: randomUUID() });
+
+    const out = await service.exportPerson(customer);
+
+    expect(out).toMatchObject({ truncated: false, items: [{ orderId: paid.orderId, amount: 45000 }] });
+    expect(Object.keys(out.items[0]!).sort()).toEqual(
+      [
+        'amount',
+        'createdAt',
+        'method',
+        'orderId',
+        'paidAt',
+        'proofUrl',
+        'reference',
+        'refundReason',
+        'refundedAmount',
+        'refundedAt',
+        'status',
+      ].sort(),
+    );
+    jest
+      .spyOn(repo, 'search')
+      .mockResolvedValueOnce({ items: [repo.rows[0]!], total: 1001, nextCursor: null });
+    await expect(service.exportPerson(customer)).resolves.toMatchObject({ truncated: true });
+  });
+
   // Depot reconciliation: the console sends the ids of one page of its own orders, and a
   // repeated id must not cost the query twice — the DTO's bound is on what was sent, so a
   // caller repeating one order 100 times would otherwise read 100 orders' worth.

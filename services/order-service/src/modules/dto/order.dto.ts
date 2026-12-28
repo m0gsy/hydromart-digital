@@ -1048,6 +1048,15 @@ export class PdpSubscriptionExportResponseDto {
   items!: unknown[];
 }
 
+/** A PDP export's order section: every order of one person, and whether the list stopped at its cap. */
+export class PdpOrderExportResponseDto {
+  @ApiProperty({ description: 'True when the list stopped at its cap; the export then says so.' })
+  truncated!: boolean;
+
+  @ApiProperty({ type: [Object], description: 'Each order: items, amounts, and where it was sent.' })
+  items!: unknown[];
+}
+
 /** depot-service asking where the plans behind its console rows deliver from now. */
 export class ServingDepotsDto {
   @ApiProperty({ type: [String], format: 'uuid', maxItems: 500 })

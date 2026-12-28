@@ -70,6 +70,27 @@ describe('LoyaltyService.adjust — fence, ceiling, signature', () => {
   });
 });
 
+/* F-019: a request to see what is held must not create something to hold. */
+describe('LoyaltyService.exportPerson', () => {
+  it('answers the balance and the ledger, and opens no account for a person without one', async () => {
+    const repo = new InMemoryLoyaltyRepository();
+    const service = new LoyaltyService(repo, buildTestConfig(), new InMemoryCustomerDirectory([], {}));
+    await expect(service.exportPerson('nobody')).resolves.toEqual({
+      account: null,
+      transactions: [],
+      truncated: false,
+    });
+    expect(repo.accounts).toHaveLength(0);
+
+    await service.reward('cust-1', 50, 'ulang tahun');
+    await expect(service.exportPerson('cust-1')).resolves.toMatchObject({
+      account: { pointsBalance: 50 },
+      transactions: [{ points: 50, reason: 'ulang tahun' }],
+      truncated: false,
+    });
+  });
+});
+
 /*
  * LOY-6 + LOY-7. Reversing a sale went through `adjust`, which refused outright once the
  * customer had spent the points — leaving a voided sale's points in circulation — and left

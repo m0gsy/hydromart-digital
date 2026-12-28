@@ -56,6 +56,8 @@ export const en: Dictionary = {
         TERMS: 'Terms of service',
         PRIVACY: 'Privacy policy & data processing',
         MARKETING: 'Promotions and offers',
+        AGE_OR_GUARDIAN: 'Statement of age 18 or parent/guardian permission',
+        RESTRICTION: 'Limit on data use',
       },
     },
     devices: {
@@ -96,18 +98,25 @@ export const en: Dictionary = {
     },
     privacyData: {
       title: 'My personal data',
-      body: 'You may ask for a copy of the data we hold, or ask for your account to be deleted. Head office reviews every request first, within 3x24 hours of it being sent (UU PDP No. 27/2022).',
+      body: 'You may ask for a copy of the data we hold, limit how it is used, or ask for your account to be deleted. Head office reviews every request first, within 3x24 hours of it being sent (UU PDP No. 27/2022).',
       deadline: 'Answered by {date} at the latest',
       overdue: 'Past the 3x24-hour limit',
       requestExport: 'Request a data copy',
       requestDelete: 'Request account deletion',
+      requestRestrict: 'Limit how my data is used',
+      restrictConfirm:
+        'Once approved, your data is used only to serve your orders and payments and to meet legal duties. Promotions and follow-up calls stop. You can end this here at any time. Continue?',
+      restricted:
+        'Use of your data has been limited since {date}. It is used only to serve your orders and payments and to meet legal duties: no promotions, follow-up calls or customer scoring.',
+      endRestriction: 'End the limit',
+      restrictionEnded: 'The limit has ended. Promotions stay off until you turn them on again.',
       deleteConfirm: 'Your account and identity are permanently removed once approved. Payment history is kept without your identity because tax law requires it. Continue?',
       submitted: 'Request sent. Head office will review it.',
       submitError: 'Could not send the request.',
       empty: 'No requests yet.',
       download: 'Download my data',
       downloadError: 'Could not download the data copy.',
-      type: { EXPORT: 'Data copy', DELETE: 'Delete account' },
+      type: { EXPORT: 'Data copy', DELETE: 'Delete account', RESTRICT: 'Limit data use' },
       status: {
         PENDING: 'Awaiting review',
         IN_PROGRESS: 'Being processed',

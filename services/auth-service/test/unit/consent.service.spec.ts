@@ -157,7 +157,7 @@ describe('ConsentService', () => {
   });
 
   it('grants and withdraws MARKETING, keeping every decision as history', async () => {
-    await service.recordRegistrationConsent(CUSTOMER, true);
+    await service.recordRegistrationConsent(CUSTOMER, { marketing: true });
 
     await service.set(CUSTOMER, 'MARKETING', false);
     expect((await service.stateFor(CUSTOMER)).find((s) => s.purpose === 'MARKETING')).toMatchObject(
@@ -179,6 +179,66 @@ describe('ConsentService', () => {
     await service.set(CUSTOMER, 'MARKETING', true);
     await service.set(CUSTOMER, 'MARKETING', true);
     expect(repo.rows).toHaveLength(2);
+  });
+
+  // A pending signup that fills the form in again, or an imported account whose owner signs up later.
+  it('registering twice adds only what the ledger does not hold yet', async () => {
+    await service.recordRegistrationConsent(CUSTOMER);
+    await service.recordRegistrationConsent(CUSTOMER, { ageStatement: true });
+    await service.recordRegistrationConsent(CUSTOMER, { ageStatement: true });
+    expect(repo.rows.map((r) => r.purpose)).toEqual(['TERMS', 'PRIVACY', 'AGE_OR_GUARDIAN']);
+  });
+
+  // F-021: a signup from an app that never asked leaves no row, which is not a "no".
+  it('does not list the age statement or a restriction as switches', async () => {
+    await service.recordRegistrationConsent(CUSTOMER, { ageStatement: true });
+    await service.restrict(CUSTOMER);
+    expect((await service.stateFor(CUSTOMER)).map((s) => s.purpose)).toEqual([
+      'TERMS',
+      'PRIVACY',
+      'MARKETING',
+    ]);
+    expect(await service.pendingAcceptance(CUSTOMER)).toEqual([]);
+  });
+
+  describe('restriction (F-019)', () => {
+    it('turns promotions off, is found by the lists, and is lifted by the customer alone', async () => {
+      const customerData = {
+        export: jest.fn(),
+        anonymise: jest.fn(),
+        setMarketingAllowed: jest.fn(),
+      };
+      const svc = new ConsentService(repo, undefined, customerData);
+      await svc.recordRegistrationConsent(CUSTOMER, { marketing: true });
+      expect(await svc.restrictedSince(CUSTOMER)).toBeNull();
+
+      await svc.restrict(CUSTOMER);
+      expect(customerData.setMarketingAllowed).toHaveBeenCalledWith(CUSTOMER, false);
+      expect(await svc.restrictedSince(CUSTOMER)).toBeInstanceOf(Date);
+      expect(await svc.restrictedAmong([CUSTOMER, 'cust-2'])).toEqual([CUSTOMER]);
+      const marketing = async () =>
+        (await svc.stateFor(CUSTOMER)).find((s) => s.purpose === 'MARKETING')?.granted;
+      expect(await marketing()).toBe(false);
+
+      await svc.liftRestriction(CUSTOMER);
+      expect(await svc.restrictedSince(CUSTOMER)).toBeNull();
+      expect(await svc.restrictedAmong([CUSTOMER])).toEqual([]);
+      // Lifting gives the choice back; it does not make it for them.
+      expect(await marketing()).toBe(false);
+      const rows = repo.rows.length;
+      await svc.liftRestriction(CUSTOMER);
+      expect(repo.rows).toHaveLength(rows);
+    });
+
+    it('records nothing when promotions could not be switched off', async () => {
+      const svc = new ConsentService(repo, undefined, {
+        export: jest.fn(),
+        anonymise: jest.fn(),
+        setMarketingAllowed: jest.fn(async () => Promise.reject(new Error('customer-service down'))),
+      });
+      await expect(svc.restrict(CUSTOMER)).rejects.toThrow('customer-service down');
+      expect(repo.rows).toHaveLength(0);
+    });
   });
 
   it('one customer never sees another customer decisions', async () => {
@@ -254,7 +314,7 @@ describe('the document version in force', () => {
   });
 
   it('has nothing to ask a customer who registered under the current text', async () => {
-    await service.recordRegistrationConsent(CUSTOMER, true);
+    await service.recordRegistrationConsent(CUSTOMER, { marketing: true });
 
     expect(await service.pendingAcceptance(CUSTOMER)).toEqual([]);
     expect((await service.stateFor(CUSTOMER)).some((s) => s.outdated)).toBe(false);

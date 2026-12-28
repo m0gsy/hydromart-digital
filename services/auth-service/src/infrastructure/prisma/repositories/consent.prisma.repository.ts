@@ -60,6 +60,16 @@ export class ConsentPrismaRepository implements ConsentRepository, ConsentLagRea
     return rows.map((r) => this.toRecord(r));
   }
 
+  async restrictedAmong(customerIds: string[]): Promise<string[]> {
+    const newest = await this.prisma.consentRecord.findMany({
+      where: { customerId: { in: customerIds }, purpose: 'RESTRICTION' },
+      orderBy: { recordedAt: 'desc' },
+      distinct: ['customerId'],
+      select: { customerId: true, granted: true },
+    });
+    return newest.filter((r) => r.granted).map((r) => r.customerId);
+  }
+
   /**
    * Fleet lag (W10): who is behind the document version in force, and how many.
    *

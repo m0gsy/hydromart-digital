@@ -78,6 +78,29 @@ export class TrackedProofResponseDto {
   outcome!: 'SENT' | 'KEPT_CANCELLED';
 }
 
+/** The person a PDP export is about, as auth-service sends every owner of their data. */
+export class PdpSubjectDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  customerId!: string;
+
+  /** Sent to every owner; payments are keyed on `customerId`. Undeclared, the pipe answers 400. */
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  phone?: string | null;
+}
+
+/** A PDP export's payment section: every payment of one person, and whether the list stopped at its cap. */
+export class PdpPaymentExportResponseDto {
+  @ApiProperty({ description: 'True when the list stopped at its cap; the export then says so.' })
+  truncated!: boolean;
+
+  @ApiProperty({ type: [Object], description: 'Each payment, with its receipt as an expiring link.' })
+  items!: unknown[];
+}
+
 /** Counter void: reverse whatever payment the order has, named by the order. */
 export class VoidForOrderDto {
   @ApiProperty({ format: 'uuid' })

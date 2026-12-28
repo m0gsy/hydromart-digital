@@ -9,6 +9,7 @@ import { CustomerRepository } from '../ports/customer.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult, RequestContext } from '../results';
 import { AuditAction, AuditService } from './audit.service';
+import { ConsentService } from './consent.service';
 import { OtpService, accountOtpPurpose } from './otp.service';
 
 export interface LoginRequestCommand {
@@ -21,6 +22,8 @@ export interface LoginRequestCommand {
   /** HD-8: campaign codes, kept only when this request signs a new number up. */
   firstSource?: string;
   lastSource?: string;
+  /** F-021: the sign-in screen carried the notice a new number signs up under. */
+  signupNotice?: boolean;
   /** Native app: why it dropped a still-valid session (audit metadata only). */
   sessionDrop?: SessionDropReason;
   /** Sanitised x-app-id / x-app-version of the calling app build. */
@@ -39,6 +42,7 @@ export class LoginService {
     @Inject(AUTH_TOKENS.CustomerRepository) private readonly customers: CustomerRepository,
     private readonly otp: OtpService,
     private readonly audit: AuditService,
+    private readonly consents: ConsentService,
   ) {}
 
   /**
@@ -98,6 +102,18 @@ export class LoginService {
     const purpose = accountOtpPurpose(customer);
     const registering = purpose === OtpPurpose.REGISTRATION;
     if (!registering) customer.ensureCanAuthenticate();
+    /*
+     * F-021: this door signs people up too, and used to leave no trace of what they agreed to. The
+     * screen says it next to the button; the ledger names the door, so it never passes for a tick.
+     * Not refused without it, as /register does: a refusal only new numbers get would tell a caller
+     * which numbers are new (AUTH-3).
+     */
+    if (registering && command.signupNotice) {
+      await this.consents.recordRegistrationConsent(customer.id, {
+        ageStatement: true,
+        source: 'login-notice',
+      });
+    }
 
     const challenge = await this.otp.issue(customer, purpose, undefined, command.context.ipAddress);
 

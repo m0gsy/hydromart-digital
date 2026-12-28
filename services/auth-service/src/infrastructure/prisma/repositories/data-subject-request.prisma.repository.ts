@@ -64,6 +64,12 @@ export class DataSubjectRequestPrismaRepository implements DataSubjectRequestRep
     return row ? this.toRecord(row) : null;
   }
 
+  countOpenBefore(before: Date): Promise<number> {
+    return this.prisma.dataSubjectRequest.count({
+      where: { status: { in: ['PENDING', 'IN_PROGRESS'] }, requestedAt: { lt: before } },
+    });
+  }
+
   async listForStaff(status?: DataSubjectRequestStatus): Promise<DataSubjectRequestRecord[]> {
     const rows = await this.prisma.dataSubjectRequest.findMany({
       where: status ? { status } : undefined,

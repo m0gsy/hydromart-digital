@@ -1905,11 +1905,11 @@ export const hq = {
     forceBody: 'This account still has orders in flight. Forcing the deletion cuts the customer off from them and cannot be undone. It is recorded in the audit log.',
     forceConfirm: 'Yes, force delete',
     title: 'Personal-data requests',
-    subtitle: 'UU PDP stage 1 data-subject rights: data copy and account deletion.',
+    subtitle: 'UU PDP data-subject rights: data copy, limits on use and account deletion.',
     empty: 'No requests.',
     filterAll: 'All',
     filterPending: 'Pending',
-    type: { EXPORT: 'Data copy', DELETE: 'Delete account' },
+    type: { EXPORT: 'Data copy', DELETE: 'Delete account', RESTRICT: 'Limit data use' },
     status: {
       PENDING: 'Pending',
       IN_PROGRESS: 'In progress',
