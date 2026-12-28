@@ -3,6 +3,7 @@
 import Link from 'next/link';
 
 import { useT } from '@/lib/locale-context';
+import { ExternalLink } from '@/components/external-link';
 import { BrandMark } from '@/components/ui';
 
 // Site footer, rendered once in the root layout below <main>. Deep-teal band
@@ -38,7 +39,7 @@ export function Footer() {
       heading: t('auth.footer.help'),
       links: [
         { label: t('auth.footer.howToOrder'), href: '/help' },
-        { label: t('auth.footer.becomePartner'), href: '/waralaba' },
+        { label: t('auth.footer.becomePartner'), href: 'https://depothydromart.id/' },
         { label: 'hello@hydromart-digital.com', href: 'mailto:hello@hydromart-digital.com' },
       ],
     },
@@ -63,7 +64,11 @@ export function Footer() {
             <nav key={col.heading} aria-label={col.heading} className="flex flex-col gap-2.5 text-[13.5px]">
               <h2 className="text-[13.5px] font-extrabold">{col.heading}</h2>
               {col.links.map((link) =>
-                link.href ? (
+                link.href?.startsWith('https:') ? (
+                  <ExternalLink key={link.label} href={link.href} className="text-white/65 hover:text-white">
+                    {link.label}
+                  </ExternalLink>
+                ) : link.href ? (
                   /* prefetch={false}: a footer link is a destination somebody scrolls to
                      find, not the next screen. These sat below the fold on every page and
                      were prefetched anyway — /products?search=galon competed with the tab
