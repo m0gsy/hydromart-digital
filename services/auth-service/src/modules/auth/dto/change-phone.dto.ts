@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
 
 import { PhoneChangeChallenge } from '../../../application/services/phone-change.service';
 import { OtpChallengeResponseDto } from './responses.dto';
@@ -44,6 +44,16 @@ export class ConfirmPhoneChangeDto {
   @IsOptional()
   @Matches(/^(\d{6}|[A-Za-z2-7]{5}-?[A-Za-z2-7]{5})$/, { message: 'appCode is not an authenticator or recovery code' })
   appCode?: string;
+}
+
+/** F-002: a super admin moving a customer whose old number is dead. */
+export class CorrectCustomerPhoneDto extends RequestPhoneChangeDto {
+  @ApiPropertyOptional({
+    description: 'The new number is held by a customer account that was never used: close that one. Without it, 409 AUTH_PHONE_UNUSED_CUSTOMER.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  closeUnusedCustomer?: boolean;
 }
 
 /** What step one answers: where both codes went. */

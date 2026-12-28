@@ -335,6 +335,14 @@ describe('AccountController phone change (K1.4)', () => {
   });
 });
 
+it('hands a super admin correcting a customer number to the service, naming who asks (F-002)', async () => {
+  const correctCustomerPhone = jest.fn(async () => ({ id: 'cust-9', phone: '+6289876543210', role: 'CUSTOMER' }));
+  const controller = new AccountController({ correctCustomerPhone } as never, {} as never, {} as never, phoneChangeStub());
+  const dto = { phone: '089876543210', closeUnusedCustomer: true };
+  await expect(controller.correctCustomerPhone({ sub: 'boss-1' } as never, 'cust-9', dto)).resolves.toMatchObject({ phone: '+6289876543210' });
+  expect(correctCustomerPhone).toHaveBeenCalledWith('cust-9', dto, 'boss-1');
+});
+
 /*
  * Owner decision 2026-10-20: SUPERVISOR and ASSISTANT_SUPERVISOR may read the courier list, because
  * they dispatch (`tracking`) and could not pick a courier without it. They are depot-RESOLVED

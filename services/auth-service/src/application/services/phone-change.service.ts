@@ -1,9 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import {
   CustomerNotFoundError,
   NoPendingPhoneChangeError,
   OldPhoneCodeInvalidError,
+  OtpDailyLimitError,
   OtpExpiredError,
   OtpInvalidError,
   OtpResendCooldownError,
@@ -12,10 +13,12 @@ import {
   PhoneUnchangedError,
 } from '../../domain/errors/auth.errors';
 import { Customer } from '../../domain/customer/customer.entity';
+import { Role } from '../../domain/customer/role.enum';
 import { OtpPurpose } from '../../domain/otp/otp-purpose.enum';
 import { PhoneNumber } from '../../domain/value-objects/phone-number';
 import { CustomerNotificationPort } from '../ports/customer-notification.port';
 import { CustomerRepository } from '../ports/customer.repository';
+import { HR_DIRECTORY_PORT, HrDirectoryPort } from '../ports/hr-directory.port';
 import { OtpTokenRecord, OtpTokenRepository } from '../ports/otp-token.repository';
 import { OtpChallengeResult, PublicCustomer, RequestContext, toPublicCustomer } from '../results';
 import { AUTH_TOKENS } from '../tokens';
@@ -32,6 +35,13 @@ export interface PhoneChangeChallenge extends OtpChallengeResult {
   /** This person has an authenticator, which is accepted when the old number no longer works. */
   appCodeAccepted: boolean;
 }
+
+/**
+ * How often one account may type codes for a phone change in a day. A request makes new codes with five
+ * guesses each, so without this a stolen session has a fresh five every minute, and as many wrong
+ * authenticator codes to keep the owner's locked with.
+ */
+const DAILY_ATTEMPTS = 10;
 
 /** `code` came to the new number. One of the other two shows that the account itself is the caller's. */
 export interface PhoneChangeProof {
@@ -58,8 +68,8 @@ export interface PhoneChangeProof {
  *
  * F-002: being signed in used to stand for holding the old number, and it does not: a phone left
  * unlocked or a stolen session is signed in too, and could take the account to another number for good.
- * Whoever lost the old number uses their authenticator, or asks HR, who corrects a staff number from the
- * employee's record (`AccountService.updateStaffProfileInternal`).
+ * Whoever lost the old number uses their authenticator, or asks somebody who can check who they are: HR
+ * for an employee, a super admin for a customer or an office account (`AccountService.moveLogin`).
  *
  * Every session is revoked on success — including the one that asked. A session opened
  * before the identity moved was opened by whoever held the OLD number, and nothing here
@@ -69,6 +79,8 @@ export interface PhoneChangeProof {
  */
 @Injectable()
 export class PhoneChangeService {
+  private readonly logger = new Logger(PhoneChangeService.name);
+
   constructor(
     @Inject(AUTH_TOKENS.CustomerRepository) private readonly customers: CustomerRepository,
     @Inject(AUTH_TOKENS.OtpTokenRepository) private readonly otpTokens: OtpTokenRepository,
@@ -78,6 +90,7 @@ export class PhoneChangeService {
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
     private readonly totp: TotpService,
+    @Optional() @Inject(HR_DIRECTORY_PORT) private readonly hr?: HrDirectoryPort,
   ) {}
 
   /**
@@ -94,9 +107,18 @@ export class PhoneChangeService {
     if (!customer) {
       throw new CustomerNotFoundError();
     }
+    customer.ensureCanAuthenticate();
     const phone = PhoneNumber.create(newPhone).value;
     if (phone === customer.phone) {
       throw new PhoneUnchangedError();
+    }
+    // Its old-number code is printed in the store listing, so anybody could take the demo account for good.
+    if (this.otp.isReviewerNumber(customer.phone)) {
+      throw new ForbiddenException('Nomor akun contoh tidak bisa diganti.');
+    }
+    // Counted on the new number's codes: every attempt types one of those, whatever comes with it.
+    if ((await this.otp.attemptsToday(customer.id, OtpPurpose.PHONE_CHANGE)) >= DAILY_ATTEMPTS) {
+      throw new OtpDailyLimitError();
     }
     // Whether the number is somebody's is not said here (F-022): the caller has not shown it is
     // theirs, and the answer would tell any signed-in customer which numbers are customers. The code
@@ -109,7 +131,8 @@ export class PhoneChangeService {
     const appCodeAccepted = await this.totp.enrolled(customer.id);
     let oldCodeSent = true;
     try {
-      await this.otp.issue(customer, OtpPurpose.PHONE_CHANGE_OLD, undefined, context.ipAddress);
+      // Addressed like the other one, so `confirm` can see that it went to the number the account still has.
+      await this.otp.issue(customer, OtpPurpose.PHONE_CHANGE_OLD, customer.phone, context.ipAddress);
     } catch (error) {
       if (!(error instanceof OtpResendCooldownError)) {
         if (!appCodeAccepted) throw error;
@@ -147,6 +170,7 @@ export class PhoneChangeService {
     if (!customer) {
       throw new CustomerNotFoundError();
     }
+    customer.ensureCanAuthenticate();
 
     const pending = await this.otpTokens.findActive(customerId, OtpPurpose.PHONE_CHANGE);
     if (!pending?.targetPhone) {
@@ -187,8 +211,9 @@ export class PhoneChangeService {
     }
 
     const oldPhone = customer.phone;
-    customer.changePhone(target);
-    const saved = await this.customers.save(customer);
+    const saved = await this.customers.movePhone(customerId, oldPhone, target);
+    // HR or a super admin moved it while these codes were being checked: theirs stands.
+    if (!saved) throw new NoPendingPhoneChangeError();
 
     // Every session, including the one making this request. A session opened before the
     // identity moved was opened by whoever held the OLD number, and there is no way from
@@ -210,21 +235,33 @@ export class PhoneChangeService {
       },
     });
 
-    // The only warning a stolen change produces. Fail-open: the change is already made and
-    // already proved, and a messaging outage must not undo it.
+    // A notice in the account's inbox and on its devices. What the OLD number itself gets is the code
+    // above, which says what it is for. Fail-open: the change is already made and already proved, and a
+    // messaging outage must not undo it.
     await this.notifications
       .sendPhoneChanged(oldPhone, OtpService.maskPhone(target), saved.fullName ?? 'Pelanggan', saved.id)
       .catch(() => undefined);
+
+    // HR shows this number, and corrects it from there. Its copy being late undoes nothing here.
+    if (saved.role !== Role.CUSTOMER && saved.role !== Role.FRANCHISE_OWNER) {
+      await this.hr?.setEmployeePhone(saved.id, target).catch((error: unknown) => {
+        this.logger.warn(`HR still has the old number of ${saved.id}: ${(error as Error).message}`);
+      });
+    }
 
     return toPublicCustomer(saved);
   }
 
   private async checkOldCode(customer: Customer, code: string): Promise<OtpTokenRecord> {
+    let record: OtpTokenRecord;
     try {
-      return await this.otp.check(customer, OtpPurpose.PHONE_CHANGE_OLD, code);
+      record = await this.otp.check(customer, OtpPurpose.PHONE_CHANGE_OLD, code);
     } catch (error) {
       if (error instanceof OtpInvalidError || error instanceof OtpExpiredError) throw new OldPhoneCodeInvalidError();
       throw error;
     }
+    // Sent before HR corrected the number: whoever has the lost SIM must not take the account back.
+    if (record.targetPhone !== customer.phone) throw new OldPhoneCodeInvalidError();
+    return record;
   }
 }

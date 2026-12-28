@@ -5,6 +5,7 @@ import { UserCircle } from '@phosphor-icons/react';
 
 import { EntityLink } from '@/components/entity-link';
 import { ExternalLink } from '@/components/external-link';
+import { MoveCustomerPhone } from '@/components/hq/move-customer-phone';
 import { HqPageHeader } from '@/components/hq/page-header';
 import { Button, Card, Field, FormError, Input, Money } from '@/components/ui';
 import { Sheet } from '@/components/overlay';
@@ -16,6 +17,7 @@ import { endpoints } from '@/lib/endpoints';
 import { entityHref } from '@/lib/entity-href';
 import { formatDateTime } from '@/lib/format';
 import { useT } from '@/lib/locale-context';
+import { can } from '@/lib/roles';
 import type { Customer, CustomerSummary, LoyaltyAccount } from '@/lib/types';
 import { useQueryState } from '@/lib/use-query-param';
 import { roleLabel } from '@/lib/custom-role';
@@ -207,6 +209,17 @@ export default function HqCustomersPage() {
                 {t('hq.customers.contact')}
               </ExternalLink>
             </div>
+            {/* Staff numbers are changed in HR, whose record has to follow. */}
+            {customer.role === 'CUSTOMER' && can('accessMatrixWrite', me?.role) && (
+              <MoveCustomerPhone
+                key={customer.id}
+                customer={customer}
+                onMoved={(moved) => {
+                  setPhone(moved);
+                  void lookup(moved);
+                }}
+              />
+            )}
           </Card>
 
           <div className="grid gap-4 sm:grid-cols-2">

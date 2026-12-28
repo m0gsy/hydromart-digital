@@ -29,6 +29,12 @@ export interface CustomerRepository {
   /** Persist mutations made to an existing aggregate. */
   save(customer: Customer): Promise<Customer>;
   /**
+   * Move the login identity from one number to another, and write nothing else. Null when the account no
+   * longer has the number `from`, or is deleted: somebody else changed it since it was read. `save` writes
+   * the whole row, so a suspension or a role change made in between would be undone by it.
+   */
+  movePhone(id: string, from: string, to: string): Promise<Customer | null>;
+  /**
    * Staff directory (PRD Module 7): non-customer accounts, newest first, paginated.
    * Excludes DELETED accounts; filters to one role when given.
    */

@@ -49,6 +49,9 @@ export type OtpIssueOutcome =
   | { dailyLimitReached: true }
   | { token: OtpTokenRecord };
 
+/** F-002: SMS a day to one number that accounts want to move to, over all accounts together. */
+export const PHONE_CHANGE_DAILY_PER_TARGET = 5;
+
 /** Persistence port for OTP challenges. */
 export interface OtpTokenRepository {
   create(data: CreateOtpTokenData): Promise<OtpTokenRecord>;
@@ -81,6 +84,10 @@ export interface OtpTokenRepository {
    * applies to that request all the same, so a known address is bounded and a stranger on a
    * shared one (carrier NAT) cannot spend more than its share. The refresh tokens are read only
    * when the per-number cap is reached.
+   *
+   * F-002: a phone change has no such exception. It is asked for from inside a session, and a stolen
+   * one makes any address known by refreshing its token there. And a number somebody wants to move to
+   * gets at most `PHONE_CHANGE_DAILY_PER_TARGET` codes a day, whoever asks.
    */
   issueExclusive(
     data: CreateOtpTokenData,
@@ -91,6 +98,8 @@ export interface OtpTokenRepository {
   ): Promise<OtpIssueOutcome>;
   /** Most recent, not-yet-consumed challenge for a customer + purpose. */
   findActive(customerId: string, purpose: OtpPurpose): Promise<OtpTokenRecord | null>;
+  /** How many guesses were claimed against a customer's codes of one purpose, created after `since`. */
+  attemptsSince(customerId: string, purpose: OtpPurpose, since: Date): Promise<number>;
   /**
    * Reserve one guess against the challenge: increment `attempts` only while it is still
    * below `maxAttempts` and the challenge is unconsumed, in a single conditional write.

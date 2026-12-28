@@ -200,6 +200,18 @@ export class CustomerPrismaRepository implements CustomerRepository {
     });
   }
 
+  async movePhone(id: string, from: string, to: string): Promise<Customer | null> {
+    try {
+      const { count } = await this.prisma.customer.updateMany({
+        where: { id, phone: from, status: { not: toPrismaStatus(CustomerStatus.DELETED) } },
+        data: { phone: to },
+      });
+      return count === 1 ? await this.findById(id) : null;
+    } catch (err) {
+      throw translateUniqueViolation(err);
+    }
+  }
+
   async save(customer: Customer): Promise<Customer> {
     const props = customer.toProps();
     try {

@@ -2384,7 +2384,7 @@ export const hrFix = {
     code: 'Code from the new number',
     oldCode: 'Code from the old number',
     oldCodeSentTo: 'Sent by SMS to {{phone}}, so that nobody else can move your account.',
-    oldNumberLost: 'Old number no longer works? Employees can ask HR to change it. Customers can contact us.',
+    oldNumberLost: 'Old number no longer works? Employees can ask HR to change it. Customers can contact us from the Help menu.',
     useAppCode: 'Old number no longer works? Use your authenticator',
     useOldNumber: 'Use the code from the old number',
     appCode: 'Authenticator or recovery code',

@@ -6,6 +6,20 @@ export const hqFix = {
     historyUnavailable: 'Order history could not be read right now — this is NOT a zero.',
     loyaltyUnavailable: 'Loyalty data could not be read right now — not "no account".',
     retry: 'Try again',
+    movePhone: 'Change customer number',
+    moveHelp:
+      'For a customer whose old number is dead. Check who they are first: ask for their name, address and last order. Every phone is signed out of this account and the change is recorded under your name.',
+    moveNew: 'New number',
+    moveSave: 'Change number',
+    moveConfirm: 'Move the account of {name} from {from} to {to}? Whoever holds the new number can sign in to it.',
+    moveUnusedTitle: 'The new number has an account',
+    moveUnusedBody:
+      'The new number is on an account named {other} that never ordered anything. Close that account and move the number here?',
+    moveUnusedConfirm: 'Close and move',
+    moveNoName: '(no name)',
+    moveTaken: 'The new number is on another account that has a history. Two accounts cannot be merged.',
+    moveDone: 'Number of {name} changed',
+    moveFailed: 'The number could not be changed.',
   },
   // CA-2-28 / CA-2-25 — see the Indonesian side.
   audit: {

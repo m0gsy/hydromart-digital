@@ -2408,7 +2408,7 @@ export const hrFix = {
     code: 'Kode dari nomor baru',
     oldCode: 'Kode dari nomor lama',
     oldCodeSentTo: 'Dikirim lewat SMS ke {{phone}}, supaya tidak ada orang lain yang bisa memindahkan akunmu.',
-    oldNumberLost: 'Nomor lama sudah tidak aktif? Karyawan bisa minta HR menggantinya. Pelanggan bisa menghubungi kami.',
+    oldNumberLost: 'Nomor lama sudah tidak aktif? Karyawan bisa minta HR menggantinya. Pelanggan bisa menghubungi kami lewat menu Bantuan.',
     useAppCode: 'Nomor lama tidak aktif? Pakai autentikator',
     useOldNumber: 'Pakai kode dari nomor lama',
     appCode: 'Kode autentikator atau kode pemulihan',

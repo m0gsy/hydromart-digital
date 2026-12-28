@@ -40,6 +40,9 @@ auth: {
   // Staff: resolve a phone to a customer (for voucher grant). 404 if none.
   customerLookup: (phone: string) =>
     `/auth/api/v1/auth/customers/lookup?phone=${encodeURIComponent(phone)}`,
+  // F-002: a super admin moves a customer whose old number is dead. 409 AUTH_PHONE_UNUSED_CUSTOMER asks
+  // for `closeUnusedCustomer`.
+  moveCustomerPhone: (id: string) => `/auth/api/v1/auth/customers/${encodeURIComponent(id)}/phone`,
   // Cashier: is this number already a customer? registered + first name only; never 404s.
   customerCounterLookup: (phone: string) =>
     `/auth/api/v1/auth/customers/counter-lookup?phone=${encodeURIComponent(phone)}`,

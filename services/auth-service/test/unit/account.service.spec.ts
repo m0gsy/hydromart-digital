@@ -13,6 +13,7 @@ import {
   InvalidStaffRoleError,
   PhoneAlreadyRegisteredError,
   PhoneHeldByUnusedCustomerError,
+  PhoneUnchangedError,
   StaffDepotRequiredError,
   RoleEscalationError,
 } from '../../src/domain/errors/auth.errors';
@@ -67,6 +68,7 @@ describe('AccountService', () => {
     /** Accounts hr-service answers "yes, an employee" for. */
     employees: Set<string>;
     hasEmployee(authSubjectId: string, phone: string): Promise<boolean>;
+    setEmployeePhone(authSubjectId: string, phone: string): Promise<void>;
   };
 
   const ctx = { ipAddress: '127.0.0.1', userAgent: 'jest' };
@@ -106,6 +108,7 @@ describe('AccountService', () => {
       anonymised: [],
       employees: new Set(),
       hasEmployee: async (authSubjectId) => hr.employees.has(authSubjectId),
+      setEmployeePhone: async () => undefined,
     };
     openErasure = new Set();
     service = new AccountService(
@@ -1073,6 +1076,148 @@ describe('AccountService', () => {
             fullName: 'X',
           }),
         ).rejects.toBeInstanceOf(CustomerNotFoundError);
+      });
+
+      // F-002: the number is the account, so whoever moves it can take it over.
+      describe('who may move a login', () => {
+        const NEXT = '+628990004201';
+        const seed = async (role: Role, over: Partial<ReturnType<Customer['toProps']>> = {}) => {
+          const person = makeCustomer({ role, phone: '+628990004200', ...over });
+          customers.seed(person);
+          await sessions.issueForCustomer(person, ctx);
+          return person;
+        };
+
+        it.each([Role.SUPER_ADMIN, Role.DIREKTUR, Role.FINANCE, Role.HR, Role.HEAD_OFFICE, Role.FRANCHISE_OWNER, Role.CUSTOMER])(
+          'refuses HR the number of a %s, and touches nothing',
+          async (role) => {
+            const person = await seed(role);
+            await expect(
+              service.updateStaffProfileInternal(person.id, { phone: NEXT, fullName: 'X', actorId: 'hr-1', grantedBy: Role.HR }),
+            ).rejects.toBeInstanceOf(ForbiddenException);
+            expect((await customers.findById(person.id))?.toProps()).toMatchObject({ phone: '+628990004200', fullName: null });
+            expect(await sessions.listActive(person.id)).toHaveLength(1);
+          },
+        );
+
+        it.each([Role.STAFF_DEPOT, Role.KEPALA_DEPOT, Role.SUPERVISOR, Role.MANAGER])('lets HR correct a %s', async (role) => {
+          const person = await seed(role);
+          await expect(
+            service.updateStaffProfileInternal(person.id, { phone: NEXT, actorId: 'hr-1', grantedBy: Role.HR }),
+          ).resolves.toMatchObject({ phone: NEXT, role });
+        });
+
+        it('lets a super admin move an office account, and refuses a call that does not say who asks', async () => {
+          const person = await seed(Role.DIREKTUR);
+          await expect(service.updateStaffProfileInternal(person.id, { phone: NEXT })).rejects.toBeInstanceOf(ForbiddenException);
+          await expect(
+            service.updateStaffProfileInternal(person.id, { phone: NEXT, actorId: 'boss', grantedBy: Role.SUPER_ADMIN }),
+          ).resolves.toMatchObject({ phone: NEXT });
+        });
+
+        it('refuses anybody their own number: that is changed with a code from the old one', async () => {
+          const boss = await seed(Role.SUPER_ADMIN);
+          await expect(
+            service.updateStaffProfileInternal(boss.id, { phone: NEXT, actorId: boss.id, grantedBy: Role.SUPER_ADMIN }),
+          ).rejects.toThrow(/halaman Akun/);
+        });
+
+        it('still takes a rename, and a number sent along unchanged, for every role', async () => {
+          const person = await seed(Role.DIREKTUR);
+          await expect(
+            service.updateStaffProfileInternal(person.id, { fullName: 'Bimo', phone: '08990004200', actorId: 'hr-1', grantedBy: Role.HR }),
+          ).resolves.toMatchObject({ fullName: 'Bimo', phone: '+628990004200' });
+          expect(await sessions.listActive(person.id)).toHaveLength(1);
+        });
+
+        it('gives no number back to a deleted login', async () => {
+          const gone = await seed(Role.STAFF_DEPOT, { status: CustomerStatus.DELETED });
+          await expect(service.updateStaffProfileInternal(gone.id, { phone: NEXT })).rejects.toThrow(/sudah dihapus/);
+        });
+
+        it('writes who did it with the numbers masked, and tells the person', async () => {
+          const told = jest.fn(async () => undefined);
+          const telling = new AccountService(
+            customers, sessions, new AuditService(audit), hr, undefined, undefined, undefined, undefined,
+            { sendPhoneChanged: told, sendWelcome: jest.fn() } as never,
+          );
+          const person = await seed(Role.STAFF_DEPOT, { fullName: 'Rouf' });
+          await telling.updateStaffProfileInternal(person.id, { phone: NEXT, actorId: 'hr-1', grantedBy: Role.HR });
+
+          const row = audit.entries.find((e) => e.action === AuditAction.PHONE_CHANGED)!;
+          expect(row).toMatchObject({ customerId: person.id, metadata: { proof: 'none', by: 'hr-1' } });
+          expect(JSON.stringify(row)).not.toMatch(/62899000420[01]/);
+          expect(told).toHaveBeenCalledWith('+628990004200', expect.not.stringContaining(NEXT), 'Rouf', person.id);
+
+          // An outage of the notice does not undo the move.
+          told.mockRejectedValueOnce(new Error('down'));
+          await expect(telling.updateStaffProfileInternal(person.id, { phone: '+628990004202' })).resolves.toMatchObject({ phone: '+628990004202' });
+        });
+
+        it('says so when the number changed under it', async () => {
+          const person = await seed(Role.STAFF_DEPOT);
+          jest.spyOn(customers, 'movePhone').mockResolvedValueOnce(null);
+          await expect(service.updateStaffProfileInternal(person.id, { phone: NEXT })).rejects.toThrow(/Muat ulang/);
+        });
+      });
+
+      // Owner decision 28 Dec 2026: a customer whose old number is dead goes through a super admin.
+      describe('correctCustomerPhone', () => {
+        const NEXT = '+628990004301';
+        let boss: Customer;
+        beforeEach(() => {
+          boss = makeCustomer({ role: Role.SUPER_ADMIN, phone: '+628990004300' });
+          customers.seed(boss);
+        });
+
+        it('moves the customer, signs them out and records who did it', async () => {
+          const person = makeCustomer({ phone: '+628990004302' });
+          customers.seed(person);
+          await sessions.issueForCustomer(person, ctx);
+
+          await expect(service.correctCustomerPhone(person.id, { phone: '08990004301' }, boss.id)).resolves.toMatchObject({ phone: NEXT });
+          expect(await sessions.listActive(person.id)).toHaveLength(0);
+          expect(audit.entries.find((e) => e.action === AuditAction.PHONE_CHANGED)).toMatchObject({
+            customerId: person.id,
+            metadata: { by: boss.id },
+          });
+        });
+
+        it.each([
+          ['an HR login', { role: Role.HR }],
+          ['a customer', { role: Role.CUSTOMER }],
+          ['a suspended super admin', { role: Role.SUPER_ADMIN, status: CustomerStatus.SUSPENDED }],
+        ])('refuses %s, whatever their token says', async (_who, over) => {
+          const actor = makeCustomer({ phone: '+628990004303', ...over });
+          const person = makeCustomer({ phone: '+628990004302' });
+          customers.seed(actor);
+          customers.seed(person);
+          await expect(service.correctCustomerPhone(person.id, { phone: NEXT }, actor.id)).rejects.toBeInstanceOf(ForbiddenException);
+          await expect(service.correctCustomerPhone(person.id, { phone: NEXT }, 'nobody')).rejects.toBeInstanceOf(ForbiddenException);
+          expect((await customers.findById(person.id))?.phone).toBe('+628990004302');
+        });
+
+        it('sends staff to HR, and refuses a deleted account and the same number', async () => {
+          const staff = makeCustomer({ role: Role.STAFF_DEPOT, phone: '+628990004304' });
+          const gone = makeCustomer({ phone: '+628990004305', status: CustomerStatus.DELETED });
+          const person = makeCustomer({ phone: '+628990004302' });
+          [staff, gone, person].forEach((c) => customers.seed(c));
+          await expect(service.correctCustomerPhone(staff.id, { phone: NEXT }, boss.id)).rejects.toThrow(/HR/);
+          await expect(service.correctCustomerPhone(boss.id, { phone: NEXT }, boss.id)).rejects.toThrow(/HR/);
+          await expect(service.correctCustomerPhone(gone.id, { phone: NEXT }, boss.id)).rejects.toBeInstanceOf(CustomerNotFoundError);
+          await expect(service.correctCustomerPhone(person.id, { phone: '08990004302' }, boss.id)).rejects.toBeInstanceOf(PhoneUnchangedError);
+        });
+
+        it('never takes a number somebody uses', async () => {
+          const person = makeCustomer({ phone: '+628990004302' });
+          const other = makeCustomer({ phone: NEXT });
+          customers.seed(person);
+          customers.seed(other);
+          await expect(
+            service.correctCustomerPhone(person.id, { phone: NEXT, closeUnusedCustomer: true }, boss.id),
+          ).rejects.toBeInstanceOf(PhoneAlreadyRegisteredError);
+          expect((await customers.findById(other.id))?.phone).toBe(NEXT);
+        });
       });
 
       /*

@@ -530,6 +530,7 @@ describe('EmployeesController', () => {
     'provisionManyFromInvite',
     'setActiveInternal',
     'setDepotInternal',
+    'setPhoneInternal',
     'anonymiseByAccount',
     'emailsByAccounts',
     'createAccountFor',
@@ -590,6 +591,9 @@ describe('EmployeesController', () => {
     // single depot legitimately has none, and `?? null` is what keeps that meaning.
     c.setDepot({ authSubjectId: 'a1' } as never);
     expect(emp.setDepotInternal).toHaveBeenLastCalledWith('a1', null);
+
+    c.setPhone({ authSubjectId: 'a1', phone: '+6281300000001' } as never);
+    expect(emp.setPhoneInternal).toHaveBeenCalledWith('a1', '+6281300000001');
 
     c.anonymiseByAccount({ authSubjectId: 'a1' } as never);
     expect(emp.anonymiseByAccount).toHaveBeenCalledWith('a1');

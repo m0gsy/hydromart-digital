@@ -3,6 +3,7 @@ import {
   InvalidTotpCodeError,
   NoPendingPhoneChangeError,
   OldPhoneCodeInvalidError,
+  OtpDailyLimitError,
   OtpDeliveryUnavailableError,
   OtpInvalidError,
   OtpMaxAttemptsError,
@@ -10,6 +11,7 @@ import {
   PhoneChangeProofRequiredError,
   PhoneUnchangedError,
 } from '../../src/domain/errors/auth.errors';
+import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
 import { Role } from '../../src/domain/customer/role.enum';
 import { OtpPurpose } from '../../src/domain/otp/otp-purpose.enum';
 import { AuditAction, AuditService } from '../../src/application/services/audit.service';
@@ -64,6 +66,7 @@ describe('PhoneChangeService', () => {
   let clock: FakeClock;
   let service: PhoneChangeService;
   let customerId: string;
+  let hr: { setEmployeePhone: jest.Mock };
 
   beforeEach(async () => {
     customers = new InMemoryCustomerRepository();
@@ -77,7 +80,14 @@ describe('PhoneChangeService', () => {
     // A code of its own each time: with one fixed code, the new number's would pass for the old one's.
     let seq = 100_000;
     crypto.generateNumericCode = () => String(++seq);
-    const config = buildTestConfig();
+    const config = buildTestConfig({
+      REVIEWER_PHONE: '+6281999000111',
+      REVIEWER_OTP_CODE: '424242',
+      REVIEWER_OTP_EXPIRES_AT: '2099-01-01T00:00:00Z',
+      OTP_DAILY_MAX_PER_NUMBER: '30',
+      OTP_DAILY_MAX_PER_NUMBER_IP: '30',
+    });
+    hr = { setEmployeePhone: jest.fn(async () => undefined) };
     const otp = new OtpService(otpTokens, delivery, crypto, clock, config);
     refreshTokens = new InMemoryRefreshTokenRepository();
     sessions = new SessionService(
@@ -98,6 +108,7 @@ describe('PhoneChangeService', () => {
       sessions,
       new AuditService(audit),
       totp as never,
+      hr as never,
     );
 
     const saved = await customers.save(makeCustomer({ phone: OLD, fullName: 'Budi' }));
@@ -197,6 +208,47 @@ describe('PhoneChangeService', () => {
       expect(delivery.sent.map((s) => s.phone)).toEqual([OLD, NEW, '+6281300000098', '+6281300000099']);
     });
 
+    // Every request makes five new guesses, so the limit has to hold across requests.
+    it('stops after ten guesses in a day, and starts again the next day', async () => {
+      for (let round = 0; round < 2; round++) {
+        const { code } = await requestChange();
+        for (let i = 0; i < 5; i++) {
+          await expect(service.confirm(customerId, { code, oldCode: '000000' }, ctx)).rejects.toThrow();
+        }
+        clock.advance(61);
+      }
+      const sent = delivery.sent.length;
+      await expect(service.request(customerId, NEW, ctx)).rejects.toBeInstanceOf(OtpDailyLimitError);
+      expect(delivery.sent).toHaveLength(sent);
+
+      clock.advance(24 * 60 * 60);
+      await expect(service.confirm(customerId, await requestChange(), ctx)).resolves.toMatchObject({ phone: NEW });
+    });
+
+    it('sends one number at most five codes a day, over all accounts', async () => {
+      for (let i = 0; i < 6; i++) {
+        const other = await customers.save(makeCustomer({ phone: `+628130000020${i}` }));
+        const asked = service.request(other.id, NEW, ctx);
+        if (i < 5) await asked;
+        else await expect(asked).rejects.toBeInstanceOf(OtpDailyLimitError);
+      }
+      expect(delivery.sent.filter((s) => s.phone === NEW)).toHaveLength(5);
+    });
+
+    it("refuses the store reviewer's account, whose code is public", async () => {
+      const demo = await customers.save(makeCustomer({ phone: '+6281999000111' }));
+      await expect(service.request(demo.id, NEW, ctx)).rejects.toThrow(/akun contoh/);
+      expect(delivery.sent).toHaveLength(0);
+    });
+
+    it('refuses a suspended account at both steps', async () => {
+      const codes = await requestChange();
+      customers.rows.set(customerId, { ...customers.rows.get(customerId)!, status: CustomerStatus.SUSPENDED });
+      await expect(service.confirm(customerId, codes, ctx)).rejects.toThrow();
+      await expect(service.request(customerId, NEW, ctx)).rejects.toThrow();
+      expect((await customers.findById(customerId))!.phone).toBe(OLD);
+    });
+
     it('refuses the number the account already has', async () => {
       await expect(service.request(customerId, OLD, ctx)).rejects.toBeInstanceOf(
         PhoneUnchangedError,
@@ -280,6 +332,41 @@ describe('PhoneChangeService', () => {
       await expect(service.confirm(customerId, await requestChange(), ctx)).resolves.toMatchObject({ phone: NEW });
     });
 
+    // HR moved the number off a lost phone; its finder still has the code that phone got.
+    it('refuses an old code that went to a number the account no longer has', async () => {
+      const codes = await requestChange();
+      customers.rows.set(customerId, { ...customers.rows.get(customerId)!, phone: '+6281300000003' });
+      await expect(service.confirm(customerId, codes, ctx)).rejects.toBeInstanceOf(OldPhoneCodeInvalidError);
+      expect((await customers.findById(customerId))!.phone).toBe('+6281300000003');
+    });
+
+    it('writes nothing but the number, and gives way to a move made while the codes were checked', async () => {
+      const codes = await requestChange();
+      jest.spyOn(customers, 'findByPhone').mockImplementationOnce(async () => {
+        customers.rows.set(customerId, { ...customers.rows.get(customerId)!, phone: '+6281300000004' });
+        return null;
+      });
+      await expect(service.confirm(customerId, codes, ctx)).rejects.toBeInstanceOf(NoPendingPhoneChangeError);
+      expect((await customers.findById(customerId))!.phone).toBe('+6281300000004');
+    });
+
+    it("carries an employee's new number to HR, and does not wait for HR to be up", async () => {
+      await service.confirm(customerId, await requestChange(), ctx);
+      expect(hr.setEmployeePhone).not.toHaveBeenCalled();
+
+      const staff = await customers.save(makeCustomer({ phone: '+6281222222222', role: Role.STAFF_DEPOT }));
+      const move = async (to: string) => {
+        await service.request(staff.id, to, ctx);
+        return service.confirm(staff.id, { code: codeFor(OtpPurpose.PHONE_CHANGE), oldCode: codeFor(OtpPurpose.PHONE_CHANGE_OLD) }, ctx);
+      };
+      await move('+6281300000005');
+      expect(hr.setEmployeePhone).toHaveBeenCalledWith(staff.id, '+6281300000005');
+
+      clock.advance(61);
+      hr.setEmployeePhone.mockRejectedValueOnce(new Error('hr down'));
+      await expect(move('+6281300000006')).resolves.toMatchObject({ phone: '+6281300000006' });
+    });
+
     it('lets one of two simultaneous confirms through', async () => {
       const codes = await requestChange();
       const results = await Promise.allSettled([1, 2, 3].map(() => service.confirm(customerId, codes, ctx)));
@@ -342,7 +429,7 @@ describe('PhoneChangeService', () => {
       expect(await sessions.listActive(customerId)).toHaveLength(0);
     });
 
-    it('warns the OLD number, which is the only trace a hijack leaves', async () => {
+    it('leaves a notice in the account, naming the number it went to', async () => {
       const code = await requestChange();
 
       await service.confirm(customerId, code, ctx);

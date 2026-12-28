@@ -91,6 +91,10 @@ const EXEMPT = new Map([
     'auth-service:account.controller.ts:confirmPhoneChange',
     'writes auth.phone.changed itself, with the number masked (K1.4)',
   ],
+  [
+    'auth-service:account.controller.ts:correctCustomerPhone',
+    'writes auth.phone.changed itself, naming the super admin who moved it (F-002)',
+  ],
   ['auth-service:account.controller.ts:revokeSession', 'a customer ending their own session'],
   ['auth-service:account.controller.ts:logout', 'writes auth.logout itself'],
   ['auth-service:account.controller.ts:logoutAll', 'writes auth.logout_all itself'],

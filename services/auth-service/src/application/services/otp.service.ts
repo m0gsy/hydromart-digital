@@ -260,6 +260,16 @@ export class OtpService {
     }
   }
 
+  /** How many times this account typed a code of this purpose in the last 24 hours, right or wrong. */
+  attemptsToday(customerId: string, purpose: OtpPurpose): Promise<number> {
+    return this.otpTokens.attemptsSince(customerId, purpose, new Date(this.clock.now().getTime() - 24 * 60 * 60 * 1000));
+  }
+
+  /** A store reviewer's demo number, whose code is in the listing: receiving it proves nothing. */
+  isReviewerNumber(phone: string): boolean {
+    return this.config.reviewerOtp?.phones.includes(phone) ?? false;
+  }
+
   /**
    * J6. The Play reviewer's number gets a code that does not change; every other number
    * gets a random one, which is every number when the feature is unconfigured.

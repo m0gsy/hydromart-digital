@@ -34,6 +34,9 @@ beforeEach(() => {
   global.fetch = fetchMock as unknown as typeof fetch;
 });
 
+/** F-002: who asks, on every call that can move a login. */
+const HR = { actorId: 'hr-1', grantedBy: 'HR' };
+
 describe('IdentityHttpAdapter.provisionStaff', () => {
   it('posts to the internal route with the shared key and returns the account id', async () => {
     fetchMock.mockResolvedValue(res({ body: { id: 'cust-1' } }));
@@ -117,7 +120,7 @@ describe('IdentityHttpAdapter, the rest of the account writes', () => {
 
   it('reports a corrected name and phone to the profile route', async () => {
     fetchMock.mockResolvedValue(res({ body: {} }));
-    const input = { customerId: 'c1', fullName: 'Budi Santoso', phone: '08129999' };
+    const input = { ...HR, customerId: 'c1', fullName: 'Budi Santoso', phone: '08129999' };
 
     await new IdentityHttpAdapter(makeConfig()).updateStaffProfile(input);
 
@@ -132,7 +135,7 @@ describe('IdentityHttpAdapter, the rest of the account writes', () => {
     fetchMock.mockResolvedValue(res({ ok: false, status: 409 }));
 
     await expect(
-      new IdentityHttpAdapter(makeConfig()).updateStaffProfile({ customerId: 'c1', phone: '0812' }),
+      new IdentityHttpAdapter(makeConfig()).updateStaffProfile({ ...HR, customerId: 'c1', phone: '0812' }),
     ).rejects.toThrow(/sudah dipakai akun lain/);
 
     // A 409 whose body cannot be read is still a taken number, not an outage.
@@ -144,7 +147,7 @@ describe('IdentityHttpAdapter, the rest of the account writes', () => {
       },
     } as unknown as Response);
     await expect(
-      new IdentityHttpAdapter(makeConfig()).updateStaffProfile({ customerId: 'c1', phone: '0812' }),
+      new IdentityHttpAdapter(makeConfig()).updateStaffProfile({ ...HR, customerId: 'c1', phone: '0812' }),
     ).rejects.toThrow(/sudah dipakai akun lain/);
   });
 
@@ -162,7 +165,7 @@ describe('IdentityHttpAdapter, the rest of the account writes', () => {
         },
       }),
     );
-    const refused = adapter.updateStaffProfile({ customerId: 'c1', phone: '0812' });
+    const refused = adapter.updateStaffProfile({ ...HR, customerId: 'c1', phone: '0812' });
     await expect(refused).rejects.toBeInstanceOf(UnusedCustomerOnPhoneError);
     await expect(refused).rejects.toMatchObject({ code: 'HR_PHONE_UNUSED_CUSTOMER', status: 409 });
     await expect(refused).rejects.toThrow(/atas nama Khoirul \(dibuat 18 November 2026\)/);
@@ -170,7 +173,7 @@ describe('IdentityHttpAdapter, the rest of the account writes', () => {
     fetchMock.mockResolvedValue(
       res({ ok: false, status: 409, body: { code: 'AUTH_PHONE_UNUSED_CUSTOMER', details: {} } }),
     );
-    await expect(adapter.updateStaffProfile({ customerId: 'c1', phone: '0812' })).rejects.toThrow(
+    await expect(adapter.updateStaffProfile({ ...HR, customerId: 'c1', phone: '0812' })).rejects.toThrow(
       /akun pelanggan tanpa nama yang belum pernah dipakai/,
     );
     fetchMock.mockResolvedValue(
@@ -180,7 +183,7 @@ describe('IdentityHttpAdapter, the rest of the account writes', () => {
         body: { code: 'AUTH_PHONE_UNUSED_CUSTOMER', details: { createdAt: 'not a date' } },
       }),
     );
-    await expect(adapter.updateStaffProfile({ customerId: 'c1', phone: '0812' })).rejects.toThrow(
+    await expect(adapter.updateStaffProfile({ ...HR, customerId: 'c1', phone: '0812' })).rejects.toThrow(
       /tanpa nama yang belum/,
     );
   });
@@ -188,6 +191,7 @@ describe('IdentityHttpAdapter, the rest of the account writes', () => {
   it("carries HR's confirmation to auth-service", async () => {
     fetchMock.mockResolvedValue(res({ body: {} }));
     await new IdentityHttpAdapter(makeConfig()).updateStaffProfile({
+      ...HR,
       customerId: 'c1',
       phone: '0812',
       closeUnusedCustomer: true,

@@ -20,16 +20,19 @@ describe('isOtpIssuingPath', () => {
     '/auth/api/v1/auth/Login//',
     '/auth/api/v2/auth/otp/resend',
     '/auth//api/v1/auth/otp/resend',
+    '/auth/api/v1/auth/me/phone',
   ])('counts %s', (path) => {
     expect(isOtpIssuingPath(path)).toBe(true);
   });
 
-  it.each(['/auth/api/v1/auth/otp/verify', '/auth/api/v1/auth/me', '/orders/api/v1/register'])(
-    'does not count %s',
-    (path) => {
-      expect(isOtpIssuingPath(path)).toBe(false);
-    },
-  );
+  it.each([
+    '/auth/api/v1/auth/otp/verify',
+    '/auth/api/v1/auth/me',
+    '/auth/api/v1/auth/me/phone/confirm',
+    '/orders/api/v1/register',
+  ])('does not count %s', (path) => {
+    expect(isOtpIssuingPath(path)).toBe(false);
+  });
 });
 
 /* GW-3. Prometheus scrapes over the docker network; nobody else reads /metrics. */

@@ -7,6 +7,7 @@ import {
   OtpIssueOutcome,
   OtpTokenRecord,
   OtpTokenRepository,
+  PHONE_CHANGE_DAILY_PER_TARGET,
   SignupStatement,
 } from '../../../application/ports/otp-token.repository';
 import { PrismaService } from '../prisma.service';
@@ -94,6 +95,16 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
       // never earlier than createdAt. Checked before anything is written, so a refusal leaves the
       // code already on the customer's phone valid.
       const since = new Date(now.getTime() - DAY_MS);
+      // F-002: see the port. `expiresAt` is never earlier than `createdAt`, and it is the one with an index.
+      // ponytail: not under the lock, which is per account; two accounts in the same instant can go one over.
+      if (data.purpose === OtpPurpose.PHONE_CHANGE && data.targetPhone) {
+        const toTarget = await tx.otpToken.count({
+          where: { targetPhone: data.targetPhone, purpose, expiresAt: { gt: since }, createdAt: { gt: since } },
+        });
+        if (toTarget >= PHONE_CHANGE_DAILY_PER_TARGET) return { dailyLimitReached: true };
+      }
+      const phoneChange =
+        data.purpose === OtpPurpose.PHONE_CHANGE || data.purpose === OtpPurpose.PHONE_CHANGE_OLD;
       const issuedToday = await tx.otpToken.count({
         where: { customerId: data.customerId, createdAt: { gt: since } },
       });
@@ -106,7 +117,7 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
         // happened. The address comes from `getRequestContext`, which believes X-Forwarded-For
         // only from a private socket peer (Caddy -> gateway), so a caller cannot claim one. It is
         // read only here, so the common path pays nothing. Bounded by the per-address cap below.
-        const knownAddress = data.requestIp
+        const knownAddress = data.requestIp && !phoneChange
           ? await tx.refreshToken.findFirst({
               where: {
                 customerId: data.customerId,
@@ -161,6 +172,14 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
       orderBy: { createdAt: 'desc' },
     });
     return row ? this.toRecord(row) : null;
+  }
+
+  async attemptsSince(customerId: string, purpose: OtpPurpose, since: Date): Promise<number> {
+    const { _sum } = await this.prisma.otpToken.aggregate({
+      where: { customerId, purpose: toPrismaOtpPurpose(purpose), createdAt: { gt: since } },
+      _sum: { attempts: true },
+    });
+    return _sum.attempts ?? 0;
   }
 
   async claimAttempt(id: string, maxAttempts: number): Promise<boolean> {

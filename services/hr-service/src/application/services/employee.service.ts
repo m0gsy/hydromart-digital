@@ -1070,6 +1070,8 @@ export class EmployeeService {
         fullName: nameMoved ? input.fullName : undefined,
         phone: phoneMoved ? input.phone : undefined,
         closeUnusedCustomer: phoneMoved && input.confirmCloseCustomer === true ? true : undefined,
+        actorId: actorId(user.sub) ?? undefined,
+        grantedBy: user.role,
       });
     }
 
@@ -1154,6 +1156,20 @@ export class EmployeeService {
       // Actor is the staff console via auth-service, not a person this service can name.
       this.diffHistory(employee, { status } as Prisma.EmployeeUpdateInput, null),
     );
+    return { updated: true };
+  }
+
+  /**
+   * F-002: an employee moved their own login to another number, proven to auth-service with a code from
+   * the old one. HR's copy follows, or the next person in HR reads a number nobody has any more. Writes
+   * only, and does nothing for an unknown account, like the two around it.
+   */
+  async setPhoneInternal(authSubjectId: string, phone: string): Promise<{ updated: boolean }> {
+    const employee = await this.repo.findByAuthSubjectId(authSubjectId);
+    if (!employee || employee.phone === phone) {
+      return { updated: false };
+    }
+    await this.repo.update(employee.id, { phone }, this.diffHistory(employee, { phone }, null));
     return { updated: true };
   }
 
