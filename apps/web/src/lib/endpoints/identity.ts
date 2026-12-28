@@ -32,8 +32,8 @@ auth: {
   // AUTH-1: the avatar bucket is private; this answers a link that expires.
   avatarLink: '/auth/api/v1/auth/me/avatar-link',
   // K1.4, the two halves of changing the login identity. `requestPhoneChange` sends a code
-  // to the NEW number; `confirmPhoneChange` spends it and moves the account. The confirm
-  // body carries only the code — the destination is read off the stored challenge, so a
+  // to the NEW number and one to the present number (F-002); `confirmPhoneChange` spends both and
+  // moves the account. The confirm body carries only codes — the destination is read off the stored challenge, so a
   // proof of one number can never move the account onto another.
   requestPhoneChange: '/auth/api/v1/auth/me/phone',
   confirmPhoneChange: '/auth/api/v1/auth/me/phone/confirm',

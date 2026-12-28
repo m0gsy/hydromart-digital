@@ -12,6 +12,8 @@ import { useT } from '@/lib/locale-context';
 interface Sent {
   phoneMasked: string;
   oldPhoneMasked: string;
+  /** False when the old number refused its SMS: the authenticator is then the only way to finish. */
+  oldCodeSent: boolean;
   /** This account has an authenticator, which is taken instead of the code to the old number. */
   appCodeAccepted: boolean;
 }
@@ -23,6 +25,17 @@ const PROOF_ERRORS = new Set([
   'AUTH_TOTP_INVALID',
   'AUTH_TOTP_LOCKED',
 ]);
+
+/** Refusals after which the codes on this screen are worth nothing: back to the number, to send new ones. */
+const START_OVER = new Set([
+  'AUTH_OTP_MAX_ATTEMPTS',
+  'AUTH_OTP_EXPIRED',
+  'AUTH_NO_PENDING_PHONE_CHANGE',
+  'AUTH_PHONE_TAKEN',
+]);
+
+/** Authenticator apps show `123 456`, and people type what they see. */
+const bare = (typed: string) => typed.replace(/\s/g, '');
 
 /**
  * K1.4 — the number was the login identity and the one thing nobody could change.
@@ -76,7 +89,11 @@ export function ChangePhone({ currentPhone }: { currentPhone: string }) {
     setError(null);
     try {
       setAboutProof(false);
-      setSent(await api.post<Sent>(endpoints.auth.requestPhoneChange, { phone: phone.trim() }, true));
+      const answer = await api.post<Sent>(endpoints.auth.requestPhoneChange, { phone: phone.trim() }, true);
+      setCode('');
+      setProof('');
+      setWithApp(answer.oldCodeSent === false);
+      setSent(answer);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('hrFix.accountEdit.sendFailed'));
     } finally {
@@ -100,13 +117,15 @@ export function ChangePhone({ currentPhone }: { currentPhone: string }) {
       // Only the codes. The number is not sent again — see the note above.
       await api.post(
         endpoints.auth.confirmPhoneChange,
-        { code: code.trim(), [withApp ? 'appCode' : 'oldCode']: proof.trim() },
+        { code: bare(code), [withApp ? 'appCode' : 'oldCode']: bare(proof) },
         true,
       );
       toast(t('hrFix.accountEdit.changed'), 'success');
       signOut();
     } catch (err) {
-      setAboutProof(err instanceof ApiError && PROOF_ERRORS.has(err.code ?? ''));
+      const refusal = err instanceof ApiError ? (err.code ?? '') : '';
+      setAboutProof(PROOF_ERRORS.has(refusal));
+      if (START_OVER.has(refusal)) setSent(null);
       setError(err instanceof ApiError ? err.message : t('hrFix.accountEdit.confirmFailed'));
       setBusy(false);
     }
@@ -139,14 +158,15 @@ export function ChangePhone({ currentPhone }: { currentPhone: string }) {
      *
      * Keydown bubbles, so one handler on the wrapper covers the number field and the code
      * field, and it runs the same action the primary button runs — Enter now means what the
-     * button means, which is what a reader assumes it already meant.
+     * button means, which is what a reader assumes it already meant. A button keeps its own
+     * Enter: on "Cancel" it must cancel.
      */
     <div
       className="flex flex-col gap-3 rounded-[14px] border border-app p-3"
       onKeyDown={(e) => {
-        if (e.key !== 'Enter' || busy) return;
+        if (e.key !== 'Enter' || e.target instanceof HTMLButtonElement) return;
         e.preventDefault();
-        void (sent === null ? sendCode() : confirm());
+        if (!busy) void (sent === null ? sendCode() : confirm());
       }}
     >
       {sent === null ? (
@@ -200,7 +220,7 @@ export function ChangePhone({ currentPhone }: { currentPhone: string }) {
               onChange={(e) => setProof(e.target.value)}
             />
           </Field>
-          {sent.appCodeAccepted ? (
+          {sent.appCodeAccepted && sent.oldCodeSent !== false && (
             <button
               type="button"
               onClick={() => {
@@ -212,11 +232,11 @@ export function ChangePhone({ currentPhone }: { currentPhone: string }) {
             >
               {t(withApp ? 'hrFix.accountEdit.useOldNumber' : 'hrFix.accountEdit.useAppCode')}
             </button>
-          ) : (
-            <p className="text-xs text-muted">{t('hrFix.accountEdit.oldNumberLost')}</p>
           )}
         </>
       )}
+      {/* On the first step too: an old number that is dead can stop the change right there. */}
+      {!sent?.appCodeAccepted && <p className="text-xs text-muted">{t('hrFix.accountEdit.oldNumberLost')}</p>}
       <div className="flex gap-2">
         <Button type="button" loading={busy} onClick={sent === null ? sendCode : confirm}>
           {sent === null

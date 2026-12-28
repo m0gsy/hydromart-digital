@@ -5,7 +5,7 @@ import { PhoneChangeChallenge } from '../../../application/services/phone-change
 import { OtpChallengeResponseDto } from './responses.dto';
 
 /**
- * K1.4, step one. The number the caller wants to move to; the code goes there.
+ * K1.4, step one. The number the caller wants to move to. One code goes there, one to the present number.
  *
  * Format is checked again in the domain (`PhoneNumber.create`), which is the canonical
  * form the whole system stores. This layer only refuses the obviously-not-a-number so a
@@ -51,6 +51,9 @@ export class PhoneChangeChallengeDto extends OtpChallengeResponseDto {
   @ApiProperty({ example: '+62812****890', description: 'The number the account has now, which got a code too.' })
   oldPhoneMasked!: string;
 
+  @ApiProperty({ description: 'False when the SMS to that number was refused: only the authenticator can finish.' })
+  oldCodeSent!: boolean;
+
   @ApiProperty({ description: 'An authenticator is set up, and accepted instead of the code to the old number.' })
   appCodeAccepted!: boolean;
 
@@ -58,6 +61,7 @@ export class PhoneChangeChallengeDto extends OtpChallengeResponseDto {
     return {
       ...OtpChallengeResponseDto.from(challenge),
       oldPhoneMasked: challenge.oldPhoneMasked,
+      oldCodeSent: challenge.oldCodeSent,
       appCodeAccepted: challenge.appCodeAccepted,
     };
   }

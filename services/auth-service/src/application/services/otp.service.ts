@@ -218,8 +218,8 @@ export class OtpService {
   }
 
   /**
-   * The first half of `verify`: is this the code? The guess is counted, the code is not spent. For a step
-   * that takes two codes, so that a typo in one does not use up the other. Whoever calls this must `spend`
+   * The first half of `verify`: is this the code? The guess is counted, right or wrong; the code is not
+   * spent. For a step that takes two codes, so that a typo in one does not use up the other. Whoever calls this must `spend`
    * the record before acting on it.
    */
   async check(customer: Customer, purpose: OtpPurpose, code: string): Promise<OtpTokenRecord> {

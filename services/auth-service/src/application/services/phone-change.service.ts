@@ -27,6 +27,8 @@ import { TotpService } from './totp.service';
 export interface PhoneChangeChallenge extends OtpChallengeResult {
   /** Where the other code went: the number the account has now. */
   oldPhoneMasked: string;
+  /** False when that SMS was refused and only the authenticator can finish this change. */
+  oldCodeSent: boolean;
   /** This person has an authenticator, which is accepted when the old number no longer works. */
   appCodeAccepted: boolean;
 }
@@ -105,10 +107,14 @@ export class PhoneChangeService {
     // code sent less than a minute ago is still good (the gateway refused a mistyped new number, and the
     // caller corrected it).
     const appCodeAccepted = await this.totp.enrolled(customer.id);
+    let oldCodeSent = true;
     try {
       await this.otp.issue(customer, OtpPurpose.PHONE_CHANGE_OLD, undefined, context.ipAddress);
     } catch (error) {
-      if (!appCodeAccepted && !(error instanceof OtpResendCooldownError)) throw error;
+      if (!(error instanceof OtpResendCooldownError)) {
+        if (!appCodeAccepted) throw error;
+        oldCodeSent = false;
+      }
     }
     const challenge = await this.otp.issue(customer, OtpPurpose.PHONE_CHANGE, phone, context.ipAddress);
 
@@ -122,7 +128,7 @@ export class PhoneChangeService {
       metadata: { newPhone: OtpService.maskPhone(phone) },
     });
 
-    return { ...challenge, oldPhoneMasked: OtpService.maskPhone(customer.phone), appCodeAccepted };
+    return { ...challenge, oldPhoneMasked: OtpService.maskPhone(customer.phone), oldCodeSent, appCodeAccepted };
   }
 
   /**
@@ -146,12 +152,15 @@ export class PhoneChangeService {
     if (!pending?.targetPhone) {
       throw new NoPendingPhoneChangeError();
     }
-    const target = pending.targetPhone;
+    let target = pending.targetPhone;
     if (!proof.oldCode && !proof.appCode) throw new PhoneChangeProofRequiredError();
 
     try {
-      // Both are looked at before either is spent, so a typo in one leaves the other usable.
+      // Both are looked at before either is spent, so a typo in one leaves the other usable. It does cost
+      // both a try: five submissions, and new codes are needed.
       const fresh = await this.otp.check(customer, OtpPurpose.PHONE_CHANGE, proof.code);
+      // The number THIS code went to: another request may have replaced `pending` in the meantime.
+      target = fresh.targetPhone ?? target;
       if (proof.oldCode) {
         await this.otp.spend(await this.checkOldCode(customer, proof.oldCode));
       } else {
@@ -197,6 +206,7 @@ export class PhoneChangeService {
       metadata: {
         from: OtpService.maskPhone(oldPhone),
         to: OtpService.maskPhone(target),
+        proof: proof.oldCode ? 'old-number' : 'authenticator',
       },
     });
 

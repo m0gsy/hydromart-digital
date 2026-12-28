@@ -303,12 +303,13 @@ describe('AccountController phone change (K1.4)', () => {
       expiresInSeconds: 300,
       resendCooldownSeconds: 60,
       oldPhoneMasked: '+6281***890',
+      oldCodeSent: false,
       appCodeAccepted: true,
     });
 
     const out = await controller.requestPhoneChange(user, { phone: '089876543210' }, req);
 
-    expect(out).toMatchObject({ phoneMasked: '+6289***210', oldPhoneMasked: '+6281***890', appCodeAccepted: true });
+    expect(out).toMatchObject({ phoneMasked: '+6289***210', oldPhoneMasked: '+6281***890', oldCodeSent: false, appCodeAccepted: true });
     expect(phoneChange.request).toHaveBeenCalledWith(
       'cust-1',
       '089876543210',

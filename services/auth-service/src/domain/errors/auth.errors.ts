@@ -201,7 +201,7 @@ export class OtpResendCooldownError extends DomainError {
  *
  * The cooldown stops a flood, not a drip: a code a minute is 1,440 SMS a day to whoever owns the
  * phone, all of it on our Zenziva bill, and `/auth/otp/resend` takes the purpose from the caller,
- * so each of the four purposes brings a cooldown of its own. A real person needs a handful.
+ * so each purpose brings a cooldown of its own. A real person needs a handful.
  *
  * 429 like the cooldown and, like it, no Retry-After header: waiting does not lift a daily cap, and
  * the web client retries a 429 that carries one. Worded as what is certain (the limit was reached),

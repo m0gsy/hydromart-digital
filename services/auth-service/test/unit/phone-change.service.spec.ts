@@ -123,6 +123,7 @@ describe('PhoneChangeService', () => {
       expect(answer).toMatchObject({
         phoneMasked: OtpService.maskPhone(NEW),
         oldPhoneMasked: OtpService.maskPhone(OLD),
+        oldCodeSent: true,
         appCodeAccepted: false,
       });
     });
@@ -140,7 +141,10 @@ describe('PhoneChangeService', () => {
         delivery.shouldFail = message.phone === OLD;
         return send(message);
       };
-      await expect(service.request(customerId, NEW, ctx)).resolves.toMatchObject({ appCodeAccepted: true });
+      await expect(service.request(customerId, NEW, ctx)).resolves.toMatchObject({
+        appCodeAccepted: true,
+        oldCodeSent: false,
+      });
       expect(delivery.sent.map((s) => s.phone)).toEqual([NEW]);
     });
 
@@ -263,10 +267,31 @@ describe('PhoneChangeService', () => {
       await expect(service.confirm(customerId, codes, ctx)).rejects.toBeInstanceOf(OldPhoneCodeInvalidError);
     });
 
-    it('passes on that the old code was guessed at too often', async () => {
-      const { code } = await requestChange();
-      for (let i = 0; i < 20; i++) await service.confirm(customerId, { code: '000000', oldCode: '000000' }, ctx).catch(() => undefined);
-      await expect(service.confirm(customerId, { code, oldCode: '000000' }, ctx)).rejects.toBeInstanceOf(OtpMaxAttemptsError);
+    it('ends the change after five guesses at the old code, and asks for new codes', async () => {
+      const { code, oldCode } = await requestChange();
+      const guess = () => service.confirm(customerId, { code, oldCode: '000000' }, ctx);
+      for (let i = 0; i < 4; i++) await expect(guess()).rejects.toBeInstanceOf(OldPhoneCodeInvalidError);
+      await expect(guess()).rejects.toBeInstanceOf(OtpMaxAttemptsError);
+      // The right codes come too late now.
+      await expect(service.confirm(customerId, { code, oldCode }, ctx)).rejects.toBeInstanceOf(OtpMaxAttemptsError);
+      expect((await customers.findById(customerId))!.phone).toBe(OLD);
+
+      clock.advance(61);
+      await expect(service.confirm(customerId, await requestChange(), ctx)).resolves.toMatchObject({ phone: NEW });
+    });
+
+    it('lets one of two simultaneous confirms through', async () => {
+      const codes = await requestChange();
+      const results = await Promise.allSettled([1, 2, 3].map(() => service.confirm(customerId, codes, ctx)));
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(audit.entries.filter((r) => r.action === AuditAction.PHONE_CHANGED)).toHaveLength(1);
+    });
+
+    it('moves to the number the checked code went to, when another request came in between', async () => {
+      const codes = await requestChange();
+      const stale = { ...(await otpTokens.findActive(customerId, OtpPurpose.PHONE_CHANGE))!, targetPhone: '+6281300000001' };
+      jest.spyOn(otpTokens, 'findActive').mockResolvedValueOnce(stale);
+      await expect(service.confirm(customerId, codes, ctx)).resolves.toMatchObject({ phone: NEW });
     });
 
     it('takes the authenticator instead of the old number, and keeps the SMS code when that is wrong', async () => {
@@ -327,6 +352,12 @@ describe('PhoneChangeService', () => {
       ]);
     });
 
+    it('records that an authenticator stood in for the old number', async () => {
+      const { code } = await requestChange();
+      await service.confirm(customerId, { code, appCode: '222222' }, ctx);
+      expect(audit.entries.find((r) => r.action === AuditAction.PHONE_CHANGED)!.metadata).toMatchObject({ proof: 'authenticator' });
+    });
+
     it('records the change with BOTH numbers masked', async () => {
       const code = await requestChange();
 
@@ -336,6 +367,7 @@ describe('PhoneChangeService', () => {
       expect(row!.metadata).toEqual({
         from: OtpService.maskPhone(OLD),
         to: OtpService.maskPhone(NEW),
+        proof: 'old-number',
       });
     });
   });

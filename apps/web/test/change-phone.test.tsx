@@ -52,7 +52,7 @@ function renderIt() {
   );
 }
 
-const SENT = { phoneMasked: '+6289***210', oldPhoneMasked: '+6281***890', appCodeAccepted: false };
+const SENT = { phoneMasked: '+6289***210', oldPhoneMasked: '+6281***890', oldCodeSent: true, appCodeAccepted: false };
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const OLD_CODE = /kode dari nomor lama|code from the old number/i;
 
@@ -214,11 +214,45 @@ describe('K1.4 · changing the login identity', () => {
     type(OLD_CODE, '111111');
     click(/autentikator|authenticator/i);
     apiMock.post.mockResolvedValueOnce({ id: 'u-1' });
-    type(/kode autentikator|authenticator or recovery/i, 'abcde-fghij');
+    type(/kode autentikator|authenticator or recovery/i, 'abcde fghij');
     click(/konfirmasi ganti nomor|confirm the change/i);
 
     await waitFor(() => expect(authMock.signOut).toHaveBeenCalled());
-    expect(apiMock.post.mock.calls[1]![1]).toEqual({ code: '123456', appCode: 'abcde-fghij' });
+    expect(apiMock.post.mock.calls[1]![1]).toEqual({ code: '123456', appCode: 'abcdefghij' });
+  });
+
+  it('F-002: goes straight to the authenticator when the old number refused its SMS', async () => {
+    await reachCodeStep({ ...SENT, appCodeAccepted: true, oldCodeSent: false });
+    expect(screen.queryByLabelText(OLD_CODE)).toBeNull();
+    expect(screen.getByLabelText(/kode autentikator|authenticator or recovery/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /pakai kode dari nomor lama|use the code from the old/i })).toBeNull();
+  });
+
+  it.each(['AUTH_OTP_MAX_ATTEMPTS', 'AUTH_OTP_EXPIRED', 'AUTH_PHONE_TAKEN'])(
+    'F-002: goes back to the number after %s, which these codes cannot survive',
+    async (refused) => {
+      await reachCodeStep();
+      type(/kode dari nomor baru|code from the new number/i, '123456');
+      type(OLD_CODE, '000000');
+      apiMock.post.mockRejectedValueOnce(new ApiError(429, 'Minta kode baru', refused));
+      click(/konfirmasi ganti nomor|confirm the change/i);
+
+      expect(await screen.findByText('Minta kode baru')).toBeTruthy();
+      expect(screen.getByLabelText(/nomor hp baru|new phone number/i)).toHaveProperty('value', '089876543210');
+      apiMock.post.mockResolvedValueOnce(SENT);
+      click(/kirim kode|send code/i);
+      expect(await screen.findByLabelText(OLD_CODE)).toHaveProperty('value', '');
+    },
+  );
+
+  it('Enter on a button is that button, and in a field it is the main one', async () => {
+    await reachCodeStep({ ...SENT, appCodeAccepted: true });
+    // fireEvent answers false when the handler stopped the key: a button must keep its own Enter.
+    expect(fireEvent.keyDown(screen.getByRole('button', { name: /autentikator|authenticator/i }), { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByRole('button', { name: /^batal$|^cancel$/i }), { key: 'Enter' })).toBe(true);
+    expect(screen.queryByText(/isi kode yang dikirim|enter the code sent/i)).toBeNull();
+    expect(fireEvent.keyDown(screen.getByLabelText(OLD_CODE), { key: 'Enter' })).toBe(false);
+    expect(await screen.findByText(/isi kode yang dikirim|enter the code sent/i)).toBeTruthy();
   });
 
   it('says the send failed rather than moving on to a code that was never sent', async () => {
