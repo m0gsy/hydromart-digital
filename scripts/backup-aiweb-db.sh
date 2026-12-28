@@ -53,6 +53,9 @@ N8N_IMAGE="${AIWEB_N8N_IMAGE:-}"
 # The one credential the proof opens: the AI web's token (hydromart-ai n8n/credentials.json).
 N8N_PROOF_CREDENTIAL=aiwebtoken000001
 
+# F-011: only this account may read what this script writes.
+umask 077
+
 # hydromart's directory, so the offsite copy and the freshness check find both families in one
 # place; the same fallback backup-db.sh takes when it cannot write there.
 BACKUP_DIR="${BACKUP_DIR:-$(hydromart_backup_dir)}"

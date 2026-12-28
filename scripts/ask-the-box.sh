@@ -106,8 +106,8 @@ if [ -f .env ]; then
     val="$(sed -n "s/^${key}=//p" .env | head -1)"
     if [ -z "$val" ]; then echo "  ${key} : NOT SET"; else echo "  ${key} : set (${#val} chars)"; fi
   done
-  echo "  (whether the key was ROTATED is not knowable from here — that is the ledger in"
-  echo "   docs/RUNBOOK_SECRET_ROTATION.md, and a key being set says nothing about its age.)"
+  echo "  (whether the key was ROTATED is not knowable from here — that is the owner's"
+  echo "   private ledger, see docs/RUNBOOK_SECRET_ROTATION.md; a key being set says nothing about its age.)"
 fi
 
 PG="$(docker ps --filter "$OURS" --filter 'name=postgres' --format '{{.Names}}' 2>/dev/null | grep -v exporter | head -1)"

@@ -191,3 +191,120 @@ jobs:
           docker run --rm -v "$PWD:/src" \
             aquasec/trivy:0.58.1 config \
             --severity HIGH,CRITICAL --exit-code 1 /src
+
+  # F-031: the package gate in ci.yml runs when somebody changes code. An advisory published in a
+  # quiet week had nobody to tell. Same two commands, same reviewed allowlist, once a week.
+  dependencies:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+
+      - name: npm packages (services, web)
+        run: npm run audit:ci
+
+      - name: npm packages (mobile)
+        if: always()
+        run: node scripts/audit-gate.mjs mobile
+
+  # F-031: `image` above scans the bases. This scans what is actually published and running: the
+  # base plus everything our builds put on top of it.
+  published-images:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: trivy (every published image)
+        run: |
+          failed=""
+          SERVICES="$(grep -oP '\{ service: \K[a-z]+' .github/workflows/images.yml)"   # no match fails the step
+          for SERVICE in $SERVICES; do
+            echo "::group::$SERVICE"
+            docker run --rm -v trivy-cache:/root/.cache \
+              -v "$PWD/.trivyignore:/.trivyignore:ro" \
+              ghcr.io/aquasecurity/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7 image \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress --scanners vuln \
+              --pkg-types os --ignorefile /.trivyignore "ghcr.io/${{ github.repository }}-$SERVICE:latest" || failed="$failed $SERVICE"
+            echo "::endgroup::"
+          done
+          [ -z "$failed" ] || { echo "::error::fixable HIGH or CRITICAL vulnerabilities in:$failed"; exit 1; }
+
+  # F-012: the only check that looks at the running thing from outside: headers, cookies, forms, what
+  # a page gives away. ZAP's baseline crawls and reads; it attacks nothing. Against a stack made here
+  # from the published images, never against production.
+  zap:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.test.yml
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        timeout-minutes: 15
+        run: npm ci
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      # Built here, not pulled: the published web image has production's address inside it.
+      - name: Build the web image against this stack
+        run: |
+          docker buildx build -f apps/web/Dockerfile \
+            --build-arg NEXT_PUBLIC_API_URL=http://localhost:8080 \
+            --cache-from type=gha,scope=hydromart-web \
+            --load --tag hydromart-web:ci .
+
+      - name: Start the stack from the published images
+        timeout-minutes: 20
+        run: |
+          for NAME in $(grep -hoE '[A-Z]+_DATABASE_URL' services/*/prisma/schema.prisma | sort -u); do
+            DB="${NAME%_DATABASE_URL}"
+            export "$NAME=postgresql://hydromart:hydromart@localhost:5432/hydromart_${DB,,}?schema=public"
+          done
+          docker compose up -d --wait postgres
+          # A fresh Postgres says it is ready on its socket before it listens on TCP (test/integration/run.mjs).
+          for i in 1 2 3 4 5; do npm run db:migrate && break; [ "$i" -lt 5 ] || exit 1; sleep 5; done
+          node test/integration/db-roles.mjs
+          for SERVICE in $(docker compose config --format json | jq -r '.services | to_entries[] | select(.value.build) | .key'); do
+            docker pull --quiet "ghcr.io/${{ github.repository }}-$SERVICE:latest"
+            docker tag "ghcr.io/${{ github.repository }}-$SERVICE:latest" "hydromart-$SERVICE:latest"
+          done
+          docker compose up -d --no-build --wait --wait-timeout 300
+          docker run -d --name web --network host -e PORT=3000 hydromart-web:ci
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:3000/ && exit 0; sleep 2; done
+          docker logs web; echo "the web app never answered" >&2; exit 1
+
+      - name: ZAP baseline (web, then the API gateway)
+        run: |
+          mkdir -m 777 zap
+          for SITE in web=http://localhost:3000 gateway=http://localhost:8080; do
+            docker run --rm --network host -v "$PWD/zap:/zap/wrk" \
+              ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af \
+              zap-baseline.py -t "${SITE#*=}" -m 5 -I -r "${SITE%%=*}.html" -J "${SITE%%=*}.json"
+            # A crawl that reached nothing also reports no alerts.
+            jq -e '.site | length > 0' "zap/${SITE%%=*}.json" > /dev/null
+          done
+          # Medium and below are for a person to read in the report. High fails the run.
+          jq -r '.site[].alerts[] | select(.riskcode == "3") | "::error::ZAP: \(.name) at \(.instances[0].uri)"' zap/*.json | tee high.txt
+          [ ! -s high.txt ]
+
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.0
+        with:
+          name: zap-report
+          path: zap/
+          if-no-files-found: error
+          retention-days: 90

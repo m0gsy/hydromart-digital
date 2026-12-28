@@ -29,6 +29,9 @@ Tiga pertanyaan yang menyaring hampir semuanya:
 3. **Apakah uangnya aman?** Kalau alert menyangkut pembayaran, berhenti dan baca bagian
    [PaymentConfirmFailing](#paymentconfirmfailing) sebelum menekan apa pun.
 
+**Data orang ikut terbuka, atau mungkin?** Mulai [RUNBOOK_DATA_BREACH.md](RUNBOOK_DATA_BREACH.md) sekarang juga: batas
+3 x 24 jam dihitung sejak Anda tahu.
+
 **Yang tidak pernah dilakukan:** `docker compose down -v` (menghapus volume Postgres), `docker volume rm`,
 menghapus berkas di `/var/backups`, dan merestart Postgres dengan container aplikasi masih menulis.
 
@@ -159,8 +162,8 @@ plafonnya terlalu rendah untuk beban baru. Naikkan plafon hanya setelah memastik
 
 ## NoOrdersCreated
 
-Menyala bila lima jam berturut-turut, diperiksa 12:00–20:00 WIB, tidak ada satu pun `POST /orders/checkout`
-atau `/orders/walk-in`. **Semua service bisa sehat dan bisnis tetap berhenti.**
+Menyala bila lima jam berturut-turut, diperiksa 12:00–20:00 WIB, tidak ada satu pun `POST /orders/checkout`,
+`/orders/walk-in` atau `/machine/orders/wa` (pesanan WhatsApp). **Semua service bisa sehat dan bisnis tetap berhenti.**
 
 1. **Apakah depotnya memang tutup?** (hari libur di `holidays`, jam operasional kosong.) Kalau ya, ini bukan insiden.
 2. Buka aplikasi pelanggan dari luar dan coba pesan. Gagal → ikuti [Situs tak terjangkau](#situs-tak-terjangkau-dari-luar-workflow-uptime-merah-atau-pelanggan-yang-melapor)
@@ -270,6 +273,36 @@ nomor itu masuk dalam 30 hari terakhir tetap dilayani, dalam jatah 10 itu). Lonj
 yang melewati keduanya berarti banyak alamat **dan** banyak nomor — atau kampanye yang sah (cek dulu dengan pemilik: promo,
 pendaftaran massal). Kalau penyalahgunaan: turunkan `RATE_LIMIT_OTP_MAX` di `.env`, lalu `$DC up -d gateway`
 (`up -d`, bukan `restart`: env berubah). Kalau sah, tidak ada yang perlu diubah selain menjaga saldo.
+
+## OtpFailuresHigh / AccessRefusedHigh / PersonalDataReadsHigh
+
+Layanannya sehat, tapi ada yang memakainya dengan cara yang tidak biasa. Ketiganya peringatan, bukan gangguan:
+tidak ada yang rusak, dan pelanggan tidak merasakan apa pun. Batasnya diambil dari 14 hari pemakaian nyata
+(28 Des 2026) dan tertulis di samping aturannya di `ops/alert-rules.yml`.
+
+| Alert                   | Artinya                                                               | Tertinggi yang pernah normal |
+| ----------------------- | --------------------------------------------------------------------- | ---------------------------- |
+| `OtpFailuresHigh`       | > 30 kode OTP ditolak dalam 15 menit: kode ditebak di banyak nomor    | di bawah 5                   |
+| `AccessRefusedHigh`     | > 300 jawaban 401/403/429 dari satu layanan dalam 15 menit            | 93 (gateway)                 |
+| `PersonalDataReadsHigh` | > 300 pembacaan data pelanggan, agen, atau karyawan dalam satu jam    | sekitar 10                   |
+
+```bash
+# Alamat mana yang paling sering ditolak, 30 menit terakhir. Ganti `auth` dengan layanan di alertnya;
+# untuk gateway-service lihat layanan di belakangnya, karena yang mencatat permintaan adalah layanan itu.
+$DC logs --since 30m --no-log-prefix auth | grep -E '"statusCode":(400|401|403|429)' |
+  grep -oE '"x-forwarded-for":"[^"]+"' | sort | uniq -c | sort -rn | head
+# Siapa yang masuk dan apa yang ia buka: layar Audit di /hq/audit, saring per orang dan jam
+```
+
+1. **Baru saja deploy?** `AccessRefusedHigh` tepat sesudah deploy hampir selalu izin yang rusak, bukan serangan.
+   Buka satu layar yang dilaporkan, lihat rute mana yang 403, dan kembalikan rilisnya bila perlu.
+2. **Satu alamat mendominasi?** Batas per alamat di gateway sudah menahannya (429). Kalau terus berjalan, blokir
+   alamatnya di firewall VPS.
+3. **`PersonalDataReadsHigh`:** cari akunnya di layar Audit. Kalau pemiliknya tidak mengenali pekerjaan itu, cabut
+   sesinya dari halaman staf (nonaktifkan akunnya), lalu mulai [RUNBOOK_DATA_BREACH.md](RUNBOOK_DATA_BREACH.md): UU PDP memberi waktu
+   3 x 24 jam sejak kebocoran diketahui.
+4. **Pekerjaan yang sah** (impor besar, depot baru, rekap tahunan): tidak ada yang perlu diubah. Kalau sering
+   terjadi, naikkan batasnya di `ops/alert-rules.yml` dan tulis angka barunya di komentar aturan itu.
 
 ## OTP tak sampai (tak ada yang bisa daftar/masuk)
 

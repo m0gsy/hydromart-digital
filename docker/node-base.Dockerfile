@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:22.24.0-alpine
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 # The runtime layer every NestJS service image shares: the production node_modules of the whole
 # workspace, installed once. scripts/sync-node-base.mjs copies everything below the syntax line
 # into each service Dockerfile as its `node-base` stage (so a plain `docker build` of a service

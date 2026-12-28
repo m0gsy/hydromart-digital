@@ -113,6 +113,60 @@ tests:
         alertname: NoOrdersCreated
         exp_alerts: []
 
+  - interval: 1m
+    name: an order placed in WhatsApp counts — stays quiet while checkout and the counter are flat
+    input_series:
+      - series: 'http_request_duration_seconds_count{route="/api/v1/orders/checkout", method="POST", status="201"}'
+        values: '0+1x60 60+0x440'
+      - series: 'http_request_duration_seconds_count{route="/api/v1/machine/orders/wa", method="POST", status="200"}'
+        values: '0+1x500'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: NoOrdersCreated
+        exp_alerts: []
+
+  - interval: 1m
+    name: the first order after a restart — a counter born at 1 has not grown, but it is an order
+    # Orders in the first hour, a restart, then ONE order at 06:00 UTC: the series appears with the
+    # value 1 and stays there. increase() over it is 0.
+    input_series:
+      - series: 'http_request_duration_seconds_count{route="/api/v1/orders/walk-in", method="POST", status="201"}'
+        values: '0+1x60 _x299 1+0x140'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: NoOrdersCreated
+        exp_alerts: []
+
+  - interval: 1m
+    name: one order between two restarts — its series is gone again, and it still counts
+    # Born at 04:20 UTC, gone at 05:01 UTC with the second restart; judged at 07:00 UTC.
+    input_series:
+      - series: 'http_request_duration_seconds_count{route="/api/v1/orders/walk-in", method="POST", status="201"}'
+        values: '0+1x60 _x199 1+0x40 _x200'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: NoOrdersCreated
+        exp_alerts: []
+
+  - interval: 1m
+    name: the first order after a restart is six hours old — silence again, so it pages
+    # The other side of the two cases above: a series that already existed five hours ago is not news.
+    input_series:
+      - series: 'http_request_duration_seconds_count{route="/api/v1/orders/walk-in", method="POST", status="201"}'
+        values: '0+1x30 _x29 1+0x440'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: NoOrdersCreated
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: 'No order has been created in 5 hours'
+              description: >-
+                Nothing has POSTed an order for five hours since opening (checked 12:00-20:00 WIB
+                = 05:00-13:00 UTC, so the whole lookback is inside opening hours). Every service
+                may be healthy and the business still stopped: check the customer app can reach
+                the gateway, and that a depot is open.
+
   # The two guard cases below are ARMED and SILENT for the last five hours, so they would fire if
   # the hour-of-day guard were broken — which is what makes them a test of the guard. Being armed
   # needs a 7-day history before the evaluation time, so they run on the second day: 28h is
@@ -818,4 +872,102 @@ tests:
     alert_rule_test:
       - eval_time: 90m
         alertname: OtpSmsVolumeHigh
+        exp_alerts: []
+
+  # --- F-016: abuse of a healthy platform ----------------------------------------------------
+  # The series exist (at 0) before the burst, as they do once any request got that answer since the
+  # last restart; Prometheus cannot count the first value of a series it has never seen.
+  - interval: 1m
+    name: forty wrong codes in fifteen minutes is somebody guessing
+    input_series:
+      - series: 'http_request_duration_seconds_count{service="auth-service", route="/api/v1/auth/otp/verify", method="POST", status="401"}'
+        values: '0x5 0+4x10 40x60'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: OtpFailuresHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, service: auth-service }
+            exp_annotations:
+              summary: 'More than 30 refused OTP codes in 15 minutes'
+              description: '40 code checks were refused in the last 15 minutes. A real morning has a handful. Somebody may be guessing codes over many numbers. docs/RUNBOOK_INCIDENTS.md#otpfailureshigh--accessrefusedhigh--personaldatareadshigh.'
+      # And it stops by itself once the burst is over.
+      - eval_time: 45m
+        alertname: OtpFailuresHigh
+        exp_alerts: []
+
+  - interval: 1m
+    name: twenty mistyped codes, and any number of right ones, are an ordinary day
+    input_series:
+      - series: 'http_request_duration_seconds_count{service="auth-service", route="/api/v1/auth/otp/verify", method="POST", status="401"}'
+        values: '0x5 0+2x10 20x60'
+      - series: 'http_request_duration_seconds_count{service="auth-service", route="/api/v1/auth/otp/verify", method="POST", status="200"}'
+        values: '0+20x60'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: OtpFailuresHigh
+        exp_alerts: []
+
+  - interval: 1m
+    name: refusals of the three kinds add up per service, and only past the limit
+    # order: 10 + 10 + 10 a minute = 450 in 15 minutes. customer: 15 a minute = 225, under it.
+    # hr answers 400 and 404 all day: those are not refusals.
+    input_series:
+      - series: 'http_request_duration_seconds_count{service="order-service", route="/api/v1/orders", method="GET", status="401"}'
+        values: '0+10x60'
+      - series: 'http_request_duration_seconds_count{service="order-service", route="/api/v1/orders", method="GET", status="403"}'
+        values: '0+10x60'
+      - series: 'http_request_duration_seconds_count{service="order-service", route="/api/v1/cart", method="GET", status="429"}'
+        values: '0+10x60'
+      - series: 'http_request_duration_seconds_count{service="customer-service", route="/api/v1/addresses", method="GET", status="401"}'
+        values: '0+15x60'
+      - series: 'http_request_duration_seconds_count{service="hr-service", route="/api/v1/employees", method="GET", status="400"}'
+        values: '0+100x60'
+      - series: 'http_request_duration_seconds_count{service="hr-service", route="/api/v1/employees", method="GET", status="404"}'
+        values: '0+100x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: AccessRefusedHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, service: order-service }
+            exp_annotations:
+              summary: 'order-service refused more than 300 requests in 15 minutes'
+              description: 'order-service answered 401, 403 or 429 450 times in the last 15 minutes, against 93 in the busiest quarter hour measured. A release that broke a permission does this too. docs/RUNBOOK_INCIDENTS.md#otpfailureshigh--accessrefusedhigh--personaldatareadshigh.'
+
+  - interval: 1m
+    name: an account that pages through every customer is seen although nothing refused it
+    # customer: 6 a minute on the detail route = 360 an hour. auth: 4 + 4 = 480. hr: 3 = 180, under.
+    input_series:
+      - series: 'http_request_duration_seconds_count{service="customer-service", route="/api/v1/customers/:id/depot-detail", method="GET", status="200"}'
+        values: '0+6x120'
+      - series: 'http_request_duration_seconds_count{service="auth-service", route="/api/v1/auth/staff", method="GET", status="200"}'
+        values: '0+4x120'
+      - series: 'http_request_duration_seconds_count{service="auth-service", route="/api/v1/auth/customers/counter-lookup", method="GET", status="200"}'
+        values: '0+4x120'
+      - series: 'http_request_duration_seconds_count{service="hr-service", route="/api/v1/employees", method="GET", status="200"}'
+        values: '0+3x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: PersonalDataReadsHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, service: customer-service }
+            exp_annotations:
+              summary: 'customer-service served more than 300 customer or staff records in an hour'
+              description: 'customer-service answered 360 reads of customer, reseller or staff records in the last hour. An account that pages through everybody looks like this. docs/RUNBOOK_INCIDENTS.md#otpfailureshigh--accessrefusedhigh--personaldatareadshigh.'
+          - exp_labels: { severity: warning, service: auth-service }
+            exp_annotations:
+              summary: 'auth-service served more than 300 customer or staff records in an hour'
+              description: 'auth-service answered 480 reads of customer, reseller or staff records in the last hour. An account that pages through everybody looks like this. docs/RUNBOOK_INCIDENTS.md#otpfailureshigh--accessrefusedhigh--personaldatareadshigh.'
+
+  - interval: 1m
+    name: services reading for each other, people reading themselves and the gateway's copy are not counted
+    input_series:
+      - series: 'http_request_duration_seconds_count{service="customer-service", route="/api/v1/customers/internal/crm-summaries", method="GET", status="200"}'
+        values: '0+50x120'
+      - series: 'http_request_duration_seconds_count{service="customer-service", route="/api/v1/resellers/me", method="GET", status="200"}'
+        values: '0+50x120'
+      - series: 'http_request_duration_seconds_count{service="gateway-service", route="/api/v1/customers/depot", method="GET", status="200"}'
+        values: '0+50x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: PersonalDataReadsHigh
         exp_alerts: []

@@ -39,7 +39,16 @@ x-shared: &shared
   RATE_LIMIT_MAX: 1000000
   RATE_LIMIT_BURST_MAX: 1000000
 
+# F-013: the same block as production's x-hardened, so this stack proves every service runs under it.
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+
 x-svc: &svc
+  <<: *hardened
   restart: "no"
   depends_on:
     postgres: { condition: service_healthy }
@@ -282,6 +291,7 @@ services:
       retries: 12
 
   dashboard:
+    <<: *hardened
     build: { context: ., dockerfile: services/dashboard-service/Dockerfile }
     restart: "no"
     environment:
@@ -472,6 +482,7 @@ services:
       retries: 12
 
   gateway:
+    <<: *hardened
     build: { context: ., dockerfile: services/gateway-service/Dockerfile }
     restart: "no"
     environment:

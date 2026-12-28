@@ -26,6 +26,23 @@ hydromart_backup_dir() {
   echo /var/backups/hydromart
 }
 
+# F-011: a dump is every customer, employee and payslip in one plain file, and on 2026-12-20 the
+# ones on the box were mode 664 in a folder every account could open. The scripts that write one
+# set `umask 077`; this closes what older runs left behind.
+#
+# lock_backup_dir DIR: the folder and the dumps in it become owner-only. Reported, never fatal: a
+# backup must not fail over a mode. A symlink is never followed.
+lock_backup_dir() {
+  local d="$1" f
+  chmod 700 "$d" 2>/dev/null || echo "!! could not make $d owner-only (chmod 700)" >&2
+  for f in "$d"/*.sql.gz; do
+    if [ -f "$f" ] && [ ! -L "$f" ]; then
+      chmod 600 "$f" 2>/dev/null || echo "!! could not make $f owner-only (chmod 600)" >&2
+    fi
+  done
+  return 0
+}
+
 # HD-9b — the AI web's database: `ai`, in the `db` container of the compose project
 # infra/aiweb/docker-compose.yml names. Its dumps sit in the same directory as aiweb-<stamp>.sql.gz,
 # a name no hydromart-*.sql.gz glob (the newest dump, the drill, retention) can ever match.
