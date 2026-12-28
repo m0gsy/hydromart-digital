@@ -26,8 +26,10 @@ grep -oE '\$\{[A-Z0-9_]+:\?' docker-compose.prod.yml | tr -d '${:?' | sort -u |
 # check-caddy-validate.sh judges its content. This one binds the same two ports.
 mkdir "$W/caddy"
 printf ':80 {\n  respond "ok"\n}\nhttps://localhost {\n  tls internal\n  respond "ok"\n}\n' >"$W/caddy/Caddyfile"
-# F-010: each container its own keys, made the way the deploy makes them.
-node scripts/service-keys.cjs --env "$W/env" >/dev/null
+# F-010: each container its own keys, made the way the deploy makes them. The server's key is in a file of
+# its own here, so that compose never sees it: nothing it starts may need it.
+echo 'INTERNAL_SERVICE_KEY=https://ci.example.test/not-a-secret-0123456789' >"$W/server.env"
+node scripts/service-keys.cjs --env "$W/server.env" >/dev/null
 cat >"$W/override.yml" <<YML
 services:
   caddy:
@@ -67,7 +69,9 @@ until_ok() {
 }
 
 # Its log has to be watched from the start: a container cAdvisor has not seen yet has no counter.
-"${DC[@]}" up -d --no-deps --no-build --quiet-pull "${SERVICES[@]}"
+# Twice: a runner once had port 443 taken for a moment (29 Dec 2026). A port that stays taken still fails.
+start() { "${DC[@]}" up -d --no-deps --no-build --quiet-pull "${SERVICES[@]}"; }
+start || { sleep 10; start; }
 
 if has cadvisor; then
   docker run -d --name hydromart-boot-oom --memory 32m --memory-swap 32m \
@@ -124,6 +128,8 @@ if has clamav; then
 fi
 if has web; then
   for path in / /login /kebijakan-privasi; do until_ok 60 "web serves $path" curl -fsS -m 10 "http://127.0.0.1:3000$path"; done
+  # F-025: the image that is shipped, not only the build CI made for the browser tests.
+  node scripts/check-web-csp.mjs --url http://127.0.0.1:3000 && ok 'every shell of the web image sends its own script rules' || bad 'the web image sends no usable script rules'
 fi
 if has face; then
   until_ok 90 'face loaded and checked its models' sh -c "[ \"\$(docker inspect -f '{{.State.Health.Status}}' $("${DC[@]}" ps -q face))\" = healthy ]"
@@ -164,4 +170,26 @@ for s in "${SERVICES[@]}"; do
   [ "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$("${DC[@]}" ps -aq "$s")")" = 'running 0' ] && ok "$s never restarted" || bad "$s stopped or restarted"
   if "${DC[@]}" logs "$s" 2>&1 | grep -iE 'read-only file system|operation not permitted'; then bad "$s was refused something, above"; fi
 done
+# F-013: the AI web's two databases belong to other compose projects, whose deploy cannot go back by itself,
+# and depothydromart.id reads one of them. So: a cluster made with the image's defaults, as the one on the box
+# was, then the change that deploy makes, on the same volume.
+ai_db() { # <folder under infra>
+  local dc=(docker compose -p "hydromart-boot-$1" -f "infra/$1/docker-compose.yml" --env-file "$W/ai.env") got=''
+  sql() { "${dc[@]}" exec -T db psql -X -tA -v ON_ERROR_STOP=1 -U postgres -c "$1"; }
+  if "${dc[@]}" -f "$W/ai-before.yml" up -d --wait --quiet-pull db && sql 'CREATE TABLE kept AS SELECT generate_series(1, 1000) AS n' &&
+    "${dc[@]}" up -d --wait db && "${dc[@]}" restart db && "${dc[@]}" up -d --wait db; then
+    got="$(docker inspect -f '{{.HostConfig.CapDrop}} {{.HostConfig.ReadonlyRootfs}}' "$("${dc[@]}" ps -q db)") $(sql 'SELECT count(*) FROM kept') $("${dc[@]}" exec -T db pg_dump -U postgres postgres | grep -c '^COPY public.kept')" || true
+  fi
+  [ "$got" = '[ALL] true 1000 1' ] && ok "the database of infra/$1 keeps its data, answers and dumps when hardened" || bad "the database of infra/$1, hardened: $got"
+  if "${dc[@]}" logs db 2>&1 | grep -iE 'read-only file system|operation not permitted|permission denied'; then bad "the database of infra/$1 was refused something, above"; fi
+  [ "$fails" = 0 ] || "${dc[@]}" logs --tail 40 db || true
+  "${dc[@]}" down -v >/dev/null 2>&1 || true
+}
+if [ $# -eq 0 ]; then
+  grep -ohE '\$\{[A-Z0-9_]+:\?' infra/aiweb/docker-compose.yml infra/aiweb-staging/docker-compose.yml | tr -d '${:?' | sort -u | sed 's/$/=not-a-secret-0123456789/' >"$W/ai.env"
+  printf 'services:\n  db:\n    cap_drop: !reset []\n    cap_add: !reset []\n    security_opt: !reset []\n    read_only: !reset false\n    tmpfs: !reset []\n' >"$W/ai-before.yml"
+  ai_db aiweb
+  ai_db aiweb-staging
+fi
+
 [ "$fails" = 0 ] && echo 'check-hardened-boot: all checks passed' || { echo "check-hardened-boot: $fails FAILED"; exit 1; }

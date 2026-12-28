@@ -9,5 +9,6 @@ for s in delivery order; do
   $C build "$s" 2>&1 | tail -4 || echo "BUILD FAILED: $s"
 done
 echo "===== recreating ====="
+node scripts/service-keys.cjs # F-010: without its key file a service refuses to start
 $C up -d --no-deps delivery order 2>&1 | tail -12
 echo "DONE"

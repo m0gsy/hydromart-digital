@@ -112,17 +112,20 @@ fi
 # Read off depot_daily_revenue, which order-service feeds on COMPLETED: one row per depot
 # per day carrying that day's order count, so both halves of the trigger are one query.
 if docker exec "$PG" true >/dev/null 2>&1; then
-  READY="$(docker exec "$PG" psql -U hydromart -d hydromart_forecast -tAc       "SELECT coalesce(string_agg(depot_id::text || ' (' || days || 'd/' || orders || ')', ', '), 'none')
-       FROM (SELECT depot_id, count(*) AS days, sum(order_count) AS orders
-               FROM depot_daily_revenue WHERE depot_id IS NOT NULL GROUP BY 1) t
+  READY="$(docker exec "$PG" psql -U hydromart -d hydromart_forecast -tAc       "SELECT coalesce(string_agg(depot || ' (' || days || 'd/' || orders || ')', ', '), 'none')
+       FROM (SELECT \"depotId\"::text AS depot, count(*) AS days, sum(\"orderCount\") AS orders
+               FROM depot_daily_revenue WHERE \"depotId\" IS NOT NULL GROUP BY 1) t
       WHERE days >= ${FIT_TRIGGER_DAYS:-90} AND orders >= ${FIT_TRIGGER_ORDERS:-200}" 2>/dev/null || echo 'unreadable')"
-  if [ "$READY" = "none" ] || [ "$READY" = "unreadable" ]; then
+  if [ "$READY" = "unreadable" ]; then
+    log "!! the forecast fit trigger could not be read"
+  elif [ "$READY" = "none" ]; then
     log "forecast fit trigger — no depot has ${FIT_TRIGGER_DAYS:-90}d + ${FIT_TRIGGER_ORDERS:-200} orders yet; the heuristic keeps running"
   else
     log "forecast fit trigger REACHED — $READY"
     log "   A fitted model is now worth ATTEMPTING for those depots, not switching on:"
     log "   run scripts/forecast-eval.mjs and let it beat the baseline on held-out data first."
-    alert "forecast fit trigger reached: $READY — a candidate model can finally be measured"
+    # alert_once, and without the counts, which grow every day: it stays true for good.
+    alert_once forecast-fit "forecast fit trigger reached: $(sed 's/ ([^)]*)//g' <<<"$READY") — a candidate model can finally be measured"
   fi
 fi
 

@@ -54,6 +54,15 @@ services:
     image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     restart: unless-stopped
     logging: *logging
+    # F-013: as hydromart's own Postgres (docker-compose.yml): the entrypoint starts as root, hands the data
+    # and the socket folder to the postgres user and becomes that user. The server itself keeps none of these.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /run/postgresql:size=1m
     mem_limit: 256m
     cpus: 0.25
     environment:

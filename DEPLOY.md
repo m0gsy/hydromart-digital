@@ -72,10 +72,12 @@ Postgres container", which is expected before step 3. The roles themselves are m
 ## 3. Build + start everything
 
 ```bash
+node scripts/service-keys.cjs   # one key file per service, from INTERNAL_SERVICE_KEY in .env
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-First run builds the images (slow — many minutes; with `IMAGE_PREFIX` set, see "Registry mode" below,
+Without those files every service but the gateway refuses to start. `deploy.sh` writes them on every later
+release. First run builds the images (slow — many minutes; with `IMAGE_PREFIX` set, see "Registry mode" below,
 it pulls prebuilt ones instead). Watch them come up healthy:
 
 ```bash

@@ -41,7 +41,7 @@ const isShared = (lines) => lines.some((l) => l.trim() === '<<: *shared');
 
 const wanted = {};
 for (const [name, lines] of Object.entries(prod.services)) {
-  if (!isShared(lines) && !lines.some((l) => /^\s+INTERNAL_SERVICE_KEY:|service-keys\//.test(l))) continue;
+  if (!isShared(lines) && !lines.some((l) => l.includes('service-keys/'))) continue;
   wanted[name] = new Set([...(isShared(lines) ? targets(prod.shared) : []), ...targets(lines)]);
 }
 // The gateway knows every address because it forwards people's requests there. In its own name it only
@@ -60,6 +60,14 @@ for (const name of new Set([...Object.keys(wanted), ...Object.keys(calls)])) {
   if (!wanted[name]) problems.push(`${name} is in infra/service-calls.json but is no service of docker-compose.prod.yml`);
   for (const callee of should) if (!has.has(callee)) problems.push(`${name} calls ${callee}, which infra/service-calls.json does not allow`);
   for (const callee of has) if (!should.has(callee)) problems.push(`infra/service-calls.json lets ${name} call ${callee}, and nothing says it does`);
+}
+
+// The key all the others are worked out from. A container that holds it can sign as any service. Handing it the
+// whole .env does the same; `$` stays out of that pattern because compose's own messages name the file.
+for (const file of ['docker-compose.yml', 'docker-compose.prod.yml', 'docker-compose.test.yml']) {
+  read(file).split('\n').forEach((line, i) => {
+    if (/^[^#]*INTERNAL_SERVICE_KEY|^[^#$]*[\s[{'"/]\.env(?![\w.-])/.test(line)) problems.push(`${file}:${i + 1} hands a container the server's key; a service gets its own from its env_file`);
+  });
 }
 
 for (const [file, { services }] of [['docker-compose.prod.yml', prod], ['docker-compose.test.yml', test]]) {

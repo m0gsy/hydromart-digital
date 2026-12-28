@@ -71,6 +71,11 @@ main() {
   fi
 
   git reset --hard "$TARGET"
+  # F-010: who may call whom, as that release has it. The files already there come from the same key, so a
+  # failure here costs at most a call the newer release had dropped, and is no reason to stay down.
+  if [ -f scripts/service-keys.cjs ]; then
+    node scripts/service-keys.cjs || log "!! could not rewrite the services' keys (F-010); going on with the ones there"
+  fi
 
   if registry_mode; then
     # H-35: the point of immutable SHA tags. Rolling back is pulling the images that were

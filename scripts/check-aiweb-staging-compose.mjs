@@ -104,6 +104,9 @@ for (const s of [lines, ...strings]) {
   }
 }
 
+// F-013: Postgres's entrypoint starts as root, hands the data and the socket folder to the postgres user and becomes
+// that user. These five are that hand-over; no other service adds one.
+const DB_CAPS = '["CHOWN","DAC_OVERRIDE","FOWNER","SETGID","SETUID"]';
 const FORBIDDEN = ['network_mode', 'pid', 'ipc', 'privileged', 'cap_add', 'devices', 'userns_mode', 'volumes_from', 'env_file', 'build', 'extra_hosts', 'links', 'external_links'];
 // Every key a staging service may set; anything else (extends, secrets, configs, sysctls, ulimits, user, dns, ...)
 // changes what runs or where, and is refused until this list names it with a reason.
@@ -113,6 +116,7 @@ const SERVICE_KEYS = ['image', 'restart', 'logging', 'mem_limit', 'cpus', 'cap_d
 // which check-hardcoded-paths.mjs refuses as a laptop's /home/<name>.
 const N8N_KEYS = `${posix.join('/home', 'node', '.n8n')}:uid=1000,gid=1000,mode=0700,size=128m`;
 const TMPFS = {
+  db: ['/tmp:size=64m', '/run/postgresql:size=1m'],
   'staging-render': ['/tmp:size=256m'],
   n8n: [N8N_KEYS],
   'n8n-setup': [N8N_KEYS, '/tmp:size=64m'],
@@ -149,7 +153,7 @@ for (const [name, svc] of Object.entries(services)) {
   const where = `services.${name}`;
   if (!NETS[name]) bad(`${where}: not a service staging has`);
   if (!/^[^\s@]+@sha256:[0-9a-f]{64}$/.test(String(svc?.image ?? ''))) bad(`${where}.image must be pinned by digest`);
-  for (const key of FORBIDDEN) if (svc?.[key] !== undefined) bad(`${where} sets \`${key}\``);
+  for (const key of FORBIDDEN) if (svc?.[key] !== undefined && !(key === 'cap_add' && name === 'db')) bad(`${where} sets \`${key}\``);
   for (const key of Object.keys(svc ?? {})) if (!SERVICE_KEYS.includes(key) && !FORBIDDEN.includes(key)) bad(`${where} sets \`${key}\`: not a key staging's services use`);
   if (svc?.security_opt !== undefined && JSON.stringify(svc.security_opt) !== '["no-new-privileges:true"]') bad(`${where}.security_opt must be exactly ["no-new-privileges:true"] (a seccomp, apparmor or label option loosens the container)`);
   if (JSON.stringify(svc?.tmpfs ?? null) !== JSON.stringify(TMPFS[name] ?? null)) bad(`${where}.tmpfs must be exactly ${JSON.stringify(TMPFS[name] ?? null)} (no exec mount, no other size or path)`);
@@ -177,10 +181,9 @@ for (const [name, svc] of Object.entries(services)) {
     const want = name === 'staging-aiweb' && net === 'private' ? { aliases: ['aiweb'] } : {};
     if (JSON.stringify(opts ?? {}) !== JSON.stringify(want)) bad(`${where}.networks.${net} must be exactly ${JSON.stringify(want)}: the one alias is the app's aiweb, on private (no other alias, address or priority)`);
   }
-  if (name !== 'db') {
-    if (JSON.stringify(svc?.cap_drop) !== '["ALL"]') bad(`${where}.cap_drop must be [ALL]`);
-    if (!(svc?.security_opt ?? []).includes('no-new-privileges:true')) bad(`${where}.security_opt must hold no-new-privileges:true`);
-  }
+  if (JSON.stringify(svc?.cap_drop) !== '["ALL"]') bad(`${where}.cap_drop must be [ALL]`);
+  if (!(svc?.security_opt ?? []).includes('no-new-privileges:true')) bad(`${where}.security_opt must hold no-new-privileges:true`);
+  if (name === 'db' && (JSON.stringify(svc?.cap_add) !== DB_CAPS || svc?.read_only !== true)) bad(`services.db must be read_only: true and add exactly ${DB_CAPS}`);
   const mem = /^(\d+)([mg])$/.exec(String(svc?.mem_limit ?? ''));
   if (!mem) bad(`${where}.mem_limit is missing: staging has a memory budget`);
   if (!(Number(svc?.cpus) > 0)) bad(`${where}.cpus is missing`);
