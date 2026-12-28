@@ -1,10 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { Role } from '../../domain/customer/role.enum';
-import {
-  EmailAlreadyRegisteredError,
-  StaffAccountError,
-} from '../../domain/errors/auth.errors';
+import { StaffAccountError } from '../../domain/errors/auth.errors';
 import { OtpPurpose } from '../../domain/otp/otp-purpose.enum';
 import { PhoneNumber } from '../../domain/value-objects/phone-number';
 import { Customer } from '../../domain/customer/customer.entity';
@@ -25,6 +22,25 @@ export interface RegisterCommand {
   firstSource?: string;
   lastSource?: string;
   context: RequestContext;
+}
+
+/**
+ * Whether `email` may be written on the account of `phone`. An account nobody has verified does not
+ * own the address typed on its form, so it gives it up. Were it to keep it, the address would tell on
+ * the number: sign up somebody's number with your own spare address, then see whether that address
+ * is taken, and you know whether the form was stored (new number) or dropped (a customer already).
+ */
+export async function claimEmail(
+  customers: CustomerRepository,
+  email: string,
+  phone: string,
+): Promise<boolean> {
+  const owner = await customers.findByEmail(email);
+  if (!owner || owner.phone === phone) return true;
+  if (accountOtpPurpose(owner) !== OtpPurpose.REGISTRATION) return false;
+  owner.updateProfile(undefined, null);
+  await customers.save(owner);
+  return true;
 }
 
 /**
@@ -49,18 +65,11 @@ export class RegistrationService {
 
   async register(command: RegisterCommand): Promise<OtpChallengeResult> {
     const phone = PhoneNumber.create(command.phone).value;
-    const email = command.email?.trim().toLowerCase() || null;
+    let email = command.email?.trim().toLowerCase() || null;
 
     const existing = await this.customers.findByPhone(phone);
     // Sent to the Ops app, as at the customer app's login.
     if (existing && existing.role !== Role.CUSTOMER) throw new StaffAccountError();
-
-    if (email) {
-      const emailOwner = await this.customers.findByEmail(email);
-      if (emailOwner && emailOwner.phone !== phone) {
-        throw new EmailAlreadyRegisteredError();
-      }
-    }
 
     if (existing && accountOtpPurpose(existing) === OtpPurpose.LOGIN) {
       existing.ensureCanAuthenticate();
@@ -75,6 +84,10 @@ export class RegistrationService {
       });
       return { ...login, purpose: 'REGISTRATION' };
     }
+
+    // An address somebody else has verified is left out and the signup goes on. A refusal here would
+    // be the same tell; the profile screen says so when they add it there, signed in.
+    if (email && !(await claimEmail(this.customers, email, phone))) email = null;
 
     const fullName = command.fullName?.trim() || null;
 

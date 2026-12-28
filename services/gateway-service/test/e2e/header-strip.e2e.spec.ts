@@ -117,6 +117,9 @@ describe('Gateway internal-key strip (e2e)', () => {
   // F-007, F-010: what a service answers inside the docker network was one path away from anybody.
   it.each([
     '/orders/metrics',
+    '/orders/docs',
+    '/orders/docs-json',
+    '/orders/DOCS/swagger-ui.css',
     '/orders/METRICS',
     '/orders/metrics/',
     '/orders//metrics',

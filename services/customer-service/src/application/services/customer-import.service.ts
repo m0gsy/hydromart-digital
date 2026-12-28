@@ -5,6 +5,7 @@ import {
   ImportSummary,
   assertDepotAccess,
   runImport,
+  scopedDepotSet,
 } from '@hydromart/platform';
 
 import { ResellerExistsError } from '../../domain/errors';
@@ -288,6 +289,15 @@ export class CustomerImportService {
       // A reseller hangs off a customer identity, so resolve (or pre-register) the
       // phone first — same claim-it-yourself rule as a plain customer import.
       const { customerId } = await this.identity.preRegisterCustomer(row.phone, row.fullName);
+      // F-023: a sheet may not make another depot's customer this depot's agen. Whoever may act for
+      // both depots can, and an agen already on the registry is a correction, which `update` judges.
+      const home = (await this.profiles.findByCustomerId(customerId))?.favoriteDepotId;
+      const reach = scopedDepotSet(user);
+      if (home && home !== homeDepotId && reach && !reach.includes(home)) {
+        if (!(await this.resellers.findMy(customerId))) {
+          return { status: 'skipped', message: HELD_ELSEWHERE };
+        }
+      }
       try {
         const reseller = await this.resellers.register(user, {
           customerId,

@@ -97,7 +97,8 @@ function firstInWindow(key: string, seconds: number): boolean {
  * sighting: one caller of one public route could fill the alert channel. Whatever the caller can
  * vary freely must not be part of the key.
  */
-const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f-]{27}|\d+|[A-Za-z0-9_-]{20,})$/i;
+// The long form needs a digit: `franchise-applications` is a name, a token is not.
+const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f-]{27}|\d+|(?=.*\d)[A-Za-z0-9_-]{20,})$/i;
 function routeOf(path: string): string {
   return path
     .split('?')[0]!

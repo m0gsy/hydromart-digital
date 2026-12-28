@@ -235,7 +235,7 @@ describe('AccountService', () => {
   });
 
   it('rejects an email already used by another account', async () => {
-    const taken = makeCustomer({ email: 'taken@x.com' });
+    const taken = makeCustomer({ phone: '+6281200000008', email: 'taken@x.com' });
     const me = makeCustomer({ email: 'me@x.com' });
     customers.seed(taken);
     customers.seed(me);
@@ -243,6 +243,20 @@ describe('AccountService', () => {
     await expect(service.updateProfile(me.id, { email: 'taken@x.com' })).rejects.toBeInstanceOf(
       EmailAlreadyRegisteredError,
     );
+  });
+
+  it('takes an email over from a signup nobody ever verified (F-022)', async () => {
+    const pending = makeCustomer({
+      phone: '+6281200000009',
+      email: 'mine@x.com',
+      status: CustomerStatus.PENDING_VERIFICATION,
+    });
+    const me = makeCustomer({ email: 'me@x.com' });
+    customers.seed(pending);
+    customers.seed(me);
+
+    expect((await service.updateProfile(me.id, { email: 'mine@x.com' })).email).toBe('mine@x.com');
+    expect((await customers.findById(pending.id))?.email).toBeNull();
   });
 
   it('allows re-saving the account own email unchanged', async () => {

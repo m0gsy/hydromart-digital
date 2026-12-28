@@ -29,7 +29,9 @@ export function protectDocs(app: INestApplication, path = 'docs'): boolean {
   const prefix = `/${path}`;
 
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.path !== prefix && !req.path.startsWith(`${prefix}/`)) return next();
+    // `/docs-json` and `/docs-yaml` are the whole specification too, and express ignores case.
+    const asked = req.path.toLowerCase();
+    if (!asked.startsWith(prefix) || !/^([/-]|$)/.test(asked.slice(prefix.length))) return next();
     if (matches(req.headers.authorization, expected)) return next();
     res.set('WWW-Authenticate', 'Basic realm="Hydromart docs"').status(401).send('Unauthorized');
     return undefined;

@@ -128,7 +128,8 @@ const CSRF_REFUSED = {
  */
 export function isPrivatePath(path: string): boolean {
   const segments = plainSegments(path);
-  return segments[1] === 'metrics' || segments.includes('internal');
+  // The API documentation (`docs`, `docs-json`, `docs-yaml`) is for whoever is on the box.
+  return /^(metrics|docs(-.*)?)$/.test(segments[1] ?? '') || segments.includes('internal');
 }
 
 /** The path as a router reads it: an encoded letter, a capital or an extra slash changes nothing. */

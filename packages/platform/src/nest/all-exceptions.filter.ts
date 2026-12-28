@@ -52,7 +52,7 @@ function isNumberOutOfRange(exception: unknown): boolean {
  * a typed query, Postgres `22P02` through `$queryRaw`. A bad input, so a 400, not a masked 500 and a
  * page. Only the UUID wording: P2023 also reports a row that is itself damaged, and that IS a 500.
  */
-function isMalformedId(exception: unknown): boolean {
+export function isMalformedId(exception: unknown): boolean {
   const e = exception as {
     name?: unknown;
     code?: unknown;

@@ -33,6 +33,7 @@ import {
 } from '@hydromart/platform';
 import { canGrantRole, currentCustomRoles, isCustomRoleKey, isRoleDisabled } from '@hydromart/access';
 
+import { claimEmail } from './registration.service';
 import { Customer } from '../../domain/customer/customer.entity';
 import { Role } from '../../domain/customer/role.enum';
 import { CustomerStatus } from '../../domain/customer/customer-status.enum';
@@ -257,8 +258,7 @@ export class AccountService {
     let email = changes.email;
     if (email !== undefined && email !== null) {
       email = email.trim().toLowerCase();
-      const existing = await this.customers.findByEmail(email);
-      if (existing && existing.id !== customerId) {
+      if (!(await claimEmail(this.customers, email, customer.phone))) {
         throw new EmailAlreadyRegisteredError();
       }
     }

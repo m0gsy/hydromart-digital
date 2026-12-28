@@ -66,6 +66,16 @@ describe('alertServerError', () => {
 
   // Audit F-008: the key held the whole address, so each value a caller invented was a first
   // sighting, and one public route could fill the channel.
+  it('keeps two routes with long names apart, and one token from the next together', () => {
+    const before = fetchMock.mock.calls.length;
+    alert({ path: '/api/v1/franchise-applications' });
+    alert({ path: '/api/v1/subscription-schedules' });
+    expect(fetchMock.mock.calls.length).toBe(before + 2);
+    alert({ path: '/api/v1/track-one/abcdefghijk1234567890' });
+    alert({ path: '/api/v1/track-one/zyxwvutsrqp0987654321' });
+    expect(fetchMock.mock.calls.length).toBe(before + 3);
+  });
+
   it('sends one alert for addresses that differ only in a parameter or an id', () => {
     for (let i = 0; i < 10; i += 1) {
       alert({ path: `/api/v1/flood?ids=${i}` });

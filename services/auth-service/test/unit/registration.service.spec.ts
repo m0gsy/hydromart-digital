@@ -2,7 +2,6 @@ import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
 import { Role } from '../../src/domain/customer/role.enum';
 import { OtpPurpose } from '../../src/domain/otp/otp-purpose.enum';
 import {
-  EmailAlreadyRegisteredError,
   InvalidPhoneNumberError,
   AccountNotActiveError,
   StaffAccountError,
@@ -191,7 +190,7 @@ describe('RegistrationService', () => {
     expect(delivery.sent).toHaveLength(0);
   });
 
-  it('rejects an email already used by another account', async () => {
+  it('signs up without an email somebody else has verified, and does not say so (F-022)', async () => {
     customers.seed(
       makeCustomer({
         phone: '+6289999999999',
@@ -201,7 +200,24 @@ describe('RegistrationService', () => {
     );
     await expect(
       service.register({ phone: '081234567890', email: 'taken@x.com', context: ctx }),
-    ).rejects.toBeInstanceOf(EmailAlreadyRegisteredError);
+    ).resolves.toMatchObject({ purpose: 'REGISTRATION' });
+    expect((await customers.findByPhone('+6281234567890'))?.email).toBeNull();
+    expect((await customers.findByPhone('+6289999999999'))?.email).toBe('taken@x.com');
+  });
+
+  it('a spare email does not tell whether a number is a customer (F-022)', async () => {
+    customers.seed(makeCustomer({ phone: '+6281111111111', status: CustomerStatus.ACTIVE }));
+    // The same two calls against a customer's number and against a new one end the same way.
+    for (const [target, probe] of [
+      ['081111111111', '081333333331'],
+      ['081222222222', '081333333332'],
+    ]) {
+      await service.register({ phone: target, email: 'spare@x.com', context: ctx });
+      await expect(
+        service.register({ phone: probe, email: 'spare@x.com', context: ctx }),
+      ).resolves.toMatchObject({ purpose: 'REGISTRATION' });
+      expect((await customers.findByEmail('spare@x.com'))?.phone).toBe(`+62${probe.slice(1)}`);
+    }
   });
 
   it('rejects an invalid phone number', async () => {

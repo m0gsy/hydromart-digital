@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 
-import { alertServerError } from '@hydromart/platform';
+import { alertServerError, isMalformedId, redactUrl, requestId } from '@hydromart/platform';
 
 import { DomainError } from '../../domain/errors/domain-error';
 
@@ -20,6 +20,8 @@ interface ErrorBody {
   details?: Record<string, unknown>;
   timestamp: string;
   path: string;
+  /** On a 5xx only: the request's id, for the screen to show and the log line to match. */
+  errorId?: string;
 }
 
 /**
@@ -40,8 +42,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const switchedOff = exception instanceof DomainError && exception.switchedOff === true;
     if (body.statusCode >= HttpStatus.INTERNAL_SERVER_ERROR && !switchedOff) {
+      const errorId = requestId(request);
+      body.errorId = errorId;
       this.logger.error(
-        `Unhandled error on ${request.method} ${request.url}: ${String(
+        `Unhandled error ${errorId} on ${request.method} ${redactUrl(request.url)}: ${String(
           (exception as Error)?.stack ?? exception,
         )}`,
       );
@@ -50,6 +54,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         path: request.url,
         status: body.statusCode,
         exception,
+        errorId,
       });
     }
 
@@ -81,6 +86,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
         statusCode: status,
         code: this.httpErrorCode(status),
         message,
+        timestamp,
+        path,
+      };
+    }
+
+    if (isMalformedId(exception)) {
+      this.logger.warn(`Malformed id on ${redactUrl(path)}`);
+      return {
+        statusCode: HttpStatus.BAD_REQUEST,
+        code: 'VALIDATION_ERROR',
+        message: 'An id in this request is not valid.',
         timestamp,
         path,
       };
