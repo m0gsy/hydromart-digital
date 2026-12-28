@@ -164,6 +164,9 @@ model OtpToken {
   targetPhone String?
   /// AUTH-1: the client IP the code was requested from, for the per-IP daily count only.
   requestIp  String?    @db.VarChar(64)
+  /// F-021: what the sign-up screen said and the person ticked. Goes to the consent ledger once this
+  /// code is typed in, never before. Null when the request made no statement.
+  signupStatement Json?
   expiresAt  DateTime
   attempts   Int        @default(0)
   consumedAt DateTime?

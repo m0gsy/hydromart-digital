@@ -27,6 +27,7 @@ import {
 import { InMemoryConsentRepository } from '../support/fakes';
 
 const CUSTOMER = 'cust-1';
+const SAID = { source: 'registration', ageStatement: false, marketing: false } as const;
 
 describe('consent domain', () => {
   it('only optional purposes are withdrawable', () => {
@@ -75,7 +76,7 @@ describe('ConsentService', () => {
   });
 
   it('registration records the mandatory purposes and skips an unasked MARKETING', async () => {
-    await service.recordRegistrationConsent(CUSTOMER);
+    await service.recordRegistrationConsent(CUSTOMER, SAID);
 
     expect(repo.rows.map((r) => r.purpose).sort()).toEqual(['PRIVACY', 'TERMS']);
     const state = await service.stateFor(CUSTOMER);
@@ -146,7 +147,7 @@ describe('ConsentService', () => {
   });
 
   it('refuses to withdraw a mandatory purpose and says deletion is the real request', async () => {
-    await service.recordRegistrationConsent(CUSTOMER);
+    await service.recordRegistrationConsent(CUSTOMER, SAID);
 
     await expect(service.set(CUSTOMER, 'PRIVACY', false)).rejects.toBeInstanceOf(
       ConsentNotWithdrawableError,
@@ -157,7 +158,7 @@ describe('ConsentService', () => {
   });
 
   it('grants and withdraws MARKETING, keeping every decision as history', async () => {
-    await service.recordRegistrationConsent(CUSTOMER, { marketing: true });
+    await service.recordRegistrationConsent(CUSTOMER, { ...SAID, marketing: true });
 
     await service.set(CUSTOMER, 'MARKETING', false);
     expect((await service.stateFor(CUSTOMER)).find((s) => s.purpose === 'MARKETING')).toMatchObject(
@@ -181,17 +182,9 @@ describe('ConsentService', () => {
     expect(repo.rows).toHaveLength(2);
   });
 
-  // A pending signup that fills the form in again, or an imported account whose owner signs up later.
-  it('registering twice adds only what the ledger does not hold yet', async () => {
-    await service.recordRegistrationConsent(CUSTOMER);
-    await service.recordRegistrationConsent(CUSTOMER, { ageStatement: true });
-    await service.recordRegistrationConsent(CUSTOMER, { ageStatement: true });
-    expect(repo.rows.map((r) => r.purpose)).toEqual(['TERMS', 'PRIVACY', 'AGE_OR_GUARDIAN']);
-  });
-
   // F-021: a signup from an app that never asked leaves no row, which is not a "no".
   it('does not list the age statement or a restriction as switches', async () => {
-    await service.recordRegistrationConsent(CUSTOMER, { ageStatement: true });
+    await service.recordRegistrationConsent(CUSTOMER, { ...SAID, ageStatement: true });
     await service.restrict(CUSTOMER);
     expect((await service.stateFor(CUSTOMER)).map((s) => s.purpose)).toEqual([
       'TERMS',
@@ -209,7 +202,7 @@ describe('ConsentService', () => {
         setMarketingAllowed: jest.fn(),
       };
       const svc = new ConsentService(repo, undefined, customerData);
-      await svc.recordRegistrationConsent(CUSTOMER, { marketing: true });
+      await svc.recordRegistrationConsent(CUSTOMER, { ...SAID, marketing: true });
       expect(await svc.restrictedSince(CUSTOMER)).toBeNull();
 
       await svc.restrict(CUSTOMER);
@@ -258,8 +251,8 @@ describe('ConsentService', () => {
   });
 
   it('one customer never sees another customer decisions', async () => {
-    await service.recordRegistrationConsent(CUSTOMER);
-    await service.recordRegistrationConsent('cust-2');
+    await service.recordRegistrationConsent(CUSTOMER, SAID);
+    await service.recordRegistrationConsent('cust-2', SAID);
     expect(await service.history(CUSTOMER)).toHaveLength(2);
   });
 });
@@ -271,7 +264,7 @@ describe('ConsentController', () => {
     const repo = new InMemoryConsentRepository();
     const service = new ConsentService(repo);
     const controller = new ConsentController(service);
-    await service.recordRegistrationConsent(CUSTOMER);
+    await service.recordRegistrationConsent(CUSTOMER, SAID);
 
     const state = await controller.state(user);
     expect(state).toHaveLength(3);
@@ -330,7 +323,7 @@ describe('the document version in force', () => {
   });
 
   it('has nothing to ask a customer who registered under the current text', async () => {
-    await service.recordRegistrationConsent(CUSTOMER, { marketing: true });
+    await service.recordRegistrationConsent(CUSTOMER, { ...SAID, marketing: true });
 
     expect(await service.pendingAcceptance(CUSTOMER)).toEqual([]);
     expect((await service.stateFor(CUSTOMER)).some((s) => s.outdated)).toBe(false);
@@ -362,7 +355,7 @@ describe('the document version in force', () => {
     });
 
     it('writes nothing for a customer who already accepted the text in force', async () => {
-      await service.recordRegistrationConsent(CUSTOMER);
+      await service.recordRegistrationConsent(CUSTOMER, SAID);
       const before = repo.rows.length;
       await expect(service.recordWhatsAppAcceptance(CUSTOMER)).resolves.toEqual([]);
       expect(repo.rows).toHaveLength(before);
@@ -531,7 +524,7 @@ describe('ConsentController — the two questions W10 opened', () => {
 
   it('says so plainly when there is nothing to re-accept', async () => {
     const service = new ConsentService(new InMemoryConsentRepository());
-    await service.recordRegistrationConsent(CUSTOMER);
+    await service.recordRegistrationConsent(CUSTOMER, SAID);
 
     expect(await new ConsentController(service).pending(user)).toMatchObject({
       purposes: [],

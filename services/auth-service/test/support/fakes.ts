@@ -289,6 +289,7 @@ export class InMemoryOtpTokenRepository implements OtpTokenRepository {
       codeHash: data.codeHash,
       targetPhone: data.targetPhone ?? null,
       requestIp: data.requestIp ?? null,
+      signupStatement: data.signupStatement ?? null,
       expiresAt: data.expiresAt,
       attempts: 0,
       consumedAt: null,
