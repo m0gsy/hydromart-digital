@@ -155,6 +155,8 @@ OUT="$(OPTIONAL_SERVICES=face bash -c 'source scripts/lib/deploy-common.sh; only
 [ "$OUT" = "face " ] || { echo "FAIL only_optional: [$OUT]"; exit 1; }
 OUT="$(OPTIONAL_SERVICES=face bash -c 'source scripts/lib/deploy-common.sh; without_optional "facebook "')"
 [ "$OUT" = "facebook " ] || { echo "FAIL without_optional matched a prefix: [$OUT]"; exit 1; }
+OUT="$(env -u OPTIONAL_SERVICES bash -c 'source scripts/lib/deploy-common.sh; without_optional "auth clamav face hr "')"
+[ "$OUT" = "auth hr " ] || { echo "FAIL face and clamav must not gate a release: [$OUT]"; exit 1; }
 echo "ok optional services"
 
 # --- H-19: the public ports must not default to every interface ----------------------
