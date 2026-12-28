@@ -53,6 +53,19 @@ for (const name of names) {
   if (!image.startsWith('${IMAGE_PREFIX') && !/@sha256:[0-9a-f]{64}$/.test(image)) bad(`image ${image || '(none)'} is not pinned by digest`);
 }
 
+// The AI web's two stacks, on the same server. Theirs may write to their own disk where they say why.
+for (const file of ['infra/aiweb/docker-compose.yml', 'infra/aiweb-staging/docker-compose.yml']) {
+  for (const [name, raw] of Object.entries(load(file))) {
+    const svc = flat(raw);
+    if (svc.privileged || JSON.stringify(svc.cap_drop) !== '["ALL"]' || !(svc.security_opt ?? []).includes('no-new-privileges:true')) {
+      problems.push(`${file}: ${name} must drop every capability and set no-new-privileges, and not be privileged`);
+    }
+    if (JSON.stringify([...(svc.cap_add ?? [])].sort()) !== JSON.stringify(name === 'db' ? CAP_ADD.postgres : [])) {
+      problems.push(`${file}: ${name} adds [${svc.cap_add}], which this check does not allow`);
+    }
+  }
+}
+
 // F-027: with a blank CLAMD_HOST hr-service scans nothing and says nothing. Only this file decides that.
 if (flat(flat(prod.hr).environment).CLAMD_HOST !== 'clamav' || !prod.clamav) {
   problems.push('hr: CLAMD_HOST must be the clamav service of this file, or uploaded documents are not scanned');
