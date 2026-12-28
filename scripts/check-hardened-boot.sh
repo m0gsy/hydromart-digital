@@ -170,4 +170,26 @@ for s in "${SERVICES[@]}"; do
   [ "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$("${DC[@]}" ps -aq "$s")")" = 'running 0' ] && ok "$s never restarted" || bad "$s stopped or restarted"
   if "${DC[@]}" logs "$s" 2>&1 | grep -iE 'read-only file system|operation not permitted'; then bad "$s was refused something, above"; fi
 done
+# F-013: the AI web's two databases belong to other compose projects, whose deploy cannot go back by itself,
+# and depothydromart.id reads one of them. So: a cluster made with the image's defaults, as the one on the box
+# was, then the change that deploy makes, on the same volume.
+ai_db() { # <folder under infra>
+  local dc=(docker compose -p "hydromart-boot-$1" -f "infra/$1/docker-compose.yml" --env-file "$W/ai.env") got=''
+  sql() { "${dc[@]}" exec -T db psql -X -tA -v ON_ERROR_STOP=1 -U postgres -c "$1"; }
+  if "${dc[@]}" -f "$W/ai-before.yml" up -d --wait --quiet-pull db && sql 'CREATE TABLE kept AS SELECT generate_series(1, 1000) AS n' &&
+    "${dc[@]}" up -d --wait db && "${dc[@]}" restart db && "${dc[@]}" up -d --wait db; then
+    got="$(docker inspect -f '{{.HostConfig.CapDrop}} {{.HostConfig.ReadonlyRootfs}}' "$("${dc[@]}" ps -q db)") $(sql 'SELECT count(*) FROM kept') $("${dc[@]}" exec -T db pg_dump -U postgres postgres | grep -c '^COPY public.kept')" || true
+  fi
+  [ "$got" = '[ALL] true 1000 1' ] && ok "the database of infra/$1 keeps its data, answers and dumps when hardened" || bad "the database of infra/$1, hardened: $got"
+  if "${dc[@]}" logs db 2>&1 | grep -iE 'read-only file system|operation not permitted|permission denied'; then bad "the database of infra/$1 was refused something, above"; fi
+  [ "$fails" = 0 ] || "${dc[@]}" logs --tail 40 db || true
+  "${dc[@]}" down -v >/dev/null 2>&1 || true
+}
+if [ $# -eq 0 ]; then
+  grep -ohE '\$\{[A-Z0-9_]+:\?' infra/aiweb/docker-compose.yml infra/aiweb-staging/docker-compose.yml | tr -d '${:?' | sort -u | sed 's/$/=not-a-secret-0123456789/' >"$W/ai.env"
+  printf 'services:\n  db:\n    cap_drop: !reset []\n    cap_add: !reset []\n    security_opt: !reset []\n    read_only: !reset false\n    tmpfs: !reset []\n' >"$W/ai-before.yml"
+  ai_db aiweb
+  ai_db aiweb-staging
+fi
+
 [ "$fails" = 0 ] && echo 'check-hardened-boot: all checks passed' || { echo "check-hardened-boot: $fails FAILED"; exit 1; }

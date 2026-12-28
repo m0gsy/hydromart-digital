@@ -124,7 +124,8 @@ if docker exec "$PG" true >/dev/null 2>&1; then
     log "forecast fit trigger REACHED — $READY"
     log "   A fitted model is now worth ATTEMPTING for those depots, not switching on:"
     log "   run scripts/forecast-eval.mjs and let it beat the baseline on held-out data first."
-    alert "forecast fit trigger reached: $READY — a candidate model can finally be measured"
+    # alert_once, and without the counts, which grow every day: it stays true for good.
+    alert_once forecast-fit "forecast fit trigger reached: $(sed 's/ ([^)]*)//g' <<<"$READY") — a candidate model can finally be measured"
   fi
 fi
 
