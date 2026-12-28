@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
+// Deep import, like the rest of the gateway: the barrel would pull the JWT guard.
+import { HTTP_LOG_OPTIONS } from '@hydromart/platform/dist/http/request-log';
 
 import { GatewayConfigService } from './config/gateway-config.service';
 import { envValidationSchema } from './config/env.validation';
@@ -34,6 +36,7 @@ import { envValidationSchema } from './config/env.validation';
             // an *injected* value never reaches the logs. Pinned by log-redact.spec.ts.
             redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-internal-key"]'],
             autoLogging: true,
+            ...HTTP_LOG_OPTIONS,
           },
         };
       },

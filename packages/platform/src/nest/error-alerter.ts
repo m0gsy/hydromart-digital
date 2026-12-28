@@ -1,5 +1,7 @@
 import { hostname } from 'os';
 
+import { redactUrl } from '../http/request-log';
+
 import { captureServerError } from './sentry';
 
 /**
@@ -33,6 +35,8 @@ export interface ServerErrorAlert {
   path: string;
   status: number;
   exception: unknown;
+  /** The id the caller was shown, so a complaint, a log line and this alert can be matched. */
+  errorId?: string;
 }
 
 /*
@@ -86,8 +90,54 @@ function firstInWindow(key: string, seconds: number): boolean {
   return true;
 }
 
-export function alertServerError({ method, path, status, exception }: ServerErrorAlert): void {
+/**
+ * The ROUTE behind an address: no query string, ids as `:id` (audit F-008).
+ *
+ * The throttle was keyed by the whole address, so `?ids=1`, `?ids=2`, ... were each a first
+ * sighting: one caller of one public route could fill the alert channel. Whatever the caller can
+ * vary freely must not be part of the key.
+ */
+// The long form needs a digit: `franchise-applications` is a name, a token is not.
+const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f-]{27}|\d+|(?=.*\d)[A-Za-z0-9_-]{20,})$/i;
+function routeOf(path: string): string {
+  return path
+    .split('?')[0]!
+    .split('/')
+    .map((segment) => (ID_SEGMENT.test(segment) ? ':id' : segment))
+    .join('/');
+}
+
+/**
+ * Sentry gets every repeat, because the count is what it is for, up to this many of one error an
+ * hour. Past it the count says nothing new and each event still spends the month's quota, which is
+ * how one script could blind the aggregator for everyone (audit F-008).
+ */
+const SENTRY_MAX_PER_ERROR = 100;
+const SENTRY_WINDOW_MS = 60 * 60_000;
+const sentToSentry = new Map<string, { since: number; count: number }>();
+function underSentryCap(key: string): boolean {
+  const now = Date.now();
+  const seen = sentToSentry.get(key);
+  if (!seen || now - seen.since >= SENTRY_WINDOW_MS) {
+    if (sentToSentry.size > 500) sentToSentry.clear();
+    sentToSentry.set(key, { since: now, count: 1 });
+    return true;
+  }
+  seen.count += 1;
+  return seen.count <= SENTRY_MAX_PER_ERROR;
+}
+
+export function alertServerError({
+  method,
+  path: address,
+  status,
+  exception,
+  errorId,
+}: ServerErrorAlert): void {
   const svc = serviceName();
+  const path = redactUrl(address);
+  const errName = exception instanceof Error ? exception.name : 'UnknownError';
+  const errorKey = `${svc}|${method} ${routeOf(address)}|${errName}`;
   const dbDown = isDbUnreachable(exception);
   /*
    * Sentry first, and deliberately BEFORE the chat dedupe below: the webhook is throttled to one
@@ -96,30 +146,33 @@ export function alertServerError({ method, path, status, exception }: ServerErro
    * this 500 has now happened four hundred times. No-op unless SENTRY_DSN is set.
    *
    * The database being unreachable is the exception: the count says nothing and spends the
-   * month's quota, so it is sent once per service per window.
+   * month's quota, so it is sent once per service per window. So is the hundredth copy of one
+   * error within the hour.
    */
   if (
     !isHealthSignal(path, status) &&
-    (!dbDown || firstInWindow(`${svc}|sentry-db`, DB_UNREACHABLE_WINDOW_SECONDS))
+    (dbDown
+      ? firstInWindow(`${svc}|sentry-db`, DB_UNREACHABLE_WINDOW_SECONDS)
+      : underSentryCap(errorKey))
   ) {
-    captureServerError(exception, { method, path, status });
+    captureServerError(exception, { method, path: routeOf(address), status, errorId });
   }
 
   const url = process.env.ALERT_WEBHOOK_URL;
   if (!url) return; // the chat tier is disabled
 
-  const errName = exception instanceof Error ? exception.name : 'UnknownError';
   // A health 503 and a pool timeout are the same news, and share one message.
   const oneCause = dbDown || isHealthSignal(path, status);
   const allowed = oneCause
     ? firstInWindow(`${svc}|database-unreachable`, DB_UNREACHABLE_WINDOW_SECONDS)
-    : firstInWindow(`${svc}|${method} ${path}|${errName}`, dedupeSeconds());
+    : firstInWindow(errorKey, dedupeSeconds());
   if (!allowed) return; // throttled
 
   const stack =
     exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);
   const text = [
     `🚨 *${svc}* — HTTP ${status} on \`${method} ${path}\``,
+    ...(errorId ? [`id: ${errorId}`] : []),
     '```',
     redactAlertText(stack),
     '```',
@@ -137,7 +190,7 @@ export function alertServerError({ method, path, status, exception }: ServerErro
 }
 
 /** `postgres://user:pass@host` → `postgres://***:***@host`. */
-const CREDENTIALED_URL = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+:[^\s/@]+@/gi;
+const CREDENTIALED_URL = /\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/@]{1,200}:[^\s/@]{1,200}@/gi;
 /**
  * `key=abc`, `"password": "abc"`, `x-internal-key: abc` — the value goes.
  *
@@ -151,13 +204,26 @@ const SECRET_ASSIGNMENT =
   /((?:api[_-]?key|secret|token|password|passwd|pwd|authorization|internal[_-]?key)["'\s]*[:=]\s*)(?:"([^"]*)"|'([^']*)'|([^\s"',;)}]+))/gi;
 /** A bare high-entropy blob (JWT segment, hex key, base64 secret) with no label. */
 const OPAQUE_BLOB = /\b[A-Za-z0-9+_-]{32,}={0,2}\b/g;
-const EMAIL = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g;
+/** The lengths are bounded, here and above, so a long echoed input cannot make either one slow. */
+const EMAIL = /\b[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{1,190}\b/g;
 /**
  * Indonesian mobile numbers, the PII most likely to sit in a domain error.
  * Deliberately narrow (`+628…` / `08…`): a looser digit-run pattern eats
  * timestamps and turns every alert into `[phone]`.
  */
 const PHONE = /(?:\+62|\b0)8\d{7,11}\b/g;
+
+/**
+ * The people and the secrets out of an error, the rest left alone: for our own log, where the whole
+ * stack and the ids in it are what the entry is for. A Prisma or adapter error quotes the row.
+ */
+export function redactLogText(raw: string): string {
+  return raw
+    .replace(CREDENTIALED_URL, '$1***:***@')
+    .replace(SECRET_ASSIGNMENT, '$1***')
+    .replace(EMAIL, '[email]')
+    .replace(PHONE, '[phone]');
+}
 
 const MAX_FRAMES = 6;
 const MAX_CHARS = 1500;
@@ -176,11 +242,7 @@ const MAX_CHARS = 1500;
 export function redactAlertText(raw: string): string {
   const frames = raw.split('\n').slice(0, MAX_FRAMES).join('\n');
   return (
-    frames
-      .replace(CREDENTIALED_URL, '$1***:***@')
-      .replace(SECRET_ASSIGNMENT, '$1***')
-      .replace(EMAIL, '[email]')
-      .replace(PHONE, '[phone]')
+    redactLogText(frames)
       .replace(OPAQUE_BLOB, '[redacted]')
       // Absolute paths locate the deploy and leak the build layout; the frame is
       // just as readable relative to the workspace root.

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -27,6 +28,10 @@ import {
 import { PagedProductResponseDto, ProductResponseDto } from './dto/responses.generated.dto';
 import { ImportSummaryResponseDto, PriceChangeResponseDto } from './dto/product.dto';
 
+
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+/** Far above any cart or price list; a bound so one address cannot ask for a table scan. */
+const MAX_BATCH_IDS = 200;
 
 @ApiTags('Products')
 @Controller({ path: 'products', version: '1' })
@@ -62,13 +67,18 @@ export class ProductController {
   @Public()
   @Get('batch')
   @ApiOperation({ summary: 'Get many active products by id, comma-separated' })
-  batch(@Query('ids') ids: string): Promise<ProductRecord[]> {
-    return this.products.byIds(
-      (ids ?? '')
-        .split(',')
-        .map((id) => id.trim())
-        .filter(Boolean),
-    );
+  batch(@Query('ids') ids?: string | string[]): Promise<ProductRecord[]> {
+    // F-008: public, so the ids are whatever a stranger typed. Something that is not a UUID names
+    // no product, which this route already answers by leaving it out; it used to reach the UUID
+    // column and come back as a 500 and an alert.
+    const list = String(ids ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => UUID.test(id));
+    if (list.length > MAX_BATCH_IDS) {
+      throw new BadRequestException(`At most ${MAX_BATCH_IDS} ids at once.`);
+    }
+    return this.products.byIds(list);
   }
 
   @Public()

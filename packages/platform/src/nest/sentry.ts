@@ -51,13 +51,14 @@ export function initSentry(): void {
 /** Sends one 5xx to Sentry. No-op unless SENTRY_DSN is set. */
 export function captureServerError(
   exception: unknown,
-  context: { method: string; path: string; status: number },
+  context: { method: string; path: string; status: number; errorId?: string },
 ): void {
   if (!process.env.SENTRY_DSN) return;
   initSentry();
   Sentry.withScope((scope) => {
     scope.setTag('http.method', context.method);
     scope.setTag('http.status', String(context.status));
+    if (context.errorId) scope.setTag('error_id', context.errorId);
     scope.setTransactionName(`${context.method} ${context.path}`);
     Sentry.captureException(exception);
   });

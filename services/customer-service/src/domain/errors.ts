@@ -82,6 +82,15 @@ export class ResellerExistsError extends DomainError {
   }
 }
 
+/** F-023: a depot may not make another depot's customer its own agen. Head office may. */
+export class CustomerHeldElsewhereError extends DomainError {
+  readonly code = 'CUSTOMER_HELD_ELSEWHERE';
+  readonly status = HTTP_STATUS.FORBIDDEN;
+  constructor() {
+    super('Pelanggan ini sudah terdaftar di depot lain');
+  }
+}
+
 /**
  * K4.2: a future `effectiveAt` was given but nothing about the agen's price changed.
  *

@@ -125,7 +125,9 @@ describe('Recommendation HTTP flows (e2e)', () => {
 
   it('accepts ingest with the right internal key and makes the data queryable', async () => {
     const productId = randomUUID();
+    const depotId = randomUUID();
     const body = ingestBody({
+      depotId,
       items: [{ productId, productName: 'Aqua 19L', sku: 'AQ19', unit: 'galon' }],
     });
 
@@ -137,6 +139,22 @@ describe('Recommendation HTTP flows (e2e)', () => {
 
     const trending = await request(server()).get('/api/v1/recommendations/trending').expect(200);
     expect(trending.body.map((i: { productId: string }) => i.productId)).toContain(productId);
+
+    // F-024: the number of units a depot sold was in the public answer. Staff still read it.
+    for (const path of ['trending', `trending?depotId=${depotId}`]) {
+      const open = await request(server()).get(`/api/v1/recommendations/${path}`).expect(200);
+      expect(open.body.length).toBeGreaterThan(0);
+      expect(JSON.stringify(open.body)).not.toMatch(/score|lastQuantity/);
+    }
+    const staffPath = `/api/v1/recommendations/depot-trending?depotId=${depotId}`;
+    await request(server()).get(staffPath).expect(401);
+    await request(server()).get(staffPath).set(auth(customerAToken)).expect(403);
+    await request(server())
+      .get('/api/v1/recommendations/depot-trending')
+      .set(auth(superAdminToken))
+      .expect(400);
+    const staff = await request(server()).get(staffPath).set(auth(superAdminToken)).expect(200);
+    expect(staff.body[0]).toMatchObject({ productId, score: 1 });
 
     const related = await request(server())
       .get(`/api/v1/recommendations/products/${productId}/related`)

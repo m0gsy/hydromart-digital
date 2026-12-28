@@ -82,6 +82,7 @@ describe('AccountService', () => {
       new FakeClock(),
       new FakeSecurityPolicy(),
       buildTestConfig(),
+      new AuditService(audit),
     );
     hr = {
       calls: [],
@@ -234,7 +235,7 @@ describe('AccountService', () => {
   });
 
   it('rejects an email already used by another account', async () => {
-    const taken = makeCustomer({ email: 'taken@x.com' });
+    const taken = makeCustomer({ phone: '+6281200000008', email: 'taken@x.com' });
     const me = makeCustomer({ email: 'me@x.com' });
     customers.seed(taken);
     customers.seed(me);
@@ -242,6 +243,20 @@ describe('AccountService', () => {
     await expect(service.updateProfile(me.id, { email: 'taken@x.com' })).rejects.toBeInstanceOf(
       EmailAlreadyRegisteredError,
     );
+  });
+
+  it('takes an email over from a signup nobody ever verified (F-022)', async () => {
+    const pending = makeCustomer({
+      phone: '+6281200000009',
+      email: 'mine@x.com',
+      status: CustomerStatus.PENDING_VERIFICATION,
+    });
+    const me = makeCustomer({ email: 'me@x.com' });
+    customers.seed(pending);
+    customers.seed(me);
+
+    expect((await service.updateProfile(me.id, { email: 'mine@x.com' })).email).toBe('mine@x.com');
+    expect((await customers.findById(pending.id))?.email).toBeNull();
   });
 
   it('allows re-saving the account own email unchanged', async () => {
@@ -1001,6 +1016,26 @@ describe('AccountService', () => {
         expect(updated).toMatchObject({ fullName: 'Budi Santoso', phone: '+628990004009' });
         // The old number is free again — it is the login identity, not a second field.
         expect(await customers.findByPhone('+628990004001')).toBeNull();
+      });
+
+      // F-003: a lost phone stayed signed in for up to 30 days after HR moved the number off it.
+      it('ends every session when the number moves, and none when only the name changes', async () => {
+        const staff = await service.inviteStaff(
+          '+628990004005',
+          Role.STAFF_DEPOT,
+          'Dewi',
+          'depot-1',
+        );
+        const account = (await customers.findById(staff.id))!;
+        await sessions.issueForCustomer(account, ctx);
+        await sessions.issueForCustomer(account, ctx);
+
+        await service.updateStaffProfileInternal(staff.id, { fullName: 'Dewi Lestari' });
+        await service.updateStaffProfileInternal(staff.id, { phone: '+628990004005' });
+        expect(await sessions.listActive(staff.id)).toHaveLength(2);
+
+        await service.updateStaffProfileInternal(staff.id, { phone: '+628990004006' });
+        expect(await sessions.listActive(staff.id)).toHaveLength(0);
       });
 
       it('leaves untouched fields alone, including its own unchanged number', async () => {

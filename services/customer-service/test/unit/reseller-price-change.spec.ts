@@ -108,7 +108,7 @@ function build(opts: { updateFails?: boolean } = {}) {
       return true;
     },
   };
-  const profiles = { exists: async () => true, create: async () => ({}) };
+  const profiles = { findByCustomerId: async () => null, claimFavoriteDepotIfUnset: async () => ({}) };
   const identity = {
     getCustomerNames: async () => new Map(),
     preRegisterCustomer: async () => ({}),

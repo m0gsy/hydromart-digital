@@ -8,7 +8,7 @@ import {
   IdentityPort,
   PreRegisterResult,
 } from '../../src/application/ports/identity.port';
-import { ResellerExistsError } from '../../src/domain/errors';
+import { CustomerHeldElsewhereError, ResellerExistsError } from '../../src/domain/errors';
 
 const DEPOT_A = '11111111-1111-4111-8111-111111111111';
 const DEPOT_B = '22222222-2222-4222-8222-222222222222';
@@ -63,7 +63,8 @@ function makeProfiles(exists = false) {
     create: jest.fn().mockResolvedValue(undefined),
     updateFavoriteDepot: jest.fn().mockResolvedValue(undefined),
     // Audit S-16: create-or-point in one statement, replacing exists + create + update.
-    upsertFavoriteDepot: jest.fn().mockResolvedValue(undefined),
+    claimFavoriteDepotIfUnset: jest.fn().mockResolvedValue(true),
+    findByCustomerId: jest.fn().mockResolvedValue(null),
   };
 }
 
@@ -97,7 +98,7 @@ describe('CustomerImportService.resolveByPhone', () => {
       status: 'created',
     });
     expect(identity.calls).toEqual([{ phone: '0811', fullName: 'Budi' }]);
-    expect(profiles.upsertFavoriteDepot).toHaveBeenCalledWith('cust-9', DEPOT_A);
+    expect(profiles.claimFavoriteDepotIfUnset).toHaveBeenCalledWith('cust-9', DEPOT_A);
   });
 
   // An account somebody already claimed belongs to that person: the depot that happens to
@@ -108,7 +109,7 @@ describe('CustomerImportService.resolveByPhone', () => {
     await expect(svc.resolveByPhone('0811', 'Budi', DEPOT_A)).resolves.toMatchObject({
       status: 'active',
     });
-    expect(profiles.upsertFavoriteDepot).not.toHaveBeenCalled();
+    expect(profiles.claimFavoriteDepotIfUnset).not.toHaveBeenCalled();
   });
 
   it('resolves an identity without claiming a depot when none is given', async () => {
@@ -117,7 +118,7 @@ describe('CustomerImportService.resolveByPhone', () => {
     await expect(svc.resolveByPhone('0811', 'Budi')).resolves.toMatchObject({
       customerId: 'cust-9',
     });
-    expect(profiles.upsertFavoriteDepot).not.toHaveBeenCalled();
+    expect(profiles.claimFavoriteDepotIfUnset).not.toHaveBeenCalled();
   });
 });
 
@@ -140,10 +141,57 @@ describe('CustomerImportService.importCustomers', () => {
     // Audit S-16 and its Q-17 baseline row: rows are imported one at a time so each can
     // report its own error, which makes every round-trip per row a round-trip per row of
     // the file. This one used to be three.
-    expect(profiles.upsertFavoriteDepot).toHaveBeenCalledWith('cust-1', DEPOT_A);
+    expect(profiles.claimFavoriteDepotIfUnset).toHaveBeenCalledWith('cust-1', DEPOT_A);
     expect(profiles.exists).not.toHaveBeenCalled();
     expect(profiles.create).not.toHaveBeenCalled();
     expect(addresses.create).not.toHaveBeenCalled();
+  });
+
+  // F-023: the import wrote its own depot over whatever was there, so a sheet holding depot B's
+  // numbers moved those people, their names and their address books into depot A's directory.
+  it('leaves an unverified customer of another depot where they are, and says so', async () => {
+    const profiles = makeProfiles();
+    profiles.claimFavoriteDepotIfUnset.mockResolvedValue(false);
+    profiles.findByCustomerId.mockResolvedValue({ favoriteDepotId: 'depot-b' });
+    const addresses = { create: jest.fn(), list: jest.fn().mockResolvedValue([]) };
+    const svc = new CustomerImportService(
+      new FakeIdentity(() => ({ customerId: 'cust-b', status: 'pending' })),
+      profiles as never,
+      addresses as never,
+      {} as never,
+    );
+    const row = { ...CUSTOMER, addressLine: 'Jl. Melati 3', city: 'Bekasi' };
+
+    const summary = await svc.importCustomers(hq, DEPOT_A, [row]);
+
+    expect(summary).toMatchObject({ created: 0, skipped: 1, failed: 0 });
+    expect(summary.results[0]!.message).toBe('Pelanggan ini sudah terdaftar di depot lain');
+    expect(JSON.stringify(summary)).not.toMatch(/depot-b|cust-b/);
+    expect(addresses.create).not.toHaveBeenCalled();
+
+    const more = await svc.importAddresses(hq, DEPOT_A, [
+      { phone: CUSTOMER.phone, recipientName: 'Siti', addressLine: 'Jl. Mawar 9', city: 'Bekasi' },
+    ]);
+    expect(more).toMatchObject({ created: 0, skipped: 1 });
+    expect(addresses.create).not.toHaveBeenCalled();
+  });
+
+  it('still adds to a customer the importing depot already holds', async () => {
+    const profiles = makeProfiles();
+    profiles.claimFavoriteDepotIfUnset.mockResolvedValue(false);
+    profiles.findByCustomerId.mockResolvedValue({ favoriteDepotId: DEPOT_A });
+    const addresses = { create: jest.fn(), list: jest.fn().mockResolvedValue([]) };
+    const svc = new CustomerImportService(
+      new FakeIdentity(() => ({ customerId: 'cust-1', status: 'pending' })),
+      profiles as never,
+      addresses as never,
+      {} as never,
+    );
+
+    await svc.importCustomers(hq, DEPOT_A, [
+      { ...CUSTOMER, addressLine: 'Jl. Melati 3', city: 'Bekasi' },
+    ]);
+    expect(addresses.create).toHaveBeenCalledTimes(1);
   });
 
   it('writes the optional address with the landmark as the courier note', async () => {
@@ -426,6 +474,17 @@ describe('CustomerImportService.importResellers', () => {
       skipped: 0,
       failed: 1,
     });
+  });
+
+  it("leaves another depot's customer alone, and says so on the row (F-023)", async () => {
+    const resellers = { register: jest.fn().mockRejectedValue(new CustomerHeldElsewhereError()), update: jest.fn() };
+    const svc = new CustomerImportService(new FakeIdentity(), makeProfiles() as never, {} as never, resellers as never);
+
+    const summary = await svc.importResellers(operator(DEPOT_A), DEPOT_A, [RESELLER]);
+
+    expect(summary).toMatchObject({ created: 0, updated: 0, skipped: 1 });
+    expect(summary.results[0]).toMatchObject({ message: 'Pelanggan ini sudah terdaftar di depot lain' });
+    expect(resellers.update).not.toHaveBeenCalled();
   });
 
   it('refuses a depot the caller cannot touch', async () => {

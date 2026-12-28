@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { ProductController } from '../../src/modules/product.controller';
 import { ProductService } from '../../src/application/services/product.service';
 import {
@@ -38,10 +39,23 @@ describe('ProductController', () => {
   // Audit S-7: comma-separated ids, blanks dropped. A caller that sends nothing at all
   // gets an empty list rather than a 500.
   it('batch splits the id list and asks once', async () => {
-    await controller.batch('p1, p2 ,,p3');
-    expect(service.byIds).toHaveBeenCalledWith(['p1', 'p2', 'p3']);
-    await controller.batch(undefined as unknown as string);
+    const [a, b, c] = [1, 2, 3].map((n) => `6f1c0812-3456-4789-8abc-00000000000${n}`);
+    await controller.batch(`${a}, ${b} ,,${c}`);
+    expect(service.byIds).toHaveBeenCalledWith([a, b, c]);
+    await controller.batch(undefined);
     expect(service.byIds).toHaveBeenLastCalledWith([]);
+    // `?ids=a&ids=b` arrives as an array.
+    await controller.batch([a!, b!]);
+    expect(service.byIds).toHaveBeenLastCalledWith([a, b]);
+  });
+
+  // F-008: a public address, so the ids are whatever a stranger typed. They reached the UUID
+  // column, and each one was a 500 and an alert.
+  it('leaves out what is not an id, and refuses a list no screen would send', async () => {
+    await controller.batch("abc,1' or '1'='1");
+    expect(service.byIds).toHaveBeenLastCalledWith([]);
+    const many = Array.from({ length: 201 }, () => '6f1c0812-3456-4789-8abc-000000000001');
+    expect(() => controller.batch(many.join(','))).toThrow(BadRequestException);
   });
 
   it('get delegates id with activeOnly=true', async () => {

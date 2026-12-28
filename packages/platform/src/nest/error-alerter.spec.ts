@@ -1,4 +1,4 @@
-import { alertServerError, redactAlertText } from './error-alerter';
+import { alertServerError, redactAlertText, redactLogText } from './error-alerter';
 import { captureServerError } from './sentry';
 
 // Without the DSN `captureServerError` returns immediately, so the real module cannot show
@@ -62,6 +62,54 @@ describe('alertServerError', () => {
     alert({ path: '/api/v1/same' });
     alert({ path: '/api/v1/same' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Audit F-008: the key held the whole address, so each value a caller invented was a first
+  // sighting, and one public route could fill the channel.
+  it('keeps two routes with long names apart, and one token from the next together', () => {
+    const before = fetchMock.mock.calls.length;
+    alert({ path: '/api/v1/franchise-applications' });
+    alert({ path: '/api/v1/subscription-schedules' });
+    expect(fetchMock.mock.calls.length).toBe(before + 2);
+    alert({ path: '/api/v1/track-one/abcdefghijk1234567890' });
+    alert({ path: '/api/v1/track-one/zyxwvutsrqp0987654321' });
+    expect(fetchMock.mock.calls.length).toBe(before + 3);
+  });
+
+  it('sends one alert for addresses that differ only in a parameter or an id', () => {
+    for (let i = 0; i < 10; i += 1) {
+      alert({ path: `/api/v1/flood?ids=${i}` });
+      alert({ path: `/api/v1/flood/${i}/lines` });
+      alert({ path: `/api/v1/flood/6f1c0812-3456-4789-8abc-08123456789${i}/lines` });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops sending one error to Sentry after a hundred copies in the hour', () => {
+    captured.mockClear();
+    jest.useFakeTimers();
+    for (let i = 0; i < 250; i += 1) alert({ path: `/api/v1/quota?ids=${i}` });
+    expect(captured).toHaveBeenCalledTimes(100);
+    alert({ path: '/api/v1/quota-of-another-route' });
+    expect(captured).toHaveBeenCalledTimes(101);
+    jest.advanceTimersByTime(60 * 60_000);
+    alert({ path: '/api/v1/quota?ids=again' });
+    expect(captured).toHaveBeenCalledTimes(102);
+  });
+
+  // F-030: the id on the customer's screen. F-032: and nobody's number above the redacted stack.
+  it('carries the error id, and no phone number in the address', () => {
+    captured.mockClear();
+    alert({ path: '/api/v1/lookup?phone=081234567890', errorId: 'err-12345678' });
+    const { text } = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body) as {
+      text: string;
+    };
+    expect(text).toContain('id: err-12345678');
+    expect(text).not.toContain('081234567890');
+    expect(captured).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ path: '/api/v1/lookup', errorId: 'err-12345678' }),
+    );
   });
 
   it('still alerts for a DIFFERENT error class on the same route', () => {
@@ -299,6 +347,27 @@ describe('a database that cannot be reached is one piece of news', () => {
     hit('/api/v1/b', 500, bug);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(captured).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('redactLogText', () => {
+  it('takes the person out of a stack and leaves the ids and the frames', () => {
+    const stack = [
+      'Error: Unique constraint failed for siti@example.com, 081234567890',
+      '    at save (/app/services/auth/dist/repo.js:10:5)',
+      ...Array.from({ length: 20 }, (_, i) => `    at frame${i} (6f1c0812-3456-4789-8abc-081234567890)`),
+    ].join('\n');
+    const text = redactLogText(stack);
+    expect(text).not.toMatch(/siti@|0812345678 90|for .*081234567890/);
+    expect(text).toContain('[email], [phone]');
+    expect(text).toContain('/app/services/auth/dist/repo.js:10:5');
+    expect(text.split('\n')).toHaveLength(22);
+  });
+
+  it('is not slow on a long echoed input', () => {
+    const started = Date.now();
+    for (const piece of ['a.', 'a:', '://a:', 'a-']) redactLogText(piece.repeat(100_000));
+    expect(Date.now() - started).toBeLessThan(2_000);
   });
 });
 

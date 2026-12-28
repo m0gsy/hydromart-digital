@@ -27,6 +27,7 @@ import {
   SNIFFED_MIME,
   depotScopeIds,
   sniffFileType,
+  UPLOAD_LIMITS,
 } from '@hydromart/platform';
 
 import { PromotionRecord } from '../application/ports/promotion.repository';
@@ -73,7 +74,7 @@ export class PromotionController {
   @Can('promotionWrite')
   @Post('upload-image')
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMAGE_MAX_BYTES } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { ...UPLOAD_LIMITS, fileSize: IMAGE_MAX_BYTES } }))
   @ApiOperation({ summary: 'Upload a promo banner image; returns its URL' })
   async uploadImage(@UploadedFile() file?: UploadedImage): Promise<{ url: string }> {
     if (!file) throw new BadRequestException('file is required');

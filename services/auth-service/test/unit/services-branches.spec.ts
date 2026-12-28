@@ -1,4 +1,5 @@
 import {
+  AccountNotActiveError,
   CustomerNotFoundError,
   InvalidRefreshTokenError,
   OtpInvalidError,
@@ -48,6 +49,7 @@ describe('AccountService branch gaps', () => {
       clock,
       new FakeSecurityPolicy(),
       buildTestConfig(),
+      new AuditService(audit),
     );
     service = new AccountService(customers, sessions, new AuditService(audit));
   });
@@ -162,6 +164,7 @@ describe('SessionService branch gaps', () => {
       clock,
       new FakeSecurityPolicy(),
       buildTestConfig(),
+      new AuditService(new InMemoryAuditLogRepository()),
     );
   });
 
@@ -221,6 +224,7 @@ describe('OtpVerificationService branch gaps', () => {
       clock,
       new FakeSecurityPolicy(),
       config,
+      new AuditService(audit),
     );
     service = new OtpVerificationService(
       customers,
@@ -252,10 +256,12 @@ describe('OtpVerificationService branch gaps', () => {
     expect(failingNotifications.sendWelcome).toHaveBeenCalled();
   });
 
-  it('404s a resend for an unknown phone number', async () => {
+  it('refuses to resend to a suspended account, as login does', async () => {
+    const suspended = makeCustomer({ status: CustomerStatus.SUSPENDED });
+    customers.seed(suspended);
     await expect(
-      service.resend({ phone: '081200000000', purpose: OtpPurpose.LOGIN, context: ctx }),
-    ).rejects.toBeInstanceOf(CustomerNotFoundError);
+      service.resend({ phone: suspended.phone, purpose: OtpPurpose.LOGIN, context: ctx }),
+    ).rejects.toBeInstanceOf(AccountNotActiveError);
   });
 
   it('still rejects verification for an unknown phone (no disclosure)', async () => {

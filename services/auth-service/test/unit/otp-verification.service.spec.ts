@@ -56,6 +56,7 @@ describe('OtpVerificationService', () => {
       clock,
       new FakeSecurityPolicy(),
       config,
+      new AuditService(audit),
     );
     notifications = new FakeCustomerNotification();
     service = new OtpVerificationService(
@@ -166,4 +167,46 @@ describe('OtpVerificationService', () => {
     expect(audit.actions()).toContain(AuditAction.OTP_RESENT);
     expect(otpTokens.rows.at(-1)?.requestIp).toBe('127.0.0.1');
   });
+
+  // F-022: it answered 404 for a number with no account.
+  it('resends to a new number and to a known one with the same answer', async () => {
+    const active = makeCustomer();
+    customers.seed(active);
+    const ask = async (phone: string) => {
+      const answer = await service.resend({
+        phone,
+        purpose: OtpPurpose.REGISTRATION,
+        context: ctx,
+      });
+      return { ...answer, phoneMasked: 'own number' };
+    };
+
+    expect(await ask('081299999999')).toEqual(await ask(active.phone));
+    expect(otpTokens.rows.map((r) => r.purpose)).toEqual([
+      OtpPurpose.REGISTRATION,
+      OtpPurpose.LOGIN,
+    ]);
+  });
+
+  // The answers no longer say which code was sent, and an older app still echoes what it was told.
+  it.each([OtpPurpose.LOGIN, OtpPurpose.REGISTRATION])(
+    'accepts the code the account was sent when the app says %s',
+    async (purpose) => {
+      const pending = makeCustomer({
+        status: CustomerStatus.PENDING_VERIFICATION,
+        phoneVerifiedAt: null,
+      });
+      const active = makeCustomer({ id: 'cust-active', phone: '+6281299999998' });
+      customers.seed(pending);
+      customers.seed(active);
+      await otp.issue(pending, OtpPurpose.REGISTRATION);
+      await otp.issue(active, OtpPurpose.LOGIN);
+
+      for (const phone of [pending.phone, active.phone]) {
+        const session = await service.verify({ phone, code: '123456', purpose, context: ctx });
+        expect(session.customer.status).toBe(CustomerStatus.ACTIVE);
+      }
+      expect(notifications.welcomed).toHaveLength(1);
+    },
+  );
 });

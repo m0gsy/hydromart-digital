@@ -62,10 +62,9 @@ if [ -z "$PHONE" ] || [ -z "$OTP" ]; then
   exit 1
 fi
 echo "phone=$PHONE"
-# An ACTIVE account gets a LOGIN challenge from /auth/login. A number nobody has verified
-# yet has to go through REGISTRATION once — same fixed code, different purpose, and the
-# purposes are not interchangeable on verify. Delivery is skipped for a reviewer number
-# either way, so neither path costs an SMS.
+# /auth/login answers alike for every number and verify works out which code the account was sent
+# (F-022). The REGISTRATION branch is for a release from before that, after a rollback. Delivery is
+# skipped for a reviewer number either way, so neither path costs an SMS.
 LOGIN=$(curl -s -XPOST $GW/auth/api/v1/auth/login -H 'content-type: application/json' -d "{\"phone\":\"$PHONE\"}")
 # -qE, not -q: without it that pipe is a LITERAL string nothing ever matched, so the
 # REGISTRATION branch was dead and a phone nobody had verified yet failed at verify with

@@ -2,9 +2,9 @@ import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
 import { Role } from '../../src/domain/customer/role.enum';
 import { OtpPurpose } from '../../src/domain/otp/otp-purpose.enum';
 import {
-  EmailAlreadyRegisteredError,
   InvalidPhoneNumberError,
-  PhoneAlreadyRegisteredError,
+  AccountNotActiveError,
+  StaffAccountError,
 } from '../../src/domain/errors/auth.errors';
 import { OtpService } from '../../src/application/services/otp.service';
 import { ConsentService } from '../../src/application/services/consent.service';
@@ -156,14 +156,41 @@ describe('RegistrationService', () => {
     expect(rows[0]?.email).toBe('budi@example.com');
   });
 
-  it('rejects registration for an already-active phone (BR-001)', async () => {
-    customers.seed(makeCustomer({ phone: '+6281234567890', status: CustomerStatus.ACTIVE }));
-    await expect(service.register({ phone: '081234567890', context: ctx })).rejects.toBeInstanceOf(
-      PhoneAlreadyRegisteredError,
-    );
+  // F-022: "already registered" told anybody who asked whether a number is a customer.
+  it('answers a number that has an account like a new one, and sends it a LOGIN code', async () => {
+    const owner = makeCustomer({ phone: '+6281234567890', status: CustomerStatus.ACTIVE });
+    customers.seed(owner);
+    const form = { fullName: 'Orang Lain', email: 'lain@example.com', context: ctx };
+
+    const known = await service.register({ phone: owner.phone, ...form });
+    const fresh = await service.register({
+      phone: '081234567891',
+      ...form,
+      email: 'baru@example.com',
+    });
+
+    expect({ ...known, phoneMasked: fresh.phoneMasked }).toEqual(fresh);
+    expect(delivery.sent.map((m) => m.purpose)).toEqual([OtpPurpose.LOGIN, OtpPurpose.REGISTRATION]);
+    // BR-001: still one account for the number, and nothing on it was rewritten by the form.
+    const rows = [...customers.rows.values()].filter((c) => c.phone === owner.phone);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: owner.id, fullName: owner.fullName, email: owner.email });
+    expect(audit.actions()).toContain(AuditAction.LOGIN_REQUESTED);
   });
 
-  it('rejects an email already used by another account', async () => {
+  it('sends a staff number to the Ops app and a suspended one to support, with no code', async () => {
+    customers.seed(makeCustomer({ phone: '+6281234567890', role: Role.KEPALA_DEPOT }));
+    await expect(service.register({ phone: '081234567890', context: ctx })).rejects.toBeInstanceOf(
+      StaffAccountError,
+    );
+    customers.seed(makeCustomer({ phone: '+6281234567891', status: CustomerStatus.SUSPENDED }));
+    await expect(service.register({ phone: '081234567891', context: ctx })).rejects.toBeInstanceOf(
+      AccountNotActiveError,
+    );
+    expect(delivery.sent).toHaveLength(0);
+  });
+
+  it('signs up without an email somebody else has verified, and does not say so (F-022)', async () => {
     customers.seed(
       makeCustomer({
         phone: '+6289999999999',
@@ -173,7 +200,24 @@ describe('RegistrationService', () => {
     );
     await expect(
       service.register({ phone: '081234567890', email: 'taken@x.com', context: ctx }),
-    ).rejects.toBeInstanceOf(EmailAlreadyRegisteredError);
+    ).resolves.toMatchObject({ purpose: 'REGISTRATION' });
+    expect((await customers.findByPhone('+6281234567890'))?.email).toBeNull();
+    expect((await customers.findByPhone('+6289999999999'))?.email).toBe('taken@x.com');
+  });
+
+  it('a spare email does not tell whether a number is a customer (F-022)', async () => {
+    customers.seed(makeCustomer({ phone: '+6281111111111', status: CustomerStatus.ACTIVE }));
+    // The same two calls against a customer's number and against a new one end the same way.
+    for (const [target, probe] of [
+      ['081111111111', '081333333331'],
+      ['081222222222', '081333333332'],
+    ]) {
+      await service.register({ phone: target, email: 'spare@x.com', context: ctx });
+      await expect(
+        service.register({ phone: probe, email: 'spare@x.com', context: ctx }),
+      ).resolves.toMatchObject({ purpose: 'REGISTRATION' });
+      expect((await customers.findByEmail('spare@x.com'))?.phone).toBe(`+62${probe.slice(1)}`);
+    }
   });
 
   it('rejects an invalid phone number', async () => {

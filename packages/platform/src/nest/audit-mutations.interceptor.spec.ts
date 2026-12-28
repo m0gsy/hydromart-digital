@@ -191,6 +191,16 @@ describe('AuditMutationsInterceptor (CA-2-67)', () => {
     ]);
   });
 
+  it("names a guest's receipt upload without the token that opens the order", async () => {
+    const interceptor = new AuditMutationsInterceptor(sink);
+    const originalUrl = '/api/v1/payments/track/Abc_123-xyz/proof';
+    await firstValueFrom(interceptor.intercept(ctx({ method: 'POST', originalUrl }), handler()));
+    await Promise.resolve();
+    expect(recorded).toEqual([
+      expect.objectContaining({ action: 'payments.track.[token].proof.created' }),
+    ]);
+  });
+
   // AAS-09: a handler that knows the value being replaced parks it on the request; the trail
   // records it (redacted) so a singleton policy change shows what it changed FROM.
   it('AAS-09: records req.auditBefore as a redacted `before`', async () => {

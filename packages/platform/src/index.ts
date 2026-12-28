@@ -69,6 +69,8 @@ export {
 } from './domain/import-runner';
 export { AuthenticatedUser, RequestContext } from './http/authenticated-user';
 export { getRequestContext, isTrustedProxyPeer } from './http/request-context';
+export { REQUEST_ID_HEADER, requestId } from './http/request-id';
+export { HTTP_LOG_OPTIONS, redactUrl } from './http/request-log';
 export {
   clientIpTracker,
   clientTracker,
@@ -158,6 +160,7 @@ export {
   assertDepotOwnership,
   depotScopeIds,
   reportScopeIds,
+  scopedDepotSet,
   depotWhere,
   isDepotLocked,
   isDepotResolved,
@@ -184,8 +187,8 @@ export {
 export { httpFeatureFlagReader, type FeatureFlagReader } from './nest/feature-flag-reader';
 export { InternalAuthGuard,INTERNAL_KEY_HEADER } from './nest/internal-auth.guard';
 export { LOG_REDACT_PATHS, redactPaths, maskPhone } from './nest/log-redact';
-export { AllExceptionsFilter } from './nest/all-exceptions.filter';
-export { alertServerError } from './nest/error-alerter';
+export { AllExceptionsFilter, isMalformedId } from './nest/all-exceptions.filter';
+export { alertServerError, redactLogText } from './nest/error-alerter';
 export { initSentry, captureServerError } from './nest/sentry';
 export { guardProcess } from './nest/process-guard';
 export { GlobalValidationPipe } from './nest/validation.pipe';
@@ -204,6 +207,7 @@ export {
 } from './nest/query-bounds';
 export { protectDocs } from './nest/docs-guard';
 export { requiredSecret, optionalSecret, internalServiceKey } from './config/env-secret';
+export { UPLOAD_LIMITS } from './upload/upload-limits';
 export { sniffFileType, SNIFFED_MIME, type SniffedType } from './upload/file-type';
 export {
   SettingType,

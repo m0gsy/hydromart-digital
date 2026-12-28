@@ -1,4 +1,4 @@
-import { ArgumentsHost, BadRequestException } from '@nestjs/common';
+import { ArgumentsHost, BadRequestException, Logger } from '@nestjs/common';
 
 import { alertServerError } from '@hydromart/platform';
 
@@ -18,7 +18,7 @@ jest.mock('@hydromart/platform', () => ({
 }));
 const alert = alertServerError as jest.MockedFunction<typeof alertServerError>;
 
-function mockHost(): { host: ArgumentsHost; captured: { status?: number; body?: unknown } } {
+function mockHost(url = '/api/v1/auth/register'): { host: ArgumentsHost; captured: { status?: number; body?: unknown } } {
   const captured: { status?: number; body?: unknown } = {};
   const response = {
     status(code: number) {
@@ -30,7 +30,7 @@ function mockHost(): { host: ArgumentsHost; captured: { status?: number; body?: 
       return this;
     },
   };
-  const request = { url: '/api/v1/auth/register', method: 'POST' };
+  const request = { url, method: 'POST', headers: {} };
   const host = {
     switchToHttp: () => ({
       getResponse: () => response,
@@ -44,6 +44,34 @@ describe('AllExceptionsFilter', () => {
   const filter = new AllExceptionsFilter();
 
   beforeEach(() => alert.mockClear());
+
+  it('gives a 500 an id the screen, the log and the alert share, and logs no phone number (F-030, F-032)', () => {
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { host, captured } = mockHost('/api/v1/auth/customers/counter-lookup?phone=081234567890');
+    filter.catch(new Error('boom'), host);
+
+    const { errorId } = captured.body as { errorId: string };
+    expect(errorId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(logged.mock.calls[0][0]).toContain(errorId);
+    expect(logged.mock.calls[0][0]).toContain('phone=[redacted]');
+    expect(logged.mock.calls[0][0]).not.toContain('081234567890');
+    expect(alert).toHaveBeenCalledWith(expect.objectContaining({ errorId }));
+    logged.mockRestore();
+  });
+
+  it('answers 400 to an id that is not one (F-008)', () => {
+    const { host, captured } = mockHost();
+    filter.catch(
+      Object.assign(new Error('Inconsistent column data: Error creating UUID'), {
+        name: 'PrismaClientKnownRequestError',
+        code: 'P2023',
+      }),
+      host,
+    );
+    expect(captured.status).toBe(400);
+    expect(captured.body).not.toHaveProperty('errorId');
+    expect(alert).not.toHaveBeenCalled();
+  });
 
   it('maps a domain error to its status and machine-readable code', () => {
     const { host, captured } = mockHost();

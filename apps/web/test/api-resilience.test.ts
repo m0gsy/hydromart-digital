@@ -56,6 +56,22 @@ describe('response parsing (F-3)', () => {
     expect((err as ApiError).status).toBe(502);
   });
 
+  // F-030: what the customer reads out leads to one log line, on every screen that shows a message.
+  it('puts the reference of a server error on the end of the message, and on no other error', async () => {
+    const answer = (status: number, body: unknown) =>
+      vi.stubGlobal('fetch', vi.fn(async () => json(status, body)));
+    const errorId = '3f2b1c9a-0000-4000-8000-000000000000';
+
+    answer(500, { statusCode: 500, message: 'Terjadi kesalahan.', errorId });
+    const err = (await api.get('/x').catch((e) => e)) as ApiError;
+    expect(err.message).toBe('Terjadi kesalahan. (ID: 3f2b1c9a)');
+    expect(err.serverMessage).toBe('Terjadi kesalahan.');
+
+    answer(409, { statusCode: 409, message: 'Stok galon habis.' });
+    const refused = (await api.get('/y').catch((e) => e)) as ApiError;
+    expect(refused.message).toBe('Stok galon habis.');
+  });
+
   it('a non-JSON success body resolves to undefined rather than crashing the caller', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 200 })));
     await expect(api.get('/x')).resolves.toBeUndefined();

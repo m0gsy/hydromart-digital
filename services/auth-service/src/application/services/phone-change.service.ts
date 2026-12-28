@@ -70,12 +70,9 @@ export class PhoneChangeService {
     if (phone === customer.phone) {
       throw new PhoneUnchangedError();
     }
-    // Checked here so the caller learns before spending an SMS, and again at confirm
-    // because somebody else can register it in between.
-    const owner = await this.customers.findByPhone(phone);
-    if (owner) {
-      throw new PhoneAlreadyRegisteredError();
-    }
+    // Whether the number is somebody's is not said here (F-022): the caller has not shown it is
+    // theirs, and the answer would tell any signed-in customer which numbers are customers. The code
+    // goes out either way, under the same limits, and `confirm` refuses a number that is taken.
 
     const challenge = await this.otp.issue(customer, OtpPurpose.PHONE_CHANGE, phone, context.ipAddress);
 
@@ -129,10 +126,8 @@ export class PhoneChangeService {
       throw error;
     }
 
-    // Re-checked after the code is spent, because the window between request and confirm
-    // is minutes long and a registration can land inside it. The repository's unique
-    // constraint closes the last of the race; this turns it into the same 409 the request
-    // step gives rather than a 500.
+    // The one place a taken number is refused: by now the caller has shown they hold it. The
+    // repository's unique constraint closes the last of the race; this makes it a 409, not a 500.
     const owner = await this.customers.findByPhone(target);
     if (owner && owner.id !== customerId) {
       throw new PhoneAlreadyRegisteredError();

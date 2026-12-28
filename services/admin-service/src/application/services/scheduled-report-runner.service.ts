@@ -101,6 +101,8 @@ export class ScheduledReportRunnerService {
     now: Date,
   ): Promise<{ ok: boolean; error: string | null }> {
     const { from, to } = reportWindow(schedule.cadence, now);
+    // Everybody the file goes to (F-015): this row is the only record of who received it.
+    const sentTo = schedule.recipients.join(', ') || 'scheduler';
     try {
       // The period before this one, for the revenue datasets' comparison columns: the window a
       // run at `from` would have reported on.
@@ -110,7 +112,7 @@ export class ScheduledReportRunnerService {
       const fileName = reportFileName(schedule.name, from, schedule.format);
       await this.logs.create({
         dataset: schedule.dataset,
-        requestedByEmail: schedule.recipients[0] ?? 'scheduler',
+        requestedByEmail: sentTo,
         format: schedule.format,
         rowCount: table.rows.length,
         status: ExportStatus.DONE,
@@ -130,7 +132,7 @@ export class ScheduledReportRunnerService {
       this.logger.warn(`scheduled report ${schedule.id} failed: ${(error as Error).message}`);
       await this.logs.create({
         dataset: schedule.dataset,
-        requestedByEmail: schedule.recipients[0] ?? 'scheduler',
+        requestedByEmail: sentTo,
         format: schedule.format,
         rowCount: null,
         status: ExportStatus.FAILED,

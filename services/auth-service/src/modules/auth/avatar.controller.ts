@@ -12,9 +12,10 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiConsumes, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { SNIFFED_MIME, sniffFileType, SelfScoped } from '@hydromart/platform';
+import { SNIFFED_MIME, sniffFileType, SelfScoped, UPLOAD_LIMITS } from '@hydromart/platform';
 
 import { AccountService } from '../../application/services/account.service';
 import { StoragePort, avatarKeyFromUrl } from '../../application/ports/storage.port';
@@ -49,7 +50,8 @@ export class AvatarController {
   @ApiOperation({ summary: 'Upload the authenticated account avatar; returns the updated profile' })
   @ApiConsumes('multipart/form-data')
   @ApiOkResponse({ type: PublicCustomerDto })
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_BYTES } }))
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseInterceptors(FileInterceptor('file', { limits: { ...UPLOAD_LIMITS, fileSize: MAX_BYTES } }))
   async upload(
     @CurrentUser() user: AuthenticatedUser,
     @UploadedFile() file?: Express.Multer.File,

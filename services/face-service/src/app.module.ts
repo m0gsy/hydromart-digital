@@ -3,7 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
 
-import { AllExceptionsFilter, LOG_REDACT_PATHS } from '@hydromart/platform';
+import { AllExceptionsFilter, HTTP_LOG_OPTIONS, LOG_REDACT_PATHS } from '@hydromart/platform';
 
 import { EmbedService } from './application/embed.service';
 import { envValidationSchema } from './config/env.validation';
@@ -30,6 +30,7 @@ import { HealthController } from './modules/health.controller';
             transport: isProduction ? undefined : { target: 'pino-pretty' },
             redact: [...LOG_REDACT_PATHS],
             autoLogging: true,
+            ...HTTP_LOG_OPTIONS,
           },
         };
       },

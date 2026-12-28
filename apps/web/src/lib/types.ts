@@ -151,7 +151,8 @@ export interface Recommendation {
   name: string;
   sku: string;
   unit: string;
-  score: number;
+  /** Units sold; only the staff route sends it. */
+  score?: number;
   /** Reorder rail only (flow 7c): units on the customer's latest order of it. */
   lastQuantity?: number;
 }

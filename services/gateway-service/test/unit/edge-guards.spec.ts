@@ -1,6 +1,7 @@
 import { atCookieName, rtCookieName } from '../../src/routing/session-bff';
 import {
   cookiesAreSecure,
+  crossSiteWrite,
   insecureTransportWarning,
   isOtpIssuingPath,
   isPrivatePeer,
@@ -112,5 +113,18 @@ describe('cookiesAreSecure', () => {
     expect(cookiesAreSecure('production', '')).toBe(false);
     expect(cookiesAreSecure('production', undefined)).toBe(false);
     expect(cookiesAreSecure('development', 'hydromart-digital.com')).toBe(false);
+  });
+});
+
+/* F-026. The native shell is cross-site by construction and carries no cookie to ride on. */
+describe('crossSiteWrite', () => {
+  const allowed = ['https://hydromart-digital.com', 'https://localhost'];
+  const req = (method: string, headers: Record<string, string>) => ({ method, headers }) as never;
+
+  it('knows the app from a stranger when both are cross-site', () => {
+    const site = { 'sec-fetch-site': 'cross-site' };
+    expect(crossSiteWrite(req('POST', { ...site, origin: 'https://localhost' }), allowed)).toBe(false);
+    expect(crossSiteWrite(req('POST', site), allowed)).toBe(true);
+    expect(crossSiteWrite(req('GET', site), allowed)).toBe(false);
   });
 });

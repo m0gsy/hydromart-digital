@@ -10,6 +10,19 @@ export class IngestResponseDto {
 }
 
 /** Mirrors `RecItem` exactly — generated for audit D-6, no field added or removed. */
+export class ShopRecItemResponseDto {
+  @ApiProperty({ type: String })
+  productId!: string;
+  @ApiProperty({ type: String })
+  name!: string;
+  @ApiProperty({ type: String })
+  sku!: string;
+  @ApiProperty({ type: String })
+  unit!: string;
+  @ApiPropertyOptional({ type: Number, description: 'Reorder only: units on the latest order of it.' })
+  lastQuantity?: number;
+}
+
 export class RecItemResponseDto {
   @ApiProperty({ type: String })
   productId!: string;

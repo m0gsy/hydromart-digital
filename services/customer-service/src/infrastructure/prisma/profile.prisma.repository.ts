@@ -45,18 +45,6 @@ export class ProfilePrismaRepository implements ProfileRepository {
     return this.toRecord(row);
   }
 
-  async upsertFavoriteDepot(
-    customerId: string,
-    favoriteDepotId: string,
-  ): Promise<CustomerProfileRecord> {
-    const row = await this.prisma.customerProfile.upsert({
-      where: { customerId },
-      create: { customerId, favoriteDepotId },
-      update: { favoriteDepotId },
-    });
-    return this.toRecord(row);
-  }
-
   async claimFavoriteDepotIfUnset(customerId: string, favoriteDepotId: string): Promise<boolean> {
     // One statement, no read-then-write: `updateMany` with the null guard in its `where`
     // cannot lose a race with a second checkout, and the create half is a plain upsert for

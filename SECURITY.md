@@ -55,9 +55,20 @@ Worth knowing before reporting, and worth keeping true:
   `scripts/generate-secrets.sh` emits strong values. Boot-time validation rejects a
   production value that still contains a dev placeholder.
 - **Logs.** `authorization`, `cookie`, `refreshToken`, `idToken` and `code` are
-  redacted. Unhandled 5xx alerts are scrubbed of credentials, secrets, e-mail
+  redacted, and so are phone numbers and search terms in a request's address. Every request
+  has an id (`x-request-id`, minted by the gateway) that is in the log, the audit trail and,
+  on a 5xx, on the caller's screen as `ID`. Unhandled 5xx alerts are scrubbed of credentials, secrets, e-mail
   addresses and phone numbers before they leave the process
   ([`packages/platform/src/nest/error-alerter.ts`](packages/platform/src/nest/error-alerter.ts)).
+- **Cross-site requests.** There is no anti-CSRF token, by decision: no page is rendered by
+  a server that could plant one. The session cookies are `SameSite=Lax`, and the gateway
+  refuses (403 `CSRF_ORIGIN_REFUSED`) every write that rides on them, the sign-in, refresh
+  and sign-out routes included, when `Origin` is not one of ours or the browser says
+  `Sec-Fetch-Site: cross-site`. A page cannot forge either header. See `crossSiteWrite` in
+  [`services/gateway-service/src/gateway.setup.ts`](services/gateway-service/src/gateway.setup.ts).
+- **The public edge.** The gateway answers 404 for `/<service>/metrics` and for any path
+  with an `internal` segment; Prometheus and the services call each other directly. After
+  every deploy `scripts/check-public-metrics.mjs --url` asks the live API for each of them.
 - **Authorization.** One capability map (`@hydromart/access`) backs both the NestJS
   guards and the web console, so the two cannot drift. Depot scoping fails closed.
 - **Callers outside the platform (HD-2).** The AI web and machine accounts (n8n) use

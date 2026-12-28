@@ -40,6 +40,7 @@ import {
   SelfScoped,
   SNIFFED_MIME,
   sniffFileType,
+  UPLOAD_LIMITS,
 } from '@hydromart/platform';
 
 import { PAYMENT_TOKENS } from '../application/tokens';
@@ -653,7 +654,8 @@ export class PaymentController {
   @ApiOperation({ summary: 'Upload the receipt for your own payment (TRANSFER/QRIS)' })
   @ApiConsumes('multipart/form-data')
   @UseFilters(MulterExceptionFilter)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PROOF_BYTES } }))
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseInterceptors(FileInterceptor('file', { limits: { ...UPLOAD_LIMITS, fileSize: MAX_PROOF_BYTES } }))
   async uploadProof(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

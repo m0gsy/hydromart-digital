@@ -1,6 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { AuthenticatedUser, assertDepotAccess, depotScopeIds } from '@hydromart/platform';
+import {
+  AuthenticatedUser,
+  assertDepotAccess,
+  depotScopeIds,
+  scopedDepotSet,
+} from '@hydromart/platform';
 
 import {
   CreateResellerData,
@@ -15,6 +20,7 @@ import { ResellerNotificationPort } from '../ports/reseller-notification.port';
 import { ProfileRepository } from '../ports/profile.repository';
 import { IdentityPort } from '../ports/identity.port';
 import {
+  CustomerHeldElsewhereError,
   NothingToScheduleError,
   ResellerExistsError,
   ResellerNotFoundError,
@@ -150,14 +156,20 @@ export class ResellerService {
     // A reseller lives at exactly ONE depot; the scope call is here to REJECT a depot the
     // caller has no business writing to, not to widen the write.
     depotScopeIds(user, data.homeDepotId);
+    if (await this.resellers.findById(data.customerId)) throw new ResellerExistsError();
+    // F-023: becoming a depot's agen moves the customer's prices and book there, so somebody who acts
+    // for one depot cannot do it to another depot's customer. Whoever may act for both can.
+    const home = (await this.profiles.findByCustomerId(data.customerId))?.favoriteDepotId;
+    const reach = scopedDepotSet(user);
+    if (home && home !== data.homeDepotId && reach && !reach.includes(home)) {
+      throw new CustomerHeldElsewhereError();
+    }
     // The profile row is customer-service's lazily-created shell for a customer — it only
     // appears once that customer opens something that reads it. Demanding one up front made
     // a real, signed-up customer unenrollable purely because they had never viewed their
-    // profile, so create the shell here instead of rejecting.
-    if (!(await this.profiles.exists(data.customerId))) {
-      await this.profiles.create(data.customerId);
-    }
-    if (await this.resellers.findById(data.customerId)) throw new ResellerExistsError();
+    // profile, so create the shell here instead of rejecting. A customer nobody holds is this
+    // depot's from now on; otherwise the next depot's sheet could still claim its agen.
+    await this.profiles.claimFavoriteDepotIfUnset(data.customerId, data.homeDepotId);
     return this.resellers.create({ ...data, homeDepotId: data.homeDepotId });
   }
 

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { CustomerNotFoundError, OtpInvalidError } from '../../domain/errors/auth.errors';
+import { Role } from '../../domain/customer/role.enum';
+import { OtpInvalidError } from '../../domain/errors/auth.errors';
 import { OtpPurpose } from '../../domain/otp/otp-purpose.enum';
 import { PhoneNumber } from '../../domain/value-objects/phone-number';
 import { ClockPort } from '../ports/clock.port';
@@ -9,7 +10,7 @@ import { CustomerRepository } from '../ports/customer.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult, RequestContext, SessionResult } from '../results';
 import { AuditAction, AuditService } from './audit.service';
-import { OtpService } from './otp.service';
+import { OtpService, accountOtpPurpose } from './otp.service';
 import { SessionService } from './session.service';
 
 export interface VerifyOtpCommand {
@@ -57,8 +58,11 @@ export class OtpVerificationService {
       throw new OtpInvalidError();
     }
 
+    // The account decides which of the two codes it was sent, not the caller (F-022): the answers of
+    // login, register and resend no longer say which one that is.
+    const purpose = accountOtpPurpose(customer);
     try {
-      await this.otp.verify(customer, command.purpose, command.code);
+      await this.otp.verify(customer, purpose, command.code);
     } catch (error) {
       await this.audit.record({
         customerId: customer.id,
@@ -66,13 +70,13 @@ export class OtpVerificationService {
         success: false,
         ipAddress: command.context.ipAddress,
         userAgent: command.context.userAgent,
-        metadata: { purpose: command.purpose, reason: (error as Error).name },
+        metadata: { purpose, reason: (error as Error).name },
       });
       throw error;
     }
 
     const now = this.clock.now();
-    const isRegistration = command.purpose === OtpPurpose.REGISTRATION;
+    const isRegistration = purpose === OtpPurpose.REGISTRATION;
     if (isRegistration) {
       customer.markPhoneVerified(now);
     }
@@ -96,7 +100,7 @@ export class OtpVerificationService {
       success: true,
       ipAddress: command.context.ipAddress,
       userAgent: command.context.userAgent,
-      metadata: { purpose: command.purpose },
+      metadata: { purpose },
     });
     await this.audit.record({
       customerId: saved.id,
@@ -109,14 +113,23 @@ export class OtpVerificationService {
     return session;
   }
 
+  /**
+   * Send the code again.
+   *
+   * F-022: this answered 404 for a number with no account, so anybody could ask it whether a phone
+   * number is a Hydromart customer. An unknown number is now treated as `/auth/login` treats it
+   * (pre-registered and sent a REGISTRATION code), a suspended one is refused as there, and the
+   * answer names the flow the caller said it was in rather than the state of the account.
+   */
   async resend(command: ResendOtpCommand): Promise<OtpChallengeResult> {
     const phone = PhoneNumber.create(command.phone).value;
-    const customer = await this.customers.findByPhone(phone);
-    if (!customer) {
-      throw new CustomerNotFoundError('No account is registered with this phone number.');
-    }
+    const customer =
+      (await this.customers.findByPhone(phone)) ??
+      (await this.customers.create({ phone, email: null, fullName: null, role: Role.CUSTOMER }));
+    const purpose = accountOtpPurpose(customer);
+    if (purpose === OtpPurpose.LOGIN) customer.ensureCanAuthenticate();
 
-    const challenge = await this.otp.issue(customer, command.purpose, undefined, command.context.ipAddress);
+    const challenge = await this.otp.issue(customer, purpose, undefined, command.context.ipAddress);
 
     await this.audit.record({
       customerId: customer.id,
@@ -124,9 +137,12 @@ export class OtpVerificationService {
       success: true,
       ipAddress: command.context.ipAddress,
       userAgent: command.context.userAgent,
-      metadata: { purpose: command.purpose },
+      metadata: { purpose },
     });
 
-    return challenge;
+    return {
+      ...challenge,
+      purpose: command.purpose === OtpPurpose.REGISTRATION ? 'REGISTRATION' : 'LOGIN',
+    };
   }
 }

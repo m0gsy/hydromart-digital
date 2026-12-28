@@ -9,7 +9,9 @@ import {
 import { Request, Response } from 'express';
 
 import { DomainError } from '../domain/domain-error';
-import { alertServerError } from './error-alerter';
+import { requestId } from '../http/request-id';
+import { redactUrl } from '../http/request-log';
+import { alertServerError, redactLogText } from './error-alerter';
 
 interface ErrorBody {
   [extra: string]: unknown;
@@ -18,6 +20,8 @@ interface ErrorBody {
   message: string | string[];
   timestamp: string;
   path: string;
+  /** On a 5xx only: the request's id, for the screen to show and the log line to match. */
+  errorId?: string;
 }
 
 /**
@@ -41,6 +45,23 @@ function isNumberOutOfRange(exception: unknown): boolean {
     e.name === 'PrismaClientKnownRequestError' &&
     (e.code === 'P2020' || e.code === 'P2033' || e.meta?.code === '22003')
   );
+}
+
+/**
+ * An id that is not a UUID, sent where a UUID column is compared (audit F-008): Prisma's P2023 from
+ * a typed query, Postgres `22P02` through `$queryRaw`. A bad input, so a 400, not a masked 500 and a
+ * page. Only the UUID wording: P2023 also reports a row that is itself damaged, and that IS a 500.
+ */
+export function isMalformedId(exception: unknown): boolean {
+  const e = exception as {
+    name?: unknown;
+    code?: unknown;
+    message?: unknown;
+    meta?: { code?: unknown; message?: unknown };
+  } | null;
+  if (!e || typeof e !== 'object' || e.name !== 'PrismaClientKnownRequestError') return false;
+  const text = `${String(e.message ?? '')} ${String(e.meta?.message ?? '')}`;
+  return (e.code === 'P2023' || e.meta?.code === '22P02') && /\buuid\b/i.test(text);
 }
 
 /** The two messages multer raises itself when the client goes away mid-upload. */
@@ -67,15 +88,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
     const body = this.toErrorBody(exception, request.url);
+    const url = redactUrl(request.url);
 
     if (body.statusCode >= HttpStatus.INTERNAL_SERVER_ERROR && reportedElsewhere(exception)) {
       this.logger.warn(
-        `${request.method} ${request.url} answered ${body.statusCode}: ${String((exception as Error).message)}`,
+        `${request.method} ${url} answered ${body.statusCode}: ${redactLogText(String((exception as Error).message))}`,
       );
     } else if (body.statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      const errorId = requestId(request);
+      body.errorId = errorId;
       this.logger.error(
-        `Unhandled error on ${request.method} ${request.url}: ${String(
-          (exception as Error)?.stack ?? exception,
+        `Unhandled error ${errorId} on ${request.method} ${url}: ${redactLogText(
+          String((exception as Error)?.stack ?? exception),
         )}`,
       );
       alertServerError({
@@ -83,6 +107,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         path: request.url,
         status: body.statusCode,
         exception,
+        errorId,
       });
     }
     response.status(body.statusCode).json(body);
@@ -145,10 +170,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
         path,
       };
     }
+    if (isMalformedId(exception)) {
+      this.logger.warn(`Malformed id on ${redactUrl(path)}`);
+      return {
+        statusCode: HttpStatus.BAD_REQUEST,
+        code: 'VALIDATION_ERROR',
+        message: 'An id in this request is not valid.',
+        timestamp,
+        path,
+      };
+    }
     if (isNumberOutOfRange(exception)) {
       // Still logged: an overflow the server computed itself (a sum, a counter) is a bug, and
       // this keeps its stack in the logs even though the caller is no longer told 500.
-      this.logger.warn(`Number out of range on ${path}: ${String((exception as Error)?.message)}`);
+      this.logger.warn(
+        `Number out of range on ${redactUrl(path)}: ${redactLogText(String((exception as Error)?.message))}`,
+      );
       return {
         statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
         code: 'NUMBER_OUT_OF_RANGE',

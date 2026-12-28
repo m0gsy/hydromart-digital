@@ -72,6 +72,17 @@ describe('protectDocs', () => {
     expect(res.set).toHaveBeenCalledWith('WWW-Authenticate', 'Basic realm="Hydromart docs"');
   });
 
+  it.each(['/docs-json', '/docs-yaml', '/DOCS', '/docs/swagger-ui.css'])('guards %s too', (path) => {
+    process.env.NODE_ENV = 'production';
+    process.env.DOCS_USER = 'admin';
+    process.env.DOCS_PASSWORD = 's3cret';
+    const { app, middlewares } = fakeApp();
+    protectDocs(app);
+    const next = jest.fn();
+    middlewares[0]({ path, headers: {} }, fakeRes(), next);
+    expect(next).not.toHaveBeenCalled();
+  });
+
   it('lets the right credentials through, on the path and its subpaths', () => {
     process.env.NODE_ENV = 'production';
     process.env.DOCS_USER = 'admin';

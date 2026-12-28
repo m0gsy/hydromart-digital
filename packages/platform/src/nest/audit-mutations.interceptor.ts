@@ -15,6 +15,8 @@ import { Observable, catchError, defer, from, of, switchMap, tap, throwError } f
 import { AuditBeforeStore, auditBeforeStorage } from './audit-before';
 
 import { getRequestContext } from '../http/request-context';
+import { REQUEST_ID_HEADER } from '../http/request-id';
+import { redactUrl } from '../http/request-log';
 import { type AuditKind, kindOfAction, mustRecordFirst } from './audit-rules';
 import { AuditEvent, AuditWriteError } from './audit-trail';
 import { AUDIT_SELF_RECORDED_KEY } from './decorators';
@@ -238,7 +240,8 @@ export class AuditMutationsInterceptor implements NestInterceptor {
     if (req?.headers?.['x-internal-key']) return next.handle();
     req[SEEN] = true;
 
-    const url = String(req.originalUrl ?? req.url ?? '');
+    // The row outlives the request and staff read it, so a receipt link's token is not part of its name.
+    const url = redactUrl(String(req.originalUrl ?? req.url ?? ''));
     const { action, target } = describeRoute(method, url);
     const actorId: string | null = req.user?.sub ?? null;
     const kind = kindOfAction(action);
@@ -252,7 +255,11 @@ export class AuditMutationsInterceptor implements NestInterceptor {
     const parked: AuditBeforeStore = {};
     // Under one key of its own: a request body can carry a field called `method` (a payment's, a delivery's) and
     // the label must neither replace it nor be replaced by it.
-    const labels = this.options.service ? { audit: { service: this.options.service, method } } : {};
+    // The same id the service's log and a 500 carry, so a row can be followed across services.
+    const requestId = headerValue(req, REQUEST_ID_HEADER);
+    const labels = this.options.service
+      ? { audit: { service: this.options.service, method, ...(requestId ? { requestId } : {}) } }
+      : {};
 
     const metadataNow = (): Record<string, unknown> => {
       const body = redactBody(req.body, redact) ?? {};

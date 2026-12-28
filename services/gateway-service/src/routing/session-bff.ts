@@ -1,5 +1,6 @@
 import { json, Router } from 'express';
 import type { Request, Response } from 'express';
+import { REQUEST_ID_HEADER, requestId } from '@hydromart/platform/dist/http/request-id';
 
 // SEC-4: the gateway is the BFF that owns the browser session. Auth-service still
 // mints bearer + refresh tokens in its JSON body; the gateway intercepts the three
@@ -144,6 +145,7 @@ async function callAuth(
   if (ip) headers['x-forwarded-for'] = ip;
   const ua = opts.client?.headers['user-agent'];
   if (typeof ua === 'string') headers['user-agent'] = ua;
+  if (opts.client) headers[REQUEST_ID_HEADER] = requestId(opts.client);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

@@ -1,11 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { CustomerStatus } from '../../domain/customer/customer-status.enum';
 import { Role } from '../../domain/customer/role.enum';
-import {
-  EmailAlreadyRegisteredError,
-  PhoneAlreadyRegisteredError,
-} from '../../domain/errors/auth.errors';
+import { StaffAccountError } from '../../domain/errors/auth.errors';
 import { OtpPurpose } from '../../domain/otp/otp-purpose.enum';
 import { PhoneNumber } from '../../domain/value-objects/phone-number';
 import { Customer } from '../../domain/customer/customer.entity';
@@ -14,7 +10,7 @@ import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult, RequestContext } from '../results';
 import { AuditAction, AuditService } from './audit.service';
 import { ConsentService } from './consent.service';
-import { OtpService } from './otp.service';
+import { OtpService, accountOtpPurpose } from './otp.service';
 
 export interface RegisterCommand {
   phone: string;
@@ -29,9 +25,34 @@ export interface RegisterCommand {
 }
 
 /**
+ * Whether `email` may be written on the account of `phone`. An account nobody has verified does not
+ * own the address typed on its form, so it gives it up. Were it to keep it, the address would tell on
+ * the number: sign up somebody's number with your own spare address, then see whether that address
+ * is taken, and you know whether the form was stored (new number) or dropped (a customer already).
+ */
+export async function claimEmail(
+  customers: CustomerRepository,
+  email: string,
+  phone: string,
+): Promise<boolean> {
+  const owner = await customers.findByEmail(email);
+  if (!owner || owner.phone === phone) return true;
+  if (accountOtpPurpose(owner) !== OtpPurpose.REGISTRATION) return false;
+  owner.updateProfile(undefined, null);
+  await customers.save(owner);
+  return true;
+}
+
+/**
  * Phone-first registration (FR-001). Creates a pending account and issues a
  * verification OTP. Re-registering a phone that is still pending simply re-issues
- * the code (idempotent), while an already-active phone is rejected (BR-001).
+ * the code (idempotent).
+ *
+ * F-022: a number that already has an account is not refused any more. "Already registered" told
+ * anybody who asked whether a phone number is a Hydromart customer. It is sent its LOGIN code and
+ * given the same answer as a new number, so only the person holding the phone gets in, to the one
+ * account that number has (BR-001). What was typed on the form is dropped: a stranger must not be
+ * able to rename somebody by filling it in.
  */
 @Injectable()
 export class RegistrationService {
@@ -44,19 +65,29 @@ export class RegistrationService {
 
   async register(command: RegisterCommand): Promise<OtpChallengeResult> {
     const phone = PhoneNumber.create(command.phone).value;
-    const email = command.email?.trim().toLowerCase() || null;
+    let email = command.email?.trim().toLowerCase() || null;
 
     const existing = await this.customers.findByPhone(phone);
-    if (existing && existing.status !== CustomerStatus.PENDING_VERIFICATION) {
-      throw new PhoneAlreadyRegisteredError();
+    // Sent to the Ops app, as at the customer app's login.
+    if (existing && existing.role !== Role.CUSTOMER) throw new StaffAccountError();
+
+    if (existing && accountOtpPurpose(existing) === OtpPurpose.LOGIN) {
+      existing.ensureCanAuthenticate();
+      const login = await this.otp.issue(existing, OtpPurpose.LOGIN, undefined, command.context.ipAddress);
+      await this.audit.record({
+        customerId: existing.id,
+        action: AuditAction.LOGIN_REQUESTED,
+        success: true,
+        ipAddress: command.context.ipAddress,
+        userAgent: command.context.userAgent,
+        metadata: { via: 'register' },
+      });
+      return { ...login, purpose: 'REGISTRATION' };
     }
 
-    if (email) {
-      const emailOwner = await this.customers.findByEmail(email);
-      if (emailOwner && emailOwner.phone !== phone) {
-        throw new EmailAlreadyRegisteredError();
-      }
-    }
+    // An address somebody else has verified is left out and the signup goes on. A refusal here would
+    // be the same tell; the profile screen says so when they add it there, signed in.
+    if (email && !(await claimEmail(this.customers, email, phone))) email = null;
 
     const fullName = command.fullName?.trim() || null;
 

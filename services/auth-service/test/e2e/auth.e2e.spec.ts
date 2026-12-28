@@ -134,6 +134,14 @@ describe('Auth HTTP flows (e2e)', () => {
       .expect(200);
     expect(me.body.phone).toBe('+6281234567890');
 
+    // F-009: forty 1 MB text fields beside a photo used to be held in memory, from any account.
+    await request(server())
+      .post('/api/v1/auth/me/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .field('note', 'x'.repeat(1024 * 1024))
+      .attach('file', Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'a.png')
+      .expect(400);
+
     const refreshed = await request(server())
       .post('/api/v1/auth/token/refresh')
       .send({ refreshToken })
@@ -142,14 +150,18 @@ describe('Auth HTTP flows (e2e)', () => {
   });
 
   /*
-   * AUTH-1, over HTTP. The resend route takes the purpose from the caller, so a second code for
-   * the same number in another purpose is not held back by the cooldown — only by the cap. The
+   * AUTH-1, over HTTP. The first code is spent, so the second is a LOGIN one and is not held back
+   * by the cooldown — only by the cap. The
    * refusal is a 429 with its own code and an Indonesian sentence, sends no SMS, and carries no
    * Retry-After: the web client retries a 429 that has one, and waiting does not lift this.
    */
   it('refuses a second code for the same number within 24 hours: 429, no SMS', async () => {
     const phone = '081234567891';
     await request(server()).post('/api/v1/auth/register').send({ phone }).expect(200);
+    await request(server())
+      .post('/api/v1/auth/otp/verify')
+      .send({ phone, code: delivery.lastCode, purpose: OtpPurpose.REGISTRATION })
+      .expect(200);
     const sent = delivery.sent.length;
 
     const res = await request(server())

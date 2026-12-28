@@ -18,7 +18,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiConsumes, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, InternalAuthGuard, Public, SelfScoped } from '@hydromart/platform';
+import { AuthenticatedUser, Can, CurrentUser, InternalAuthGuard, Public, SelfScoped, UPLOAD_LIMITS } from '@hydromart/platform';
 
 import {
   InForceItem,
@@ -60,7 +60,7 @@ export class SopController {
   @Can('sopManage')
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Upload a SOP PDF (10 MB); returns the key to attach to a version' })
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_SOP_PDF_BYTES } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { ...UPLOAD_LIMITS, fileSize: MAX_SOP_PDF_BYTES } }))
   upload(@UploadedFile() file?: UploadedSopFile): Promise<{ fileKey: string; fileName: string; sizeBytes: number }> {
     return this.sops.upload(file);
   }

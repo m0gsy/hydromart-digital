@@ -62,8 +62,17 @@ www.{$WEB_DOMAIN} {
 	# Blocked HERE rather than in the app: Prometheus reaches the containers directly on the
 	# internal network, so nothing legitimate crosses this proxy to get metrics. 404, not
 	# 403 — a refusal that names the path confirms it exists.
+	#
+	# The gateway answers 404 for the services' own /<service>/metrics (F-007).
 	handle /metrics* {
 		respond 404
+	}
+
+	# F-008: nothing legitimate is bigger. The largest request is a face enrolment, about 20 MB of
+	# photos as JSON; uploads stop at 10 MB. Without a limit here a body of any size was streamed on
+	# to a container before anybody measured it.
+	request_body {
+		max_size 25MB
 	}
 
 	reverse_proxy gateway:8080

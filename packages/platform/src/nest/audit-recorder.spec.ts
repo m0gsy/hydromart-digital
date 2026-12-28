@@ -67,6 +67,13 @@ describe('the global recorder', () => {
     expect(sink.record).toHaveBeenCalledTimes(1);
   });
 
+  it('carries the request id, so a row can be matched to the logs of every service it touched', async () => {
+    await run(recorder(), post('orders/12/notes', { headers: { 'x-request-id': 'req-12345678' } }));
+    await run(recorder(), post('orders/12/notes'));
+    expect(recorded[0].metadata).toMatchObject({ audit: { service: 'order-service', requestId: 'req-12345678' } });
+    expect(recorded[1].metadata).not.toHaveProperty('audit.requestId');
+  });
+
   it('leaves a handler that writes its own fuller row alone', async () => {
     class Login {
       @AuditSelfRecorded('writes auth.login.* with the browser itself')

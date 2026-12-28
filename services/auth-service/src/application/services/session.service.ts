@@ -16,6 +16,7 @@ import { CustomerRepository } from '../ports/customer.repository';
 import { RefreshTokenRecord, RefreshTokenRepository } from '../ports/refresh-token.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { RequestContext, SessionResult, toPublicCustomer } from '../results';
+import { AuditAction, AuditService } from './audit.service';
 
 /** Public view of an active device session (FR-010). */
 export interface SessionInfo {
@@ -66,6 +67,7 @@ export class SessionService {
     @Inject(AUTH_TOKENS.ClockPort) private readonly clock: ClockPort,
     @Inject(AUTH_TOKENS.SecurityPolicy) private readonly securityPolicy: SecurityPolicyPort,
     private readonly config: AuthConfigService,
+    private readonly audit: AuditService,
   ) {}
 
   /** Issue a brand-new session for a freshly authenticated customer. */
@@ -97,6 +99,18 @@ export class SessionService {
 
     if (record.revokedAt) {
       await this.refreshTokens.revokeFamily(record.familyId, now);
+      // F-015: a stolen session was cut and nobody was told. Here, because this is the last place
+      // that knows whose session it was. Only a ROTATED token says theft: one that was signed out
+      // or revoked and is sent again is a forgotten tab.
+      if (record.replacedById) {
+        await this.audit.record({
+          customerId: record.customerId,
+          action: AuditAction.TOKEN_REUSE_DETECTED,
+          success: false,
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        });
+      }
       throw new InvalidRefreshTokenError('This session was terminated for security reasons.');
     }
 
