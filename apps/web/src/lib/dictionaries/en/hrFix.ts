@@ -2230,6 +2230,8 @@ export const hrFix = {
   },
   offlineBanner: {
     pendingCount: '{count} items not sent yet',
+    unopened:
+      '{count} items on this phone cannot be opened yet. Close the app and open it again. If this message stays, report it to the office so it can be recorded by hand.',
     discardTitle: 'Discard this?',
     discardConfirm:
       'Discard "{kind}" from the queue? This is the only copy — it is not retried and never reaches the server. If it is a COD confirmation, the cash was taken and will never be recorded.',

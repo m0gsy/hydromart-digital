@@ -47,6 +47,8 @@ it('asks nothing in the customer app or a browser', async () => {
 it('says why there is no token, so a phone without one stands out on the record', async () => {
   token.mockRejectedValueOnce(Object.assign(new Error('x'), { code: '-1' }));
   await expect(deviceIntegrityToken(punch)).resolves.toBe('error:-1');
+  token.mockResolvedValueOnce({ token: 'x'.repeat(8193) }); // more than the services take
+  await expect(deviceIntegrityToken(punch)).resolves.toBe('error:toolong');
   delete (window as unknown as { Capacitor?: unknown }).Capacitor;
   await expect(deviceIntegrityToken(punch)).resolves.toBe('error:unavailable');
 });

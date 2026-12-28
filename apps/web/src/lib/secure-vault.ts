@@ -141,6 +141,14 @@ export async function findSession(): Promise<StoredSession> {
   return { ok: true, open: read.data === null ? null : async () => read, sealed: false };
 }
 
+/** Failing to open what it sealed can be a Keystore that was busy. Twice in a row is a phone that cannot do it. */
+const MAX_UNSEALED = 2;
+
+async function noteUnsealed(): Promise<void> {
+  const before = await vaultRead(UNSEALABLE_KEY);
+  await vaultWrite(String(Number(before.ok ? before.data : 0) + 1), UNSEALABLE_KEY).catch(() => {});
+}
+
 async function openSealed(reason: string): Promise<VaultRead> {
   const read = () => tryPlugin<{ data?: string | null }>(PLUGIN_SESSION, 'read');
   let res = await read();
@@ -150,13 +158,17 @@ async function openSealed(reason: string): Promise<VaultRead> {
     const proof = await tryPlugin<void>(PLUGIN_SESSION, 'confirm', { reason });
     if (!proof.ok) return proof;
     res = await read();
-  } else if (!res.ok && res.code === 'unreadable') {
+  }
+  if (!res.ok && res.code === 'unreadable') {
     await new Promise((resolve) => setTimeout(resolve, VAULT_RETRY_MS));
     res = await read();
   }
-  if (res.ok) return { ok: true, data: res.value?.data ?? null };
+  if (res.ok) {
+    await vaultClear(UNSEALABLE_KEY);
+    return { ok: true, data: res.value?.data ?? null };
+  }
   // The screen lock was taken off or reset, which ends the key and not the phone's use of one.
-  if (res.code !== 'keyInvalidated') await vaultWrite('1', UNSEALABLE_KEY).catch(() => {});
+  if (res.code !== 'keyInvalidated') await noteUnsealed();
   return res;
 }
 
@@ -165,7 +177,7 @@ export async function writeSession(value: string): Promise<void> {
   const status = await tryPlugin<SessionVaultStatus>(PLUGIN_SESSION, 'status');
   if (status.ok && status.value?.secure) {
     const unsealable = await vaultRead(UNSEALABLE_KEY);
-    if (unsealable.ok && unsealable.data === null) {
+    if (unsealable.ok && Number(unsealable.data) < MAX_UNSEALED) {
       const sealed = await tryPlugin<void>(PLUGIN_SESSION, 'write', { data: value });
       if (sealed.ok) return vaultClear();
     }

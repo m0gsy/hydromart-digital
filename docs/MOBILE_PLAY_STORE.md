@@ -518,7 +518,7 @@ Tidak satu pun bisa diselesaikan dari repo ini.
       aplikasi → APIs & Services → **Enable APIs** → "Play Integrity API" → Enable. Lalu Play Console →
       Hydromart Ops → **Protected with Play** → Play Integrity API → **Link Cloud project** → pilih proyek
       yang sama. Sebelum dua langkah ini, catatan keaslian HP pada absen dan bukti antaran berisi
-      `NOT_VERIFIED`; absennya sendiri tetap diterima.
+      `NOT_VERIFIED` atau `error:<kode>`; absennya sendiri tetap diterima.
 - [ ] Salin sidik jari **Play App Signing** SHA-256 tiap aplikasi (Setup → App integrity →
       App signing key certificate) ke `sha256_cert_fingerprints` di
       [apps/web/public/.well-known/assetlinks.json](../apps/web/public/.well-known/assetlinks.json),

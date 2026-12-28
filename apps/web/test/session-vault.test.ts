@@ -205,19 +205,37 @@ describe('phones that are not like that', () => {
     expect(phone.sealed).toContain('RT-1');
   });
 
-  // One code by SMS, not one per launch.
-  it('stops sealing on a phone whose Keystore cannot open what it sealed', async () => {
+  // Two codes by SMS and never a third, however often it is opened.
+  it('stops sealing on a phone whose Keystore twice could not open what it sealed', async () => {
     const phone = install({ sealed: JSON.stringify(tokens(1)), broken: 'unreadable' });
-    const store = await launch();
-    await store.unlockTokens();
-    expect(store.getSessionLock()).toBe('signedOut');
-
-    store.setTokens(tokens(2)); // the code from the SMS
-    await store.tokensPersisted();
+    for (const n of [2, 3]) {
+      const store = await launch();
+      await store.unlockTokens();
+      expect(store.getSessionLock()).toBe('signedOut');
+      store.setTokens(tokens(n)); // the code from the SMS
+      await store.tokensPersisted();
+    }
+    expect(phone.sealed).toBeNull();
     const next = await launch();
     await next.unlockTokens();
-    expect(phone.sealed).toBeNull();
-    expect(next.getRefreshToken()).toBe('RT-2');
+    expect(next.getRefreshToken()).toBe('RT-3');
+  });
+
+  it('goes on sealing after one bad day, and forgets it once the session opened', async () => {
+    const phone = install({ sealed: JSON.stringify(tokens(1)), broken: 'unreadable' });
+    for (const n of [2, 3]) {
+      phone.broken = 'unreadable';
+      const store = await launch();
+      await store.unlockTokens();
+      store.setTokens(tokens(n));
+      await store.tokensPersisted();
+      expect(phone.sealed).toContain(`RT-${n}`);
+
+      phone.broken = undefined;
+      const next = await launch();
+      await next.unlockTokens();
+      expect(next.getRefreshToken()).toBe(`RT-${n}`);
+    }
   });
 
   it('seals again after the screen lock was reset, which only ends the old key', async () => {

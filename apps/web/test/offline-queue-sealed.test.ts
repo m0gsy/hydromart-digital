@@ -150,10 +150,44 @@ it('does not call a queue empty that it could not open, and never replaces its k
   expect(vault[KEY]).toBe(key);
 });
 
-it('drops a job nothing can open any more once it is past its two weeks, and not before', async () => {
+it('still sends what it can read while the phone will not give the key', async () => {
+  await (await launch()).runOrQueue(punch);
+  vaultAnswers = false;
+  const queue = await launch();
+  await queue.runOrQueue(punch); // stored as it is
+  expect(queue.pending()).toHaveLength(1);
+  expect(queue.unopenedCount()).toBe(1);
+
+  post.mockReset().mockResolvedValue({});
+  await queue.flush();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(queue.pending()).toEqual([]);
+
+  vaultAnswers = true;
+  await queue.flush();
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(queue.unopenedCount()).toBe(0);
+  expect(await disk()).toHaveLength(0);
+});
+
+it('does not hang on a row it can neither open nor delete', async () => {
+  await (await launch()).runOrQueue(punch);
+  const [row] = await disk();
+  await write({ ...row, capturedAt: new Date(Date.now() - 15 * 86_400_000).toISOString() } as never);
+  delete vault[KEY];
+  const remove = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(() => {
+    throw new Error('the disk is full');
+  });
+  expect(await (await launch()).hydrate()).toEqual([]);
+  remove.mockRestore();
+});
+
+it('drops a job nothing can open any more once it is past its two weeks, and says so before', async () => {
   await (await launch()).runOrQueue(punch);
   delete vault[KEY]; // the Keystore lost it
-  expect(await (await launch()).hydrate()).toEqual([]);
+  const queue = await launch();
+  expect(await queue.hydrate()).toEqual([]);
+  expect(queue.unopenedCount()).toBe(1);
   const [row] = await disk();
   expect(row).toBeDefined();
 

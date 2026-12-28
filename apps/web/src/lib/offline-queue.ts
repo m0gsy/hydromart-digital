@@ -311,6 +311,7 @@ let cache: QueuedJob[] = [];
 /** Counts what `put` and `discard` did to the stored queue. See `hydrate`. */
 let changes = 0;
 let hydrated = false;
+let unopened = 0;
 let flushing: Promise<void> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
@@ -329,17 +330,19 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
     (db) =>
       new Promise<T>((resolve, reject) => {
         const transaction = db.transaction(STORE, mode);
-        const request = run(transaction.objectStore(STORE));
+        let request: IDBRequest<T> | null = null;
         // Close on the way out: a connection left open blocks any later version change or
         // deletion of the database, which then hangs rather than failing.
         transaction.oncomplete = () => {
           db.close();
-          resolve(request.result);
+          resolve(request?.result as T);
         };
-        transaction.onerror = () => {
+        // A full disk is told by `abort` alone, when the transaction commits.
+        transaction.onerror = transaction.onabort = () => {
           db.close();
           reject(transaction.error ?? new Error('IndexedDB write failed'));
         };
+        request = run(transaction.objectStore(STORE));
       }),
   );
 }
@@ -349,23 +352,32 @@ function emit(): void {
   listeners.forEach((fn) => fn(mine));
 }
 
-async function readAll(): Promise<QueuedJob[]> {
+/** What is on disk. `unopened` counts the sealed jobs this phone could not open just now, or never will. */
+async function readAll(): Promise<{ jobs: QueuedJob[]; unopened: number; complete: boolean }> {
   const rows = (await tx<(QueuedJob | SealedRow)[]>('readonly', (s) => s.getAll())) ?? [];
   const key = rows.length > 0 ? await queueKey() : null;
   const jobs: QueuedJob[] = [];
+  let unopened = 0;
+  let complete = true;
   for (const row of rows) {
     if (!isSealed(row)) {
       jobs.push(row);
       if (key) await reseal(row).catch(() => {});
       continue;
     }
-    // Not "nothing queued": the next hydrate asks the Keystore again.
-    if (!key) throw new Error('the queue key did not answer');
-    const job = await unseal(row, key);
-    if (job) jobs.push(job);
-    else if (expired(row, Date.now())) await discard(row.id);
+    const job = key ? await unseal(row, key) : null;
+    if (job) {
+      jobs.push(job);
+    } else if (expired(row, Date.now())) {
+      // Not `discard`: that counts as a change, and `hydrate` reads again after every change.
+      await tx('readwrite', (s) => s.delete(row.id)).catch(() => {});
+    } else {
+      unopened += 1;
+      // The key did not answer, which is not "nothing queued": the next hydrate asks again.
+      if (!key) complete = false;
+    }
   }
-  return jobs;
+  return { jobs, unopened, complete };
 }
 
 /**
@@ -385,18 +397,19 @@ async function reseal(job: QueuedJob): Promise<void> {
 export async function hydrate(): Promise<QueuedJob[]> {
   if (hydrated || typeof indexedDB === 'undefined') return cache;
   try {
-    let jobs: QueuedJob[];
+    let read: Awaited<ReturnType<typeof readAll>>;
     let seen: number;
     // Opening the rows takes a moment. A job queued or discarded meanwhile is in none of what was read.
     do {
       seen = changes;
-      jobs = await readAll();
+      read = await readAll();
     } while (seen !== changes);
-    cache = jobs.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
+    unopened = read.unopened;
+    cache = read.jobs.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
     // E5: only NOW. This used to be set before the read, so a `getAll()` that threw left
     // `cache = []` and `hydrated = true` for the rest of the page load — queued work
     // present on disk, invisible in the UI and skipped by every flush, with no retry.
-    hydrated = true;
+    hydrated = read.complete;
   } catch {
     cache = [];
   }
@@ -423,6 +436,11 @@ function ownedByCurrent(job: QueuedJob): boolean {
 
 export function pending(): QueuedJob[] {
   return cache.filter(ownedByCurrent);
+}
+
+/** Jobs lying on this phone that it cannot open. Nobody can say whose they are or what they hold. */
+export function unopenedCount(): number {
+  return unopened;
 }
 
 export function subscribe(fn: Listener): () => void {

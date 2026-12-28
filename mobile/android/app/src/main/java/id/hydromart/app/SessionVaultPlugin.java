@@ -182,7 +182,8 @@ public class SessionVaultPlugin extends Plugin {
         String[] parts = entry.split("\\.");
         if (parts.length != 3) throw new IOException("not an entry of ours");
         PrivateKey owner = (PrivateKey) keyStore().getKey(ALIAS, null);
-        if (owner == null) throw new IOException("the key is gone");
+        // Android deletes the key with the screen lock on some phones and only spoils it on others.
+        if (owner == null) throw new KeyPermanentlyInvalidatedException();
 
         Cipher unwrap = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
         unwrap.init(Cipher.DECRYPT_MODE, owner, oaep());

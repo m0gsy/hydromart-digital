@@ -38,6 +38,8 @@ async function ask(boundTo: readonly (string | number)[]): Promise<string> {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', text));
     const requestHash = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
     const res = await tryPlugin<{ token?: string }>(PLUGIN, 'token', { requestHash });
+    // The services take 8192 characters, and a longer value would refuse the punch itself.
+    if (res.ok && (res.value?.token?.length ?? 0) > 8192) return 'error:toolong';
     if (res.ok) return res.value?.token || 'error:empty';
     return `error:${res.code || 'unknown'}`;
   } catch {
