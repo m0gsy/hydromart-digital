@@ -206,6 +206,8 @@ pdp: {
   request: '/auth/api/v1/account/data-requests',
   mine: '/auth/api/v1/account/data-requests/me',
   myExport: '/auth/api/v1/account/data-requests/me/export',
+  // F-019: the restriction in force on the caller's own account (GET), and ending it (DELETE).
+  myRestriction: '/auth/api/v1/account/data-requests/me/restriction',
   queue: (status?: string) =>
     `/auth/api/v1/account/data-requests${status ? `?status=${status}` : ''}`,
   approve: (id: string) => `/auth/api/v1/account/data-requests/${id}/approve`,

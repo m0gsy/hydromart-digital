@@ -170,9 +170,11 @@ ${outletLines}
   </tfoot>
 </table>
 <p class="muted" style="text-align:center;margin-top:20px">${esc(model.thanks)}</p>
-<script>window.onload=function(){window.print()}</script>
-</body></html>`;
+${AUTO_PRINT}</body></html>`;
 }
+
+/** For the shared file, which prints itself once somebody opens it. */
+const AUTO_PRINT = '<script>window.onload=function(){window.print()}</script>';
 
 /**
  * Printable order receipt / invoice (11e). Opens a clean print window built from the
@@ -222,7 +224,10 @@ export function printReceipt(
 
   const w = window.open('', '_blank', 'width=480,height=640');
   if (!w) return false;
-  w.document.write(html);
+  // The print window inherits this page's Content-Security-Policy, which runs no script it does not name
+  // (F-025), so the page prints it instead of a script inside it.
+  w.document.write(html.replace(AUTO_PRINT, ''));
+  w.onload = () => w.print();
   w.document.close();
   return true;
 }

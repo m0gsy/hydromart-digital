@@ -7,6 +7,7 @@ import { HqPageHeader } from '@/components/hq/page-header';
 import { Badge, Button, Card, Chip, ErrorState, Field, Input, Skeleton } from '@/components/ui';
 import { Sheet, ConfirmDialog } from '@/components/overlay';
 import { useToast } from '@/components/toast';
+import { copySecret } from '@/lib/copy-secret';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { agoLabel } from '@/lib/hq/stubs';
@@ -256,7 +257,7 @@ function TokenReveal({ token, onDone }: { token: string; onDone: () => void }) {
           variant="secondary"
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(token);
+              await copySecret(token);
               toast(t('hq.apiKeys.copied'), 'success');
             } catch {
               toast(t('hq.apiKeys.saveError'), 'error');

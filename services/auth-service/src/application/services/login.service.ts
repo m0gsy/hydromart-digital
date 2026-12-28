@@ -21,6 +21,8 @@ export interface LoginRequestCommand {
   /** HD-8: campaign codes, kept only when this request signs a new number up. */
   firstSource?: string;
   lastSource?: string;
+  /** F-021: the sign-in screen carried the notice a new number signs up under. */
+  signupNotice?: boolean;
   /** Native app: why it dropped a still-valid session (audit metadata only). */
   sessionDrop?: SessionDropReason;
   /** Sanitised x-app-id / x-app-version of the calling app build. */
@@ -98,8 +100,21 @@ export class LoginService {
     const purpose = accountOtpPurpose(customer);
     const registering = purpose === OtpPurpose.REGISTRATION;
     if (!registering) customer.ensureCanAuthenticate();
-
-    const challenge = await this.otp.issue(customer, purpose, undefined, command.context.ipAddress);
+    /*
+     * F-021: this door signs people up too, and used to leave no trace of what they agreed to. The
+     * screen says it next to the button; the ledger names the door, so it never passes for a tick.
+     * Not refused without it, as /register does: a refusal only new numbers get would tell a caller
+     * which numbers are new (AUTH-3).
+     */
+    const challenge = await this.otp.issue(
+      customer,
+      purpose,
+      undefined,
+      command.context.ipAddress,
+      registering && command.signupNotice
+        ? { source: 'login-notice', ageStatement: true, marketing: false }
+        : null,
+    );
 
     const metadata = {
       ...(command.sessionDrop ? { sessionDrop: command.sessionDrop } : {}),

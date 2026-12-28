@@ -64,6 +64,24 @@ describe('LoginService', () => {
     expect(await customers.findByPhone('+6281234567890')).not.toBeNull();
   });
 
+  // F-021: this door signs people up too.
+  it('keeps what the sign-in screen said with a new number, and nothing for a known one', async () => {
+    const said = async (phone: string, signupNotice?: boolean) => {
+      await service.requestLogin({ phone, signupNotice, context: ctx });
+      return otpTokens.rows.at(-1)?.signupStatement;
+    };
+    expect(await said('081234567891')).toBeNull(); // an app that shows no such notice
+    expect(await said('081234567890', true)).toEqual({
+      source: 'login-notice',
+      ageStatement: true,
+      marketing: false,
+    });
+
+    const known = makeCustomer({ id: 'known', phone: '+6281234567899' });
+    customers.seed(known);
+    expect(await said(known.phone, true)).toBeNull();
+  });
+
   it('keeps the audit shape unchanged when no sessionDrop or app build is sent', async () => {
     const customer = makeCustomer();
     customers.seed(customer);

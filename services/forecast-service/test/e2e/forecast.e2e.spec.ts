@@ -42,6 +42,8 @@ describe('Forecast HTTP flows (e2e)', () => {
   let app: INestApplication;
   let repo: FakeForecastRepository;
   let feed: FakeOrderFeed;
+  // F-019: the churn list leaves out whoever limits the use of their data; auth-service is not in this test.
+  const restricted = jest.fn().mockResolvedValue(new Set<string>());
   let signStaff: (role: Role, depotId?: string | null) => string;
   let managerToken: string;
   let customerToken: string;
@@ -98,6 +100,8 @@ describe('Forecast HTTP flows (e2e)', () => {
       .useValue(repo)
       .overrideProvider(FORECAST_TOKENS.OrderFeed)
       .useValue(feed)
+      .overrideProvider(FORECAST_TOKENS.RestrictedCustomers)
+      .useValue(restricted)
       .compile();
 
     app = moduleRef.createNestApplication();

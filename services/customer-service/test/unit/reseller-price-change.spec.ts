@@ -99,6 +99,8 @@ function build(opts: { updateFails?: boolean } = {}) {
     listPriceChanges: async () => [...changes].reverse(),
     findDuePriceChanges: async (now) =>
       changes.filter((c) => c.appliedAt === null && c.effectiveAt.getTime() <= now.getTime()),
+    findStoppedWithPhoto: async () => [],
+    clearPhoto: async () => undefined,
   };
 
   const notices: { terms: string; active: boolean }[] = [];

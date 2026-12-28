@@ -2,12 +2,12 @@ import { purgeExecutorProvider } from '../../src/infrastructure/http/purge-execu
 import { AdminConfigService } from '../../src/config/admin-config.service';
 import { PurgeExecutor } from '../../src/application/ports/purge-executor.port';
 
-type Factory = (config: AdminConfigService) => PurgeExecutor[];
+type Factory = (config: AdminConfigService, prisma: unknown) => PurgeExecutor[];
 const build = (urls: Record<string, string>, key = 'internal-key'): PurgeExecutor[] =>
   (purgeExecutorProvider as unknown as { useFactory: Factory }).useFactory({
     serviceUrl: (envKey: string) => urls[envKey] ?? '',
     internalServiceKey: key,
-  } as unknown as AdminConfigService);
+  } as unknown as AdminConfigService, {});
 
 const ALL = {
   AUTH_SERVICE_URL: 'http://auth:3001',
@@ -37,6 +37,11 @@ describe('purge executor registry', () => {
         'hr_attendance_photos',
         'hr_audit_logs',
         'hr_face_embeddings',
+        // F-018
+        'export_files',
+        'webhook_payloads',
+        'support_tickets',
+        'reseller_photos',
       ]),
     );
   });
@@ -114,7 +119,7 @@ describe('purge executor registry', () => {
     expect(datasets).toContain('franchise_applications_rejected');
   });
 
-  it('drops everything when the internal key is missing', () => {
-    expect(build(ALL, '')).toEqual([]);
+  it('keeps only its own datasets when the internal key is missing', () => {
+    expect(build(ALL, '').map((e) => e.dataset)).toEqual(['export_files', 'webhook_payloads', 'support_tickets']);
   });
 });

@@ -41,6 +41,12 @@ describe('RemotePersonalDataSource', () => {
     const factory = (personalDataSourcesProvider as { useFactory: (c: unknown) => { section: string }[] })
       .useFactory;
     const sources = factory({ serviceUrl: (k: string) => `http://${k}`, internalServiceKey: 'k' });
-    expect(sources.map((s) => s.section)).toEqual(['subscriptions', 'deliveries']);
+    expect(sources.map((s) => s.section)).toEqual([
+      'subscriptions',
+      'deliveries',
+      'orders',
+      'payments',
+      'points',
+    ]);
   });
 });

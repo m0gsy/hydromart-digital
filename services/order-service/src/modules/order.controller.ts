@@ -38,7 +38,7 @@ import {
 
 import { OrderStatus } from '../domain/order-status';
 import { CartView } from '../application/services/cart.service';
-import { AbandonedSweepResult, OrderService } from '../application/services/order.service';
+import { AbandonedSweepResult, OrderService, PersonOrderExport } from '../application/services/order.service';
 import {
   EventRelayService,
   EventRelaySweepResult,
@@ -81,6 +81,8 @@ import {
   UpdateOrderStatusDto,
   VoidSaleDto,
   WalkInSaleDto,
+  PdpAnonymiseDto,
+  PdpOrderExportResponseDto,
 } from './dto/order.dto';
 import {
   CartResponseDto,
@@ -849,6 +851,20 @@ export class OrderController {
     @Query('customerId', ParseUUIDPipe) customerId: string,
   ): Promise<{ openCount: number }> {
     return { openCount: await this.orders.countOpenForCustomer(customerId) };
+  }
+
+  /** F-019: one person's orders, for a PDP export. A POST because the subject travels in the body. */
+  @ApiOkResponse({ type: PdpOrderExportResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('internal/pdp-export')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "One person's orders, for a PDP export (internal service auth)" })
+  pdpExport(
+    @Body() dto: PdpAnonymiseDto,
+  ): Promise<{ items: PersonOrderExport[]; truncated: boolean }> {
+    return this.orders.exportPerson(dto.customerId);
   }
 
   /**

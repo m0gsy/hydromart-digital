@@ -238,18 +238,18 @@ the only component that sees TLS:
 - `Strict-Transport-Security: max-age=31536000; includeSubDomains` on all three
   hostnames. No `preload` — that is a one-way submission to a browser-vendor list.
 - A **Content-Security-Policy** on the web host, and a `default-src 'none'` one on
-  the API host. `script-src` keeps `'unsafe-inline'`: Next's bootstrap and its
-  hydration payload are un-nonced inline scripts. The strict directives are the
-  ones that earn their keep — `frame-ancestors 'none'`, `object-src 'none'`,
-  `base-uri`, `form-action`.
+  the API host. A page's own policy comes from the web build, which names every
+  inline script by hash (`apps/web/scripts/csp.mjs`), so an injected script does not
+  run; Caddy only fills in a policy where an answer has none. After a deploy,
+  `node scripts/check-web-csp.mjs --url https://<web>` checks one page of every shell.
 - `img-src` allows any `https:` origin (object-storage host is deployment-specific)
   plus `blob:`/`data:` for camera capture and canvas renders.
 
-**Without the `tls` profile there is no HSTS and no CSP** — nothing else in the
-stack sets them. A bare-IP deploy is a test posture, not a production one.
+**Without the `tls` profile there is no HSTS, and no CSP on the API.** A bare-IP deploy is a test posture, not a production one.
 
-Changing the API hostname means changing `connect-src` too — it is interpolated
-from `{$API_DOMAIN}`, so setting that variable is enough. Validate any edit before
+Changing the API hostname means changing `connect-src` too. Caddy's copy reads
+`{$API_DOMAIN}`; a page's copy is baked from `NEXT_PUBLIC_API_URL`, like the bundle
+that calls it, so the web image has to be rebuilt either way. Validate any edit before
 restarting, with the Caddy image the stack pins:
 
 ```bash

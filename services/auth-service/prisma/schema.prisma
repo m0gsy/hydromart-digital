@@ -164,6 +164,9 @@ model OtpToken {
   targetPhone String?
   /// AUTH-1: the client IP the code was requested from, for the per-IP daily count only.
   requestIp  String?    @db.VarChar(64)
+  /// F-021: what the sign-up screen said and the person ticked. Goes to the consent ledger once this
+  /// code is typed in, never before. Null when the request made no statement.
+  signupStatement Json?
   expiresAt  DateTime
   attempts   Int        @default(0)
   consumedAt DateTime?
@@ -219,13 +222,13 @@ model AuditLog {
   @@map("audit_logs")
 }
 
-/// UU PDP tahap 1 (item 13): a data-subject's request to export or delete their data.
+/// UU PDP tahap 1 (item 13): a data-subject's request to export, delete or limit the use of their data.
 /// Status/type are TEXT rather than Postgres enums — a future right (consent withdrawal)
 /// must not need an irreversible enum migration to be added.
 model DataSubjectRequest {
   id          String    @id @default(uuid()) @db.Uuid
   customerId  String    @db.Uuid
-  /// EXPORT | DELETE
+  /// EXPORT | DELETE | RESTRICT (F-019)
   type        String
   /// PENDING | COMPLETED | REJECTED
   status      String    @default("PENDING")

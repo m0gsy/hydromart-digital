@@ -1,5 +1,17 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsISO8601, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+
+/** F-018: the retention sweep's call (admin-service). Agen stopped before this instant lose their photo. */
+export class PurgeResellerPhotosDto {
+  @ApiProperty({ type: String, format: 'date-time' })
+  @IsISO8601()
+  cutoff!: string;
+}
+
+export class PurgeResellerPhotosResponseDto {
+  @ApiProperty({ type: Number, description: 'Registration photos deleted on this call.' })
+  purged!: number;
+}
 
 /** Body of the internal anonymise call (UU PDP tahap 1, item 13). */
 export class PdpCustomerDto {

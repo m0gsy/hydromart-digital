@@ -15,6 +15,8 @@ export interface ConsentRepository {
   recordMany(entries: RecordConsentData[]): Promise<ConsentRecord[]>;
   /** Every decision this customer has made, oldest first. */
   listForCustomer(customerId: string): Promise<ConsentRecord[]>;
+  /** Which of these accounts have a processing restriction in force (newest RESTRICTION row granted). */
+  restrictedAmong(customerIds: string[]): Promise<string[]>;
 }
 
 /** One page of the fleet report, plus the ceiling and cursor that bound it. */

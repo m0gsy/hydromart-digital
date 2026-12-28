@@ -107,6 +107,13 @@ describe('OrderController', () => {
     );
   });
 
+  it('answers a PDP export with one person’s orders (F-019)', async () => {
+    const exportPerson = jest.fn().mockResolvedValue({ items: [], truncated: false });
+    Object.assign(service, { exportPerson });
+    await expect(controller.pdpExport({ customerId: 'c1' })).resolves.toEqual({ items: [], truncated: false });
+    expect(exportPerson).toHaveBeenCalledWith('c1');
+  });
+
   it('HD-17B: the scheduler sweep sends the owed order webhook events', async () => {
     await expect(controller.processEventOutbox()).resolves.toMatchObject({ delivered: 1, ok: true });
     expect(eventRelay.processDue).toHaveBeenCalledTimes(1);

@@ -149,7 +149,7 @@ describe('the one-time signing secret stays on screen until it is dismissed (HD-
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     await userEvent.click(screen.getByRole('button', { name: 'Salin' }));
     expect(writeText).toHaveBeenCalledWith(SECRET);
-    expect(toast).toHaveBeenCalledWith('Secret disalin', 'success');
+    expect(toast).toHaveBeenCalledWith('Secret disalin. Salinannya dihapus dari papan klip dalam 60 detik.', 'success');
     toast.mockClear();
 
     await userEvent.click(screen.getByRole('button', { name: 'Sudah saya salin' }));

@@ -7,7 +7,6 @@ import {
   StaffAccountError,
 } from '../../src/domain/errors/auth.errors';
 import { OtpService } from '../../src/application/services/otp.service';
-import { ConsentService } from '../../src/application/services/consent.service';
 import { RegistrationService } from '../../src/application/services/registration.service';
 import { AuditService } from '../../src/application/services/audit.service';
 import { AuditAction } from '../../src/application/services/audit.service';
@@ -16,7 +15,6 @@ import {
   FakeCrypto,
   FakeOtpDelivery,
   InMemoryAuditLogRepository,
-  InMemoryConsentRepository,
   InMemoryCustomerRepository,
   InMemoryOtpTokenRepository,
   buildTestConfig,
@@ -30,7 +28,6 @@ describe('RegistrationService', () => {
   let delivery: FakeOtpDelivery;
   let service: RegistrationService;
   let clock: FakeClock;
-  let consents: InMemoryConsentRepository;
 
   const ctx = { ipAddress: '127.0.0.1', userAgent: 'jest' };
 
@@ -41,13 +38,7 @@ describe('RegistrationService', () => {
     audit = new InMemoryAuditLogRepository();
     delivery = new FakeOtpDelivery();
     const otp = new OtpService(otpTokens, delivery, new FakeCrypto(), clock, buildTestConfig());
-    consents = new InMemoryConsentRepository();
-    service = new RegistrationService(
-      customers,
-      otp,
-      new AuditService(audit),
-      new ConsentService(consents),
-    );
+    service = new RegistrationService(customers, otp, new AuditService(audit));
   });
 
   it('creates a pending account and sends a registration OTP', async () => {
@@ -64,6 +55,24 @@ describe('RegistrationService', () => {
     expect(created?.role).toBe(Role.CUSTOMER);
     expect(audit.actions()).toContain(AuditAction.REGISTER_REQUESTED);
     expect(otpTokens.rows.at(-1)?.requestIp).toBe('127.0.0.1');
+  });
+
+  // F-021: the statement waits on the code. Whoever types a number in has not proved it is theirs.
+  it('keeps what the form said with the code it sent, and the last form filled in counts', async () => {
+    await service.register({ phone: '081234567890', marketingConsent: true, context: ctx });
+    expect(otpTokens.rows.at(-1)?.signupStatement).toEqual({
+      source: 'registration',
+      ageStatement: false, // an app that never asked
+      marketing: true,
+    });
+
+    clock.advance(120); // past the resend cooldown
+    await service.register({ phone: '081234567890', ageStatement: true, context: ctx });
+    expect(otpTokens.rows.at(-1)?.signupStatement).toEqual({
+      source: 'registration',
+      ageStatement: true,
+      marketing: false,
+    });
   });
 
   // HD-8: where the customer came from, on the account's first row only.
@@ -224,70 +233,5 @@ describe('RegistrationService', () => {
     await expect(service.register({ phone: '12345', context: ctx })).rejects.toBeInstanceOf(
       InvalidPhoneNumberError,
     );
-  });
-});
-
-describe('RegistrationService consent ledger (UU PDP tahap 2)', () => {
-  it('records TERMS + PRIVACY at signup, and MARKETING only when actually ticked', async () => {
-    const customers = new InMemoryCustomerRepository();
-    const clock = new FakeClock();
-    const otp = new OtpService(
-      new InMemoryOtpTokenRepository(() => clock.now()),
-      new FakeOtpDelivery(),
-      new FakeCrypto(),
-      clock,
-      buildTestConfig(),
-    );
-    const consents = new InMemoryConsentRepository();
-    const service = new RegistrationService(
-      customers,
-      otp,
-      new AuditService(new InMemoryAuditLogRepository()),
-      new ConsentService(consents),
-    );
-
-    await service.register({
-      phone: '081234567890',
-      context: { ipAddress: null, userAgent: null },
-    });
-
-    expect(consents.rows.map((r) => r.purpose).sort()).toEqual(['PRIVACY', 'TERMS']);
-    expect(consents.rows.every((r) => r.granted && r.source === 'registration')).toBe(true);
-
-    // Re-registering the same pending phone re-issues the OTP; it must not stack rows.
-    // Past the resend cooldown, or the second call fails for an unrelated reason.
-    clock.advance(120);
-    await service.register({
-      phone: '081234567890',
-      context: { ipAddress: null, userAgent: null },
-    });
-    expect(consents.rows).toHaveLength(2);
-  });
-
-  it('records MARKETING when the opt-in was ticked', async () => {
-    const customers = new InMemoryCustomerRepository();
-    const clock = new FakeClock();
-    const otp = new OtpService(
-      new InMemoryOtpTokenRepository(() => clock.now()),
-      new FakeOtpDelivery(),
-      new FakeCrypto(),
-      clock,
-      buildTestConfig(),
-    );
-    const consents = new InMemoryConsentRepository();
-    const service = new RegistrationService(
-      customers,
-      otp,
-      new AuditService(new InMemoryAuditLogRepository()),
-      new ConsentService(consents),
-    );
-
-    await service.register({
-      phone: '081234567891',
-      marketingConsent: true,
-      context: { ipAddress: null, userAgent: null },
-    });
-
-    expect(consents.rows.map((r) => r.purpose).sort()).toEqual(['MARKETING', 'PRIVACY', 'TERMS']);
   });
 });

@@ -184,6 +184,7 @@ export {
   maskedPhoneLabel,
   type AccountNameResolver,
 } from './nest/account-name-resolver';
+export { ANONYMOUS_CUSTOMER_ID, httpRestrictedCustomers, type RestrictedCustomers } from './nest/restricted-customers';
 export { httpFeatureFlagReader, type FeatureFlagReader } from './nest/feature-flag-reader';
 export { InternalAuthGuard,INTERNAL_KEY_HEADER } from './nest/internal-auth.guard';
 export { LOG_REDACT_PATHS, redactPaths, maskPhone } from './nest/log-redact';

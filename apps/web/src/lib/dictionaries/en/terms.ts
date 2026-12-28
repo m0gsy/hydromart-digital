@@ -5,7 +5,7 @@ import { terms as base } from '../id/terms';
 // made in and the one a BPSK panel would read.
 export const terms: typeof base = {
   title: 'Terms of Service',
-  effective: 'In force since 14 October 2026',
+  effective: 'In force since 29 December 2026',
   intro:
     'These terms govern your use of the Hydromart app and website. By registering or placing an order you agree to them. Read them together with our Privacy Policy, which explains what personal data we process and on what basis.',
   sections: [
@@ -15,7 +15,7 @@ export const terms: typeof base = {
     },
     {
       heading: '2. Your account',
-      body: 'An account is created with a phone number and verified by an OTP code. One number, one account. The OTP is the key to your account: never give it to anyone, including anyone claiming to be from Hydromart — we never ask for an OTP by phone, chat or message. You are responsible for activity from your account, and must tell us if your number changes hands. You can delete your account at any time from the Delete Account page.',
+      body: 'An account is created with a phone number and verified by an OTP code. One number, one account. To create an account or place an order you must be 18 or older, or have the permission of your parent or guardian; by doing either, you state that this is true. The OTP is the key to your account: never give it to anyone, including anyone claiming to be from Hydromart — we never ask for an OTP by phone, chat or message. You are responsible for activity from your account, and must tell us if your number changes hands. You can delete your account at any time from the Delete Account page.',
     },
     {
       heading: '3. Placing an order',

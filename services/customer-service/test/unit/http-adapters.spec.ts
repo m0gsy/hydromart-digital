@@ -273,6 +273,14 @@ describe('IdentityHttpAdapter.preRegisterCustomer', () => {
     expect(JSON.parse(options.body)).toEqual({ phone: '081200001111', fullName: 'Siti' });
   });
 
+  it('asks which customers restrict processing (F-019)', async () => {
+    fetchMock.mockResolvedValue(res({ json: { ids: ['c2'] } }));
+    await expect(new IdentityHttpAdapter(config).restrictedAmong(['c1', 'c2'])).resolves.toEqual(
+      new Set(['c2']),
+    );
+    expect(fetchMock.mock.calls[0][0]).toBe('http://auth:3001/api/v1/auth/internal/consents/restricted');
+  });
+
   it('throws without calling fetch when the url or key is unset', async () => {
     await expect(
       new IdentityHttpAdapter(makeConfig({ authServiceUrl: '' })).preRegisterCustomer('0812'),

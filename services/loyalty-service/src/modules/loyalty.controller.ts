@@ -37,6 +37,7 @@ import {
   LoyaltyAccountDto,
   LoyaltyRulesDto,
   PdpAnonymiseDto,
+  PdpLoyaltyExportResponseDto,
   PdpErasedResponseDto,
   PointsTransactionDto,
   ReverseEarnDto,
@@ -244,6 +245,30 @@ export class LoyaltyController {
   @ApiOperation({ summary: 'Clear the free-text notes on one person’s points ledger (internal)' })
   pdpAnonymise(@Body() dto: PdpAnonymiseDto): Promise<{ erased: number }> {
     return this.loyalty.anonymise(dto.customerId);
+  }
+
+  /** F-019: the same person's balance, ledger and redeemed rewards, for a PDP export. */
+  @ApiOkResponse({ type: PdpLoyaltyExportResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('internal/pdp-export')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'One person’s points and rewards, for a PDP export (internal)' })
+  async pdpExport(@Body() dto: PdpAnonymiseDto): Promise<PdpLoyaltyExportResponseDto> {
+    const [points, redemptions] = await Promise.all([
+      this.loyalty.exportPerson(dto.customerId),
+      this.rewards.listMine(dto.customerId),
+    ]);
+    return {
+      ...points,
+      redemptions: redemptions.map(({ rewardName, pointsSpent, status, createdAt }) => ({
+        rewardName,
+        pointsSpent,
+        status,
+        createdAt,
+      })),
+    };
   }
 
   @ApiOkResponse({ type: ExpiryResponseDto })

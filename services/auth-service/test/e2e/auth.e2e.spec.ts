@@ -111,7 +111,7 @@ describe('Auth HTTP flows (e2e)', () => {
 
     const register = await request(server())
       .post('/api/v1/auth/register')
-      .send({ phone, fullName: 'Budi' })
+      .send({ phone, fullName: 'Budi', ageStatement: true })
       .expect(200);
     expect(register.body.phoneMasked).toContain('*');
 
@@ -157,7 +157,7 @@ describe('Auth HTTP flows (e2e)', () => {
    */
   it('refuses a second code for the same number within 24 hours: 429, no SMS', async () => {
     const phone = '081234567891';
-    await request(server()).post('/api/v1/auth/register').send({ phone }).expect(200);
+    await request(server()).post('/api/v1/auth/register').send({ phone, ageStatement: true }).expect(200);
     await request(server())
       .post('/api/v1/auth/otp/verify')
       .send({ phone, code: delivery.lastCode, purpose: OtpPurpose.REGISTRATION })
@@ -182,9 +182,18 @@ describe('Auth HTTP flows (e2e)', () => {
   it('returns 422 for an invalid phone number', async () => {
     const res = await request(server())
       .post('/api/v1/auth/register')
-      .send({ phone: '12345' })
+      .send({ phone: '12345', ageStatement: true })
       .expect(422);
     expect(res.body.code).toBe('AUTH_INVALID_PHONE');
+  });
+
+  it('returns 422 for a signup without the age statement, before looking at the number', async () => {
+    const res = await request(server())
+      .post('/api/v1/auth/register')
+      .send({ phone: '081234567892' })
+      .expect(422);
+    expect(res.body.code).toBe('AUTH_AGE_STATEMENT_REQUIRED');
+    expect(res.body.message).toContain('izin orang tua');
   });
 
   it('returns 400 for a payload that fails validation', async () => {

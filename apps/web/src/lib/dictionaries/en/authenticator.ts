@@ -33,9 +33,9 @@ export const authenticator: typeof base = {
   failed: 'Setting up failed. Try again.',
   codesTitle: 'Save these recovery codes now',
   codesBody:
-    'Shown once only. Each code works once when your phone is not at hand. Keep them somewhere safe, not on the same phone.',
+    'Shown once only. Each code works once when your phone is not at hand. Print them or write them down and keep them somewhere safe, not on the same phone.',
   copy: 'Copy all',
-  copied: 'Recovery codes copied.',
+  copied: 'Recovery codes copied. They leave the clipboard in 60 seconds.',
   copyError: 'Could not copy. Write the codes down instead.',
   done: 'I have saved them',
 };

@@ -5,11 +5,14 @@ import {
   Inject,
   Injectable,
   Logger,
+  OnApplicationBootstrap,
   Optional,
 } from '@nestjs/common';
+import { reportDegraded } from '@hydromart/platform';
 
 import {
   AccountHasOpenOrdersError,
+  AlreadyRestrictedError,
   CustomerNotFoundError,
   DataExportApprovalExpiredError,
   DataExportNotApprovedError,
@@ -28,6 +31,7 @@ import {
   DataSubjectRequestType,
   anonymisedIdentity,
   CLAIM_STALE_MS,
+  DEADLINE_ALERT_MS,
   isApprovable,
   isDecidable,
 } from '../../domain/data-subject/data-subject-request';
@@ -52,6 +56,8 @@ export const PDP_AUDIT = {
   EXPORTED: 'pdp.request.exported',
   DELETED: 'pdp.request.anonymised',
   REJECTED: 'pdp.request.rejected',
+  RESTRICTED: 'pdp.request.restricted',
+  RESTRICTION_LIFTED: 'pdp.restriction.lifted',
   /**
    * HQ deleting a staff account. Deliberately NOT `pdp.request.anonymised`: both run the
    * same machinery, but "the owner asked for it" and "an admin did it" answer different
@@ -68,14 +74,11 @@ export interface DataExport {
   /** What customer-service holds: profile, addresses, payment-method labels. */
   customer: Record<string, unknown>;
   /**
-   * What the other services hold, one section each (subscriptions, deliveries): the
-   * addresses and pins they deliver to. A service that does not answer is named, not dropped.
+   * What the other services hold, one section each (subscriptions, deliveries, orders, payments,
+   * points). A service that does not answer is named, not dropped.
    */
   held: Record<string, unknown>;
-  /**
-   * Stated in the payload itself so the recipient is not left guessing: order and
-   * payment history is retained under the FINANCIAL class and is not part of tahap 1.
-   */
+  /** What we hold that this copy leaves out, and why, so the reader is not left guessing. */
   notIncluded: string[];
 }
 
@@ -95,7 +98,7 @@ export interface DataExport {
 const EXPORT_APPROVAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Injectable()
-export class DataSubjectService {
+export class DataSubjectService implements OnApplicationBootstrap {
   private readonly logger = new Logger(DataSubjectService.name);
 
   constructor(
@@ -121,6 +124,26 @@ export class DataSubjectService {
     @Optional() @Inject(PERSONAL_DATA_SOURCES) private readonly sources?: PersonalDataSource[],
   ) {}
 
+  onApplicationBootstrap(): void {
+    void this.checkDeadlines();
+    // Unref'd, so it never holds the process.
+    setInterval(() => void this.checkDeadlines(), 60 * 60_000).unref();
+  }
+
+  /**
+   * F-019: the 3x24 hours were printed on the queue and watched by nobody. While any request has
+   * waited 48, ops/alert-rules.yml ServiceDegraded says so (pdp-deadline), and it clears by itself
+   * within the hour after the queue is answered. Never throws: a failed look must not take auth down.
+   */
+  async checkDeadlines(now: Date = new Date()): Promise<void> {
+    try {
+      const waiting = await this.requests.countOpenBefore(new Date(now.getTime() - DEADLINE_ALERT_MS));
+      reportDegraded('pdp-deadline', waiting > 0);
+    } catch (error) {
+      this.logger.warn(`PDP deadline check failed: ${(error as Error).message}`);
+    }
+  }
+
   /** Raise a request. A second one of the same type while the first is open is refused. */
   async request(
     customerId: string,
@@ -129,6 +152,10 @@ export class DataSubjectService {
   ): Promise<DataSubjectRequestRecord> {
     const open = await this.requests.findOpen(customerId, type);
     if (open) throw new DuplicateDataSubjectRequestError();
+
+    if (type === 'RESTRICT' && (await this.consents.restrictedSince(customerId))) {
+      throw new AlreadyRestrictedError();
+    }
 
     /*
      * The controller already limits this route to CUSTOMER, but a service that trusts its
@@ -231,6 +258,33 @@ export class DataSubjectService {
         metadata: { requestId: id, subject: found.customerId },
       });
       return { request, export: payload };
+    }
+
+    if (found.type === 'RESTRICT') {
+      await this.claimOrThrow(id, staffId);
+      let request: DataSubjectRequestRecord;
+      try {
+        await this.consents.restrict(found.customerId);
+        request = await this.requests.decide({
+          id,
+          status: 'COMPLETED',
+          processedBy: staffId,
+          reason: null,
+          from: 'IN_PROGRESS',
+        });
+      } catch (error) {
+        await this.requests.release(id, staffId);
+        throw error;
+      }
+      await this.audit.record({
+        customerId: staffId,
+        action: PDP_AUDIT.RESTRICTED,
+        success: true,
+        ipAddress: null,
+        userAgent: null,
+        metadata: { requestId: id, subject: found.customerId },
+      });
+      return { request };
     }
 
     /*
@@ -473,6 +527,19 @@ export class DataSubjectService {
     return { deleted: true, employeeAnonymised };
   }
 
+  /** The customer ends their own restriction. Nothing to decide: it only gives them back a choice. */
+  async liftRestriction(customerId: string): Promise<void> {
+    await this.consents.liftRestriction(customerId);
+    await this.audit.record({
+      customerId,
+      action: PDP_AUDIT.RESTRICTION_LIFTED,
+      success: true,
+      ipAddress: null,
+      userAgent: null,
+      metadata: {},
+    });
+  }
+
   /** Refuse with a reason. A refusal without one tells the customer nothing. */
   async reject(id: string, staffId: string, reason: string): Promise<DataSubjectRequestRecord> {
     await this.pendingOrThrow(id);
@@ -583,9 +650,13 @@ export class DataSubjectService {
       held,
       consents,
       notIncluded: [
-        'Riwayat pesanan dan pembayaran (kelas retensi FINANCIAL, disimpan 10 tahun)',
-        'Saldo dan catatan poin loyalty (kewajiban yang masih terutang; catatan bebasnya ' +
-          'dihapus saat penghapusan, dan saldonya terbaca sendiri di aplikasi pelanggan)',
+        'Nomor telepon kurir dan nama kasir pada pesananmu (data pribadi orang lain)',
+        'Catatan keamanan akun (waktu masuk, alamat internet, jenis perangkat); minta lewat ' +
+          'privacy@hydromart-digital.com',
+        'Percakapan WhatsApp dengan layanan pelanggan (disimpan PT Hydromart Kelola Profesional); ' +
+          'minta lewat privacy@hydromart-digital.com',
+        'Keluhan yang kamu kirim lewat menu Bantuan dan balasannya; minta lewat ' +
+          'privacy@hydromart-digital.com',
       ],
     };
   }

@@ -18,6 +18,7 @@ const configStub = {
   forecastModelForDepot: () => 'heuristic',
 } as unknown as ForecastConfigService;
 const noNames = async () => new Map<string, string>();
+const noneRestricted = async () => new Set<string>();
 
 // Depot d-a chose the recency-only baseline; everyone else runs the global heuristic.
 const settings = () =>
@@ -49,7 +50,7 @@ async function seed(service: ForecastService) {
 describe('HQ churn uses each customer’s depot model', () => {
   it('scores a row with its own depot’s model, as the depot list does', async () => {
     const repo = new FakeForecastRepository();
-    const service = new ForecastService(repo, configStub, noNames, settings());
+    const service = new ForecastService(repo, configStub, noNames, settings(), noneRestricted);
     await seed(service);
 
     const hq = await service.churnList({ now: NOW });
@@ -68,7 +69,7 @@ describe('HQ churn uses each customer’s depot model', () => {
 
   it('orders by band before score, since two models score on two scales', async () => {
     const repo = new FakeForecastRepository();
-    const service = new ForecastService(repo, configStub, noNames, settings());
+    const service = new ForecastService(repo, configStub, noNames, settings(), noneRestricted);
     await seed(service);
     const { customers } = await service.churnList({ now: NOW });
     const rank = { LOW: 0, MEDIUM: 1, HIGH: 2 } as const;

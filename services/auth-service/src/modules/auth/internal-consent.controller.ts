@@ -1,11 +1,11 @@
-import { ConflictException, Controller, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, ConflictException, Controller, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AccountService } from '../../application/services/account.service';
 import { ConsentService } from '../../application/services/consent.service';
 import { Public } from '../../common/decorators/public.decorator';
 import { InternalAuthGuard } from '../../common/guards/internal-auth.guard';
 import { Role } from '../../domain/customer/role.enum';
-import { WhatsAppConsentResultDto } from './dto/internal.dto';
+import { LookupCustomerIdsDto, RestrictedCustomersDto, WhatsAppConsentResultDto } from './dto/internal.dto';
 
 /**
  * WhatsApp ordering (plan v3): order-service records the Syarat and Kebijakan Privasi a WhatsApp
@@ -36,5 +36,17 @@ export class InternalConsentController {
       throw new ConflictException('Only a customer account accepts the customer Terms and Privacy.');
     }
     return { recorded: await this.consents.recordWhatsAppAcceptance(id) };
+  }
+
+  /** F-019: asked by every service that makes a list of customers to approach. */
+  @ApiOkResponse({ type: RestrictedCustomersDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('consents/restricted')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Which of these customers restrict processing (internal service auth)' })
+  async restricted(@Body() dto: LookupCustomerIdsDto): Promise<RestrictedCustomersDto> {
+    return { ids: await this.consents.restrictedAmong(dto.ids) };
   }
 }

@@ -96,6 +96,21 @@ export class PdpErasedResponseDto {
   erased!: number;
 }
 
+/** A PDP export's points section: the balance, the ledger, and what the points were spent on. */
+export class PdpLoyaltyExportResponseDto {
+  @ApiProperty({ type: Object, nullable: true, description: 'Null when the person never had points.' })
+  account!: unknown;
+
+  @ApiProperty({ type: [Object] })
+  transactions!: unknown[];
+
+  @ApiProperty({ type: [Object] })
+  redemptions!: unknown[];
+
+  @ApiProperty({ description: 'True when the ledger stopped at its cap; the export then says so.' })
+  truncated!: boolean;
+}
+
 /** Reversing a sale: the order says how much to take back, so no amount is accepted. */
 export class ReverseEarnDto {
   @ApiProperty({ format: 'uuid' })

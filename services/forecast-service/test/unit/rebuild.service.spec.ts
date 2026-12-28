@@ -16,6 +16,7 @@ const settingsStub = () => new SettingsCache({ loadAll: async () => [] });
 
 /** Churn ranking is what these tests are about; names are a decoration on it. */
 const noNames = async () => new Map<string, string>();
+const noneRestricted = async () => new Set<string>();
 
 
 const configStub = { churnWindowDays: 45, forecastModelForDepot: () => 'heuristic' } as unknown as ForecastConfigService;
@@ -59,7 +60,7 @@ describe('RebuildService', () => {
 
   beforeEach(() => {
     repo = new FakeForecastRepository();
-    forecasts = new ForecastService(repo, configStub, noNames, settingsStub());
+    forecasts = new ForecastService(repo, configStub, noNames, settingsStub(), noneRestricted);
     feed = new FakeOrderFeed(orders);
     rebuild = new RebuildService(feed, forecasts);
   });

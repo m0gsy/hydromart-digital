@@ -75,6 +75,7 @@ describe('/register: where the signup came from', () => {
     render(<RegisterPage />, { wrapper: LocaleProvider });
     await userEvent.type(screen.getByLabelText(/nomor|phone/i), '081234567890');
     await userEvent.click(screen.getAllByRole('checkbox')[0]!);
+    await userEvent.click(screen.getAllByRole('checkbox')[1]!);
     await userEvent.click(screen.getByRole('button', { name: /kirim kode verifikasi|send/i }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     return post.mock.calls[0]?.[1] as Record<string, unknown>;
@@ -92,6 +93,8 @@ describe('/register: where the signup came from', () => {
     const body = await send();
     expect(body).not.toHaveProperty('firstSource');
     expect(body).not.toHaveProperty('lastSource');
+    // F-021: the server refuses a registration without it.
+    expect(body).toMatchObject({ ageStatement: true });
   });
 });
 
@@ -108,12 +111,17 @@ describe('/register — the gates on the form', () => {
     const send = screen.getByRole('button', { name: /kirim kode verifikasi|send/i });
     expect(send).toBeDisabled();
 
-    // The consent tick is the first checkbox; the second is the optional marketing opt-in,
-    // which must never be what unlocks the form.
-    await userEvent.click(screen.getAllByRole('checkbox')[1]!);
+    // F-021: two statements are required, the documents and the age, and neither stands in for the other.
+    // The third box is the optional marketing opt-in, which must never be what unlocks the form.
+    const [documents, age, marketing] = screen.getAllByRole('checkbox');
+    await userEvent.click(marketing!);
+    await userEvent.click(documents!);
+    expect(send).toBeDisabled();
+    await userEvent.click(documents!);
+    await userEvent.click(age!);
     expect(send).toBeDisabled();
 
-    await userEvent.click(screen.getAllByRole('checkbox')[0]!);
+    await userEvent.click(documents!);
     expect(send).toBeEnabled();
     expect(post).not.toHaveBeenCalled();
   });
@@ -124,6 +132,7 @@ describe('/register — the gates on the form', () => {
 
     await userEvent.type(screen.getByLabelText(/nomor|phone/i), '081234567890');
     await userEvent.click(screen.getAllByRole('checkbox')[0]!);
+    await userEvent.click(screen.getAllByRole('checkbox')[1]!);
     await userEvent.click(screen.getByRole('button', { name: /kirim kode verifikasi|send/i }));
 
     await waitFor(() => expect(push).toHaveBeenCalled());

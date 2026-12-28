@@ -2358,6 +2358,26 @@ describe('EmployeePrismaRepository retention (M23-21)', () => {
     });
   });
 
+  // F-018: the KTP scan is a file too, and only the end of the window removes it. Deleting one login keeps it.
+  it('lists the filed documents for the retention sweep', async () => {
+    const p = makePrisma();
+    m(p, 'employee').findMany.mockResolvedValue([
+      {
+        photoUrl: null,
+        faceEmbeddings: [],
+        attendance: [],
+        documents: [{ fileKey: 'hr/documents/ktp.jpg' }],
+      },
+    ]);
+    expect(
+      await new EmployeePrismaRepository(p as never).photoValuesFor({ departedBefore: CUTOFF }),
+    ).toEqual(['hr/documents/ktp.jpg']);
+    expect(m(p, 'employee').findMany).toHaveBeenLastCalledWith({
+      where: DEPARTED,
+      select: expect.objectContaining({ documents: { select: { fileKey: true } } }),
+    });
+  });
+
   it('does nothing at all when no record is eligible', async () => {
     const p = makePrisma();
     m(p, 'employee').findMany.mockResolvedValue([]);
@@ -2371,9 +2391,16 @@ describe('EmployeePrismaRepository retention (M23-21)', () => {
     const p = makePrisma();
     m(p, 'employee').findMany.mockResolvedValue([{ id: 'e1' }, { id: 'e2' }]);
 
-    const out = await new EmployeePrismaRepository(p as never).anonymiseRetentionEligible(CUTOFF);
+    const out = await new EmployeePrismaRepository(p as never).anonymiseRetentionEligible(CUTOFF, [
+      'hr/documents/ktp.jpg',
+    ]);
 
     expect(out).toBe(2);
+    // Whoever still has a file in the bucket waits for the next sweep, row and all.
+    expect(m(p, 'employee').findMany).toHaveBeenCalledWith({
+      where: { ...DEPARTED, documents: { none: { fileKey: { in: ['hr/documents/ktp.jpg'] } } } },
+      select: { id: true },
+    });
     expect(p.$transaction).toHaveBeenCalledTimes(1);
     const ids = { employeeId: { in: ['e1', 'e2'] } };
     // HD-6 A7: the month counts are written first and idempotently, before the raw rows go.
@@ -2389,6 +2416,12 @@ describe('EmployeePrismaRepository retention (M23-21)', () => {
     expect(m(p, 'faceEmbedding').deleteMany).toHaveBeenCalledWith({ where: ids });
     expect(m(p, 'attendance').deleteMany).toHaveBeenCalledWith({ where: ids });
     expect(m(p, 'performanceReview').deleteMany).toHaveBeenCalledWith({ where: ids });
+    expect(m(p, 'employeeDocument').deleteMany).toHaveBeenCalledWith({ where: ids });
+    expect(m(p, 'leaveRequest').deleteMany).toHaveBeenCalledWith({ where: ids });
+    expect(m(p, 'loanRequest').updateMany).toHaveBeenCalledWith({
+      where: ids,
+      data: { reason: '-', decisionNote: null },
+    });
     // Payroll, bonuses, deductions and loans are proof that wages were paid: they must
     // survive a tax audit, so the sweep must never touch them.
     expect(m(p, 'payroll').deleteMany).not.toHaveBeenCalled();
@@ -2411,6 +2444,17 @@ describe('EmployeePrismaRepository retention (M23-21)', () => {
         email: null,
         photoUrl: null,
         authSubjectId: null,
+        nik: null,
+        birthDate: null,
+        gender: null,
+        address: null,
+        npwp: null,
+        bpjsKes: null,
+        bpjsTk: null,
+        bankName: null,
+        bankAccount: null,
+        emergencyName: null,
+        emergencyPhone: null,
       },
     });
   });

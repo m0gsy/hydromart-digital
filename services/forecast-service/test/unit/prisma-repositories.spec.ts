@@ -231,6 +231,9 @@ const day = dayToDate(toBusinessDay(at, DAY_TZ));
     });
   });
 
+  // Walk-ins without a number share one id; auth-service refuses it, and it once took the whole list down.
+  const NOT_A_WALK_IN = { not: '00000000-0000-0000-0000-000000000000' };
+
   it('lists customer activity oldest-first, capped at the limit', async () => {
     const lastOrderAt = new Date('2026-01-10T00:00:00Z');
     customerActivity.findMany.mockResolvedValue([
@@ -241,7 +244,7 @@ const day = dayToDate(toBusinessDay(at, DAY_TZ));
       { customerId: 'cust-1', depotId: 'depot-1', lastOrderAt, orderCount: 5, totalSpent: 500000 },
     ]);
     expect(customerActivity.findMany).toHaveBeenCalledWith({
-      where: { depotId: 'depot-1' },
+      where: { depotId: 'depot-1', customerId: NOT_A_WALK_IN },
       orderBy: { lastOrderAt: 'asc' },
       take: 25,
     });
@@ -253,7 +256,7 @@ const day = dayToDate(toBusinessDay(at, DAY_TZ));
     customerActivity.findMany.mockResolvedValue([]);
     await repo.listCustomerActivity({ depotId: 'depot-1', limit: 5, lastOrderSince: since });
     expect(customerActivity.findMany).toHaveBeenLastCalledWith({
-      where: { depotId: 'depot-1', lastOrderAt: { gte: since } },
+      where: { depotId: 'depot-1', lastOrderAt: { gte: since }, customerId: NOT_A_WALK_IN },
       orderBy: { lastOrderAt: 'asc' },
       take: 5,
     });
@@ -263,7 +266,7 @@ const day = dayToDate(toBusinessDay(at, DAY_TZ));
     customerActivity.findMany.mockResolvedValue([]);
     await repo.listCustomerActivity({ limit: 10 });
     expect(customerActivity.findMany).toHaveBeenCalledWith({
-      where: {},
+      where: { customerId: NOT_A_WALK_IN },
       orderBy: { lastOrderAt: 'asc' },
       take: 10,
     });
@@ -278,12 +281,14 @@ const day = dayToDate(toBusinessDay(at, DAY_TZ));
     customerActivity.findMany.mockResolvedValue([]);
     await repo.listCustomerActivity({ depotIds: ['depot-1', 'depot-2'], limit: 10 });
     expect(customerActivity.findMany).toHaveBeenLastCalledWith(
-      expect.objectContaining({ where: { depotId: { in: ['depot-1', 'depot-2'] } } }),
+      expect.objectContaining({
+        where: { depotId: { in: ['depot-1', 'depot-2'] }, customerId: NOT_A_WALK_IN },
+      }),
     );
 
     await repo.listCustomerActivity({ depotIds: [], limit: 10 });
     expect(customerActivity.findMany).toHaveBeenLastCalledWith(
-      expect.objectContaining({ where: { depotId: { in: [] } } }),
+      expect.objectContaining({ where: { depotId: { in: [] }, customerId: NOT_A_WALK_IN } }),
     );
   });
 

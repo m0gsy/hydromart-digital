@@ -388,6 +388,41 @@ export class ConsentNotWithdrawableError extends DomainError {
 }
 
 /**
+ * F-021 (UU PDP Pasal 25): a signup without the age statement. In Indonesian and complete, because a
+ * page loaded before the question existed shows this text as it is.
+ */
+export class AgeStatementRequiredError extends DomainError {
+  readonly code = 'AUTH_AGE_STATEMENT_REQUIRED';
+  readonly status = HTTP.UNPROCESSABLE;
+  constructor() {
+    super(
+      'Centang dulu pernyataan usia atau izin orang tua. Muat ulang halaman ini kalau pernyataannya belum terlihat.',
+    );
+  }
+}
+
+/** F-019: asking for a restriction that is already in force. */
+export class AlreadyRestrictedError extends DomainError {
+  readonly code = 'PDP_ALREADY_RESTRICTED';
+  readonly status = HTTP.CONFLICT;
+  constructor() {
+    super('Pembatasan pemrosesan data untuk akun ini sudah berlaku.');
+  }
+}
+
+/**
+ * Turning promotions on while the use of one's data is limited. The two cannot both be true, and the
+ * account screen would go on saying "no promotions" while they arrived.
+ */
+export class PromotionsWhileRestrictedError extends DomainError {
+  readonly code = 'PDP_PROMOTIONS_WHILE_RESTRICTED';
+  readonly status = HTTP.CONFLICT;
+  constructor() {
+    super('Pemakaian datamu sedang dibatasi, jadi promo tetap mati. Akhiri pembatasannya dulu di Data pribadi saya.');
+  }
+}
+
+/**
  * K1.4: confirm was called with no outstanding phone-change challenge — never requested,
  * already spent, or expired and swept.
  *

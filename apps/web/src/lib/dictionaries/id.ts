@@ -57,6 +57,8 @@ export const id = {
         TERMS: 'Syarat & ketentuan layanan',
         PRIVACY: 'Kebijakan privasi & pemrosesan data',
         MARKETING: 'Promo dan penawaran',
+        AGE_OR_GUARDIAN: 'Pernyataan usia 18 tahun atau izin orang tua/wali',
+        RESTRICTION: 'Pembatasan pemakaian data',
       },
     },
     devices: {
@@ -97,11 +99,18 @@ export const id = {
     },
     privacyData: {
       title: 'Data pribadi saya',
-      body: 'Kamu berhak meminta salinan data yang kami simpan, atau meminta akun dihapus. Setiap permintaan ditinjau kantor pusat dulu, paling lambat 3x24 jam sejak dikirim (UU PDP No. 27/2022).',
+      body: 'Kamu berhak meminta salinan data yang kami simpan, membatasi pemakaiannya, atau meminta akun dihapus. Setiap permintaan ditinjau kantor pusat dulu, paling lambat 3x24 jam sejak dikirim (UU PDP No. 27/2022).',
       deadline: 'Dijawab paling lambat {date}',
       overdue: 'Lewat batas 3x24 jam',
       requestExport: 'Minta salinan data',
       requestDelete: 'Minta hapus akun',
+      requestRestrict: 'Batasi pemakaian data',
+      restrictConfirm:
+        'Setelah disetujui, datamu hanya dipakai untuk melayani pesanan, pembayaran, dan kewajiban hukum. Promo dan telepon tindak lanjut berhenti. Kamu bisa mengakhirinya kapan saja di sini. Lanjutkan?',
+      restricted:
+        'Pemakaian datamu dibatasi sejak {date}. Datamu hanya dipakai untuk melayani pesanan, pembayaran, dan kewajiban hukum: tanpa promo, telepon tindak lanjut, atau penilaian pelanggan.',
+      endRestriction: 'Akhiri pembatasan',
+      restrictionEnded: 'Pembatasan berakhir. Promo tetap mati sampai kamu menyalakannya lagi.',
       deleteConfirm:
         'Akun dan identitasmu dihapus permanen setelah disetujui. Riwayat pembayaran tetap disimpan tanpa identitas karena kewajiban pajak. Lanjutkan?',
       submitted: 'Permintaan terkirim. Kantor pusat akan meninjau.',
@@ -109,7 +118,7 @@ export const id = {
       empty: 'Belum ada permintaan.',
       download: 'Unduh salinan data',
       downloadError: 'Gagal mengunduh salinan data.',
-      type: { EXPORT: 'Salinan data', DELETE: 'Hapus akun' },
+      type: { EXPORT: 'Salinan data', DELETE: 'Hapus akun', RESTRICT: 'Batasi pemakaian data' },
       status: {
         PENDING: 'Menunggu ditinjau',
         IN_PROGRESS: 'Sedang diproses',

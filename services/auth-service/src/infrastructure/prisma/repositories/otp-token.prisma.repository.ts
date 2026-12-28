@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import { OtpPurpose } from '../../../domain/otp/otp-purpose.enum';
 import {
@@ -6,6 +7,7 @@ import {
   OtpIssueOutcome,
   OtpTokenRecord,
   OtpTokenRepository,
+  SignupStatement,
 } from '../../../application/ports/otp-token.repository';
 import { PrismaService } from '../prisma.service';
 import { toDomainOtpPurpose, toPrismaOtpPurpose } from '../mappers';
@@ -28,11 +30,16 @@ interface OtpTokenRow {
   codeHash: string;
   targetPhone: string | null;
   requestIp?: string | null;
+  signupStatement?: Prisma.JsonValue;
   expiresAt: Date;
   attempts: number;
   consumedAt: Date | null;
   createdAt: Date;
 }
+
+/** Left out rather than null: Prisma has two nulls for a JSON column, and the default is the right one. */
+const toJson = (said?: SignupStatement | null) =>
+  (said ?? undefined) as Prisma.InputJsonObject | undefined;
 
 @Injectable()
 export class OtpTokenPrismaRepository implements OtpTokenRepository {
@@ -46,6 +53,7 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
       codeHash: row.codeHash,
       targetPhone: row.targetPhone,
       requestIp: row.requestIp ?? null,
+      signupStatement: (row.signupStatement ?? null) as SignupStatement | null,
       expiresAt: row.expiresAt,
       attempts: row.attempts,
       consumedAt: row.consumedAt,
@@ -61,6 +69,7 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
         codeHash: data.codeHash,
         targetPhone: data.targetPhone ?? null,
         requestIp: data.requestIp ?? null,
+        signupStatement: toJson(data.signupStatement),
         expiresAt: data.expiresAt,
       },
     });
@@ -138,6 +147,7 @@ export class OtpTokenPrismaRepository implements OtpTokenRepository {
           codeHash: data.codeHash,
           targetPhone: data.targetPhone ?? null,
           requestIp: data.requestIp ?? null,
+          signupStatement: toJson(data.signupStatement),
           expiresAt: data.expiresAt,
         },
       });

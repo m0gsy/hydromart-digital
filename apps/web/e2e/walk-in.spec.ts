@@ -180,7 +180,16 @@ test('records a cash sale at the counter and prints a receipt', async ({ page, c
   if (await empties.isVisible().catch(() => false)) await empties.fill('0');
   await page.getByLabel(/Uang tunai diterima/i).fill(String(total + 50_000));
 
-  // printReceipt opens a print window; capture it so the popup does not block the run.
+  // printReceipt opens a print window; capture it so the popup does not block the run, and note that it
+  // asked for the print dialog: the page's policy refuses a script inside the receipt (F-025).
+  await page.evaluate(() => {
+    const open = window.open.bind(window);
+    window.open = (...args) => {
+      const w = open(...args);
+      if (w) w.print = () => void (w.document.documentElement.dataset.printed = 'yes');
+      return w;
+    };
+  });
   const popup = context.waitForEvent('page').catch(() => null);
   const salePost = page.waitForResponse(
     (r) => r.url().includes('/orders/api/v1/orders/walk-in') && r.request().method() === 'POST',
@@ -267,6 +276,7 @@ test('records a cash sale at the counter and prints a receipt', async ({ page, c
   await expect(receipt!.getByText(/Tunai/)).toHaveCount(2, { timeout: 10_000 });
   await expect(receipt!.getByText(/CASH/)).toHaveCount(0);
   await expect(receipt!.getByText(/Kembali/)).toBeVisible();
+  await expect(receipt!.locator('html')).toHaveAttribute('data-printed', 'yes');
   await receipt!.close();
 
   // Undo the sale, then close on the float alone. This is the whole reversal proved by its

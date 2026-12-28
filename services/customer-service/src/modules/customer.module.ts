@@ -13,6 +13,7 @@ import { PaymentMethodService } from '../application/services/payment-method.ser
 import { ProfileService } from '../application/services/profile.service';
 import { DepotCrmService } from '../application/services/depot-crm.service';
 import { FavoriteService } from '../application/services/favorite.service';
+import { ResellerPhotoRetentionService } from '../application/services/reseller-photo-retention.service';
 import { ResellerService } from '../application/services/reseller.service';
 import { CustomerImportService } from '../application/services/customer-import.service';
 import { B2bProspectIntakeService } from '../application/services/b2b-prospect-intake.service';
@@ -65,6 +66,7 @@ const providers: Provider[] = [
   DepotCrmService,
   FavoriteService,
   ResellerService,
+  ResellerPhotoRetentionService,
   CustomerImportService,
   B2bProspectService,
   B2bProspectIntakeService,

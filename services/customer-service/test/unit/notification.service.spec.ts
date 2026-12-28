@@ -19,11 +19,42 @@ class InMemoryNotificationPreferenceRepository implements NotificationPreference
 describe('NotificationService', () => {
   let repo: InMemoryNotificationPreferenceRepository;
   let service: NotificationService;
+  let restricted: Set<string>;
+  let asked: number;
   const CUST = 'cust-1';
 
   beforeEach(() => {
     repo = new InMemoryNotificationPreferenceRepository();
-    service = new NotificationService(repo);
+    restricted = new Set();
+    asked = 0;
+    service = new NotificationService(repo, {
+      restrictedAmong: async () => {
+        asked += 1;
+        return restricted;
+      },
+    });
+  });
+
+  // F-019: "no promotions" on the account screen has to stay true for as long as it is shown.
+  it('refuses promotions while the customer limits the use of their data, and nothing else', async () => {
+    await service.update(CUST, { categories: { marketing: false } });
+    restricted = new Set([CUST]);
+
+    await expect(service.updateOwn(CUST, { categories: { marketing: true } })).rejects.toMatchObject({
+      code: 'PDP_PROMOTIONS_WHILE_RESTRICTED',
+      status: 409,
+    });
+    expect((await service.get(CUST)).categories.marketing).toBe(false);
+
+    asked = 0;
+    expect(await service.updateOwn(CUST, { push: false })).toMatchObject({ push: false });
+    expect(await service.updateOwn(CUST, { categories: { marketing: false } })).toBeDefined();
+    expect(asked).toBe(0);
+
+    restricted = new Set();
+    expect(await service.updateOwn(CUST, { categories: { marketing: true } })).toMatchObject({
+      categories: { marketing: true },
+    });
   });
 
   it('defaults to all-channels-on for a customer with no stored prefs', async () => {

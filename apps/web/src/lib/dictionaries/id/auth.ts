@@ -31,6 +31,10 @@ export const auth = {
     error: 'Tidak bisa memulai proses masuk.',
     noAccount: 'Belum punya akun?',
     registerCta: 'Daftar sekarang',
+    // F-021: recorded as said when a new number continues (LoginDto.signupNotice). Changing what it
+    // states changes what the consent ledger claims.
+    noticePre:
+      'Nomor yang belum terdaftar langsung dibuatkan akun. Dengan melanjutkan, kamu menyatakan berusia 18 tahun atau lebih, atau sudah mendapat izin orang tua atau wali, dan menyetujui ',
   },
   register: {
     referralLabel: 'Kode referral (opsional)',
@@ -44,14 +48,15 @@ export const auth = {
     emailLabel: 'Email',
     emailHint: 'Opsional',
     submit: 'Kirim kode verifikasi',
-    terms: 'Dengan mendaftar, kamu menyetujui Ketentuan Layanan dan Kebijakan Privasi Hydromart.',
     consentPre: 'Saya menyetujui ',
     consentPrivacy: 'Kebijakan Privasi',
     consentMid: ' dan ',
     consentTerms: 'Ketentuan Layanan',
     consentPost: ' Hydromart.',
+    ageStatement:
+      'Saya berusia 18 tahun atau lebih, atau sudah mendapat izin orang tua atau wali.',
     marketingOptIn: 'Saya bersedia menerima info promo dan penawaran (opsional).',
-    consentError: 'Kamu harus menyetujui Kebijakan Privasi untuk mendaftar.',
+    consentError: 'Centang persetujuan dan pernyataan usia dulu untuk mendaftar.',
     error: 'Tidak bisa memulai pendaftaran.',
     haveAccount: 'Sudah punya akun?',
     loginCta: 'Masuk',

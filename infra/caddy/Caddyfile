@@ -28,15 +28,14 @@ www.{$WEB_DOMAIN} {
 
 {$WEB_DOMAIN} {
 	import hsts
-	# script-src keeps 'unsafe-inline': Next's bootstrap and its per-route inline
-	# hydration payload are inline scripts with no nonce, and nonces would need a
-	# middleware pass on every request. The valuable directives here are the ones
-	# that are strict — frame-ancestors, object-src, base-uri, form-action — which
-	# is what stops clickjacking, plugin injection and form exfiltration.
+	# F-025: every page brings its own policy, written by the web build (apps/web/scripts/csp.mjs), which
+	# names each inline script by hash. This is the one for an answer without (`?` sets it only then): the
+	# build's own files, and a rolled-back image from before that script, which is why it still says
+	# 'unsafe-inline'. `node scripts/check-web-csp.mjs --url https://<web>` shows which one a page sends.
 	# img-src allows any https origin because product photos, avatars and proof-of-
 	# delivery come from object storage whose host is deployment-specific; blob:/data:
 	# are the camera capture and the QR/canvas renders.
-	header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://{$API_DOMAIN} {$SENTRY_INGEST_ORIGIN:https://*.ingest.sentry.io}; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+	header ?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://{$API_DOMAIN} {$SENTRY_INGEST_ORIGIN:https://*.ingest.sentry.io}; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 	encode zstd gzip
 	reverse_proxy web:3000
 }

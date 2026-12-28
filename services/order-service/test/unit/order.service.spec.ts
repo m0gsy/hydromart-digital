@@ -203,6 +203,31 @@ describe('OrderService', () => {
     return p.id;
   };
 
+  // F-019: a copy of one's own orders: what, where to, how much. Nobody else's data in it.
+  it('exports one person’s orders without the courier or the cashier, and says when it was cut', async () => {
+    await addToCart(20_000, 2);
+    const placed = await service.checkout(customer, { deliveryAddress: address, voucherCode: null });
+    const row = orders.rows.find((r) => r.id === placed.id)!;
+    Object.assign(row, { driverPhone: '+628999', cashierId: 'cashier-1' });
+    orders.rows.push({ ...row, id: randomUUID(), customerId: randomUUID() });
+
+    const out = await service.exportPerson(customer);
+
+    expect(out.truncated).toBe(false);
+    expect(out.items).toHaveLength(1);
+    expect(out.items[0]).toMatchObject({
+      orderNumber: row.orderNumber,
+      total: row.total,
+      addressLine: row.addressLine,
+      placedAt: row.createdAt,
+      items: [{ quantity: 2, unitPrice: 20_000 }],
+    });
+    expect(JSON.stringify(out)).not.toMatch(/628999|cashier-1/);
+
+    jest.spyOn(orders, 'search').mockResolvedValueOnce({ items: [row], total: 1001, nextCursor: null });
+    await expect(service.exportPerson(customer)).resolves.toMatchObject({ truncated: true });
+  });
+
   /*
    * K2.3 — a cancelled order gives the money back, instead of a sentence saying it will.
    *

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 
-import { ConsentNotWithdrawableError } from '../../domain/errors/auth.errors';
+import { ConsentNotWithdrawableError, PromotionsWhileRestrictedError } from '../../domain/errors/auth.errors';
 import {
   CONSENT_PURPOSES,
   ConsentPurpose,
@@ -11,6 +11,7 @@ import {
 } from '../../domain/data-subject/consent';
 import { ConsentLagPage, ConsentLagReader, ConsentRepository } from '../ports/consent.repository';
 import { CustomerDataPort } from '../ports/customer-data.port';
+import { SignupStatement } from '../ports/otp-token.repository';
 import { AUTH_TOKENS } from '../tokens';
 
 /**
@@ -57,8 +58,11 @@ import { AUTH_TOKENS } from '../tokens';
  * 2026-12-23: the privacy policy now has a "WhatsApp" section: the customer service number 0811-151-921 is
  * run by PT Hydromart Kelola Profesional as the controller of its conversations and notifications, what is
  * kept and for how long; and it names Meta (WhatsApp Business Platform), which delivers those messages.
+ *
+ * 2026-12-29: the Terms ask for an age of 18 or a parent's or guardian's permission (F-021); the privacy
+ * policy says the same, names the right to limit processing, and has sections for agents and for staff.
  */
-export const CONSENT_DOCUMENT_VERSION = '2026-12-23';
+export const CONSENT_DOCUMENT_VERSION = '2026-12-29';
 
 export interface ConsentStateEntry {
   purpose: ConsentPurpose;
@@ -123,27 +127,74 @@ export class ConsentService {
     private readonly customerData?: CustomerDataPort,
   ) {}
 
-  /** Registration: the signup checkbox becomes real rows instead of a remembered click. */
-  async recordRegistrationConsent(customerId: string, marketing = false): Promise<void> {
-    const entries = MANDATORY_PURPOSES.map((purpose) => ({
-      customerId,
-      purpose,
-      granted: true,
-      documentVersion: CONSENT_DOCUMENT_VERSION,
-      source: 'registration',
-    }));
+  /**
+   * Registration: the signup checkboxes become real rows instead of a remembered click. Called once per
+   * account, when the code of the request that said it is typed in.
+   */
+  async recordRegistrationConsent(
+    customerId: string,
+    { marketing, ageStatement, source }: SignupStatement,
+  ): Promise<void> {
     // Only record MARKETING when it was actually offered and ticked. Writing `false`
-    // for an unasked question would turn "never asked" into "refused".
-    if (marketing) {
-      entries.push({
+    // for an unasked question would turn "never asked" into "refused". The age statement is the
+    // same: an app from before the question (F-021) did not ask it.
+    const said: ConsentPurpose[] = [
+      ...MANDATORY_PURPOSES,
+      ...(ageStatement ? (['AGE_OR_GUARDIAN'] as const) : []),
+      ...(marketing ? (['MARKETING'] as const) : []),
+    ];
+    await this.consents.recordMany(
+      said.map((purpose) => ({
         customerId,
-        purpose: 'MARKETING' as ConsentPurpose,
+        purpose,
         granted: true,
         documentVersion: CONSENT_DOCUMENT_VERSION,
-        source: 'registration',
-      });
-    }
-    await this.consents.recordMany(entries);
+        source,
+      })),
+    );
+  }
+
+  /**
+   * F-019 (UU PDP Pasal 11): from here on the account is served and nothing else. Promotions stop
+   * through the switch that already stops them; the lists staff work from ask `restrictedAmong`.
+   *
+   * The switch first, and allowed to throw, for the reason `set` gives: a restriction that did not
+   * take effect must not be on record as one that did.
+   */
+  async restrict(customerId: string): Promise<void> {
+    if (this.customerData) await this.customerData.setMarketingAllowed(customerId, false);
+    await this.consents.recordMany(
+      (['RESTRICTION', 'MARKETING'] as const).map((purpose) => ({
+        customerId,
+        purpose,
+        granted: purpose === 'RESTRICTION',
+        documentVersion: CONSENT_DOCUMENT_VERSION,
+        source: 'data-request',
+      })),
+    );
+  }
+
+  /** The customer ends it themselves. Promotions stay off until they turn them on again. */
+  async liftRestriction(customerId: string): Promise<void> {
+    if (!(await this.restrictedSince(customerId))) return;
+    await this.consents.record({
+      customerId,
+      purpose: 'RESTRICTION',
+      granted: false,
+      documentVersion: CONSENT_DOCUMENT_VERSION,
+      source: 'account-settings',
+    });
+  }
+
+  /** When the restriction in force began, or null when there is none. */
+  async restrictedSince(customerId: string): Promise<Date | null> {
+    const restriction: ConsentPurpose = 'RESTRICTION';
+    const row = currentConsents(await this.consents.listForCustomer(customerId)).get(restriction);
+    return row?.granted ? row.recordedAt : null;
+  }
+
+  restrictedAmong(customerIds: string[]): Promise<string[]> {
+    return this.consents.restrictedAmong(customerIds);
   }
 
   /**
@@ -221,6 +272,9 @@ export class ConsentService {
   ): Promise<ConsentRecord> {
     if (!granted && !isWithdrawable(purpose)) {
       throw new ConsentNotWithdrawableError(purpose);
+    }
+    if (purpose === 'MARKETING' && granted && (await this.restrictedSince(customerId))) {
+      throw new PromotionsWhileRestrictedError();
     }
     /*
      * CA-3-48 — the switch that records the decision, and the switch that acts on it, were

@@ -17,7 +17,7 @@ import { AuthConfigService } from '../../config/auth-config.service';
 import { ClockPort } from '../ports/clock.port';
 import { CryptoPort } from '../ports/crypto.port';
 import { OtpDeliveryPort } from '../ports/otp-delivery.port';
-import { OtpTokenRepository } from '../ports/otp-token.repository';
+import { OtpTokenRepository, SignupStatement } from '../ports/otp-token.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult } from '../results';
 
@@ -59,12 +59,17 @@ export class OtpService {
    * the confirm step has to read the destination back from the challenge; asking the
    * client for it again would let a code delivered to one number move the account onto
    * another.
+   *
+   * F-021: `signupStatement` is what the request said while signing up, handed back by `verify` once
+   * the code is typed in. Left out (a resend, which asks nothing), the statement of the code this one
+   * replaces carries over; null says the request made none.
    */
   async issue(
     customer: Customer,
     purpose: OtpPurpose,
     deliverTo?: string,
     requestIp: string | null = null,
+    signupStatement?: SignupStatement | null,
   ): Promise<OtpChallengeResult> {
     const policy = this.config.otpPolicy;
     const now = this.clock.now();
@@ -110,6 +115,7 @@ export class OtpService {
         expiresAt,
         targetPhone: deliverTo ?? null,
         requestIp: requestIp?.slice(0, 64) || null,
+        signupStatement: signupStatement === undefined ? existing?.signupStatement : signupStatement,
       },
       policy.resendCooldownSeconds,
       now,
@@ -198,9 +204,14 @@ export class OtpService {
 
   /**
    * Verify a submitted code against the active challenge. Consumes the challenge on
-   * success; increments the attempt counter and throws on failure.
+   * success; increments the attempt counter and throws on failure. Answers what the request that
+   * sent this code said while signing up, if anything.
    */
-  async verify(customer: Customer, purpose: OtpPurpose, code: string): Promise<void> {
+  async verify(
+    customer: Customer,
+    purpose: OtpPurpose,
+    code: string,
+  ): Promise<SignupStatement | null> {
     const policy = this.config.otpPolicy;
     const now = this.clock.now();
 
@@ -231,6 +242,7 @@ export class OtpService {
     if (!(await this.otpTokens.markConsumed(record.id, now))) {
       throw new OtpInvalidError();
     }
+    return record.signupStatement ?? null;
   }
 
   /**

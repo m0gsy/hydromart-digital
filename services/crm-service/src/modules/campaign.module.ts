@@ -2,7 +2,13 @@ import { Module, Provider } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 
-import { AUDIT_MUTATION_SINK, JwtAuthGuard, RolesGuard, DepotScopeGuard } from '@hydromart/platform';
+import {
+  AUDIT_MUTATION_SINK,
+  JwtAuthGuard,
+  RolesGuard,
+  DepotScopeGuard,
+  httpRestrictedCustomers,
+} from '@hydromart/platform';
 
 import { CrmConfigService } from '../config/crm-config.service';
 import { CRM_TOKENS } from '../application/tokens';
@@ -151,6 +157,15 @@ const providers: Provider[] = [
   { provide: CRM_TOKENS.VoucherOffer, useClass: VoucherOfferHttpAdapter },
   { provide: CRM_TOKENS.WhatsappMarketingDelivery, useClass: WhatsappMarketingDelivery },
   { provide: CRM_TOKENS.WhatsappEnqueue, useExisting: WhatsappService },
+  {
+    provide: CRM_TOKENS.RestrictedCustomers,
+    inject: [CrmConfigService],
+    useFactory: (config: CrmConfigService) =>
+      httpRestrictedCustomers({
+        authServiceUrl: config.authServiceUrl,
+        internalKey: config.internalServiceKey,
+      }),
+  },
   { provide: CRM_TOKENS.WhatsappSender, useClass: MetaWhatsappSenderAdapter },
   { provide: CRM_TOKENS.WaConsentRepository, useClass: WaConsentPrismaRepository },
   { provide: CRM_TOKENS.WaMessageRepository, useClass: WaMessagePrismaRepository },

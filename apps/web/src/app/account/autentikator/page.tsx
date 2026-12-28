@@ -7,6 +7,7 @@ import { ArrowLeft } from '@phosphor-icons/react';
 import { RequireAuth } from '@/components/require-auth';
 import { useToast } from '@/components/toast';
 import { Button, Card, ErrorState, Field, Input, Skeleton } from '@/components/ui';
+import { copySecret } from '@/lib/copy-secret';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { authenticator as copyEN } from '@/lib/dictionaries/en/authenticator';
@@ -115,7 +116,7 @@ function Authenticator() {
 
   async function copyCodes() {
     try {
-      await navigator.clipboard.writeText((codes ?? []).join('\n'));
+      await copySecret((codes ?? []).join('\n'));
       toast(copy.copied, 'success');
     } catch {
       toast(copy.copyError, 'error');

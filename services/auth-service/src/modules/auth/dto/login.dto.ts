@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 import { SESSION_DROP_REASONS, SessionDropReason } from '../../../domain/session-drop';
 import { SOURCE_CODE_PATTERN } from './register.dto';
@@ -41,6 +41,14 @@ export class LoginDto {
   @IsString()
   @Matches(SOURCE_CODE_PATTERN, { message: 'lastSource bukan kode sumber yang sah.' })
   lastSource?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'True when the screen said that a new number gets an account, and that continuing accepts the Terms and the Privacy Policy and states "18 or older, or allowed by a parent or guardian". Recorded only when this signs a new number up.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  signupNotice?: boolean;
 
   @ApiPropertyOptional({
     enum: SESSION_DROP_REASONS,

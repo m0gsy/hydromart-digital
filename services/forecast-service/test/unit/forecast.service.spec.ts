@@ -1,4 +1,4 @@
-import { SettingsCache } from '@hydromart/platform';
+import { SettingsCache, RestrictedCustomers } from '@hydromart/platform';
 import { ForecastService } from '../../src/application/services/forecast.service';
 import { FakeForecastRepository } from '../support/fakes';
 import { IngestCommand } from '../../src/application/ports/forecast.repository';
@@ -14,6 +14,7 @@ const settingsStub = () => new SettingsCache({ loadAll: async () => [] });
 
 /** Churn ranking is what these tests are about; names are a decoration on it. */
 const noNames = async () => new Map<string, string>();
+const noneRestricted = async () => new Set<string>();
 
 
 // FCS-01: history ends YESTERDAY, so "now" is the day after the orders.
@@ -40,7 +41,7 @@ describe('ForecastService', () => {
 
   beforeEach(() => {
     repo = new FakeForecastRepository();
-    service = new ForecastService(repo, configStub, noNames, settingsStub());
+    service = new ForecastService(repo, configStub, noNames, settingsStub(), noneRestricted);
   });
 
   it('ingest sums QUANTITY (not order count) into daily demand', async () => {
@@ -199,7 +200,7 @@ describe('ForecastService', () => {
 
   it('churnList folds Monetary in: a high-spend customer bands lower than a low-spend one at the same recency', async () => {
     const monConfig = { churnWindowDays: 30, churnMonetaryRef: 500_000, forecastModelForDepot: () => 'heuristic' } as unknown as ForecastConfigService;
-    const monService = new ForecastService(repo, monConfig, noNames, settingsStub());
+    const monService = new ForecastService(repo, monConfig, noNames, settingsStub(), noneRestricted);
     const lapsed = new Date('2026-06-11T12:00:00Z'); // 30 days before NOW → recency 1
     await monService.ingest(makeIngest({ orderId: 'lo', customerId: 'low', at: lapsed, total: 10_000 }));
     await monService.ingest(makeIngest({ orderId: 'hi', customerId: 'high', at: lapsed, total: 500_000 }));
@@ -261,6 +262,7 @@ describe('ForecastService', () => {
         return new Map([['stale', 'Budi']]);
       },
       settingsStub(),
+      noneRestricted,
     );
     await named.ingest(makeIngest({ orderId: 'o1', customerId: 'stale', at: new Date('2026-05-01T00:00:00Z') }));
     await named.ingest(makeIngest({ orderId: 'o2', customerId: 'recent', at: new Date('2026-07-10T00:00:00Z') }));
@@ -279,6 +281,21 @@ describe('ForecastService', () => {
     const { customers } = await service.churnList({ now: NOW });
 
     expect(customers[0].customerName).toBeNull();
+  });
+
+  // F-019: served, but on no list made to approach them. An unanswered question empties no list
+  // quietly: it fails.
+  it('churnList leaves out a customer who restricts processing, and fails when nobody can say', async () => {
+    const asking = (restricted: RestrictedCustomers) =>
+      new ForecastService(repo, configStub, noNames, settingsStub(), restricted);
+    await service.ingest(makeIngest({ orderId: 'o1', customerId: 'stale', at: new Date('2026-05-01T00:00:00Z') }));
+    await service.ingest(makeIngest({ orderId: 'o2', customerId: 'limited', at: new Date('2026-05-01T00:00:00Z') }));
+
+    const { customers } = await asking(async () => new Set(['limited'])).churnList({ now: NOW });
+    expect(customers.map((c) => c.customerId)).toEqual(['stale']);
+    await expect(
+      asking(async () => Promise.reject(new Error('auth down'))).churnList({ now: NOW }),
+    ).rejects.toThrow('auth down');
   });
 
   it('churnList empty state → no customers, no throw', async () => {

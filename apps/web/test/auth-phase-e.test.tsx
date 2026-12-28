@@ -213,6 +213,9 @@ describe('E8 · one door, whichever one you knocked on', () => {
     await userEvent.click(screen.getByRole('button', { name: /Kirim kode/i }));
 
     await waitFor(() => expect(push).toHaveBeenCalled());
+    // F-021: this door signs a new number up too, so what it agrees to is on the page and in the request.
+    expect(screen.getByText(/berusia 18 tahun atau lebih/i)).toBeTruthy();
+    expect(post.mock.calls[0]![1]).toMatchObject({ signupNotice: true });
     expect(push.mock.calls[0]![0]).toContain('/register?');
     expect(push.mock.calls[0]![0]).toContain('phone=081234567890');
   });
@@ -226,6 +229,7 @@ describe('E8 · one door, whichever one you knocked on', () => {
 
     await userEvent.type(screen.getByLabelText(/Nomor telepon/i), '081234567890');
     await userEvent.click(screen.getByLabelText(/Kebijakan Privasi/i));
+    await userEvent.click(screen.getByLabelText(/18 tahun/i));
     await userEvent.click(screen.getByRole('button', { name: /Kirim kode verifikasi/i }));
 
     await waitFor(() => expect(push).toHaveBeenCalled());

@@ -428,14 +428,25 @@ export class DepotCrmService {
       if (s.orderCount > 1) repeat++;
       if (needsFollowUp(s, now, t)) followUps.push(this.toFollowUp(s, now));
     }
+    // F-019: somebody who asked us to limit processing is served, not called.
+    const restricted = await this.identity.restrictedAmong(followUps.map((f) => f.customerId));
     // Longest-silent first — who to call today. Both sides are non-null here: only rows
     // that passed needsFollowUp are in this list, and that requires a last order.
     followUps.sort((a, b) => b.daysSinceLastOrder - a.daysSinceLastOrder);
     return {
       counts,
       repeatRatePct: counts.total > 0 ? Math.round((repeat / counts.total) * 100) : 0,
-      followUps,
+      followUps: followUps.filter((f) => !restricted.has(f.customerId)),
     };
+  }
+
+  /** The card is for serving them and still opens; only the reason to approach them is withheld. */
+  private async bandUnlessRestricted(churn: ChurnRiskPort, customerId: string) {
+    const open = await this.identity.restrictedAmong([customerId]).then(
+      (restricted) => restricted.size === 0,
+      () => false,
+    );
+    return open ? churn.bandFor(customerId) : null;
   }
 
   /**
@@ -506,7 +517,7 @@ export class DepotCrmService {
       this.depotProfile ? this.depotProfile.subscriberIds(depotId) : Promise.resolve(null),
       // S2. Where the depot is, so each saved address can be judged against its radius.
       this.depotProfile ? this.depotProfile.geo(depotId) : Promise.resolve(null),
-      this.churn ? this.churn.bandFor(customerId) : Promise.resolve(null),
+      this.churn ? this.bandUnlessRestricted(this.churn, customerId) : Promise.resolve(null),
     ]);
     const primary = addressRecords.find((a) => a.isPrimary) ?? addressRecords[0] ?? null;
     const account = identities.get(customerId);

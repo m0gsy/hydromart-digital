@@ -228,14 +228,14 @@ export class EmployeeService {
    * in the bucket is not erasure. Deleted after the rows, one by one: a bucket that refuses
    * one must not stop the rest, and the key is logged so the leftover is findable.
    */
-  private async removePhotos(values: string[]): Promise<number> {
-    if (!this.storage) return 0;
-    let failed = 0;
+  private async removePhotos(values: string[]): Promise<string[]> {
+    if (!this.storage) return [];
+    const failed: string[] = [];
     for (const key of new Set(values.map(hrStorageKey).filter((k): k is string => !!k))) {
       try {
         await this.storage.remove(key);
       } catch (error) {
-        failed += 1;
+        failed.push(key);
         this.logger.error(`HR photo ${key} left behind: ${(error as Error).message}`);
       }
     }
@@ -256,12 +256,13 @@ export class EmployeeService {
    * Retention enforcement. Departed records lose their identity and their non-financial
    * detail; payroll keeps its numbers without an owner, because it is proof that wages
    * were paid. Same shape as the customer decision in item 13 — one pattern, not two.
+   *
+   * Files first here: an ID card scan the bucket would not delete keeps its owner whole for the next
+   * sweep, because the row is the only thing that still knows where the file is.
    */
   async retentionAnonymise(cutoff: Date): Promise<{ deleted: number }> {
-    const photos = await this.repo.photoValuesFor({ departedBefore: cutoff });
-    const deleted = await this.repo.anonymiseRetentionEligible(cutoff);
-    await this.removePhotos(photos);
-    return { deleted };
+    const left = await this.removePhotos(await this.repo.photoValuesFor({ departedBefore: cutoff }));
+    return { deleted: await this.repo.anonymiseRetentionEligible(cutoff, left) };
   }
 
   /**
@@ -275,7 +276,7 @@ export class EmployeeService {
     // One person, one request: a photo that could not be deleted makes the erasure fail,
     // so auth-service reports it FAILED instead of COMPLETED. The rows are already scrubbed
     // and the call is idempotent; the log names the key to delete by hand.
-    if ((await this.removePhotos(photos)) > 0) {
+    if ((await this.removePhotos(photos)).length > 0) {
       throw new ServiceUnavailableException('Foto karyawan belum bisa dihapus dari penyimpanan.');
     }
     return { anonymised };

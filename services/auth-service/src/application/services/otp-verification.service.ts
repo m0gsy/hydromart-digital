@@ -7,9 +7,11 @@ import { PhoneNumber } from '../../domain/value-objects/phone-number';
 import { ClockPort } from '../ports/clock.port';
 import { CustomerNotificationPort } from '../ports/customer-notification.port';
 import { CustomerRepository } from '../ports/customer.repository';
+import { SignupStatement } from '../ports/otp-token.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult, RequestContext, SessionResult } from '../results';
 import { AuditAction, AuditService } from './audit.service';
+import { ConsentService } from './consent.service';
 import { OtpService, accountOtpPurpose } from './otp.service';
 import { SessionService } from './session.service';
 
@@ -40,6 +42,7 @@ export class OtpVerificationService {
     private readonly otp: OtpService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly consents: ConsentService,
   ) {}
 
   async verify(command: VerifyOtpCommand): Promise<SessionResult> {
@@ -61,8 +64,9 @@ export class OtpVerificationService {
     // The account decides which of the two codes it was sent, not the caller (F-022): the answers of
     // login, register and resend no longer say which one that is.
     const purpose = accountOtpPurpose(customer);
+    let said: SignupStatement | null;
     try {
-      await this.otp.verify(customer, purpose, command.code);
+      said = await this.otp.verify(customer, purpose, command.code);
     } catch (error) {
       await this.audit.record({
         customerId: customer.id,
@@ -82,6 +86,8 @@ export class OtpVerificationService {
     }
     customer.ensureCanAuthenticate();
     customer.recordLogin(now);
+    // Before the account opens, so a write that fails leaves it pending and the person can try again.
+    if (isRegistration && said) await this.consents.recordRegistrationConsent(customer.id, said);
     const saved = await this.customers.save(customer);
 
     // Welcome the new customer. Fail-open: the adapter never throws, but guard the

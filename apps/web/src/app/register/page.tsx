@@ -41,6 +41,7 @@ function RegisterForm() {
   // on /verify once the new account is signed in.
   const [referral, setReferral] = useState('');
   const [agreed, setAgreed] = useState(false);
+  const [ofAge, setOfAge] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [marketing, setMarketing] = useState(false);
@@ -53,7 +54,7 @@ function RegisterForm() {
     // UU PDP: explicit, recorded consent. Gate submit on it. Since tahap 2 the tick is
     // written to the consent ledger, so it is evidence rather than an inference from
     // createdAt.
-    if (!agreed) {
+    if (!agreed || !ofAge) {
       setError(t('auth.register.consentError'));
       return;
     }
@@ -64,6 +65,8 @@ function RegisterForm() {
         phone: form.phone,
         fullName: form.fullName || undefined,
         email: form.email || undefined,
+        // F-021: the server refuses a signup without it.
+        ageStatement: true,
         // Only sent when ticked — an unticked box means "never agreed", and sending
         // false would record a refusal the customer never actually expressed.
         marketingConsent: marketing || undefined,
@@ -256,6 +259,18 @@ function RegisterForm() {
           </span>
         </label>
 
+        {/* F-021 (UU PDP Pasal 25) — required to submit, a tick of its own: agreeing to a document
+            does not say how old the reader is. */}
+        <label className="flex items-start gap-2.5 text-[12.5px] leading-relaxed text-muted">
+          <input
+            type="checkbox"
+            checked={ofAge}
+            onChange={(e) => setOfAge(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600"
+          />
+          <span>{t('auth.register.ageStatement')}</span>
+        </label>
+
         {/* Optional marketing opt-in (UU PDP tahap 2). Never pre-ticked: a pre-ticked box
             is not consent, and the ledger would record it as though it were. */}
         <label className="flex items-start gap-2.5 text-[12.5px] leading-relaxed text-muted">
@@ -277,7 +292,7 @@ function RegisterForm() {
         <Button
           type="submit"
           loading={loading}
-          disabled={!agreed}
+          disabled={!agreed || !ofAge}
           className="mt-1 h-[52px] w-full rounded-[14px] text-[15px] font-extrabold"
         >
           {t('auth.register.submit')}

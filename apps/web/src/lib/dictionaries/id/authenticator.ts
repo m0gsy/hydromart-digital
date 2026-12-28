@@ -32,9 +32,9 @@ export const authenticator = {
   failed: 'Pemasangan gagal. Coba lagi.',
   codesTitle: 'Simpan kode pemulihan ini sekarang',
   codesBody:
-    'Hanya ditampilkan sekali. Tiap kode bisa dipakai satu kali saat ponselmu tidak ada. Simpan di tempat aman, bukan di ponsel yang sama.',
+    'Hanya ditampilkan sekali. Tiap kode bisa dipakai satu kali saat ponselmu tidak ada. Cetak atau tulis di kertas dan simpan di tempat aman, bukan di ponsel yang sama.',
   copy: 'Salin semua',
-  copied: 'Kode pemulihan disalin.',
+  copied: 'Kode pemulihan disalin. Salinannya dihapus dari papan klip dalam 60 detik.',
   copyError: 'Tidak bisa menyalin. Catat kodenya secara manual.',
   done: 'Sudah saya simpan',
 };

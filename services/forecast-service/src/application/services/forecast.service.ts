@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { AccountNameResolver } from '@hydromart/platform';
+import { AccountNameResolver, RestrictedCustomers } from '@hydromart/platform';
 
 import { denseDailySeries, toBusinessDay } from '../../domain/series';
 import { DemandModel, resolveModel } from '../../domain/models';
@@ -99,6 +99,7 @@ export class ForecastService {
     // PR-J: which model a depot's forecast runs through is a SETTING, not an env var —
     // so turning a candidate on for one depot and off again is a click, not a deploy.
     private readonly settings: SettingsCache,
+    @Inject(FORECAST_TOKENS.RestrictedCustomers) private readonly restrictedAmong: RestrictedCustomers,
   ) {}
 
   async ingest(cmd: IngestCommand): Promise<void> {
@@ -323,7 +324,10 @@ export class ForecastService {
       return model;
     };
 
+    // F-019: a customer who asked us to limit processing is not scored for a call sheet.
+    const restricted = await this.restrictedAmong(rows.map((r) => r.customerId));
     const customers = rows
+      .filter((r) => !restricted.has(r.customerId))
       .map((r) => {
         const churnModel = modelOf(r.depotId ?? null);
         const risk = churnModel.score(

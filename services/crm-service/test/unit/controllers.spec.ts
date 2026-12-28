@@ -292,7 +292,7 @@ describe('NotificationController', () => {
       null,
       null,
     );
-    expect(out.id).toBe('n1');
+    expect(out?.id).toBe('n1');
   });
 
   it('dispatches internally, defaulting absent vars/customerId', async () => {

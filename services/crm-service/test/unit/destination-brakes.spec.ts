@@ -92,7 +92,7 @@ describe('NotificationService · LEAVE_SUBMITTED destination', () => {
   const send = async (service: NotificationService, event = NotificationEvent.LEAVE_SUBMITTED) => {
     const row = await service.notify(event, '+62811', { name: 'Budi', leaveId: 'l-1' }, 'acc-1');
     await new Promise((r) => setImmediate(r));
-    return row;
+    return row!;
   };
 
   it('opens the leave request once the brake is released', async () => {

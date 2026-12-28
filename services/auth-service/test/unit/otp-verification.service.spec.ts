@@ -2,6 +2,7 @@ import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
 import { OtpPurpose } from '../../src/domain/otp/otp-purpose.enum';
 import { OtpInvalidError } from '../../src/domain/errors/auth.errors';
 import { AuditAction, AuditService } from '../../src/application/services/audit.service';
+import { ConsentService } from '../../src/application/services/consent.service';
 import { OtpService } from '../../src/application/services/otp.service';
 import { OtpVerificationService } from '../../src/application/services/otp-verification.service';
 import { SessionService } from '../../src/application/services/session.service';
@@ -12,6 +13,7 @@ import {
   FakeOtpDelivery,
   FakeSecurityPolicy,
   InMemoryAuditLogRepository,
+  InMemoryConsentRepository,
   InMemoryCustomerRepository,
   InMemoryOtpTokenRepository,
   InMemoryRefreshTokenRepository,
@@ -35,6 +37,8 @@ describe('OtpVerificationService', () => {
   let otpTokens: InMemoryOtpTokenRepository;
   let audit: InMemoryAuditLogRepository;
   let otp: OtpService;
+  let clock: FakeClock;
+  let consents: InMemoryConsentRepository;
   let notifications: FakeCustomerNotification;
   let service: OtpVerificationService;
 
@@ -42,9 +46,10 @@ describe('OtpVerificationService', () => {
 
   beforeEach(() => {
     customers = new InMemoryCustomerRepository();
-    otpTokens = new InMemoryOtpTokenRepository();
+    clock = new FakeClock();
+    otpTokens = new InMemoryOtpTokenRepository(() => clock.now());
+    consents = new InMemoryConsentRepository();
     audit = new InMemoryAuditLogRepository();
-    const clock = new FakeClock();
     const crypto = new FakeCrypto();
     const config = buildTestConfig();
     otp = new OtpService(otpTokens, new FakeOtpDelivery(), crypto, clock, config);
@@ -66,6 +71,7 @@ describe('OtpVerificationService', () => {
       otp,
       sessions,
       new AuditService(audit),
+      new ConsentService(consents),
     );
   });
 
@@ -111,6 +117,57 @@ describe('OtpVerificationService', () => {
     expect(notifications.welcomed).toEqual([
       { phone: pending.phone, name: activated!.fullName ?? 'Pelanggan', customerId: pending.id },
     ]);
+  });
+
+  /*
+   * F-021: what a sign-up said is recorded when its code is typed in. It used to be recorded with the
+   * request, so a stranger who knew a number could make its owner's statements for them.
+   */
+  it('records what the sign-up said once the code is proved, also after a resend', async () => {
+    const pending = makeCustomer({
+      status: CustomerStatus.PENDING_VERIFICATION,
+      phoneVerifiedAt: null,
+    });
+    customers.seed(pending);
+    await otp.issue(pending, OtpPurpose.REGISTRATION, undefined, null, {
+      source: 'login-notice',
+      ageStatement: true,
+      marketing: false,
+    });
+    const tryCode = (code: string) =>
+      service.verify({ phone: pending.phone, code, purpose: OtpPurpose.REGISTRATION, context: ctx });
+
+    clock.advance(120); // past the resend cooldown
+    await service.resend({ phone: pending.phone, purpose: OtpPurpose.REGISTRATION, context: ctx });
+    await expect(tryCode('000000')).rejects.toBeInstanceOf(OtpInvalidError);
+    expect(consents.rows).toHaveLength(0);
+
+    await tryCode('123456');
+    expect(consents.rows.map((r) => [r.purpose, r.source])).toEqual([
+      ['TERMS', 'login-notice'],
+      ['PRIVACY', 'login-notice'],
+      ['AGE_OR_GUARDIAN', 'login-notice'],
+    ]);
+  });
+
+  it('records nothing the last request did not say', async () => {
+    const pending = makeCustomer({
+      status: CustomerStatus.PENDING_VERIFICATION,
+      phoneVerifiedAt: null,
+    });
+    customers.seed(pending);
+    const said = { source: 'registration', ageStatement: true, marketing: true } as const;
+    await otp.issue(pending, OtpPurpose.REGISTRATION, undefined, null, said); // a stranger
+    clock.advance(120);
+    await otp.issue(pending, OtpPurpose.REGISTRATION, undefined, null, null); // the owner
+
+    await service.verify({
+      phone: pending.phone,
+      code: '123456',
+      purpose: OtpPurpose.REGISTRATION,
+      context: ctx,
+    });
+    expect(consents.rows).toHaveLength(0);
   });
 
   it('does not send a welcome on a login verification', async () => {

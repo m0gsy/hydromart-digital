@@ -157,7 +157,7 @@ export class NotificationController {
   @Post()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send an event-triggered WhatsApp notification (FR-093/FR-094)' })
-  async send(@Body() dto: SendNotificationDto): Promise<NotificationDto> {
+  async send(@Body() dto: SendNotificationDto): Promise<NotificationDto | null> {
     return this.dispatch(dto);
   }
 
@@ -172,7 +172,7 @@ export class NotificationController {
   @Post('internal')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send a system-triggered notification (internal service auth)' })
-  async sendInternal(@Body() dto: SendNotificationDto): Promise<NotificationDto> {
+  async sendInternal(@Body() dto: SendNotificationDto): Promise<NotificationDto | null> {
     return this.dispatch(dto);
   }
 
@@ -208,7 +208,8 @@ export class NotificationController {
     return this.notifications.erasePerson(dto.customerId, dto.phone ?? null);
   }
 
-  private async dispatch(dto: SendNotificationDto): Promise<NotificationDto> {
+  /** Empty when nothing was filed: a promotion for a customer who limits processing (F-019). */
+  private async dispatch(dto: SendNotificationDto): Promise<NotificationDto | null> {
     const record = await this.notifications.notify(
       dto.event,
       dto.phone,
@@ -217,7 +218,7 @@ export class NotificationController {
       dto.depotId ?? null,
       dto.dedupeKey ?? null,
     );
-    return NotificationDto.from(record);
+    return record && NotificationDto.from(record);
   }
 }
 

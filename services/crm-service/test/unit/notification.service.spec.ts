@@ -29,6 +29,32 @@ describe('NotificationService', () => {
     expect(push.pushed).toEqual(['cust-1']);
   });
 
+  // F-019: the account screen promises a customer who limits the use of their data "no promotions".
+  it('files and pushes no promotion for a customer under a restriction, and still serves them', async () => {
+    const asked = jest.fn(async () => new Set(['cust-1']));
+    const none = undefined;
+    service = new NotificationService(
+      repo, push as unknown as PushService, none, none, none, none, none, none, none, none, asked,
+    );
+    const vars = { name: 'A', orderNumber: 'HM-1' };
+
+    expect(await service.notify(NotificationEvent.REORDER_REMINDER, '+62800', vars, 'cust-1')).toBeNull();
+    expect(await service.notify(NotificationEvent.REORDER_REMINDER, '+62800', vars, 'cust-2')).not.toBeNull();
+    asked.mockClear();
+    await service.notify(NotificationEvent.ORDER_CONFIRMED, '+62800', vars, 'cust-1');
+    expect(asked).not.toHaveBeenCalled();
+    expect(repo.records.map((r) => `${r.event} ${r.customerId}`).sort()).toEqual([
+      'ORDER_CONFIRMED cust-1',
+      'REORDER_REMINDER cust-2',
+    ]);
+
+    // "Could not ask" must not read as "nobody asked".
+    asked.mockRejectedValue(new Error('auth-service did not answer'));
+    await expect(
+      service.notify(NotificationEvent.VOUCHER_GRANTED, '+62800', vars, 'cust-2'),
+    ).rejects.toThrow('did not answer');
+  });
+
   it('renders the event template with vars and stores it SENT in the inbox', async () => {
     const rec = await service.notify(
       NotificationEvent.ORDER_CONFIRMED,

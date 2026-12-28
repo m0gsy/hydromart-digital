@@ -162,7 +162,11 @@ const stamp = Date.now().toString().slice(-8);
 const tokens = [];
 for (let i = 0; i < COUNT; i++) {
   const phone = `08${stamp}${String(i).padStart(2, '0')}`;
-  const reg = await api('POST', '/auth/api/v1/auth/register', { phone, fullName: `Load VU ${i}` });
+  const reg = await api('POST', '/auth/api/v1/auth/register', {
+    phone,
+    fullName: `Load VU ${i}`,
+    ageStatement: true,
+  });
   if (reg.status >= 400)
     throw new Error(`register ${phone}: HTTP ${reg.status} ${JSON.stringify(reg.body)}`);
   const code = await readOtp(phone);

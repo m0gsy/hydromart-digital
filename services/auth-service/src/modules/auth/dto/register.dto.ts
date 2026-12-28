@@ -47,6 +47,18 @@ export class RegisterDto {
   marketingConsent?: boolean;
 
   /*
+   * F-021. Optional HERE only: an app installed before the question existed does not send it. The
+   * controller refuses everybody else without it.
+   */
+  @ApiPropertyOptional({
+    description:
+      'True: "I am 18 or older, or a parent or guardian allows it" (UU PDP Pasal 25). Required, except from an installed app that predates the question.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  ageStatement?: boolean;
+
+  /*
    * HD-8: where the customer came from. Optional: most signups follow no coded link, and a
    * signup is never refused over attribution. The web only sends codes of this shape, so a
    * refusal here means a hand-made request.

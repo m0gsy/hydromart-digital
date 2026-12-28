@@ -21,7 +21,7 @@
 // sebelum ada sengketa yang bergantung padanya.
 export const terms = {
   title: 'Ketentuan Layanan',
-  effective: 'Berlaku sejak 14 Oktober 2026',
+  effective: 'Berlaku sejak 29 Desember 2026',
   intro:
     'Ketentuan ini mengatur pemakaian aplikasi dan situs Hydromart. Dengan mendaftar atau memesan, kamu setuju pada isinya. Bacalah bersama Kebijakan Privasi kami, yang menjelaskan data pribadi apa yang kami olah dan atas dasar apa.',
   sections: [
@@ -31,7 +31,7 @@ export const terms = {
     },
     {
       heading: '2. Akun',
-      body: 'Akun dibuat dengan nomor telepon dan diverifikasi lewat kode OTP. Satu nomor untuk satu akun. Kode OTP adalah kunci akunmu: jangan berikan kepada siapa pun, termasuk kepada orang yang mengaku dari Hydromart — kami tidak pernah meminta OTP lewat telepon, chat, atau pesan. Kamu bertanggung jawab atas aktivitas yang terjadi dari akunmu, dan wajib memberi tahu kami bila nomormu berpindah tangan. Kamu bisa menghapus akun kapan saja lewat halaman Hapus Akun.',
+      body: 'Akun dibuat dengan nomor telepon dan diverifikasi lewat kode OTP. Satu nomor untuk satu akun. Untuk membuat akun atau memesan, kamu harus berusia 18 tahun atau lebih, atau sudah mendapat izin orang tua atau wali; dengan membuat akun atau memesan, kamu menyatakan hal itu benar. Kode OTP adalah kunci akunmu: jangan berikan kepada siapa pun, termasuk kepada orang yang mengaku dari Hydromart — kami tidak pernah meminta OTP lewat telepon, chat, atau pesan. Kamu bertanggung jawab atas aktivitas yang terjadi dari akunmu, dan wajib memberi tahu kami bila nomormu berpindah tangan. Kamu bisa menghapus akun kapan saja lewat halaman Hapus Akun.',
     },
     {
       heading: '3. Memesan',

@@ -60,6 +60,7 @@ import {
   RefundQueueRow,
   RevenueMethodRow,
   UnsettledAging,
+  PersonPaymentExport,
 } from '../application/services/payment.service';
 import {
   CashCollectedSummary,
@@ -90,6 +91,8 @@ import {
   UnsettledByMethodQueryDto,
   RefundRulesDto,
   ProofLinkResponseDto,
+  PdpPaymentExportResponseDto,
+  PdpSubjectDto,
 } from './dto/payment.dto';
 import {
   CashByOrderResponseDto,
@@ -276,6 +279,20 @@ export class PaymentController {
   @ApiOperation({ summary: 'Delete receipt photos older than the cutoff (internal, UU PDP)' })
   async purgeProofs(@Body() dto: PurgeProofsDto): Promise<{ purged: number }> {
     return this.proofRetention.purgeOlderThan(new Date(dto.cutoff));
+  }
+
+  /** F-019: one person's payments, for a PDP export. The receipt leaves as a link that expires. */
+  @ApiOkResponse({ type: PdpPaymentExportResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('internal/pdp-export')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "One person's payments, for a PDP export (internal service auth)" })
+  pdpExport(
+    @Body() dto: PdpSubjectDto,
+  ): Promise<{ items: PersonPaymentExport[]; truncated: boolean }> {
+    return this.payments.exportPerson(dto.customerId);
   }
 
   /**

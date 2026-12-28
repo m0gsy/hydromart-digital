@@ -289,6 +289,7 @@ export class InMemoryOtpTokenRepository implements OtpTokenRepository {
       codeHash: data.codeHash,
       targetPhone: data.targetPhone ?? null,
       requestIp: data.requestIp ?? null,
+      signupStatement: data.signupStatement ?? null,
       expiresAt: data.expiresAt,
       attempts: 0,
       consumedAt: null,
@@ -585,6 +586,12 @@ export class InMemoryConsentRepository implements ConsentRepository {
 
   async listForCustomer(customerId: string): Promise<ConsentRecord[]> {
     return this.rows.filter((r) => r.customerId === customerId).map((r) => ({ ...r }));
+  }
+
+  async restrictedAmong(customerIds: string[]): Promise<string[]> {
+    return customerIds.filter(
+      (id) => this.rows.filter((r) => r.customerId === id && r.purpose === 'RESTRICTION').at(-1)?.granted,
+    );
   }
 }
 

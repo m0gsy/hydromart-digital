@@ -19,6 +19,7 @@ import {
 } from '@/components/ui';
 import { Sheet, ConfirmDialog } from '@/components/overlay';
 import { useToast } from '@/components/toast';
+import { copySecret } from '@/lib/copy-secret';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { formatDateTime } from '@/lib/format';
@@ -234,7 +235,7 @@ function CreateWebhookSheet({
   async function copy() {
     if (!secret) return;
     try {
-      await navigator.clipboard.writeText(secret);
+      await copySecret(secret);
       toast(t('hq.webhooks.copied'), 'success');
     } catch {
       toast(t('hq.webhooks.copyError'), 'error');

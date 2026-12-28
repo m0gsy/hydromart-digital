@@ -3,4 +3,5 @@ export const FORECAST_TOKENS = {
   OrderFeed: Symbol('OrderFeedPort'),
   DepotOwnership: Symbol('DepotOwnershipPort'),
   AccountNames: Symbol('AccountNameResolver'),
+  RestrictedCustomers: Symbol('RestrictedCustomers'),
 } as const;

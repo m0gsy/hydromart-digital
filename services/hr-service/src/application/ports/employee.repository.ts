@@ -66,13 +66,14 @@ export interface EmployeeRepository {
   /**
    * Retention enforcement. Strips the identity from departed employee records dormant
    * since before `cutoff` and removes the non-financial rows hanging off them
-   * (biometrics, attendance, performance reviews).
+   * (biometrics, attendance, performance reviews, documents, leave requests).
    *
    * Payroll, bonuses, deductions and loans are KEPT and simply lose their owner: they are
    * proof that wages were paid and must survive a tax audit (FINANCIAL, 10 years). The
    * employee row itself survives too — deleting it would orphan those money records.
    */
-  anonymiseRetentionEligible(cutoff: Date): Promise<number>;
+  /** Skips anyone who still has one of these files on record (it could not be deleted). */
+  anonymiseRetentionEligible(cutoff: Date, undeletedFiles?: string[]): Promise<number>;
   /** Same scrub, one employee, triggered by HQ deleting their login. 0 = no such row. */
   anonymiseByAuthSubjectId(authSubjectId: string): Promise<number>;
   /**
@@ -82,7 +83,8 @@ export interface EmployeeRepository {
   purgeFaceEmbeddings(cutoff: Date): Promise<number>;
   /**
    * HR-1: the stored photo values the matching scrub is about to delete — face source photos,
-   * attendance frames and (unless `facesOnly`) the profile photo. Read BEFORE the scrub: the
+   * attendance frames and (unless `facesOnly`) the profile photo, plus the filed documents when the
+   * window is what is being enforced. Read BEFORE the scrub: the
    * rows are the only record of which objects exist, and once they are gone nothing can find
    * a face in the bucket again.
    */

@@ -110,10 +110,18 @@ describe('printReceipt', () => {
     expect(printReceipt(order, I18N, { cashReceived: 50000, change: 10000 })).toBe(false);
   });
 
-  it('reports success when the print window opened', () => {
-    vi.spyOn(window, 'open').mockReturnValue({
+  // F-025: the print window runs under the till's own Content-Security-Policy, which refuses a script inside it.
+  it('prints the window from the page, with no script in the receipt', () => {
+    const opened = {
       document: { write: vi.fn(), close: vi.fn() },
-    } as unknown as Window);
+      print: vi.fn(),
+      onload: null as (() => void) | null,
+    };
+    vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window);
     expect(printReceipt(order, I18N)).toBe(true);
+    expect(opened.document.write.mock.calls[0]?.[0]).not.toContain('<script');
+    expect(opened.print).not.toHaveBeenCalled();
+    opened.onload?.();
+    expect(opened.print).toHaveBeenCalledTimes(1);
   });
 });

@@ -395,6 +395,39 @@ export class LoyaltyService {
    * stay (a balance is money owed, and the customer can see it in their own app); the
    * sentences beside them go.
    */
+  /**
+   * F-019: one person's points, for a PDP export. `findAccount`, not `getAccount`: a request to see
+   * what is held must not create something to hold.
+   */
+  async exportPerson(customerId: string): Promise<{
+    account: Pick<LoyaltyAccountRecord, 'tier' | 'pointsBalance' | 'lifetimePoints'> | null;
+    transactions: Pick<
+      PointsTransactionRecord,
+      'type' | 'points' | 'orderId' | 'reason' | 'expiresAt' | 'createdAt'
+    >[];
+    truncated: boolean;
+  }> {
+    const account = await this.repo.findAccount(customerId);
+    // ponytail: one person's ledger; the cap only bounds a pathological account, and says so.
+    const { items, total } = await this.repo.listTransactions(customerId, 1, 1000);
+    return {
+      account: account && {
+        tier: account.tier,
+        pointsBalance: account.pointsBalance,
+        lifetimePoints: account.lifetimePoints,
+      },
+      transactions: items.map(({ type, points, orderId, reason, expiresAt, createdAt }) => ({
+        type,
+        points,
+        orderId,
+        reason,
+        expiresAt,
+        createdAt,
+      })),
+      truncated: total > items.length,
+    };
+  }
+
   async anonymise(customerId: string): Promise<{ erased: number }> {
     const erased = await this.repo.scrubReasons(customerId);
     this.logger.log(`PDP: cleared the note on ${erased} ledger row(s)`);

@@ -227,6 +227,19 @@ describe('WebhookDeliveryPrismaRepository', () => {
     expect(webhookDelivery.update).not.toHaveBeenCalled();
   });
 
+  // F-018: past its window the body is gone, and the partner would be sent `{"purged":true}` as an event.
+  it('refuses to replay a delivery whose body was purged, and writes nothing', async () => {
+    const { repo, webhookDelivery } = makeRepo();
+    webhookDelivery.findUnique.mockResolvedValue({
+      id: 'd-1',
+      status: 'DEAD',
+      payload: { purged: true },
+      endpoint: { active: true },
+    });
+    await expect(repo.replay('d-1', NOW)).rejects.toThrow(/masa simpan/);
+    expect(webhookDelivery.update).not.toHaveBeenCalled();
+  });
+
   it('returns null for an unknown replay id', async () => {
     const { repo, webhookDelivery } = makeRepo();
     webhookDelivery.findUnique.mockResolvedValue(null);

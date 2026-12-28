@@ -110,6 +110,37 @@ export class ResellerPrismaRepository implements ResellerRepository {
       throw error;
     }
   }
+
+  async findStoppedWithPhoto(cutoff: Date): Promise<{ customerId: string; photoUrl: string }[]> {
+    const stopped = await this.prisma.resellerProfile.findMany({
+      where: { active: false, photoUrl: { not: null } },
+      select: { customerId: true, photoUrl: true, updatedAt: true },
+    });
+    if (stopped.length === 0) return [];
+    const stops = await this.prisma.resellerPriceChange.groupBy({
+      by: ['customerId'],
+      where: {
+        customerId: { in: stopped.map((r) => r.customerId) },
+        field: 'active',
+        newValue: 'false',
+        appliedAt: { not: null },
+      },
+      _max: { appliedAt: true },
+    });
+    const stoppedAt = new Map(stops.map((s) => [s.customerId, s._max.appliedAt]));
+    return stopped.flatMap((r) =>
+      r.photoUrl && (stoppedAt.get(r.customerId) ?? r.updatedAt) < cutoff
+        ? [{ customerId: r.customerId, photoUrl: r.photoUrl }]
+        : [],
+    );
+  }
+
+  async clearPhoto(customerId: string, photoUrl: string): Promise<void> {
+    await this.prisma.resellerProfile.updateMany({
+      where: { customerId, photoUrl, active: false },
+      data: { photoUrl: null },
+    });
+  }
 }
 
 /** `field` is TEXT in the database (three values sharing one column pair, K4.2). */

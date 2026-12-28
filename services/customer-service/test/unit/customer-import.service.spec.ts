@@ -27,6 +27,10 @@ const operator = (depotId: string): AuthenticatedUser => ({
 });
 
 class FakeIdentity implements IdentityPort {
+  // Import approaches nobody; present only to satisfy the port.
+  async restrictedAmong(): Promise<Set<string>> {
+    return new Set();
+  }
   async getAccountOwners() {
     return this.getCustomerNames();
   }

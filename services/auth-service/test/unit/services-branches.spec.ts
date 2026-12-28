@@ -9,6 +9,7 @@ import { OtpPurpose } from '../../src/domain/otp/otp-purpose.enum';
 import { CustomerStatus } from '../../src/domain/customer/customer-status.enum';
 import { AccountService } from '../../src/application/services/account.service';
 import { AuditService } from '../../src/application/services/audit.service';
+import { ConsentService } from '../../src/application/services/consent.service';
 import { OtpService } from '../../src/application/services/otp.service';
 import { OtpVerificationService } from '../../src/application/services/otp-verification.service';
 import { SessionService } from '../../src/application/services/session.service';
@@ -19,6 +20,7 @@ import {
   FakeOtpDelivery,
   FakeSecurityPolicy,
   InMemoryAuditLogRepository,
+  InMemoryConsentRepository,
   InMemoryCustomerRepository,
   InMemoryOtpTokenRepository,
   InMemoryRefreshTokenRepository,
@@ -233,6 +235,7 @@ describe('OtpVerificationService branch gaps', () => {
       otp,
       sessions,
       new AuditService(audit),
+      new ConsentService(new InMemoryConsentRepository()),
     );
     failingNotifications.sendWelcome.mockClear();
   });

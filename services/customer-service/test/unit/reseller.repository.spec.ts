@@ -251,4 +251,52 @@ describe('ResellerPrismaRepository price changes (K4.2)', () => {
       repo.applyPriceChanges('c1', { discountPct: 5 }, ['ch-1'], new Date()),
     ).rejects.toThrow('db down');
   });
+
+  // F-018: the clock is the last recorded stop. A note edited last week must not keep a KTP for another month.
+  it('lists stopped agen with a photo by the day they were stopped, or their last edit when none is recorded', async () => {
+    const prisma = prismaMock();
+    const cutoff = new Date('2026-11-28T00:00:00.000Z');
+    const before = new Date('2026-11-01T00:00:00.000Z');
+    const after = new Date('2026-12-20T00:00:00.000Z');
+    prisma.resellerProfile.findMany.mockResolvedValue([
+      { customerId: 'stopped-long-ago', photoUrl: 'resellers/1.jpg', updatedAt: after },
+      { customerId: 'stopped-recently', photoUrl: 'resellers/2.jpg', updatedAt: after },
+      { customerId: 'no-log-old', photoUrl: 'resellers/3.jpg', updatedAt: before },
+      { customerId: 'no-log-new', photoUrl: 'resellers/4.jpg', updatedAt: after },
+    ]);
+    const groupBy = jest.fn().mockResolvedValue([
+      { customerId: 'stopped-long-ago', _max: { appliedAt: before } },
+      { customerId: 'stopped-recently', _max: { appliedAt: after } },
+    ]);
+    const repo = new ResellerPrismaRepository({
+      ...prisma,
+      resellerPriceChange: { ...prisma.resellerPriceChange, groupBy },
+    } as never);
+
+    await expect(repo.findStoppedWithPhoto(cutoff)).resolves.toEqual([
+      { customerId: 'stopped-long-ago', photoUrl: 'resellers/1.jpg' },
+      { customerId: 'no-log-old', photoUrl: 'resellers/3.jpg' },
+    ]);
+    expect(prisma.resellerProfile.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { active: false, photoUrl: { not: null } } }),
+    );
+
+    prisma.resellerProfile.findMany.mockResolvedValue([]);
+    await expect(repo.findStoppedWithPhoto(cutoff)).resolves.toEqual([]);
+    expect(groupBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets a photo only while the agen is still stopped and still has that one', async () => {
+    const prisma = prismaMock();
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const repo = new ResellerPrismaRepository({
+      ...prisma,
+      resellerProfile: { ...prisma.resellerProfile, updateMany },
+    } as never);
+    await repo.clearPhoto('c1', 'resellers/1.jpg');
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { customerId: 'c1', photoUrl: 'resellers/1.jpg', active: false },
+      data: { photoUrl: null },
+    });
+  });
 });

@@ -42,7 +42,8 @@ Tiga jawaban berlaku untuk **semua** baris di kedua tabel, jadi tidak diulang:
 | Name                      | Ya     | Wajib    | Fungsi aplikasi              | Nama penerima di pesanan dan alamat                                  |
 | Phone number              | Ya     | Wajib    | Fungsi aplikasi, autentikasi | Satu-satunya identitas login (OTP)                                   |
 | Address                   | Ya     | Wajib    | Fungsi aplikasi              | Buku alamat + patokan; kurir butuh ini untuk mengantar               |
-| Photos                    | Ya     | Opsional | Fungsi aplikasi              | Foto profil saja. Diambil kamera; galeri tidak pernah dibaca         |
+| Email address             | Ya     | Opsional | Fungsi aplikasi              | Diisi sendiri saat mendaftar atau di profil; boleh kosong            |
+| Photos                    | Ya     | Opsional | Fungsi aplikasi              | Foto profil dan foto bukti transfer, dipilih atau dipotret pengguna  |
 | Purchase history          | Ya     | Wajib    | Fungsi aplikasi              | Riwayat pesanan, poin, tier                                          |
 | Device or other IDs       | Ya     | Opsional | Fungsi aplikasi              | Token FCM, hanya kalau notifikasi diizinkan                          |
 | App interactions          | Ya     | Wajib    | Fungsi aplikasi              | Status pesanan & notifikasi in-app                                   |

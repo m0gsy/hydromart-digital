@@ -253,7 +253,7 @@ describe('OtpService', () => {
 
     await expect(
       service.verify(customer, OtpPurpose.REGISTRATION, '123456'),
-    ).resolves.toBeUndefined();
+    ).resolves.toBeNull();
     expect(otpRepo.rows[0].consumedAt).not.toBeNull();
   });
 
@@ -555,7 +555,7 @@ describe('OtpService · AUTH-1 · daily cap per number', () => {
     expect(otpRepo.rows.filter((r) => !r.consumedAt)).toEqual(live);
     await expect(
       service.verify(customer, OtpPurpose.LOGIN, delivery.lastCode ?? ''),
-    ).resolves.toBeUndefined();
+    ).resolves.toBeNull();
   });
 
   it('counts every purpose together, because the resend route lets the caller choose', async () => {

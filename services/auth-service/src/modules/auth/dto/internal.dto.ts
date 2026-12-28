@@ -192,6 +192,11 @@ export class WhatsAppConsentResultDto {
   recorded!: string[];
 }
 
+export class RestrictedCustomersDto {
+  @ApiProperty({ type: [String], description: 'The asked ids whose restriction is in force.' })
+  ids!: string[];
+}
+
 export class PreRegisterResultDto {
   @ApiProperty({ format: 'uuid' })
   customerId!: string;

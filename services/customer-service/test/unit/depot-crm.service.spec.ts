@@ -55,6 +55,10 @@ class FakeDepotCrmRepository implements DepotCrmRepository {
 
 /** auth-service stand-in. Empty by default = the fail-soft path (no account names). */
 class FakeIdentity implements IdentityPort {
+  restricted = new Set<string>();
+  async restrictedAmong(ids: string[]): Promise<Set<string>> {
+    return new Set(ids.filter((id) => this.restricted.has(id)));
+  }
   async getAccountOwners(ids: string[]) {
     return this.getCustomerNames(ids);
   }
@@ -93,7 +97,10 @@ describe('DepotCrmService.getCrmDashboard', () => {
   const config = { crmThresholds: { newDays: 30, activeDays: 30, followUpDays: 60 } } as never;
   const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
 
-  function serviceWithStats(stats: DepotCustomerOrderStats[]): DepotCrmService {
+  function serviceWithStats(
+    stats: DepotCustomerOrderStats[],
+    identity: IdentityPort = new FakeIdentity(),
+  ): DepotCrmService {
     const orderCrm: OrderCrmPort = {
       depotCustomerStats: async () => stats,
       customerOrders: async () => [],
@@ -104,10 +111,34 @@ describe('DepotCrmService.getCrmDashboard', () => {
       {} as never,
       orderCrm,
       { gallonsByCustomer: async () => null } as never,
-      new FakeIdentity(),
+      identity,
       config,
     );
   }
+
+  // F-019: still served and still counted, but not on the list of who to call. When nobody can say
+  // who that is, the list fails instead of naming them.
+  it('leaves a customer who restricts processing off the follow-ups', async () => {
+    const lapsed = (customerId: string) => ({
+      customerId,
+      name: customerId,
+      phone: '1',
+      orderCount: 2,
+      totalSpent: 1,
+      firstOrderAt: daysAgo(300),
+      lastOrderAt: daysAgo(70),
+    });
+    const identity = new FakeIdentity();
+    identity.restricted.add('limited');
+    const d = await serviceWithStats([lapsed('limited'), lapsed('open')], identity).getCrmDashboard('depot-a');
+    expect(d.followUps.map((f) => f.customerId)).toEqual(['open']);
+    expect(d.counts.total).toBe(2);
+
+    identity.restrictedAmong = async () => Promise.reject(new Error('auth down'));
+    await expect(serviceWithStats([lapsed('open')], identity).getCrmDashboard('depot-a')).rejects.toThrow(
+      'auth down',
+    );
+  });
 
   it('counts segments, repeat rate, and overdue follow-ups (most-overdue first)', async () => {
     const service = serviceWithStats([
@@ -980,6 +1011,15 @@ describe('DepotCrmService.getDepotDetail', () => {
       churn: 'HIGH',
     }).getDepotDetail('c1', 'depot-a');
     expect(d.profile.churnRisk).toBe('HIGH');
+  });
+
+  it('withholds the churn band of a customer who restricts processing, or when nobody can say', async () => {
+    const identity = new FakeIdentity();
+    identity.restricted.add('c1');
+    const card = () => service(profile(), [], identity, { churn: 'HIGH' }).getDepotDetail('c1', 'depot-a');
+    expect((await card()).profile.churnRisk).toBeNull();
+    identity.restrictedAmong = async () => Promise.reject(new Error('auth down'));
+    expect((await card()).profile.churnRisk).toBeNull();
   });
 
   it('measures each address against the depot radius, to one decimal', async () => {

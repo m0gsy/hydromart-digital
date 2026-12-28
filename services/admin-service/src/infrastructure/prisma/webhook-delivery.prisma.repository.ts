@@ -8,6 +8,7 @@ import {
   WebhookDeliveryStatus,
   WebhookRecord,
 } from '../../application/ports/webhook.repository';
+import { isPurgedPayload } from './local-purge.executors';
 import { PrismaService } from './prisma.service';
 
 @Injectable()
@@ -177,6 +178,10 @@ export class WebhookDeliveryPrismaRepository implements WebhookDeliveryRepositor
       throw new ConflictException(
         'Endpoint ini sedang dimatikan; pengiriman ulang baru bisa setelah endpoint dinyalakan lagi.',
       );
+    }
+    // F-018: past its window the body is gone, and the partner would be sent an empty event.
+    if (isPurgedPayload(existing.payload)) {
+      throw new ConflictException('Isi pengiriman ini sudah dihapus sesuai masa simpan, jadi tidak bisa dikirim ulang.');
     }
     // AAS-15: a delivery still queued will be retried anyway; resetting its attempts here would keep it
     // retrying forever. Only a finished one (delivered, or dead) can be replayed.

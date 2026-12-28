@@ -9,7 +9,15 @@
  */
 
 export const CONSENT_PURPOSES = ['TERMS', 'PRIVACY', 'MARKETING'] as const;
-export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
+
+/**
+ * Kept in the same ledger, for the same reason (who said what, when, against which text), but not
+ * switches on the consent screen:
+ *  - AGE_OR_GUARDIAN (F-021): "I am 18 or older, or a parent or guardian allows it", said at signup.
+ *  - RESTRICTION (F-019): granted = the customer's own processing restriction is in force.
+ */
+export const LEDGER_PURPOSES = [...CONSENT_PURPOSES, 'AGE_OR_GUARDIAN', 'RESTRICTION'] as const;
+export type ConsentPurpose = (typeof LEDGER_PURPOSES)[number];
 
 /**
  * Purposes the service cannot run without. They are recorded at registration and cannot
@@ -58,5 +66,5 @@ export function hasConsent(records: ConsentRecord[], purpose: ConsentPurpose): b
 }
 
 export function isConsentPurpose(value: unknown): value is ConsentPurpose {
-  return CONSENT_PURPOSES.includes(value as ConsentPurpose);
+  return LEDGER_PURPOSES.includes(value as ConsentPurpose);
 }

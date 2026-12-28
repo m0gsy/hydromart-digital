@@ -789,6 +789,23 @@ tests:
         alertname: ServiceDegraded
         exp_alerts: []
 
+  - interval: 1m
+    name: a data request open for 48 hours pages while a day is left, and resolves once it is decided
+    input_series:
+      - series: 'hydromart_degraded{job="hydromart", service="auth-service", reason="pdp-deadline"}'
+        values: '1x20 0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ServiceDegraded
+        exp_alerts:
+          - exp_labels: { severity: warning, service: auth-service, reason: pdp-deadline }
+            exp_annotations:
+              summary: 'auth-service is degraded: pdp-deadline'
+              description: "auth-service reports pdp-deadline for 5m. A request about somebody's personal data has waited more than 48 hours, and the law gives 72. Decide it in HQ, Data pribadi (PDP). This resolves by itself within the hour after that."
+      - eval_time: 30m
+        alertname: ServiceDegraded
+        exp_alerts: []
+
   # --- OtpSmsVolumeHigh --------------------------------------------------------------------
   - interval: 1m
     name: two codes a minute for an hour is a paid-SMS flood

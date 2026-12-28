@@ -163,7 +163,9 @@ describe('NotificationService', () => {
   let service: NotificationService;
 
   beforeEach(() => {
-    service = new NotificationService(new InMemoryNotificationRepository());
+    service = new NotificationService(new InMemoryNotificationRepository(), {
+      restrictedAmong: async () => new Set(),
+    });
   });
 
   it('defaults to all channels on', async () => {

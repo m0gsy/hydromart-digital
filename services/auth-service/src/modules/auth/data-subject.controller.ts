@@ -1,15 +1,19 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { ConsentService } from '../../application/services/consent.service';
 import { DataSubjectService, DataExport } from '../../application/services/data-subject.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Can, Roles } from '@hydromart/platform';
@@ -20,6 +24,7 @@ import {
   CreateDataSubjectRequestDto,
   DataSubjectRequestDto,
   RejectDataSubjectRequestDto,
+  RestrictionStateDto,
 } from './dto/data-subject.dto';
 import { Approve3ResponseDto, DataExportResponseDto } from '../dto/responses.generated.dto';
 
@@ -33,12 +38,17 @@ import { Approve3ResponseDto, DataExportResponseDto } from '../dto/responses.gen
 @ApiBearerAuth()
 @Controller({ path: 'account/data-requests', version: '1' })
 export class DataSubjectController {
-  constructor(private readonly requests: DataSubjectService) {}
+  constructor(
+    private readonly requests: DataSubjectService,
+    private readonly consents: ConsentService,
+  ) {}
 
   @ApiOkResponse({ type: DataSubjectRequestDto })
   @Roles(Role.CUSTOMER)
   @Post()
-  @ApiOperation({ summary: 'Ask for a copy of your data, or for your account to be deleted' })
+  @ApiOperation({
+    summary: 'Ask for a copy of your data, a limit on its use, or for your account to be deleted',
+  })
   async create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateDataSubjectRequestDto,
@@ -69,6 +79,24 @@ export class DataSubjectController {
     return this.requests.exportFor(user.sub);
   }
 
+  @ApiOkResponse({ type: RestrictionStateDto })
+  @Roles(Role.CUSTOMER)
+  @Get('me/restriction')
+  @ApiOperation({ summary: 'Whether a processing restriction is in force on your account' })
+  async restriction(@CurrentUser() user: AuthenticatedUser): Promise<RestrictionStateDto> {
+    const since = await this.consents.restrictedSince(user.sub);
+    return { since: since?.toISOString() ?? null };
+  }
+
+  @ApiNoContentResponse()
+  @Roles(Role.CUSTOMER)
+  @Delete('me/restriction')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'End your own processing restriction' })
+  liftRestriction(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    return this.requests.liftRestriction(user.sub);
+  }
+
   @ApiOkResponse({ type: DataSubjectRequestDto, isArray: true })
   @Can('pdpRequests')
   @Get()
@@ -86,7 +114,7 @@ export class DataSubjectController {
   @ApiOperation({
     summary: 'Grant the request',
     description:
-      'EXPORT returns the payload. DELETE anonymises the account: identifiers destroyed, financial rows kept without an owner (item 12).',
+      'EXPORT returns the payload. RESTRICT stops everything but serving the customer. DELETE anonymises the account: identifiers destroyed, financial rows kept without an owner (item 12).',
   })
   async approve(
     @CurrentUser() user: AuthenticatedUser,

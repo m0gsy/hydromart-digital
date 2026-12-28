@@ -296,8 +296,8 @@ function PaymentsBody() {
 
 /* ---------- Personal data (sheet body) ---------- */
 /**
- * UU PDP tahap 1 (item 13). The two rights that shipped first: ask for a copy, ask to be
- * deleted. Neither runs on the click — head office decides, so this is a request form
+ * UU PDP (item 13, F-019): ask for a copy, ask us to do no more with it than serve you, ask to be
+ * deleted. None runs on the click — head office decides, so this is a request form
  * plus the state of what was asked, not a self-service delete button.
  */
 function PrivacyDataBody() {
@@ -308,6 +308,24 @@ function PrivacyDataBody() {
   );
   const [pending, setPending] = useState<DataSubjectRequestType | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRestrict, setConfirmRestrict] = useState(false);
+  const restriction = useAsync<{ since: string | null }>(() =>
+    api.get(endpoints.pdp.myRestriction, true),
+  );
+  const [ending, setEnding] = useState(false);
+
+  async function endRestriction() {
+    setEnding(true);
+    try {
+      await api.del(endpoints.pdp.myRestriction, true);
+      toast(t('account.privacyData.restrictionEnded'), 'success');
+      restriction.reload();
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : t('account.privacyData.submitError'), 'error');
+    } finally {
+      setEnding(false);
+    }
+  }
 
   async function submit(type: DataSubjectRequestType) {
     setPending(type);
@@ -321,6 +339,7 @@ function PrivacyDataBody() {
     } finally {
       setPending(null);
       setConfirmDelete(false);
+      setConfirmRestrict(false);
     }
   }
 
@@ -357,10 +376,27 @@ function PrivacyDataBody() {
     <div>
       <p className="mb-3 text-sm text-muted">{t('account.privacyData.body')}</p>
 
+      {/* F-019: asked for once and decided by head office; ended here, by them alone. */}
+      {restriction.data?.since && (
+        <div className="mb-3 rounded-xl border border-app bg-[color:var(--surface-soft)] p-3">
+          <p className="text-[13px]">
+            {t('account.privacyData.restricted', { date: formatDateTime(restriction.data.since) })}
+          </p>
+          <Button className="mt-2" variant="secondary" loading={ending} onClick={endRestriction}>
+            {t('account.privacyData.endRestriction')}
+          </Button>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" loading={pending === 'EXPORT'} onClick={() => submit('EXPORT')}>
           {t('account.privacyData.requestExport')}
         </Button>
+        {!restriction.data?.since && (
+          <Button variant="secondary" onClick={() => setConfirmRestrict(true)}>
+            {t('account.privacyData.requestRestrict')}
+          </Button>
+        )}
         <Button variant="secondary" onClick={() => setConfirmDelete(true)}>
           {t('account.privacyData.requestDelete')}
         </Button>
@@ -429,6 +465,16 @@ function PrivacyDataBody() {
         loading={pending === 'DELETE'}
         onConfirm={() => submit('DELETE')}
         onClose={() => setConfirmDelete(false)}
+      />
+      <ConfirmDialog
+        open={confirmRestrict}
+        title={t('account.privacyData.requestRestrict')}
+        message={t('account.privacyData.restrictConfirm')}
+        confirmLabel={t('account.privacyData.requestRestrict')}
+        tone="primary"
+        loading={pending === 'RESTRICT'}
+        onConfirm={() => submit('RESTRICT')}
+        onClose={() => setConfirmRestrict(false)}
       />
     </div>
   );
@@ -759,9 +805,9 @@ function PrefsBody() {
         { categories: { marketing: value } },
         true,
       );
-    } catch {
+    } catch (err) {
       setLocal(prefs); // revert
-      toast(t('account.prefs.saveError'), 'error');
+      toast(err instanceof ApiError ? err.message : t('account.prefs.saveError'), 'error');
     }
   }
 

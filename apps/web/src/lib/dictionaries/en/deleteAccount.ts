@@ -3,8 +3,8 @@ import { deleteAccount as base } from '../id/deleteAccount';
 // English — mirrors the shape of id/deleteAccount.ts (the source of truth for keys).
 export const deleteAccount: typeof base = {
   title: 'Deleting your Hydromart account',
-  effective: 'Effective 8 August 2026',
-  developer: 'Apps: Hydromart and Hydromart Ops. Developer: PT Hydromart Digital.',
+  effective: 'Effective 29 December 2026',
+  developer: 'Apps: Hydromart and Hydromart Ops (listed on Google Play under the developer m0gsy). Operator and data controller: PT Indowater Air Minum.',
   intro:
     'You may ask us to delete your account and personal data at any time, under Indonesia’s Law No. 27 of 2022 on Personal Data Protection (UU PDP). This page explains how to ask, what gets deleted, and what we keep — and why.',
 
@@ -12,7 +12,7 @@ export const deleteAccount: typeof base = {
   steps: [
     'In the app: open Account & settings → My personal data → Request account deletion, then confirm. Your request enters a queue and is decided by the head-office team.',
     'Without the app: email privacy@hydromart-digital.com from your registered email address, or quote the phone number on your account. We verify your identity before acting.',
-    'You will be notified once the request has been processed. Requests are completed within 3x24 hours of verification.',
+    'You will be notified once the request has been processed. Requests are completed within 3x24 hours of receiving the request.',
   ],
 
   sections: [
@@ -46,7 +46,7 @@ export const deleteAccount: typeof base = {
     },
     {
       heading: 'Download your data first',
-      body: 'Deletion cannot be undone. If you want to keep a copy of your data, request an export first via Account & settings → My personal data → Request a data copy. You will receive a JSON file containing your account, profile, addresses, and consent history.',
+      body: 'Deletion cannot be undone. If you want to keep a copy of your data, request an export first via Account & settings → My personal data → Request a data copy. You will receive a JSON file containing your account, profile, addresses, consent history, subscriptions, deliveries, orders, payments and points.',
     },
     {
       heading: 'Contact',

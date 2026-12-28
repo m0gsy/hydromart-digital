@@ -9,7 +9,6 @@ import { CustomerRepository } from '../ports/customer.repository';
 import { AUTH_TOKENS } from '../tokens';
 import { OtpChallengeResult, RequestContext } from '../results';
 import { AuditAction, AuditService } from './audit.service';
-import { ConsentService } from './consent.service';
 import { OtpService, accountOtpPurpose } from './otp.service';
 
 export interface RegisterCommand {
@@ -18,6 +17,8 @@ export interface RegisterCommand {
   email?: string;
   /** Optional marketing opt-in ticked at signup. Absent = never asked, not refused. */
   marketingConsent?: boolean;
+  /** F-021: 18 or older, or allowed by a parent or guardian. Absent = never asked. */
+  ageStatement?: boolean;
   /** HD-8: campaign codes of the first and the latest coded link; absent when none. */
   firstSource?: string;
   lastSource?: string;
@@ -60,7 +61,6 @@ export class RegistrationService {
     @Inject(AUTH_TOKENS.CustomerRepository) private readonly customers: CustomerRepository,
     private readonly otp: OtpService,
     private readonly audit: AuditService,
-    private readonly consents: ConsentService,
   ) {}
 
   async register(command: RegisterCommand): Promise<OtpChallengeResult> {
@@ -123,13 +123,19 @@ export class RegistrationService {
       });
     }
 
-    // UU PDP tahap 2: the signup checkbox becomes a ledger row. Only for a NEW account —
-    // re-issuing an OTP to a pending signup must not stack duplicate consent rows.
-    if (!existing) {
-      await this.consents.recordRegistrationConsent(customer.id, command.marketingConsent === true);
-    }
-
-    const challenge = await this.otp.issue(customer, OtpPurpose.REGISTRATION, undefined, command.context.ipAddress);
+    // UU PDP tahap 2: the signup checkboxes become ledger rows, once the code is typed in. Until then
+    // this could be anybody ticking them on somebody else's number.
+    const challenge = await this.otp.issue(
+      customer,
+      OtpPurpose.REGISTRATION,
+      undefined,
+      command.context.ipAddress,
+      {
+        source: 'registration',
+        ageStatement: command.ageStatement === true,
+        marketing: command.marketingConsent === true,
+      },
+    );
 
     await this.audit.record({
       customerId: customer.id,

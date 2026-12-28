@@ -105,6 +105,8 @@ services:
       DELIVERY_SERVICE_URL: http://delivery:3006
       ORDER_SERVICE_URL: http://order:3004
       LOYALTY_SERVICE_URL: http://loyalty:3009
+      # Export only (F-019): payments are kept 10 years, so erasure never calls it.
+      PAYMENT_SERVICE_URL: http://payment:3005
       ADMIN_SERVICE_URL: http://admin:3017
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3001/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
