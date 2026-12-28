@@ -57,7 +57,7 @@ channel_of() {
 
 # Two webhooks into ONE channel are not a second channel: every critical arrived twice there for
 # weeks, and nobody else was told. Refused only when both answered; an unreadable one passes.
-FIRST="$(tr -d '\r\n' < ops/alertmanager.webhook-url 2>/dev/null || true)"
+FIRST="$(cat ops/alertmanager.webhook-url 2>/dev/null | tr -d '\r\n' || true)"
 if [ -n "$FIRST" ]; then
   first_channel="$(channel_of "$FIRST")"
   if [ "${FIRST%/slack}" = "${URL%/slack}" ] || { [ -n "$first_channel" ] && [ "$first_channel" = "$(channel_of "$URL")" ]; }; then

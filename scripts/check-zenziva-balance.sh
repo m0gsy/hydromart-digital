@@ -67,11 +67,16 @@ fi
 
 # How many people typed a login code correctly in the last 48 hours: the proof that SMS arrives.
 # `attempts >= 1` because a code replaced by a newer one is marked consumed too, and the NOT EXISTS
-# drops a replaced code somebody had already mistyped. Prints nothing when it cannot be read.
+# drops a replaced code somebody had already mistyped. The REVIEWER_PHONE numbers (Play reviewer, demo
+# customer) are left out: their code is fixed, no SMS carries it, and every deploy's smoke test signs
+# in with one. Prints nothing when it cannot be read.
 people_with_a_code() {
+  local fixed
+  fixed="$(printf '%s' "${REVIEWER_PHONE:-}" | tr -cd '0-9+,')"
   docker exec "${PG_CONTAINER:-hydromart-postgres}" psql -U "${PG_USER:-hydromart}" -d hydromart_auth -tAc "
-    SELECT count(DISTINCT o.\"customerId\") FROM otp_tokens o
-    WHERE o.attempts >= 1 AND o.\"consumedAt\" > now() AT TIME ZONE 'UTC' - interval '48 hours'
+    SELECT count(DISTINCT o.\"customerId\") FROM otp_tokens o JOIN customers c ON c.id = o.\"customerId\"
+    WHERE c.phone <> ALL (string_to_array('$fixed', ','))
+      AND o.attempts >= 1 AND o.\"consumedAt\" > now() AT TIME ZONE 'UTC' - interval '48 hours'
       AND NOT EXISTS (SELECT 1 FROM otp_tokens n
         WHERE n.\"customerId\" = o.\"customerId\" AND n.purpose = o.purpose AND n.id <> o.id
           AND n.\"createdAt\" BETWEEN o.\"consumedAt\" - interval '5 seconds'
@@ -80,8 +85,8 @@ people_with_a_code() {
 }
 
 # An ended period is Zenziva's word against the codes. Its `expired` has said "21 Agustus 2026" since
-# August while every code kept arriving, and this paged weekly for months. Two people, not one: the
-# Play reviewer signs in with a fixed code that no SMS carries.
+# August while every code kept arriving, and this paged weekly for months. Two people, not one, so a
+# single odd row cannot vouch for the whole channel.
 people=""
 if [ "$days" != none ] && [ "$days" -lt 0 ]; then people="$(people_with_a_code)"; fi
 

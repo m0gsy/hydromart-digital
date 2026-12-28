@@ -193,7 +193,9 @@ konfigurasi, bukan cacat:
    dua jam menyala palsu 13 kali dalam 22 hari normal di bulan Desember; lima jam, 3 kali.
    Checkout yang menjawab 5xx tetap ditangkap `CheckoutFailing` dalam lima menit. Guard-nya
    mulai 12:00 WIB (05:00 UTC), bukan saat buka: lookback lima jam harus seluruhnya di dalam jam
-   buka, atau alert menyala pada setiap pagi yang pesanan pertamanya datang belakangan.
+   buka, atau alert menyala pada setiap pagi yang pesanan pertamanya datang belakangan. Pemeriksaan
+   berhenti 20:00 WIB, jadi pesanan yang berhenti **setelah sekitar 14:50 WIB** baru menyalakan alert
+   sekitar 12:10 WIB esok harinya.
 2. **`warning` bisa hilang sama sekali.** `inhibit_rules` membungkam `warning` selama ada
    `critical` dengan label `service` yang sama. Itu sengaja (satu halaman per insiden), tapi
    artinya "tidak ada warning" bukan bukti tidak ada masalah lambat.

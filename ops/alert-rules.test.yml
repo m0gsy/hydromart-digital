@@ -92,13 +92,14 @@ tests:
 
   - interval: 1m
     name: four quiet hours at midday — an ordinary lull at 25 orders a day, stays quiet
-    # Orders until 03:00 UTC, then nothing; judged at 07:00 UTC (14:00 WIB). The two-hour window
-    # this replaced paged here, 13 times in the 22 normal days of December 2026.
+    # Orders until 03:00 UTC, then nothing; judged at 07:15 UTC (14:15 WIB), late enough that a
+    # four-hour window would page too. The two-hour window this replaced paged 13 times in the
+    # 22 normal days of December 2026.
     input_series:
       - series: 'http_request_duration_seconds_count{route="/api/v1/orders/walk-in", method="POST", status="201"}'
         values: '0+1x180 180+0x320'
     alert_rule_test:
-      - eval_time: 7h
+      - eval_time: 7h15m
         alertname: NoOrdersCreated
         exp_alerts: []
 
@@ -120,12 +121,13 @@ tests:
     name: silent at 04:00 UTC — the five-hour lookback still reaches the night, so stay quiet
     # 04:00 UTC is 11:00 WIB. Looking back five hours from here is 06:00-11:00 WIB: the depot
     # opening and the overnight quiet before it. A guard that starts too early pages on any
-    # morning the first order comes late.
+    # morning the first order comes late. Judged at the END of that hour: at 28h sharp the 10m
+    # `for` has not passed, and a guard that opened at 04:00 would look just as quiet.
     input_series:
       - series: 'http_request_duration_seconds_count{route="/api/v1/orders/checkout", method="POST", status="201"}'
         values: '0+1x6 _x200'
     alert_rule_test:
-      - eval_time: 28h
+      - eval_time: 28h59m
         alertname: NoOrdersCreated
         exp_alerts: []
 
