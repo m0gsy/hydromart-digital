@@ -88,6 +88,12 @@ export interface UpdateStaffProfileInput {
    * it auth-service refuses, and the port raises UnusedCustomerOnPhoneError naming the account.
    */
   closeUnusedCustomer?: boolean;
+  /**
+   * F-002: who in HR asks, and their role. auth-service refuses a number moved on one's own login, and
+   * one of a role this person could not have granted.
+   */
+  actorId?: string;
+  grantedBy: string;
 }
 
 /**

@@ -43,6 +43,10 @@ export class HrDirectoryHttpAdapter implements HrDirectoryPort {
     await this.post('employees/internal/depot', { authSubjectId, depotId });
   }
 
+  async setEmployeePhone(authSubjectId: string, phone: string): Promise<void> {
+    await this.post('employees/internal/phone', { authSubjectId, phone });
+  }
+
   async hasEmployee(authSubjectId: string, phone: string): Promise<boolean> {
     const body = await this.post('employees/internal/by-account', { authSubjectId, phone });
     const exists = (body as { exists?: unknown } | null)?.exists;

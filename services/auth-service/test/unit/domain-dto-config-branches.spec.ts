@@ -41,6 +41,7 @@ import {
 } from '../../src/modules/auth/dto/staff.dto';
 import { SessionInfoDto } from '../../src/modules/auth/dto/responses.dto';
 import { RegisterDto } from '../../src/modules/auth/dto/register.dto';
+import { ConfirmPhoneChangeDto } from '../../src/modules/auth/dto/change-phone.dto';
 import { LoginDto } from '../../src/modules/auth/dto/login.dto';
 import { buildTestConfig } from '../support/fakes';
 
@@ -61,6 +62,24 @@ const baseProps = (overrides: Partial<CustomerProps> = {}): CustomerProps => ({
   createdAt: new Date('2026-01-01Z'),
   updatedAt: new Date('2026-01-01Z'),
   ...overrides,
+});
+
+// F-002: what may stand in for the code from the old number.
+describe('ConfirmPhoneChangeDto', () => {
+  const wrong = (body: object) =>
+    validateSync(plainToInstance(ConfirmPhoneChangeDto, { code: '123456', ...body })).map((e) => e.property);
+
+  it.each(['123456', 'ABCDEFGHIJ', 'abcde-fghij', 'a2b3c-4d5e6'])('takes %s from an authenticator', (appCode) => {
+    expect(wrong({ appCode })).toEqual([]);
+  });
+  it.each(['12345', '1234567', 'abcde fghij', 'abcd1-fghij', '', 123456])('refuses %p', (appCode) => {
+    expect(wrong({ appCode })).toEqual(['appCode']);
+  });
+  it('takes a code from the old number, and leaves saying that one is missing to the service', () => {
+    expect(wrong({ oldCode: '654321' })).toEqual([]);
+    expect(wrong({ oldCode: '1' })).toEqual(['oldCode']);
+    expect(wrong({})).toEqual([]);
+  });
 });
 
 // HD-8: the campaign codes the web stores, and nothing a hand-made request could smuggle in.

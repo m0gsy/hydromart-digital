@@ -291,14 +291,14 @@ export function trustProxyHops(
  * non-strict by default, so `/auth/api/v1/auth/REGISTER` and `.../register/` reached the same
  * handler while skipping this bucket — 20 paid SMS a minute became 600. Normalised the same
  * way the router normalises, so the only paths that miss the tier are ones that also miss
- * the handler.
+ * the handler. `me/phone` sends two codes, to the old number and the new one.
  */
 export function isOtpIssuingPath(path: string): boolean {
   const normalised = path
     .toLowerCase()
     .replace(/\/{2,}/g, '/')
     .replace(/\/+$/, '');
-  return /^\/auth\/api\/v\d+\/auth\/(register|login|otp\/resend)$/.test(normalised);
+  return /^\/auth\/api\/v\d+\/auth\/(register|login|otp\/resend|me\/phone)$/.test(normalised);
 }
 
 /**

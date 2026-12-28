@@ -31,7 +31,12 @@ import { AuthenticatedUser } from '../../common/interfaces/authenticated-user';
 import { CounterLookupResponseDto, CustomerLookupDto } from './dto/customer-lookup.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
-import { ConfirmPhoneChangeDto, PhoneChangeChallengeDto, RequestPhoneChangeDto } from './dto/change-phone.dto';
+import {
+  ConfirmPhoneChangeDto,
+  CorrectCustomerPhoneDto,
+  PhoneChangeChallengeDto,
+  RequestPhoneChangeDto,
+} from './dto/change-phone.dto';
 import {
   ChangeStaffRoleDto,
   ImportStaffDto,
@@ -181,6 +186,24 @@ export class AccountController {
     const list = (ids ?? '').split(',').map((s) => s.trim());
     const customers = await this.account.lookupByIds(list);
     return customers.map(PublicCustomerDto.from);
+  }
+
+  /**
+   * F-002: a customer whose old number is dead cannot prove it, so a super admin moves the number after
+   * checking who they are. `accessMatrixWrite` as at `auth/staff/:id/role`, and like there the service
+   * refuses anybody who is not an active SUPER_ADMIN, whatever the matrix says.
+   */
+  @Can('accessMatrixWrite')
+  @Patch('auth/customers/:id/phone')
+  @ApiOperation({ summary: 'Move a customer to another phone number (F-002)' })
+  @ApiOkResponse({ type: PublicCustomerDto })
+  @AuditSelfRecorded('writes auth.phone.changed itself, the numbers masked, naming who did it')
+  async correctCustomerPhone(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CorrectCustomerPhoneDto,
+  ): Promise<PublicCustomerDto> {
+    return PublicCustomerDto.from(await this.account.correctCustomerPhone(id, dto, user.sub));
   }
 
   // Staff & roles directory (PRD Module 7). Managing who has which role is a

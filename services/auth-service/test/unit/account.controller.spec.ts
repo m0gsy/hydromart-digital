@@ -303,12 +303,13 @@ describe('AccountController phone change (K1.4)', () => {
       expiresInSeconds: 300,
       resendCooldownSeconds: 60,
       oldPhoneMasked: '+6281***890',
+      oldCodeSent: false,
       appCodeAccepted: true,
     });
 
     const out = await controller.requestPhoneChange(user, { phone: '089876543210' }, req);
 
-    expect(out).toMatchObject({ phoneMasked: '+6289***210', oldPhoneMasked: '+6281***890', appCodeAccepted: true });
+    expect(out).toMatchObject({ phoneMasked: '+6289***210', oldPhoneMasked: '+6281***890', oldCodeSent: false, appCodeAccepted: true });
     expect(phoneChange.request).toHaveBeenCalledWith(
       'cust-1',
       '089876543210',
@@ -332,6 +333,14 @@ describe('AccountController phone change (K1.4)', () => {
       expect.objectContaining({ userAgent: 'jest' }),
     );
   });
+});
+
+it('hands a super admin correcting a customer number to the service, naming who asks (F-002)', async () => {
+  const correctCustomerPhone = jest.fn(async () => ({ id: 'cust-9', phone: '+6289876543210', role: 'CUSTOMER' }));
+  const controller = new AccountController({ correctCustomerPhone } as never, {} as never, {} as never, phoneChangeStub());
+  const dto = { phone: '089876543210', seenPhone: '+6281234567890', closeUnusedCustomer: true };
+  await expect(controller.correctCustomerPhone({ sub: 'boss-1' } as never, 'cust-9', dto)).resolves.toMatchObject({ phone: '+6289876543210' });
+  expect(correctCustomerPhone).toHaveBeenCalledWith('cust-9', dto, 'boss-1');
 });
 
 /*

@@ -4,6 +4,8 @@ import { OtpPurpose } from '../../src/domain/otp/otp-purpose.enum';
 import { OtpTokenPrismaRepository } from '../../src/infrastructure/prisma/repositories/otp-token.prisma.repository';
 import { describeRace, freshPrisma, race } from './db';
 
+const PURPOSES = Object.values(OtpPurpose);
+
 describeRace('OTP resend on real Postgres', () => {
   let drop: () => Promise<void>;
   let prisma: Awaited<ReturnType<typeof freshPrisma>>['prisma'];
@@ -50,16 +52,16 @@ describeRace('OTP resend on real Postgres', () => {
 
   /*
    * AUTH-1. The daily cap counts every purpose, and `/auth/otp/resend` lets the caller choose the
-   * purpose, so all four can arrive together. With a lock per (customer, purpose) each of them
+   * purpose, so all of them can arrive together. With a lock per (customer, purpose) each of them
    * reads the same count and every one gets in; the lock is the customer's, so exactly the cap does.
    */
-  it('four purposes at once cannot get past the daily cap together', async () => {
+  it('every purpose at once cannot get past the daily cap together', async () => {
     const customer = await prisma.customer.create({
       data: { phone: `+62${Math.floor(Math.random() * 1e10)}` },
     });
     const now = new Date();
     const res = await race(
-      Object.values(OtpPurpose).map((purpose) => () =>
+      PURPOSES.map((purpose) => () =>
         repo.issueExclusive(
           {
             customerId: customer.id,
@@ -76,22 +78,22 @@ describeRace('OTP resend on real Postgres', () => {
     );
     const outs = res.map((r) => (r as PromiseFulfilledResult<Record<string, unknown>>).value);
     expect(outs.filter((o) => 'token' in o)).toHaveLength(2);
-    expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(2);
+    expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(PURPOSES.length - 2);
     expect(await prisma.otpToken.count({ where: { customerId: customer.id } })).toBe(2);
   });
 
   /*
-   * AUTH-1 (20 Dec). One address asking for all four purposes at once: the per-address count is
+   * AUTH-1 (20 Dec). One address asking for every purpose at once: the per-address count is
    * read under the same customer lock, so exactly its share gets in, while the per-number cap
    * still has room for the owner's own address.
    */
-  it('four purposes at once from one address cannot get past its share', async () => {
+  it('every purpose at once from one address cannot get past its share', async () => {
     const customer = await prisma.customer.create({
       data: { phone: `+62${Math.floor(Math.random() * 1e10)}` },
     });
     const now = new Date();
     const res = await race(
-      Object.values(OtpPurpose).map((purpose) => () =>
+      PURPOSES.map((purpose) => () =>
         repo.issueExclusive(
           {
             customerId: customer.id,
@@ -109,7 +111,7 @@ describeRace('OTP resend on real Postgres', () => {
     );
     const outs = res.map((r) => (r as PromiseFulfilledResult<Record<string, unknown>>).value);
     expect(outs.filter((o) => 'token' in o)).toHaveLength(2);
-    expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(2);
+    expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(PURPOSES.length - 2);
 
     // The owner, from another address, is not locked out by the stranger's two. Asked two minutes
     // later: createdAt is the database's now(), a moment after `now`, so the same instant would
@@ -134,8 +136,8 @@ describeRace('OTP resend on real Postgres', () => {
   /*
    * AUTH-1 (21 Dec). Strangers on two addresses have spent the number's whole day (4 of 4). The
    * owner's address has a session in `refresh_tokens`, so it is let past the per-number cap, and
-   * the per-address count read under the same lock still holds it to two even when all four
-   * purposes arrive at once. A stranger's fresh address gets nothing.
+   * the per-address count read under the same lock still holds it to two even when every
+   * purpose arrives at once. A stranger's fresh address gets nothing.
    */
   it('a known address passes the per-number cap, within its share, and a stranger does not', async () => {
     const customer = await prisma.customer.create({
@@ -178,10 +180,10 @@ describeRace('OTP resend on real Postgres', () => {
     expect(await ask(OtpPurpose.LOGIN, '203.0.113.3', later)).toEqual({ dailyLimitReached: true });
 
     const res = await race(
-      Object.values(OtpPurpose).map((purpose) => () => ask(purpose, '198.51.100.4', later)),
+      PURPOSES.map((purpose) => () => ask(purpose, '198.51.100.4', later)),
     );
     const outs = res.map((r) => (r as PromiseFulfilledResult<Record<string, unknown>>).value);
     expect(outs.filter((o) => 'token' in o)).toHaveLength(2);
-    expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(2);
+    expect(outs.filter((o) => 'dailyLimitReached' in o)).toHaveLength(PURPOSES.length - 2);
   });
 });

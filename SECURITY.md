@@ -123,8 +123,13 @@ Worth knowing before reporting, and worth keeping true:
   [`services/auth-service/src/application/services/totp.service.ts`](services/auth-service/src/application/services/totp.service.ts).
 - **Moving an account to another phone number** takes a code from the new number and a code
   from the old one, or the authenticator when the old number no longer works; a session
-  alone is not enough. It signs every session out and tells the old number. HR corrects a
-  staff number whose owner has neither. See
+  alone is not enough. An account gets ten tries a day. It signs every session out and
+  leaves a notice in the account and on its devices; what reaches the old number itself is
+  the code. Whoever has neither asks a person who checks who they are: HR for the staff
+  whose role HR may grant, a SUPER_ADMIN for an office account, a customer, or a staff login
+  that also has orders or points of its own. Nobody moves their own number that way, and each
+  such move is in the audit trail with who made it. A role is taken away only by those who may
+  grant it, so an office account cannot first be turned into one that HR may move. See
   [`services/auth-service/src/application/services/phone-change.service.ts`](services/auth-service/src/application/services/phone-change.service.ts).
 - **Personal data.** Consent and retention are enforced by a purge engine, not by
   intent; export and erasure paths exist for UU PDP.

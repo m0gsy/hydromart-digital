@@ -29,6 +29,7 @@ import {
   RetentionReportDto,
   SetEmployeeActiveDto,
   SetEmployeeDepotDto,
+  SetEmployeePhoneDto,
   UpdateEmployeeDto,
 } from './dto/employee.dto';
 import { Employee, EmploymentHistory } from '../../prisma/generated/client';
@@ -155,6 +156,18 @@ export class EmployeesController {
   @ApiOperation({ summary: 'Mirror a console depot transfer onto the employee record' })
   setDepot(@Body() dto: SetEmployeeDepotDto): Promise<{ updated: boolean }> {
     return this.employees.setDepotInternal(dto.authSubjectId, dto.depotId ?? null);
+  }
+
+  /** auth-service reporting that an employee moved their own login to another number (F-002). */
+  @ApiOkResponse({ type: SetActive2ResponseDto })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Post('internal/phone')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Mirror a changed login number onto the employee record' })
+  setPhone(@Body() dto: SetEmployeePhoneDto): Promise<{ updated: boolean }> {
+    return this.employees.setPhoneInternal(dto.authSubjectId, dto.phone);
   }
 
   /**

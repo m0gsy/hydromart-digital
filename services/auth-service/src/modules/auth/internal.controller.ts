@@ -180,6 +180,8 @@ export class InternalAccountController {
       fullName: dto.fullName,
       phone: dto.phone,
       closeUnusedCustomer: dto.closeUnusedCustomer,
+      actorId: dto.actorId,
+      grantedBy: dto.grantedBy,
     });
     return PublicCustomerDto.from(staff);
   }

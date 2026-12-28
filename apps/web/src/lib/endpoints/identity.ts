@@ -32,14 +32,17 @@ auth: {
   // AUTH-1: the avatar bucket is private; this answers a link that expires.
   avatarLink: '/auth/api/v1/auth/me/avatar-link',
   // K1.4, the two halves of changing the login identity. `requestPhoneChange` sends a code
-  // to the NEW number; `confirmPhoneChange` spends it and moves the account. The confirm
-  // body carries only the code — the destination is read off the stored challenge, so a
+  // to the NEW number and one to the present number (F-002); `confirmPhoneChange` spends both and
+  // moves the account. The confirm body carries only codes — the destination is read off the stored challenge, so a
   // proof of one number can never move the account onto another.
   requestPhoneChange: '/auth/api/v1/auth/me/phone',
   confirmPhoneChange: '/auth/api/v1/auth/me/phone/confirm',
   // Staff: resolve a phone to a customer (for voucher grant). 404 if none.
   customerLookup: (phone: string) =>
     `/auth/api/v1/auth/customers/lookup?phone=${encodeURIComponent(phone)}`,
+  // F-002: a super admin moves a customer whose old number is dead. 409 AUTH_PHONE_UNUSED_CUSTOMER asks
+  // for `closeUnusedCustomer`.
+  moveCustomerPhone: (id: string) => `/auth/api/v1/auth/customers/${encodeURIComponent(id)}/phone`,
   // Cashier: is this number already a customer? registered + first name only; never 404s.
   customerCounterLookup: (phone: string) =>
     `/auth/api/v1/auth/customers/counter-lookup?phone=${encodeURIComponent(phone)}`,

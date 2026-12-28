@@ -218,8 +218,8 @@ export class OtpService {
   }
 
   /**
-   * The first half of `verify`: is this the code? The guess is counted, the code is not spent. For a step
-   * that takes two codes, so that a typo in one does not use up the other. Whoever calls this must `spend`
+   * The first half of `verify`: is this the code? The guess is counted, right or wrong; the code is not
+   * spent. For a step that takes two codes, so that a typo in one does not use up the other. Whoever calls this must `spend`
    * the record before acting on it.
    */
   async check(customer: Customer, purpose: OtpPurpose, code: string): Promise<OtpTokenRecord> {
@@ -258,6 +258,16 @@ export class OtpService {
     if (!(await this.otpTokens.markConsumed(record.id, this.clock.now()))) {
       throw new OtpInvalidError();
     }
+  }
+
+  /** How many times this account typed a code of this purpose in the last 24 hours, right or wrong. */
+  attemptsToday(customerId: string, purpose: OtpPurpose): Promise<number> {
+    return this.otpTokens.attemptsSince(customerId, purpose, new Date(this.clock.now().getTime() - 24 * 60 * 60 * 1000));
+  }
+
+  /** A store reviewer's demo number, whose code is in the listing: receiving it proves nothing. */
+  isReviewerNumber(phone: string): boolean {
+    return this.config.reviewerOtp?.phones.includes(phone) ?? false;
   }
 
   /**
