@@ -12,15 +12,9 @@
 x-shared: &shared
   NODE_ENV: production
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET (min 32 chars)}
-  # F-010: the key every service still accepts while the last containers move to keys of their own
-  # (env_file below, made by scripts/service-keys.cjs). These two lines, AND the same two in `face`, go in
-  # the release after that one: a file's INTERNAL_SERVICE_KEY, which no other service knows, then takes
-  # this place. Until then every container still holds the server's key.
-  INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY}
-  # PLAT-5: accepted alongside INTERNAL_SERVICE_KEY during a rotation, so moving to a new
-  # key is a two-step roll (old value here, new value above, redeploy at whatever pace
-  # CI/CD allows) instead of a flag day across every service at once. Blank = no rotation.
-  INTERNAL_SERVICE_KEY_PREVIOUS: ${INTERNAL_SERVICE_KEY_PREVIOUS:-}
+  # F-010: no INTERNAL_SERVICE_KEY here, and none in any service below. The server's key stays on the
+  # server; each container gets keys of its own from its env_file, which scripts/service-keys.cjs writes at
+  # every deploy. A container without its file refuses to start.
   # Break-glass for the audit trail's refuse-first rule (docs/RUNBOOK_INCIDENTS.md, ServiceDegraded, audit-trail):
   # `off` records money actions AFTER they run and raises the alarm instead of refusing them while the trail
   # cannot be written. Anything else keeps the rule. Set it only while the trail itself is what blocks a refund.
@@ -950,8 +944,6 @@ services:
     environment:
       NODE_ENV: production
       SERVICE_NAME: face
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set INTERNAL_SERVICE_KEY}
-      INTERNAL_SERVICE_KEY_PREVIOUS: ${INTERNAL_SERVICE_KEY_PREVIOUS:-}
       FACE_SERVICE_PORT: 3019
     healthcheck:
       # bookworm-slim has no wget; node does the asking. Healthy = models loaded, pinned and

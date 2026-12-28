@@ -124,6 +124,8 @@ if has clamav; then
 fi
 if has web; then
   for path in / /login /kebijakan-privasi; do until_ok 60 "web serves $path" curl -fsS -m 10 "http://127.0.0.1:3000$path"; done
+  # F-025: the image that is shipped, not only the build CI made for the browser tests.
+  node scripts/check-web-csp.mjs --url http://127.0.0.1:3000 && ok 'every shell of the web image sends its own script rules' || bad 'the web image sends no usable script rules'
 fi
 if has face; then
   until_ok 90 'face loaded and checked its models' sh -c "[ \"\$(docker inspect -f '{{.State.Health.Status}}' $("${DC[@]}" ps -q face))\" = healthy ]"

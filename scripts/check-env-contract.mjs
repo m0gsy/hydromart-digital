@@ -13,6 +13,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { serviceKeys } from './service-keys.cjs';
+
 // Set by the runtime or the platform itself, never by our compose files.
 const AMBIENT = new Set(['NODE_ENV', 'TZ', 'PORT', 'HOSTNAME', 'npm_package_version']);
 
@@ -109,6 +111,8 @@ const MISSING_BASELINE = {
   // Empty since the face container (face plan PR-3) gave hr its FACE_SERVICE_URL.
 };
 
+const KEY_FILE = Object.keys(serviceKeys({ any: [] }, 'any').any);
+
 /** `KEY:` lines under a `x-*` anchor or a service's `environment:` block. */
 function composeEnv(text) {
   const lines = text.split(/\r?\n/);
@@ -149,6 +153,10 @@ function composeEnv(text) {
     if (/^ {4}environment:\s*$/.test(line)) {
       inEnvironment = true;
       continue;
+    }
+    // F-010: a service's own key file is written at every deploy, and supplies what the script puts in it.
+    if (/^ {4}env_file:.*service-keys\//.test(line)) {
+      for (const k of KEY_FILE) services.get(service).keys.add(k);
     }
     if (/^ {4}\S/.test(line)) inEnvironment = false;
     if (!inEnvironment) continue;

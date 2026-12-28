@@ -72,6 +72,9 @@ red 'a service given another one’s file' docker-compose.test.yml 's#service-ke
 red 'a service given a second file' docker-compose.prod.yml 's#path: .deploy/service-keys/order.env, required: false }#&, { path: .deploy/service-keys/auth.env, required: false }#'
 red 'a route that no longer names its caller' "$AUTH/internal.controller.ts" "/@InternalCallers('hr')/{N;s/'hr')\(\n *@Post('staff\/role')\)/'crm')\1/}"
 red 'a new call to a route that does not name it' services/crm-service/src/infrastructure/http/depot-staff.http.adapter.ts "\$a const x = 'auth/internal/staff/role';"
+red 'the server key for every service' docker-compose.prod.yml 's/^  NODE_ENV: production$/&\n  INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set it}/'
+red 'the server key for one service, under another name' docker-compose.prod.yml 's/^      FACE_SERVICE_PORT: 3019$/&\n      FACE_KEY: ${INTERNAL_SERVICE_KEY}/'
+red 'the server key in the test stack' docker-compose.test.yml '0,/^      SERVICE_NAME: hr$/s//&\n      INTERNAL_SERVICE_KEY: abc/'
 red 'a service under another name' docker-compose.prod.yml 's/SERVICE_NAME: hr$/SERVICE_NAME: admin/'
 
 [ "$fails" = 0 ] && echo 'service-keys: all checks passed' || { echo "service-keys: $fails FAILED"; exit 1; }
