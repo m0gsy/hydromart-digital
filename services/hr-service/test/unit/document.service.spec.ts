@@ -87,7 +87,7 @@ function fakeStorage(over: Partial<StoragePort> = {}) {
   return { storage, puts, removed };
 }
 
-function make(opts: { storage?: Partial<StoragePort>; employeeFound?: boolean } = {}) {
+function make(opts: { storage?: Partial<StoragePort>; employeeFound?: boolean; assertClean?: (body: Buffer) => Promise<void> } = {}) {
   const repo = new FakeRepo();
   const { storage, puts, removed } = fakeStorage(opts.storage);
   const employees = {
@@ -96,7 +96,8 @@ function make(opts: { storage?: Partial<StoragePort>; employeeFound?: boolean } 
       return { id, depotId: 'd1' };
     }),
   } as unknown as EmployeeService;
-  return { repo, puts, removed, employees, svc: new DocumentService(repo, storage, employees) };
+  const scan = { assertClean: jest.fn(opts.assertClean ?? (async () => undefined)) };
+  return { repo, puts, removed, employees, scan, svc: new DocumentService(repo, storage, employees, scan) };
 }
 
 // H-20: the upload path decides the type from the BYTES, not from the multipart label,
@@ -195,6 +196,22 @@ describe('DocumentService.upload', () => {
     const { repo, svc } = make({ storage: { put: async () => ({ url: '', key: '' }) } });
     await expect(svc.upload(hr, INPUT, file())).rejects.toThrow(/belum dikonfigurasi/);
     expect(repo.rows).toHaveLength(0);
+  });
+
+  it('F-027: scans the very bytes it stores, and stores nothing the scanner refuses', async () => {
+    const clean = make();
+    await clean.svc.upload(hr, INPUT, file({ buffer: PDF }));
+    expect(clean.scan.assertClean).toHaveBeenCalledWith(PDF);
+    expect(clean.puts[0].body).toBe(PDF);
+
+    const bad = make({
+      assertClean: async () => {
+        throw new BadRequestException('File ditolak');
+      },
+    });
+    await expect(bad.svc.upload(hr, INPUT, file({ buffer: PDF }))).rejects.toThrow('File ditolak');
+    expect(bad.puts).toHaveLength(0);
+    expect(bad.repo.rows).toHaveLength(0);
   });
 
   it('goes through the employee gate (404 / wrong depot propagates)', async () => {

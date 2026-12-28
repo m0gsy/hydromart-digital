@@ -108,6 +108,9 @@ export const envValidationSchema = Joi.object({
   NEO_FR_LIVENESS: Joi.string().valid('off', 'shadow', 'enforce').default('off'),
   NEO_FR_LIVENESS_PATH: Joi.string().default('/risetai/liveness-api/verify-face-liveness'),
   // Photo storage (shared StoragePort). Local disk in dev; S3-compatible in prod.
+  // F-027: the clamav container that scans uploaded documents. Blank = no scanning (a laptop, the test stack).
+  CLAMD_HOST: Joi.string().allow('').default(''),
+  CLAMD_PORT: Joi.number().port().default(3310),
   STORAGE_DRIVER: Joi.string().valid('local', 's3').default('local'),
   STORAGE_LOCAL_DIR: Joi.string().default('./var/uploads'),
   STORAGE_PUBLIC_BASE_URL: Joi.string().allow('').default(''),

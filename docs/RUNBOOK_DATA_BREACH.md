@@ -1,14 +1,17 @@
 # Data pribadi bocor, atau mungkin bocor
 
 UU PDP (UU 27/2022) Pasal 46 memberi waktu **3 x 24 jam** untuk memberi tahu orang yang datanya bocor dan
-lembaganya, secara tertulis. Undang-undang tidak menulis kapan jamnya mulai; kita menghitungnya sejak kita **tahu**,
-bukan sejak penyelidikan selesai. Karena itu catat jam tahu paling dulu, sebelum hal lain.
+lembaganya, secara tertulis. Aturan pelaksananya, PP 33/2026 (berlaku 16 Januari 2027), menghitungnya sejak kebocoran
+"diketahui secara pasti, patut, dan wajar", dan itu dibaca dari catatan kita sendiri (Pasal 114). Kita memakai hitungan
+yang lebih ketat: sejak pertama kali kita **tahu**, bukan sejak penyelidikan selesai. Karena itu catat jam tahu paling
+dulu, sebelum hal lain.
 
 Pakai halaman ini saat salah satu terjadi:
 
 - orang yang tidak berhak melihat, menyalin, mengubah, atau menghapus data pelanggan, karyawan, atau pelamar;
 - data itu terkirim ke orang yang salah, atau bisa dibuka siapa saja (tautan, bucket, repo);
-- penyedia yang menyimpan data kita (server, penyimpanan foto, SMS, WhatsApp) melapor diserang;
+- penyedia yang menyimpan data kita (server, penyimpanan foto, SMS, WhatsApp) melapor diserang. Mereka wajib melapor
+  pada kesempatan pertama (PP 33/2026 Pasal 118);
 - data hilang dan tidak bisa dipulihkan.
 
 Ragu? Mulai saja. Menutup catatan yang ternyata bukan kebocoran tidak merugikan siapa pun.
@@ -28,6 +31,7 @@ siap kirim.
 ## Jam 0 sampai 4: catat dan hentikan
 
 1. Buat catatan kejadian **di luar repo** (repo ini publik). Isi: jam tahu dalam WIB, siapa yang tahu, dari mana.
+   Catatan ini wajib dan nanti disampaikan ke lembaga (PP 33/2026 Pasal 116), jadi tulis juga keputusan dan jamnya.
 2. Hentikan jalannya, tanpa menghapus jejak:
    - akun staf dipakai orang lain: nonaktifkan akunnya di halaman staf, semua sesinya ikut berakhir;
    - kunci atau rahasia bocor: [RUNBOOK_SECRET_ROTATION.md](RUNBOOK_SECRET_ROTATION.md);
@@ -89,7 +93,7 @@ jadi kewajiban memberi tahu tetap di kita walau penyebabnya di sana (Pasal 51).
 > **Yang bisa Anda lakukan:** jangan berikan kode OTP kepada siapa pun, termasuk yang mengaku dari Hydromart. Kami
 > tidak pernah memintanya. [langkah lain sesuai datanya]
 >
-> Pertanyaan, atau ingin data Anda dihapus: privacy@hydromart-digital.com.
+> Pertanyaan, atau ingin data Anda dihapus: [nama narahubung data pribadi], privacy@hydromart-digital.com.
 >
 > Kami minta maaf atas kejadian ini.
 >
@@ -99,7 +103,7 @@ jadi kewajiban memberi tahu tetap di kita walau penyebabnya di sana (Pasal 51).
 
 > **Pemberitahuan kegagalan pelindungan data pribadi (UU 27/2022 Pasal 46)**
 >
-> 1. Pengendali: [nama perusahaan, alamat, penanggung jawab, kontak]
+> 1. Pengendali: [nama perusahaan, alamat, penanggung jawab]. Narahubung data pribadi: [nama, telepon, surel]
 > 2. Waktu diketahui: [tanggal, jam WIB]. Waktu kejadian: [dari, sampai]
 > 3. Data pribadi yang terungkap: [jenis, tandai yang spesifik]. Jumlah subjek data: [angka atau perkiraan]
 > 4. Bagaimana terungkapnya: [uraian singkat]
@@ -109,8 +113,13 @@ jadi kewajiban memberi tahu tetap di kita walau penyebabnya di sana (Pasal 51).
 >
 > Informasi yang belum lengkap akan disusulkan pada [tanggal].
 
+Narahubung wajib tertulis di kedua surat (PP 33/2026 Pasal 114 ayat 4).
+
 ## Sesudahnya
 
+- Lengkapi catatan kejadian dengan lima hal dari PP 33/2026 Pasal 116, lalu sampaikan ke lembaga: data yang
+  dilindungi, uraian kejadian, akibatnya bagi orang yang datanya bocor dan bagi perusahaan, penanganan yang telah,
+  sedang, dan akan dilakukan, serta kapan setiap pemberitahuan dikirim.
 - Dalam 14 hari: tulis penyebab dan satu perubahan yang membuatnya tidak bisa terulang. Kerjakan perubahannya.
 - Simpan catatan, bukti, dan surat minimal 5 tahun, di tempat privat.
 
@@ -122,5 +131,5 @@ ketahuan 400 data pelanggan dibuka dari ponsel itu."
 - [ ] Jam tahu tercatat, dan jam ke-72 dihitung dengan benar (menit 5)
 - [ ] Akun dinonaktifkan dan buktinya ditemukan di layar Audit (menit 20)
 - [ ] Lima pertanyaan terjawab (menit 35)
-- [ ] Surat A dan B terisi penuh, tanpa kurung siku tersisa (menit 55)
+- [ ] Surat A dan B terisi penuh, termasuk narahubung, tanpa kurung siku tersisa (menit 55)
 - [ ] Yang membingungkan dicatat, dan halaman ini diperbaiki (menit 60)

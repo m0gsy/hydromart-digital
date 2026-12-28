@@ -17,6 +17,7 @@ import { calendarDayText } from '../../domain/calendar';
 import { audienceTargets, currentVersion, dayKeyOf, inForce } from '../../domain/sop';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
 import { EMPLOYEE_REPOSITORY, EmployeeRepository } from '../ports/employee.repository';
+import { FILE_SCAN_PORT, FileScanPort } from '../ports/file-scan.port';
 import { NOTIFICATION_PORT, NotificationPort } from '../ports/notification.port';
 import {
   SOP_REPOSITORY,
@@ -154,6 +155,7 @@ export class SopService {
     @Inject(EMPLOYEE_REPOSITORY) private readonly employees: EmployeeRepository,
     @Inject(STORAGE_PORT) private readonly storage: StoragePort,
     @Inject(DEPOT_DIRECTORY_PORT) private readonly directory: DepotDirectoryPort,
+    @Inject(FILE_SCAN_PORT) private readonly scan: FileScanPort,
     @Optional() @Inject(NOTIFICATION_PORT) private readonly notifications?: NotificationPort,
   ) {}
 
@@ -166,6 +168,7 @@ export class SopService {
       throw new BadRequestException('File SOP harus berupa PDF');
     }
     if (file.size > MAX_SOP_PDF_BYTES) throw new PayloadTooLargeException('Ukuran file melebihi 10MB');
+    await this.scan.assertClean(file.buffer); // F-027: every member of staff downloads this
     let stored: { url: string; key: string };
     try {
       stored = await this.storage.put({

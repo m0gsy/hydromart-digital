@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 [ -n "${CI:-}" ] || { echo 'check-hardened-boot: CI only (it takes ports 80, 443 and 3000)' >&2; exit 2; }
 
 SERVICES=("$@")
-[ $# -gt 0 ] || SERVICES=(scheduler prometheus node-exporter postgres-exporter cadvisor alertmanager grafana caddy)
+[ $# -gt 0 ] || SERVICES=(scheduler prometheus node-exporter postgres-exporter cadvisor alertmanager grafana caddy clamav)
 has() { [[ " ${SERVICES[*]} " == *" $1 "* ]]; }
 
 W="$(mktemp -d)"
@@ -97,6 +97,24 @@ if has alertmanager; then until_ok 30 'alertmanager is ready' curl -fsS -m 5 htt
 if has grafana; then until_ok 90 'grafana is ready' curl -fsS -m 5 http://127.0.0.1:3300/api/health; fi
 if has node-exporter; then until_ok 30 'node-exporter reports the disk' sh -c "$(printf '%q ' "${DC[@]}") exec -T node-exporter wget -qO- http://127.0.0.1:9100/metrics | grep -q '^node_filesystem_avail_bytes'"; fi
 if has postgres-exporter; then until_ok 30 'postgres-exporter answers' sh -c "$(printf '%q ' "${DC[@]}") exec -T postgres-exporter wget -qO- http://127.0.0.1:9187/metrics | grep -q '^pg_exporter\\|^pg_up'"; fi
+if has clamav; then
+  until_ok 240 'clamd loaded its signatures' in_c clamav clamdcheck.sh
+  # hr-service's own client, against the real clamd. EICAR is the harmless file every scanner agrees to
+  # call a virus; it is put together here so that nobody's scanner objects to this repository.
+  scanned="$(node --input-type=module -e '
+    const { clamdFinds } = await import("./services/hr-service/src/infrastructure/scan/clamd.ts");
+    const eicar = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR", "STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"].join("-");
+    const pdf = (inside) => Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Names << /EmbeddedFiles << /Names [(a.com) 2 0 R] >> >> >>\nendobj\n2 0 obj\n<< /Type /Filespec /F (a.com) /EF << /F 3 0 R >> >>\nendobj\n3 0 obj\n<< /Type /EmbeddedFile /Length ${inside.length} >>\nstream\n${inside}\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n`, "latin1");
+    const ask = (body) => clamdFinds(process.argv[1], 3310, body, 60000).then((found) => (found ? "found" : "clean"), (e) => e.message);
+    console.log(await ask(pdf("nothing")), await ask(Buffer.from(eicar)), await ask(pdf(eicar)), await ask(Buffer.alloc(13 * 1024 * 1024)));
+  ' "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${DC[@]}" ps -q clamav)")" 2>&1 || true)"
+  case "$scanned" in
+    'clean found found '*) ok "clamd passes a clean PDF, and finds EICAR on its own and inside a PDF (13 MB: ${scanned#clean found found })" ;;
+    *) bad "clamd answered: $scanned" ;;
+  esac
+  # Said, not judged: the download is somebody else's server, which turns busy addresses away.
+  echo "       its signatures: $(in_c clamav sh -c 'cd /var/lib/clamav && ls -l daily.c*' 2>&1 | tr -s ' ')"
+fi
 if has web; then
   for path in / /login /kebijakan-privasi; do until_ok 60 "web serves $path" curl -fsS -m 10 "http://127.0.0.1:3000$path"; done
 fi

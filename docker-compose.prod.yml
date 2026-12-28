@@ -840,6 +840,8 @@ services:
       # Payroll's SALES_TOTAL bonus and the daily gallon-target bonus read depot sales from
       # order-service. Missing here = every slip that needs either figure is refused (HR-4).
       ORDER_SERVICE_URL: http://order:3004
+      # F-027: uploaded documents are scanned there first. While it does not answer, uploads get a 503.
+      CLAMD_HOST: clamav
       # Attendance/payroll boot defaults (per-depot override via /hr/settings).
       HR_WORK_START_TIME: ${HR_WORK_START_TIME:-08:00}
       # Cross-depot assignments (planning routes + the apply sweep). Off until the rollout checklist is done.
@@ -892,6 +894,38 @@ services:
       interval: 30s
       timeout: 5s
       retries: 12
+
+  # F-027: scans the documents HR uploads, and nothing else: hr-service is the one that asks (CLAMD_HOST).
+  # hr does NOT depend_on it, and a release does not wait for it (OPTIONAL_SERVICES): without a scanner a
+  # document cannot be uploaded, and everything else works. Unhealthy after a week without new signatures,
+  # which the watchdog reports. The image comes with a set of its own, so the first start needs no download.
+  clamav:
+    <<: *hardened
+    logging: *logging
+    restart: unless-stopped
+    image: clamav/clamav:1.5.5@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    user: clamav
+    init: true
+    # Not the image's own start script: that one stays up when clamd dies. The first download waits for
+    # clamd, which fails to start when a file it is reading is replaced.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - (until [ -S /tmp/clamd.sock ]; do sleep 2; done; exec freshclam --checks=4 --daemon --foreground --stdout) & exec clamd --foreground
+    mem_limit: 2g
+    cpus: 1.0
+    tmpfs:
+      - /tmp:size=128m
+    volumes:
+      - ./ops/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+      - ./ops/clamav/freshclam.conf:/etc/clamav/freshclam.conf:ro
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh && find /var/lib/clamav -name 'daily.c*' -mtime -7 | grep -q ."]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 5m
 
   # Face plan: a stateless face embedder (YuNet + SFace) — no database, no storage, no public
   # port, and only hr-service calls it, over the service key. hr does NOT depend_on it: a face
@@ -1350,6 +1384,7 @@ networks:
     internal: true
 
 volumes:
+  clamav_data:
   caddy_data:
   caddy_config:
   prometheus_data:

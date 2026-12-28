@@ -53,6 +53,11 @@ for (const name of names) {
   if (!image.startsWith('${IMAGE_PREFIX') && !/@sha256:[0-9a-f]{64}$/.test(image)) bad(`image ${image || '(none)'} is not pinned by digest`);
 }
 
+// F-027: with a blank CLAMD_HOST hr-service scans nothing and says nothing. Only this file decides that.
+if (flat(flat(prod.hr).environment).CLAMD_HOST !== 'clamav' || !prod.clamav) {
+  problems.push('hr: CLAMD_HOST must be the clamav service of this file, or uploaded documents are not scanned');
+}
+
 const dockerfiles = ['services', 'apps']
   .flatMap((dir) => readdirSync(join(ROOT, dir)).map((d) => join(dir, d, 'Dockerfile')))
   .concat(existsSync(join(ROOT, 'docker')) ? readdirSync(join(ROOT, 'docker')).filter((f) => f.endsWith('Dockerfile')).map((f) => join('docker', f)) : [])
