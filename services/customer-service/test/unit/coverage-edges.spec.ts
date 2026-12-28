@@ -548,6 +548,7 @@ describe('InternalController.claimFavoriteDepot', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
     await expect(
       controller.claimFavoriteDepot({ customerId: 'c1', depotId: 'd1' }),

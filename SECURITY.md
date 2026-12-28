@@ -47,9 +47,15 @@ Worth knowing before reporting, and worth keeping true:
   advisory in production dependencies. Accepted residuals live in an allowlist in
   [`scripts/audit-gate.mjs`](scripts/audit-gate.mjs), each with a written reason and
   an upgrade path — that list is the triage record, not a mute button.
-- **Transport.** Caddy terminates TLS and sets HSTS plus a Content-Security-Policy
-  ([`Caddyfile`](infra/caddy/Caddyfile)). A deploy without the `tls` profile has neither; that
-  posture is for testing only.
+- **Transport.** Caddy terminates TLS and sets HSTS. Every page of the web app carries a
+  Content-Security-Policy that names its own inline scripts by hash
+  ([`csp.mjs`](apps/web/scripts/csp.mjs)); Caddy sets one where an answer has none
+  ([`Caddyfile`](infra/caddy/Caddyfile)). A deploy without the `tls` profile has no HSTS; that posture is for
+  testing only.
+- **No certificate pinning in the Android apps.** Decided 28 December 2026; the Hydromart owner owns it. The
+  apps refuse plain HTTP and trust what Android trusts. Caddy renews the certificate by itself every few
+  weeks, so a pin that fell behind would take every installed app offline until its user updated it, and the
+  apps never handle a card number. Decide it again if a payment gateway is ever built into them.
 - **Secrets.** Every secret comes from the environment; the production overlay uses
   `${VAR:?}` so a missing one fails the deploy rather than starting with a default.
   `scripts/generate-secrets.sh` emits strong values. Boot-time validation rejects a

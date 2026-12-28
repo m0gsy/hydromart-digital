@@ -45,6 +45,12 @@ const REQUIRED_ROLES = ['primer', 'sekunder', 'bisnis'];
  * every placeholder this file already knew about stays refused.
  */
 const NO_SECONDARY = 'tidakadarisikoditerima';
+/**
+ * F-017: this repository is public, so an address or a number in it is one anybody can collect. The one
+ * reference accepted in its place says who keeps the contact; any other sentence is still refused, or a
+ * chat-group name would pass again.
+ */
+const PRIVATE_CONTACT = 'catatanprivatpemilik';
 const NOTICES = [];
 
 const PLACEHOLDER_WORDS = new Set([
@@ -159,6 +165,7 @@ function digitsLookInvented(digits) {
  */
 function contactProblem(cell) {
   if (isPlaceholder(cell)) return 'masih placeholder';
+  if (token(cell) === PRIVATE_CONTACT) return null;
   const v = bare(cell);
 
   if (v.includes('@')) {
@@ -402,6 +409,13 @@ function selfTest() {
         rows: ['| Primer | Ari Nugroho | ari@example.com | 24/7 | 15 menit |', ...FILLED.slice(1)],
       }),
       'domain contoh',
+    ],
+    [
+      'rujukan ke catatan privat diterima',
+      doc({
+        rows: ['| Primer | Pemilik Hydromart | Catatan privat pemilik | 24/7 | 15 menit |', ...FILLED.slice(1)],
+      }),
+      null,
     ],
     [
       'nama grup chat bukan kontak',

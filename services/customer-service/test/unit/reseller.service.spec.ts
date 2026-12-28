@@ -47,6 +47,8 @@ function makeRepo(): jest.Mocked<ResellerRepository> {
     findDuePriceChanges: jest.fn(),
     updateWithPriceChanges: jest.fn(),
     applyPriceChanges: jest.fn(),
+    findStoppedWithPhoto: jest.fn(),
+    clearPhoto: jest.fn(),
   };
 }
 

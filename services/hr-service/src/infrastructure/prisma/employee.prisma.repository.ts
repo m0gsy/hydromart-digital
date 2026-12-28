@@ -76,16 +76,37 @@ export class EmployeePrismaRepository implements EmployeeRepository {
         where: { entityId: { in: ids } },
         data: { before: Prisma.JsonNull, after: Prisma.JsonNull },
       }),
+      // F-018: the KTP scan and the contract, and why somebody was off sick. The document files are
+      // removed by the caller, from the values photoValuesFor read first.
+      this.prisma.employeeDocument.deleteMany({ where: { employeeId: { in: ids } } }),
+      this.prisma.leaveRequest.deleteMany({ where: { employeeId: { in: ids } } }),
+      // The loan is money and stays; the reason somebody gave for needing it is not.
+      this.prisma.loanRequest.updateMany({
+        where: { employeeId: { in: ids } },
+        data: { reason: '-', decisionNote: null },
+      }),
       this.prisma.employee.updateMany({
         where: { id: { in: ids } },
         data: {
           fullName: EmployeePrismaRepository.REDACTED,
           // employeeCode is UNIQUE and referenced by payroll history, so it stays; it
-          // identifies a row, not a person.
+          // identifies a row, not a person. ptkpStatus stays too: it is how the tax was worked out.
           phone: '-',
           email: null,
           photoUrl: null,
           authSubjectId: null,
+          // F-018: the scrub took the name and left the number on the ID card beside the wages.
+          nik: null,
+          birthDate: null,
+          gender: null,
+          address: null,
+          npwp: null,
+          bpjsKes: null,
+          bpjsTk: null,
+          bankName: null,
+          bankAccount: null,
+          emergencyName: null,
+          emergencyPhone: null,
         },
       }),
     ]);
@@ -155,6 +176,8 @@ export class EmployeePrismaRepository implements EmployeeRepository {
     scope: { authSubjectId: string } | { departedBefore: Date; facesOnly?: boolean },
   ): Promise<string[]> {
     const facesOnly = 'departedBefore' in scope && scope.facesOnly === true;
+    // An account deletion keeps the filed documents until the window ends, so only that sweep lists them.
+    const withDocuments = 'departedBefore' in scope && !facesOnly;
     const rows = await this.prisma.employee.findMany({
       where:
         'authSubjectId' in scope
@@ -166,6 +189,7 @@ export class EmployeePrismaRepository implements EmployeeRepository {
         ...(facesOnly
           ? {}
           : { attendance: { select: { checkInPhotoUrl: true, checkOutPhotoUrl: true } } }),
+        ...(withDocuments ? { documents: { select: { fileKey: true } } } : {}),
       },
     });
     const values: (string | null)[] = [];
@@ -176,6 +200,7 @@ export class EmployeePrismaRepository implements EmployeeRepository {
       for (const day of row.attendance ?? []) {
         values.push(day.checkInPhotoUrl, day.checkOutPhotoUrl);
       }
+      for (const document of row.documents ?? []) values.push(document.fileKey);
     }
     return values.filter((v): v is string => !!v);
   }

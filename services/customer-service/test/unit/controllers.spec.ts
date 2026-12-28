@@ -208,6 +208,7 @@ describe('InternalController', () => {
   const resellers = { pricingFor: jest.fn(), applyScheduled: jest.fn() };
   const resellerRows = { findById: jest.fn().mockResolvedValue(null) };
   const storage = { remove: jest.fn().mockResolvedValue(undefined), signedUrl: jest.fn() };
+  const photos = { purgeStoppedBefore: jest.fn().mockResolvedValue({ purged: 2 }) };
   const c = new InternalController(
     svc as never,
     imports as never,
@@ -215,7 +216,14 @@ describe('InternalController', () => {
     pdp as never,
     resellerRows as never,
     storage as never,
+    photos as never,
   );
+
+  // F-018: the window is the policy's; this route only turns it into a date.
+  it('purges the photos of agen stopped before the cutoff it is given', async () => {
+    await expect(c.purgeResellerPhotos({ cutoff: '2026-11-28T00:00:00.000Z' })).resolves.toEqual({ purged: 2 });
+    expect(photos.purgeStoppedBefore).toHaveBeenCalledWith(new Date('2026-11-28T00:00:00.000Z'));
+  });
 
   /*
    * A6/A9. The counter read used to go through `/resellers/:id` on the CASHIER's bearer,

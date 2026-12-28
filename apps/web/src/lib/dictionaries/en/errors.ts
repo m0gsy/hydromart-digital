@@ -8,6 +8,9 @@ export const errors = {
     AUTH_OTP_INVALID: 'That verification code is wrong.',
     AUTH_OTP_EXPIRED: 'That verification code has expired. Request a new one.',
     AUTH_OTP_MAX_ATTEMPTS: 'Too many attempts. Request a new code.',
+    AUTH_AGE_STATEMENT_REQUIRED:
+      'First confirm that you are 18 or older, or that your parent or guardian allows it.',
+    PDP_ALREADY_RESTRICTED: 'The use of your data is already limited.',
     AUTH_OTP_COOLDOWN: 'A new code can be requested shortly. Check the SMS already sent first.',
     AUTH_OTP_UNDELIVERABLE: 'The code could not be sent right now. Try again.',
     AUTH_ACCOUNT_PENDING_VERIFICATION:

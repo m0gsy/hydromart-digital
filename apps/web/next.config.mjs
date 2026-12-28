@@ -44,10 +44,9 @@ const nextConfig = {
   experimental: {
     optimizePackageImports: ['@phosphor-icons/react'],
   },
-  // Baseline security headers. Deliberately NO Content-Security-Policy here — a
-  // strict CSP needs nonce/'unsafe-inline' tuning against Next's inline bootstrap
-  // and must be tested before enforce; terminate CSP + HSTS at the TLS reverse
-  // proxy instead (see DEPLOY.md §6). These four are safe to ship as-is.
+  // Baseline security headers. The Content-Security-Policy is not here because it names each page's inline
+  // scripts by hash, and those exist only once the build is done: scripts/csp.mjs adds it afterwards (F-025).
+  // HSTS is the TLS proxy's (DEPLOY.md §6).
   //
   // Permissions-Policy: `camera=()` is an EMPTY allowlist, which denies the feature to
   // every origin INCLUDING this one — it is not "only same-origin". Shipping that broke

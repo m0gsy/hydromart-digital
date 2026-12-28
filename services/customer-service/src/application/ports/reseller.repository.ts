@@ -111,4 +111,11 @@ export interface ResellerRepository {
     changeIds: readonly string[],
     at: Date,
   ): Promise<Reseller | null>;
+  /**
+   * F-018: agen stopped before `cutoff` who still have a registration photo. The clock is the last recorded
+   * stop (K4.2); a row stopped before that log existed falls back to its last edit, which is never earlier.
+   */
+  findStoppedWithPhoto(cutoff: Date): Promise<{ customerId: string; photoUrl: string }[]>;
+  /** Drops the pointer, only while the agen is still stopped and it still names that photo. */
+  clearPhoto(customerId: string, photoUrl: string): Promise<void>;
 }

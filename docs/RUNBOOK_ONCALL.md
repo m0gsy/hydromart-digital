@@ -66,9 +66,9 @@ menghapus barisnya tidak membuatnya hijau, karena tiga peran di bawah wajib ada.
 
 | Peran                   | Nama                        | Kontak (WhatsApp/telepon atau email) | Jam                       | Janji waktu jawab |
 | ----------------------- | --------------------------- | ------------------------------------ | ------------------------- | ----------------- |
-| Primer                  | Wahyu Aldi                  | lwahyualdi@gmail.com                 | 24/7                      | 15 menit          |
+| Primer                  | Pemilik Hydromart           | Catatan privat pemilik               | 24/7                      | 15 menit          |
 | Sekunder                | TIDAK ADA — risiko diterima | —                                    | —                         | —                 |
-| Bisnis (depot/keuangan) | Wahyu Aldi                  | lwahyualdi@gmail.com                 | jam kerja 09:00-20:00 WIB | 2 jam             |
+| Bisnis (depot/keuangan) | Pemilik Hydromart           | Catatan privat pemilik               | jam kerja 09:00-20:00 WIB | 2 jam             |
 
 <!-- ROTA:END -->
 
@@ -91,8 +91,11 @@ Menutupnya butuh orang kedua yang punya kunci SSH-nya sendiri, keanggotaan grup 
 dan akses baca `.env` di host — yaitu seluruh rahasia platform (lihat §7). Itu keputusan
 kepercayaan, bukan keputusan teknis, dan tidak ada yang bisa mengambilnya selain pemilik.
 
-Kontak yang diterima hanya dua bentuk, karena hanya dua bentuk yang bisa membangunkan orang:
-nomor Indonesia (`+62…`, `08…`) atau email. Nama grup chat bukan kontak on-call — grup itu
+**Nama dan kontaknya tidak di sini, karena repo ini publik** (audit F-017). Yang tertulis adalah peran
+dan `Catatan privat pemilik`; nama, email, dan nomornya disimpan pemilik di luar repo.
+
+Selain rujukan itu, kontak yang diterima hanya dua bentuk, karena hanya dua bentuk yang bisa membangunkan
+orang: nomor Indonesia (`+62…`, `08…`) atau email. Nama grup chat bukan kontak on-call — grup itu
 sudah menerima alert-nya, dan itulah masalah yang dokumen ini ada untuk menutup.
 
 **Keputusan 2026-09-25: tambah kanal kedua, dan tuliskan eskalasinya.** Yang jujur saat ini:

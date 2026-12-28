@@ -117,6 +117,7 @@ groups:
         # face-engine: hr-service's NEO face engine stopped answering (owner, 2026-11-27: one message
         # when it goes down, one when it is back). Raised and cleared by NeoFaceProvider, so this one
         # RESOLVES by itself; it replaces the per-enrolment pages and HighErrorRate for that outage.
+        # pdp-deadline: auth-service, a data-subject request open for 48 of its 72 hours (F-019).
         expr: max by (service, reason) (hydromart_degraded{job="hydromart"}) > 0
         for: 5m
         labels: { severity: warning }
@@ -131,6 +132,9 @@ groups:
             {{- else if eq $labels.reason "region-asset" }} For region-asset: addresses are
             being saved without kecamatan/kelurahan codes. Check dist/src/infrastructure/geo/regions.json
             in the customer image, fix it, redeploy, then run the Deploy mode backfill-address-regions.
+            {{- else if eq $labels.reason "pdp-deadline" }} A request about somebody's personal data has
+            waited more than 48 hours, and the law gives 72. Decide it in HQ, Data pribadi (PDP). This
+            resolves by itself within the hour after that.
             {{- end }}
 
       - alert: EventLoopLagHigh

@@ -23,9 +23,16 @@ import { CrmDashboard, DepotCrmService } from '../application/services/depot-crm
 import { DIRECTORY_PAGE_MAX } from '../application/ports/profile.repository';
 import { ByDepotQueryDto } from './dto/profile.dto';
 import { CustomerImportService } from '../application/services/customer-import.service';
+import { ResellerPhotoRetentionService } from '../application/services/reseller-photo-retention.service';
 import { ResellerService, ScheduledSweepResult } from '../application/services/reseller.service';
 import { CrmDashboardDto, CrmDepotDashboardDto } from './dto/depot-crm.dto';
-import { ClaimFavoriteDepotDto, PdpCustomerDto, ResolveByPhoneDto } from './dto/pdp.dto';
+import {
+  ClaimFavoriteDepotDto,
+  PdpCustomerDto,
+  PurgeResellerPhotosDto,
+  PurgeResellerPhotosResponseDto,
+  ResolveByPhoneDto,
+} from './dto/pdp.dto';
 import {
   ClaimFavoriteDepotResponseDto,
   CrmDashboardResponseDto,
@@ -58,6 +65,7 @@ export class InternalController {
     @Inject(CUSTOMER_TOKENS.PdpRepository) private readonly pdp: PdpRepository,
     @Inject(CUSTOMER_TOKENS.ResellerRepository) private readonly resellerRows: ResellerRepository,
     @Inject(CUSTOMER_TOKENS.Storage) private readonly storage: StoragePort,
+    private readonly resellerPhotos: ResellerPhotoRetentionService,
   ) {}
 
   /**
@@ -178,6 +186,14 @@ export class InternalController {
   @ApiOperation({ summary: 'Apply due scheduled agen price changes (internal, scheduler)' })
   applyScheduledResellerChanges(): Promise<ScheduledSweepResult> {
     return this.resellers.applyScheduled();
+  }
+
+  @ApiOkResponse({ type: PurgeResellerPhotosResponseDto })
+  @Post('internal/resellers/purge-photos')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Delete photos of agen stopped before the cutoff (internal, UU PDP)' })
+  purgeResellerPhotos(@Body() dto: PurgeResellerPhotosDto): Promise<{ purged: number }> {
+    return this.resellerPhotos.purgeStoppedBefore(new Date(dto.cutoff));
   }
 
   @ApiOkResponse({ type: CustomerIdsByDepot2ResponseDto })

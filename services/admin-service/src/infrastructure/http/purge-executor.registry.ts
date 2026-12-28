@@ -2,6 +2,8 @@ import { Provider } from '@nestjs/common';
 
 import { PURGE_EXECUTORS, PurgeExecutor } from '../../application/ports/purge-executor.port';
 import { AdminConfigService } from '../../config/admin-config.service';
+import { localPurgeExecutors } from '../prisma/local-purge.executors';
+import { PrismaService } from '../prisma/prisma.service';
 import { RemotePurgeExecutor } from './remote-purge.executor';
 
 /**
@@ -17,6 +19,8 @@ import { RemotePurgeExecutor } from './remote-purge.executor';
  * Business records — orders, deliveries, stock, payments — are NOT enforced from a central
  * sweep, because deleting them touches money and inventory and needs its own decision per
  * service, not a generic loop.
+ *
+ * The datasets admin-service holds itself are in `local-purge.executors.ts`.
  */
 const REMOTE_DATASETS = [
   {
@@ -76,6 +80,13 @@ const REMOTE_DATASETS = [
     path: '/api/v1/b2b-prospects/internal/purge',
     mode: 'DELETE',
   },
+  // F-018: the registration photo of an agen who was stopped, often a KTP. The profile and its price log stay.
+  {
+    dataset: 'reseller_photos',
+    envKey: 'CUSTOMER_SERVICE_URL',
+    path: '/api/v1/customers/internal/resellers/purge-photos',
+    mode: 'DELETE',
+  },
   // Departed employee records: identity stripped, biometrics/attendance/reviews deleted,
   // payroll kept without an owner. The employee row itself survives on purpose —
   // deleting it would orphan the money records that must last ten years.
@@ -122,9 +133,10 @@ const REMOTE_DATASETS = [
 
 export const purgeExecutorProvider: Provider = {
   provide: PURGE_EXECUTORS,
-  inject: [AdminConfigService],
-  useFactory: (config: AdminConfigService): PurgeExecutor[] =>
-    REMOTE_DATASETS.map(
+  inject: [AdminConfigService, PrismaService],
+  useFactory: (config: AdminConfigService, prisma: PrismaService): PurgeExecutor[] => [
+    ...localPurgeExecutors(prisma),
+    ...REMOTE_DATASETS.map(
       (d) =>
         new RemotePurgeExecutor(
           d.dataset,
@@ -134,4 +146,5 @@ export const purgeExecutorProvider: Provider = {
           d.mode,
         ),
     ).filter((e) => e.configured),
+  ],
 };

@@ -61,7 +61,13 @@ item untuk direproduksi.
   atap.
 - **Uji keamanan yang dijalankan**, bukan pembacaan kode — termasuk rate limit di tepi pada
   beban nyata, bukan hitungan per-instance di memori.
-- **Retensi dan penghapusan data di luar jalur bukti pengiriman.**
+- **Retensi dan penghapusan data di luar jalur bukti pengiriman.** Empat masa simpan baru (audit F-018, 28 Desember
+  2026) adalah usulan audit dan belum ditinjau pengacara: isi file ekspor 30 hari, isi webhook ke mitra 90 hari, isi tiket
+  bantuan 24 bulan sejak ditutup, foto pendaftaran agen 30 hari sejak agen dihentikan.
+- **Pernyataan usia (F-021).** Kami meminta pernyataan 18 tahun atau izin orang tua/wali, tanpa memeriksa dokumen. Cukup
+  tidaknya cara itu untuk Pasal 25 UU PDP belum ditinjau pengacara.
+- **Kebijakan privasi untuk karyawan, kurir, dan agen (F-019).** Naskahnya sudah tampil; pembagian peran pengendali data
+  antara PT dan mitra waralaba belum ditinjau pengacara.
 - **WhatsApp nomor 1 (HD-12/HD-13): masa simpan bukti izin.** Default yang dipakai kode, belum ditinjau pengacara:
   catatan izin per nomor disimpan 3 tahun sejak catatan terbaru nomor itu; nomor yang catatan terbarunya STOP tidak pernah
   dihapus (daftar jangan-hubungi, sama seperti B2B), dan penghapusan data pribadi hanya melepas tautan ke pelanggan

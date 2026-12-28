@@ -18,6 +18,9 @@ export const errors = {
     AUTH_OTP_INVALID: 'Kode verifikasi salah.',
     AUTH_OTP_EXPIRED: 'Kode verifikasi sudah kedaluwarsa. Minta kode baru.',
     AUTH_OTP_MAX_ATTEMPTS: 'Terlalu banyak percobaan. Minta kode baru.',
+    AUTH_AGE_STATEMENT_REQUIRED:
+      'Centang dulu pernyataan bahwa kamu berusia 18 tahun atau lebih, atau sudah diizinkan orang tua atau wali.',
+    PDP_ALREADY_RESTRICTED: 'Pemakaian datamu sudah dibatasi.',
     AUTH_OTP_COOLDOWN: 'Kode baru bisa diminta sebentar lagi. Cek SMS yang sudah masuk dulu.',
     AUTH_OTP_UNDELIVERABLE: 'Kode belum bisa dikirim sekarang. Coba lagi.',
     AUTH_ACCOUNT_PENDING_VERIFICATION:
