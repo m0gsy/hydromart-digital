@@ -3,7 +3,7 @@
 # Build context MUST be the repo root so npm-workspace deps resolve:
 #   docker build -f apps/web/Dockerfile -t hydromart-web .
 
-FROM node:22.24.0-alpine AS builder
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -71,7 +71,7 @@ RUN npm run build -w @hydromart/access
 COPY apps/web ./apps/web
 RUN npm run build -w @hydromart/web
 
-FROM node:22.24.0-alpine AS runtime
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runtime
 # Alpine fixed busybox after node:22.24.0-alpine was built (CVE-2026-124747); see .trivyignore.
 # busybox by version: a cached `apk upgrade` layer keeps whatever it found the first time.
 RUN apk add --no-cache "busybox>=1.38.0-r13" "busybox-binsh>=1.38.0-r13" "ssl_client>=1.38.0-r13"

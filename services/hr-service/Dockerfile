@@ -2,7 +2,7 @@
 # Multi-stage build for the Hydromart hr-service (HRIS Lite).
 
 # >>> node-base (docker/node-base.Dockerfile; scripts/sync-node-base.mjs writes this) >>>
-FROM node:22.24.0-alpine AS node-base
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS node-base
 # The runtime layer every NestJS service image shares: the production node_modules of the whole
 # workspace, installed once. scripts/sync-node-base.mjs copies everything below the syntax line
 # into each service Dockerfile as its `node-base` stage (so a plain `docker build` of a service
@@ -66,7 +66,7 @@ RUN addgroup -S app && adduser -S app -G app
 USER app
 # <<< node-base <<<
 
-FROM node:22.24.0-alpine AS builder
+FROM node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 RUN apk add --no-cache openssl
 # hr loads onnxruntime-node only through optionalRequire, for the in-process ArcFace engine.
 # Production verifies faces through NEO. The package's install script also fetches GPU builds

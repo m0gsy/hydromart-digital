@@ -2,7 +2,7 @@
 
 Yang ada sebelum dokumen ini: penjaga yang menolak nilai contoh di produksi. Yang tidak ada:
 rotasi. Sebuah rahasia yang tidak pernah diganti adalah rahasia yang umurnya sama dengan
-umur sistemnya, dan salah satunya sudah pernah bocor di percakapan (kunci S3, L2.2).
+umur sistemnya.
 
 Dokumen ini prosedurnya. Menjalankannya **PEMILIK: Anda** — setiap langkah menyentuh kotak
 produksi, dan tidak satu pun bisa dikerjakan dari repo.
@@ -15,7 +15,7 @@ produksi, dan tidak satu pun bisa dikerjakan dari repo.
 | ------------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | 90 hari, dan **segera** bila dicurigai bocor            | Memutus semua sesi. Biaya rotasi = semua orang login ulang                                                            |
 | `INTERNAL_SERVICE_KEY`                     | 90 hari                                                 | Hanya antar-service; tidak ada pengguna yang merasakannya. **Mulus** lewat `INTERNAL_SERVICE_KEY_PREVIOUS` (di bawah) |
-| Kunci S3 / object storage                  | 90 hari, dan **sekarang** (L2.2 — kunci lama masih sah) | Kunci yang pernah bocor tetap sah sampai dicabut                                                                      |
+| Kunci S3 / object storage                  | 90 hari, dan **segera** bila dicurigai bocor            | Kunci yang pernah bocor tetap sah sampai dicabut                                                                      |
 | `GRAFANA_ADMIN_PASSWORD`                   | 180 hari                                                | Loopback + tunnel; risikonya rendah tapi bukan nol                                                                    |
 | Kredensial OTP (Zenziva)                   | saat penyedia memintanya, atau 180 hari                 | Mengganti ini memutus pendaftaran — lakukan di jam sepi                                                               |
 | `PLAY_SERVICE_ACCOUNT_JSON`                | 365 hari                                                | Google merotasi kuncinya sendiri; yang penting cabut yang lama                                                        |
@@ -35,7 +35,7 @@ Aturannya sama untuk semuanya, dan urutannya yang membedakan rotasi dari pemadam
    rahasia itu (login untuk JWT, unggah foto untuk S3, satu OTP untuk Zenziva).
 5. **Baru cabut yang lama di penyedianya.** Langkah inilah yang biasanya dilewat, dan
    rahasia yang tidak dicabut bukan rahasia yang dirotasi — ia rahasia yang digandakan.
-6. Catat tanggalnya di tabel di bawah.
+6. Catat tanggalnya di catatan rotasi (di luar repo, lihat bagian terakhir).
 
 ### Yang khusus per rahasia
 
@@ -73,13 +73,16 @@ nyata adalah rotasi yang baru ketahuan gagal saat pelanggan pertama mencoba masu
 
 ## Catatan rotasi — **PEMILIK: Anda**
 
-| Rahasia                  | Terakhir dirotasi       | Oleh | Yang lama sudah dicabut? |
-| ------------------------ | ----------------------- | ---- | ------------------------ |
-| `JWT_ACCESS_SECRET`      | _(belum pernah)_        |      |                          |
-| `JWT_REFRESH_SECRET`     | _(belum pernah)_        |      |                          |
-| `INTERNAL_SERVICE_KEY`   | _(belum pernah)_        |      |                          |
-| Kunci S3                 | _(belum pernah — L2.2)_ |      |                          |
-| `GRAFANA_ADMIN_PASSWORD` | _(belum pernah)_        |      |                          |
+Tabelnya (kapan tiap rahasia terakhir diganti, oleh siapa, dan apakah yang lama sudah dicabut)
+**tidak disimpan di sini**: repo ini publik, dan tabel itu memberi tahu siapa pun rahasia mana yang
+masih kunci lama (temuan audit F-011). Berkasnya `catatan-rotasi-kunci.md` di folder audit pribadi
+pemilik. Pemeriksanya membaca berkas itu lewat `ROTATION_RUNBOOK`:
 
-Kolom terakhir yang paling penting. Rahasia baru yang hidup berdampingan dengan yang lama
-adalah dua rahasia, bukan satu yang diganti.
+```bash
+ROTATION_RUNBOOK=/jalur/ke/catatan-rotasi-kunci.md node scripts/check-launch-blockers.mjs
+```
+
+Tanpa berkas itu ia menjawab UNKNOWN, bukan lolos.
+
+Kolom terakhir di tabel itu yang paling penting. Rahasia baru yang hidup berdampingan dengan yang
+lama adalah dua rahasia, bukan satu yang diganti.

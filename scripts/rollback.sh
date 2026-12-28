@@ -56,6 +56,16 @@ main() {
       alert "rollback to $TARGET impossible: no images published for that commit"
       exit 1
     fi
+    # F-012. The images of a release that was deployed were checked then, and the answer is kept, so
+    # this asks nobody when the site is down. A commit from before signing has nothing to check.
+    if ! bash scripts/image-signature.sh release "$TARGET"; then
+      if git show "$TARGET:.github/workflows/images.yml" 2>/dev/null | grep -q 'image-signature.sh sign'; then
+        log "!! the images for $TARGET are not the ones our workflow signed; not rolling back to them"
+        alert "rollback to $TARGET refused: image signatures did not verify"
+        exit 1
+      fi
+      log "!! $TARGET is from before images were signed; going back to it unchecked"
+    fi
   fi
 
   git reset --hard "$TARGET"

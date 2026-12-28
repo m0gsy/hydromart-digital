@@ -38,6 +38,8 @@ concurrency:
 permissions:
   contents: read
   packages: write
+  # F-012: lets GitHub vouch for this workflow, which is what signs an image (scripts/image-signature.sh).
+  id-token: write
 
 jobs:
   # Owner decision 2026-11-29: the 17+ NestJS images no longer each carry their own ~230 MB
@@ -96,17 +98,26 @@ jobs:
             echo "no input hash for the base: building"
             exit 0
           fi
-          if ! docker buildx imagetools inspect "$IMAGE:inputs-$INPUTS" > /dev/null 2>&1; then
+          digest="$(docker buildx imagetools inspect "$IMAGE:inputs-$INPUTS" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest || true)"
+          if [ -z "$digest" ]; then
             echo "no base built from these inputs yet (inputs-$INPUTS): building"
             exit 0
           fi
-          if docker buildx imagetools create -t "$IMAGE:$SHA" "$IMAGE:inputs-$INPUTS"; then
+          # F-012: whoever can write to the registry can move a tag. Only what this workflow signed is
+          # reused; anything else is built again, and that is also how the first run signs everything.
+          if ! bash scripts/image-signature.sh verify "$IMAGE@$digest"; then
+            echo "inputs-$INPUTS is not signed by this workflow: building"
+            exit 0
+          fi
+          if docker buildx imagetools create -t "$IMAGE:$SHA" "$IMAGE@$digest"; then
             echo "reused=true" >> "$GITHUB_OUTPUT"
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
           else
             echo "::warning title=Base reuse failed::could not tag $IMAGE:inputs-$INPUTS as $SHA; building instead"
           fi
 
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        id: build
         if: steps.reuse.outputs.reused != 'true'
         with:
           context: .
@@ -118,20 +129,28 @@ jobs:
           cache-from: type=gha,scope=hydromart-node-base
           cache-to: type=gha,scope=hydromart-node-base,mode=max
 
+      - name: Sign what was just built
+        if: steps.reuse.outputs.reused != 'true'
+        env:
+          REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: |
+          bash scripts/image-signature.sh sign "$REF"
+          bash scripts/image-signature.sh verify "$REF"
+
       # The service builds pin the base by digest, not by tag: the tag names a commit, the
-      # digest names the bytes, and the input hash below must change when the bytes do.
+      # digest names the bytes, and the input hash below must change when the bytes do. It is the
+      # digest that was signed or verified above, not what the registry says the tag is by now.
       - name: Pin the base by digest
         id: ref
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
-          SHA: ${{ steps.meta.outputs.sha }}
+          DIGEST: ${{ steps.reuse.outputs.digest || steps.build.outputs.digest }}
         run: |
-          digest="$(docker buildx imagetools inspect "$IMAGE:$SHA" --format '{{json .Manifest}}' | jq -r .digest)"
-          case "$digest" in
+          case "$DIGEST" in
             sha256:*) ;;
-            *) echo "::error::no digest for $IMAGE:$SHA (got '$digest')"; exit 1 ;;
+            *) echo "::error::no digest for $IMAGE (got '$DIGEST')"; exit 1 ;;
           esac
-          echo "ref=${IMAGE}@${digest}" >> "$GITHUB_OUTPUT"
+          echo "ref=${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: node-base
@@ -271,11 +290,18 @@ jobs:
             echo "no input hash for this image: building"
             exit 0
           fi
-          if ! docker buildx imagetools inspect "$IMAGE:inputs-$INPUTS" > /dev/null 2>&1; then
+          digest="$(docker buildx imagetools inspect "$IMAGE:inputs-$INPUTS" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest || true)"
+          if [ -z "$digest" ]; then
             echo "no image built from these inputs yet (inputs-$INPUTS): building"
             exit 0
           fi
-          if docker buildx imagetools create -t "$IMAGE:$SHA" -t "$IMAGE:latest" "$IMAGE:inputs-$INPUTS"; then
+          # F-012: the same rule as the base above. Signing whatever a tag names today would put our
+          # signature on an image somebody else pushed.
+          if ! bash scripts/image-signature.sh verify "$IMAGE@$digest"; then
+            echo "inputs-$INPUTS is not signed by this workflow: building"
+            exit 0
+          fi
+          if docker buildx imagetools create -t "$IMAGE:$SHA" -t "$IMAGE:latest" "$IMAGE@$digest"; then
             echo "reused=true" >> "$GITHUB_OUTPUT"
             echo "inputs unchanged: $IMAGE:$SHA names the image built from inputs-$INPUTS"
           else
@@ -283,6 +309,7 @@ jobs:
           fi
 
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        id: build
         if: steps.reuse.outputs.reused != 'true'
         with:
           context: .
@@ -311,3 +338,11 @@ jobs:
           # Replaces the `node-base` stage of the Dockerfile with the shared base, by digest. Face
           # (debian) and web have no such stage and pass nothing.
           build-contexts: ${{ matrix.base == 'node' && format('node-base=docker-image://{0}', needs.node-base.outputs.ref) || '' }}
+
+      - name: Sign what was just built
+        if: steps.reuse.outputs.reused != 'true'
+        env:
+          REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: |
+          bash scripts/image-signature.sh sign "$REF"
+          bash scripts/image-signature.sh verify "$REF"

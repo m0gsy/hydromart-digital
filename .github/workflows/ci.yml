@@ -169,6 +169,19 @@ jobs:
       - name: Prospect key box step self-check
         run: bash scripts/ensure-prospect-key.test.sh
 
+      # F-012: the deploy starts only images our own Images workflow signed, and a rollback does not
+      # need the internet to know it.
+      - name: Image signature check self-check
+        run: bash scripts/image-signature.test.sh
+
+      # F-013: every production container drops its privileges and runs from an image pinned by digest.
+      # A new service, or a new image, that forgets either is refused here.
+      - name: Production containers are hardened and pinned
+        run: node scripts/check-hardening.mjs
+
+      - name: Hardening gate can go red
+        run: bash scripts/check-hardening.test.sh
+
       # DB-1: the box step that makes one Postgres login role per service and the exporter's: psql gets the
       # password NAMES, never a value; the SQL grants each service its own database and nothing else; the
       # deploy runs the step after the migrations and aborts, tree restored, when it fails.
@@ -1382,17 +1395,17 @@ jobs:
 
       # Audit CI-5: apps/web/Dockerfile was never built anywhere in CI — the e2e job runs
       # `next start` from the source tree instead, so a broken web image only surfaced on
-      # the deploy. It is built here (not booted: the Playwright run still uses the local
-      # server, which is faster and needs no extra container).
+      # the deploy. It is built here, and started once by the hardened-boot step below; the
+      # Playwright run still uses the local server, which is faster.
       - name: Build the web image
         run: |
           docker buildx build -f apps/web/Dockerfile \
             --build-arg NEXT_PUBLIC_API_URL=http://localhost:8080 \
             --cache-from type=gha,scope=hydromart-web \
             --cache-to type=gha,mode=max,scope=hydromart-web \
-            --tag hydromart-web:ci .
+            --load --tag hydromart-web:ci .
 
-      # Face plan PR-3: the face image is not booted here either, but it is BUILT, and its
+      # Face plan PR-3: the face image is BUILT here (and started once, below), and its
       # build runs the pipeline's self-test against OpenCV's own embeddings of the fixtures
       # (services/face-service/src/selftest.ts). A sharp or onnxruntime upgrade that drifts, or
       # a Dockerfile that no longer builds, fails this PR — not the Images run on main, which
@@ -1403,7 +1416,16 @@ jobs:
           docker buildx build -f services/face-service/Dockerfile \
             --cache-from type=gha,scope=hydromart-face \
             --cache-to type=gha,mode=max,scope=hydromart-face \
-            --tag hydromart-face:ci .
+            --load --tag hydromart-face:ci .
+
+      # F-013: a container without privileges or a writable disk fails when it starts, not when it is
+      # built, and these are the production services the test stack below never starts: monitoring,
+      # caddy, the scheduler, the web app and the face service.
+      - name: The hardened production containers start
+        timeout-minutes: 15
+        run: |
+          bash scripts/check-hardened-boot.sh
+          IMAGE_TAG=ci bash scripts/check-hardened-boot.sh web face
 
       - name: Start infra + wait for Postgres
         run: |
