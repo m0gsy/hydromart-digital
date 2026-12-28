@@ -17,7 +17,7 @@ nomor telepon, dan siapa yang menjawab pukul dua pagi — ditandai **PEMILIK: An
 | `ServiceDown`, `ServiceCrashLooping` | infra · critical         | prosesnya mati atau berputar-putar                                                     |
 | `HighErrorRate`, `HighLatencyP95`    | infra · critical/warning | prosesnya hidup tapi menjawab salah atau lambat                                        |
 | `ExporterDown`, host & datastore     | infra                    | yang mengukur ikut mati, disk, memori, Postgres/Redis                                  |
-| **`NoOrdersCreated`**                | **bisnis · critical**    | dua jam tanpa satu pun pesanan (checkout atau kasir konter), diperiksa 11:00–20:00 WIB |
+| **`NoOrdersCreated`**                | **bisnis · critical**    | lima jam tanpa satu pun pesanan (checkout/kasir konter), diperiksa 12:00–20:00 WIB     |
 | **`CheckoutFailing`**                | **bisnis · critical**    | >5% percobaan checkout menjawab 5xx                                                    |
 | **`PaymentConfirmFailing`**          | **bisnis · critical**    | kaki uang gagal — penjualan tercatat, pembayaran tidak                                 |
 | **`SchedulerSweepsSilent`**          | **bisnis · warning**     | scheduler hidup tapi tidak menyapu apa pun                                             |
@@ -104,7 +104,9 @@ sudah menerima alert-nya, dan itulah masalah yang dokumen ini ada untuk menutup.
   Alertmanager tetap boot sehat dan hanya receiver kedua yang gagal — diuji dengan image sungguhan
   (`scripts/check-alertmanager-config.sh`). Untuk mengganti kanalnya: perbarui secret lalu jalankan
   mode itu lagi. Di luar kotak, workflow **Uptime** (email GitHub + webhook `ALERT_WEBHOOK_URL` di
-  repo) tetap jaring yang hidup bila kotaknya sendiri mati.
+  repo) tetap jaring yang hidup bila kotaknya sendiri mati. Webhook kedua harus berada di **kanal
+  lain**: skripnya menolak webhook yang masuk ke kanal pertama, karena setiap `critical` lalu datang
+  dua kali di tempat yang sama.
 - **Bukan orang kedua.** Dua kanal berarti dua tempat pesan mendarat; kalau keduanya dibaca orang yang
   sama, pukul dua pagi tak berubah. Kanal kedua paling berguna bila diikuti orang lain atau perangkat
   lain yang berbunyi.
@@ -178,7 +180,7 @@ selisih yang tidak bisa dijanjikan siapa pun karena sudah dibakar di konfigurasi
 | `ServiceDown`, `PostgresDown`                                    | critical | 2m                  | ~2m45s                           | jawab dalam janji §3                                     |
 | `HighErrorRate`, `CheckoutFailing`, `PaymentConfirmFailing`      | critical | 5m                  | ~5m45s                           | jawab dalam janji §3                                     |
 | `DiskSpaceLow`                                                   | critical | 10m                 | ~10m45s                          | `scripts/docker-gc.sh` sebelum rebuild berikutnya        |
-| `NoOrdersCreated`                                                | critical | 10m (jendela 2 jam) | ~2j 11m                          | konfirmasi ke bisnis: depot tutup, atau app tidak sampai |
+| `NoOrdersCreated`                                                | critical | 10m (jendela 5 jam) | ~5j 11m                          | konfirmasi ke bisnis: depot tutup, atau app tidak sampai |
 | `HighLatencyP95`, `HostMemoryLow`                                | warning  | 10m                 | ~10m45s                          | dibaca jam kerja berikutnya                              |
 | `ExporterDown`, `EventLoopLagHigh`, `PostgresConnectionsNearMax` | warning  | 5m                  | ~5m45s                           | dibaca jam kerja berikutnya                              |
 | `SchedulerSweepsSilent`                                          | warning  | 30m                 | ~30m45s                          | dibaca jam kerja berikutnya                              |
@@ -186,11 +188,12 @@ selisih yang tidak bisa dijanjikan siapa pun karena sudah dibakar di konfigurasi
 Tiga hal yang tabel ini membuat jujur, dan ketiganya adalah keputusan yang sudah diambil di
 konfigurasi, bukan cacat:
 
-1. **`NoOrdersCreated` bukan alert dua menit.** Jendelanya dua jam, jadi checkout bisa mati
-   dua jam sebelum ada yang dibangunkan. Memendekkannya berarti memalsukan alert setiap
-   subuh di kota kecil — lihat komentar hour-of-day guard di `ops/alert-rules.yml`. Guard-nya
-   baru mulai 11:00 WIB (04:00 UTC), bukan saat buka: lookback dua jam harus seluruhnya di dalam jam
-   buka, atau alert menyala 09:10 WIB pada setiap pagi yang pesanan pertamanya datang belakangan.
+1. **`NoOrdersCreated` bukan alert dua menit.** Jendelanya lima jam (pilihan pemilik, 28 Desember 2026), jadi pesanan
+   bisa berhenti lima jam sebelum ada yang dibangunkan. Dengan sekitar 25 pesanan sehari, jendela
+   dua jam menyala palsu 13 kali dalam 22 hari normal di bulan Desember; lima jam, 3 kali.
+   Checkout yang menjawab 5xx tetap ditangkap `CheckoutFailing` dalam lima menit. Guard-nya
+   mulai 12:00 WIB (05:00 UTC), bukan saat buka: lookback lima jam harus seluruhnya di dalam jam
+   buka, atau alert menyala pada setiap pagi yang pesanan pertamanya datang belakangan.
 2. **`warning` bisa hilang sama sekali.** `inhibit_rules` membungkam `warning` selama ada
    `critical` dengan label `service` yang sama. Itu sengaja (satu halaman per insiden), tapi
    artinya "tidak ada warning" bukan bukti tidak ada masalah lambat.

@@ -28,6 +28,14 @@ mkdir -p "$WORK/repo/scripts" "$WORK/bin"
 cp scripts/set-alert-channel.sh "$WORK/repo/scripts/"
 cat > "$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
+if [ "$*" = "-fsS -m 10 -K -" ]; then # the channel lookup: the URL arrives on stdin
+  case "$(cat)" in
+    *SameChannel* | *FirstHook*) echo '{"channel_id": "111"}' ;;
+    *Unreadable*) exit 22 ;;
+    *) echo '{"channel_id": "222"}' ;;
+  esac
+  exit 0
+fi
 printf '%s\n' "$*" >> "$SENT"
 [ "${CURL_FAILS:-}" = 1 ] && exit 22
 exit 0
@@ -79,6 +87,21 @@ ALERT_WEBHOOK_URL_2="$DISCORD" run
 
 ALERT_WEBHOOK_URL_2="$DISCORD" CURL_FAILS=1 run --test
 [ "$RC" = 1 ] && grep -q 'NOT delivered' "$WORK/out" && ok "a test message that does not arrive is exit 1, and says so" || bad "an undelivered test must fail (rc=$RC)"
+
+# Not the first webhook's channel over again
+printf '%s' 'https://discord.com/api/webhooks/1/FirstHook/slack' > "$WORK/repo/ops/alertmanager.webhook-url"
+kept="$(cat "$FILE")"
+ALERT_WEBHOOK_URL_2='https://discord.com/api/webhooks/2/SameChannel' run
+[ "$RC" = 2 ] && [ "$(cat "$FILE")" = "$kept" ] && grep -q 'SAME channel' "$WORK/out" && ok "a second webhook into the first one's channel is refused, nothing written" || bad "the same channel must refuse (rc=$RC)"
+
+ALERT_WEBHOOK_URL_2='https://discord.com/api/webhooks/1/FirstHook' run
+[ "$RC" = 2 ] && ok "the first webhook itself is refused as a second channel" || bad "the first URL must refuse (rc=$RC)"
+
+ALERT_WEBHOOK_URL_2='https://discord.com/api/webhooks/3/OtherChannel' run
+[ "$RC" = 0 ] && ok "a webhook in another channel is accepted" || bad "another channel must pass (rc=$RC): $(cat "$WORK/out")"
+
+ALERT_WEBHOOK_URL_2='https://discord.com/api/webhooks/4/Unreadable' run
+[ "$RC" = 0 ] && ok "a channel that cannot be looked up does not block the setup" || bad "a failed lookup must pass (rc=$RC)"
 
 # Wiring
 grep -q 'alertmanager-secondary' docker-compose.prod.yml && grep -q '/etc/alertmanager/secondary' docker-compose.prod.yml &&

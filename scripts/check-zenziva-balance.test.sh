@@ -39,6 +39,12 @@ cat > "$WORK/bin/curl" <<'SH'
 printf '%s\n' "$*" >> "$SENT"
 SH
 chmod +x "$WORK/bin/curl"
+# Stand-in for `docker exec <postgres> psql`: how many people signed in with a code lately.
+cat > "$WORK/bin/docker" <<'SH'
+#!/usr/bin/env bash
+[ -n "${PEOPLE:-}" ] && echo "$PEOPLE" || exit 1
+SH
+chmod +x "$WORK/bin/docker"
 
 export SCENARIO="$WORK/scenario" SENT="$WORK/sent" CALLS="$WORK/calls"
 export COMPOSE="$WORK/compose" ALERT_MEMORY_DIR="$WORK/alerted"
@@ -93,6 +99,22 @@ echo 'balance=900000 days=-35' > "$SCENARIO"
 run
 [ "$RC" = 1 ] && grep -q 'ended 35 day' "$WORK/out" && ok "a credit period that already ended: warned, and says how long ago" ||
   bad "an ended credit period must alert (rc=$RC): $(cat "$WORK/out")"
+
+rm -f "$ALERT_MEMORY_DIR/zenziva-expiry"
+BEFORE="$(sent)"
+PEOPLE=1 run
+[ "$RC" = 1 ] && [ "$(sent)" = $((BEFORE + 1)) ] && ok "period ended and only one person got in: still warned" ||
+  bad "one sign-in can be the Play reviewer's fixed code, it must not silence the alarm (rc=$RC)"
+
+PEOPLE=5 run
+[ "$RC" = 0 ] && [ "$(sent)" = $((BEFORE + 1)) ] && [ ! -f "$ALERT_MEMORY_DIR/zenziva-expiry" ] && grep -q 'SMS works' "$WORK/out" &&
+  ok "period ended on paper but codes still arrive: quiet, and the alarm is re-armed" ||
+  bad "working SMS must silence the ended-period alarm (rc=$RC): $(cat "$WORK/out")"
+
+echo 'balance=900000 days=10' > "$SCENARIO"
+PEOPLE=5 run
+[ "$RC" = 1 ] && [ "$(sent)" = $((BEFORE + 2)) ] && ok "a period about to end is warned about even while codes arrive" ||
+  bad "sign-ins today say nothing about a period that ends in 10 days (rc=$RC)"
 
 echo 'balance=900000 days=90' > "$SCENARIO"
 run

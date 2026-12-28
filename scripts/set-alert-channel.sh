@@ -23,7 +23,8 @@
 # slack_configs sends; it is appended when missing, once.
 #
 # --test posts one line to the channel so the human who gave the URL sees it arrive.
-# Exit: 0 written (and test delivered) · 1 test delivery failed · 2 not configured / not a webhook URL.
+# Exit: 0 written (and test delivered) · 1 test delivery failed · 2 not configured / not a webhook
+# URL / the same channel as the first webhook.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -48,6 +49,22 @@ esac
 case "$URL" in
   https://discord*) case "$URL" in */slack) ;; *) URL="${URL%/}/slack" ;; esac ;;
 esac
+
+# The channel a Discord webhook posts to (a GET on the URL answers it). Empty when it cannot be read.
+channel_of() {
+  printf 'url = "%s"\n' "${1%/slack}" | curl -fsS -m 10 -K - 2>/dev/null | grep -oE '"channel_id": *"[0-9]+"' || true
+}
+
+# Two webhooks into ONE channel are not a second channel: every critical arrived twice there for
+# weeks, and nobody else was told. Refused only when both answered; an unreadable one passes.
+FIRST="$(tr -d '\r\n' < ops/alertmanager.webhook-url 2>/dev/null || true)"
+if [ -n "$FIRST" ]; then
+  first_channel="$(channel_of "$FIRST")"
+  if [ "${FIRST%/slack}" = "${URL%/slack}" ] || { [ -n "$first_channel" ] && [ "$first_channel" = "$(channel_of "$URL")" ]; }; then
+    echo "!! ALERT_WEBHOOK_URL_2 posts to the SAME channel as the first webhook, so every critical would arrive twice. Create the webhook in another channel." >&2
+    exit 2
+  fi
+fi
 
 if [ ! -d "$DIR" ]; then
   mkdir -p "$DIR"

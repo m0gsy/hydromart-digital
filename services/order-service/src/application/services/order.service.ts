@@ -3142,7 +3142,8 @@ export class OrderService {
      *
      * This is the ownerId guard six lines above, applied to the other half of the same
      * question. That one asks "is there a ledger to credit"; this one asks "is there a rate to
-     * credit it at", and the honest answer for a franchise is never zero.
+     * credit it at". A 0% HQ entered on purpose is a rate (`schemeSet`), and it is quiet:
+     * a new franchise can run at 0% until its agreement names a number.
      *
      * `null` means the push did not land — the path fails OPEN, and payout being down is an
      * outage, not a commission finding. Only a real, measured 0 is reported.
@@ -3160,7 +3161,7 @@ export class OrderService {
      * order of the WIB day alerts. A per-process map forgot on every restart, and every deploy
      * restarts this service: 4 Dec it paged 08:33 and again 09:27 WIB, the 08:56 deploy between.
      */
-    if (ownership.ownershipType === 'WARALABA' && posted && posted.commissionPct === 0) {
+    if (ownership.ownershipType === 'WARALABA' && posted.commissionPct === 0 && !posted.schemeSet) {
       const tz = this.config.businessTimeZone;
       const dayStart = dayStartUtc(localDayKey(completedAt, tz), tz);
       // Fails open: an unanswered "already alerted?" pages twice rather than re-push the revenue.
@@ -3177,8 +3178,9 @@ export class OrderService {
         status: 200,
         exception: new Error(
           `Depot waralaba ${depotName} tidak punya commission_schemes: order ${order.orderNumber} ` +
-            'membukukan komisi HQ 0% (tagihan mitra ikut kosong). Isi persentasenya di HQ > Rekonsiliasi ' +
-            'keuangan > Skema komisi (/hq/forms/commission). Alert ini muncul sekali per depot per hari.',
+            'membukukan komisi HQ 0% (tagihan mitra ikut kosong). Isi persentasenya (0 bila memang 0%) di ' +
+            'HQ > Rekonsiliasi keuangan > Skema komisi (/hq/forms/commission). Alert ini muncul sekali ' +
+            'per depot per hari.',
         ),
       });
     }

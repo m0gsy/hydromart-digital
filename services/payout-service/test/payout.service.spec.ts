@@ -740,7 +740,13 @@ describe('PayoutService multi-owner revenue', () => {
     const { ledger, svc } = build(5);
     const out = await push(svc, { owners: split(60, 40) });
 
-    expect(out).toEqual({ recorded: true, revenue: 240_000, commission: 12_000, commissionPct: 5 });
+    expect(out).toEqual({
+      recorded: true,
+      revenue: 240_000,
+      commission: 12_000,
+      commissionPct: 5,
+      schemeSet: true,
+    });
     expect(await ledger.balanceFor(A)).toBe(144_000 - 7_200);
     expect(await ledger.balanceFor(B)).toBe(96_000 - 4_800);
     expect(sum(ledger, 'SALE_SETTLEMENT')).toBe(240_000);
@@ -994,8 +1000,24 @@ describe('PayoutService.recordOrderRevenue', () => {
 
     const out = await svc.recordOrderRevenue(order);
 
-    expect(out).toMatchObject({ recorded: true, commission: 0, commissionPct: 0 });
+    expect(out).toMatchObject({ recorded: true, commission: 0, commissionPct: 0, schemeSet: false });
     expect(ledger.entries).toHaveLength(1);
+  });
+
+  // 0% on purpose and "nobody entered a rate" book the same ledger; only schemeSet tells them apart.
+  it('says the scheme is set when HQ entered 0% on purpose', async () => {
+    const svc = new PayoutService(
+      new FakeLedger(),
+      new FakeWithdrawals(),
+      new FakeSchemes([{ depotId: order.depotId, pct: 0 }]),
+      payoutTestConfig(),
+      verifiedAccounts(),
+    );
+
+    const out = await svc.recordOrderRevenue(order);
+    expect(out).toMatchObject({ recorded: true, commission: 0, commissionPct: 0, schemeSet: true });
+    // A retried push answers the same.
+    expect(await svc.recordOrderRevenue(order)).toMatchObject({ recorded: false, schemeSet: true });
   });
 
   it('ignores a scheme belonging to another depot, and an order with no depot at all', async () => {

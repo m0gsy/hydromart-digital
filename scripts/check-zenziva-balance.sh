@@ -9,6 +9,7 @@
 # auth container, so the credentials never leave it — and pings ALERT_WEBHOOK_URL when
 #   - the balance is under ZENZIVA_MIN_BALANCE (rupiah, default 250000), or
 #   - the credit expires within ZENZIVA_EXPIRY_WARN_DAYS (default 14), or
+#   - Zenziva says the period already ended AND people stopped getting in with a code, or
 #   - the balance could not be read TWICE IN A ROW (one failed call is a network blip; two is a
 #     revoked key or a changed API, and a monitor that cannot read must not look like a healthy one).
 #
@@ -64,7 +65,30 @@ else
   alert_clear zenziva-low
 fi
 
-if [ "$days" != none ] && [ "$days" -le "$WARN_DAYS" ]; then
+# How many people typed a login code correctly in the last 48 hours: the proof that SMS arrives.
+# `attempts >= 1` because a code replaced by a newer one is marked consumed too, and the NOT EXISTS
+# drops a replaced code somebody had already mistyped. Prints nothing when it cannot be read.
+people_with_a_code() {
+  docker exec "${PG_CONTAINER:-hydromart-postgres}" psql -U "${PG_USER:-hydromart}" -d hydromart_auth -tAc "
+    SELECT count(DISTINCT o.\"customerId\") FROM otp_tokens o
+    WHERE o.attempts >= 1 AND o.\"consumedAt\" > now() AT TIME ZONE 'UTC' - interval '48 hours'
+      AND NOT EXISTS (SELECT 1 FROM otp_tokens n
+        WHERE n.\"customerId\" = o.\"customerId\" AND n.purpose = o.purpose AND n.id <> o.id
+          AND n.\"createdAt\" BETWEEN o.\"consumedAt\" - interval '5 seconds'
+                                AND o.\"consumedAt\" + interval '5 seconds')" </dev/null 2>/dev/null |
+    grep -E '^[0-9]+$'
+}
+
+# An ended period is Zenziva's word against the codes. Its `expired` has said "21 Agustus 2026" since
+# August while every code kept arriving, and this paged weekly for months. Two people, not one: the
+# Play reviewer signs in with a fixed code that no SMS carries.
+people=""
+if [ "$days" != none ] && [ "$days" -lt 0 ]; then people="$(people_with_a_code)"; fi
+
+if [ "${people:-0}" -ge 2 ]; then
+  echo "Zenziva says the credit period ended $((-days)) day(s) ago, but $people people signed in with a code in the last 48 hours: SMS works"
+  alert_clear zenziva-expiry
+elif [ "$days" != none ] && [ "$days" -le "$WARN_DAYS" ]; then
   if [ "$days" -lt 0 ]; then
     echo "!! the credit period ended $((-days)) day(s) ago"
   else
