@@ -98,7 +98,9 @@ import { AiReadInternalController } from './ai-read-internal.controller';
 import { ANALYTICS_REPOSITORY } from '../application/ports/analytics.repository';
 import { AnalyticsService } from '../application/services/analytics.service';
 import { AnalyticsPrismaRepository } from '../infrastructure/prisma/analytics.prisma.repository';
+import { FILE_SCAN_PORT } from '../application/ports/file-scan.port';
 import { STORAGE_PORT } from '../application/ports/storage.port';
+import { ClamdFileScanAdapter } from '../infrastructure/scan/clamd-file-scan.adapter';
 import { S3StorageAdapter } from '../infrastructure/storage/s3-storage.adapter';
 import { DisabledStorageAdapter } from '../infrastructure/storage/disabled-storage.adapter';
 import { HOLIDAY_REPOSITORY } from '../application/ports/holiday.repository';
@@ -224,6 +226,7 @@ const providers: Provider[] = [
   FacePurgeService,
   AttendanceService,
   { provide: DOCUMENT_REPOSITORY, useClass: DocumentPrismaRepository },
+  { provide: FILE_SCAN_PORT, useClass: ClamdFileScanAdapter },
   DocumentService,
   { provide: PAYROLL_REPOSITORY, useClass: PayrollPrismaRepository },
   { provide: BONUS_REPOSITORY, useClass: BonusPrismaRepository },

@@ -5,7 +5,7 @@ import { AuthenticatedUser, CAPABILITY_KEY, SELF_SCOPED_KEY } from '@hydromart/p
 
 import { SopRepository, SopVersionWithDepots, SopVersionWrite, SopWithVersions } from '../../src/application/ports/sop.repository';
 import { MAX_SOP_PDF_BYTES, SopService } from '../../src/application/services/sop.service';
-import { audienceTargets, coversDepot, currentVersion, dayKeyOf, inForce } from '../../src/domain/sop';
+import { audienceTargets, coversDepot, currentVersion, dayKeyOf, inForce, sopFileName } from '../../src/domain/sop';
 import { SopPrismaRepository } from '../../src/infrastructure/prisma/sop.prisma.repository';
 import { CreateSopDto, InForceQueryDto, SopVersionDto, UnreadSopDto } from '../../src/modules/dto/sop.dto';
 import { SelfSopController, SopController } from '../../src/modules/sop.controller';
@@ -168,6 +168,7 @@ describe('SopService', () => {
   let repo: FakeRepo;
   let employees: { list: jest.Mock; findByAuthSubjectId: jest.Mock };
   let storage: { put: jest.Mock; getObject: jest.Mock; remove: jest.Mock };
+  let scan: { assertClean: jest.Mock };
   let service: SopService;
   let warn: jest.SpyInstance;
   let roster: ReturnType<typeof staff>[];
@@ -189,12 +190,13 @@ describe('SopService', () => {
       list: jest.fn(async () => ({ rows: roster, total: roster.length })),
       findByAuthSubjectId: jest.fn(async (sub: string) => roster.find((e) => e.authSubjectId === sub) ?? null),
     };
+    scan = { assertClean: jest.fn(async () => undefined) };
     storage = {
       put: jest.fn(async () => ({ url: 'https://files/x', key: FILE_KEY })),
       getObject: jest.fn(),
       remove: jest.fn(),
     };
-    service = new SopService(repo, employees as never, storage as never, { isActive: jest.fn(async () => true) } as never);
+    service = new SopService(repo, employees as never, storage as never, { isActive: jest.fn(async () => true) } as never, scan);
   });
   afterEach(() => {
     jest.useRealTimers();
@@ -203,27 +205,51 @@ describe('SopService', () => {
 
   describe('upload', () => {
     it('refuses a missing file, a non-PDF whatever it is called, and an oversized one', async () => {
-      await expect(service.upload(undefined)).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.upload({ buffer: Buffer.from('<html>pdf</html>'), size: 20 })).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.upload({ buffer: PDF, size: MAX_SOP_PDF_BYTES + 1 })).rejects.toBeInstanceOf(PayloadTooLargeException);
+      await expect(service.upload(head, undefined)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.upload(head, { buffer: Buffer.from('<html>pdf</html>'), size: 20 })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.upload(head, { buffer: PDF, size: MAX_SOP_PDF_BYTES + 1 })).rejects.toBeInstanceOf(PayloadTooLargeException);
       expect(storage.put).not.toHaveBeenCalled();
     });
 
     it('stores a PDF under hr/sop and returns its key', async () => {
-      await expect(service.upload({ buffer: PDF, size: 15, originalname: 'sop-galon.pdf' })).resolves.toEqual({
+      await expect(service.upload(head, { buffer: PDF, size: 15, originalname: 'sop-galon.pdf' })).resolves.toEqual({
         fileKey: FILE_KEY,
         fileName: 'sop-galon.pdf',
         sizeBytes: 15,
       });
       expect(storage.put).toHaveBeenCalledWith(expect.objectContaining({ keyPrefix: 'hr/sop', ext: 'pdf', contentType: 'application/pdf' }));
-      expect((await service.upload({ buffer: PDF, size: 15 })).fileName).toBe('sop.pdf');
+      expect((await service.upload(head, { buffer: PDF, size: 15 })).fileName).toBe('sop.pdf');
+    });
+
+    it('F-027: scans the PDF first, and stores nothing the scanner refuses', async () => {
+      await service.upload(head, { buffer: PDF, size: 15 });
+      expect(scan.assertClean).toHaveBeenLastCalledWith(PDF, head.sub);
+      storage.put.mockClear();
+      scan.assertClean.mockRejectedValueOnce(new BadRequestException('File ditolak'));
+      await expect(service.upload(head, { buffer: PDF, size: 15 })).rejects.toThrow('File ditolak');
+      expect(storage.put).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['SOP Cuci Galon (v2).pdf', 'SOP Cuci Galon (v2).pdf'],
+      ['SOP.hta', 'SOP.hta.pdf'],
+      ['../../../data/x.pdf', '_.._.._data_x.pdf'],
+      ['C:\\temp\\a.bat', 'C__temp_a.bat.pdf'],
+      ['laporan\u202Efdp.exe', 'laporan_fdp.exe.pdf'],
+      ['.pdf', 'sop.pdf'],
+      ['', 'sop.pdf'],
+      [undefined, 'sop.pdf'],
+      ['a'.repeat(300), `${'a'.repeat(190)}.pdf`],
+    ])('F-027: staff save %j as %j, whatever the publisher typed', async (typed, saved) => {
+      expect(sopFileName(typed)).toBe(saved);
+      expect((await service.upload(head, { buffer: PDF, size: 15, originalname: typed })).fileName).toBe(saved);
     });
 
     it('answers 503 when storage is down or not configured', async () => {
       storage.put.mockRejectedValueOnce(new Error('s3 down'));
-      await expect(service.upload({ buffer: PDF, size: 15 })).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(service.upload(head, { buffer: PDF, size: 15 })).rejects.toBeInstanceOf(ServiceUnavailableException);
       storage.put.mockResolvedValueOnce({ url: '', key: '' });
-      await expect(service.upload({ buffer: PDF, size: 15 })).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(service.upload(head, { buffer: PDF, size: 15 })).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
   });
 
@@ -305,7 +331,7 @@ describe('SopService', () => {
         inFlight -= 1;
         return true;
       });
-      const checked = new SopService(repo, employees as never, storage as never, { isActive } as never);
+      const checked = new SopService(repo, employees as never, storage as never, { isActive } as never, scan);
       const ids = Array.from({ length: 25 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
       await checked.create(head, 'SOP', input({ allDepots: false, depotIds: ids }));
       expect(isActive).toHaveBeenCalledTimes(25);
@@ -318,7 +344,7 @@ describe('SopService', () => {
         if (id === D3) throw new ServiceUnavailableException('down');
         return true;
       });
-      const checked = new SopService(repo, employees as never, storage as never, { isActive } as never);
+      const checked = new SopService(repo, employees as never, storage as never, { isActive } as never, scan);
       await expect(checked.create(head, 'SOP', input({ allDepots: false, depotIds: [D1, D2] }))).rejects.toBeInstanceOf(BadRequestException);
       await expect(checked.create(head, 'SOP', input({ allDepots: false, depotIds: [D1, D3] }))).rejects.toBeInstanceOf(ServiceUnavailableException);
       await expect(checked.create(head, 'SOP', input({ allDepots: false, depotIds: [D1] }))).resolves.toBeDefined();
@@ -541,7 +567,7 @@ describe('SopService', () => {
         if (phone === '08-e2') throw new Error('crm down');
       });
       roster.push(staff('e6', D1, { authSubjectId: null }));
-      const noticing = new SopService(repo, employees as never, storage as never, { isActive: jest.fn(async () => true) } as never, { notify });
+      const noticing = new SopService(repo, employees as never, storage as never, { isActive: jest.fn(async () => true) } as never, scan, { notify });
       const out = await noticing.create(head, 'SOP baru', input({ allDepots: false, depotIds: [D1], effectiveFrom: '2026-12-01' }));
       await settle();
       // e1, e2, e5 (lent from D1) have logins; e6 has none.
@@ -576,7 +602,7 @@ describe('SopService', () => {
         inFlight -= 1;
         if (phone === '08-n3') throw new Error('crm down');
       });
-      const noticing = new SopService(repo, employees as never, storage as never, { isActive: jest.fn(async () => true) } as never, { notify });
+      const noticing = new SopService(repo, employees as never, storage as never, { isActive: jest.fn(async () => true) } as never, scan, { notify });
       const out = await noticing.create(head, 'SOP besar', input());
       expect(out.versions[0].audienceSize).toBe(25);
       await settle();
@@ -619,8 +645,8 @@ describe('SopController', () => {
     };
     const c = new SopController(svc as never);
     const file = { buffer: PDF, size: 15 };
-    c.upload(file);
-    expect(svc.upload).toHaveBeenCalledWith(file);
+    c.upload(head, file);
+    expect(svc.upload).toHaveBeenCalledWith(head, file);
     const dto = { title: 'SOP', effectiveFrom: TODAY, allDepots: true } as never;
     c.create(dto, head);
     expect(svc.create).toHaveBeenCalledWith(head, 'SOP', dto);
@@ -670,7 +696,7 @@ describe('SelfSopController', () => {
     const headers: Record<string, string> = {};
     const out = await c.file(SOP1, kepala, { setHeader: (k: string, v: string) => (headers[k] = v) } as never);
     expect(out.getStream()).toBeDefined();
-    expect(headers).toEqual({ 'Content-Type': 'application/pdf', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline; filename="a_b_c.pdf"' });
+    expect(headers).toEqual({ 'Content-Type': 'application/pdf', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment; filename="a_b_c.pdf"' });
     expect(Reflect.getMetadata('__headers__', SelfSopController.prototype.file)).toEqual(
       expect.arrayContaining([expect.objectContaining({ name: 'Cache-Control', value: 'no-store, private' })]),
     );

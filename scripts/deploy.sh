@@ -1013,7 +1013,7 @@ if grep -q '^infra/caddy/' <<<"$CHANGED"; then
 fi
 for stale in $DRIFTED; do
   case "$stale" in
-    *prometheus*|*alertmanager*|*grafana*|*exporter*)
+    *prometheus*|*alertmanager*|*grafana*|*exporter*|*clamav*)
       log "$stale is running a stale config file — restarting it"
       docker restart "$stale" >/dev/null 2>&1 ||
         log "!! $stale restart FAILED — it is still running the old config"

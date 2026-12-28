@@ -240,6 +240,15 @@ docker inspect --format '{{json .State.Health}}' $($DC ps -q <service>) | tail -
 Sesudah membaca log: `$DC restart <service>` bila prosesnya memang hang. Untuk `web`: pelanggan melihat
 layar kosong; untuk `caddy`: TLS ingress; keduanya dilihat juga oleh workflow Uptime.
 
+Untuk `clamav` (pemindai dokumen HR dan SOP): yang berhenti hanya unggah dokumen, dengan pesan "Pemindai file sedang
+tidak tersedia". Absensi, gaji, dan membuka dokumen lama tetap jalan. Lihat penyebabnya di `$DC logs --tail 120 clamav`:
+
+- `clamd` mati atau belum selesai memuat (sampai satu menit setelah menyala): tunggu, atau `$DC restart clamav`;
+- daftar virusnya lebih tua dari 7 hari, karena `freshclam` tidak bisa mengunduh: pemindaian tetap jalan dengan
+  daftar lama. `$DC restart clamav` mencoba lagi; tertulis `429` atau `403`, tunggu satu hari dulu.
+
+Jangan mengosongkan `CLAMD_HOST` supaya unggahan bisa lewat: file yang tidak diperiksa akan dibuka di komputer HR.
+
 ## Backup atau drill restore gagal / basi
 
 Pesan datang dari `backup-db.sh`, `restore-db.sh --drill`, `check-backup-freshness.sh`, atau

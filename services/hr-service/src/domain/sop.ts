@@ -58,3 +58,18 @@ export function audienceTargets(version: Pick<SopVersionShape, 'allDepots' | 'de
     ? [{ dimension: 'COMPANY', value: null }]
     : version.depotIds.map((value) => ({ dimension: 'DEPOT' as const, value }));
 }
+
+/**
+ * F-027: the name a SOP is saved under on the phone or computer of whoever downloads it. The publisher
+ * types it, so it always ends in .pdf (a PDF called `SOP.hta` runs when it is opened) and holds no path
+ * separators or characters that change the direction of writing.
+ */
+export function sopFileName(typed: string | null | undefined): string {
+  const stem = (typed ?? '')
+    .replace(/\.pdf$/i, '')
+    .replace(/[^\p{L}\p{M}\p{N} ._()-]/gu, '_')
+    .replace(/^[. ]+/, '')
+    .slice(0, 190)
+    .trim();
+  return `${stem || 'sop'}.pdf`;
+}

@@ -80,7 +80,7 @@ export class DocumentController {
     res.setHeader('Content-Type', contentType);
     res.setHeader(
       'Content-Disposition',
-      `inline; filename="${document.type}-v${document.version}"`,
+      `attachment; filename="${document.type}-v${document.version}"`,
     );
     return new StreamableFile(body);
   }

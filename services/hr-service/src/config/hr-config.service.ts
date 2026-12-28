@@ -349,6 +349,10 @@ export class HrConfigService {
   get faceFallback(): 'off' | 'shadow' {
     return this.config.get<'off' | 'shadow'>('FACE_FALLBACK', 'off');
   }
+  /** The scanner uploaded documents go through. A blank host means there is none. */
+  get clamd(): { host: string; port: number } {
+    return { host: this.config.get<string>('CLAMD_HOST', ''), port: this.config.get<number>('CLAMD_PORT', 3310) };
+  }
   /** face-service base URL + the service key it is called with. */
   get faceService(): { url: string; internalKey: string } {
     return {

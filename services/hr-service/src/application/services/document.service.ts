@@ -11,6 +11,7 @@ import { AuthenticatedUser, SNIFFED_MIME, sniffFileType } from '@hydromart/platf
 
 import { EmployeeDocument, EmployeeDocumentType } from '../../../prisma/generated/client';
 import { DOCUMENT_REPOSITORY, DocumentRepository } from '../ports/document.repository';
+import { FILE_SCAN_PORT, FileScanPort } from '../ports/file-scan.port';
 import { STORAGE_PORT, StoragePort } from '../ports/storage.port';
 import { EmployeeService } from './employee.service';
 
@@ -45,6 +46,7 @@ export class DocumentService {
     @Inject(DOCUMENT_REPOSITORY) private readonly repo: DocumentRepository,
     @Inject(STORAGE_PORT) private readonly storage: StoragePort,
     private readonly employees: EmployeeService,
+    @Inject(FILE_SCAN_PORT) private readonly scan: FileScanPort,
   ) {}
 
   async upload(
@@ -64,6 +66,7 @@ export class DocumentService {
     if (file.size > MAX_DOCUMENT_BYTES) {
       throw new PayloadTooLargeException('Ukuran file melebihi 5MB');
     }
+    await this.scan.assertClean(file.buffer, user.sub); // F-027: HR opens this on their own computer
 
     // Storage being down is an infrastructure fault, not a bad request: answer 503 (retryable)
     // and log which upload failed, rather than letting it escape as a bare 500.
