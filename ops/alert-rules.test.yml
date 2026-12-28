@@ -113,6 +113,60 @@ tests:
         alertname: NoOrdersCreated
         exp_alerts: []
 
+  - interval: 1m
+    name: an order placed in WhatsApp counts — stays quiet while checkout and the counter are flat
+    input_series:
+      - series: 'http_request_duration_seconds_count{route="/api/v1/orders/checkout", method="POST", status="201"}'
+        values: '0+1x60 60+0x440'
+      - series: 'http_request_duration_seconds_count{route="/api/v1/machine/orders/wa", method="POST", status="200"}'
+        values: '0+1x500'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: NoOrdersCreated
+        exp_alerts: []
+
+  - interval: 1m
+    name: the first order after a restart — a counter born at 1 has not grown, but it is an order
+    # Orders in the first hour, a restart, then ONE order at 06:00 UTC: the series appears with the
+    # value 1 and stays there. increase() over it is 0.
+    input_series:
+      - series: 'http_request_duration_seconds_count{route="/api/v1/orders/walk-in", method="POST", status="201"}'
+        values: '0+1x60 _x299 1+0x140'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: NoOrdersCreated
+        exp_alerts: []
+
+  - interval: 1m
+    name: one order between two restarts — its series is gone again, and it still counts
+    # Born at 04:20 UTC, gone at 05:01 UTC with the second restart; judged at 07:00 UTC.
+    input_series:
+      - series: 'http_request_duration_seconds_count{route="/api/v1/orders/walk-in", method="POST", status="201"}'
+        values: '0+1x60 _x199 1+0x40 _x200'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: NoOrdersCreated
+        exp_alerts: []
+
+  - interval: 1m
+    name: the first order after a restart is six hours old — silence again, so it pages
+    # The other side of the two cases above: a series that already existed five hours ago is not news.
+    input_series:
+      - series: 'http_request_duration_seconds_count{route="/api/v1/orders/walk-in", method="POST", status="201"}'
+        values: '0+1x30 _x29 1+0x440'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: NoOrdersCreated
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: 'No order has been created in 5 hours'
+              description: >-
+                Nothing has POSTed an order for five hours since opening (checked 12:00-20:00 WIB
+                = 05:00-13:00 UTC, so the whole lookback is inside opening hours). Every service
+                may be healthy and the business still stopped: check the customer app can reach
+                the gateway, and that a depot is open.
+
   # The two guard cases below are ARMED and SILENT for the last five hours, so they would fire if
   # the hour-of-day guard were broken — which is what makes them a test of the guard. Being armed
   # needs a 7-day history before the evaluation time, so they run on the second day: 28h is

@@ -278,9 +278,18 @@ groups:
         # though the restarted process has no series of its own. The cost is stated, not hidden: a
         # full week with no attempt at all disarms it again; the uptime probe and the scheduler
         # alerts are what speak in that case.
+        #
+        # THE FIRST ORDER AFTER A RESTART COUNTS. increase() measures growth between samples, so a
+        # series born at 1 has grown by 0: after a deploy the first order was invisible until a
+        # second one followed on the same route. On 28 Dec 2026 this went pending at 19:13 WIB with
+        # a counter sale and an app order already in. The `unless` line reads a series that has
+        # samples in the window but did not exist five hours ago as what it is: an order.
+        #
+        # `machine/orders/wa` is an order placed in WhatsApp: a third way in, on its own route.
         expr: |
-          (sum(increase(http_request_duration_seconds_count{route=~"/api/v1/orders/(checkout|walk-in)", method="POST"}[5h])) or vector(0)) == 0
-            and on() (sum(increase(http_request_duration_seconds_count{route=~"/api/v1/orders/(checkout|walk-in)", method="POST"}[7d])) > 0)
+          (sum(increase(http_request_duration_seconds_count{route=~"/api/v1/(orders/(checkout|walk-in)|machine/orders/wa)", method="POST"}[5h])) or vector(0)) == 0
+            unless on() (count(count_over_time(http_request_duration_seconds_count{route=~"/api/v1/(orders/(checkout|walk-in)|machine/orders/wa)", method="POST"}[5h]) unless http_request_duration_seconds_count{route=~"/api/v1/(orders/(checkout|walk-in)|machine/orders/wa)", method="POST"} offset 5h) > 0)
+            and on() (sum(increase(http_request_duration_seconds_count{route=~"/api/v1/(orders/(checkout|walk-in)|machine/orders/wa)", method="POST"}[7d])) > 0)
             and on() (hour() >= 5 < 13)
         for: 10m
         labels: { severity: critical }
