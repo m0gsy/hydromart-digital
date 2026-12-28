@@ -453,6 +453,8 @@ export interface DeliveryRepository {
     /** HD-6: the verdict, written in the same update as the handover. */
     sla?: StoredSla,
   ): Promise<DeliveryRecord>;
+  /** F-005: what Google Play said about the phone, written after the handover was answered. */
+  noteProofIntegrity(deliveryId: string, verdict: string): Promise<void>;
   /**
    * UU PDP retention: delete proof-of-delivery rows (photo/signature URL, recipient name,
    * GPS) captured before `cutoff`, and return every URL they held so the objects go too.

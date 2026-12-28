@@ -122,8 +122,8 @@ export async function vaultClear(key: string = VAULT_KEY): Promise<void> {
  * without the plugin, and a phone marked by UNSEALABLE_KEY.
  */
 export type StoredSession =
-  /** `open` reads it, after the prompt. Null when there is no session at all. */
-  | { ok: true; open: (() => Promise<VaultRead>) | null; sealed: boolean }
+  /** `open` reads it, after the prompt, and gives `reason` if Android asks once more. Null when there is no session at all. */
+  | { ok: true; open: ((reason: string) => Promise<VaultRead>) | null; sealed: boolean }
   | { ok: false; code: string };
 
 interface SessionVaultStatus {
@@ -141,15 +141,13 @@ export async function findSession(): Promise<StoredSession> {
   return { ok: true, open: read.data === null ? null : async () => read, sealed: false };
 }
 
-async function openSealed(): Promise<VaultRead> {
+async function openSealed(reason: string): Promise<VaultRead> {
   const read = () => tryPlugin<{ data?: string | null }>(PLUGIN_SESSION, 'read');
   let res = await read();
   if (!res.ok && res.code === 'notAuthenticated') {
     // The prompt was passed with something Android does not accept for a key (an older phone's face
     // unlock). The phone's own PIN screen does count.
-    const proof = await tryPlugin<void>(PLUGIN_SESSION, 'confirm', {
-      reason: 'Buka sesi Hydromart Anda',
-    });
+    const proof = await tryPlugin<void>(PLUGIN_SESSION, 'confirm', { reason });
     if (!proof.ok) return proof;
     res = await read();
   } else if (!res.ok && res.code === 'unreadable') {

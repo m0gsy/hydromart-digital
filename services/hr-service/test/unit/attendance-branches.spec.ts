@@ -80,6 +80,7 @@ class FakeAtt implements AttendanceRepository {
   async patchCheckOut(): Promise<Attendance> {
     return {} as Attendance;
   }
+  async noteIntegrity(): Promise<void> {}
   async patchStatus(): Promise<Attendance> {
     return {} as Attendance;
   }

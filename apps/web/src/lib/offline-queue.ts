@@ -3,6 +3,7 @@
 import { api, ApiError, uploadFile } from './api';
 import { onResume } from './app-lifecycle';
 import { queuedDepotIsStale } from './depot-follow';
+import { deviceIntegrityToken, prepareDeviceIntegrity } from './device-integrity';
 import { endpoints } from './endpoints';
 import { translate } from './locale-context';
 import { isNativeShell } from './platform';
@@ -453,9 +454,17 @@ export async function discard(id: string): Promise<void> {
 async function run(job: Job, capturedAt: string): Promise<unknown> {
   if (job.kind === 'hrPunch') {
     const { mode, ...rest } = job.payload;
+    // Asked for now and not at capture: a token is good for minutes, and a job can wait for days.
+    const integrityToken = await deviceIntegrityToken([
+      mode,
+      capturedAt,
+      rest.lat,
+      rest.lng,
+      rest.image,
+    ]);
     return api.post(
       mode === 'in' ? endpoints.hr.checkIn : endpoints.hr.checkOut,
-      { ...rest, capturedAt },
+      { ...rest, capturedAt, integrityToken },
       true,
     );
   }
@@ -506,6 +515,13 @@ async function run(job: Job, capturedAt: string): Promise<unknown> {
   const signatureUrl = p.signature
     ? await uploadOnce(p.signature, 'signature.png', 'image/png')
     : undefined;
+  const integrityToken = await deviceIntegrityToken([
+    p.deliveryId,
+    capturedAt,
+    p.latitude,
+    p.longitude,
+    photoUrl,
+  ]);
   const sent = await api.post(
     endpoints.deliveries.driver.complete(p.deliveryId),
     {
@@ -517,6 +533,7 @@ async function run(job: Job, capturedAt: string): Promise<unknown> {
       longitude: p.longitude,
       note: p.note,
       capturedAt,
+      integrityToken,
     },
     true,
   );
@@ -725,4 +742,5 @@ if (typeof window !== 'undefined') {
   // regains signal while sitting on the same screen sent nothing until they came back to
   // the app. Coming back to the app is now the trigger.
   onResume(() => void flush());
+  prepareDeviceIntegrity();
 }

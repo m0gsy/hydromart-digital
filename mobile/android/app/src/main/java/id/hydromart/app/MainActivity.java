@@ -127,6 +127,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MockLocationPlugin.class);
         registerPlugin(AppSettingsPlugin.class);
         registerPlugin(SessionVaultPlugin.class);
+        registerPlugin(DeviceIntegrityPlugin.class);
         super.onCreate(savedInstanceState);
         bridge.getWebView().setWebChromeClient(new GeolocationWebChromeClient(bridge));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false);

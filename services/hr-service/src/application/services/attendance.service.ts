@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import {
   AuthenticatedUser,
+  DeviceIntegrityToken,
+  DeviceIntegrityVerdict,
   ImportSummary,
   assertDepotAccess,
   depotScopeIds,
@@ -56,6 +58,7 @@ import {
   DepotAssignmentRepository,
 } from '../ports/depot-assignment.repository';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
+import { DEVICE_INTEGRITY_PORT } from '../ports/device-integrity.port';
 import { assertNotSelf } from './assert-not-self';
 
 export interface FacePunch {
@@ -72,6 +75,8 @@ export interface FacePunch {
   headingDeg?: number | null;
   /** The app confirmed the fix is not from a fake-GPS app. */
   locationChecked?: boolean;
+  /** F-005: absent unless the staff app sent one. */
+  integrity?: DeviceIntegrityToken | null;
 }
 
 @Injectable()
@@ -97,6 +102,7 @@ export class AttendanceService {
     // HR's own point fences.
     @Optional() @Inject(DEPOT_DIRECTORY_PORT) private readonly directory?: DepotDirectoryPort,
     @Optional() @Inject(PHOTO_STAMP_PORT) private readonly photoStamp?: PhotoStampPort,
+    @Optional() @Inject(DEVICE_INTEGRITY_PORT) private readonly integrity?: DeviceIntegrityVerdict,
   ) {}
 
   /**
@@ -273,6 +279,7 @@ export class AttendanceService {
       if (twin) return this.alreadyCheckedIn(twin, punch, at);
       throw err;
     }
+    void this.noteIntegrity(created.id, 'in', punch);
     // HR-18: an offline punch is recorded at the DEVICE's minute. Face and geofence were checked
     // live, so the person was there - but the minute is the device's claim, and inside the
     // auto-accept window nothing said so. Leave the gap on the row's trail where HR already looks.
@@ -281,6 +288,19 @@ export class AttendanceService {
     // and a replayed punch returned above before reaching here.
     if (status === 'LATE') await this.notifyLate(employee, lateMinutes, workDate);
     return created;
+  }
+
+  /**
+   * F-005: after the punch, beside the person's way. Google can take seconds, and its answer changes
+   * nothing about this punch: it is on record for whoever has a reason to doubt one.
+   */
+  private async noteIntegrity(id: string, which: 'in' | 'out', punch: FacePunch): Promise<void> {
+    if (!punch.integrity || !this.integrity) return;
+    try {
+      await this.repo.noteIntegrity(id, which, await this.integrity(punch.integrity));
+    } catch (e) {
+      this.logger.warn(`Device check of punch ${id} was not recorded: ${(e as Error).message}`);
+    }
   }
 
   /**
@@ -471,6 +491,7 @@ export class AttendanceService {
       if (closed && this.isSameCheckOut(closed, punch, at)) return closed;
       throw new BadRequestException('Sudah check-out hari ini');
     }
+    void this.noteIntegrity(row.id, 'out', punch);
     // A check-out taken away from every supervised site puts the whole day in front of HR,
     // not just the closing punch — the day is what payroll counts. Already-PENDING days stay
     // where they are rather than being re-queued. A check-out the engine could not judge sends a

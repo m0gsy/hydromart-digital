@@ -159,6 +159,25 @@ describe('AttendanceController', () => {
   ]);
   const c = new AttendanceController(att as never);
 
+  // F-005: the same values in the same order as `run` in apps/web/src/lib/offline-queue.ts.
+  it('hands over the device token with what it has to be bound to', async () => {
+    att.checkOut.mockResolvedValue({ id: 'a1' });
+    await c.checkOut(
+      {
+        image: 'aGFsbG8=',
+        lat: -6.2,
+        lng: 106.8,
+        capturedAt: '2026-12-28T01:00:00.000Z',
+        integrityToken: 'T',
+      } as never,
+      user,
+    );
+    expect(att.checkOut.mock.calls.at(-1)![1].integrity).toEqual({
+      token: 'T',
+      boundTo: ['out', '2026-12-28T01:00:00.000Z', -6.2, 106.8, 'aGFsbG8='],
+    });
+  });
+
   // HR-4: admin-service drives the sweep and owns the window; this route owns the rows.
   it('purges attendance photos at the cutoff admin-service passes', async () => {
     att.purgePhotosOlderThan.mockResolvedValue({ purged: 12 });
@@ -206,7 +225,7 @@ describe('AttendanceController', () => {
   it('check-out passes through optional fields', () => {
     const dto = { image: dataUrl, photoUrl: 'p', live: true, lat: 3, lng: 4 } as never; // `live` is accepted and ignored (B-7)
     c.checkOut(dto, user);
-    const punch = att.checkOut.mock.calls[0][1];
+    const punch = att.checkOut.mock.calls.at(-1)![1];
     expect(punch).toMatchObject({ photoUrl: 'p', lat: 3, lng: 4 });
     expect(punch).not.toHaveProperty('live');
   });

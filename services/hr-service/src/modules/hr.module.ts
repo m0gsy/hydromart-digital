@@ -8,6 +8,7 @@ import {
   DepotScopeGuard,
   SettingsCache,
   httpAccountNameResolver,
+  httpDeviceIntegrity,
 } from '@hydromart/platform';
 
 import { HrConfigService } from '../config/hr-config.service';
@@ -58,6 +59,7 @@ import { LOAN_REPOSITORY } from '../application/ports/loan.repository';
 import { DEPOT_ASSIGNMENT_REPOSITORY } from '../application/ports/depot-assignment.repository';
 import { DEPOT_DIRECTORY_PORT } from '../application/ports/depot-directory.port';
 import { PHOTO_STAMP_PORT } from '../application/ports/photo-stamp.port';
+import { DEVICE_INTEGRITY_PORT } from '../application/ports/device-integrity.port';
 import { AttendancePhotoStamp } from '../infrastructure/photo/attendance-photo-stamp';
 import { OWNED_DEPOTS_PORT } from '../application/ports/owned-depots.port';
 import { OwnerAttendanceService } from '../application/services/owner-attendance.service';
@@ -242,6 +244,12 @@ const providers: Provider[] = [
   {
     provide: PHOTO_STAMP_PORT,
     useFactory: (config: HrConfigService) => new AttendancePhotoStamp(config.timeZone),
+    inject: [HrConfigService],
+  },
+  {
+    provide: DEVICE_INTEGRITY_PORT,
+    useFactory: ({ crmService }: HrConfigService) =>
+      httpDeviceIntegrity({ crmServiceUrl: crmService.url, internalKey: crmService.internalKey }),
     inject: [HrConfigService],
   },
   // HD-5: legal entities live in depot-service; hr dates who works for which one.

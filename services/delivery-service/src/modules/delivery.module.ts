@@ -8,6 +8,7 @@ import {
   DepotScopeGuard,
   SettingsCache,
   httpAccountNameResolver,
+  httpDeviceIntegrity,
 } from '@hydromart/platform';
 
 import { DeliveryConfigService } from '../config/delivery-config.service';
@@ -118,6 +119,15 @@ const providers: Provider[] = [
     useFactory: (config: DeliveryConfigService) =>
       httpAccountNameResolver({
         authServiceUrl: config.authServiceUrl,
+        internalKey: config.internalServiceKey,
+      }),
+  },
+  {
+    provide: DELIVERY_TOKENS.DeviceIntegrity,
+    inject: [DeliveryConfigService],
+    useFactory: (config: DeliveryConfigService) =>
+      httpDeviceIntegrity({
+        crmServiceUrl: config.crmServiceUrl,
         internalKey: config.internalServiceKey,
       }),
   },

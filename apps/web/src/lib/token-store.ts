@@ -79,6 +79,9 @@ const MAX_UNLOCK_FAILURES = 3;
  */
 const UNLOCK_TIMEOUT_MS = 90_000;
 
+/** What Android shows above the fingerprint or PIN. */
+const UNLOCK_REASON = 'Buka sesi Hydromart Anda';
+
 async function findWithRetry(): Promise<StoredSession> {
   const first = await findSession();
   if (first.ok || first.code === 'unavailable') return first;
@@ -309,12 +312,12 @@ async function restoreFromVault(): Promise<void> {
       return;
     }
 
-    const outcome = await unlockDevice('Buka sesi Hydromart Anda');
+    const outcome = await unlockDevice(UNLOCK_REASON);
     // Signed in with a code while the prompt stood there: that session is the newer one.
     if (tokens) return;
     if (outcome === 'ok' || outcome === 'unavailable') {
       // F-006: read only now. A sealed session does not open before the prompt has been passed.
-      const read = await found.open();
+      const read = await found.open(UNLOCK_REASON);
       if (tokens) return;
       if (!read.ok) {
         if (read.code !== 'userCancel') return await dropUnreadable();

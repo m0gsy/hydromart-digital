@@ -72,7 +72,7 @@ export class AttendanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) res?: Response,
   ): Promise<Attendance> {
-    const row = await this.attendance.checkIn(user, this.toPunch(dto));
+    const row = await this.attendance.checkIn(user, this.toPunch(dto, 'in'));
     await this.flagDepotDrift(user, res);
     return row;
   }
@@ -86,7 +86,7 @@ export class AttendanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) res?: Response,
   ): Promise<Attendance> {
-    const row = await this.attendance.checkOut(user, this.toPunch(dto));
+    const row = await this.attendance.checkOut(user, this.toPunch(dto, 'out'));
     await this.flagDepotDrift(user, res);
     return row;
   }
@@ -202,7 +202,7 @@ export class AttendanceController {
     if (drift) res.setHeader('x-hm-depot-changed', drift);
   }
 
-  private toPunch(dto: FacePunchDto): FacePunch {
+  private toPunch(dto: FacePunchDto, mode: 'in' | 'out'): FacePunch {
     return {
       image: decodeBase64Image(dto.image),
       photoUrl: dto.photoUrl ?? null,
@@ -213,6 +213,13 @@ export class AttendanceController {
       headingDeg: dto.headingDeg ?? null,
       locationChecked: dto.locationChecked === true,
       capturedAt: dto.capturedAt ? new Date(dto.capturedAt) : null,
+      integrity: dto.integrityToken
+        ? {
+            token: dto.integrityToken,
+            // The order the app binds them in: `run` in apps/web/src/lib/offline-queue.ts.
+            boundTo: [mode, dto.capturedAt ?? '', dto.lat, dto.lng, dto.image],
+          }
+        : null,
     };
   }
 

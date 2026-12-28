@@ -759,6 +759,18 @@ describe('DeliveryService', () => {
    * The queue exists so a courier in a dead spot does not lose their work. Telling them it
    * failed when it did not is the same lie by another route.
    */
+  // F-005: recorded beside the handover, and never in its way.
+  it('records what Google says about the phone, and closes the delivery whatever that is', async () => {
+    const d = await assign();
+    await service.pickup(driver, d.id, AUTH);
+    await service.start(driver, d.id, AUTH);
+    Object.assign(service, { integrity: async () => 'NO_INTEGRITY' });
+    const done = await service.complete(driver, d.id, PROOF, AUTH, { token: 'T', boundTo: [] });
+    await new Promise(setImmediate);
+    expect(done.status).toBe(DeliveryStatus.DELIVERED);
+    expect(repo.proofIntegrity).toEqual({ [d.id]: 'NO_INTEGRITY' });
+  });
+
   describe('a queued job replayed after its answer was lost', () => {
     it('answers a second complete with the delivery already delivered', async () => {
       const d = await assign();
