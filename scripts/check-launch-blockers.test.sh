@@ -179,8 +179,13 @@ expect_verdict L2.1 ok "L2.1 passes on a fully configured channel"
 
 # ------------------------------------------------------- L2.2, key rotation
 
-# The real runbook: never rotated.
-"${GATE[@]}" "$TMP/good.env" >"$OUT" 2>&1
+# The repo's own runbook holds the procedure and not the ledger (F-011): cannot tell, not a pass.
+"${GATE[@]}" --production "$TMP/good.env" >"$OUT" 2>&1
+expect_verdict L2.2 UNKNOWN "L2.2 reports UNKNOWN when nobody passes the private ledger"
+
+# A ledger that says never.
+sed 's/| 2026-08-25 | pemilik | ya |/| _(belum pernah)_ |  |  |/' "$TMP/rotated.md" >"$TMP/never.md"
+ROTATION_RUNBOOK="$TMP/never.md" "${GATE[@]}" "$TMP/good.env" >"$OUT" 2>&1
 expect_verdict L2.2 BLOCKED "L2.2 refuses a never-rotated S3 key"
 grep -q 'still a valid key' "$OUT" || bad "L2.2 does not explain that the old key still works"
 

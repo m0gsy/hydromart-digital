@@ -487,7 +487,7 @@ jobs:
             fi
             if [ "${{ github.event.inputs.mode }}" = "reset-test-data" ]; then
               git fetch --quiet origin main
-              git checkout origin/main -- scripts/reset-test-data.sh scripts/backup-db.sh scripts/lib/deploy-common.sh scripts/lib/backup-report.sh
+              git checkout origin/main -- scripts/reset-test-data.sh scripts/backup-db.sh scripts/lib/deploy-common.sh scripts/lib/backup-report.sh scripts/lib/backup-dir.sh
             fi
             if [ "${{ github.event.inputs.mode }}" = "purge-applications" ]; then
               git fetch --quiet origin main

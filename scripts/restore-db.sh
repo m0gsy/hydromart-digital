@@ -276,6 +276,7 @@ case "$MODE" in
       # escape for a cluster so damaged that pg_dumpall itself cannot finish.
       if [ "${SAFETY_DUMP:-}" != "skip" ]; then
         mkdir -p "$BACKUP_DIR" 2>/dev/null || true
+        umask 077 # F-011: a dump is for this account only
         SAFETY="$BACKUP_DIR/pre-restore-$(date +%Y%m%d-%H%M%S).sql.gz"
         echo "taking a safety dump of the current cluster first: $SAFETY"
         if ! { docker exec "$CONTAINER" pg_dumpall -U "$PG_USER" | gzip > "$SAFETY"; } || [ ! -s "$SAFETY" ]; then

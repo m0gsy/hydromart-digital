@@ -670,6 +670,35 @@ if [ "$RC" != 0 ] && [ -z "$(ls -A "$TMP/db-out")" ]; then
 else
   bad "backup-db.sh: bad dump gave exit $RC, dir: $(ls -A "$TMP/db-out" | tr '\n' ' ')"
 fi
+# F-011: every dump is owner-only, those an older run left behind included, and once dumps land in
+# another folder a leftover in ~/backups expires at 14 days. Windows cannot say who may read a file,
+# so the modes are asked only where the filesystem keeps them.
+mkdir -p "$TMP/home/backups"
+for f in "$TMP/db-out/hydromart-20260801-030000.sql.gz" "$TMP/home/backups/hydromart-20260804-030000.sql.gz" \
+  "$TMP/home/backups/hydromart-20260805-030000.sql.gz" "$TMP/home/backups/env-2026-08-04.enc"; do
+  echo x | gzip >"$f"
+  chmod 664 "$f"
+done
+chmod 755 "$TMP/db-out" "$TMP/home/backups"
+touch -d '20 days ago' "$TMP/home/backups/hydromart-20260804-030000.sql.gz" "$TMP/home/backups/env-2026-08-04.enc"
+run env HOME="$TMP/home" PATH="$DBS:$PATH" BACKUP_DIR="$TMP/db-out" bash scripts/backup-db.sh
+if [ "$RC" = 0 ] && [ "$(ls "$TMP/home/backups" | tr '\n' ' ')" = 'env-2026-08-04.enc hydromart-20260805-030000.sql.gz ' ]; then
+  ok "backup-db.sh: only the dump past 14 days leaves the old folder"
+else
+  bad "backup-db.sh: exit $RC, old folder: $(ls "$TMP/home/backups" | tr '\n' ' ')"
+fi
+: >"$TMP/mode-probe"
+chmod 600 "$TMP/mode-probe"
+if [ "$(stat -c %a "$TMP/mode-probe")" = 600 ]; then
+  modes="$(stat -c %a "$TMP/db-out" "$TMP"/db-out/*.sql.gz "$TMP/home/backups" "$TMP"/home/backups/*.sql.gz | sort -u | tr '\n' ' ')"
+  [ "$modes" = '600 700 ' ] && ok "backup-db.sh: dumps are 600 in a 700 folder" || bad "backup-db.sh: modes are $modes"
+fi
+# The old folder being THE folder is not a leftover: retention there is BACKUP_KEEP's.
+run env HOME="$TMP/home" PATH="$DBS:$PATH" BACKUP_DIR="$TMP/home/backups" bash scripts/backup-db.sh
+touch -d '20 days ago' "$TMP/home/backups/hydromart-20260805-030000.sql.gz"
+run env HOME="$TMP/home" PATH="$DBS:$PATH" BACKUP_DIR="$TMP/home/backups" bash scripts/backup-db.sh
+[ "$RC" = 0 ] && [ -f "$TMP/home/backups/hydromart-20260805-030000.sql.gz" ] &&
+  ok "backup-db.sh: the folder in use keeps its dumps by count, not by age" || bad "backup-db.sh: an old dump left the folder in use"
 
 # --- 16. round 2: asn1parse accepts a -stream envelope cut at an element boundary ------------
 # A cut after a whole 4096-byte chunk, after the last chunk or after an end-of-contents pair

@@ -77,7 +77,23 @@ x-logging: &logging
     max-size: 50m
     max-file: "3"
 
+# F-013 — what a container may do once somebody is inside it: no Linux capability, no way to gain
+# one (no-new-privileges), and no writable file outside memory. Every container of this file takes
+# this block; one that needs more says which and why beside itself, and scripts/check-hardening.mjs
+# fails CI when one does not. The e2e stack (docker-compose.test.yml) runs the same images under the
+# same block, and scripts/check-hardened-boot.sh boots the rest from THIS file.
+#
+# /tmp is memory and counts against mem_limit. Nothing here keeps a file: photos go to the object
+# store, dumps leave through `docker exec`, and what must survive is on a named volume.
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+
 x-svc: &svc
+  <<: *hardened
   logging: *logging
   restart: unless-stopped
   # H-34 — nothing bounded any of the 19 Node containers. One leaking or looping service
@@ -102,6 +118,7 @@ services:
   # port lists across files, so a second entry would double-bind and fail to boot.
   # Postgres therefore stays on the host's published 5432 — lock it down
   # with a host firewall (see DEPLOY.md §1); the internet must not reach them.
+  # Hardened in docker-compose.yml, beside its image and its volume, so CI runs the same thing.
   postgres:
     logging: *logging
     # H-34: the one container that genuinely wants headroom — shared_buffers plus every
@@ -945,6 +962,12 @@ services:
       retries: 12
 
   web:
+    <<: *hardened
+    # F-013: Next writes its render cache beside the app. In memory it lives as long as the container
+    # does, which is what it always did.
+    tmpfs:
+      - /tmp:size=64m
+      - /app/apps/web/.next/cache:size=64m
     logging: *logging
     image: ${IMAGE_PREFIX:-hydromart-}web:${IMAGE_TAG:-local}
     build:
@@ -997,7 +1020,14 @@ services:
   # now follows the same PRICING_TZ the services use, so one variable moves all of them.
   scheduler:
     <<: *svc
-    image: alpine:3.25
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+    # F-013: crond sets the user and groups of every job it starts, root included. The crontab and the
+    # sweep markers are written at start (entrypoint.sh) and are worth nothing after it.
+    cap_add: [SETGID, SETUID]
+    tmpfs:
+      - /tmp:size=16m
+      - /run:size=8m
+      - /etc/crontabs:size=1m
     mem_limit: 64m
     cpus: 0.25
     environment:
@@ -1040,8 +1070,9 @@ services:
   # Prometheus scrapes every service's /metrics (enableMetrics()). Bound to
   # loopback only — reach the UI via SSH tunnel, never expose to the internet.
   prometheus:
+    <<: *hardened
     logging: *logging
-    image: prom/prometheus:v3.17.0
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     restart: unless-stopped
     mem_limit: 512m
     cpus: 1.0
@@ -1064,8 +1095,9 @@ services:
   # Host: disk, memory, load, filesystem. The 2026-08-02 outage could not be attributed
   # because nothing recorded host state at the time it happened.
   node-exporter:
+    <<: *hardened
     logging: *logging
-    image: prom/node-exporter:v1.13.1
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     restart: unless-stopped
     mem_limit: 128m
     cpus: 0.25
@@ -1087,8 +1119,9 @@ services:
   # Postgres: connection count against max_connections (B-12's ceiling is only useful if
   # someone can see it being approached), replication lag, slow-query and deadlock counts.
   postgres-exporter:
+    <<: *hardened
     logging: *logging
-    image: prometheuscommunity/postgres-exporter:v0.21.1
+    image: prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
     restart: unless-stopped
     mem_limit: 128m
     cpus: 0.25
@@ -1100,12 +1133,16 @@ services:
   # Containers: per-container memory, CPU and — the one that matters here — the OOM kill
   # counter. H-34 gives every container a ceiling; this is what tells you one was hit.
   cadvisor:
+    <<: *hardened
     logging: *logging
-    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    image: gcr.io/cadvisor/cadvisor:v0.55.1@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57
     restart: unless-stopped
     mem_limit: 256m
     cpus: 0.5
-    privileged: true
+    # F-013: was `privileged: true`, every capability over the host with its whole disk mounted. It
+    # needs two: SYSLOG to read OOM kills from the kernel log (ContainerOOMKilled is built on it), and
+    # SYS_PTRACE to read another container's /proc.
+    cap_add: [SYSLOG, SYS_PTRACE]
     devices:
       - /dev/kmsg
     volumes:
@@ -1119,8 +1156,9 @@ services:
   # creates it, gitignored — see ops/alertmanager.yml header). No file → the
   # container fails to start, which is the honest signal that alerting is unset.
   alertmanager:
+    <<: *hardened
     logging: *logging
-    image: prom/alertmanager:v0.35.1
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     restart: unless-stopped
     # N12: without --web.external-url Alertmanager builds notification links from the
     # CONTAINER's hostname — `http://<container-id>:9093/#/alerts` — which Discord refuses
@@ -1149,8 +1187,9 @@ services:
   # Loopback binding is a second lock, not a first one — anyone on the box, or on
   # any SSH tunnel, reached admin/admin. Generate one with scripts/generate-secrets.sh.
   grafana:
+    <<: *hardened
     logging: *logging
-    image: grafana/grafana:12.4.17
+    image: grafana/grafana:12.4.17@sha256:dd99fc996790aa7d70afa503d81df867f5be799277f5b63386a3e94b6f17181b
     restart: unless-stopped
     mem_limit: 384m
     cpus: 0.5
@@ -1175,6 +1214,9 @@ services:
   # web/gateway over the internal network — firewall off 3000/8080 (or bind them to
   # 127.0.0.1) so the public only hits Caddy. See DEPLOY.md §6.
   caddy:
+    <<: *hardened
+    # F-013: ports 80 and 443. The binary carries the capability too and would not even start without it.
+    cap_add: [NET_BIND_SERVICE]
     logging: *logging
     # HD-1: pinned to the digest production already runs (read off the box 2026-11-18 and
     # 2026-11-21), so a deploy can never pull a Caddy nobody tested — the front door of

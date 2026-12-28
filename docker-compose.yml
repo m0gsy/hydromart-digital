@@ -22,9 +22,20 @@ name: hydromart
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: hydromart-postgres
     restart: unless-stopped
+    # F-013: the entrypoint starts as root, hands the data and the socket folder to the postgres user
+    # and becomes that user. These five are that hand-over; the server itself keeps none.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ['no-new-privileges:true']
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /run/postgresql:size=1m
+    # Time to write what is in memory before docker kills it; the default is ten seconds.
+    stop_grace_period: 1m
     environment:
       POSTGRES_USER: hydromart
       POSTGRES_PASSWORD: hydromart

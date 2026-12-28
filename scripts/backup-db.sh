@@ -17,6 +17,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/lib/deploy-common.sh
 . scripts/lib/backup-report.sh
+# shellcheck source=scripts/lib/backup-dir.sh
+. scripts/lib/backup-dir.sh
+# F-011: only this account may read what this script writes.
+umask 077
 
 # H-37: whatever happens from here on gets recorded in admin-service, so /hq/retention
 # stops being a card that can only say NONE. The trap covers every failure path — a dump
@@ -74,3 +78,13 @@ report_backup_run BACKUP OK "$HUMAN_SIZE, $(basename "$FILE")"
 # backup-offsite.sh's (s3-prune.mjs); it also removes the encrypted twin (<dump>.enc) it made
 # beside each dump once that dump is gone from here.
 ls -1t "$BACKUP_DIR"/hydromart-*.sql.gz 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -f
+lock_backup_dir "$BACKUP_DIR"
+
+# F-011: the fallback folder is outside that retention once dumps land in the system one, so the 14
+# dumps written there in August 2026 were still there in December. With a good dump just written
+# elsewhere, what is left in it expires at the same 14 days (owner approved, 2026-12-28).
+if [ "$BACKUP_DIR" != "$HOME/backups" ] && [ -d "$HOME/backups" ]; then
+  find "$HOME/backups" -maxdepth 1 -type f -name 'hydromart-*.sql.gz' -mtime +14 -print -delete |
+    sed 's/^/expired leftover: /' || true
+  lock_backup_dir "$HOME/backups"
+fi
