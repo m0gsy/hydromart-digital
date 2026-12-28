@@ -17,7 +17,6 @@ async function boot({ upstreamUp = true } = {}) {
   const echo = net.createServer((s) => s.on('data', (d) => s.write(`echo:${d}`)));
   await new Promise((r) => echo.listen(0, '127.0.0.1', r));
   const echoPort = echo.address().port;
-  if (!upstreamUp) await new Promise((r) => echo.close(r));
   const logs = [];
   const proxy = createProxy({
     connectTo: (port, host) => {
@@ -28,6 +27,8 @@ async function boot({ upstreamUp = true } = {}) {
   });
   await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
   const port = proxy.address().port;
+  // Freed only now: a port freed earlier can be the one the proxy is given, and it would then reach itself.
+  if (!upstreamUp) await new Promise((r) => echo.close(r));
   const close = async () => {
     proxy.closeAllConnections?.();
     await new Promise((r) => proxy.close(r));
