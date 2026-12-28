@@ -8,6 +8,10 @@ export const errors = {
     AUTH_OTP_INVALID: 'That verification code is wrong.',
     AUTH_OTP_EXPIRED: 'That verification code has expired. Request a new one.',
     AUTH_OTP_MAX_ATTEMPTS: 'Too many attempts. Request a new code.',
+    AUTH_PHONE_CHANGE_PROOF_REQUIRED: 'Enter the code from your old number too.',
+    AUTH_OLD_PHONE_CODE_INVALID: 'The code from your old number is wrong or has expired.',
+    AUTH_TOTP_INVALID: 'That code is wrong or was already used. Wait for the next one in your authenticator app.',
+    AUTH_TOTP_LOCKED: 'Too many wrong authenticator codes. Try again in 15 minutes.',
     AUTH_AGE_STATEMENT_REQUIRED:
       'First confirm that you are 18 or older, or that your parent or guardian allows it.',
     PDP_ALREADY_RESTRICTED: 'The use of your data is already limited.',

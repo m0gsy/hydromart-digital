@@ -121,6 +121,11 @@ Worth knowing before reporting, and worth keeping true:
   its server, so the code is typed once per session; a reset voids it. Only another
   SUPER_ADMIN resets an authenticator. See
   [`services/auth-service/src/application/services/totp.service.ts`](services/auth-service/src/application/services/totp.service.ts).
+- **Moving an account to another phone number** takes a code from the new number and a code
+  from the old one, or the authenticator when the old number no longer works; a session
+  alone is not enough. It signs every session out and tells the old number. HR corrects a
+  staff number whose owner has neither. See
+  [`services/auth-service/src/application/services/phone-change.service.ts`](services/auth-service/src/application/services/phone-change.service.ts).
 - **Personal data.** Consent and retention are enforced by a purge engine, not by
   intent; export and erasure paths exist for UU PDP.
 

@@ -14,4 +14,9 @@ export enum OtpPurpose {
    * session alone cannot bind the thief's app as the account's second factor.
    */
   TOTP_ENROLMENT = 'TOTP_ENROLMENT',
+  /**
+   * F-002: the other half of a number change, sent to the number the account has now. Without it a
+   * session somebody else got hold of could move the account to their own number.
+   */
+  PHONE_CHANGE_OLD = 'PHONE_CHANGE_OLD',
 }

@@ -440,6 +440,27 @@ export class NoPendingPhoneChangeError extends DomainError {
 }
 
 /**
+ * F-002: nothing in the request showed that the account's present number is the caller's. A session alone
+ * is not enough to move an account away. Also what an app from before this rule is told.
+ */
+export class PhoneChangeProofRequiredError extends DomainError {
+  readonly code = 'AUTH_PHONE_CHANGE_PROOF_REQUIRED';
+  readonly status = HTTP.BAD_REQUEST;
+  constructor() {
+    super('Ganti nomor juga butuh kode dari nomor lama. Kalau kolomnya tidak ada, perbarui aplikasinya dulu.');
+  }
+}
+
+/** F-002: two codes are typed on one screen, so a wrong one has to say which it is. */
+export class OldPhoneCodeInvalidError extends DomainError {
+  readonly code = 'AUTH_OLD_PHONE_CODE_INVALID';
+  readonly status = HTTP.UNPROCESSABLE;
+  constructor() {
+    super('Kode dari nomor lama salah atau sudah kedaluwarsa.');
+  }
+}
+
+/**
  * K1.4: the new number is the one already on the account. Not an error of state — an
  * error of intent, and answering 200 would send a code to a number that is already theirs
  * and then "change" nothing.

@@ -3,19 +3,40 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   CustomerNotFoundError,
   NoPendingPhoneChangeError,
+  OldPhoneCodeInvalidError,
+  OtpExpiredError,
+  OtpInvalidError,
+  OtpResendCooldownError,
   PhoneAlreadyRegisteredError,
+  PhoneChangeProofRequiredError,
   PhoneUnchangedError,
 } from '../../domain/errors/auth.errors';
+import { Customer } from '../../domain/customer/customer.entity';
 import { OtpPurpose } from '../../domain/otp/otp-purpose.enum';
 import { PhoneNumber } from '../../domain/value-objects/phone-number';
 import { CustomerNotificationPort } from '../ports/customer-notification.port';
 import { CustomerRepository } from '../ports/customer.repository';
-import { OtpTokenRepository } from '../ports/otp-token.repository';
+import { OtpTokenRecord, OtpTokenRepository } from '../ports/otp-token.repository';
 import { OtpChallengeResult, PublicCustomer, RequestContext, toPublicCustomer } from '../results';
 import { AUTH_TOKENS } from '../tokens';
 import { AuditAction, AuditService } from './audit.service';
 import { OtpService } from './otp.service';
 import { SessionService } from './session.service';
+import { TotpService } from './totp.service';
+
+export interface PhoneChangeChallenge extends OtpChallengeResult {
+  /** Where the other code went: the number the account has now. */
+  oldPhoneMasked: string;
+  /** This person has an authenticator, which is accepted when the old number no longer works. */
+  appCodeAccepted: boolean;
+}
+
+/** `code` came to the new number. One of the other two shows that the account itself is the caller's. */
+export interface PhoneChangeProof {
+  code: string;
+  oldCode?: string;
+  appCode?: string;
+}
 
 /**
  * K1.4 — the phone number becomes changeable.
@@ -28,11 +49,15 @@ import { SessionService } from './session.service';
  *
  * Two steps, because moving an identity on one request is the same shape as stealing one:
  *
- *   request   the caller is already signed in as this account, so they hold the OLD
- *             number. A code goes to the NEW one and nothing moves yet.
- *   confirm   the code proves control of the new number too. Only now does the account
- *             move, and only onto the number the code was actually delivered to — read
- *             back off the challenge, never off the request body.
+ *   request   a code goes to the NEW number and another to the OLD one. Nothing moves yet.
+ *   confirm   both codes come back. Only now does the account move, and only onto the
+ *             number the code was actually delivered to — read back off the challenge,
+ *             never off the request body.
+ *
+ * F-002: being signed in used to stand for holding the old number, and it does not: a phone left
+ * unlocked or a stolen session is signed in too, and could take the account to another number for good.
+ * Whoever lost the old number uses their authenticator, or asks HR, who corrects a staff number from the
+ * employee's record (`AccountService.updateStaffProfileInternal`).
  *
  * Every session is revoked on success — including the one that asked. A session opened
  * before the identity moved was opened by whoever held the OLD number, and nothing here
@@ -50,18 +75,19 @@ export class PhoneChangeService {
     private readonly otp: OtpService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly totp: TotpService,
   ) {}
 
   /**
-   * Send a code to the number the caller wants to move to. Nothing about the account
-   * changes here — a request that is never confirmed leaves no trace but an audit row,
+   * Send a code to the number the caller wants to move to, and one to the number the account
+   * has. Nothing about the account changes here — a request that is never confirmed leaves no trace but an audit row,
    * which is exactly what a failed hijack attempt should leave.
    */
   async request(
     customerId: string,
     newPhone: string,
     context: RequestContext,
-  ): Promise<OtpChallengeResult> {
+  ): Promise<PhoneChangeChallenge> {
     const customer = await this.customers.findById(customerId);
     if (!customer) {
       throw new CustomerNotFoundError();
@@ -74,6 +100,16 @@ export class PhoneChangeService {
     // theirs, and the answer would tell any signed-in customer which numbers are customers. The code
     // goes out either way, under the same limits, and `confirm` refuses a number that is taken.
 
+    // The old number first: without that code the change cannot be finished, so nothing is sent to the
+    // new one. Two failures do not stop it. With an authenticator there is another way to finish; and a
+    // code sent less than a minute ago is still good (the gateway refused a mistyped new number, and the
+    // caller corrected it).
+    const appCodeAccepted = await this.totp.enrolled(customer.id);
+    try {
+      await this.otp.issue(customer, OtpPurpose.PHONE_CHANGE_OLD, undefined, context.ipAddress);
+    } catch (error) {
+      if (!appCodeAccepted && !(error instanceof OtpResendCooldownError)) throw error;
+    }
     const challenge = await this.otp.issue(customer, OtpPurpose.PHONE_CHANGE, phone, context.ipAddress);
 
     await this.audit.record({
@@ -86,11 +122,11 @@ export class PhoneChangeService {
       metadata: { newPhone: OtpService.maskPhone(phone) },
     });
 
-    return challenge;
+    return { ...challenge, oldPhoneMasked: OtpService.maskPhone(customer.phone), appCodeAccepted };
   }
 
   /**
-   * Spend the code and move the account.
+   * Spend the codes and move the account.
    *
    * The destination comes off the stored challenge, not from the caller. That is the whole
    * safety property: a code proves control of wherever it was delivered, so accepting a
@@ -98,7 +134,7 @@ export class PhoneChangeService {
    */
   async confirm(
     customerId: string,
-    code: string,
+    proof: PhoneChangeProof,
     context: RequestContext,
   ): Promise<PublicCustomer> {
     const customer = await this.customers.findById(customerId);
@@ -111,9 +147,17 @@ export class PhoneChangeService {
       throw new NoPendingPhoneChangeError();
     }
     const target = pending.targetPhone;
+    if (!proof.oldCode && !proof.appCode) throw new PhoneChangeProofRequiredError();
 
     try {
-      await this.otp.verify(customer, OtpPurpose.PHONE_CHANGE, code);
+      // Both are looked at before either is spent, so a typo in one leaves the other usable.
+      const fresh = await this.otp.check(customer, OtpPurpose.PHONE_CHANGE, proof.code);
+      if (proof.oldCode) {
+        await this.otp.spend(await this.checkOldCode(customer, proof.oldCode));
+      } else {
+        await this.totp.proveForPhoneChange(customerId, proof.appCode as string, context);
+      }
+      await this.otp.spend(fresh);
     } catch (error) {
       await this.audit.record({
         customerId,
@@ -163,5 +207,14 @@ export class PhoneChangeService {
       .catch(() => undefined);
 
     return toPublicCustomer(saved);
+  }
+
+  private async checkOldCode(customer: Customer, code: string): Promise<OtpTokenRecord> {
+    try {
+      return await this.otp.check(customer, OtpPurpose.PHONE_CHANGE_OLD, code);
+    } catch (error) {
+      if (error instanceof OtpInvalidError || error instanceof OtpExpiredError) throw new OldPhoneCodeInvalidError();
+      throw error;
+    }
   }
 }

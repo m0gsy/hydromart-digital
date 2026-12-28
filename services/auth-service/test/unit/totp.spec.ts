@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { AuditService } from '../../src/application/services/audit.service';
+import { AuditAction, AuditService } from '../../src/application/services/audit.service';
 import { OtpService } from '../../src/application/services/otp.service';
 import {
   MAX_TOTP_FAILURES,
@@ -12,6 +12,7 @@ import {
 import { envValidationSchema } from '../../src/config/env.validation';
 import { Customer } from '../../src/domain/customer/customer.entity';
 import { Role } from '../../src/domain/customer/role.enum';
+import { InvalidTotpCodeError, TotpLockedError, TotpNotStartedError } from '../../src/domain/errors/auth.errors';
 import {
   base32,
   hotp,
@@ -600,5 +601,43 @@ describe('TOTP_ENCRYPTION_KEY', () => {
     expect(buildTestConfig({}).totpKeys).toBeNull();
     const config = buildTestConfig({ TOTP_ENCRYPTION_KEY: KEY });
     expect(config.totpKeys).toBe(config.totpKeys);
+  });
+});
+
+describe('F-002: the authenticator in place of a number that no longer works', () => {
+  it('takes the app code once, or a recovery code once, and hands nothing on', async () => {
+    const t = setup();
+    const director = t.person(Role.DIREKTUR);
+    const [recovery] = await t.enrol(director);
+    await expect(t.service.enrolled(director.id)).resolves.toBe(true);
+
+    const code = t.appCode(director.id);
+    await expect(t.service.proveForPhoneChange(director.id, code, ctx)).resolves.toBeUndefined();
+    await expect(t.service.proveForPhoneChange(director.id, code, ctx)).rejects.toBeInstanceOf(InvalidTotpCodeError);
+    expect(t.last()).toMatchObject({ action: AuditAction.TOTP_FAILED, metadata: { step: 'phone-change', reason: 'wrong' } });
+
+    await expect(t.service.proveForPhoneChange(director.id, recovery!, ctx)).resolves.toBeUndefined();
+    await expect(t.service.proveForPhoneChange(director.id, recovery!, ctx)).rejects.toBeInstanceOf(InvalidTotpCodeError);
+  });
+
+  it('locks after five wrong codes, like the AI-web sign-in', async () => {
+    const t = setup();
+    const director = t.person(Role.DIREKTUR);
+    await t.enrol(director);
+    for (let i = 0; i < 5; i++) {
+      await expect(t.service.proveForPhoneChange(director.id, t.wrongCode(director.id), ctx)).rejects.toBeInstanceOf(InvalidTotpCodeError);
+    }
+    await expect(t.service.proveForPhoneChange(director.id, t.appCode(director.id), ctx)).rejects.toBeInstanceOf(TotpLockedError);
+  });
+
+  it('is not there for somebody without one, half-way through one, or with the server key gone', async () => {
+    const t = setup();
+    const staff = t.person(Role.MANAGER);
+    await expect(t.service.enrolled(staff.id)).resolves.toBe(false);
+    await expect(t.service.proveForPhoneChange(staff.id, '123456', ctx)).rejects.toBeInstanceOf(TotpNotStartedError);
+    await t.service.startEnrolment({ sub: staff.id, role: staff.role }, ctx);
+    await expect(t.service.enrolled(staff.id)).resolves.toBe(false);
+    await expect(t.service.proveForPhoneChange(staff.id, t.appCode(staff.id), ctx)).rejects.toBeInstanceOf(TotpNotStartedError);
+    await expect(setup({}).service.enrolled(staff.id)).resolves.toBe(false);
   });
 });

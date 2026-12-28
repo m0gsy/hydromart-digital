@@ -53,7 +53,7 @@ export const SECOND_FACTOR_TICKET_TTL_SECONDS = 12 * 60 * 60;
 const ISSUER = 'HYDROMART';
 
 type Caller = { sub: string; role: string };
-type Step = 'enrolment' | 'handoff';
+type Step = 'enrolment' | 'handoff' | 'phone-change';
 
 export interface SecondFactor {
   totp?: string;
@@ -83,6 +83,9 @@ export interface TotpStatus {
  * session plus an SMS code to their number; checked at the handoff exchange; reset only by
  * another SUPER_ADMIN. Anyone else who chose to set one up is held to it too, so an
  * enrolment can never be walked around.
+ *
+ * The console itself opens with the SMS code alone, for these four roles as for everybody: the owner's
+ * decision of 28 December 2026 (audit F-002).
  */
 @Injectable()
 export class TotpService {
@@ -252,37 +255,63 @@ export class TotpService {
       return this.refuseLocked(customer.id, credential.lockedUntil, 'handoff', context, now);
     }
     if (!factor.totp && !factor.recoveryCode) return { kind: 'missing' };
-    const attempt = await this.claimAttempt(credential, 'handoff', context, now);
-
-    let kind: 'totp' | 'recovery';
-    if (factor.totp) {
-      const secret = unsealSecret(keys.seal, credential.secretSealed, customer.id);
-      const step = matchStep(secret, factor.totp, now.getTime(), credential.lastStep);
-      // acceptStep is the replay guard: two requests with one code, only one wins.
-      if (step === null || !(await this.totp.acceptStep(customer.id, step))) {
-        return this.wrongCode(customer.id, attempt, 'handoff', context, now);
-      }
-      kind = 'totp';
-    } else {
-      const hash = recoveryCodeHash(keys.mac, factor.recoveryCode as string);
-      if (!(await this.totp.spendRecoveryCode(customer.id, hash, now))) {
-        return this.wrongCode(customer.id, attempt, 'handoff', context, now);
-      }
-      await this.audit.record({
-        customerId: customer.id,
-        action: AuditAction.TOTP_RECOVERY_CODE_USED,
-        success: true,
-        ...context,
-        metadata: { left: await this.totp.countRecoveryCodesLeft(customer.id) },
-      });
-      kind = 'recovery';
-    }
+    const kind = await this.spendCode(credential, factor, 'handoff', context, now);
     const exp = Math.floor(now.getTime() / 1000) + SECOND_FACTOR_TICKET_TTL_SECONDS;
     return {
       kind,
       ticket: signTicket(keys.mac, customer.id, credential.secretSealed, exp),
       ticketExpiresIn: SECOND_FACTOR_TICKET_TTL_SECONDS,
     };
+  }
+
+  /** Whether this person has a working authenticator to answer with. */
+  async enrolled(customerId: string): Promise<boolean> {
+    return this.config.totpKeys !== null && Boolean((await this.totp.find(customerId))?.confirmedAt);
+  }
+
+  /**
+   * F-002: the app (or a recovery code) in place of the SMS to a number that no longer works. Same
+   * counting, lock and replay guard as the AI-web sign-in, and nothing to hand on afterwards.
+   */
+  async proveForPhoneChange(customerId: string, code: string, context: RequestContext): Promise<void> {
+    const credential = await this.totp.find(customerId);
+    if (!credential?.confirmedAt) throw new TotpNotStartedError();
+    const factor = /^\d{6}$/.test(code) ? { totp: code } : { recoveryCode: code };
+    await this.spendCode(credential, factor, 'phone-change', context, this.clock.now());
+  }
+
+  /** Counts the try, then compares and spends one code. Throws unless it was right. */
+  private async spendCode(
+    credential: TotpCredentialRecord,
+    factor: Pick<SecondFactor, 'totp' | 'recoveryCode'>,
+    step: Step,
+    context: RequestContext,
+    now: Date,
+  ): Promise<'totp' | 'recovery'> {
+    const keys = this.keys();
+    const { customerId } = credential;
+    const attempt = await this.claimAttempt(credential, step, context, now);
+    if (factor.totp) {
+      const secret = unsealSecret(keys.seal, credential.secretSealed, customerId);
+      const at = matchStep(secret, factor.totp, now.getTime(), credential.lastStep);
+      // acceptStep is the replay guard: two requests with one code, only one wins.
+      if (at === null || !(await this.totp.acceptStep(customerId, at))) {
+        return this.wrongCode(customerId, attempt, step, context, now);
+      }
+      return 'totp';
+    }
+    const hash = recoveryCodeHash(keys.mac, factor.recoveryCode as string);
+    if (!(await this.totp.spendRecoveryCode(customerId, hash, now))) {
+      return this.wrongCode(customerId, attempt, step, context, now);
+    }
+    await this.audit.record({
+      customerId,
+      action: AuditAction.TOTP_RECOVERY_CODE_USED,
+      success: true,
+      ...context,
+      metadata: { left: await this.totp.countRecoveryCodesLeft(customerId) },
+    });
+    return 'recovery';
   }
 
   private keys(): TotpKeys {

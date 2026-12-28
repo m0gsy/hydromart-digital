@@ -179,6 +179,18 @@ describe('OTP delivery adapters', () => {
       expect(text.length).toBeLessThanOrEqual(400);
     });
 
+    // F-002: for the owner of the number this may be the only sign that somebody is taking the account.
+    it('warns the old number in one SMS, and never calls it a login code', async () => {
+      const fetchMock = mockZenziva({ status: '1' });
+      await new ZenzivaOtpDeliveryAdapter(config).send({ ...message, purpose: OtpPurpose.PHONE_CHANGE_OLD });
+      const text = sentForm(fetchMock).get('message') ?? '';
+      expect(text).toContain(message.code);
+      expect(text).toContain('memindahkan akun Anda ke nomor lain');
+      expect(text).toContain('Bukan Anda?');
+      expect(text).not.toMatch(/login/i);
+      expect(text.length).toBeLessThanOrEqual(160);
+    });
+
     // Zenziva answers 200 even when it refuses the send; the real outcome is in `status`.
     it('throws when Zenziva returns a non-success status on a 200', async () => {
       mockZenziva({ status: '0', text: 'Insufficient balance' });

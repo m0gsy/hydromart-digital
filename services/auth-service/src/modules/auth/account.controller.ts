@@ -31,7 +31,7 @@ import { AuthenticatedUser } from '../../common/interfaces/authenticated-user';
 import { CounterLookupResponseDto, CustomerLookupDto } from './dto/customer-lookup.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
-import { ConfirmPhoneChangeDto, RequestPhoneChangeDto } from './dto/change-phone.dto';
+import { ConfirmPhoneChangeDto, PhoneChangeChallengeDto, RequestPhoneChangeDto } from './dto/change-phone.dto';
 import {
   ChangeStaffRoleDto,
   ImportStaffDto,
@@ -43,7 +43,6 @@ import {
 } from './dto/staff.dto';
 import {
   MessageResponseDto,
-  OtpChallengeResponseDto,
   PublicCustomerDto,
   SessionInfoDto,
 } from './dto/responses.dto';
@@ -99,34 +98,35 @@ export class AccountController {
   }
 
   /**
-   * K1.4, step one. Sends a code to the number the caller wants to move to. Nothing about
+   * K1.4, step one. Sends a code to the number the caller wants to move to and one to the
+   * number the account has now (F-002). Nothing about
    * the account changes here — an unconfirmed request leaves only an audit row, which is
    * what a failed hijack attempt should leave.
    */
   @SelfScoped()
   @Post('auth/me/phone')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Send a verification code to a new phone number (K1.4)' })
-  @ApiOkResponse({ type: OtpChallengeResponseDto })
+  @ApiOperation({ summary: 'Send a code to the new phone number and one to the present number (K1.4, F-002)' })
+  @ApiOkResponse({ type: PhoneChangeChallengeDto })
   @AuditSelfRecorded('writes auth.phone.change_requested itself, the number masked')
   async requestPhoneChange(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: RequestPhoneChangeDto,
     @Req() req: Request,
-  ): Promise<OtpChallengeResponseDto> {
+  ): Promise<PhoneChangeChallengeDto> {
     const challenge = await this.phoneChange.request(user.sub, dto.phone, getRequestContext(req));
-    return OtpChallengeResponseDto.from(challenge);
+    return PhoneChangeChallengeDto.fromChange(challenge);
   }
 
   /**
-   * K1.4, step two. Spends the code and moves the account onto the number that code was
+   * K1.4, step two. Spends both codes and moves the account onto the number the new one was
    * delivered to — read off the stored challenge, never off this request. Every session is
    * revoked on success, including this one, so the caller signs in again on the new number.
    */
   @SelfScoped()
   @Post('auth/me/phone/confirm')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Confirm the code and move the account to the new number (K1.4)' })
+  @ApiOperation({ summary: 'Confirm both codes and move the account to the new number (K1.4, F-002)' })
   @ApiOkResponse({ type: PublicCustomerDto })
   @AuditSelfRecorded('writes auth.phone.changed itself, the number masked')
   async confirmPhoneChange(
@@ -134,7 +134,7 @@ export class AccountController {
     @Body() dto: ConfirmPhoneChangeDto,
     @Req() req: Request,
   ): Promise<PublicCustomerDto> {
-    const profile = await this.phoneChange.confirm(user.sub, dto.code, getRequestContext(req));
+    const profile = await this.phoneChange.confirm(user.sub, dto, getRequestContext(req));
     return PublicCustomerDto.from(profile);
   }
 

@@ -1,10 +1,16 @@
 import {
   CustomerNotFoundError,
+  InvalidTotpCodeError,
   NoPendingPhoneChangeError,
+  OldPhoneCodeInvalidError,
+  OtpDeliveryUnavailableError,
   OtpInvalidError,
+  OtpMaxAttemptsError,
   PhoneAlreadyRegisteredError,
+  PhoneChangeProofRequiredError,
   PhoneUnchangedError,
 } from '../../src/domain/errors/auth.errors';
+import { Role } from '../../src/domain/customer/role.enum';
 import { OtpPurpose } from '../../src/domain/otp/otp-purpose.enum';
 import { AuditAction, AuditService } from '../../src/application/services/audit.service';
 import { OtpService } from '../../src/application/services/otp.service';
@@ -53,17 +59,24 @@ describe('PhoneChangeService', () => {
   let notifications: FakeCustomerNotification;
   let refreshTokens: InMemoryRefreshTokenRepository;
   let sessions: SessionService;
+  /** The authenticator, off unless a test says otherwise. TotpService itself is proven in totp.spec.ts. */
+  let totp: { enrolled: jest.Mock; proveForPhoneChange: jest.Mock };
+  let clock: FakeClock;
   let service: PhoneChangeService;
   let customerId: string;
 
   beforeEach(async () => {
     customers = new InMemoryCustomerRepository();
-    otpTokens = new InMemoryOtpTokenRepository();
+    clock = new FakeClock();
+    otpTokens = new InMemoryOtpTokenRepository(() => clock.now());
+    totp = { enrolled: jest.fn(async () => false), proveForPhoneChange: jest.fn(async () => undefined) };
     audit = new InMemoryAuditLogRepository();
     delivery = new FakeOtpDelivery();
     notifications = new FakeCustomerNotification();
-    const clock = new FakeClock();
     const crypto = new FakeCrypto();
+    // A code of its own each time: with one fixed code, the new number's would pass for the old one's.
+    let seq = 100_000;
+    crypto.generateNumericCode = () => String(++seq);
     const config = buildTestConfig();
     const otp = new OtpService(otpTokens, delivery, crypto, clock, config);
     refreshTokens = new InMemoryRefreshTokenRepository();
@@ -84,25 +97,63 @@ describe('PhoneChangeService', () => {
       otp,
       sessions,
       new AuditService(audit),
+      totp as never,
     );
 
     const saved = await customers.save(makeCustomer({ phone: OLD, fullName: 'Budi' }));
     customerId = saved.id;
   });
 
-  /** Runs the request step and hands back the code that was actually delivered. */
-  async function requestChange(to = NEW): Promise<string> {
+  const codeFor = (purpose: OtpPurpose) => delivery.sent.filter((s) => s.purpose === purpose).at(-1)!.code;
+
+  /** Runs the request step and hands back both codes as they were delivered. */
+  async function requestChange(to = NEW): Promise<{ code: string; oldCode: string }> {
     await service.request(customerId, to, ctx);
-    return delivery.lastCode!;
+    return { code: codeFor(OtpPurpose.PHONE_CHANGE), oldCode: codeFor(OtpPurpose.PHONE_CHANGE_OLD) };
   }
 
   describe('request', () => {
-    it('sends the code to the NEW number, not the one already on the account', async () => {
-      await service.request(customerId, NEW, ctx);
+    it('sends one code to the NEW number and another to the number on the account (F-002)', async () => {
+      const answer = await service.request(customerId, NEW, ctx);
 
-      expect(delivery.sent).toHaveLength(1);
-      expect(delivery.sent[0]!.phone).toBe(NEW);
-      expect(delivery.sent[0]!.purpose).toBe(OtpPurpose.PHONE_CHANGE);
+      expect(delivery.sent.map((s) => [s.phone, s.purpose])).toEqual([
+        [OLD, OtpPurpose.PHONE_CHANGE_OLD],
+        [NEW, OtpPurpose.PHONE_CHANGE],
+      ]);
+      expect(answer).toMatchObject({
+        phoneMasked: OtpService.maskPhone(NEW),
+        oldPhoneMasked: OtpService.maskPhone(OLD),
+        appCodeAccepted: false,
+      });
+    });
+
+    it('sends nothing to the new number when the old one cannot be reached: it could not be finished', async () => {
+      delivery.shouldFail = true;
+      await expect(service.request(customerId, NEW, ctx)).rejects.toBeInstanceOf(OtpDeliveryUnavailableError);
+      expect(await otpTokens.findActive(customerId, OtpPurpose.PHONE_CHANGE)).toBeNull();
+    });
+
+    it('goes on without the old number for somebody with an authenticator', async () => {
+      totp.enrolled.mockResolvedValue(true);
+      const send = delivery.send.bind(delivery);
+      delivery.send = async (message) => {
+        delivery.shouldFail = message.phone === OLD;
+        return send(message);
+      };
+      await expect(service.request(customerId, NEW, ctx)).resolves.toMatchObject({ appCodeAccepted: true });
+      expect(delivery.sent.map((s) => s.phone)).toEqual([NEW]);
+    });
+
+    it('lets a mistyped new number be corrected at once, without a second SMS to the old one', async () => {
+      const send = delivery.send.bind(delivery);
+      delivery.send = async (message) => {
+        delivery.shouldFail = message.phone === '+6281000000000';
+        return send(message);
+      };
+      await expect(service.request(customerId, '+6281000000000', ctx)).rejects.toBeInstanceOf(OtpDeliveryUnavailableError);
+      const codes = await requestChange();
+      expect(delivery.sent.map((s) => s.phone)).toEqual([OLD, NEW]);
+      await expect(service.confirm(customerId, codes, ctx)).resolves.toMatchObject({ phone: NEW });
     });
 
     it('records where the code went, because confirm has to read it back', async () => {
@@ -139,7 +190,7 @@ describe('PhoneChangeService', () => {
 
       expect(Object.keys(taken)).toEqual(Object.keys(free));
       expect(taken.purpose).toBe(free.purpose);
-      expect(delivery.sent.map((s) => s.phone)).toEqual([NEW, '+6281300000099']);
+      expect(delivery.sent.map((s) => s.phone)).toEqual([OLD, NEW, '+6281300000098', '+6281300000099']);
     });
 
     it('refuses the number the account already has', async () => {
@@ -169,26 +220,67 @@ describe('PhoneChangeService', () => {
     it('ignores any number the caller might supply and uses the stored destination', async () => {
       const code = await requestChange(NEW);
 
-      // Whatever a caller sends, the only input this method takes is the code.
+      // Whatever a caller sends, the only input this method takes is the codes.
       const profile = await service.confirm(customerId, code, ctx);
 
       expect(profile.phone).toBe(NEW);
     });
 
     it('refuses a wrong code and leaves the number alone', async () => {
-      await requestChange();
+      const { oldCode } = await requestChange();
 
-      await expect(service.confirm(customerId, '000000', ctx)).rejects.toBeInstanceOf(
+      await expect(service.confirm(customerId, { code: '000000', oldCode }, ctx)).rejects.toBeInstanceOf(
         OtpInvalidError,
       );
       expect((await customers.findById(customerId))!.phone).toBe(OLD);
       expect(audit.entries.some((r) => r.action === AuditAction.OTP_FAILED)).toBe(true);
     });
 
+    it.each([Role.DIREKTUR, Role.HEAD_OFFICE, Role.FINANCE, Role.SUPER_ADMIN, Role.CUSTOMER])(
+      'F-002: refuses a %s without proof from the old number, and spends nothing',
+      async (role) => {
+        const person = await customers.save(makeCustomer({ phone: '+6281222222222', role }));
+        await service.request(person.id, NEW, ctx);
+        const code = codeFor(OtpPurpose.PHONE_CHANGE);
+
+        await expect(service.confirm(person.id, { code }, ctx)).rejects.toBeInstanceOf(PhoneChangeProofRequiredError);
+        await expect(service.confirm(person.id, { code, oldCode: '000000' }, ctx)).rejects.toBeInstanceOf(OldPhoneCodeInvalidError);
+        // The code to the new number is no proof of the old one.
+        await expect(service.confirm(person.id, { code, oldCode: code }, ctx)).rejects.toBeInstanceOf(OldPhoneCodeInvalidError);
+        expect((await customers.findById(person.id))!.phone).toBe('+6281222222222');
+
+        // ...and a typo costs a try, not the codes.
+        const oldCode = codeFor(OtpPurpose.PHONE_CHANGE_OLD);
+        await expect(service.confirm(person.id, { code: '000000', oldCode }, ctx)).rejects.toBeInstanceOf(OtpInvalidError);
+        await expect(service.confirm(person.id, { code, oldCode }, ctx)).resolves.toMatchObject({ phone: NEW });
+      },
+    );
+
+    it('says which code has expired', async () => {
+      const codes = await requestChange();
+      const pending = (await otpTokens.findActive(customerId, OtpPurpose.PHONE_CHANGE_OLD))!;
+      otpTokens.rows.find((r) => r.id === pending.id)!.expiresAt = new Date(0);
+      await expect(service.confirm(customerId, codes, ctx)).rejects.toBeInstanceOf(OldPhoneCodeInvalidError);
+    });
+
+    it('passes on that the old code was guessed at too often', async () => {
+      const { code } = await requestChange();
+      for (let i = 0; i < 20; i++) await service.confirm(customerId, { code: '000000', oldCode: '000000' }, ctx).catch(() => undefined);
+      await expect(service.confirm(customerId, { code, oldCode: '000000' }, ctx)).rejects.toBeInstanceOf(OtpMaxAttemptsError);
+    });
+
+    it('takes the authenticator instead of the old number, and keeps the SMS code when that is wrong', async () => {
+      const { code } = await requestChange();
+      totp.proveForPhoneChange.mockRejectedValueOnce(new InvalidTotpCodeError());
+      await expect(service.confirm(customerId, { code, appCode: '111111' }, ctx)).rejects.toBeInstanceOf(InvalidTotpCodeError);
+      await expect(service.confirm(customerId, { code, appCode: '222222' }, ctx)).resolves.toMatchObject({ phone: NEW });
+      expect(totp.proveForPhoneChange).toHaveBeenLastCalledWith(customerId, '222222', ctx);
+    });
+
     it('says plainly that nothing was requested rather than "wrong code"', async () => {
       // The caller is already authenticated as this account, so there is nothing to hide —
       // and "wrong code" would leave somebody retyping a code that could never work.
-      await expect(service.confirm(customerId, '123456', ctx)).rejects.toBeInstanceOf(
+      await expect(service.confirm(customerId, { code: '123456', oldCode: '123456' }, ctx)).rejects.toBeInstanceOf(
         NoPendingPhoneChangeError,
       );
     });
@@ -258,7 +350,7 @@ describe('PhoneChangeService', () => {
     });
 
     it('refuses the confirm', async () => {
-      await expect(service.confirm('missing', '123456', ctx)).rejects.toBeInstanceOf(
+      await expect(service.confirm('missing', { code: '123456' }, ctx)).rejects.toBeInstanceOf(
         CustomerNotFoundError,
       );
     });
@@ -281,7 +373,11 @@ describe('PhoneChangeService', () => {
       );
       await service.request(nameless.id, NEW, ctx);
 
-      await service.confirm(nameless.id, delivery.lastCode!, ctx);
+      await service.confirm(
+        nameless.id,
+        { code: codeFor(OtpPurpose.PHONE_CHANGE), oldCode: codeFor(OtpPurpose.PHONE_CHANGE_OLD) },
+        ctx,
+      );
 
       expect(notifications.phoneChanges[0]!.name).toBe('Pelanggan');
     });

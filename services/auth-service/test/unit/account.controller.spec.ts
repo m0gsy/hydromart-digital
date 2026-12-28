@@ -302,11 +302,13 @@ describe('AccountController phone change (K1.4)', () => {
       phoneMasked: '+6289***210',
       expiresInSeconds: 300,
       resendCooldownSeconds: 60,
+      oldPhoneMasked: '+6281***890',
+      appCodeAccepted: true,
     });
 
     const out = await controller.requestPhoneChange(user, { phone: '089876543210' }, req);
 
-    expect(out.phoneMasked).toBe('+6289***210');
+    expect(out).toMatchObject({ phoneMasked: '+6289***210', oldPhoneMasked: '+6281***890', appCodeAccepted: true });
     expect(phoneChange.request).toHaveBeenCalledWith(
       'cust-1',
       '089876543210',
@@ -314,19 +316,19 @@ describe('AccountController phone change (K1.4)', () => {
     );
   });
 
-  it('hands the confirm step the code and NOTHING that could name a destination', async () => {
+  it('hands the confirm step the codes and NOTHING that could name a destination', async () => {
     phoneChange.confirm.mockResolvedValue({
       id: 'cust-1',
       phone: '+6289876543210',
       role: 'CUSTOMER',
     });
 
-    const out = await controller.confirmPhoneChange(user, { code: '123456' }, req);
+    const out = await controller.confirmPhoneChange(user, { code: '123456', oldCode: '654321' }, req);
 
     expect(out.phone).toBe('+6289876543210');
     expect(phoneChange.confirm).toHaveBeenCalledWith(
       'cust-1',
-      '123456',
+      { code: '123456', oldCode: '654321' },
       expect.objectContaining({ userAgent: 'jest' }),
     );
   });
