@@ -238,6 +238,15 @@ export class ProofOfDeliveryDto {
   @IsOptional()
   @IsDateString()
   capturedAt?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Google Play's token for this phone and this handover, or `error:<code>` when the phone could not get one. Recorded, never a reason to refuse. Only the staff app from 1.26.0 on sends it.",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(8192)
+  integrityToken?: string;
 }
 
 /** Staff release / cancel: the reason stays a required free text (a dispatcher types it). */

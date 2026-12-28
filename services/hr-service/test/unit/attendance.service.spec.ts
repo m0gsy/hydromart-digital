@@ -94,6 +94,10 @@ class FakeAtt implements AttendanceRepository {
     this.row = { ...(this.row as Attendance), ...patch };
     return this.row;
   }
+  readonly noted: [string, string][] = [];
+  async noteIntegrity(_id: string, which: 'in' | 'out', verdict: string): Promise<void> {
+    this.noted.push([which, verdict]);
+  }
   async patchStatus(_id: string, status: AttendanceStatus): Promise<Attendance> {
     this.row = { ...(this.row as Attendance), status };
     return this.row;
@@ -159,6 +163,36 @@ function make(
 }
 
 describe('AttendanceService', () => {
+  // F-005: recorded beside the punch, and never in its way.
+  it('records what Google says about the phone, and takes the punch whatever that is', async () => {
+    const integrity = { token: 'T', boundTo: ['in'] };
+    const ask = jest.fn().mockResolvedValue('NO_INTEGRITY');
+    const { att, svc } = make({});
+    Object.assign(svc, { integrity: ask });
+
+    await svc.checkIn(user, punch, AT_0810); // an older app sends no token
+    expect(ask).not.toHaveBeenCalled();
+
+    const { att: att2, svc: svc2 } = make({});
+    Object.assign(svc2, { integrity: ask });
+    await svc2.checkIn(user, { ...punch, integrity }, AT_0810);
+    await new Promise(setImmediate);
+    expect(att2.created).toMatchObject({ status: 'PRESENT' });
+    expect(att2.noted).toEqual([['in', 'NO_INTEGRITY']]);
+    expect(att.noted).toEqual([]);
+  });
+
+  it('takes the punch when the answer cannot be written down', async () => {
+    const { att, svc } = make({});
+    Object.assign(svc, { integrity: async () => 'NO_INTEGRITY' });
+    att.noteIntegrity = async () => {
+      throw new Error('db');
+    };
+    await svc.checkIn(user, { ...punch, integrity: { token: 'T', boundTo: [] } }, AT_0810);
+    await new Promise(setImmediate);
+    expect(att.created).toMatchObject({ status: 'PRESENT' });
+  });
+
   it('check-in on time → PRESENT, lateMinutes 0', async () => {
     const { att, svc } = make({});
     await svc.checkIn(user, punch, AT_0810);

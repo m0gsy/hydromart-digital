@@ -2253,6 +2253,8 @@ export const hrFix = {
   },
   offlineBanner: {
     pendingCount: '{count} data belum terkirim',
+    unopened:
+      '{count} data di HP ini belum bisa dibuka. Tutup aplikasinya, lalu buka lagi. Kalau pesan ini masih ada, laporkan ke kantor supaya dicatat manual.',
     discardTitle: 'Buang data ini?',
     discardConfirm:
       'Buang "{kind}" dari antrean? Ini satu-satunya salinannya — tidak dikirim ulang dan tidak pernah sampai ke server. Kalau ini konfirmasi COD, uangnya sudah diterima tapi tidak akan pernah tercatat.',

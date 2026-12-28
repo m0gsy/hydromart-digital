@@ -594,6 +594,10 @@ export class InMemoryDeliveryRepository implements DeliveryRepository {
     row.history.push({ status: DeliveryStatus.DELIVERED, changedBy, note: null, createdAt: now });
     return clone(row);
   }
+  readonly proofIntegrity: Record<string, string> = {};
+  async noteProofIntegrity(deliveryId: string, verdict: string): Promise<void> {
+    this.proofIntegrity[deliveryId] = verdict;
+  }
   async purgeProofsBefore(cutoff: Date): Promise<{ count: number; urls: string[] }> {
     let count = 0;
     const urls: string[] = [];

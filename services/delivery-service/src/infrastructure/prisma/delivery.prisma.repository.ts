@@ -819,6 +819,13 @@ export class DeliveryPrismaRepository implements DeliveryRepository {
     };
   }
 
+  async noteProofIntegrity(deliveryId: string, verdict: string): Promise<void> {
+    await this.prisma.proofOfDelivery.update({
+      where: { deliveryId },
+      data: { deviceIntegrity: verdict },
+    });
+  }
+
   async erasePerson(customerId: string, phone: string | null): Promise<number> {
     // OR on the phone as well as the id: a delivery created before the customer registered
     // carries the number and no id, and that is the row the audit counted.

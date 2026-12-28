@@ -101,6 +101,7 @@ class FakeAtt implements AttendanceRepository {
     this.row = { ...(this.row as Attendance), ...patch };
     return this.row;
   }
+  async noteIntegrity(): Promise<void> {}
   async patchStatus(_id: string, status: AttendanceStatus): Promise<Attendance> {
     this.statusPatch = status;
     this.row = { ...(this.row as Attendance), status };

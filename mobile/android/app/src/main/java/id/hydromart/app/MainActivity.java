@@ -1,7 +1,9 @@
 package id.hydromart.app;
 
 import android.Manifest;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -124,7 +126,30 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(MockLocationPlugin.class);
         registerPlugin(AppSettingsPlugin.class);
+        registerPlugin(SessionVaultPlugin.class);
+        registerPlugin(DeviceIntegrityPlugin.class);
         super.onCreate(savedInstanceState);
         bridge.getWebView().setWebChromeClient(new GeolocationWebChromeClient(bridge));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false);
+    }
+
+    /*
+     * F-004 - the list of recent apps showed a picture of the last screen: a customer's address, a
+     * signature, a payslip, on a depot phone people hand to each other. Android 13 has a switch for it
+     * (onCreate above). Before that the only way is to forbid screenshots while the picture is taken,
+     * as the app leaves the front; back at the front they work again, because support asks for them.
+     */
+    @Override
+    public void onPause() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        super.onPause();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
 }

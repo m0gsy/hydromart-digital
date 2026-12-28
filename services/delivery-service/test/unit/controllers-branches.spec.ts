@@ -332,6 +332,7 @@ describe('DriverDeliveryController', () => {
         capturedAt: null,
       },
       auth,
+      null, // no device token: an older app
     );
   });
 
@@ -363,7 +364,31 @@ describe('DriverDeliveryController', () => {
         capturedAt: null,
       },
       auth,
+      null, // no device token: an older app
     );
+  });
+
+  // F-005: the same values in the same order as `run` in apps/web/src/lib/offline-queue.ts.
+  it('hands over the device token with what it has to be bound to', () => {
+    void controller.complete(
+      user,
+      id,
+      {
+        photoUrl: 'p',
+        recipientName: 'Budi',
+        latitude: -6.9,
+        longitude: 107.6,
+        capturedAt: '2026-07-29T08:15:00.000Z',
+        integrityToken: 'T',
+      } as never,
+      auth,
+    );
+    const [, , proof, , device] = deliveries.complete.mock.calls.at(-1)!;
+    expect(device).toEqual({
+      token: 'T',
+      boundTo: [user.sub, id, '2026-07-29T08:15:00.000Z', -6.9, 107.6, 'p'],
+    });
+    expect(proof).not.toHaveProperty('integrityToken'); // it is written to the proof row as it is
   });
 
   it('parses a queued offline capture time on both driver surfaces', () => {

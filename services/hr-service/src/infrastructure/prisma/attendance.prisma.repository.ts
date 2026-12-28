@@ -181,6 +181,13 @@ export class AttendancePrismaRepository implements AttendanceRepository {
     return count === 0 ? null : this.prisma.attendance.findUnique({ where: { id } });
   }
 
+  async noteIntegrity(id: string, which: 'in' | 'out', verdict: string): Promise<void> {
+    await this.prisma.attendance.update({
+      where: { id },
+      data: which === 'in' ? { checkInIntegrity: verdict } : { checkOutIntegrity: verdict },
+    });
+  }
+
   patchStatus(id: string, status: AttendanceStatus): Promise<Attendance> {
     return this.prisma.attendance.update({ where: { id }, data: { status } });
   }

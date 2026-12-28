@@ -514,6 +514,11 @@ Tidak satu pun bisa diselesaikan dari repo ini.
 
 **Setelah AAB pertama diterima:**
 
+- [ ] **Play Integrity, Ops saja (F-005).** Google Cloud Console → proyek Firebase yang dipakai kedua
+      aplikasi → APIs & Services → **Enable APIs** → "Play Integrity API" → Enable. Lalu Play Console →
+      Hydromart Ops → **Protected with Play** → Play Integrity API → **Link Cloud project** → pilih proyek
+      yang sama. Sebelum dua langkah ini, catatan keaslian HP pada absen dan bukti antaran berisi
+      `NOT_VERIFIED` atau `error:<kode>`; absennya sendiri tetap diterima.
 - [ ] Salin sidik jari **Play App Signing** SHA-256 tiap aplikasi (Setup → App integrity →
       App signing key certificate) ke `sha256_cert_fingerprints` di
       [apps/web/public/.well-known/assetlinks.json](../apps/web/public/.well-known/assetlinks.json),
@@ -877,6 +882,10 @@ ketiganya mustahil dibuktikan dari sini. Armada penguji justru untuk ini:
 - **item 11** — biometrik: daftar → app dimatikan → buka ulang → sidik jari membuka sesi
   tanpa OTP; lalu gagal N kali → token terhapus → OTP dipaksa; lalu perangkat **tanpa**
   biometrik terdaftar tetap bisa masuk lewat OTP.
+- **sejak 1.26.0 (F-006, F-004)** — perbarui dari 1.25.0 saat masih masuk: sesi terbuka dengan
+  sidik jari, **tanpa** SMS. Ulangi di ponsel yang hanya memakai PIN, di ponsel dengan buka kunci
+  wajah (Android 9 atau 10: setelah wajah boleh muncul layar PIN sekali), dan di ponsel tanpa
+  kunci layar. Lalu buka daftar aplikasi terakhir: gambar Hydromart harus kosong.
 
 Satu uji lagi yang hanya mungkin setelah ada binary terpasang, dan yang paling mahal kalau
 disesali: **gerbang versi**. Naikkan `MOBILE_MIN_VERSION_CODE_BY_ID` untuk **satu** paket

@@ -191,6 +191,8 @@ export interface AttendanceRepository {
   countPendingOlderThan(cutoff: Date): Promise<number>;
   /** Closes the row only while it is still open; null when it was already closed. */
   patchCheckOut(id: string, patch: CheckOutPatch): Promise<Attendance | null>;
+  /** F-005: what Google Play said about the phone, written after the punch was answered. */
+  noteIntegrity(id: string, which: 'in' | 'out', verdict: string): Promise<void>;
   /** Settle a PENDING offline punch (HR approve/reject). */
   patchStatus(id: string, status: AttendanceStatus): Promise<Attendance>;
   list(filter: AttendanceListFilter): Promise<{ rows: AttendanceListRow[]; total: number }>;

@@ -282,6 +282,9 @@ model ProofOfDelivery {
   /// every proof from an older APK still in somebody's hand — defaulting those to true would
   /// manufacture an attestation nobody made, which is the opposite of what a dispute needs.
   sealIntact    Boolean?
+  /// F-005: what Google Play says about the phone this came from. Recorded, never a reason to refuse.
+  /// Null = the app did not ask (an older app).
+  deviceIntegrity String?
   capturedAt    DateTime @default(now())
 
   @@map("proofs_of_delivery")

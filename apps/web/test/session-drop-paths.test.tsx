@@ -177,6 +177,7 @@ describe('vault write', () => {
     const dev = install({ stored: null, writeFails: [true] });
     const { setTokens, tokensPersisted } = await load();
     setTokens({ accessToken: 'A1', refreshToken: 'R1' });
+    await vi.waitFor(() => expect(dev.calls.writes).toBe(1));
     setTokens({ accessToken: 'A2', refreshToken: 'R2' });
     await tokensPersisted();
     await new Promise((resolve) => setTimeout(resolve, 400));
@@ -189,6 +190,7 @@ describe('vault write', () => {
     const dev = install({ stored: null, writeFails: [true] });
     const { setTokens, clearTokens } = await load();
     setTokens({ accessToken: 'A1', refreshToken: 'R1' });
+    await vi.waitFor(() => expect(dev.calls.writes).toBe(1));
     clearTokens();
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(dev.calls.writes).toBe(1);

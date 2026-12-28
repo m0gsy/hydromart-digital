@@ -1,7 +1,13 @@
 import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import { can } from '@hydromart/access';
-import { AuthenticatedUser, alertServerError, assertDepotAccess } from '@hydromart/platform';
+import {
+  AuthenticatedUser,
+  DeviceIntegrityToken,
+  DeviceIntegrityVerdict,
+  alertServerError,
+  assertDepotAccess,
+} from '@hydromart/platform';
 
 import {
   DeliveryAlreadyExistsError,
@@ -229,6 +235,9 @@ export class DeliveryService {
     @Optional()
     @Inject(DELIVERY_TOKENS.CustomerNotification)
     private readonly customerNotifications?: CustomerNotificationPort,
+    @Optional()
+    @Inject(DELIVERY_TOKENS.DeviceIntegrity)
+    private readonly integrity?: DeviceIntegrityVerdict,
   ) {}
 
   /**
@@ -489,6 +498,7 @@ export class DeliveryService {
     id: string,
     proof: ProofInput,
     authorization: string,
+    device?: DeviceIntegrityToken | null,
   ): Promise<DeliveryRecord> {
     const delivery = await this.ownedByDriver(driverId, id);
     // Already delivered, by this driver: a replay, not a second delivery. See `replayed`.
@@ -575,7 +585,18 @@ export class DeliveryService {
     // H-30: the event partners subscribe to. Fan-out, signing and retries belong to
     // admin-service; this only reports that the handover happened.
     void this.publishDelivered(completed, capturedAt, proof.recipientName);
+    void this.noteIntegrity(id, device);
     return completed;
+  }
+
+  /** F-005: after the handover, beside the courier's way. Recorded for whoever has a reason to doubt one. */
+  private async noteIntegrity(id: string, device?: DeviceIntegrityToken | null): Promise<void> {
+    if (!device || !this.integrity) return;
+    try {
+      await this.deliveries.noteProofIntegrity(id, await this.integrity(device));
+    } catch (e) {
+      this.logger.warn(`Device check of delivery ${id} was not recorded: ${(e as Error).message}`);
+    }
   }
 
   /**

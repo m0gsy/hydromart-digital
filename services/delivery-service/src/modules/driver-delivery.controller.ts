@@ -132,6 +132,13 @@ export class DriverDeliveryController {
         capturedAt: dto.capturedAt ? new Date(dto.capturedAt) : null,
       },
       authorization,
+      dto.integrityToken
+        ? {
+            token: dto.integrityToken,
+            // The order the app binds them in: `run` in apps/web/src/lib/offline-queue.ts.
+            boundTo: [user.sub, id, dto.capturedAt ?? '', dto.latitude, dto.longitude, dto.photoUrl],
+          }
+        : null,
     );
   }
 

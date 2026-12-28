@@ -99,6 +99,15 @@ export class FacePunchDto {
   @IsOptional()
   @IsISO8601()
   capturedAt?: string;
+
+  /**
+   * F-005: Google Play's token for this phone and this punch, or `error:<code>` when the phone could not
+   * get one. Recorded, never a reason to refuse. Only the staff app from 1.26.0 on sends it.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(8192)
+  integrityToken?: string;
 }
 
 const ATTENDANCE_STATUS = ['PRESENT', 'LATE', 'ABSENT', 'LEAVE', 'HOLIDAY'] as const;

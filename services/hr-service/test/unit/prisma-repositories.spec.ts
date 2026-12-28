@@ -2020,6 +2020,17 @@ describe('AttendancePrismaRepository', () => {
     });
   });
 
+  it('noteIntegrity writes the verdict beside the punch it is about', async () => {
+    const p = makePrisma();
+    const repo = new AttendancePrismaRepository(asService(p));
+    await repo.noteIntegrity('a1', 'in', 'MEETS_DEVICE_INTEGRITY');
+    await repo.noteIntegrity('a1', 'out', 'NO_INTEGRITY');
+    expect(m(p, 'attendance').update.mock.calls.map(([arg]) => arg)).toEqual([
+      { where: { id: 'a1' }, data: { checkInIntegrity: 'MEETS_DEVICE_INTEGRITY' } },
+      { where: { id: 'a1' }, data: { checkOutIntegrity: 'NO_INTEGRITY' } },
+    ]);
+  });
+
   it('patchCheckOut answers null for a row a twin already closed, and reads nothing', async () => {
     const p = makePrisma();
     m(p, 'attendance').updateMany.mockResolvedValue({ count: 0 });

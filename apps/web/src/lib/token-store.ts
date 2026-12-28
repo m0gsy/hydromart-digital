@@ -5,11 +5,15 @@ import { isNativeShell } from './platform';
 import { hadSession, markHadSession, noteSessionDrop } from './session-drop';
 import {
   FAILURES_KEY,
+  VAULT_RETRY_MS,
+  clearSession,
+  findSession,
   unlockDevice,
   vaultClear,
   vaultRead,
   vaultWrite,
-  type VaultRead,
+  writeSession,
+  type StoredSession,
 } from './secure-vault';
 
 /**
@@ -28,7 +32,8 @@ import {
  * 401s, and signs the user out of an app whose session was fine.
  *
  * At rest the tokens live in the Android Keystore, not in localStorage — F2 shipped with
- * localStorage and said so, and this is the promised replacement. A synchronous read of
+ * localStorage and said so, and this is the promised replacement. Since F-006 the phone's own
+ * lock guards that key where there is one (`findSession` in `secure-vault.ts`). A synchronous read of
  * a Keystore entry does not exist, so nothing is read lazily any more: `unlockTokens()`
  * is awaited once, at boot, before the first request goes out, and it is the only thing
  * that can put a token into memory from disk. That ordering is enforced in
@@ -74,18 +79,14 @@ const MAX_UNLOCK_FAILURES = 3;
  */
 const UNLOCK_TIMEOUT_MS = 90_000;
 
-/**
- * A Keystore call that failed gets one more try shortly after. The plugin's failures are mostly
- * transient (the key store busy right after the app resumes), and each unretried one used to
- * cost a billed SMS: a failed read destroyed the stored session, a failed write left it only in memory.
- */
-const VAULT_RETRY_MS = 300;
+/** What Android shows above the fingerprint or PIN. */
+const UNLOCK_REASON = 'Buka sesi Hydromart Anda';
 
-async function readWithRetry(): Promise<VaultRead> {
-  const first = await vaultRead();
+async function findWithRetry(): Promise<StoredSession> {
+  const first = await findSession();
   if (first.ok || first.code === 'unavailable') return first;
   await new Promise((resolve) => setTimeout(resolve, VAULT_RETRY_MS));
-  return vaultRead();
+  return findSession();
 }
 
 /**
@@ -97,12 +98,13 @@ async function readWithRetry(): Promise<VaultRead> {
 let vaultGeneration = 0;
 
 async function writeWithRetry(value: string, generation: number): Promise<void> {
+  if (generation !== vaultGeneration) return;
   try {
-    await vaultWrite(value);
+    await writeSession(value);
   } catch {
     await new Promise((resolve) => setTimeout(resolve, VAULT_RETRY_MS));
     if (generation !== vaultGeneration) return;
-    await vaultWrite(value);
+    await writeSession(value);
   }
 }
 
@@ -290,22 +292,19 @@ async function restoreFromVault(): Promise<void> {
 
   // Whatever way this ends, the answer is announced exactly once, after the flags are final.
   try {
-    const read = await readWithRetry();
+    const found = await findWithRetry();
     // A read that failed is a key the device can no longer use — Android invalidates one
     // when a new fingerprint is enrolled. Leaving the entry in place would mean a prompt
     // on every launch for a blob that can never be decrypted again, so it goes, and the
     // user signs in once with an OTP. Deliberately not done for `unavailable`, which is a
     // missing plugin rather than a broken key.
-    if (!read.ok) {
-      if (read.code !== 'unavailable') {
-        noteSessionDrop('vault_read_failed');
-        await vaultClear();
-      }
+    if (!found.ok) {
+      if (found.code !== 'unavailable') return await dropUnreadable();
       settledEmpty = true;
       primeTokens(null);
       return;
     }
-    if (read.data === null) {
+    if (!found.open) {
       // Nothing stored, on a phone that had a session: the Keystore lost it. A first run has no marker to set.
       if (hadSession()) noteSessionDrop('vault_empty');
       settledEmpty = true;
@@ -313,15 +312,30 @@ async function restoreFromVault(): Promise<void> {
       return;
     }
 
-    const outcome = await unlockDevice('Buka sesi Hydromart Anda');
+    const outcome = await unlockDevice(UNLOCK_REASON);
+    // Signed in with a code while the prompt stood there: that session is the newer one.
+    if (tokens) return;
     if (outcome === 'ok' || outcome === 'unavailable') {
+      // F-006: read only now. A sealed session does not open before the prompt has been passed.
+      const read = await found.open(UNLOCK_REASON);
+      if (tokens) return;
+      if (!read.ok) {
+        if (read.code !== 'userCancel') return await dropUnreadable();
+        // Android asked once more, for the PIN, and that was dismissed.
+        cancelled = true;
+        lockedOut = true;
+        primeTokens(null);
+        return;
+      }
       await setFailures(0);
-      const restored = parseTokens(read.data);
+      const restored = read.data === null ? null : parseTokens(read.data);
       // An entry that opened but holds nothing usable is as good as none: nothing will ever
       // read it, and calling it "locked" would offer a prompt that can never succeed.
       if (!restored) settledEmpty = true;
       else markHadSession();
       primeTokens(restored);
+      // A session stored before this phone's app could seal it, or before the phone had a lock.
+      if (restored && !found.sealed && outcome === 'ok') persist(restored);
       return;
     }
 
@@ -332,7 +346,7 @@ async function restoreFromVault(): Promise<void> {
       if (count >= MAX_UNLOCK_FAILURES) {
         await setFailures(0);
         noteSessionDrop('unlock_failed');
-        await vaultClear();
+        await clearSession();
         settledEmpty = true;
         primeTokens(null);
         return;
@@ -348,6 +362,14 @@ async function restoreFromVault(): Promise<void> {
     lockedOut = true;
     primeTokens(null);
   }
+}
+
+/** What is stored can never be opened again on this phone: remove it, and sign in once with a code. */
+async function dropUnreadable(): Promise<void> {
+  noteSessionDrop('vault_read_failed');
+  await clearSession();
+  settledEmpty = true;
+  primeTokens(null);
 }
 
 export function getAccessToken(): string | null {
@@ -390,17 +412,28 @@ export function setTokens(next: Tokens | null): void {
   lockedOut = false;
   settledEmpty = next === null;
   announce();
-  // Writing the Keystore is asynchronous where localStorage was not, so the write is
-  // tracked rather than awaited here — `setTokens` is called from inside a synchronous
-  // response handler. `tokensPersisted()` is how the one caller that must not run ahead
-  // of the disk waits for it.
+  persist(next);
+}
+
+/**
+ * Writing the Keystore is asynchronous where localStorage was not, so the write is
+ * tracked rather than awaited here — `setTokens` is called from inside a synchronous
+ * response handler. `tokensPersisted()` is how the one caller that must not run ahead
+ * of the disk waits for it.
+ *
+ * One after the other: a write is several steps now, and a sign-out that overtook one
+ * would leave the session it was meant to remove.
+ */
+function persist(next: Tokens | null): void {
   const generation = ++vaultGeneration;
-  persisting = (next ? writeWithRetry(JSON.stringify(next), generation) : vaultClear()).catch(() => {
-    // Keystore unavailable: this session still works from memory until the app closes, and the
-    // next launch will find nothing. Say so now, so the SMS that follows can be explained. Only
-    // the latest write speaks for the vault; an older one that failed was superseded anyway.
-    if (next && generation === vaultGeneration) noteSessionDrop('vault_write_failed');
-  });
+  persisting = persisting
+    .then(() => (next ? writeWithRetry(JSON.stringify(next), generation) : clearSession()))
+    .catch(() => {
+      // Keystore unavailable: this session still works from memory until the app closes, and the
+      // next launch will find nothing. Say so now, so the SMS that follows can be explained. Only
+      // the latest write speaks for the vault; an older one that failed was superseded anyway.
+      if (next && generation === vaultGeneration) noteSessionDrop('vault_write_failed');
+    });
 }
 
 /** Resolves once every token written so far is actually on disk. */

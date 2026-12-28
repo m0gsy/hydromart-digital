@@ -13,6 +13,7 @@ import {
   hydrate,
   pending,
   subscribe,
+  unopenedCount,
   type QueuedJob,
 } from '@/lib/offline-queue';
 
@@ -62,7 +63,9 @@ export function OfflineQueueBanner() {
     return off;
   }, []);
 
-  if (jobs.length === 0) return null;
+  // F-004: read at render, because every change to the queue renders this again.
+  const unopened = unopenedCount();
+  if (jobs.length === 0 && unopened === 0) return null;
 
   const sendNow = async () => {
     setBusy(true);
@@ -80,8 +83,9 @@ export function OfflineQueueBanner() {
     <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
       <div className="flex items-center gap-2 font-semibold">
         <CloudSlash size={16} weight="fill" />
-        {t('hrFix.offlineBanner.pendingCount', { count: jobs.length })}
+        {t('hrFix.offlineBanner.pendingCount', { count: jobs.length + unopened })}
       </div>
+      {unopened > 0 && <p>{t('hrFix.offlineBanner.unopened', { count: unopened })}</p>}
       <ul className="space-y-1">
         {jobs.map((job) => (
           <li key={job.id} className="flex items-start justify-between gap-2">

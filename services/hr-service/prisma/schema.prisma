@@ -413,6 +413,10 @@ model Attendance {
   /// so a replay from a phone whose clock runs ahead cannot be recognised from them.
   checkInClientAt  DateTime?
   checkOutClientAt DateTime?
+  /// F-005: what Google Play says about the phone each punch came from. Recorded, never a reason to refuse.
+  /// Null = the app did not ask (an older app, the web, a manual entry).
+  checkInIntegrity  String?
+  checkOutIntegrity String?
   /// GPS captured with each punch (FR + GPS + timestamp). Null on manual HR entries.
   checkInLat       Float?
   checkInLng       Float?

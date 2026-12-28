@@ -17,6 +17,8 @@ export const DELIVERY_TOKENS = {
   EventTransport: Symbol('EventTransport'),
   EventOutbox: Symbol('EventOutbox'),
   Storage: Symbol('Storage'),
+  /** F-005: what Google Play says about the courier's phone, asked through crm-service. */
+  DeviceIntegrity: Symbol('DeviceIntegrity'),
   /** HD-11: the count behind the AI web's "waiting for your decision". */
   /** HD-6 H3: delivered and failed counts for the AI read API. */
   AiDeliveryRepository: Symbol('AiDeliveryRepository'),

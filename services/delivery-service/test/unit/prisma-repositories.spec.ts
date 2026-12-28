@@ -33,7 +33,7 @@ describe('DeliveryPrismaRepository', () => {
     update: jest.fn(),
   };
   const contactAttempt = { create: jest.fn(), count: jest.fn(), findFirst: jest.fn() };
-  const proofOfDelivery = { deleteMany: jest.fn(), findMany: jest.fn() };
+  const proofOfDelivery = { deleteMany: jest.fn(), findMany: jest.fn(), update: jest.fn() };
   const $queryRaw = jest.fn();
   const prisma = {
     delivery,
@@ -800,6 +800,15 @@ describe('DeliveryPrismaRepository', () => {
     });
     // No verdict given (a caller from before HD-6): nothing is stored, the row stays "not stored".
     expect(call.data).not.toHaveProperty('slaOnTime');
+  });
+
+  it('noteProofIntegrity writes the verdict on the proof of that delivery', async () => {
+    proofOfDelivery.update.mockResolvedValue({});
+    await repo.noteProofIntegrity('del-1', 'NO_INTEGRITY');
+    expect(proofOfDelivery.update).toHaveBeenCalledWith({
+      where: { deliveryId: 'del-1' },
+      data: { deviceIntegrity: 'NO_INTEGRITY' },
+    });
   });
 
   it('completeWithProof stores the SLA verdict in the same update as the handover', async () => {

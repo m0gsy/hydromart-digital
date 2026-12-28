@@ -43,6 +43,7 @@ import { BroadcastPrismaRepository } from '../infrastructure/prisma/broadcast.pr
 import { PushSubscriptionPrismaRepository } from '../infrastructure/prisma/push.prisma.repository';
 import { WebPushSenderAdapter } from '../infrastructure/webpush/web-push.sender.adapter';
 import { FcmSenderAdapter } from '../infrastructure/fcm/fcm.sender.adapter';
+import { PlayIntegrity } from '../infrastructure/google/play-integrity';
 import { CompositePushSender } from '../infrastructure/push/composite-push.sender';
 import { InboxBroadcastDelivery } from '../infrastructure/notification/inbox-broadcast.delivery';
 import { CustomerDirectoryHttpAdapter } from '../infrastructure/http/customer-directory.http.adapter';
@@ -66,6 +67,7 @@ import { CampaignController } from './campaign.controller';
 import { SavedSegmentController } from './saved-segment.controller';
 import { NotificationController } from './notification.controller';
 import { VisitNoticeController } from './visit-notice.controller';
+import { DeviceIntegrityController } from './device-integrity.controller';
 import { PartnerBillNoticeController } from './partner-bill-notice.controller';
 import { AiCsNoticeController } from './ai-cs-notice.controller';
 import { NotificationExternalController } from './notification-external.controller';
@@ -137,6 +139,7 @@ const providers: Provider[] = [
   // deployment with only VAPID (or only FCM) configured still works for that half.
   WebPushSenderAdapter,
   FcmSenderAdapter,
+  PlayIntegrity,
   { provide: CRM_TOKENS.PushSender, useClass: CompositePushSender },
   // AI-5: the trail AuditMutationsInterceptor writes to, on the routes that attach it.
   { provide: AUDIT_MUTATION_SINK, useClass: CrmAuditSink },
@@ -186,6 +189,7 @@ const providers: Provider[] = [
     SavedSegmentController,
     NotificationController,
     VisitNoticeController,
+    DeviceIntegrityController,
     PartnerBillNoticeController,
     NotificationExternalController,
     AiCsNoticeController,

@@ -55,6 +55,13 @@ import { AttendanceAdjustmentRecord } from '../application/ports/attendance.repo
 import { RetentionReportDto } from './dto/employee.dto';
 import { PurgeAttendancePhotosResponseDto } from './dto/attendance.dto';
 
+/** F-005: nobody is told what Google said about their own phone. It would tell them what to hide. */
+const toOwner = (row: Attendance): Attendance => ({
+  ...row,
+  checkInIntegrity: null,
+  checkOutIntegrity: null,
+});
+
 @ApiTags('HR Attendance')
 @ApiBearerAuth()
 @Controller({ path: 'attendance', version: '1' })
@@ -72,9 +79,9 @@ export class AttendanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) res?: Response,
   ): Promise<Attendance> {
-    const row = await this.attendance.checkIn(user, this.toPunch(dto));
+    const row = await this.attendance.checkIn(user, this.toPunch(dto, 'in', user));
     await this.flagDepotDrift(user, res);
-    return row;
+    return toOwner(row);
   }
 
   @ApiOkResponse({ type: AttendanceResponseDto })
@@ -86,17 +93,18 @@ export class AttendanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Res({ passthrough: true }) res?: Response,
   ): Promise<Attendance> {
-    const row = await this.attendance.checkOut(user, this.toPunch(dto));
+    const row = await this.attendance.checkOut(user, this.toPunch(dto, 'out', user));
     await this.flagDepotDrift(user, res);
-    return row;
+    return toOwner(row);
   }
 
   @ApiOkResponse({ type: ListSelf3ResponseDto })
   @SelfScoped()
   @Get('me')
   @ApiOperation({ summary: 'My attendance log (self)' })
-  listSelf(@Query() query: ListAttendanceDto, @CurrentUser() user: AuthenticatedUser): Promise<{ rows: Attendance[]; total: number; page: number; pageSize: number }> {
-    return this.attendance.listSelf(user, query);
+  async listSelf(@Query() query: ListAttendanceDto, @CurrentUser() user: AuthenticatedUser): Promise<{ rows: Attendance[]; total: number; page: number; pageSize: number }> {
+    const list = await this.attendance.listSelf(user, query);
+    return { ...list, rows: list.rows.map(toOwner) };
   }
 
   @ApiOkResponse({ type: ListSelf3ResponseDto })
@@ -202,7 +210,7 @@ export class AttendanceController {
     if (drift) res.setHeader('x-hm-depot-changed', drift);
   }
 
-  private toPunch(dto: FacePunchDto): FacePunch {
+  private toPunch(dto: FacePunchDto, mode: 'in' | 'out', user: AuthenticatedUser): FacePunch {
     return {
       image: decodeBase64Image(dto.image),
       photoUrl: dto.photoUrl ?? null,
@@ -213,6 +221,13 @@ export class AttendanceController {
       headingDeg: dto.headingDeg ?? null,
       locationChecked: dto.locationChecked === true,
       capturedAt: dto.capturedAt ? new Date(dto.capturedAt) : null,
+      integrity: dto.integrityToken
+        ? {
+            token: dto.integrityToken,
+            // The order the app binds them in: `run` in apps/web/src/lib/offline-queue.ts.
+            boundTo: [user.sub, mode, dto.capturedAt ?? '', dto.lat, dto.lng, dto.image],
+          }
+        : null,
     };
   }
 

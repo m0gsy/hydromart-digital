@@ -56,6 +56,15 @@ Worth knowing before reporting, and worth keeping true:
   apps refuse plain HTTP and trust what Android trusts. Caddy renews the certificate by itself every few
   weeks, so a pin that fell behind would take every installed app offline until its user updated it, and the
   apps never handle a card number. Decide it again if a payment gateway is ever built into them.
+- **On the phone.** Where the phone has a screen lock, the session is encrypted with an Android Keystore key
+  that works only within 30 seconds of its owner passing that lock
+  ([`SessionVaultPlugin.java`](mobile/android/app/src/main/java/id/hydromart/app/SessionVaultPlugin.java)).
+  A phone without a screen lock, and one whose Keystore twice in a row could not open what it sealed, keeps
+  the session in the Keystore-backed storage used before.
+  Work captured without signal is encrypted on disk
+  ([`offline-queue.ts`](apps/web/src/lib/offline-queue.ts)), and Android is told not to show the last
+  screen in the list of recent apps. The staff app sends a Play Integrity token with every punch and
+  handover; what Google says about the phone is recorded beside it, and nothing is refused on it.
 - **Secrets.** Every secret comes from the environment; the production overlay uses
   `${VAR:?}` so a missing one fails the deploy rather than starting with a default.
   `scripts/generate-secrets.sh` emits strong values. Boot-time validation rejects a

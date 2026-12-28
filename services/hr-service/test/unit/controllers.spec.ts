@@ -159,6 +159,30 @@ describe('AttendanceController', () => {
   ]);
   const c = new AttendanceController(att as never);
 
+  // F-005: the same values in the same order as `run` in apps/web/src/lib/offline-queue.ts.
+  it('hands over the device token with what it has to be bound to', async () => {
+    att.checkOut.mockResolvedValue({ id: 'a1', checkInIntegrity: 'NO_INTEGRITY' });
+    const own = await c.checkOut(
+      {
+        image: 'aGFsbG8=',
+        lat: -6.2,
+        lng: 106.8,
+        capturedAt: '2026-12-28T01:00:00.000Z',
+        integrityToken: 'T',
+      } as never,
+      user,
+    );
+    expect(att.checkOut.mock.calls.at(-1)![1].integrity).toEqual({
+      token: 'T',
+      boundTo: [user.sub, 'out', '2026-12-28T01:00:00.000Z', -6.2, 106.8, 'aGFsbG8='],
+    });
+    // What Google said about it is for HR, not for the person holding the phone.
+    expect(own.checkInIntegrity).toBeNull();
+    att.listSelf.mockResolvedValue({ rows: [{ id: 'a1', checkInIntegrity: 'NO_INTEGRITY' }], total: 1 });
+    const mine = await c.listSelf({} as never, user);
+    expect(mine).toEqual({ rows: [{ id: 'a1', checkInIntegrity: null, checkOutIntegrity: null }], total: 1 });
+  });
+
   // HR-4: admin-service drives the sweep and owns the window; this route owns the rows.
   it('purges attendance photos at the cutoff admin-service passes', async () => {
     att.purgePhotosOlderThan.mockResolvedValue({ purged: 12 });
@@ -206,13 +230,14 @@ describe('AttendanceController', () => {
   it('check-out passes through optional fields', () => {
     const dto = { image: dataUrl, photoUrl: 'p', live: true, lat: 3, lng: 4 } as never; // `live` is accepted and ignored (B-7)
     c.checkOut(dto, user);
-    const punch = att.checkOut.mock.calls[0][1];
+    const punch = att.checkOut.mock.calls.at(-1)![1];
     expect(punch).toMatchObject({ photoUrl: 'p', lat: 3, lng: 4 });
     expect(punch).not.toHaveProperty('live');
   });
-  it('listSelf / list / createManual / adjust delegate', () => {
+  it('listSelf / list / createManual / adjust delegate', async () => {
     const q = { page: 1, pageSize: 30 } as never;
-    expect(c.listSelf(q, user)).toBe('listSelf-result');
+    att.listSelf.mockResolvedValue({ rows: [], total: 0 });
+    await expect(c.listSelf(q, user)).resolves.toEqual({ rows: [], total: 0 });
     expect(att.listSelf).toHaveBeenCalledWith(user, q);
     expect(c.list(q, user)).toBe('list-result');
     expect(att.list).toHaveBeenCalledWith(user, q);
