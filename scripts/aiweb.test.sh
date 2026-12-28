@@ -331,6 +331,8 @@ refuses owner 'doc.services.aiweb.environment.DATABASE_URL = doc.services.migrat
 refuses super 'doc.services.aiweb.environment.DATABASE_URL = "postgresql://postgres:x@db:5432/ai"' 'connects as postgres' "the app connecting as the superuser"
 refuses sock 'doc.services.aiweb.volumes = ["/var/run/docker.sock:/var/run/docker.sock"]' 'only this file' "a bind mount of the docker socket"
 refuses privileged 'doc.services.aiweb.privileged = true' 'sets `privileged`' "a privileged container"
+refuses dbcap 'doc.services.db.cap_add.push("NET_ADMIN")' 'services.db must be read_only' "one capability more for the database"
+refuses appcap 'doc.services.aiweb.cap_add = ["CHOWN"]' 'sets `cap_add`' "a capability for the app"
 refuses hostnet 'doc.services.aiweb.network_mode = "host"' 'sets `network_mode`' "the host's network"
 refuses envfile 'doc.services.aiweb.env_file = ["../../.env"]' 'sets `env_file`' "the whole .env handed to a container"
 refuses twofront 'doc.services.db.networks = ["private", "edge"]' 'exactly one service may join edge' "the database on edge"

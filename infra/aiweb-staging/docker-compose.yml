@@ -63,7 +63,6 @@ services:
     tmpfs:
       - /tmp:size=64m
       - /run/postgresql:size=1m
-    stop_grace_period: 1m
     mem_limit: 256m
     cpus: 0.25
     environment:

@@ -18,7 +18,6 @@ fresh() {
   cp services/auth-service/Dockerfile "$W/repo/services/auth-service/"
   cp apps/web/Dockerfile "$W/repo/apps/web/"
   cp docker/*.Dockerfile "$W/repo/docker/"
-  cp --parents infra/aiweb/docker-compose.yml infra/aiweb-staging/docker-compose.yml "$W/repo/"
 }
 # red <label> <text it must say> <file> <sed expression>
 red() {
@@ -46,8 +45,6 @@ red 'Postgres named by tag alone' 'postgres: image postgres:16-alpine is not pin
 red 'hr without its scanner (F-027)' 'hr: CLAMD_HOST must be' $P 's/^      CLAMD_HOST: clamav$/      CLAMD_HOST: ""/'
 red 'the scanner within reach of every service' 'clamav: it answers whoever reaches it' $P 's/^    networks: \[scan\]$/    networks: [default, scan]/'
 red 'another service beside the scanner' 'clamav: it answers whoever reaches it' $P 's/^  order:$/  order:\n    networks: [default, scan]/'
-red 'the AI database with its capabilities' 'infra/aiweb/docker-compose.yml: db must drop' infra/aiweb/docker-compose.yml '0,/^    cap_drop: \[ALL\]$/s///'
-red 'a capability for a staging app' 'staging-aiweb adds [SYS_ADMIN]' infra/aiweb-staging/docker-compose.yml 's/^  staging-aiweb:$/  staging-aiweb:\n    cap_add: [SYS_ADMIN]/'
 red 'a Dockerfile on a moving base' 'is not pinned by digest' apps/web/Dockerfile 's#(node:22[^@]*)@sha256:[0-9a-f]+#\1#'
 
 [ "$fails" = 0 ] && echo 'check-hardening: all checks passed' || { echo "check-hardening: $fails FAILED"; exit 1; }
