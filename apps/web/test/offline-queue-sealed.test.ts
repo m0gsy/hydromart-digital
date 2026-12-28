@@ -170,6 +170,15 @@ it('still sends what it can read while the phone will not give the key', async (
   expect(await disk()).toHaveLength(0);
 });
 
+it('makes a new key when the old one cannot be read and nothing lies under it', async () => {
+  vaultAnswers = false;
+  await (await launch()).runOrQueue(punch); // stored as it is
+  const queue = await launch();
+  expect(await queue.hydrate()).toHaveLength(1);
+  expect(vault[KEY]).toBeDefined();
+  expect(readable(await disk())).not.toContain('FACE');
+});
+
 it('does not hang on a row it can neither open nor delete', async () => {
   await (await launch()).runOrQueue(punch);
   const [row] = await disk();

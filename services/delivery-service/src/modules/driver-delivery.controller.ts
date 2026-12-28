@@ -136,7 +136,7 @@ export class DriverDeliveryController {
         ? {
             token: dto.integrityToken,
             // The order the app binds them in: `run` in apps/web/src/lib/offline-queue.ts.
-            boundTo: [id, dto.capturedAt ?? '', dto.latitude, dto.longitude, dto.photoUrl],
+            boundTo: [user.sub, id, dto.capturedAt ?? '', dto.latitude, dto.longitude, dto.photoUrl],
           }
         : null,
     );

@@ -22,7 +22,8 @@ export function httpDeviceIntegrity(cfg: {
   internalKey?: string;
 }): DeviceIntegrityVerdict {
   return async ({ token, boundTo }) => {
-    if (token.startsWith('error:')) return token.slice(0, 40);
+    // From the phone as it is, so only what a code can look like goes on the record.
+    if (token.startsWith('error:')) return /^error:[\w-]{1,32}$/.test(token) ? token : 'error:invalid';
     if (!cfg.crmServiceUrl || !cfg.internalKey) return 'NOT_VERIFIED';
     try {
       const res = await fetch(

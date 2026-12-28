@@ -7,12 +7,15 @@ import { GoogleApi } from './google-api';
 const PACKAGE_NAME = 'id.hydromart.ops';
 const SCOPE = 'https://www.googleapis.com/auth/playintegrity';
 
+/** The app asks right before it sends, so an older token was kept for the occasion. */
+const MAX_AGE_MS = 10 * 60_000;
+
 /** Best first. Google names every level the phone meets, and the strongest says the most. */
 const DEVICE_LEVELS = ['MEETS_STRONG_INTEGRITY', 'MEETS_DEVICE_INTEGRITY', 'MEETS_BASIC_INTEGRITY'];
 
 /** https://developer.android.com/google/play/integrity/verdicts. Every field can be missing. */
 interface TokenPayload {
-  requestDetails?: { requestPackageName?: string; requestHash?: string };
+  requestDetails?: { requestPackageName?: string; requestHash?: string; timestampMillis?: string };
   appIntegrity?: { appRecognitionVerdict?: string };
   deviceIntegrity?: { deviceRecognitionVerdict?: string[] };
 }
@@ -48,6 +51,7 @@ export class PlayIntegrity {
     ) {
       return 'WRONG_TOKEN';
     }
+    if (!(Date.now() - Number(requestDetails.timestampMillis) < MAX_AGE_MS)) return 'STALE_TOKEN';
     const met = deviceIntegrity?.deviceRecognitionVerdict ?? [];
     const device = DEVICE_LEVELS.find((level) => met.includes(level)) ?? 'NO_INTEGRITY';
     const app = appIntegrity?.appRecognitionVerdict ?? 'UNEVALUATED';

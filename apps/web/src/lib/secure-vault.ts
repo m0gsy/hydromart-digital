@@ -172,13 +172,21 @@ async function openSealed(reason: string): Promise<VaultRead> {
   return res;
 }
 
+/** Asked once more when it failed: a Keystore that was busy is no reason to store the session unsealed. */
+async function twice<T extends { ok: true } | { ok: false; code: string }>(ask: () => Promise<T>): Promise<T> {
+  const first = await ask();
+  if (first.ok || first.code === 'unavailable') return first;
+  await new Promise((resolve) => setTimeout(resolve, VAULT_RETRY_MS));
+  return ask();
+}
+
 /** Store the session, sealed where the phone can. Exactly one copy is left, or an old one would be read later. */
 export async function writeSession(value: string): Promise<void> {
-  const status = await tryPlugin<SessionVaultStatus>(PLUGIN_SESSION, 'status');
+  const status = await twice(() => tryPlugin<SessionVaultStatus>(PLUGIN_SESSION, 'status'));
   if (status.ok && status.value?.secure) {
     const unsealable = await vaultRead(UNSEALABLE_KEY);
     if (unsealable.ok && Number(unsealable.data) < MAX_UNSEALED) {
-      const sealed = await tryPlugin<void>(PLUGIN_SESSION, 'write', { data: value });
+      const sealed = await twice(() => tryPlugin<void>(PLUGIN_SESSION, 'write', { data: value }));
       if (sealed.ok) return vaultClear();
     }
   }

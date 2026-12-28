@@ -24,7 +24,7 @@ const config = (over = {}) =>
 
 /** What Google answers for a real phone with the app from Play. */
 const good = {
-  requestDetails: { requestPackageName: 'id.hydromart.ops', requestHash: HASH, timestampMillis: '1' },
+  requestDetails: { requestPackageName: 'id.hydromart.ops', requestHash: HASH, timestampMillis: String(Date.now()) },
   appIntegrity: { appRecognitionVerdict: 'PLAY_RECOGNIZED' },
   deviceIntegrity: { deviceRecognitionVerdict: ['MEETS_BASIC_INTEGRITY', 'MEETS_DEVICE_INTEGRITY'] },
 };
@@ -85,6 +85,12 @@ describe('PlayIntegrity', () => {
       { ...good, requestDetails: { ...good.requestDetails, requestHash: 'b'.repeat(64) } },
       'WRONG_TOKEN',
     ],
+    [
+      'a token kept for later',
+      { ...good, requestDetails: { ...good.requestDetails, timestampMillis: String(Date.now() - 11 * 60_000) } },
+      'STALE_TOKEN',
+    ],
+    ['a token with no time', { ...good, requestDetails: { ...good.requestDetails, timestampMillis: undefined } }, 'STALE_TOKEN'],
     [
       'a token from another app',
       { ...good, requestDetails: { ...good.requestDetails, requestPackageName: 'com.other' } },

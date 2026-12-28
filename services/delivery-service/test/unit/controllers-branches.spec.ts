@@ -386,7 +386,7 @@ describe('DriverDeliveryController', () => {
     const [, , proof, , device] = deliveries.complete.mock.calls.at(-1)!;
     expect(device).toEqual({
       token: 'T',
-      boundTo: [id, '2026-07-29T08:15:00.000Z', -6.9, 107.6, 'p'],
+      boundTo: [user.sub, id, '2026-07-29T08:15:00.000Z', -6.9, 107.6, 'p'],
     });
     expect(proof).not.toHaveProperty('integrityToken'); // it is written to the proof row as it is
   });

@@ -248,10 +248,13 @@ const isSealed = (row: QueuedJob | SealedRow): row is SealedRow => 'iv' in row;
 const QUEUE_KEY = 'hydromart_queue_key';
 let loadingKey: Promise<CryptoKey | null> | null = null;
 
-/** The key, or null where there is none to be had. Only a key is remembered: a miss is asked again. */
-function queueKey(): Promise<CryptoKey | null> {
+/**
+ * The key, or null where there is none to be had. Only a key is remembered: a miss is asked again.
+ * `replace` is for a caller who knows that no row on disk is under the key that cannot be read.
+ */
+function queueKey(replace = false): Promise<CryptoKey | null> {
   if (!isNativeShell()) return Promise.resolve(null);
-  loadingKey ??= loadKey()
+  loadingKey ??= loadKey(replace)
     .catch(() => null)
     .then((key) => {
       if (!key) loadingKey = null;
@@ -260,12 +263,12 @@ function queueKey(): Promise<CryptoKey | null> {
   return loadingKey;
 }
 
-async function loadKey(): Promise<CryptoKey | null> {
+async function loadKey(replace: boolean): Promise<CryptoKey | null> {
   let read = await vaultRead(QUEUE_KEY);
   if (!read.ok) read = await vaultRead(QUEUE_KEY);
-  // Never a new key because the old one could not be read: it would strand every job under the old one.
-  if (!read.ok) return null;
-  let raw = read.data;
+  // A new key because the old one could not be read would strand every job under the old one.
+  if (!read.ok && !replace) return null;
+  let raw = read.ok ? read.data : null;
   if (raw === null) {
     raw = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
     await vaultWrite(raw, QUEUE_KEY);
@@ -355,7 +358,8 @@ function emit(): void {
 /** What is on disk. `unopened` counts the sealed jobs this phone could not open just now, or never will. */
 async function readAll(): Promise<{ jobs: QueuedJob[]; unopened: number; complete: boolean }> {
   const rows = (await tx<(QueuedJob | SealedRow)[]>('readonly', (s) => s.getAll())) ?? [];
-  const key = rows.length > 0 ? await queueKey() : null;
+  let key = rows.length > 0 ? await queueKey() : null;
+  if (!key && rows.length > 0 && !rows.some(isSealed)) key = await queueKey(true);
   const jobs: QueuedJob[] = [];
   let unopened = 0;
   let complete = true;
@@ -474,6 +478,7 @@ async function run(job: Job, capturedAt: string): Promise<unknown> {
     const { mode, ...rest } = job.payload;
     // Asked for now and not at capture: a token is good for minutes, and a job can wait for days.
     const integrityToken = await deviceIntegrityToken([
+      currentOwner() ?? '',
       mode,
       capturedAt,
       rest.lat,
@@ -534,6 +539,7 @@ async function run(job: Job, capturedAt: string): Promise<unknown> {
     ? await uploadOnce(p.signature, 'signature.png', 'image/png')
     : undefined;
   const integrityToken = await deviceIntegrityToken([
+    currentOwner() ?? '',
     p.deliveryId,
     capturedAt,
     p.latitude,

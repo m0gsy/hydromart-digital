@@ -45,7 +45,8 @@ import javax.crypto.spec.SecretKeySpec;
  * The fingerprint used to be a yes or no answered to JavaScript, with the token already read: on a
  * rooted phone the answer could be changed to yes. Here the private key lives in the Keystore and
  * works only within 30 seconds of a fingerprint, face or screen lock the system itself accepted, so
- * there is no answer to forge.
+ * there is no answer to forge. Unlocking the phone counts as well: what this keeps out is somebody who
+ * has the phone or its files and not its owner, not software already running as this app.
  *
  * A key PAIR, because the token is rotated every few minutes while the app is in use, long after those
  * 30 seconds: sealing needs only the public half, which asks for nobody.

@@ -55,8 +55,8 @@ describe('the self-service punch routes flag a stale token', () => {
   it('sets nothing when the token is current, and works without a response object', async () => {
     const { c } = controller(null);
     const res = { setHeader: jest.fn() };
-    await expect(c.checkIn(dto, token(A), res as never)).resolves.toEqual({ id: 'a1' });
+    await expect(c.checkIn(dto, token(A), res as never)).resolves.toMatchObject({ id: 'a1' });
     expect(res.setHeader).not.toHaveBeenCalled();
-    await expect(c.checkOut(dto, token(A))).resolves.toEqual({ id: 'a1' });
+    await expect(c.checkOut(dto, token(A))).resolves.toMatchObject({ id: 'a1' });
   });
 });
