@@ -14,7 +14,8 @@ x-shared: &shared
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET (min 32 chars)}
   # F-010: no INTERNAL_SERVICE_KEY here, and none in any service below. The server's key stays on the
   # server; each container gets keys of its own from its env_file, which scripts/service-keys.cjs writes at
-  # every deploy. A container without its file refuses to start.
+  # every deploy. A service without its file refuses to start; the gateway alone serves on without one,
+  # and raises the audit-trail alarm, because it then records nothing.
   # Break-glass for the audit trail's refuse-first rule (docs/RUNBOOK_INCIDENTS.md, ServiceDegraded, audit-trail):
   # `off` records money actions AFTER they run and raises the alarm instead of refusing them while the trail
   # cannot be written. Anything else keeps the rule. Set it only while the trail itself is what blocks a refund.

@@ -53,7 +53,7 @@ L_STACK="$(grep -nE '^ +until pull_images |^ +rebuild_or_rollback |^converge$' s
 mkdir -p "$W/r/infra" "$W/r/scripts/scheduler"
 AUTH=services/auth-service/src/modules/auth
 mapfile -t CALLERS < <(grep -rlE 'auth/internal/|@InternalCallers' services/*/src --include='*.ts')
-fresh() { cp --parents "${CALLERS[@]}" "$W/r/"; cp docker-compose.prod.yml docker-compose.test.yml "$W/r/"; cp infra/service-calls.json "$W/r/infra/"; cp scripts/scheduler/crontab "$W/r/scripts/scheduler/"; }
+fresh() { cp --parents "${CALLERS[@]}" "$W/r/"; cp docker-compose.yml docker-compose.prod.yml docker-compose.test.yml "$W/r/"; cp infra/service-calls.json "$W/r/infra/"; cp scripts/scheduler/crontab "$W/r/scripts/scheduler/"; }
 red() { # <what> <file> <sed expression>
   fresh
   sed -i "$3" "$W/r/$2"
@@ -74,6 +74,10 @@ red 'a route that no longer names its caller' "$AUTH/internal.controller.ts" "/@
 red 'a new call to a route that does not name it' services/crm-service/src/infrastructure/http/depot-staff.http.adapter.ts "\$a const x = 'auth/internal/staff/role';"
 red 'the server key for every service' docker-compose.prod.yml 's/^  NODE_ENV: production$/&\n  INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?set it}/'
 red 'the server key for one service, under another name' docker-compose.prod.yml 's/^      FACE_SERVICE_PORT: 3019$/&\n      FACE_KEY: ${INTERNAL_SERVICE_KEY}/'
+red 'the server key passed through from the shell' docker-compose.prod.yml 's/^      FACE_SERVICE_PORT: 3019$/&\n      - INTERNAL_SERVICE_KEY/'
+red 'a service given the whole .env' docker-compose.prod.yml 's#env_file: \[{ path: .deploy/service-keys/order.env#env_file: [.env, { path: .deploy/service-keys/order.env#'
+red 'the whole .env mounted' docker-compose.prod.yml 's#^      FACE_SERVICE_PORT: 3019$#&\n    volumes:\n      - ./.env:/app/.env:ro#'
+red 'the server key in the base file' docker-compose.yml '$a x-any:\n  INTERNAL_SERVICE_KEY: abc'
 red 'the server key in the test stack' docker-compose.test.yml '0,/^      SERVICE_NAME: hr$/s//&\n      INTERNAL_SERVICE_KEY: abc/'
 red 'a service under another name' docker-compose.prod.yml 's/SERVICE_NAME: hr$/SERVICE_NAME: admin/'
 

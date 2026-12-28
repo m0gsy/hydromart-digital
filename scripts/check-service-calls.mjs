@@ -62,10 +62,11 @@ for (const name of new Set([...Object.keys(wanted), ...Object.keys(calls)])) {
   for (const callee of has) if (!should.has(callee)) problems.push(`infra/service-calls.json lets ${name} call ${callee}, and nothing says it does`);
 }
 
-// The key all the others are worked out from. A container that holds it can sign as any service.
-for (const file of ['docker-compose.prod.yml', 'docker-compose.test.yml']) {
+// The key all the others are worked out from. A container that holds it can sign as any service. Handing it the
+// whole .env does the same; `$` stays out of that pattern because compose's own messages name the file.
+for (const file of ['docker-compose.yml', 'docker-compose.prod.yml', 'docker-compose.test.yml']) {
   read(file).split('\n').forEach((line, i) => {
-    if (/^\s*INTERNAL_SERVICE_KEY(_PREVIOUS)?:|^[^#]*\$\{?INTERNAL_SERVICE_KEY/.test(line)) problems.push(`${file}:${i + 1} hands a container the server's key; a service gets its own from its env_file`);
+    if (/^[^#]*INTERNAL_SERVICE_KEY|^[^#$]*[\s[{'"/]\.env(?![\w.-])/.test(line)) problems.push(`${file}:${i + 1} hands a container the server's key; a service gets its own from its env_file`);
   });
 }
 
