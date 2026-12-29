@@ -1,0 +1,35 @@
+# F-014: believe Cloudflare about who the visitor is. Its proxy calls from these addresses, as published
+# at https://www.cloudflare.com/ips/, and puts the visitor's own in CF-Connecting-IP.
+#
+# Imported ONLY while Cloudflare's proxy is on (scripts/origin-lock.sh writes the import into
+# behind-cloudflare/). Never import it for good: while DNS points straight here, anybody can run a Worker
+# at Cloudflare that calls from these same addresses with a CF-Connecting-IP of its own choosing, and would
+# have a fresh rate limit for every request.
+# https://developers.cloudflare.com/fundamentals/reference/http-headers/
+#
+# origin-lock.sh also reads the IPv4 ones from here for its firewall, and scripts/check-cloudflare-ips.sh
+# compares the list with Cloudflare's own every Monday (security.yml).
+client_ip_headers CF-Connecting-IP
+trusted_proxies static \
+	173.245.48.0/20 \
+	103.21.244.0/22 \
+	103.22.200.0/22 \
+	103.31.4.0/22 \
+	141.101.64.0/18 \
+	108.162.192.0/18 \
+	190.93.240.0/20 \
+	188.114.96.0/20 \
+	197.234.240.0/22 \
+	198.41.128.0/17 \
+	162.158.0.0/15 \
+	104.16.0.0/13 \
+	104.24.0.0/14 \
+	172.64.0.0/13 \
+	131.0.72.0/22 \
+	2400:cb00::/32 \
+	2606:4700::/32 \
+	2803:f800::/32 \
+	2405:b500::/32 \
+	2405:8100::/32 \
+	2a06:98c0::/29 \
+	2c0f:f248::/32

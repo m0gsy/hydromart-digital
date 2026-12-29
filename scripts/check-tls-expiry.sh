@@ -5,12 +5,15 @@
 # not "renewal failed loudly", it is "renewal stopped happening and every browser started
 # refusing the site on a Tuesday". Automatic and unwatched is one outage away from manual.
 #
-#   bash scripts/check-tls-expiry.sh              # both domains from .env
+#   bash scripts/check-tls-expiry.sh              # every public name, asked of this box's own Caddy
 #   bash scripts/check-tls-expiry.sh api.example.com
 #
 # Exits non-zero when any certificate is inside the warning window, and pings
 # ALERT_WEBHOOK_URL (the same webhook everything else uses) so it reaches a person rather
 # than a log file. Installed weekly by scripts/install-host-cron.sh.
+#
+# Without arguments it asks 127.0.0.1, not the public name: while Cloudflare's proxy is on (F-014,
+# docs/RUNBOOK_DDOS.md) the public name shows Cloudflare's certificate, and ours could run out unseen.
 #
 # There is no blackbox exporter in this stack and adding one to answer one question would
 # be a container, a scrape config and a dashboard for a number `openssl` already knows.
@@ -24,12 +27,12 @@ cd "$(dirname "$0")/.."
 
 WARN_DAYS="${TLS_WARN_DAYS:-21}"
 
-domains=()
+addr=''
 if [ "$#" -gt 0 ]; then
   domains=("$@")
 else
-  [ -n "${WEB_DOMAIN:-}" ] && domains+=("$WEB_DOMAIN")
-  [ -n "${API_DOMAIN:-}" ] && domains+=("$API_DOMAIN")
+  mapfile -t domains < <(public_hosts)
+  addr=127.0.0.1
 fi
 
 if [ "${#domains[@]}" -eq 0 ]; then
@@ -41,7 +44,7 @@ fi
 
 failed=0
 for domain in "${domains[@]}"; do
-  end="$(echo | openssl s_client -servername "$domain" -connect "$domain:443" 2>/dev/null \
+  end="$(echo | openssl s_client -servername "$domain" -connect "${addr:-$domain}:443" 2>/dev/null \
     | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2 || true)"
   if [ -z "$end" ]; then
     echo "!! $domain: could not read a certificate at all"

@@ -150,6 +150,11 @@ BACKUP2_LOG=$BACKUP2_LOG_PATH
 @reboot cd $REPO && bash scripts/hermes-ensure.sh --boot >> /var/log/hydromart-watchdog.log 2>&1
 */5 * * * * cd $REPO && bash scripts/hermes-ensure.sh >> /var/log/hydromart-watchdog.log 2>&1
 
+# F-014: the flood switch (docs/RUNBOOK_DDOS.md). Does nothing while it is off. While it is on: puts the
+# lock back after a reboot, opens it when a name points straight here again, and ends the trust in
+# Cloudflare once the clouds are grey.
+*/5 * * * * cd $REPO && bash scripts/origin-lock.sh ensure >> /var/log/hydromart-watchdog.log 2>&1
+
 # N13 — TLS expiry. Renewal is automatic, which is exactly why nobody watches it: the
 # failure is not a loud renewal error, it is renewal quietly stopping and every browser
 # refusing the site three weeks later. Weekly is enough for a 21-day window.

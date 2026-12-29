@@ -39,7 +39,9 @@ depothydromart.id {
 
 	handle / {
 		rewrite * /situs
-		reverse_proxy site:3000
+		reverse_proxy site:3000 {
+			import visitor
+		}
 	}
 
 	# Matched on the cleaned path (no "..", no "//"), and the rewrite takes the name from that match, never from the
@@ -48,15 +50,21 @@ depothydromart.id {
 	@public path_regexp public ^/(tentang|peluang|faq|konsultasi|kelola|depot(?:/[a-z0-9-]+)?|galeri|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[A-Za-z0-9._@-]+)$
 	handle @public {
 		rewrite * /situs/{re.public.1}
-		reverse_proxy site:3000
+		reverse_proxy site:3000 {
+			import visitor
+		}
 	}
 
 	handle /api/health {
-		reverse_proxy site:3000
+		reverse_proxy site:3000 {
+			import visitor
+		}
 	}
 
 	handle {
 		rewrite * /situs/tidak-ditemukan
-		reverse_proxy site:3000
+		reverse_proxy site:3000 {
+			import visitor
+		}
 	}
 }

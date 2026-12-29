@@ -120,3 +120,5 @@ solo.json
 
 # D3 staging: the login hash the deploy makes from a repo secret (the tracked 00-locked.caddy beside it stays).
 /infra/caddy/staging-auth/10-staging.caddy
+# Written by scripts/origin-lock.sh while Cloudflare's proxy is on; it lives on the box only.
+/infra/caddy/behind-cloudflare/

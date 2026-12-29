@@ -215,6 +215,11 @@ jobs:
         if: always()
         run: node scripts/audit-gate.mjs mobile
 
+      # F-014: the flood switch lets only these in, so the list must be right before anybody needs it.
+      - name: Cloudflare's address list is still the one we have
+        if: always()
+        run: bash scripts/check-cloudflare-ips.sh
+
   # F-031: `image` above scans the bases. This scans what is actually published and running: the
   # base plus everything our builds put on top of it.
   published-images:

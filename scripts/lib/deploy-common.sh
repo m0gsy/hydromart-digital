@@ -505,6 +505,15 @@ alert_once() {
 }
 alert_clear() { rm -f "$ALERT_MEMORY_DIR/$1" 2>/dev/null || true; }
 
+# Every name Caddy answers to, one per line: the two from .env, www, and the site files. Nothing on a
+# bare-IP deploy (no domain in .env), which runs no Caddy.
+public_hosts() {
+  [ -n "${WEB_DOMAIN:-}${API_DOMAIN:-}" ] || return 0
+  [ -z "${WEB_DOMAIN:-}" ] || printf '%s\n' "$WEB_DOMAIN" "www.$WEB_DOMAIN"
+  [ -z "${API_DOMAIN:-}" ] || printf '%s\n' "$API_DOMAIN"
+  sed -n 's/^\([a-z0-9.-]*[.][a-z]*\) {$/\1/p' infra/caddy/sites/*.caddy
+}
+
 # The watchdog restarts what STOPPED. A container that is running and failing its healthcheck is
 # a different animal — `restart: unless-stopped` does not act on it, and a hung process needs a
 # person to decide, not a blind restart — so it is only REPORTED, and only when the same set has
