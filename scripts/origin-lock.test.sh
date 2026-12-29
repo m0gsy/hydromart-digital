@@ -8,12 +8,15 @@
 # Touches no real firewall, network or container.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# The two halves share nothing, so they run side by side.
+# The three parts share nothing, so they run side by side.
 if [ "$#" = 0 ]; then
   rc=0
-  bash scripts/origin-lock.test.sh refuses &
-  bash scripts/origin-lock.test.sh locks || rc=1
-  wait "$!" || rc=1
+  pids=()
+  for part in refuses halfway locks; do
+    bash scripts/origin-lock.test.sh "$part" &
+    pids+=("$!")
+  done
+  for p in "${pids[@]}"; do wait "$p" || rc=1; done
   exit "$rc"
 fi
 W="$(mktemp -d)"
@@ -32,7 +35,7 @@ OWN=198.51.100.7
 
 printf '#!/usr/bin/env bash\n[ "$1" = -n ] && shift\n[ -z "${FAKE_NO_SUDO:-}" ] || exit 1\nexec "$@"\n' >"$BIN/sudo"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$BIN/flock"
-printf '#!/usr/bin/env bash\necho "sleep $1" >>"$FAKE_W/log"\n' >"$BIN/sleep"
+printf '#!/usr/bin/env bash\necho "sleep $1" >>"$FAKE_W/log"\n[ ! -f "$FAKE_W/on-sleep" ] || . "$FAKE_W/on-sleep"\n' >"$BIN/sleep"
 printf '#!/usr/bin/env bash\necho alert >>"$FAKE_W/log"\n' >"$BIN/curl"
 cat >"$BIN/ip" <<EOF
 #!/usr/bin/env bash
@@ -102,7 +105,7 @@ run() { # <mode> [env assignment]...
   shift
   : >"$W/log"
   RC=0
-  env "PATH=$BIN:$PATH" "FAKE_W=$W" ORIGIN_LOCK_WAIT=20 ALERT_WEBHOOK_URL=http://alerts.test "ALERT_MEMORY_DIR=$W/alerts" "$@" \
+  env "PATH=$BIN:$PATH" "FAKE_W=$W" ORIGIN_LOCK_WAIT=20 ORIGIN_LOCK_TTL=30 ALERT_WEBHOOK_URL=http://alerts.test "ALERT_MEMORY_DIR=$W/alerts" "$@" \
     bash "$T/scripts/origin-lock.sh" "$mode" >"$W/out" 2>&1 || RC=$?
 }
 locked() { grep -qF -- '-j ORIGIN-LOCK' "$W/fw/DOCKER-USER"; }
@@ -134,7 +137,7 @@ t "a name with no answer is not taken for an orange cloud" '[ "$RC" = 1 ]' open_
 
 dns 104.16.0.1
 run lock FAKE_NO_SUDO=1
-t "no sudo: said, not locked, visitors still served" '[ "$RC" = 1 ]' open_ '[ -e "$ON" ]' '[ "$(st)" = open ]'
+t "no sudo: said and alerted, visitors still served, and cron keeps trying" '[ "$RC" = 1 ]' open_ '[ -e "$ON" ]' '[ "$(st)" = locked ]' 'logged alert' '! said LOCKED'
 
 rm "$ON" "$STATE"
 run unlock
@@ -144,10 +147,43 @@ t "Caddy refuses the list: nothing is switched" '[ "$RC" = 1 ]' open_ '[ ! -e "$
 exit "$fails"
 fi
 
+if [ "$1" = halfway ]; then
+# What happens while `lock` waits. The hook runs at every sleep, inside the scratch copy.
+dns 104.16.0.1
+echo "sed -i 's/^api.test .*/api.test $OWN/' \"\$FAKE_W/dns\"" >"$W/on-sleep"
+run lock
+t "a cloud goes grey again during the last wait: no lock" '[ "$RC" = 1 ]' open_ '[ "$(st)" = open ]' 'said "point here again: api.test"'
+rm "$ON" "$STATE"
+dns "$OWN"
+echo 'echo open >.deploy/origin-lock' >"$W/on-sleep"
+run lock
+t "origin-unlock stops a lock that waits for the clouds" '[ "$RC" = 1 ]' open_ '[ "$(st)" = open ]' 'said "stopped by origin-unlock"' '[ "$(grep -c sleep "$W/log")" = 1 ]'
 dns 104.16.0.1
 run lock
-t "every cloud orange: trust, five minutes for old answers, then the lock" '[ "$RC" = 0 ]' locked '[ "$(st)" = locked ]' \
-  '[ "$(line "reload trust=on")" -lt "$(line "sleep 300")" ]' '[ "$(line "sleep 300")" -lt "$(line "iptables -N")" ]'
+rm "$W/on-sleep"
+t "origin-unlock stops a lock that waits for old answers" '[ "$RC" = 1 ]' open_ 'said "stopped by origin-unlock"' '[ "$(grep -c sleep "$W/log")" = 1 ]'
+
+# A run that died halfway leaves its state behind, and cron ends what it began.
+echo waiting >"$STATE"
+run ensure
+t "died while waiting, clouds orange: Caddy is told again, though the file was there" '[ "$RC" = 0 ]' '[ "$(st)" = open ]' 'logged "reload trust=on"'
+run ensure
+t "half on: a fresh one is left alone" '[ "$RC" = 0 ]' '! logged alert' '! logged reload'
+touch -d '-2 hours' "$STATE"
+run ensure
+t "half on for over an hour: alerts" '[ "$RC" = 0 ]' 'logged alert' '[ "$(st)" = open ]'
+echo waiting >"$STATE"
+dns "$OWN"
+run ensure
+run ensure
+t "died while waiting, clouds grey: back to off in two runs" '[ "$(st)" = off ]' '[ ! -e "$ON" ]' 'logged "reload trust=off"'
+exit "$fails"
+fi
+
+dns 104.16.0.1
+run lock
+t "every cloud orange: trust, the wait for old answers, then the lock" '[ "$RC" = 0 ]' locked '[ "$(st)" = locked ]' \
+  '[ "$(line "reload trust=on")" -lt "$(line sleep)" ]' '[ "$(line sleep)" -lt "$(line "iptables -N")" ]' '[ "$(grep -c sleep "$W/log")" = 3 ]'
 t "Cloudflare's 15 IPv4 ranges pass, everybody else is dropped, last" '[ "$(grep -c RETURN "$W/fw/ORIGIN-LOCK")" = 15 ]' \
   '[ "$(tail -1 "$W/fw/ORIGIN-LOCK")" = "-j DROP" ]' '[ "$(wc -l <"$W/fw/ORIGIN-LOCK")" = 16 ]'
 t "only the web ports, only from outside, and Hermes' rule is still there" \
@@ -173,6 +209,21 @@ t "a name points here while locked: opens by itself and alerts" '[ "$RC" = 0 ]' 
 
 dns 104.16.0.1
 run lock
+run unlock FAKE_NO_SUDO=1
+t "the firewall does not answer: unlock says so, never OPEN, and alerts" '[ "$RC" = 1 ]' locked '! said OPEN' 'logged alert' 'said "By hand: sudo iptables -D DOCKER-USER -i eth0"'
+dns "$OWN"
+run ensure FAKE_NO_SUDO=1
+t "it still does not answer and the clouds are grey: the trust is not ended" '[ "$RC" = 1 ]' locked '[ -e "$ON" ]' '[ "$(st)" = open ]'
+run ensure
+t "it answers again: cron opens the lock that was left standing" '[ "$RC" = 0 ]' open_
+dns 104.16.0.1
+run lock
+dns "$OWN"
+run ensure FAKE_NO_SUDO=1
+t "names point here, locked, and the firewall does not answer: alerts" '[ "$RC" = 1 ]' '[ "$(st)" = locked ]' 'logged alert' 'said "so they are down"'
+run status FAKE_NO_SUDO=1
+t "status never calls a silent firewall open" 'said "firewall: no answer"'
+dns 104.16.0.1
 run unlock
 t "unlock opens at once and keeps the trust while the clouds are orange" '[ "$RC" = 0 ]' open_ '[ "$(st)" = open ]' '[ -e "$ON" ]'
 run ensure
@@ -185,8 +236,8 @@ t "clouds grey, second run: the trust is gone and the switch is off" '[ "$(st)" 
 
 # The buttons and the cron line exist, and a running deploy cannot hold the switch up.
 D=.github/workflows/deploy.yml
-t "deploy.yml has the three modes, outside the deploy queue" \
+t "deploy.yml has the three modes, each outside the deploy queue" \
   '( for m in lock unlock status; do grep -qE "^ +origin-$m,$" "$D" && grep -qF "origin-$m) echo \"run=bash scripts/origin-lock.sh $m\"" "$D" || exit 1; done )' \
-  'grep -qF "startsWith(github.event.inputs.mode, '"'origin-'"') && '"'origin-lock'"' || '"'deploy-prod'"'" "$D"'
+  'grep -qF "startsWith(github.event.inputs.mode, '"'origin-'"') && github.event.inputs.mode || '"'deploy-prod'"'" "$D"'
 t "host cron runs it every 5 minutes" 'grep -qE "^\*/5 .*bash scripts/origin-lock.sh ensure" scripts/install-host-cron.sh'
 exit "$fails"

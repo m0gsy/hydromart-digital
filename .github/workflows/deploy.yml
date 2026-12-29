@@ -101,9 +101,10 @@ on:
         required: false
         default: ''
 
-# F-014: the flood switch has a queue of its own. Under attack nobody waits for a deploy to finish.
+# F-014: each button of the flood switch has a queue of its own. Under attack nobody waits for a deploy to
+# finish, and `origin-unlock` stops an `origin-lock` that is still waiting for the clouds.
 concurrency:
-  group: ${{ startsWith(github.event.inputs.mode, 'origin-') && 'origin-lock' || 'deploy-prod' }}
+  group: ${{ startsWith(github.event.inputs.mode, 'origin-') && github.event.inputs.mode || 'deploy-prod' }}
   cancel-in-progress: false
 
 # AUT-016: read-only by default; a job that needs more declares it on the job.

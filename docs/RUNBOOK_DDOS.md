@@ -5,7 +5,8 @@ ini untuk banjir yang lolos dari sana: ribuan kunjungan yang tampak seperti oran
 Sehari-hari penyaring itu **mati**, dan menyalakannya butuh sekitar 10 menit.
 
 Yang dibutuhkan: akun Cloudflare pemilik (zona `hydromart-digital.com` dan `depothydromart.id`), dan izin
-menjalankan workflow **Deploy** di GitHub.
+menjalankan workflow **Deploy** di GitHub. Bagian [Persiapan](#persiapan-sekali-sebelum-dibutuhkan) harus sudah
+selesai; tanpa itu jangan menyalakannya.
 
 ## Kapan dinyalakan
 
@@ -25,7 +26,7 @@ saling memblokir.
    - `hydromart-digital.com`, `www`, `api`, `ai`, `staging-ai`
    - `depothydromart.id`, `www`
 
-   Kunjungan mulai tersaring begitu awannya oranye.
+   Kunjungan mulai tersaring begitu awannya oranye. Batasnya 15 menit sejak baris `ready`.
 3. Workflow meneruskan sendiri: menunggu semua nama lewat Cloudflare, menunggu 5 menit sampai jawaban DNS lama
    habis, lalu menutup port 80 dan 443 untuk siapa pun selain Cloudflare. Selesai kalau tertulis `LOCKED`.
 4. Masih lambat? Di zona `hydromart-digital.com` nyalakan aturan **Under Attack web** (lihat Persiapan). Jangan
@@ -35,21 +36,37 @@ saling memblokir.
 Kalau workflow berhenti dengan `not locked`, baris itu menyebut nama yang awannya belum oranye. Betulkan, lalu
 jalankan `origin-lock` lagi. Sementara itu pengunjung tetap dilayani.
 
+Berubah pikiran di tengah jalan? Jalankan `origin-unlock`, juga saat `origin-lock` masih menunggu. Membatalkan
+workflow di GitHub saja tidak cukup: skripnya bisa terus berjalan di server.
+
 ## Mematikan
 
 1. Matikan aturan **Under Attack web**.
 2. Workflow **Deploy**, mode `origin-unlock`. Tunggu `OPEN`.
 3. Cloudflare, **DNS**: ubah ketujuh awan menjadi abu-abu.
 
-Server berhenti mempercayai Cloudflare dengan sendirinya 5 sampai 10 menit kemudian. Pastikan dengan mode
+Server berhenti mempercayai Cloudflare dengan sendirinya, paling lama 15 menit kemudian. Pastikan dengan mode
 `origin-status`: harus tertulis `state: off · trust: off · firewall: open`.
 
-Kalau awan terlanjur abu-abu saat server masih terkunci, situs tidak bisa dibuka paling lama 5 menit: cron di server
-melihatnya, membuka kunci, dan mengirim alarm.
+Kalau awan terlanjur abu-abu saat server masih terkunci, situs tidak bisa dibuka paling lama sekitar 10 menit: cron
+di server melihatnya, membuka kunci, dan mengirim alarm. Lebih cepat: jalankan `origin-unlock`.
+
+GitHub sedang tidak bisa dipakai? Lewat ssh, di folder repo: `bash scripts/origin-lock.sh unlock` (atau `lock`,
+`status`). Kalau skripnya tidak ada, misalnya setelah rollback ke rilis lama, buka firewall dengan tangan:
+
+```bash
+sudo iptables -D DOCKER-USER -i eth0 -p tcp -m multiport --dports 80,443 -j ORIGIN-LOCK
+```
 
 ## Selama menyala
 
 - Semua data pelanggan lewat server Cloudflare. Kebijakan privasi menyebutnya. Matikan begitu serangan reda.
+- Aturan **Under Attack web** juga menahan pemeriksaan dari GitHub, jadi alarm Uptime untuk "customer web app" menyala
+  terus. Itu bukan tanda situs mati; periksa dengan ponsel.
+- Pengunjung dengan alamat IPv6 tercatat sebagai alamat `240.` ke atas di log aktivitas. Itu pengganti dari
+  Cloudflare, bukan alamat aslinya.
+- Setengah menyala lebih dari satu jam (sebagian awan oranye, atau sudah `OPEN` tetapi awannya belum abu-abu) memicu
+  alarm: selama itu server bisa dituju langsung dan alamat pengunjung bisa dipalsukan.
 - Permintaan yang lebih lama dari sekitar 2 menit dijawab error 524. Penghapusan data besar di `/hq/retention` bisa
   terkena; pekerjaannya di server tetap selesai.
 - Deploy, sertifikat, dan pencadangan berjalan seperti biasa.

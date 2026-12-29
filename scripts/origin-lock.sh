@@ -3,7 +3,8 @@
 # which a person clicks. Who presses what, and in which order: docs/RUNBOOK_DDOS.md.
 #
 #   bash scripts/origin-lock.sh lock     # before the clouds go orange: waits for them, then locks
-#   bash scripts/origin-lock.sh unlock   # before the clouds go grey: opens at once, cron tidies up
+#   bash scripts/origin-lock.sh unlock   # before the clouds go grey: opens at once, cron tidies up. Also
+#                                        # stops a `lock` that is still waiting
 #   bash scripts/origin-lock.sh ensure   # host cron, every 5 minutes; silent when there is nothing to do
 #   bash scripts/origin-lock.sh status   # reads only
 #
@@ -20,8 +21,9 @@
 # A lock while a name still points here is an outage for that name. So `lock` refuses until no name does,
 # and `ensure` opens it again (and alerts) when one does later. A silent DNS changes nothing.
 #
-# .deploy/origin-lock holds the state: locked, open (trust only) or closing (every name pointed here once;
-# the next run ends it, so visitors with an old DNS answer have had their five minutes). No file: off.
+# .deploy/origin-lock holds the state, written BEFORE each step, so a run that dies halfway is finished or
+# undone by cron: waiting (a `lock` is under way), locked, open (trust only), closing (every name pointed
+# here once; the next run ends it, so visitors with an old DNS answer have had their time). No file: off.
 #
 # Exit: 0 done, or nothing to do · 1 not done, and why.
 set -euo pipefail
@@ -39,6 +41,11 @@ say() { echo "[origin-lock] $*"; }
 fail() {
   say "!! $1"
   exit 1
+}
+# For what shuts visitors out: also to the ops channel. Only plain characters may reach its JSON.
+cry() {
+  alert_once origin-lock "origin lock: $(printf '%s' "$1" | tr -cd '[:alnum:] .,:;_-' | cut -c1-300)"
+  fail "$1"
 }
 state() { cat "$STATE" 2>/dev/null || true; }
 forget_state() { rm -f .deploy/origin-lock; }
@@ -91,19 +98,20 @@ caddy_reload() {
 }
 write_trust() { mkdir -p infra/caddy/behind-cloudflare && echo 'import ../cloudflare-ips.caddy' >"$TRUST"; }
 drop_trust() { rm -f infra/caddy/behind-cloudflare/on.caddy; }
-# A change Caddy did not take is put back: the file on disk is what Caddy serves.
+# Both always reload, also when the file is already as wanted: a run that died between the file and the
+# reload left Caddy with the old config. A change Caddy did not take is put back.
 trust_on() {
-  [ ! -f "$TRUST" ] || return 0
-  write_trust
+  local had=''
+  [ ! -f "$TRUST" ] || had=1
+  write_trust || return 1
   if ! caddy_reload; then
-    drop_trust
+    [ -n "$had" ] || drop_trust
     return 1
   fi
   say "trust: Caddy takes the visitor's address from Cloudflare"
 }
 trust_off() {
-  [ -f "$TRUST" ] || return 0
-  drop_trust
+  drop_trust || return 1
   if ! caddy_reload; then
     write_trust
     return 1
@@ -142,7 +150,14 @@ lock_on() {
     say "lock: ports 80 and 443 on $EXT_IF answer Cloudflare only"
   fi
 }
+# What the firewall says, or nothing and 1 when it did not answer: never take silence for an open door.
+wall() {
+  local have
+  have="$(ipt -S 2>/dev/null)" || return 1
+  if grep -qE -- "^-A DOCKER-USER .*-j $CHAIN\$" <<<"$have"; then echo locked; else echo open; fi
+}
 lock_off() {
+  wall >/dev/null || return 1
   while ipt -C DOCKER-USER "${JUMP[@]}" 2>/dev/null; do
     ipt -D DOCKER-USER "${JUMP[@]}" || return 1
   done
@@ -150,6 +165,7 @@ lock_off() {
     ipt -F "$CHAIN" || return 1
     ipt -X "$CHAIN" || return 1
   fi
+  [ "$(wall)" = open ] || return 1
   say "lock: off, ports 80 and 443 answer everybody"
 }
 
@@ -158,12 +174,22 @@ if [ "$mode" = status ]; then
   now="$(state)"
   trust=off
   [ ! -f "$TRUST" ] || trust=on
-  wall=open
-  ! ipt -C DOCKER-USER "${JUMP[@]}" 2>/dev/null || wall=locked
-  say "state: ${now:-off} · trust: $trust · firewall: $wall"
+  say "state: ${now:-off} · trust: $trust · firewall: $(wall || echo 'no answer (sudo iptables)')"
   say "points here:${DIRECT:- none} · proxied:${PROXIED:- none} · no answer:${SILENT:- none}"
   exit 0
 fi
+
+# `lock` is told to stop by a state that is no longer `waiting`. It looks every 10 seconds.
+stopped() { [ "$(state)" != waiting ]; }
+pause() { # <seconds>
+  local left="$1"
+  while [ "$left" -gt 0 ] && ! stopped; do
+    sleep 10
+    left=$((left - 10))
+  done
+}
+# Before the queue below: a waiting `lock` holds it.
+[ "$mode" != unlock ] || [ -z "$(state)" ] || echo open >"$STATE"
 
 # One at a time. `lock` keeps this while it waits for the clouds, so cron cannot end the trust meanwhile.
 mkdir -p .deploy
@@ -171,66 +197,89 @@ exec 8>>.deploy/origin-lock.flock
 if [ "$mode" = ensure ]; then
   flock -n 8 || exit 0
 else
-  flock -w 60 8 || fail "another run holds .deploy/origin-lock.flock"
+  flock -w 120 8 || fail "another run holds .deploy/origin-lock.flock"
 fi
 
 case "$mode" in
   lock)
-    trust_on || fail "Caddy did not take the Cloudflare list, so nothing was switched"
-    [ "$(state)" = locked ] || echo open >"$STATE"
+    if [ "$(state)" = locked ] && [ "$(wall || true)" = locked ]; then
+      say "LOCKED already; cron keeps it that way"
+      exit 0
+    fi
+    before="$(state)"
+    echo waiting >"$STATE"
+    if ! trust_on; then
+      if [ -n "$before" ]; then echo open >"$STATE"; else forget_state; fi
+      fail "Caddy did not take the Cloudflare list, so nothing was switched"
+    fi
     say "ready: turn every cloud orange now (waiting up to $((WAIT / 60)) minutes)"
-    waited=0
+    left="$WAIT"
     look
-    while [ -n "$DIRECT$SILENT" ] && [ "$waited" -lt "$WAIT" ]; do
-      sleep 10
-      waited=$((waited + 10))
+    while [ -n "$DIRECT$SILENT" ] && [ "$left" -gt 0 ] && ! stopped; do
+      pause 10
+      left=$((left - 10))
       look
     done
+    ! stopped || fail "stopped by origin-unlock, not locked"
     if [ -n "$DIRECT$SILENT" ]; then
       # Some clouds are orange: their visitors need the trust. None is: back to where it began.
-      if [ -z "$PROXIED$SILENT" ] && [ "$(state)" = open ] && trust_off; then forget_state; fi
+      if [ -z "$PROXIED$SILENT" ] && trust_off; then forget_state; else echo open >"$STATE"; fi
       fail "not locked. Still pointing here:${DIRECT:- none}. No answer:${SILENT:- none}"
     fi
-    if [ "$(state)" != locked ]; then
-      say "every name goes through Cloudflare; $TTL seconds for old DNS answers to run out"
-      sleep "$TTL"
+    say "every name goes through Cloudflare; $TTL seconds for old DNS answers to run out"
+    pause "$TTL"
+    ! stopped || fail "stopped by origin-unlock, not locked"
+    look
+    if [ -n "$DIRECT" ]; then
+      echo open >"$STATE"
+      fail "not locked: these names point here again:$DIRECT"
     fi
+    echo locked >"$STATE"
     if ! lock_on; then
-      lock_off || true
+      lock_off || cry "the firewall was half set and could not be opened again"
       echo open >"$STATE"
       fail "the firewall was not set. The clouds and the trust are on, so visitors are served"
     fi
-    echo locked >"$STATE"
     alert_clear origin-lock
     say "LOCKED"
     ;;
   unlock)
-    lock_off || fail "could not open the firewall. By hand: sudo iptables -D DOCKER-USER ${JUMP[*]}"
+    lock_off || cry "could not open the firewall. By hand: sudo iptables -D DOCKER-USER ${JUMP[*]}"
     [ -z "$(state)" ] || echo open >"$STATE"
-    say "OPEN: turn every cloud grey now. The trust goes off by itself 5 to 10 minutes after that"
+    say "OPEN: turn every cloud grey now. The trust goes off by itself within 15 minutes after that"
     ;;
   ensure)
     look
     case "$(state)" in
       locked)
         if [ -n "$DIRECT" ]; then
-          lock_off || fail "these names point here and the firewall could not be opened:$DIRECT"
+          lock_off || cry "these names point here and the firewall could not be opened, so they are down:$DIRECT"
           echo open >"$STATE"
           alert_once origin-lock "origin lock opened by itself, these names point straight at the server:$DIRECT"
         else
-          trust_on || say "!! Caddy did not take the Cloudflare list; the next run tries again"
+          [ -f "$TRUST" ] || trust_on || say "!! Caddy did not take the Cloudflare list; the next run tries again"
           lock_on || fail "the lock could not be put back; the next run tries again"
         fi
         ;;
-      open | closing)
+      waiting | open | closing)
+        # Not locked, says the state, so no wall may stand: it would shut out everybody once the clouds are
+        # grey. And the trust never ends before that is certain.
+        [ "$(wall || true)" = open ] || lock_off || cry "the state is '$(state)' but the firewall could not be read or opened"
         if [ -n "$PROXIED$SILENT" ]; then
-          echo open >"$STATE"
-        elif [ "$(state)" = open ]; then
+          if [ "$(state)" != open ]; then
+            trust_on || fail "Caddy did not take the Cloudflare list; the next run tries again"
+            echo open >"$STATE"
+          fi
+          # Half on for long is nobody's plan: anybody may reach the server, and Cloudflare is believed.
+          [ -z "$(find "$STATE" -mmin +60)" ] ||
+            alert_once origin-lock-open "origin lock half on for over an hour. Through Cloudflare:$PROXIED. Straight here:$DIRECT. No answer:$SILENT"
+        elif [ "$(state)" != closing ]; then
           echo closing >"$STATE"
         else
           trust_off || fail "Caddy did not reload, so it still trusts Cloudflare; the next run tries again"
           forget_state
           alert_clear origin-lock
+          alert_clear origin-lock-open
         fi
         ;;
       *) fail "$STATE holds '$(state)', not a state" ;;
