@@ -9,12 +9,13 @@ import { DestinationBrakesPort } from '../ports/destination-brakes.port';
 import { ApproverDirectoryPort } from '../ports/approver-directory.port';
 import { StaffEmailPort } from '../ports/staff-email.port';
 import { STAFF_EMAIL_TEMPLATES } from '../../domain/staff-email';
-import { can, rolesFor, type Capability } from '@hydromart/access';
+import { rolesFor, type Capability } from '@hydromart/access';
 import { effectiveScope, type RestrictedCustomers } from '@hydromart/platform';
 import {
   MessageLocale,
   NotificationEvent,
   OPS_EVENTS,
+  OWNER_CAP_FOR_EVENT,
   OVERSEER_EVENTS,
   PERSONAL_OPS_EVENTS,
   PREFERRED_ROLES_FOR_EVENT,
@@ -23,6 +24,7 @@ import {
   STAFF_TOGGLE_FOR_EVENT,
   APPROVER_CAP_FOR_EVENT,
   UNADDRESSED_DECISION_EVENTS,
+  mayDecide,
   renderMessage,
   templateFor,
 } from '../../domain/notification-event';
@@ -101,26 +103,29 @@ export class NotificationService {
 
   /**
    * Flow 6b: the accounts that may make the decision this event asks for. The depot's own
-   * staff and its overseers, plus every account in a network-wide role holding the capability,
-   * each checked with `can(cap, role, [depot])` so a per-depot GRANT/DENY decides as the route
-   * would. Throws when the directory cannot be read; the caller logs and pushes nobody.
+   * staff and its overseers (its owners among them), plus every account in a network-wide role holding
+   * the capability, each checked with `mayDecide(event, role, [depot])` so a per-depot GRANT/DENY decides
+   * as the route would. Throws when the directory cannot be read; the caller logs and pushes nobody.
    *
    * `notFor`: accounts never woken by this one (the person the request is about, or whoever already
    * signed the stage before). `prefer`: when any of these roles holds an account that may decide it,
    * only those are told.
    */
   private async approversFor(
+    event: NotificationEvent,
     cap: Capability,
     depotId: string | null,
     prefer: readonly string[] = [],
     notFor: ReadonlySet<string> = new Set(),
   ): Promise<string[]> {
     if (!this.approvers) return [];
-    // A capability only network roles hold (the refund queue) has nobody to find on a roster.
+    // A capability only network roles hold (a price change) has nobody to find on a roster.
     const onRoster = depotId !== null && rolesFor(cap).some((r) => effectiveScope(r) !== 'GLOBAL');
+    // Unless its depot's owner decides it too: they are among the overseers.
+    const askAbove = onRoster || (depotId !== null && OWNER_CAP_FOR_EVENT[event] !== undefined);
     const local = onRoster && this.depotStaff ? await this.depotStaff.staffIdsForDepot(depotId) : [];
     const above =
-      onRoster && this.overseers
+      askAbove && this.overseers
         ? await this.overseers.overseersOfDepot(depotId).catch((error: unknown) => {
             // Managers and owners come only from this lookup: say so, or "nobody was told" has no cause.
             this.logger.warn(`Overseers of depot ${depotId} could not be read: ${(error as Error).message}`);
@@ -135,7 +140,7 @@ export class NotificationService {
     const roles = await this.approvers.rolesOf(ids);
     const holders = ids.filter((id) => {
       const role = roles.get(id);
-      return role !== undefined && can(cap, role, depotId ? [depotId] : undefined);
+      return role !== undefined && mayDecide(event, role, depotId ? [depotId] : undefined);
     });
     const preferred = holders.filter((id) => prefer.includes(roles.get(id) ?? ''));
     return preferred.length > 0 ? preferred : holders;
@@ -279,7 +284,7 @@ export class NotificationService {
     // Flow 6b: a decision goes to the accounts that may make it; any other depot alert to the
     // depot's staff (and its overseers for the alerts that say something is wrong).
     const recipients = cap
-      ? this.approversFor(cap, depotId, PREFERRED_ROLES_FOR_EVENT[event], notFor)
+      ? this.approversFor(event, cap, depotId, PREFERRED_ROLES_FOR_EVENT[event], notFor)
       : depotId && this.depotStaff
         ? this.recipientsForDepot(event, depotId)
         : null;
@@ -566,13 +571,11 @@ export class NotificationService {
     const events = OPS_EVENTS.filter((event) => {
       if (PERSONAL_OPS_EVENTS.includes(event)) return true;
       if (personalOnly) return false;
-      return can(APPROVER_CAP_FOR_EVENT[event] ?? 'opsNotif', role as string, depotIds);
+      return mayDecide(event, role, depotIds);
     });
     const decidable = personalOnly
       ? []
-      : UNADDRESSED_DECISION_EVENTS.filter((event) =>
-          can(APPROVER_CAP_FOR_EVENT[event]!, role as string, depotIds),
-        );
+      : UNADDRESSED_DECISION_EVENTS.filter((event) => mayDecide(event, role, depotIds));
     return { events, decidable };
   }
 

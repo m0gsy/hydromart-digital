@@ -11,6 +11,8 @@ import { ApproverDirectoryHttpAdapter } from '../../src/infrastructure/http/appr
 import { CrmConfigService } from '../../src/config/crm-config.service';
 import { InMemoryNotificationRepository } from '../support/fakes';
 
+const REFUND = { paymentId: 'p-1', amount: 'Rp 150.000' };
+
 /*
  * Flow 6b (plan PR-6, owner: "masing-masing ke penyetujunya"): a decision event wakes the
  * accounts that may make it — the depot's own staff and overseers holding the capability, and
@@ -25,6 +27,7 @@ const ROLES: Record<string, string> = {
   'fi-1': 'FINANCE',
   'ho-1': 'HEAD_OFFICE',
   'sa-1': 'SUPER_ADMIN',
+  'ow-1': 'FRANCHISE_OWNER',
 };
 
 function build(
@@ -142,6 +145,57 @@ describe('a decision event goes to the accounts that may decide it', () => {
     await drain();
     expect(pushed.map((p) => p.id)).toEqual(['fi-1']);
     expect(pushed[0]!.payload.url).toBe('/hq/refunds');
+  });
+
+  // Owner decision 2026-12-29: a franchise owner decides the refunds of their own depot.
+  const asked = (service: NotificationService, depotId: string | null) =>
+    service.notify(NotificationEvent.REFUND_REQUESTED, '+62800', REFUND, null, depotId);
+
+  it("tells the depot's owner about a refund there, beside finance, and not the manager above it", async () => {
+    const { service, pushed } = build(undefined, async (depot) => (depot === 'dep-1' ? ['mg-1', 'ow-1'] : ['mg-1']));
+    await asked(service, 'dep-1');
+    await drain();
+    expect(pushed.map((p) => p.id).sort()).toEqual(['fi-1', 'ow-1']);
+    expect(pushed[0]!.payload.url).toBe('/dashboard/refunds?depot=dep-1');
+
+    // Another depot's refund is not theirs, and neither is one whose depot is not known.
+    pushed.length = 0;
+    await asked(service, 'dep-2');
+    await asked(service, null);
+    await drain();
+    expect(pushed.map((p) => p.id)).toEqual(['fi-1', 'fi-1']);
+  });
+
+  it('still tells finance when the overseers cannot be read', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { service, pushed } = build(undefined, async () => {
+      throw new Error('depot-service down');
+    });
+    await asked(service, 'dep-1');
+    await drain();
+    expect(pushed.map((p) => p.id)).toEqual(['fi-1']);
+    warn.mockRestore();
+  });
+
+  it('does not tell an owner whose own-money capability was taken away at that depot', async () => {
+    loadDepotOverrides([{ capability: 'ownerMoney', roleKey: 'FRANCHISE_OWNER', depotId: 'dep-1', effect: 'DENY' }]);
+    const { service, pushed } = build(undefined, async () => ['ow-1']);
+    await asked(service, 'dep-1');
+    await drain();
+    expect(pushed.map((p) => p.id)).toEqual(['fi-1']);
+  });
+
+  it("shows a refund's row to finance everywhere and to an owner only at their own depot", async () => {
+    const { service } = build();
+    await asked(service, 'dep-1');
+    await asked(service, null);
+    const rows = async (role: string, depots?: string[]) =>
+      (await service.listOpsFeed('x', depots, 50, role)).map((r) => r.depotId);
+    expect((await rows('FINANCE')).sort()).toEqual(['dep-1', null]);
+    expect(await rows('FRANCHISE_OWNER', ['dep-1'])).toEqual(['dep-1']);
+    expect(await rows('FRANCHISE_OWNER', ['dep-2'])).toEqual([]);
+    expect(await rows('KEPALA_DEPOT', ['dep-1'])).toEqual([]);
+    expect(await rows('MANAGER', ['dep-1'])).toEqual([]);
   });
 
   it('works for a decision with no depot, and when the overseers cannot be read', async () => {
