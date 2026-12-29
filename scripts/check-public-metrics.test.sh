@@ -65,7 +65,8 @@ import io, re
 s = io.open('infra/caddy/Caddyfile', encoding='utf-8').read()
 block = re.search(r"\n\thandle /metrics\*.*?\n\t\}\n", s, flags=re.S).group(0)
 s = s.replace(block, "\n")
-s = s.replace("\treverse_proxy gateway:8080\n", "\treverse_proxy gateway:8080\n" + block)
+proxy = "\treverse_proxy gateway:8080 {\n\t\timport visitor\n\t}\n"
+s = s.replace(proxy, proxy + block)
 io.open('infra/caddy/Caddyfile', 'w', encoding='utf-8', newline='\n').write(s)
 PY
 run_check
