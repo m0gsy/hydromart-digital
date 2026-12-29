@@ -14,6 +14,8 @@ export interface ProductRecord {
   /** Additional gallery images beyond the primary imageUrl. */
   images: string[];
   active: boolean;
+  /** The one depot that sells it (a franchise owner's own product); null = the network's catalogue. */
+  depotId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -25,6 +27,10 @@ export interface ProductQuery {
   search?: string;
   /** When true, only active products are returned (public browse). */
   activeOnly: boolean;
+  /** What a customer of this depot can buy: the network's products and that depot's own. Null: the network's. */
+  soldAt?: string | null;
+  /** Only the own products of these depots (a franchise owner's catalogue). */
+  depotIds?: readonly string[];
 }
 
 export interface CreateProductData {
@@ -38,9 +44,11 @@ export interface CreateProductData {
   basePrice: number;
   imageUrl: string | null;
   images: string[];
+  depotId?: string | null;
 }
 
-export type UpdateProductData = Partial<CreateProductData & { active: boolean }>;
+/** Not `depotId`: a product does not change hands. */
+export type UpdateProductData = Partial<Omit<CreateProductData, 'depotId'> & { active: boolean }>;
 
 export interface ProductRepository {
   search(query: ProductQuery): Promise<{ items: ProductRecord[]; total: number }>;

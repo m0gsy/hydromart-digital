@@ -23,6 +23,7 @@ const basePromotion = () => ({
   sortOrder: 0,
   startsAt: null,
   endsAt: null,
+  depotId: null,
 });
 
 describe('PromotionService branch gaps', () => {

@@ -62,7 +62,7 @@ export default function HomePage() {
     () =>
       Promise.race([
         Promise.allSettled([
-          api.getCached(endpoints.promotions.list),
+          api.getCached(endpoints.promotions.list(depotId)),
           api.getCached(endpoints.products.categories),
           api.getCached(endpoints.loyalty.tiers(depotId)),
           recommendationsOn ? api.getCached(endpoints.recommendations.trending(nearby)) : null,
@@ -104,7 +104,7 @@ export default function HomePage() {
             requiresAuth
           />
         )}
-        <PromoCarousel />
+        <PromoCarousel depotId={depotId} />
         <CategoryGrid />
         <ProductRecRail title={t('home.rail.trending')} endpoint={trending} />
         {membershipAndDepot}

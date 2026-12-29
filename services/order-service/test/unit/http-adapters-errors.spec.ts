@@ -210,7 +210,7 @@ describe('an outbound call that hangs is aborted and still settles', () => {
       'notification.notify',
       () => new NotificationHttpAdapter(cfg()).notify('e', '081234567890', {}, 'c', ''),
     ],
-    ['product-catalog.getProduct', () => new ProductCatalogHttpAdapter(cfg()).getProduct('p1')],
+    ['product-catalog.getProduct', () => new ProductCatalogHttpAdapter(cfg()).getProduct('p1', 'd1')],
     ['promo.quote', () => new PromoHttpAdapter(cfg()).quote('X', 'c1', 1, 0, 'Bearer x')],
     ['promo.redeem', () => new PromoHttpAdapter(cfg()).redeem('X', 'c', 'o', 1, 0, '')],
     [
@@ -246,7 +246,7 @@ describe('an outbound call that hangs is aborted and still settles', () => {
     ],
     [
       'product-catalog.getProducts',
-      () => new ProductCatalogHttpAdapter(cfg()).getProducts(['p1', 'p2']),
+      () => new ProductCatalogHttpAdapter(cfg()).getProducts(['p1', 'p2'], 'd1'),
     ],
   ];
 

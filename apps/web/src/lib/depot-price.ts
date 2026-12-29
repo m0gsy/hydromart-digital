@@ -23,6 +23,7 @@ import { api } from './api';
 import { endpoints } from './endpoints';
 import { useLocation } from './location-context';
 import { useAsync } from './use-async';
+import type { Product } from './types';
 
 export type PriceBasis = 'DEPOT' | 'CATALOG';
 
@@ -83,6 +84,14 @@ export function useDepotPrices(productIds: string[]): DepotPrices {
     basis: data.basis === 'DEPOT' ? 'DEPOT' : 'CATALOG',
     depotKnown: true,
   };
+}
+
+/**
+ * A depot's own product is bought only there; a product of no depot is the network's, sold everywhere. The server refuses
+ * the rest, so a screen that reaches a product by its id (a favourite, a link, a "buy again" row) must not offer it.
+ */
+export function soldAt(product: Pick<Product, 'depotId'>, depotId: string | null | undefined): boolean {
+  return !product.depotId || product.depotId === depotId;
 }
 
 /** The depot's price when it has one for this product, otherwise the catalogue price. */

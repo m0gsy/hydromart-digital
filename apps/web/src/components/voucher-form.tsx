@@ -182,7 +182,7 @@ export function VoucherForm({
             </Field>
           )}
           <Field label={T('scopeProduct')} htmlFor="vf-product" hint={T('scopeHint')}>
-            <ProductChecklist label={T('scopeProduct')} value={form.productIds} onChange={set('productIds')} emptyLabel={T('scopeNone')} />
+            <ProductChecklist depotId={form.depotId || null} label={T('scopeProduct')} value={form.productIds} onChange={set('productIds')} emptyLabel={T('scopeNone')} />
           </Field>
           <Field label={T('scopeCategory')} htmlFor="vf-category">
             <CategorySelect id="vf-category" value={form.categoryId} onChange={set('categoryId')} emptyLabel={T('scopeNone')} />

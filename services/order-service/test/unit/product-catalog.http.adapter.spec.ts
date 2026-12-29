@@ -27,7 +27,7 @@ describe('ProductCatalogHttpAdapter', () => {
         active: true,
       }),
     }));
-    const product = await adapter.getProduct('p1');
+    const product = await adapter.getProduct('p1', 'd1');
     expect(product).toMatchObject({ id: 'p1', basePrice: 20000, active: true });
   });
 
@@ -35,7 +35,7 @@ describe('ProductCatalogHttpAdapter', () => {
   it('resolves a whole cart in one call', async () => {
     // No request at all for an empty cart.
     global.fetch = jest.fn() as unknown as typeof fetch;
-    expect(await adapter.getProducts([])).toEqual(new Map());
+    expect(await adapter.getProducts([], 'd1')).toEqual(new Map());
     expect(global.fetch).not.toHaveBeenCalled();
 
     mockFetch(() => ({
@@ -46,32 +46,46 @@ describe('ProductCatalogHttpAdapter', () => {
         { id: 'p2', name: 'B', sku: 'B', unit: 'Botol', basePrice: 5000, active: true },
       ],
     }));
-    const found = await adapter.getProducts(['p1', 'p2', 'p3']);
+    const found = await adapter.getProducts(['p1', 'p2', 'p3'], 'd1');
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect([...found.keys()]).toEqual(['p1', 'p2']); // p3 is simply absent
     expect(found.get('p1')).toMatchObject({ basePrice: 20000, volumeMl: null, isGallon: false });
   });
 
+  // Owner, 2026-12-29: a franchise owner's own product is on sale at their depot and nowhere else.
+  it('reads a product of one depot as on sale there only', async () => {
+    const own = { id: 'p9', name: 'Es batu', sku: 'ES', unit: 'Kantong', basePrice: 5000, active: true, depotId: 'd1' };
+    const everywhere = { ...own, id: 'p1', depotId: null };
+    mockFetch(() => ({ status: 200, ok: true, json: async () => own }));
+    await expect(adapter.getProduct('p9', 'd1')).resolves.toMatchObject({ active: true });
+    await expect(adapter.getProduct('p9', 'd2')).resolves.toMatchObject({ active: false });
+    await expect(adapter.getProduct('p9', null)).resolves.toMatchObject({ active: false });
+    mockFetch(() => ({ status: 200, ok: true, json: async () => [own, everywhere] }));
+    const at = async (depot: string) => [...(await adapter.getProducts(['p9', 'p1'], depot)).values()].map((p) => p.active);
+    await expect(at('d1')).resolves.toEqual([true, true]);
+    await expect(at('d2')).resolves.toEqual([false, true]);
+  });
+
   it('throws on a failed batch so checkout fails closed', async () => {
     mockFetch(() => ({ status: 500, ok: false }));
-    await expect(adapter.getProducts(['p1'])).rejects.toBeInstanceOf(CatalogUnavailableError);
+    await expect(adapter.getProducts(['p1'], 'd1')).rejects.toBeInstanceOf(CatalogUnavailableError);
   });
 
   it('maps a 404 to null (product missing or inactive)', async () => {
     mockFetch(() => ({ status: 404, ok: false }));
-    expect(await adapter.getProduct('missing')).toBeNull();
+    expect(await adapter.getProduct('missing', 'd1')).toBeNull();
   });
 
   it('throws on a non-404 error response so checkout fails closed', async () => {
     mockFetch(() => ({ status: 500, ok: false }));
-    await expect(adapter.getProduct('p1')).rejects.toBeInstanceOf(CatalogUnavailableError);
+    await expect(adapter.getProduct('p1', 'd1')).rejects.toBeInstanceOf(CatalogUnavailableError);
   });
 
   it('propagates a network failure as an upstream outage, not a bug in the request', async () => {
     global.fetch = jest.fn(async () => {
       throw new Error('ECONNREFUSED');
     }) as unknown as typeof fetch;
-    await expect(adapter.getProduct('p1')).rejects.toBeInstanceOf(CatalogUnavailableError);
+    await expect(adapter.getProduct('p1', 'd1')).rejects.toBeInstanceOf(CatalogUnavailableError);
   });
 
   /*
@@ -88,7 +102,7 @@ describe('ProductCatalogHttpAdapter', () => {
    */
   it.each([429, 502, 503, 504])('maps upstream %i to a retryable 503, not a 500', async (status) => {
     mockFetch(() => ({ status, ok: false }));
-    const err = await adapter.getProduct('p1').catch((e: unknown) => e);
+    const err = await adapter.getProduct('p1', 'd1').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CatalogUnavailableError);
     expect((err as CatalogUnavailableError).status).toBe(503);
     expect((err as CatalogUnavailableError).code).toBe('ORDER_CATALOG_UNAVAILABLE');

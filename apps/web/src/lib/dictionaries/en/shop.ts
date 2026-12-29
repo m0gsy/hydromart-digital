@@ -31,11 +31,13 @@ export const shop: typeof base = {
     toCart: 'To cart →',
     subscribe: 'Make it a subscription',
     addError: 'Failed to add to cart.',
+    notSoldHere: 'This product is only sold at another depot, not at the one that serves your location.',
     related: 'Frequently bought together',
     viewImage: 'View photo {n}',
   },
   card: {
     addAria: 'Add {name} to cart',
+    notSoldHere: 'Not sold at your depot',
   },
   empty: {
     searchTitle: 'No results for “{query}”',

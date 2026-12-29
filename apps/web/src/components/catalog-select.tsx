@@ -63,16 +63,19 @@ interface PickerProps {
   emptyLabel: ReactNode;
 }
 
-/** The whole catalogue (never a silent first page), for pickers and for tools that need prices. */
-export function useProductList() {
+/**
+ * Everything a depot sells (never a silent first page), for pickers and for tools that need prices: the network's
+ * products plus that depot's own. Without a depot, the network's only.
+ */
+export function useProductList(depotId?: string | null) {
   return useAsync<Product[]>(
-    () => fetchAllPages<Product>(({ page, limit }) => api.get(endpoints.products.browse({ page, limit }))),
-    [],
+    () => fetchAllPages<Product>(({ page, limit }) => api.get(endpoints.products.browse({ page, limit, depotId }))),
+    [depotId],
   );
 }
 
-export function ProductSelect(props: PickerProps) {
-  const { data } = useProductList();
+export function ProductSelect({ depotId, ...props }: PickerProps & { depotId?: string | null }) {
+  const { data } = useProductList(depotId);
   return <OptionSelect {...props} options={(data ?? []).map((p) => ({ id: p.id, label: p.name }))} />;
 }
 
@@ -82,13 +85,15 @@ export function ProductChecklist({
   onChange,
   emptyLabel,
   label,
+  depotId,
 }: {
   label: string;
+  depotId?: string | null;
   value: string[];
   onChange: (value: string[]) => void;
   emptyLabel: ReactNode;
 }) {
-  const { data } = useProductList();
+  const { data } = useProductList(depotId);
   const options = (data ?? []).map((p) => ({ id: p.id, label: p.name }));
   const unknown = value.filter((id) => !options.some((o) => o.id === id));
   return (

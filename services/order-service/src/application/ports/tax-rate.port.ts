@@ -14,5 +14,6 @@ export interface TaxRate {
  * or reprice a checkout, so the caller records no tax rather than guessing one.
  */
 export interface TaxRatePort {
-  current(): Promise<TaxRate | null>;
+  /** The rate at that depot: a franchise depot may have its own, the rest share the network's. */
+  current(depotId?: string): Promise<TaxRate | null>;
 }

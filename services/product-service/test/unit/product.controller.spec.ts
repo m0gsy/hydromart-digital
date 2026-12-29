@@ -1,4 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { AuthenticatedUser, Role } from '@hydromart/platform';
 import { ProductController } from '../../src/modules/product.controller';
 import { ProductService } from '../../src/application/services/product.service';
 import {
@@ -6,6 +7,11 @@ import {
   CreateProductDto,
   UpdateProductDto,
 } from '../../src/modules/dto/product.dto';
+
+const OWN = '6f1c0812-3456-4789-8abc-0000000000d1';
+const OTHER = '6f1c0812-3456-4789-8abc-0000000000d2';
+const owner = { sub: 'owner-1', role: Role.FRANCHISE_OWNER, depotIds: [OWN] } as unknown as AuthenticatedUser;
+const hq = { sub: 'staff-1', role: Role.HEAD_OFFICE } as AuthenticatedUser;
 
 describe('ProductController', () => {
   const service = {
@@ -32,8 +38,51 @@ describe('ProductController', () => {
   // operator would lose sight of anything deactivated, with no way to switch it back.
   it('browseAll delegates query with activeOnly=false', async () => {
     const query: BrowseProductsQueryDto = { page: 1, limit: 100 };
-    await controller.browseAll(query);
-    expect(service.browse).toHaveBeenCalledWith(query, false);
+    await controller.browseAll(query, hq);
+    expect(service.browse).toHaveBeenCalledWith(query, false, undefined);
+    await controller.browseAll({ ...query, depotId: OWN }, hq);
+    expect(service.browse).toHaveBeenLastCalledWith(expect.anything(), false, [OWN]);
+  });
+
+  // Owner, 2026-12-29: a franchise owner runs the products of their own depot. The network's catalogue is
+  // every depot's, so they neither see it here as theirs nor write it.
+  describe('a franchise owner', () => {
+    it('sees the products of their own depots, and is refused another depot', async () => {
+      await controller.browseAll({ page: 1, limit: 100 }, owner);
+      expect(service.browse).toHaveBeenLastCalledWith(expect.anything(), false, [OWN]);
+      expect(() => controller.browseAll({ page: 1, limit: 100, depotId: OTHER }, owner)).toThrow(ForbiddenException);
+    });
+
+    it('adds a product to their own depot only', async () => {
+      const dto: CreateProductDto = { name: 'Es batu', sku: 'ES', unit: 'Kantong', basePrice: 5000 };
+      await controller.create({ ...dto, depotId: OWN }, owner);
+      expect(service.create).toHaveBeenCalledWith(expect.objectContaining({ depotId: OWN }));
+      service.create.mockClear();
+      expect(() => controller.create({ ...dto, depotId: OTHER }, owner)).toThrow(ForbiddenException);
+      expect(() => controller.create(dto, owner)).toThrow(ForbiddenException);
+      expect(service.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['theirs', OWN, true],
+      ['another depot’s', OTHER, false],
+      ['the network’s', null, false],
+    ])('changes, reads the prices of and retires a product that is %s: %s', async (_name, depotId, allowed) => {
+      service.get.mockResolvedValue({ id: 'p1', depotId });
+      const writes = [
+        () => controller.update('p1', { name: 'x' }, owner),
+        () => controller.priceHistory('p1', owner),
+        () => controller.remove('p1', owner),
+      ];
+      for (const write of writes) {
+        if (allowed) await write();
+        else await expect(write()).rejects.toThrow(ForbiddenException);
+      }
+      const times = allowed ? 1 : 0;
+      expect(service.update).toHaveBeenCalledTimes(times);
+      expect(service.priceHistory).toHaveBeenCalledTimes(times);
+      expect(service.deactivate).toHaveBeenCalledTimes(times);
+    });
   });
 
   // Audit S-7: comma-separated ids, blanks dropped. A caller that sends nothing at all
@@ -73,7 +122,7 @@ describe('ProductController', () => {
       basePrice: 20000,
       imageUrl: 'http://x/img.png',
     };
-    await controller.create(dto);
+    await controller.create(dto, hq);
     expect(service.create).toHaveBeenCalledWith({
       categoryId: 'cat-1',
       name: 'Galon',
@@ -85,6 +134,7 @@ describe('ProductController', () => {
       basePrice: 20000,
       imageUrl: 'http://x/img.png',
       images: [],
+      depotId: null,
     });
   });
 
@@ -95,7 +145,7 @@ describe('ProductController', () => {
       unit: 'Galon',
       basePrice: 20000,
     };
-    await controller.create(dto);
+    await controller.create(dto, hq);
     expect(service.create).toHaveBeenCalledWith({
       categoryId: null,
       name: 'Galon',
@@ -107,6 +157,7 @@ describe('ProductController', () => {
       basePrice: 20000,
       imageUrl: null,
       images: [],
+      depotId: null,
     });
   });
 
@@ -119,12 +170,12 @@ describe('ProductController', () => {
   });
 
   it('price history delegates to the service', async () => {
-    await expect(controller.priceHistory('p1')).resolves.toEqual([]);
+    await expect(controller.priceHistory('p1', hq)).resolves.toEqual([]);
     expect(service.priceHistory).toHaveBeenCalledWith('p1');
   });
 
   it('remove delegates to deactivate', async () => {
-    await controller.remove('p1');
+    await controller.remove('p1', hq);
     expect(service.deactivate).toHaveBeenCalledWith('p1');
   });
 });

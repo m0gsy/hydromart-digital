@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Package } from '@phosphor-icons/react';
 
+import { DepotOnlyBadge } from '@/components/depot-only-badge';
 import { HqPageHeader } from '@/components/hq/page-header';
 import { ProductImageInput } from '@/components/product-image-input';
 import {
@@ -511,7 +512,8 @@ export default function HqCatalogPage() {
                 <tr key={p.id}>
                   <td className="px-4 py-3">
                     <span className="font-medium">{p.name}</span>
-                    <span className="ml-1 text-xs text-muted">/ {p.unit}</span>
+                    <span className="ml-1 text-xs text-muted">/ {p.unit}</span>{' '}
+                    <DepotOnlyBadge depotId={p.depotId} />
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-muted">{p.sku}</td>
                   <td className="px-4 py-3 text-right">

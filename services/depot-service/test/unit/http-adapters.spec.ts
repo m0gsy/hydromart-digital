@@ -179,7 +179,7 @@ describe('ProductCatalogHttpAdapter', () => {
 
   it('maps a found product', async () => {
     fetchMock.mockResolvedValue(jsonRes(200, product));
-    await expect(new ProductCatalogHttpAdapter(makeConfig()).find('p1')).resolves.toEqual({
+    await expect(new ProductCatalogHttpAdapter(makeConfig()).find('p1', 'd1')).resolves.toEqual({
       status: 'found',
       product,
     });
@@ -189,11 +189,20 @@ describe('ProductCatalogHttpAdapter', () => {
     );
   });
 
+  // Owner, 2026-12-29: a franchise owner's own product is sold, and stocked, at their depot only.
+  it('finds a product of one depot there, and calls it missing anywhere else', async () => {
+    fetchMock.mockResolvedValue(jsonRes(200, { ...product, depotId: 'd1' }));
+    const catalog = new ProductCatalogHttpAdapter(makeConfig());
+    await expect(catalog.find('p1', 'd1')).resolves.toEqual({ status: 'found', product });
+    fetchMock.mockResolvedValue(jsonRes(200, { ...product, depotId: 'd1' }));
+    await expect(catalog.find('p1', 'd2')).resolves.toEqual({ status: 'missing' });
+  });
+
   // 404 covers "no such product" AND "deactivated" — the endpoint is active-only, and
   // both are reasons to refuse opening a stock line.
   it('reports a 404 as missing, not as an outage', async () => {
     fetchMock.mockResolvedValue(jsonRes(404));
-    await expect(new ProductCatalogHttpAdapter(makeConfig()).find('gone')).resolves.toEqual({
+    await expect(new ProductCatalogHttpAdapter(makeConfig()).find('gone', 'd1')).resolves.toEqual({
       status: 'missing',
     });
   });
@@ -205,7 +214,7 @@ describe('ProductCatalogHttpAdapter', () => {
     ['an unreachable product-service', () => fetchMock.mockRejectedValue(new Error('ETIMEDOUT'))],
   ])('reports %s as unavailable', async (_label, arrange) => {
     arrange();
-    await expect(new ProductCatalogHttpAdapter(makeConfig()).find('p1')).resolves.toEqual({
+    await expect(new ProductCatalogHttpAdapter(makeConfig()).find('p1', 'd1')).resolves.toEqual({
       status: 'unavailable',
     });
   });
@@ -214,27 +223,27 @@ describe('ProductCatalogHttpAdapter', () => {
     fetchMock.mockResolvedValue(
       jsonRes(200, { items: [{ ...product, id: 'p2', sku: 'AIR-19L-XL' }, product] }),
     );
-    await expect(new ProductCatalogHttpAdapter(makeConfig()).findBySku('AIR-19L')).resolves.toEqual(
+    await expect(new ProductCatalogHttpAdapter(makeConfig()).findBySku('AIR-19L', 'd1')).resolves.toEqual(
       {
         status: 'found',
         product,
       },
     );
     expect(fetchMock.mock.calls[0][0]).toBe(
-      'http://products:3003/api/v1/products?search=AIR-19L&limit=20',
+      'http://products:3003/api/v1/products?search=AIR-19L&limit=20&depotId=d1',
     );
   });
 
   it('reports a sku no product carries as missing', async () => {
     fetchMock.mockResolvedValue(jsonRes(200, { items: [] }));
     await expect(
-      new ProductCatalogHttpAdapter(makeConfig()).findBySku('TIDAK-ADA'),
+      new ProductCatalogHttpAdapter(makeConfig()).findBySku('TIDAK-ADA', 'd1'),
     ).resolves.toEqual({ status: 'missing' });
   });
 
   it('reports unavailable without calling out when no product-service url is set', async () => {
     await expect(
-      new ProductCatalogHttpAdapter(makeConfig({ productServiceUrl: '' })).find('p1'),
+      new ProductCatalogHttpAdapter(makeConfig({ productServiceUrl: '' })).find('p1', 'd1'),
     ).resolves.toEqual({ status: 'unavailable' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -269,8 +278,8 @@ describe('an outbound call that hangs is aborted and still settles', () => {
           '',
         ),
     ],
-    ['product-catalog.find', () => new ProductCatalogHttpAdapter(makeConfig()).find('p1')],
-    ['product-catalog.findBySku', () => new ProductCatalogHttpAdapter(makeConfig()).findBySku('X')],
+    ['product-catalog.find', () => new ProductCatalogHttpAdapter(makeConfig()).find('p1', 'd1')],
+    ['product-catalog.findBySku', () => new ProductCatalogHttpAdapter(makeConfig()).findBySku('X', 'd1')],
     [
       'hq-complaint.open',
       () =>

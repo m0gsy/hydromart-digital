@@ -159,6 +159,7 @@ export { RolesGuard } from './nest/roles.guard';
 export { DepotScopeGuard } from './nest/depot-scope.guard';
 export {
   assertDepotAccess,
+  assertRowDepot,
   assertDepotOwnership,
   depotScopeIds,
   reportScopeIds,

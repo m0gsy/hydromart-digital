@@ -18,6 +18,7 @@ interface ProductRow {
   imageUrl: string | null;
   images: string[];
   active: boolean;
+  depotId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -30,9 +31,16 @@ export class ProductPrismaRepository implements ProductRepository {
     return { ...row, basePrice: row.basePrice.toNumber() };
   }
 
-  private whereFor(query: Pick<ProductQuery, 'categoryId' | 'search' | 'activeOnly'>) {
+  private whereFor(
+    query: Pick<ProductQuery, 'categoryId' | 'search' | 'activeOnly' | 'soldAt' | 'depotIds'>,
+  ) {
     return {
       ...(query.activeOnly ? { active: true } : {}),
+      ...(query.depotIds ? { depotId: { in: [...query.depotIds] } } : {}),
+      // In AND: `search` below already owns the OR.
+      ...(query.soldAt !== undefined
+        ? { AND: [{ OR: [{ depotId: null }, ...(query.soldAt ? [{ depotId: query.soldAt }] : [])] }] }
+        : {}),
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
       ...(query.search
         ? {

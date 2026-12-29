@@ -10,6 +10,8 @@ export interface PromotionRecord {
   active: boolean;
   startsAt: Date | null;
   endsAt: Date | null;
+  /** The one depot whose customers see it (a franchise owner's own); null = every depot. */
+  depotId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -25,9 +27,10 @@ export interface CreatePromotionData {
   sortOrder: number;
   startsAt: Date | null;
   endsAt: Date | null;
+  depotId: string | null;
 }
 
-/** Partial patch for an existing promotion; omitted keys are left unchanged. */
+/** Partial patch for an existing promotion; omitted keys are left unchanged. Whose it is never changes. */
 export interface UpdatePromotionData {
   title?: string;
   subtitle?: string | null;
@@ -56,9 +59,9 @@ export interface PromotionRepository {
   ): Promise<PromotionRecord>;
   delete(id: string): Promise<void>;
 
-  /** All promotions (admin), ordered sortOrder ASC, createdAt DESC. */
-  findAll(): Promise<PromotionRecord[]>;
+  /** All promotions (admin), ordered sortOrder ASC, createdAt DESC; only those of `depotIds` when given. */
+  findAll(depotIds?: readonly string[]): Promise<PromotionRecord[]>;
 
-  /** Live promotions at `now` (active + inside date window), same ordering. */
-  findActive(now: Date): Promise<PromotionRecord[]>;
+  /** Live promotions at `now` (active + inside date window), same ordering: every depot's, plus `depotId`'s own. */
+  findActive(now: Date, depotId?: string): Promise<PromotionRecord[]>;
 }

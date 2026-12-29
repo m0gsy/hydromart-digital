@@ -560,7 +560,8 @@ describe('TaxSettingsPrismaRepository', () => {
     update: jest.fn(),
     create: jest.fn(),
   };
-  const prisma = { taxSettings: model } as unknown as PrismaService;
+  const depotModel = { findUnique: jest.fn(), upsert: jest.fn() };
+  const prisma = { taxSettings: model, depotTaxSettings: depotModel } as unknown as PrismaService;
   const repo = new TaxSettingsPrismaRepository(prisma);
 
   const taxRow = (over: Record<string, unknown> = {}) => ({
@@ -590,8 +591,9 @@ describe('TaxSettingsPrismaRepository', () => {
 
   it('get returns the newest row mapped, decimal to number', async () => {
     model.findFirst.mockResolvedValue(taxRow());
-    const record = await repo.get();
+    const record = await repo.get(null);
     expect(record?.ppnPercent).toBe(11);
+    expect(record?.depotId).toBeNull();
     expect(record?.taxRounding).toBe(TaxRounding.HALF_UP);
     expect(record?.companyName).toBe('Hydromart');
     expect(model.findFirst).toHaveBeenCalledWith({ orderBy: { updatedAt: 'desc' } });
@@ -599,19 +601,34 @@ describe('TaxSettingsPrismaRepository', () => {
 
   it('get falls back to the legal default when the stored taxRounding is unknown', async () => {
     model.findFirst.mockResolvedValue(taxRow({ taxRounding: 'HAND_EDITED_GARBAGE' }));
-    const record = await repo.get();
+    const record = await repo.get(null);
     expect(record?.taxRounding).toBe(DEFAULT_TAX_ROUNDING);
   });
 
   it('get returns null when no settings exist', async () => {
     model.findFirst.mockResolvedValue(null);
-    expect(await repo.get()).toBeNull();
+    expect(await repo.get(null)).toBeNull();
+  });
+
+  // A depot's own settings live in their own table, so "the one row there is" stays the network's.
+  it('reads and writes the settings of one depot in the depot’s own row', async () => {
+    depotModel.findUnique.mockResolvedValue(null);
+    expect(await repo.get('d1')).toBeNull();
+    expect(depotModel.findUnique).toHaveBeenCalledWith({ where: { depotId: 'd1' } });
+    depotModel.upsert.mockResolvedValue(taxRow({ companyName: 'CV Pemilik' }));
+    expect(await repo.upsert('d1', input)).toMatchObject({ companyName: 'CV Pemilik', depotId: 'd1' });
+    expect(depotModel.upsert).toHaveBeenCalledWith({
+      where: { depotId: 'd1' },
+      create: { depotId: 'd1', ...input },
+      update: input,
+    });
+    for (const network of Object.values(model)) expect(network).not.toHaveBeenCalled();
   });
 
   it('upsert updates the existing singleton row', async () => {
     model.findFirst.mockResolvedValue({ id: 'tax-1' });
     model.update.mockResolvedValue(taxRow());
-    const record = await repo.upsert(input);
+    const record = await repo.upsert(null, input);
     expect(model.update).toHaveBeenCalledWith({ where: { id: 'tax-1' }, data: input });
     expect(model.create).not.toHaveBeenCalled();
     expect(record.ppnPercent).toBe(11);
@@ -620,7 +637,7 @@ describe('TaxSettingsPrismaRepository', () => {
   it('upsert creates the first row when none exists', async () => {
     model.findFirst.mockResolvedValue(null);
     model.create.mockResolvedValue(taxRow());
-    const record = await repo.upsert(input);
+    const record = await repo.upsert(null, input);
     expect(model.create).toHaveBeenCalledWith({ data: input });
     expect(model.update).not.toHaveBeenCalled();
     expect(record.ppnPercent).toBe(11);

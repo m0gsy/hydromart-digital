@@ -119,7 +119,7 @@ describe('PromotionService.listActive', () => {
       {} as never,
       promoTestConfig(),
     ).listActive(at);
-    expect(findActive).toHaveBeenCalledWith(at);
+    expect(findActive).toHaveBeenCalledWith(at, undefined);
   });
 });
 

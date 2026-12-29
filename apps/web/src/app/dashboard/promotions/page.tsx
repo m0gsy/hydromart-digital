@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowLeft, CheckCircle, Image as ImageIcon, Lock, Megaphone } from '@phosphor-icons/react';
 
+import { DepotOnlyBadge } from '@/components/depot-only-badge';
 import { RequireAuth } from '@/components/require-auth';
 import { useToast } from '@/components/toast';
 import { Badge, Button, Card, CenterState, ErrorState, Field, FormError, Input, Money, Skeleton } from '@/components/ui';
@@ -11,8 +12,9 @@ import { endpoints } from '@/lib/endpoints';
 import { formatIDR } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 import { useConfirm } from '@/components/confirm';
+import { useDepot } from '@/lib/depot-context';
 import { useT } from '@/lib/locale-context';
-import { canManagePromotions, canViewPromotions } from '@/lib/roles';
+import { canManagePromotions, canViewPromotions, ownerCan } from '@/lib/roles';
 import { dayEndWib, dayStartWib, todayWib } from '@/lib/wib';
 import { useAsync } from '@/lib/use-async';
 import type { Promotion, PromotionAnalytics as PromotionAnalyticsView, PromotionPayload } from '@/lib/types';
@@ -77,7 +79,18 @@ function toPayload(f: PromoForm): PromotionPayload {
   };
 }
 
-function PromoEditor({ promo, onDone, onCancel }: { promo: Promotion | null; onDone: () => void; onCancel: () => void }) {
+function PromoEditor({
+  promo,
+  depotId,
+  onDone,
+  onCancel,
+}: {
+  promo: Promotion | null;
+  /** A new banner of this depot only; absent = the network's. */
+  depotId?: string;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
   const { t } = useT();
   const [form, setForm] = useState<PromoForm>(promo ? formFrom(promo) : EMPTY);
   const [busy, setBusy] = useState(false);
@@ -122,7 +135,7 @@ function PromoEditor({ promo, onDone, onCancel }: { promo: Promotion | null; onD
         // Create defaults to active; visibility is toggled via edit (backend
         // CreatePromotionDto has no `active` field, so sending it 400s).
         delete payload.active;
-        await api.post(endpoints.promotions.create, payload, true);
+        await api.post(endpoints.promotions.create, { ...payload, depotId }, true);
       }
       onDone();
     } catch (err) {
@@ -341,15 +354,21 @@ function PromoAnalytics({ promo, onBack }: { promo: Promotion; onBack: () => voi
 function PromotionsAdmin() {
   const { t } = useT();
   const { customer } = useAuth();
+  // A franchise owner runs the banners of their own depot, and is shown only those.
+  const own = ownerCan('ownerDepot', customer?.role);
+  const { scopedId } = useDepot();
   // promotionWrite excludes KEPALA_DEPOT: it may read the list, and the server refuses the rest.
-  const canWrite = canManagePromotions(customer?.role);
+  const canWrite = canManagePromotions(customer?.role) && (!own || !!scopedId);
   const { toast } = useToast();
   const { confirm } = useConfirm();
   const [editing, setEditing] = useState<Promotion | null | undefined>(undefined); // undefined = closed, null = new
   const [analytics, setAnalytics] = useState<Promotion | null>(null);
   const { data, error, loading, reload } = useAsync<Promotion[]>(
-    () => api.get<Promotion[]>(endpoints.promotions.manage, true),
-    [],
+    () =>
+      own && !scopedId
+        ? Promise.resolve([])
+        : api.get<Promotion[]>(endpoints.promotions.manage(own ? scopedId : null), true),
+    [own, own && scopedId],
   );
 
   if (analytics) return <PromoAnalytics promo={analytics} onBack={() => setAnalytics(null)} />;
@@ -388,13 +407,16 @@ function PromotionsAdmin() {
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Megaphone size={24} weight="fill" className="text-brand-600" /> {t('hq.promotions.title')}
           </h1>
-          <p className="text-sm text-muted">{t('hq.promotions.subtitle')}</p>
+          <p className="text-sm text-muted">{t(own ? 'dashC.ownDepot.bannerSubtitle' : 'hq.promotions.subtitle')}</p>
         </div>
         {canWrite && editing === undefined && <Button onClick={() => setEditing(null)}>{t('hrFix.promotions.newPromo')}</Button>}
       </div>
 
       {editing !== undefined && (
         <PromoEditor
+          // A banner begun for one depot must not be saved to another.
+          key={own ? scopedId : 'network'}
+          depotId={own ? (scopedId ?? undefined) : undefined}
           promo={editing}
           onCancel={() => setEditing(undefined)}
           onDone={() => {
@@ -420,6 +442,7 @@ function PromotionsAdmin() {
                 <span className="flex items-center gap-2 font-semibold">
                   {p.title}
                   <Badge tone={p.active ? 'success' : 'neutral'}>{p.active ? t('hrFix.promotions.active') : t('hrFix.promotions.inactive')}</Badge>
+                  {!own && <DepotOnlyBadge depotId={p.depotId} />}
                 </span>
                 {p.subtitle && <span className="truncate text-sm text-muted">{p.subtitle}</span>}
               </div>

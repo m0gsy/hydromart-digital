@@ -140,8 +140,11 @@ export const canManageCampaigns = (role: string | null | undefined) => can('camp
 // Promotions are their own capability now, not CRM campaigns: /dashboard/promotions gated
 // on campaignRead (marketing-only) while promo-service answered a different list entirely,
 // and the depot operator — whose shell carries a Promo tab — failed both.
-export const canViewPromotions = (role: string | null | undefined) => can('promotionRead', role);
-export const canManagePromotions = (role: string | null | undefined) => can('promotionWrite', role);
+// A franchise owner has banners of their own depot: they see and write those, never the network's.
+export const canViewPromotions = (role: string | null | undefined) =>
+  can('promotionRead', role) || ownerCan('ownerDepot', role);
+export const canManagePromotions = (role: string | null | undefined) =>
+  can('promotionWrite', role) || ownerCan('ownerDepot', role);
 export const canViewVouchers = (role: string | null | undefined) => can('voucherRead', role);
 export const canManageVouchers = (role: string | null | undefined) => can('voucherWrite', role);
 /**
@@ -154,6 +157,9 @@ export const canWriteVoucher = (role: string | null | undefined, v: { depotId?: 
 /** Whether this author's new voucher must name a depot (they may not create a network one). */
 export const voucherNeedsDepot = (role: string | null | undefined) => isDepotScopedRole(role);
 export const canManageDepots = (role: string | null | undefined) => can('depotAdmin', role);
+/** /dashboard/products/manage: the network's catalogue, or for a franchise owner their own depot's products. */
+export const canManageProducts = (role: string | null | undefined) =>
+  (canManageDepots(role) && can('catalogWrite', role)) || ownerCan('ownerDepot', role);
 // Opening and closing a depot is a network decision (owner, 2026-10-15), apart from editing
 // the one you run. The server holds the same line: POST /depots and DELETE /depots/:id.
 export const canManageDepotLifecycle = (role: string | null | undefined) =>

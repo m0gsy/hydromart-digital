@@ -111,9 +111,10 @@ export function PromoSimulator({
   fixedDepotId?: string | null;
 }) {
   const { t } = useT();
-  const products = useProductList().data ?? [];
   const [open, setOpen] = useState(false);
   const [depotId, setDepotId] = useState('');
+  const effectiveDepot = fixedDepotId !== undefined ? fixedDepotId : depotId || null;
+  const products = useProductList(effectiveDepot).data ?? [];
   const [channel, setChannel] = useState<PromoRuleChannel>('APP');
   const [when, setWhen] = useState('');
   const [firstOrder, setFirstOrder] = useState(false);
@@ -124,7 +125,6 @@ export function PromoSimulator({
 
   const productById = new Map(products.map((p) => [p.id, p]));
   const ruleName = (id: string) => rules.find((r) => r.id === id)?.name ?? id;
-  const effectiveDepot = fixedDepotId !== undefined ? fixedDepotId : depotId || null;
 
   const setLine = (i: number, patch: Partial<SimLine>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));

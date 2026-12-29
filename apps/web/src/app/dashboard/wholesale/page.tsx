@@ -65,9 +65,9 @@ function TierForm({
   const catalog = useAsync<Product[]>(
     () =>
       fetchAllPages<Product>(({ page, limit }) =>
-        api.get(endpoints.products.browse({ page, limit })),
+        api.get(endpoints.products.browse({ page, limit, depotId })),
       ),
-    [],
+    [depotId],
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

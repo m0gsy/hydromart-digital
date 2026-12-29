@@ -17,9 +17,11 @@ import { formatAddress } from '@/lib/format';
 // badge when the network has no orders yet.
 export default function HqInvoiceTemplatePage() {
   const { t } = useT();
-  const tax = useAsync<TaxSettings>(() => api.get(endpoints.tax.get, true));
   const latest = useAsync<Page<Order>>(() => api.get(endpoints.orders.manage({ limit: 1 }), true));
   const previewOrder = latest.data?.items[0] ?? null;
+  // The settings the previewed order was sold under: a franchise depot may have its own.
+  const taxDepotId = previewOrder?.depotId ?? null;
+  const tax = useAsync<TaxSettings>(() => api.get(endpoints.tax.get(taxDepotId), true), [taxDepotId]);
   /*
    * CA-2-63: the LUNAS stamp was a hardcoded chip.
    *

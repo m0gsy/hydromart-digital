@@ -6,6 +6,7 @@ import {
   PromotionRepository,
   UpdatePromotionData,
 } from '../../src/application/ports/promotion.repository';
+import { PromotionNotFoundError } from '../../src/domain/errors';
 import { isPromotionLiveAt } from '../../src/domain/promotion';
 import { PromotionService } from '../../src/application/services/promotion.service';
 import type { AccountNameResolver } from '@hydromart/platform';
@@ -44,13 +45,15 @@ class InMemoryPromotionRepository implements PromotionRepository {
   async delete(id: string): Promise<void> {
     this.rows = this.rows.filter((r) => r.id !== id);
   }
-  async findAll(): Promise<PromotionRecord[]> {
-    return [...this.rows].sort(
+  async findAll(depotIds?: readonly string[]): Promise<PromotionRecord[]> {
+    return this.rows.filter((r) => !depotIds || (r.depotId && depotIds.includes(r.depotId))).sort(
       (a, b) => a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime(),
     );
   }
-  async findActive(now: Date): Promise<PromotionRecord[]> {
-    return (await this.findAll()).filter((r) => isPromotionLiveAt(r, now));
+  async findActive(now: Date, depotId?: string): Promise<PromotionRecord[]> {
+    return (await this.findAll()).filter(
+      (r) => isPromotionLiveAt(r, now) && (!r.depotId || r.depotId === depotId),
+    );
   }
 }
 
@@ -64,6 +67,7 @@ const base = (overrides: Partial<CreatePromotionData> = {}): CreatePromotionData
   sortOrder: 0,
   startsAt: null,
   endsAt: null,
+  depotId: null,
   ...overrides,
 });
 
@@ -99,6 +103,21 @@ describe('PromotionService date-window filter', () => {
     await service.update(created.id, { active: false }, created.updatedAt.toISOString());
     const active = await service.listActive(new Date('2026-07-12T00:00:00.000Z'));
     expect(active.map((p) => p.title)).not.toContain('Hidden');
+  });
+
+  // Owner, 2026-12-29: a franchise owner's own banner is seen by who shops at their depot.
+  it('shows the banner of one depot there and nowhere else, beside every depot’s', async () => {
+    await service.create(base({ title: 'Semua depot' }));
+    const own = await service.create(base({ title: 'Depot ini', depotId: 'd1' }));
+    const at = async (depotId?: string) =>
+      (await service.listActive(new Date('2026-07-12T00:00:00.000Z'), depotId)).map((p) => p.title).sort();
+    expect(await at('d1')).toEqual(['Depot ini', 'Semua depot']);
+    expect(await at('d2')).toEqual(['Semua depot']);
+    expect(await at()).toEqual(['Semua depot']);
+    expect((await service.listAll(['d1'])).map((p) => p.title)).toEqual(['Depot ini']);
+    // Its numbers belong to that depot as well.
+    await expect(service.analytics(own.id, new Date(), ['d2'])).rejects.toBeInstanceOf(PromotionNotFoundError);
+    await expect(service.analytics(own.id, new Date(), ['d1'])).resolves.toMatchObject({ title: 'Depot ini' });
   });
 
   it('excludes a promotion that has not started yet', async () => {

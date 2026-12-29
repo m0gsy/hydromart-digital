@@ -127,6 +127,8 @@ export interface OtpChallenge {
 
 export interface Product {
   id: string;
+  /** The depot whose own product it is. Null or absent = the network's, sold everywhere. */
+  depotId?: string | null;
   categoryId: string | null;
   name: string;
   sku: string;
@@ -171,6 +173,8 @@ export interface Category {
 /** A marketing banner shown on the customer Home (public /vouchers/promotions). */
 export interface Promotion {
   id: string;
+  /** The depot whose own banner it is. Null or absent = the network's. */
+  depotId?: string | null;
   title: string;
   subtitle: string | null;
   imageUrl: string | null;
@@ -687,6 +691,8 @@ export interface VoucherQuote {
 /** A redeemable reward in the points catalog (loyalty /rewards/catalog). */
 export interface RewardItem {
   id: string;
+  /** The depot that hands it out. Null or absent = the network's, collected at any depot. */
+  depotId?: string | null;
   name: string;
   unit: string;
   pointsCost: number;
@@ -2499,6 +2505,8 @@ export interface AuditEntry {
 }
 
 export interface TaxSettings {
+  /** Whose settings these are: a depot's own, or null or absent for the network's. */
+  depotId?: string | null;
   ppnPercent: number;
   priceIncludesTax: boolean;
   invoiceFormat: string;

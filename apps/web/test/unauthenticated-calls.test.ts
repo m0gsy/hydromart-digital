@@ -29,9 +29,7 @@ const PUBLIC_CALLS = new Set([
   'endpoints.orders.track(token)',
   'endpoints.products.categories',
   'endpoints.payments.methods',
-  'endpoints.promotions.list',
   'endpoints.referrals.rules',
-  'endpoints.rewards.catalog',
   'endpoints.subscriptions.discount(depotId)',
 ]);
 
@@ -47,6 +45,10 @@ const PUBLIC_PREFIXES = [
   'endpoints.products.browse(',
   'endpoints.products.get(',
   'endpoints.products.batch(',
+  // promo-service @Public GET promotions and loyalty-service @Public GET rewards/catalog: the
+  // network's, plus the named depot's own.
+  'endpoints.promotions.list(',
+  'endpoints.rewards.catalog(',
   'endpoints.recommendations.related(',
   'endpoints.recommendations.trending(',
 ];

@@ -22,6 +22,7 @@ import {
   NotACounterSaleError,
   OrderAlreadyVoidedError,
   PaymentReversalFailedError,
+  ProductUnavailableError,
   ResellerVoucherNotAllowedError,
   ShippingVoucherAtCounterError,
   VoidWindowClosedError,
@@ -206,7 +207,17 @@ describe('OrderService.walkInSale', () => {
    * printed a receipt for goods that were never on the counter.
    */
   describe('C8 · the same key with a different basket', () => {
-    it('still returns the same sale for a true retry', async () => {
+    // Owner, 2026-12-29: a franchise owner's own product is sold at their depot and nowhere else.
+  it('does not ring up a product only another depot sells', async () => {
+    const product = catalog.seed({ id: randomUUID(), basePrice: 5000 });
+    const sale = { depotId: DEPOT, lines: [{ productId: product.id, quantity: 1 }] };
+    catalog.soldOnlyAt.set(product.id, randomUUID());
+    await expect(service.walkInSale(operator, sale)).rejects.toBeInstanceOf(ProductUnavailableError);
+    catalog.soldOnlyAt.set(product.id, DEPOT);
+    await expect(service.walkInSale(operator, sale)).resolves.toMatchObject({ depotId: DEPOT });
+  });
+
+  it('still returns the same sale for a true retry', async () => {
       const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });
       const sale = { depotId: DEPOT, lines: [{ productId: product.id, quantity: 2 }] };
 

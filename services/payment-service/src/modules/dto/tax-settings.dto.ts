@@ -80,6 +80,12 @@ export class TaxSettingsDto {
   @ApiProperty() npwp!: string;
   @ApiProperty() address!: string;
   @ApiProperty({ nullable: true }) updatedAt!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: "The depot whose own settings these are; null = the network's, which a depot without its own uses.",
+  })
+  depotId!: string | null;
 
   static from(record: TaxSettingsRecord): TaxSettingsDto {
     return {
@@ -91,6 +97,7 @@ export class TaxSettingsDto {
       npwp: record.npwp,
       address: record.address,
       updatedAt: record.updatedAt ? record.updatedAt.toISOString() : null,
+      depotId: record.depotId,
     };
   }
 }

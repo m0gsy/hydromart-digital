@@ -24,6 +24,8 @@ function ProductsCatalog() {
   const params = useSearchParams();
   const { t } = useT();
   const { location } = useLocation();
+  // Where the shopper buys: a depot also sells products of its own.
+  const depotId = location?.depotId ?? null;
 
   // URL is the source of truth so searches/category filters are shareable and
   // deep-linkable (the Home hero + category tiles navigate here with params).
@@ -46,7 +48,7 @@ function ProductsCatalog() {
    * - `total` is remembered here rather than read off the last response, because a failed
    *   "load more" leaves `useAsync` holding the response before it.
    */
-  const sig = `${query}|${categoryId}`;
+  const sig = `${query}|${categoryId}|${depotId ?? ''}`;
   const [loaded, setLoaded] = useState<{ sig: string; byPage: Record<number, Product[]>; total: number }>({
     sig,
     byPage: {},
@@ -65,6 +67,8 @@ function ProductsCatalog() {
     setPage(1);
     setSearch(query);
   }, [query, categoryId]);
+  // Another depot is another list, so it starts from its first page too.
+  useEffect(() => setPage(1), [depotId]);
 
   const categories = useAsync<Category[]>(() => api.getCached<Category[]>(endpoints.products.categories), []);
   const activeCategory = useMemo(
@@ -99,6 +103,7 @@ function ProductsCatalog() {
           limit: LIMIT,
           search: query || undefined,
           categoryId: categoryId || undefined,
+          depotId,
         }),
       )
       .then((res) => {
@@ -110,7 +115,7 @@ function ProductsCatalog() {
         }));
         return res;
       });
-  }, [activePage, query, categoryId]);
+  }, [activePage, query, categoryId, depotId]);
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();

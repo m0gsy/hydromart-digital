@@ -734,9 +734,16 @@ describe('RewardPrismaRepository', () => {
     rewardItem.findMany.mockResolvedValue([itemRow]);
     expect(await repo.listActiveItems()).toEqual([itemRow]);
     expect(rewardItem.findMany).toHaveBeenCalledWith({
-      where: { active: true },
+      where: { active: true, depotId: null },
       orderBy: { pointsCost: 'asc' },
     });
+    await repo.listActiveItems('d1');
+    expect(rewardItem.findMany).toHaveBeenLastCalledWith({
+      where: { active: true, OR: [{ depotId: null }, { depotId: 'd1' }] },
+      orderBy: { pointsCost: 'asc' },
+    });
+    await repo.listAllItems(['d1']);
+    expect(rewardItem.findMany.mock.calls.at(-1)![0].where).toEqual({ depotId: { in: ['d1'] } });
   });
 
   it('finds an item by id, null on miss', async () => {

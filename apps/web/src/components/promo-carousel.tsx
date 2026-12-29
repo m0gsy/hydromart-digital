@@ -110,12 +110,13 @@ export function AmberCard({ promo }: { promo: Promotion }) {
   );
 }
 
-export function PromoCarousel() {
+/** The network's banners, plus the shopper's own depot's. */
+export function PromoCarousel({ depotId = null }: { depotId?: string | null }) {
   const { t } = useT();
   const { data, loading, error } = useAsync<Promotion[]>(
     // Audit F-13: home banners are reference data, not live state.
-    () => api.getCached<Promotion[]>(endpoints.promotions.list),
-    [],
+    () => api.getCached<Promotion[]>(endpoints.promotions.list(depotId)),
+    [depotId],
   );
 
   const first = data?.[0];

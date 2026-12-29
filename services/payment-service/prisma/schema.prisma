@@ -145,3 +145,20 @@ model TaxSettings {
 
   @@map("tax_settings")
 }
+
+/// A depot's own tax and invoice settings, for a franchise owner who is another company than the
+/// network's. A depot with no row here uses the one row of `tax_settings`.
+model DepotTaxSettings {
+  depotId          String   @id @db.Uuid
+  ppnPercent       Decimal  @db.Decimal(5, 2)
+  priceIncludesTax Boolean  @default(true)
+  taxRounding      String   @default("HALF_UP")
+  invoiceFormat    String
+  companyName      String
+  npwp             String
+  address          String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("depot_tax_settings")
+}

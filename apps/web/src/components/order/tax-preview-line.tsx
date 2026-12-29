@@ -19,14 +19,14 @@ interface TaxPreview {
  * and never changes it. It says nothing when there is no PPN or the read fails: a missing note is
  * not a reason to stop somebody paying.
  */
-export function TaxPreviewLine({ total }: { total: number }) {
+export function TaxPreviewLine({ total, depotId }: { total: number; depotId?: string | null }) {
   const { t } = useT();
   const preview = useAsync<TaxPreview | null>(
     () =>
       total > 0
-        ? api.get<TaxPreview>(endpoints.orders.taxPreview(total), true).catch(() => null)
+        ? api.get<TaxPreview>(endpoints.orders.taxPreview(total, depotId), true).catch(() => null)
         : Promise.resolve(null),
-    [total],
+    [total, depotId],
   );
   if (!preview.data || preview.data.amount <= 0) return null;
   return (

@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Tag as TagIcon } from '@phosphor-icons/react';
 
-import { CategorySelect, DepotSelect, ProductSelect, useProductList } from '@/components/catalog-select';
+import { CategorySelect, DepotSelect, ProductSelect } from '@/components/catalog-select';
 import { useConfirm } from '@/components/confirm';
 import { PromoFirstOrderField, PromoKindFields, PromoKindSelect, KIND_KEY } from '@/components/promo-rule-kind-fields';
 import { PromoSimulator, RuleFilterBar, RuleUsageLine, useRuleUsage } from '@/components/promo-rule-tools';
@@ -18,7 +18,7 @@ import { EMPTY_RULE_FILTER, duplicateRule, filterRules } from '@/lib/promo-rule-
 import { EMPTY_RULE_FORM, type RuleForm, isOrderLevelKind, ruleFormFrom, ruleFormToPayload, validateRuleForm } from '@/lib/promo-rule-form';
 import { canWritePromoRule, canWritePromoRules } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
-import type { Category, PromoRule, PromoRuleChannel } from '@/lib/types';
+import type { Category, Product, PromoRule, PromoRuleChannel } from '@/lib/types';
 
 /**
  * The promo-rule console — /hq/promo-rules and /dashboard/promo-rules are this one component.
@@ -69,6 +69,7 @@ function RuleEditor({
   // keeps its own. Head office chooses in the form.
   const fixedDepotId =
     scope.mode === 'depot' ? effectiveDepotIdFor(rule, scope.activeDepotId) : undefined;
+  const ruleDepotId = fixedDepotId !== undefined ? fixedDepotId : form.depotId || null;
 
   function toggleDay(day: number) {
     setForm((f) => ({
@@ -138,6 +139,7 @@ function RuleEditor({
           <>
             <Field label={T('fields.productId')}>
               <ProductSelect
+                depotId={ruleDepotId}
                 value={form.productId}
                 onChange={(v) => setForm((f) => ({ ...f, productId: v }))}
                 emptyLabel={T('fields.anyProduct')}
@@ -152,7 +154,7 @@ function RuleEditor({
             </Field>
           </>
         )}
-        <PromoKindFields form={form} setForm={setForm} />
+        <PromoKindFields form={form} setForm={setForm} depotId={ruleDepotId} />
         <PromoFirstOrderField form={form} setForm={setForm} />
         <Field label={T('fields.validFrom')}>
           <Input type="date" value={form.validFrom} onChange={set('validFrom')} />
@@ -248,7 +250,12 @@ export function PromoRulesAdmin({
     [],
   );
   // Names for the rows. A failed read only costs the names: the row falls back to the id.
-  const products = useProductList();
+  // Asked by id, because the rules on screen may name products only one depot sells.
+  const productIds = [...new Set((data ?? []).map((r) => r.productId).filter(Boolean))].slice(0, 200).join(',');
+  const products = useAsync<Product[]>(
+    () => (productIds ? api.getCached(endpoints.products.batch(productIds.split(','))) : Promise.resolve([])),
+    [productIds],
+  );
   const categories = useAsync<Category[]>(() => api.get<Category[]>(endpoints.products.categories), []);
   const productName = useMemo(() => new Map((products.data ?? []).map((p) => [p.id, p.name])), [products.data]);
   const categoryName = useMemo(

@@ -13,6 +13,8 @@ interface ProductResponse {
   sku: string;
   unit: string;
   active: boolean;
+  /** The one depot that sells it; null = every depot. */
+  depotId?: string | null;
 }
 
 /**
@@ -32,18 +34,19 @@ export class ProductCatalogHttpAdapter implements ProductCatalogPort {
 
   constructor(private readonly config: DepotConfigService) {}
 
-  async find(productId: string): Promise<CatalogLookup> {
-    return this.lookup(productId, `/api/v1/products/${productId}`, (body) =>
-      this.toProduct(body as ProductResponse),
-    );
+  async find(productId: string, depotId: string): Promise<CatalogLookup> {
+    return this.lookup(productId, `/api/v1/products/${productId}`, (body) => {
+      const product = body as ProductResponse;
+      return product.depotId && product.depotId !== depotId ? null : this.toProduct(product);
+    });
   }
 
-  async findBySku(sku: string): Promise<CatalogLookup> {
+  async findBySku(sku: string, depotId: string): Promise<CatalogLookup> {
     // The catalog has no by-SKU route; search is the closest thing, and it matches on name
     // as well. So the SKU is re-checked here — "AIR-19" must not import as "AIR-19L".
     return this.lookup(
       sku,
-      `/api/v1/products?search=${encodeURIComponent(sku)}&limit=20`,
+      `/api/v1/products?search=${encodeURIComponent(sku)}&limit=20&depotId=${depotId}`,
       (body) => {
         const hit = ((body as { items?: ProductResponse[] }).items ?? []).find(
           (p) => p.sku.toLowerCase() === sku.trim().toLowerCase(),

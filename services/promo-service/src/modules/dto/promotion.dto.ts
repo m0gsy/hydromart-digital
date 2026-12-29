@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsISO8601,
@@ -8,6 +8,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   Max,
@@ -70,9 +71,18 @@ export class CreatePromotionDto {
   @IsOptional()
   @IsDateString()
   endsAt?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'The one depot whose customers see it; omit for every depot. A franchise owner must name theirs.',
+  })
+  @IsOptional()
+  @IsUUID()
+  depotId?: string;
 }
 
-export class UpdatePromotionDto extends PartialType(CreatePromotionDto) {
+/** Whose banner it is, is fixed when it is made. */
+export class UpdatePromotionDto extends PartialType(OmitType(CreatePromotionDto, ['depotId'] as const)) {
   @ApiPropertyOptional({
     format: 'date-time',
     description:

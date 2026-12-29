@@ -55,7 +55,16 @@ export function PromoKindSelect({ form, setForm }: { form: RuleForm; setForm: Se
   );
 }
 
-export function PromoKindFields({ form, setForm }: { form: RuleForm; setForm: SetForm }) {
+export function PromoKindFields({
+  form,
+  setForm,
+  depotId,
+}: {
+  form: RuleForm;
+  setForm: SetForm;
+  /** The depot the rule is for: a gift may be a product of its own. */
+  depotId?: string | null;
+}) {
   const { t } = useT();
   const label = (key: string) => t(`hq.promoRules.fields.${key}`);
   const set = (k: keyof RuleForm) => (e: { target: { value: string } }) =>
@@ -85,6 +94,7 @@ export function PromoKindFields({ form, setForm }: { form: RuleForm; setForm: Se
           {number('getQty', 'giftQty')}
           <Field label={label('giftProductId')} hint={label('giftProductHint')}>
             <ProductSelect
+              depotId={depotId}
               value={form.giftProductId}
               onChange={(v) => setForm((f) => ({ ...f, giftProductId: v }))}
               emptyLabel={label('pickGiftProduct')}

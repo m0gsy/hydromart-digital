@@ -29,11 +29,13 @@ export const shop = {
     toCart: 'Ke keranjang →',
     subscribe: 'Jadikan langganan',
     addError: 'Gagal menambah ke keranjang.',
+    notSoldHere: 'Produk ini hanya dijual di depot lain, bukan di depot yang melayani lokasimu.',
     related: 'Sering dibeli bersama',
     viewImage: 'Lihat foto {n}',
   },
   card: {
     addAria: 'Tambah {name} ke keranjang',
+    notSoldHere: 'Tidak dijual di depotmu',
   },
   empty: {
     searchTitle: 'Tidak ada hasil untuk “{query}”',

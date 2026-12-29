@@ -75,6 +75,14 @@ export class CreateRewardItemDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'The one depot that gives it; omit for any depot. A franchise owner must name theirs.',
+  })
+  @IsOptional()
+  @IsUUID()
+  depotId?: string;
 }
 
 /** Every field optional — the same route retires an item (`active: false`) or restocks it. */
@@ -145,6 +153,8 @@ export class RewardItemDto {
   stock!: number | null;
   @ApiProperty({ description: 'False once retired — hidden from the customer catalogue.' })
   active!: boolean;
+  @ApiProperty({ nullable: true, type: String, description: 'The one depot that gives it; null = any depot.' })
+  depotId!: string | null;
   @ApiProperty({
     format: 'date-time',
     description:
@@ -161,6 +171,7 @@ export class RewardItemDto {
       pointsCost: item.pointsCost,
       imageUrl: item.imageUrl,
       stock: item.stock,
+      depotId: item.depotId,
       active: item.active,
       // The mapper listed every field but this one, so the reward form read `undefined`, sent no stamp
       // and the server — which refuses a save with no stamp — answered 409 on every edit.

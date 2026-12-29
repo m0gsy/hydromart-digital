@@ -1,5 +1,14 @@
 // English — mirrors the shape of id/dashC.ts (the source of truth for keys).
 export const dashC = {
+  // Rows one depot owns (a franchise owner's products, banners, rewards, tax).
+  ownDepot: {
+    badge: 'Only at {depot}',
+    badgeUnknown: 'One depot only',
+    bannerSubtitle: 'Images on the app home for the customers this depot serves. Display only: discounts are set in Automatic promos and Voucher codes.',
+    taxFollowsNetwork: 'This depot has no tax settings of its own yet, so it uses head office\'s. Fill in and save to use your own.',
+    taxGateTitle: 'Limited access',
+    taxGateBody: 'A depot\'s tax is set by its franchise owner. The network\'s tax is in the head office console.',
+  },
   productsManage: {
     formInvalid: 'Fill in a valid name, SKU, unit, and base price.',
     saveError: 'Could not save the product.',
@@ -36,13 +45,16 @@ export const dashC = {
     inactive: 'Inactive',
     edit: 'Edit',
     deactivate: 'Deactivate',
+    activate: 'Reactivate',
     heading: 'Products',
     countLine: '{n} products · {active} active',
     info: 'The base price is the reference; dynamic pricing & wholesale rules adjust on top of it.',
     emptyTitle: 'No products yet',
     emptyBody: 'This depot’s catalog is still empty.',
+    ownInfo: 'Products here are sold at this depot only. Add them on the Stock page too, so they show at the till. Head office products stay on sale; their prices are set on the Pricing page.',
+    ownEmpty: 'This depot has no products of its own yet. Head office products stay on sale as usual.',
     gateTitle: 'Depot managers only',
-    gateBody: 'Product & base-price management is for depot managers only.',
+    gateBody: 'Product & base-price management is for depot managers and franchise owners.',
   },
   profile: {
     role: 'Depot manager',

@@ -102,9 +102,9 @@ function RuleEditor({
   const catalog = useAsync<Product[]>(
     () =>
       fetchAllPages<Product>(({ page, limit }) =>
-        api.get(endpoints.products.browse({ page, limit })),
+        api.get(endpoints.products.browse({ page, limit, depotId })),
       ),
-    [],
+    [depotId],
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -385,7 +385,7 @@ function EffectivePreview({ depotId }: { depotId: string }) {
       // K3.5: every page, not the first hundred. See lib/fetch-all-pages.ts — a
       // truncated catalogue is a wrong screen that looks right.
       fetchAllPages<Product>(({ page, limit }) =>
-        api.get(endpoints.products.browse({ page, limit })),
+        api.get(endpoints.products.browse({ page, limit, depotId })),
       ),
     [depotId],
   );

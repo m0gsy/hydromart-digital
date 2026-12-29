@@ -22,6 +22,8 @@ export interface BrowseInput {
   limit?: number;
   categoryId?: string;
   search?: string;
+  /** The depot the customer buys from. */
+  depotId?: string;
 }
 
 /** Product catalog: public browse (active-only) + admin CRUD. Delete = soft. */
@@ -41,7 +43,15 @@ export class ProductService {
 
   private readonly logger = new Logger(ProductService.name);
 
-  async browse(input: BrowseInput, activeOnly: boolean): Promise<Page<ProductRecord>> {
+  /**
+   * The shop's list (`activeOnly`) is what can be bought at `input.depotId`; without a depot, the network's
+   * products, which every depot sells. The console's list is every product, or only the own ones of `depotIds`.
+   */
+  async browse(
+    input: BrowseInput,
+    activeOnly: boolean,
+    depotIds?: readonly string[],
+  ): Promise<Page<ProductRecord>> {
     const page = Math.max(1, input.page ?? 1);
     const limit = Math.min(ProductService.MAX_LIMIT, Math.max(1, input.limit ?? 20));
     const { items, total } = await this.products.search({
@@ -50,6 +60,7 @@ export class ProductService {
       categoryId: input.categoryId,
       search: input.search?.trim() || undefined,
       activeOnly,
+      ...(activeOnly ? { soldAt: input.depotId ?? null } : { depotIds }),
     });
     return buildPage(items, total, page, limit);
   }

@@ -14,7 +14,7 @@ describe('a reward item carries the version an edit starts from', () => {
   // listed every field except `updatedAt`, so the form sent nothing and every reward edit was a 409.
   it('exposes updatedAt as an ISO string', () => {
     const at = new Date('2026-09-26T06:00:00.000Z');
-    const dto = RewardItemDto.from({ id: 'r', name: 'V', unit: 'x', pointsCost: 5, imageUrl: null, stock: null, active: true, updatedAt: at });
+    const dto = RewardItemDto.from({ id: 'r', name: 'V', unit: 'x', pointsCost: 5, imageUrl: null, stock: null, active: true, depotId: null, updatedAt: at });
     expect(dto.updatedAt).toBe('2026-09-26T06:00:00.000Z');
   });
 });
@@ -22,9 +22,9 @@ describe('a reward item carries the version an edit starts from', () => {
 describe('the freshness stamp does not reach the patch', () => {
   it('reward item', async () => {
     const item = { id: 'r', name: 'Voucher', unit: 'x', pointsCost: 500, imageUrl: null, stock: null, active: true, createdAt: new Date(), updatedAt: new Date() };
-    const rewards = { updateItem: jest.fn().mockResolvedValue(item) };
+    const rewards = { getItem: jest.fn().mockResolvedValue(item), updateItem: jest.fn().mockResolvedValue(item) };
     const dto = plainToInstance(UpdateRewardItemDto, { pointsCost: 600, seenUpdatedAt: '2026-09-26T06:00:00.000Z' });
-    await new RewardController(rewards as never).updateItem('22222222-2222-4222-8222-222222222222', dto);
+    await new RewardController(rewards as never).updateItem('22222222-2222-4222-8222-222222222222', dto, { sub: 'm', role: 'MARKETING' } as never);
     const [, patch, seen] = rewards.updateItem.mock.calls[0];
     expect(seen).toBe('2026-09-26T06:00:00.000Z');
     expect(patch).not.toHaveProperty('seenUpdatedAt');

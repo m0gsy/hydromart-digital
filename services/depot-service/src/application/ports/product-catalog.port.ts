@@ -22,12 +22,15 @@ export type CatalogLookup =
   { status: 'found'; product: CatalogProduct } | { status: 'missing' } | { status: 'unavailable' };
 
 export interface ProductCatalogPort {
-  /** Resolve one product by id. Never throws — transport failure is `unavailable`. */
-  find(productId: string): Promise<CatalogLookup>;
+  /**
+   * Resolve one product by id. Never throws — transport failure is `unavailable`. A product that only
+   * another depot sells (a franchise owner's own) is `missing` here: this depot has nothing to stock.
+   */
+  find(productId: string, depotId: string): Promise<CatalogLookup>;
   /**
    * Resolve one product by its SKU, so an import file can identify a product by the code
    * printed on the shelf instead of a UUID nobody can type. Exact match only: a catalog
    * search that merely *contains* the code is not the product the operator meant.
    */
-  findBySku(sku: string): Promise<CatalogLookup>;
+  findBySku(sku: string, depotId: string): Promise<CatalogLookup>;
 }

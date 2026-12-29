@@ -18,6 +18,30 @@ describe('endpoints', () => {
     );
   });
 
+  // Owner decision 2026-12-29: a franchise depot has products, banners, rewards and tax of its own.
+  it('names the depot whose own rows are wanted, and nothing when there is none', () => {
+    expect(endpoints.products.browse({ page: 1, depotId: 'd 1' })).toBe(
+      '/products/api/v1/products?page=1&depotId=d+1',
+    );
+    expect(endpoints.products.browse({ page: 1, depotId: null })).toBe('/products/api/v1/products?page=1');
+    for (const [build, path] of [
+      [endpoints.promotions.list, '/vouchers/api/v1/promotions'],
+      [endpoints.promotions.manage, '/vouchers/api/v1/promotions/admin'],
+      [endpoints.rewards.catalog, '/loyalty/api/v1/rewards/catalog'],
+      [endpoints.rewards.items, '/loyalty/api/v1/rewards/items'],
+      [endpoints.tax.get, '/payments/api/v1/tax-settings'],
+      [endpoints.tax.update, '/payments/api/v1/tax-settings'],
+    ] as const) {
+      expect(build()).toBe(path);
+      expect(build(null)).toBe(path);
+      expect(build('d 1')).toBe(`${path}?depotId=d%201`);
+    }
+    expect(endpoints.orders.taxPreview(25000)).toBe('/orders/api/v1/orders/tax-preview?total=25000');
+    expect(endpoints.orders.taxPreview(25000, 'd1')).toBe(
+      '/orders/api/v1/orders/tax-preview?total=25000&depotId=d1',
+    );
+  });
+
   it('opens a depot stock line on the depot-scoped path', () => {
     expect(endpoints.inventory.create('d1')).toBe('/depots/api/v1/depots/d1/inventory');
   });

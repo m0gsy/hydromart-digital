@@ -348,6 +348,9 @@ describe('PromotionPrismaRepository', () => {
     model.findMany.mockResolvedValue([row]);
     expect(await repo.findAll()).toEqual([row]);
     expect(model.findMany).toHaveBeenCalledWith({ orderBy: ORDER_BY });
+    // A franchise owner's list: the banners of their own depots, and no other.
+    await repo.findAll(['d1']);
+    expect(model.findMany).toHaveBeenLastCalledWith({ where: { depotId: { in: ['d1'] } }, orderBy: ORDER_BY });
   });
 
   it('findActive applies the live-at filter', async () => {
@@ -357,6 +360,7 @@ describe('PromotionPrismaRepository', () => {
     expect(model.findMany).toHaveBeenCalledWith({
       where: {
         active: true,
+        depotId: null,
         AND: [
           { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
           { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
@@ -364,6 +368,11 @@ describe('PromotionPrismaRepository', () => {
       },
       orderBy: ORDER_BY,
     });
+    // With a depot named, its own banners join every depot's.
+    await repo.findActive(now, 'd1');
+    const { where } = model.findMany.mock.calls.at(-1)![0];
+    expect(where).toMatchObject({ active: true, OR: [{ depotId: null }, { depotId: 'd1' }] });
+    expect(where.AND).toHaveLength(2);
   });
 });
 

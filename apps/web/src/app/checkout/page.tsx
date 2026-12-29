@@ -1919,7 +1919,7 @@ function CheckoutInner() {
         <span>{t('order.checkout.total')}</span>
         <Money amount={displayedTotal} />
       </div>
-      <TaxPreviewLine total={displayedTotal} />
+      <TaxPreviewLine total={displayedTotal} depotId={depot?.id ?? null} />
       {pickupMode && (
         <p className="text-xs leading-relaxed text-muted">
           {t('pickup.checkout.holdNote', { hours: delivery.pickupHoldHours ?? 24 })}

@@ -164,7 +164,7 @@ export class SubscriptionService {
     // — no customer to ask, no depot picker, no session — so an address with no map pin, or
     // one no depot serves, becomes a subscription that fails every run and is then paused.
     const serving = await this.assertDeliverable(input.address);
-    const product = await this.catalog.getProduct(input.productId);
+    const product = await this.catalog.getProduct(input.productId, serving.id);
     if (!product || !product.active) {
       throw new ProductUnavailableError(input.productId);
     }

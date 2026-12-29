@@ -16,6 +16,7 @@ import { currentPath, setPendingAdd } from '@/lib/pending-add';
 import { useAuth } from '@/lib/auth-context';
 import { useCart } from '@/lib/cart-context';
 import { useT } from '@/lib/locale-context';
+import { soldAt } from '@/lib/depot-price';
 import { memberPrice } from '@/lib/member';
 import type { Cart, Product } from '@/lib/types';
 
@@ -133,14 +134,18 @@ export function ProductCard({
               />
             )}
           </div>
-          <button
-            onClick={addToCart}
-            disabled={adding}
-            aria-label={t('shop.card.addAria', { name: product.name })}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-on-brand transition-[background,transform] hover:scale-[1.06] hover:bg-brand-700 disabled:opacity-50"
-          >
-            {added ? <Check size={18} weight="bold" /> : <Plus size={18} weight="bold" />}
-          </button>
+          {soldAt(product, cartDepotId()) ? (
+            <button
+              onClick={addToCart}
+              disabled={adding}
+              aria-label={t('shop.card.addAria', { name: product.name })}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-on-brand transition-[background,transform] hover:scale-[1.06] hover:bg-brand-700 disabled:opacity-50"
+            >
+              {added ? <Check size={18} weight="bold" /> : <Plus size={18} weight="bold" />}
+            </button>
+          ) : (
+            <span className="text-xs font-semibold text-muted">{t('shop.card.notSoldHere')}</span>
+          )}
         </div>
       </div>
     </Link>

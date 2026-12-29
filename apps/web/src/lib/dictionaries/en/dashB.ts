@@ -86,6 +86,7 @@ export const dashB = {
     memberCount: '{n} members',
     rangeMid: '{from}–{to} pts',
     rangeTop: '{from}+ pts',
+    ownRewardsHint: 'Rewards here can only be redeemed and collected at this depot. Head office rewards still apply too.',
     gateTitle: 'Depot managers only',
     gateBody: 'Loyalty & points is for depot managers and franchise owners only.',
   },

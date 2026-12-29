@@ -57,6 +57,21 @@ describe('RewardService', () => {
     expect(await service.listCatalog()).toHaveLength(2 - 1);
   });
 
+  // Owner, 2026-12-29: a franchise owner's own reward is offered, and handed over, at their depot only.
+  it('offers and redeems the reward of one depot there and nowhere else', async () => {
+    await seedBalance(500);
+    rewardRepo.seedItem({ id: 'net', pointsCost: 100 });
+    rewardRepo.seedItem({ id: 'own', pointsCost: 100, depotId: DEPOT });
+    const ids = async (depotId?: string) => (await service.listCatalog(depotId)).map((i) => i.id);
+    expect(await ids(DEPOT)).toEqual(['net', 'own']);
+    expect(await ids(OTHER_DEPOT)).toEqual(['net']);
+    expect(await ids()).toEqual(['net']);
+    expect((await service.listAll([DEPOT])).map((i) => i.id)).toEqual(['own']);
+
+    await expect(service.redeem(CUSTOMER, 'own', 'k-1', OTHER_DEPOT)).rejects.toBeInstanceOf(RewardItemNotFoundError);
+    await expect(service.redeem(CUSTOMER, 'own', 'k-2', DEPOT)).resolves.toMatchObject({ pointsBalance: 400 });
+  });
+
   it("lists the caller's own redemptions with the reward label, newest first", async () => {
     await seedBalance(3000);
     rewardRepo.seedItem({ id: 'gal', pointsCost: 800, name: 'Galon' });
@@ -196,6 +211,7 @@ describe('RewardService', () => {
         imageUrl: null,
         stock: 10,
         active: true,
+        depotId: null,
       });
       expect(created.id).toBeDefined();
       expect(await service.listCatalog()).toHaveLength(1);
@@ -209,6 +225,7 @@ describe('RewardService', () => {
         imageUrl: null,
         stock: null,
         active: true,
+        depotId: null,
       });
       // CA-2-53: a save says which version it started from.
       const updated = await service.updateItem(
@@ -232,6 +249,7 @@ describe('RewardService', () => {
         imageUrl: null,
         stock: null,
         active: true,
+        depotId: null,
       });
       await service.updateItem(created.id, { pointsCost: 400 }, created.updatedAt.toISOString());
 

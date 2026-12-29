@@ -3,6 +3,7 @@
 import { Coins, Crown, Gift, Lock, Medal, Sparkle } from '@phosphor-icons/react';
 
 import { RequireAuth } from '@/components/require-auth';
+import { RewardCatalogueCard } from '@/components/reward-catalogue-card';
 import { Card, CenterState, Chip, LoadError, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
@@ -10,7 +11,7 @@ import { useAuth } from '@/lib/auth-context';
 import { tierLabel } from '@/lib/code-labels';
 import { useDepot } from '@/lib/depot-context';
 import { useT } from '@/lib/locale-context';
-import { canViewManagedDepot } from '@/lib/roles';
+import { canViewManagedDepot, ownerCan } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { fetchSettingsSchema, type SettingsSchema } from '@/lib/settings';
 import type { DepotLoyaltySummary, TierBenefit } from '@/lib/types';
@@ -44,6 +45,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 function LoyaltyBody() {
   const { t } = useT();
   const { scopedId, selected, depots } = useDepot();
+  const ownRewards = ownerCan('ownerDepot', useAuth().customer?.role);
   // The earning rules on the card below, from the same schema endpoint the settings editor edits.
   const cfg = useAsync<SettingsSchema>(() => fetchSettingsSchema('/loyalty/api/v1', scopedId ?? null), [scopedId]);
   const numOf = (key: string): number | null => {
@@ -173,6 +175,9 @@ function LoyaltyBody() {
           </div>
         )}
       </div>
+
+      {/* The rewards this depot hands out itself: its franchise owner's. The network's are /hq/loyalty. */}
+      {ownRewards && scopedId && <RewardCatalogueCard key={scopedId} depotId={scopedId} />}
     </div>
   );
 }

@@ -51,6 +51,23 @@ describe('CartService', () => {
     );
   });
 
+  // Owner, 2026-12-29: a franchise owner's own product is sold at their depot and nowhere else.
+  it('takes a product of one depot into the cart there only, and names it as gone at another', async () => {
+    const [here, elsewhere] = [randomUUID(), randomUUID()];
+    const p = catalog.seed({ id: randomUUID(), name: 'Es batu' });
+    catalog.soldOnlyAt.set(p.id, here);
+    for (const depot of [elsewhere, null]) {
+      await expect(service.setItem(customer, p.id, 1, false, depot)).rejects.toBeInstanceOf(ProductUnavailableError);
+    }
+    expect((await service.setItem(customer, p.id, 1, false, here)).items).toHaveLength(1);
+    // The customer then moves to another depot: not billed, and told which.
+    const moved = await service.view(customer, elsewhere);
+    expect(moved.items).toHaveLength(0);
+    expect(moved.removed).toEqual([{ productId: p.id, productName: 'Es batu', quantity: 1 }]);
+    expect((await service.shelfPrices(elsewhere, [p.id])).prices).toEqual([]);
+    expect((await service.shelfPrices(here, [p.id])).prices).toHaveLength(1);
+  });
+
   /*
    * CA-3-23. Dropping the line from the priced basket is right — it cannot be sold, so it
    * must not be billed. What was wrong is that it was dropped SILENTLY: the row vanished

@@ -52,6 +52,8 @@ model Product {
   /// customer gallery renders [imageUrl, ...images].
   images      String[] @default([])
   active      Boolean  @default(true)
+  /// The one depot that sells it, for a franchise owner's own product. Null = the network's catalogue.
+  depotId     String?  @db.Uuid
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

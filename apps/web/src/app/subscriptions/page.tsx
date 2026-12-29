@@ -45,14 +45,6 @@ function Panel() {
   const { toast } = useToast();
   const copy = locale === 'en' ? subEN : subID;
 
-  // EVERY product, not the first 50 (owner decision 2026-11-19): the product page offers
-  // "Jadikan langganan" on all of them, and a customer opening this from the menu could not
-  // reach the 51st at all.
-  const products = useAsync<Product[]>(() =>
-    fetchAllPages<Product>(({ page, limit }) =>
-      api.get<Paged<Product>>(endpoints.products.browse({ page, limit })),
-    ),
-  );
   const addresses = useAsync<Address[]>(() => api.get(endpoints.addresses.list, true));
   const subs = useAsync<Subscription[]>(() => api.get(endpoints.subscriptions.list, true));
   const primaryAddress = useMemo(
@@ -107,6 +99,16 @@ function Panel() {
   const nearbyRows = nearby.error ? null : nearby.data;
   const serving = servingDepot(nearbyRows);
   const depotId = serving?.id ?? null;
+  // EVERY product, not the first 50 (owner decision 2026-11-19): the product page offers
+  // "Jadikan langganan" on all of them, and a customer opening this from the menu could not
+  // reach the 51st at all. A depot also sells products of its own, so it is that depot's list.
+  const products = useAsync<Product[]>(
+    () =>
+      fetchAllPages<Product>(({ page, limit }) =>
+        api.get<Paged<Product>>(endpoints.products.browse({ page, limit, depotId })),
+      ),
+    [depotId],
+  );
   // Pinned, looked up, and nobody serves it: the server refuses such a plan (2026-11-20), so
   // say it here instead of after the customer pressed the button.
   const outOfArea =
@@ -130,6 +132,12 @@ function Panel() {
     preselected.current = true;
     setProductId((current) => current || wanted);
   }, [wanted, products.data]);
+  // Another address can mean another depot, which may not sell what was picked for the first.
+  useEffect(() => {
+    if (!products.data) return;
+    const listed = products.data;
+    setProductId((current) => (listed.some((p) => p.id === current) ? current : ''));
+  }, [products.data]);
   const [quantity, setQuantity] = useState(2);
   const [frequency, setFrequency] = useState<SubscriptionFrequency>('WEEKLY');
   const [firstDate, setFirstDate] = useState(dateInDaysWib(1));

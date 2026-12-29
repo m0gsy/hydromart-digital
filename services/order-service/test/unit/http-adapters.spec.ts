@@ -1100,7 +1100,7 @@ describe('NotificationHttpAdapter', () => {
 describe('ProductCatalogHttpAdapter', () => {
   it('returns null on 404', async () => {
     fetchMock.mockResolvedValue(res({ ok: false, status: 404 }));
-    expect(await new ProductCatalogHttpAdapter(makeConfig()).getProduct('p1')).toBeNull();
+    expect(await new ProductCatalogHttpAdapter(makeConfig()).getProduct('p1', 'd1')).toBeNull();
   });
   it('maps product on happy path', async () => {
     fetchMock.mockResolvedValue(
@@ -1115,12 +1115,12 @@ describe('ProductCatalogHttpAdapter', () => {
         },
       }),
     );
-    const p = await new ProductCatalogHttpAdapter(makeConfig()).getProduct('p1');
+    const p = await new ProductCatalogHttpAdapter(makeConfig()).getProduct('p1', 'd1');
     expect(p).toMatchObject({ id: 'p1', basePrice: 20000 });
   });
   it('throws (not fail-open) on non-404 error', async () => {
     fetchMock.mockResolvedValue(res({ ok: false, status: 500 }));
-    await expect(new ProductCatalogHttpAdapter(makeConfig()).getProduct('p1')).rejects.toThrow();
+    await expect(new ProductCatalogHttpAdapter(makeConfig()).getProduct('p1', 'd1')).rejects.toThrow();
   });
   it('listActive: the first page of the public catalog, active rows only', async () => {
     fetchMock.mockResolvedValue(
@@ -1133,15 +1133,17 @@ describe('ProductCatalogHttpAdapter', () => {
         },
       }),
     );
-    const list = await new ProductCatalogHttpAdapter(makeConfig()).listActive(10);
+    const list = await new ProductCatalogHttpAdapter(makeConfig()).listActive(10, 'd1');
     expect(list.map((p) => p.id)).toEqual(['p1']);
-    expect(fetchMock.mock.calls[0][0]).toBe('http://product:3003/api/v1/products?limit=10&page=1');
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'http://product:3003/api/v1/products?limit=10&page=1&depotId=d1',
+    );
     fetchMock.mockResolvedValue(res({ body: {} }));
-    expect(await new ProductCatalogHttpAdapter(makeConfig()).listActive(10)).toEqual([]);
+    expect(await new ProductCatalogHttpAdapter(makeConfig()).listActive(10, 'd1')).toEqual([]);
   });
   it('listActive: an unreadable catalog is CatalogUnavailableError', async () => {
     fetchMock.mockResolvedValue(res({ ok: false, status: 502 }));
-    await expect(new ProductCatalogHttpAdapter(makeConfig()).listActive(10)).rejects.toBeInstanceOf(CatalogUnavailableError);
+    await expect(new ProductCatalogHttpAdapter(makeConfig()).listActive(10, 'd1')).rejects.toBeInstanceOf(CatalogUnavailableError);
   });
 });
 

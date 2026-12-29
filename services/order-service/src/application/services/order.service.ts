@@ -1205,7 +1205,7 @@ export class OrderService {
     // FR-034: the PPN portion of what the customer pays. Prices shown to customers include PPN,
     // so this is carved OUT of the total, never added to it; a tax source that is missing or
     // down records nothing rather than blocking or repricing the order.
-    const { amount: taxAmount, percent: taxPercent } = await this.taxPreview(total);
+    const { amount: taxAmount, percent: taxPercent } = await this.taxPreview(total, depot.id);
     return { discount, deliveryFee, total, taxAmount, taxPercent, membershipUnavailable, voucherCode };
   }
 
@@ -1434,7 +1434,7 @@ export class OrderService {
             lines.map((l) => l.quantity),
           )
         : Promise.resolve({ prices: new Map<string, DepotPrice>(), unavailable: false }),
-      this.pricedAll(lines.map((l) => l.productId)),
+      this.pricedAll(lines.map((l) => l.productId), depotId),
     ]);
     const catalogFallback = !depotId ? 'NO_DEPOT' : lookup.unavailable ? 'DEPOT_UNREACHABLE' : null;
     return { ...priceLines(lines, productById, lookup.prices), catalogFallback };
@@ -2862,8 +2862,11 @@ export class OrderService {
    * include PPN, so this is carved OUT of the total, never added; no source, an unreadable rate
    * or a zero rate answers nothing rather than blocking or repricing anything.
    */
-  async taxPreview(total: number): Promise<{ amount: number; percent: number | null }> {
-    const tax = this.taxRate ? await this.taxRate.current() : null;
+  async taxPreview(
+    total: number,
+    depotId?: string,
+  ): Promise<{ amount: number; percent: number | null }> {
+    const tax = this.taxRate ? await this.taxRate.current(depotId) : null;
     const amount =
       tax && tax.percent > 0 && total > 0 ? computePpn(total, tax.percent, true, tax.rounding) : 0;
     return { amount, percent: amount > 0 && tax ? tax.percent : null };
@@ -4374,12 +4377,13 @@ export class OrderService {
     const order = await this.getForCustomer(customerId, orderId);
     const items = OrderService.collapsePromoFreeRows(order.items);
     for (const item of items) {
-      const product = await this.catalog.getProduct(item.productId);
+      const product = await this.catalog.getProduct(item.productId, order.depotId);
       if (product && product.active) {
         await this.cart.upsert(customerId, item.productId, item.quantity);
       }
     }
-    return this.cartService.view(customerId);
+    // As the depot sells it, or a product only that depot has would come back as gone.
+    return this.cartService.view(customerId, order.depotId);
   }
 
   /**
@@ -4529,11 +4533,11 @@ export class OrderService {
    * inactive product — the batch route omits those rather than failing the whole reply, so
    * the check lives here.
    */
-  private async pricedAll(productIds: string[]): Promise<Map<string, CatalogProduct>> {
+  private async pricedAll(productIds: string[], depotId: string): Promise<Map<string, CatalogProduct>> {
     const unique = [...new Set(productIds)];
     let found;
     try {
-      found = await this.catalog.getProducts(unique);
+      found = await this.catalog.getProducts(unique, depotId);
     } catch {
       throw new CatalogUnavailableError();
     }

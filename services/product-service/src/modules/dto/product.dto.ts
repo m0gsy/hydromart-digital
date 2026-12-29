@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsISO8601,
@@ -44,6 +44,14 @@ export class BrowseProductsQueryDto {
   @IsString()
   @MaxLength(100)
   search?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'The depot bought from: its own products are listed beside the network’s.',
+  })
+  @IsOptional()
+  @IsUUID()
+  depotId?: string;
 }
 
 export class CreateProductDto {
@@ -130,9 +138,18 @@ export class CreateProductDto {
   @IsString({ each: true })
   @MaxLength(500, { each: true })
   images?: string[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Sold at this depot only. Omit for the network’s catalogue; a franchise owner must name one of theirs.',
+  })
+  @IsOptional()
+  @IsUUID()
+  depotId?: string;
 }
 
-export class UpdateProductDto extends PartialType(CreateProductDto) {
+/** Not `depotId`: a product does not change hands. */
+export class UpdateProductDto extends PartialType(OmitType(CreateProductDto, ['depotId'] as const)) {
   @ApiPropertyOptional({
     format: 'date-time',
     description:

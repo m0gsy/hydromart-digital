@@ -15,6 +15,7 @@ interface ProductResponse {
   categoryId?: string | null;
   imageUrl?: string | null;
   active: boolean;
+  depotId?: string | null;
 }
 
 /**
@@ -42,7 +43,7 @@ export class ProductCatalogHttpAdapter implements ProductCatalogPort {
 
   constructor(private readonly config: OrderConfigService) {}
 
-  private toProduct(body: ProductResponse): CatalogProduct {
+  private toProduct(body: ProductResponse, depotId: string | null): CatalogProduct {
     return {
       id: body.id,
       name: body.name,
@@ -57,12 +58,15 @@ export class ProductCatalogHttpAdapter implements ProductCatalogPort {
       // `?? null` for the same reason as volumeMl: an older product-service omits it, and
       // undefined would reach the client as a missing key rather than "no photo".
       imageUrl: body.imageUrl ?? null,
-      active: body.active,
+      active: body.active && (!body.depotId || body.depotId === depotId),
     };
   }
 
   /** One call for a whole cart (audit S-7). Same fail-closed behaviour as getProduct. */
-  async getProducts(productIds: string[]): Promise<Map<string, CatalogProduct>> {
+  async getProducts(
+    productIds: string[],
+    depotId: string | null,
+  ): Promise<Map<string, CatalogProduct>> {
     if (productIds.length === 0) return new Map();
     const url = `${this.config.productServiceUrl}/api/v1/products/batch?ids=${productIds.join(',')}`;
     const controller = new AbortController();
@@ -76,7 +80,7 @@ export class ProductCatalogHttpAdapter implements ProductCatalogPort {
         throw new Error(`product-service responded ${res.status}`);
       }
       const body = (await res.json()) as ProductResponse[];
-      return new Map(body.map((row) => [row.id, this.toProduct(row)]));
+      return new Map(body.map((row) => [row.id, this.toProduct(row, depotId)]));
     } catch (error) {
       this.logger.error(
         `Failed to resolve ${productIds.length} product(s): ${(error as Error).message}`,
@@ -90,8 +94,8 @@ export class ProductCatalogHttpAdapter implements ProductCatalogPort {
   }
 
   /** The public browse list (active products only), first page. */
-  async listActive(limit: number): Promise<CatalogProduct[]> {
-    const url = `${this.config.productServiceUrl}/api/v1/products?limit=${limit}&page=1`;
+  async listActive(limit: number, depotId: string): Promise<CatalogProduct[]> {
+    const url = `${this.config.productServiceUrl}/api/v1/products?limit=${limit}&page=1&depotId=${depotId}`;
     try {
       const res = await fetch(url, {
         headers: { accept: 'application/json' },
@@ -99,14 +103,14 @@ export class ProductCatalogHttpAdapter implements ProductCatalogPort {
       });
       if (!res.ok) throw new Error(`product-service responded ${res.status}`);
       const body = (await res.json()) as { items?: ProductResponse[] };
-      return (body.items ?? []).filter((row) => row.active).map((row) => this.toProduct(row));
+      return (body.items ?? []).map((row) => this.toProduct(row, depotId)).filter((p) => p.active);
     } catch (error) {
       this.logger.error(`Failed to list active products: ${(error as Error).message}`);
       throw new CatalogUnavailableError();
     }
   }
 
-  async getProduct(productId: string): Promise<CatalogProduct | null> {
+  async getProduct(productId: string, depotId: string | null): Promise<CatalogProduct | null> {
     const url = `${this.config.productServiceUrl}/api/v1/products/${productId}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ProductCatalogHttpAdapter.TIMEOUT_MS);
@@ -121,7 +125,7 @@ export class ProductCatalogHttpAdapter implements ProductCatalogPort {
       if (!res.ok) {
         throw new Error(`product-service responded ${res.status}`);
       }
-      return this.toProduct((await res.json()) as ProductResponse);
+      return this.toProduct((await res.json()) as ProductResponse, depotId);
     } catch (error) {
       this.logger.error(`Failed to resolve product ${productId}: ${(error as Error).message}`);
       throw new CatalogUnavailableError();

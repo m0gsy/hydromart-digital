@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Image as ImageIcon } from '@phosphor-icons/react';
 
+import { DepotOnlyBadge } from '@/components/depot-only-badge';
 import { HqPageHeader } from '@/components/hq/page-header';
 import { useToast } from '@/components/toast';
 import { Badge, Button, Card, CenterState, ErrorState, Field, FormError, Input, Skeleton } from '@/components/ui';
@@ -187,7 +188,7 @@ export default function HqPromotionsPage() {
   const { toast } = useToast();
   const [editing, setEditing] = useState<Promotion | null | undefined>(undefined);
   const { data, error, loading, reload } = useAsync<Promotion[]>(
-    () => api.get<Promotion[]>(endpoints.promotions.manage, true),
+    () => api.get<Promotion[]>(endpoints.promotions.manage(), true),
     [],
   );
 
@@ -256,6 +257,7 @@ export default function HqPromotionsPage() {
                   <Badge tone={p.active ? 'success' : 'neutral'}>
                     {p.active ? t('hq.promotions.active') : t('hq.promotions.inactive')}
                   </Badge>
+                  <DepotOnlyBadge depotId={p.depotId} />
                 </span>
                 {p.subtitle && <span className="truncate text-sm text-muted">{p.subtitle}</span>}
               </div>

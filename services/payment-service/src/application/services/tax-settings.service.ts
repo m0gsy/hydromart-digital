@@ -32,9 +32,14 @@ const DEFAULTS: TaxSettingsRecord = {
   npwp: '',
   address: '',
   updatedAt: null,
+  depotId: null,
 };
 
-/** Tax & invoice settings (feature 19f), one active row; feeds the invoice preview (24d). */
+/**
+ * Tax & invoice settings (feature 19f); feeds the invoice preview (24d). The network has one row. A
+ * franchise owner who is another company may give a depot of theirs its own (owner, 2026-12-29); every
+ * other depot uses the network's.
+ */
 @Injectable()
 export class TaxSettingsService {
   constructor(
@@ -42,8 +47,10 @@ export class TaxSettingsService {
     private readonly repo: TaxSettingsRepository,
   ) {}
 
-  async get(): Promise<TaxSettingsRecord> {
-    return (await this.repo.get()) ?? DEFAULTS;
+  /** What applies at that depot. `depotId` on the answer says whose settings they are. */
+  async get(depotId: string | null = null): Promise<TaxSettingsRecord> {
+    const own = depotId ? await this.repo.get(depotId) : null;
+    return own ?? (await this.repo.get(null)) ?? DEFAULTS;
   }
 
   /**
@@ -63,13 +70,14 @@ export class TaxSettingsService {
   async update(
     input: Omit<TaxSettingsInput, 'taxRounding'> & { taxRounding?: TaxRounding },
     seenUpdatedAt?: string,
+    depotId: string | null = null,
   ): Promise<TaxSettingsRecord> {
-    const stored = await this.repo.get();
+    const stored = await this.repo.get(depotId);
     // CA-2-53: two finance admins on /hq/tax at once used to produce whichever of them
     // saved last, with the other's rate gone and neither of them told. The stored row's
     // own timestamp is the version; a caller who saw an older one is refused (409).
     assertFresh(stored?.updatedAt ?? null, seenUpdatedAt);
-    return this.repo.upsert({
+    return this.repo.upsert(depotId, {
       ...input,
       taxRounding: input.taxRounding ?? stored?.taxRounding ?? DEFAULT_TAX_ROUNDING,
     });

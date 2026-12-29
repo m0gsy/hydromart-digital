@@ -7,11 +7,15 @@
 // conflict in the same file. Splitting it by area changes no path and no call site:
 // `endpoints` is still one object, assembled in ./index.ts.
 
+import { depotQuery } from './depot-query';
+
 interface ProductQuery {
   page?: number;
   limit?: number;
   search?: string;
   categoryId?: string;
+  /** Browse: also what that depot sells of its own. browseAll: only that depot's own products. */
+  depotId?: string | null;
 }
 
 /** Shared by the public product browse and the admin one, which differ only in path. */
@@ -21,6 +25,7 @@ function productQuery(q: ProductQuery): string {
   if (q.limit) p.set('limit', String(q.limit));
   if (q.search) p.set('search', q.search);
   if (q.categoryId) p.set('categoryId', q.categoryId);
+  if (q.depotId) p.set('depotId', q.depotId);
   const qs = p.toString();
   return qs ? `?${qs}` : '';
 }
@@ -53,9 +58,8 @@ function voucherListQuery(page: number, limit: number, filter: VoucherListFilter
   return `?${p.toString()}`;
 }
 
-/** `?depotId=` when there is one to send, and nothing at all when there is not. */
 function withDepot(path: string, depotId?: string | null): string {
-  return depotId ? `${path}?depotId=${encodeURIComponent(depotId)}` : path;
+  return `${path}${depotQuery(depotId)}`;
 }
 
 export const shop = {
@@ -152,7 +156,11 @@ export const shop = {
     reschedule: (id: string) => `/orders/api/v1/orders/${id}/reschedule`,
     changeAddress: (id: string) => `/orders/api/v1/orders/${id}/address`,
     // FR-034: the PPN already inside a total, by the same function checkout records.
-    taxPreview: (total: number) => `/orders/api/v1/orders/tax-preview?total=${encodeURIComponent(total)}`,
+    // The depot, because a franchise depot may sell under its own tax settings.
+    taxPreview: (total: number, depotId?: string | null) =>
+      `/orders/api/v1/orders/tax-preview?total=${encodeURIComponent(total)}${
+        depotId ? `&depotId=${encodeURIComponent(depotId)}` : ''
+      }`,
     repeat: (id: string) => `/orders/api/v1/orders/${id}/repeat`,
     // GET → existing review (null if unrated), POST → submit (spec 7c).
     review: (id: string) => `/orders/api/v1/orders/${id}/review`,
@@ -228,10 +236,11 @@ export const shop = {
   },
 
   promotions: {
-    // Public active-banner feed (active + within date window, sorted) → Promotion[].
-    list: '/vouchers/api/v1/promotions',
-    // Admin authoring (marketing/head-office). Admin list includes inactive.
-    manage: '/vouchers/api/v1/promotions/admin',
+    // Public active-banner feed (active + within date window, sorted) → Promotion[]: the
+    // network's, plus the given depot's own.
+    list: (depotId?: string | null) => `/vouchers/api/v1/promotions${depotQuery(depotId)}`,
+    // Admin authoring (marketing/head-office, or a depot's owner for that depot). Includes inactive.
+    manage: (depotId?: string | null) => `/vouchers/api/v1/promotions/admin${depotQuery(depotId)}`,
     create: '/vouchers/api/v1/promotions',
     // PATCH to edit, DELETE to remove.
     detail: (id: string) => `/vouchers/api/v1/promotions/${id}`,
@@ -290,12 +299,14 @@ export const shop = {
   },
 
   rewards: {
-    catalog: '/loyalty/api/v1/rewards/catalog',
+    // The network's rewards, plus the given depot's own.
+    catalog: (depotId?: string | null) => `/loyalty/api/v1/rewards/catalog${depotQuery(depotId)}`,
     // PAR-04: the CATALOGUE MANAGEMENT trio. All three were built (design 15c) and reachable
     // from no screen, so the reward table could only be edited with SQL — which is what the
     // controller's own comment says it was there to end. `items` differs from `catalog`: it
     // returns retired rows too, because restoring one is the other half of retiring it.
-    items: '/loyalty/api/v1/rewards/items',
+    items: (depotId?: string | null) => `/loyalty/api/v1/rewards/items${depotQuery(depotId)}`,
+    createItem: '/loyalty/api/v1/rewards/items',
     updateItem: (id: string) => `/loyalty/api/v1/rewards/items/${encodeURIComponent(id)}`,
     redeem: '/loyalty/api/v1/rewards/redeem',
     // M14-03 lifecycle: the customer's own list + cancel, and the staff hand-over queue.

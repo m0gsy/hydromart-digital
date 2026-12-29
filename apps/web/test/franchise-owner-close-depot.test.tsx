@@ -57,12 +57,12 @@ describe('closing and reopening a depot', () => {
   it('asks the owner before it closes, and "no" closes nothing', async () => {
     await show('FRANCHISE_OWNER', {});
     await userEvent.click(button(/^(Nonaktifkan|Deactivate)$/)!);
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('alertdialog');
     await userEvent.click(within(dialog).getByRole('button', { name: /^(Batal|Cancel)$/ }));
     expect(del).not.toHaveBeenCalled();
 
     await userEvent.click(button(/^(Nonaktifkan|Deactivate)$/)!);
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^(Nonaktifkan|Deactivate)$/ }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^(Nonaktifkan|Deactivate)$/ }));
     await waitFor(() => expect(del).toHaveBeenCalledTimes(1));
     expect(String(del.mock.calls[0]![0])).toContain('dep-1');
   });

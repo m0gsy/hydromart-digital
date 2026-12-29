@@ -64,6 +64,7 @@ describe('TaxSettingsDto.from', () => {
     npwp: '00',
     address: 'JKT',
     updatedAt: new Date('2026-03-04T05:06:07.000Z'),
+    depotId: null,
   };
 
   it('serialises updatedAt to ISO when present', () => {

@@ -163,7 +163,7 @@ export class CartService {
     depotId: string | null = null,
     authorization = '',
   ): Promise<CartView> {
-    const product = await this.catalog.getProduct(productId);
+    const product = await this.catalog.getProduct(productId, depotId);
     if (!product || !product.active) {
       throw new ProductUnavailableError(productId);
     }
@@ -205,7 +205,7 @@ export class CartService {
     const pricingDepotId = depotId && this.config.cartDepotPricing(depotId) ? depotId : null;
 
     const [products, lookup, reseller] = await Promise.all([
-      this.resolveAll(rows),
+      this.resolveAll(rows, depotId),
       pricingDepotId
         ? this.depotPricing.getPrices(
             pricingDepotId,
@@ -272,7 +272,7 @@ export class CartService {
       listed = after.base;
       const touched = after.appliedLines.filter((l) => l.appliedRuleIds.length > 0 || l.freeQty > 0);
       const orderDiscount = Math.min(Math.max(0, quote.orderDiscountAmount ?? 0), after.subtotal);
-      const gifts = await this.resolveGifts(quote.gifts ?? []);
+      const gifts = await this.resolveGifts(quote.gifts ?? [], depotId);
       if (touched.length > 0 || quote.shippingFeeOverride != null || orderDiscount > 0 || gifts.length > 0) {
         promo = {
           subtotal: after.subtotal,
@@ -359,7 +359,7 @@ export class CartService {
     const pricingDepotId = depotId && this.config.cartDepotPricing(depotId) ? depotId : null;
     const rows = ids.map((productId) => ({ productId, quantity: 1 }) as CartItemRecord);
     const [products, lookup] = await Promise.all([
-      this.resolveAll(rows),
+      this.resolveAll(rows, depotId),
       pricingDepotId
         ? this.depotPricing.getPrices(pricingDepotId, ids)
         : Promise.resolve({ prices: new Map<string, DepotPrice>(), unavailable: false }),
@@ -386,12 +386,13 @@ export class CartService {
   /** Gift products the customer can see by name; one that cannot be read is simply not shown. */
   private async resolveGifts(
     gifts: AutoApplyGift[],
+    depotId: string,
   ): Promise<{ productId: string; productName: string; quantity: number }[]> {
     if (gifts.length === 0) return [];
     const quantity = new Map<string, number>();
     for (const g of gifts) quantity.set(g.productId, (quantity.get(g.productId) ?? 0) + g.quantity);
     try {
-      const products = await this.catalog.getProducts([...quantity.keys()]);
+      const products = await this.catalog.getProducts([...quantity.keys()], depotId);
       return [...quantity].flatMap(([productId, qty]) => {
         const product = products.get(productId);
         return product && product.active ? [{ productId, productName: product.name, quantity: qty }] : [];
@@ -401,9 +402,12 @@ export class CartService {
     }
   }
 
-  private async resolveAll(rows: CartItemRecord[]): Promise<Map<string, CatalogProduct>> {
+  private async resolveAll(
+    rows: CartItemRecord[],
+    depotId: string | null,
+  ): Promise<Map<string, CatalogProduct>> {
     const entries = await Promise.all(
-      rows.map(async (r) => [r.productId, await this.catalog.getProduct(r.productId)] as const),
+      rows.map(async (r) => [r.productId, await this.catalog.getProduct(r.productId, depotId)] as const),
     );
     const map = new Map<string, CatalogProduct>();
     for (const [id, product] of entries) {

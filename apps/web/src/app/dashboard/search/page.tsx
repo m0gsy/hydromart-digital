@@ -9,6 +9,7 @@ import { Card, CenterState, ErrorState, Input, Money, Skeleton } from '@/compone
 import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
+import { useDepot } from '@/lib/depot-context';
 import { useT } from '@/lib/locale-context';
 import { statusLabel } from '@/lib/order-status';
 import { can, isStaff } from '@/lib/roles';
@@ -57,13 +58,13 @@ async function safe<T>(
   }
 }
 
-async function runSearch(q: string, mayLookupCustomer: boolean): Promise<Results> {
+async function runSearch(q: string, mayLookupCustomer: boolean, depotId: string | null): Promise<Results> {
   const failures: Results['unreachable'] = [];
   const [depotPage, productPage, orderPage, customer] = await Promise.all([
     safe(api.getCached<Page<DepotAdmin>>(endpoints.depots.manage({ search: q, limit: 8 }), true), {
       items: [],
     } as unknown as Page<DepotAdmin>, 'depots', failures),
-    safe(api.get<Page<Product>>(endpoints.products.browse({ search: q, limit: 8 }), true), {
+    safe(api.get<Page<Product>>(endpoints.products.browse({ search: q, limit: 8, depotId }), true), {
       items: [],
     } as unknown as Page<Product>, 'products', failures),
     // Order-number substring, matched by order-service over the whole table (F-12) —
@@ -109,6 +110,7 @@ function Section({
 
 function SearchBody() {
   const { t } = useT();
+  const { scopedId } = useDepot();
   const { customer } = useAuth();
   const [input, setInput] = useState('');
   const [q, setQ] = useState('');
@@ -126,8 +128,8 @@ function SearchBody() {
     setQ(settled);
   }, [settled]);
   const res = useAsync<Results | null>(
-    () => (q.trim() ? runSearch(q.trim(), mayLookupCustomer) : Promise.resolve(null)),
-    [q, mayLookupCustomer],
+    () => (q.trim() ? runSearch(q.trim(), mayLookupCustomer, scopedId) : Promise.resolve(null)),
+    [q, mayLookupCustomer, scopedId],
   );
 
   const total = res.data

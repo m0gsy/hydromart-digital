@@ -27,6 +27,8 @@ export class PromotionResponseDto {
   startsAt!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   endsAt!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  depotId!: string | null;
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: string;
   @ApiProperty({ type: String, format: 'date-time' })

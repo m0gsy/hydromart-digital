@@ -35,13 +35,20 @@ export class RewardService {
     private readonly loyalty: LoyaltyService,
   ) {}
 
-  listCatalog(): Promise<RewardItemRecord[]> {
-    return this.rewards.listActiveItems();
+  /** What can be redeemed: the rewards any depot gives, plus those of the depot named. */
+  listCatalog(depotId?: string): Promise<RewardItemRecord[]> {
+    return this.rewards.listActiveItems(depotId);
   }
 
   /** Catalogue management list — retired items included so they can be brought back. */
-  listAll(): Promise<RewardItemRecord[]> {
-    return this.rewards.listAllItems();
+  listAll(depotIds?: readonly string[]): Promise<RewardItemRecord[]> {
+    return this.rewards.listAllItems(depotIds);
+  }
+
+  async getItem(id: string): Promise<RewardItemRecord> {
+    const item = await this.rewards.findItem(id);
+    if (!item) throw new RewardItemNotFoundError();
+    return item;
   }
 
   createItem(data: CreateRewardItemData): Promise<RewardItemRecord> {
@@ -59,8 +66,7 @@ export class RewardService {
     data: UpdateRewardItemData,
     seenUpdatedAt?: string,
   ): Promise<RewardItemRecord> {
-    const existing = await this.rewards.findItem(id);
-    if (!existing) throw new RewardItemNotFoundError();
+    const existing = await this.getItem(id);
     assertFresh(existing.updatedAt, seenUpdatedAt);
     return this.rewards.updateItem(id, data);
   }
@@ -84,7 +90,8 @@ export class RewardService {
     }
 
     const item = await this.rewards.findItem(rewardItemId);
-    if (!item || !item.active) {
+    // A depot's own reward is handed over there and nowhere else.
+    if (!item || !item.active || (item.depotId && item.depotId !== depotId)) {
       throw new RewardItemNotFoundError();
     }
     if (item.stock !== null && item.stock <= 0) {

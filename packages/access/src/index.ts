@@ -812,7 +812,7 @@ export const CAPABILITIES = {
    * What stays with PT: the commission rate, paying out a balance, and who owns a depot.
    *
    * ownerMoney: refunds, courier pay, any expense claim, their own variances and the bar under which
-   *   one passes by itself, reopening a day or month, fixed costs.
+   *   one passes by itself, reopening a day or month, fixed costs, their own tax settings.
    * ownerPrice: any price, effective at once.
    * ownerDepot: close the depot and open it again, its own products, banners and rewards, and end a
    *   quality hold (a recorded PASS retest is still required).
