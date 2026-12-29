@@ -68,15 +68,20 @@ const OP = contract.paths['/dashboard/api/v1/ai/read/visits'].get;
 describe('GET ai/read/visits (AI-21)', () => {
   let app: INestApplication;
   const asked: URL[] = [];
+  const audits: Array<Record<string, unknown>> = [];
 
   beforeAll(async () => {
     Object.assign(process.env, testEnv);
     resetExternalKeyStores();
     configureDepotScope(async () => [D1, D2]);
-    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
       const url = new URL(String(input));
       const json = (body: unknown) => ({ ok: true, json: async () => body }) as unknown as Response;
       if (url.href === `${AUTH_URL}/api/v1/auth/jwks`) return json({ keys: [JWK] });
+      if (url.href === `${AUTH_URL}/api/v1/auth/audit/internal`) {
+        audits.push(JSON.parse(String(init?.body)));
+        return json({});
+      }
       if (!url.href.startsWith(DEPOT_URL)) return { ok: false, status: 503, json: async () => ({}) } as unknown as Response;
       if (url.pathname === '/api/v1/visits/internal/ai-summary') {
         asked.push(url);
@@ -153,6 +158,21 @@ describe('GET ai/read/visits (AI-21)', () => {
     expect(v2.body.value.byDepot.map((r: { depotId: string }) => r.depotId)).toEqual([D1, D2]);
     const v3 = await get(aiToken('SUPER_ADMIN'), 'V-03', '').expect(200);
     expect(v3.body.value).toEqual({ open: 6, overdue: 2 });
+  });
+
+  it('lets the AI web machine account read V-02 and V-03 over the network, each audited first, and not V-01 or V-04', async () => {
+    const agent = es256({ iss: 'hydromart-auth', aud: 'hydromart-machine', sub: PERSON, scopes: ['aiReadAgent'], exp: exp() });
+    const days = await get(agent, 'V-02', 'split=depot').expect(200);
+    expect(days.body.value.byDepot.map((r: { depotId: string }) => r.depotId)).toEqual([D1, D2]);
+    expect((await get(agent, 'V-03', 'split=depot').expect(200)).body).toMatchObject({ status: 'ok' });
+    expect(audits.map((a) => [a.action, a.target, a.kind])).toEqual([
+      ['dashboard.ai-read.visits.requested', 'V-02', 'VIEW'],
+      ['dashboard.ai-read.visits.requested', 'V-03', 'VIEW'],
+    ]);
+    asked.length = 0;
+    for (const metric of ['V-01', 'V-04']) await get(agent, metric).expect(403);
+    expect(asked).toHaveLength(0);
+    expect(OP.security).toEqual([{ aiToken: [] }, { machineToken: [] }]);
   });
 
   it('refuses without a token, to a role without aiRead, to an unknown metric and to split with another value', async () => {

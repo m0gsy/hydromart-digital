@@ -363,7 +363,7 @@ export const hq = {
       waCostRead: 'See WhatsApp number 1 cost and caps',
       waManage: 'Edit WhatsApp caps, rates and templates, pause sending',
       waOptOutSync: 'Sync the WhatsApp STOP list (AI web machine account)',
-      aiReadAgent: 'Read the money figures of every depot for the AI agents (AI web machine account)',
+      aiReadAgent: 'Read money, stock, water tests, permits, visits and monthly attendance of every depot for the AI agents (AI web machine account)',
       partnerBillRead: 'View partner royalty bills',
       partnerBillApprove: 'Approve and send partner royalty bills',
       partnerBillGenerate: 'Trigger the monthly royalty bill drafts (n8n machine account)',

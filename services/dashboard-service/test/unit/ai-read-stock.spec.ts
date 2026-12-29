@@ -69,6 +69,7 @@ function build(scope: ReadScope = WHOLE, over: Partial<Record<keyof AiStockSourc
     orderUse: jest.fn(async (ids: readonly string[]) => [{ depotId: ids[0], itemType: 'TUTUP', units: 14 }, { depotId: ids[0], itemType: 'GALON', units: 99 }]),
     labTests: jest.fn(async (ids: readonly string[]) => ids.map((depotId) => ({ depotId, kind: 'ECOLI', latest: { takenOn: '2026-12-01', resultOn: '2026-12-02', result: 'FAIL', labName: 'Lab A' }, dueOn: '2027-03-01' }))),
     holds: jest.fn(async (ids: readonly string[]) => [{ depotId: ids[0], reasonCode: 'LAB_FAIL', note: 'ulang uji', startedAt: '2026-11-23T03:00:00.000Z' }]),
+    permits: jest.fn(async (ids: readonly string[]) => [{ depotId: ids[0], kind: 'SLHS', validUntil: '2027-06-30' }]),
     salesForecast: jest.fn(async () => ({ predictedDaily: [100_000, 110_000, 90_000, 100_000, 100_000, 120_000, 80_000], predictedTotal: 700_000 })),
     ...over,
   };
@@ -100,7 +101,7 @@ describe('stretches', () => {
 
 describe('StockMetricsService, the door', () => {
   it('knows exactly the nine stock metrics and 404s anything else', async () => {
-    expect(STOCK_METRIC_IDS).toEqual(['S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06', 'S-07', 'Q-01', 'Q-02']);
+    expect(STOCK_METRIC_IDS).toEqual(['S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06', 'S-07', 'Q-01', 'Q-02', 'Q-03']);
     const { service } = build();
     await expect(service.answer('S-99', user, NOVEMBER, NOW)).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.answer('toString', user, NOVEMBER, NOW)).rejects.toBeInstanceOf(NotFoundException);
@@ -483,6 +484,36 @@ describe('HD-AK2 Q-01 lab tests and Q-02 hold', () => {
       expect(res.status).toBe('ok');
       expect((res.value as { byDepot: { hold: unknown }[] }).byDepot[0].hold).toEqual({ active: true, startedAt: '2026-11-23T03:00:00.000Z', reasonCode: 'COMPLAINT', note: null });
     }
+  });
+
+  it('Q-03 lists every depot with its permits; no permit recorded is an empty list, and a kind that carries a phone number is nulled', async () => {
+    const res = await build(WHOLE, {
+      permits: jest.fn(async (ids: readonly string[]) => [
+        { depotId: ids[0], kind: 'SLHS', validUntil: '2027-06-30' },
+        { depotId: ids[0], kind: 'SLHS urus 081234567890', validUntil: '2027-01-01' },
+      ]),
+    }).service.answer('Q-03', user, {}, NOW);
+    expect(res).toMatchObject({ metricId: 'Q-03', status: 'ok', unit: 'depot x izin', period: { unit: 'day' } });
+    expect(res.value).toEqual({
+      byDepot: [
+        { depotId: D1, code: 'DPT-01', permits: [{ kind: 'SLHS', validUntil: '2027-06-30' }, { kind: null, validUntil: '2027-01-01' }] },
+        { depotId: D2, code: 'DPT-02', permits: [] },
+      ],
+    });
+    expect((await build(WHOLE, { permits: jest.fn(async () => null) }).service.answer('Q-03', user, {}, NOW)).status).toBe('belum_ada');
+    expect((await build(scopeOf([])).service.answer('Q-03', user, {}, NOW)).status).toBe('belum_ada');
+  });
+
+  it('sends a machine account no text a person typed: the hold note, the lab name and the kind of permit are null', async () => {
+    const machine = { ...user, role: 'MACHINE', via: 'machine' } as unknown as AuthenticatedUser;
+    const { service } = build(WHOLE, { holds: jest.fn(async (ids: readonly string[]) => [{ depotId: ids[0], reasonCode: 'OTHER', note: 'Pak Budi sakit, uji ulang', startedAt: '2026-11-23T03:00:00.000Z' }]) });
+    for (const id of ['Q-01', 'Q-02', 'Q-03']) {
+      const res = await service.answer(id, machine, {}, NOW);
+      expect(res.status).toBe('ok');
+      expect(JSON.stringify(res.value)).not.toMatch(/Budi|Lab A|SLHS/);
+    }
+    expect((await service.answer('Q-02', machine, {}, NOW)).value).toMatchObject({ byDepot: [{ hold: { active: true, reasonCode: 'OTHER', note: null } }, { hold: { active: false } }] });
+    expect(JSON.stringify((await service.answer('Q-02', user, {}, NOW)).value)).toContain('Budi');
   });
 
   it('Q-02 is belum_ada when the source fails or nobody is readable', async () => {

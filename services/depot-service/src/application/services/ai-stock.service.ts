@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InventoryItemType, available } from '../../domain/inventory';
 import { PoLine, isShortClosed, receivedOf } from '../../domain/purchase-order';
 import { LAB_TEST_EVERY_DAYS, LAB_TEST_KINDS, LabTestKind, LabTestResult, RequiredKind, labDueOn } from '../../domain/quality-hold';
-import { AI_STOCK_REPOSITORY, ActiveHoldRow, AiStockRepository, MovementRow, OrderUseRow, PurchaseOrderRow } from '../ports/ai-stock.repository';
+import { AI_STOCK_REPOSITORY, ActiveHoldRow, AiStockRepository, MovementRow, OrderUseRow, PermitRow, PurchaseOrderRow } from '../ports/ai-stock.repository';
 import { localDayKey } from '@hydromart/platform';
 
 /** An opname and the approval it raised are written one after the other; this is how far apart their stamps may be. */
@@ -221,5 +221,16 @@ export class AiStockService {
   /** The active hold of each depot that has one. */
   activeHolds(depotIds: readonly string[]): Promise<ActiveHoldRow[]> {
     return this.repo.activeHolds(depotIds);
+  }
+
+  /** Per depot and permit kind, the one that is valid the longest: a renewed permit replaces the old one, as in the reminder. */
+  async permits(depotIds: readonly string[]): Promise<PermitRow[]> {
+    const latest = new Map<string, PermitRow>();
+    for (const p of await this.repo.permits(depotIds)) {
+      const key = `${p.depotId}:${p.kind}`;
+      const seen = latest.get(key);
+      if (!seen || p.validUntil > seen.validUntil) latest.set(key, p);
+    }
+    return [...latest.values()];
   }
 }

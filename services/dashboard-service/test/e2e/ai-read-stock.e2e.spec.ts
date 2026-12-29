@@ -84,6 +84,7 @@ describe('GET ai/read/stock and ai/read/loyalty (HD-6 H4)', () => {
   let app: INestApplication;
   const asked: URL[] = [];
   const bodies: unknown[] = [];
+  const audits: Array<Record<string, unknown>> = [];
 
   beforeAll(async () => {
     Object.assign(process.env, testEnv);
@@ -93,6 +94,10 @@ describe('GET ai/read/stock and ai/read/loyalty (HD-6 H4)', () => {
       const url = new URL(String(input));
       const json = (body: unknown) => ({ ok: true, json: async () => body }) as unknown as Response;
       if (url.href === `${AUTH_URL}/api/v1/auth/jwks`) return json({ keys: [JWK] });
+      if (url.href === `${AUTH_URL}/api/v1/auth/audit/internal`) {
+        audits.push(JSON.parse(String(init?.body)));
+        return json({});
+      }
       if (url.href.startsWith(LOYALTY_URL) || url.href.startsWith(REFERRAL_URL) || url.href.startsWith(CRM_URL)) {
         asked.push(url);
         if (init?.body) bodies.push(JSON.parse(String(init.body)));
@@ -132,6 +137,7 @@ describe('GET ai/read/stock and ai/read/loyalty (HD-6 H4)', () => {
         if (url.pathname.endsWith('/lab-tests')) {
           return json({ items: ids.map((depotId) => ({ depotId, kind: 'ECOLI', latest: { takenOn: '2026-12-01', resultOn: '2026-12-02', result: 'FAIL', labName: 'Lab A' }, dueOn: '2027-03-01' })) });
         }
+        if (url.pathname.endsWith('/permits')) return json({ items: [{ depotId: ids[0], kind: 'SLHS', validUntil: '2027-06-30' }] });
         if (url.pathname.endsWith('/holds')) return json({ items: [{ depotId: ids[0], reasonCode: 'LAB_FAIL', note: 'ulang uji', startedAt: '2026-11-23T03:00:00.000Z' }] });
         return json({
           items: ids.map((depotId) => ({
@@ -233,6 +239,25 @@ describe('GET ai/read/stock and ai/read/loyalty (HD-6 H4)', () => {
     expect(hold.body.value.byDepot.map((d: { hold: { active: boolean } }) => d.hold.active)).toEqual([true, false]);
     await get(aiToken('SUPER_ADMIN'), 'stock', 'S-07', 'split=depot').expect(400);
     await get(aiToken('SUPER_ADMIN'), 'stock', 'Q-01', 'bucket=day').expect(400);
+  });
+
+  it('lets the AI web machine account read S-01, Q-01, Q-02 and Q-03 over the network, each audited first, and nothing else here', async () => {
+    const agent = (scopes: string[]) => es256({ iss: 'hydromart-auth', aud: 'hydromart-machine', sub: PERSON, scopes, exp: exp() });
+    audits.length = 0;
+    for (const metric of ['S-01', 'Q-01', 'Q-02', 'Q-03']) {
+      const res = await get(agent(['aiReadAgent']), 'stock', metric, '').expect(200);
+      expect(res.body).toMatchObject({ metricId: metric, status: 'ok', scope: { depotIds: [D1, D2] } });
+    }
+    expect(audits.map((a) => [a.action, a.target, a.actorId, a.kind])).toEqual(['S-01', 'Q-01', 'Q-02', 'Q-03'].map((m) => ['dashboard.ai-read.stock.requested', m, PERSON, 'VIEW']));
+    asked.length = 0;
+    audits.length = 0;
+    for (const metric of ['S-02', 'S-04', 'S-07', 'X-99']) await get(agent(['aiReadAgent']), 'stock', metric).expect(403);
+    expect(audits.map((a) => a.success)).toEqual([false, false, false, false]);
+    await get(agent(['aiCsNotify']), 'stock', 'S-01').expect(403);
+    await get(agent(['aiReadAgent']), 'loyalty', 'O-04', CLOSED).expect(403);
+    expect(asked).toHaveLength(0);
+    expect(STOCK_OP.security).toEqual([{ aiToken: [] }, { machineToken: [] }]);
+    expect(LOYALTY_OP.security).toEqual([{ aiToken: [] }]);
   });
 
   it('answers O-01, O-03 and O-05 belum_ada with null and a reason', async () => {

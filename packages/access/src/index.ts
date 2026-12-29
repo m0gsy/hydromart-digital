@@ -720,10 +720,12 @@ export const CAPABILITIES = {
   waManage: ['DIREKTUR', 'SUPER_ADMIN'],
   waOptOutSync: ['SUPER_ADMIN'],
   /*
-   * dashboard-service (AI-31) - read the money family of the AI read API (U-02, U-04, U-05, P-01)
-   * across EVERY depot, on a schedule with nobody signed in. Held only by the AI web's own machine
-   * account (AIWEB_APP_MACHINE_*, scripts/aiweb-secrets.sh) through its token's scopes, read-only,
-   * and its only scope: no people metrics, no other family. Also in CUSTOM_FORBIDDEN.
+   * dashboard-service (AI-31, widened by the owner on 29 Dec 2026) - read a fixed list of metrics of the
+   * AI read API across EVERY depot, on a schedule with nobody signed in: cash and sales, stock lines, lab
+   * tests, quality holds, permits, supervisor visits and the attendance of a closed month (counts and a
+   * rate, no names, no pay). The list is AI_AGENT_METRICS in dashboard-service. Held only by the AI web's
+   * own machine account (AIWEB_APP_MACHINE_*, scripts/aiweb-secrets.sh) through its token's scopes,
+   * read-only, and its only scope. Also in CUSTOM_FORBIDDEN.
    */
   aiReadAgent: ['SUPER_ADMIN'],
   /*

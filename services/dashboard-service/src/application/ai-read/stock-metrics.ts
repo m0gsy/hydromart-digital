@@ -32,6 +32,7 @@ export const STOCK_METRICS = {
   'S-07': { unit: 'hari', now: true },
   'Q-01': { unit: 'depot x jenis uji', now: true },
   'Q-02': { unit: 'depot', now: true },
+  'Q-03': { unit: 'depot x izin', now: true },
 } as const satisfies Record<string, { unit: string; now?: boolean }>;
 export type StockMetricId = keyof typeof STOCK_METRICS;
 export const STOCK_METRIC_IDS = Object.keys(STOCK_METRICS) as StockMetricId[];
@@ -117,7 +118,7 @@ export class StockMetricsService {
     const split = query.split === 'depot';
     if (scope.spans.length === 0) return none('Tidak ada depot yang boleh Anda baca pada periode ini.');
     try {
-      return await this.compute(id, { period, scope, today: localDayKey(now, period.timeZone), base, none, split, network: scope.network });
+      return await this.compute(id, { period, scope, today: localDayKey(now, period.timeZone), base, none, split, network: scope.network, staffText: user.via === 'machine' ? () => null : cleanText });
     } catch (error) {
       if (error instanceof TooManyReads) {
         return none('Terlalu banyak depot untuk dihitung satu per satu dalam satu jawaban; persempit cakupan atau periode.');
@@ -143,6 +144,8 @@ export class StockMetricsService {
         return this.labTests(c);
       case 'Q-02':
         return this.holds(c);
+      case 'Q-03':
+        return this.permits(c);
       default:
         return this.forecast(c);
     }
@@ -263,7 +266,7 @@ export class StockMetricsService {
           code: codes.get(d) as string,
           tests: rows
             .filter((r) => r.depotId === d)
-            .map((r) => ({ kind: r.kind, latest: r.latest && { ...r.latest, labName: cleanText(r.latest.labName) }, dueOn: r.dueOn })),
+            .map((r) => ({ kind: r.kind, latest: r.latest && { ...r.latest, labName: c.staffText(r.latest.labName) }, dueOn: r.dueOn })),
         })),
       },
     );
@@ -284,9 +287,27 @@ export class StockMetricsService {
           return {
             depotId: d,
             code: codes.get(d) as string,
-            hold: h ? { active: true, startedAt: h.startedAt, reasonCode: h.reasonCode, note: cleanText(h.note) } : { active: false },
+            hold: h ? { active: true, startedAt: h.startedAt, reasonCode: h.reasonCode, note: c.staffText(h.note) } : { active: false },
           };
         }),
+      },
+    );
+  }
+
+  /** Q-03: per depot, each kind of permit recorded and the last day it is valid. */
+  private async permits(c: Ctx): Promise<AnswerEnvelope> {
+    const depots = this.nowDepots(c);
+    if (depots.length === 0) return c.none(NO_DEPOT_NOW);
+    const [rows, codes] = await Promise.all([this.chunked(depots, (ids) => this.sources.permits(ids)), this.named(c, depots)]);
+    if (!rows || !codes) return c.none(DOWN);
+    return ok(
+      { ...c.base, label: 'izin yang tercatat per depot dan hari terakhir berlakunya; depot tanpa catatan izin punya daftar kosong; jenis izin adalah teks staf dan dikosongkan bila memuat nomor telepon atau email; posisi saat ini' },
+      {
+        byDepot: depots.map((d) => ({
+          depotId: d,
+          code: codes.get(d) as string,
+          permits: rows.filter((r) => r.depotId === d).map((r) => ({ kind: c.staffText(r.kind), validUntil: r.validUntil })),
+        })),
       },
     );
   }
@@ -386,6 +407,8 @@ function itemsOf(byType: readonly { itemType: string; availableUnits: number; on
 
 interface Ctx {
   split: boolean;
+  /** What a text a person typed becomes: checked for personal data, and always null for a machine account (a note may name someone). */
+  staffText: (text: string | null) => string | null;
   network?: NetworkDepot[];
   period: ResolvedPeriod;
   scope: ReadScope;

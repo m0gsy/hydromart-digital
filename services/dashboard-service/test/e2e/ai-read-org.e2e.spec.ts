@@ -77,17 +77,22 @@ const GRANTS: Record<string, { all: boolean; legalEntityIds: string[] }> = {
 describe('GET ai/read/franchise and ai/read/hr (HD-6 H5)', () => {
   let app: INestApplication;
   const asked: URL[] = [];
+  const audits: Array<Record<string, unknown>> = [];
 
   beforeAll(async () => {
     Object.assign(process.env, testEnv);
     resetExternalKeyStores();
     configureDepotScope(async () => [D1, D2]);
-    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
       const url = new URL(String(input));
       asked.push(url);
       const json = (body: unknown) => ({ ok: true, json: async () => body }) as unknown as Response;
       const ids = (url.searchParams.get('depotIds') ?? '').split(',').filter(Boolean);
       if (url.href === `${AUTH_URL}/api/v1/auth/jwks`) return json({ keys: [JWK] });
+      if (url.href === `${AUTH_URL}/api/v1/auth/audit/internal`) {
+        audits.push(JSON.parse(String(init?.body)));
+        return json({});
+      }
       if (url.href.startsWith(PAYOUT_URL)) return json(ids.map((depotId) => ({ depotId, commissionIdr: 1_000 })));
       if (url.href.startsWith(HR_URL)) {
         if (url.pathname.endsWith('/depot-summaries')) {
@@ -235,6 +240,18 @@ describe('GET ai/read/franchise and ai/read/hr (HD-6 H5)', () => {
     const machine = es256({ iss: 'hydromart-auth', aud: 'hydromart-machine', sub: PERSON, scopes: ['aiRead'], exp: exp() });
     await get(machine, 'franchise', 'W-01').expect(403);
     await get(aiToken('FRANCHISE_OWNER'), 'hr', 'H-01').expect(403);
+  });
+
+  it('lets the AI web machine account read H-02 of a closed month, audited first, and no other people or pay metric', async () => {
+    const agent = es256({ iss: 'hydromart-auth', aud: 'hydromart-machine', sub: PERSON, scopes: ['aiReadAgent'], exp: exp() });
+    const res = await get(agent, 'hr', 'H-02').expect(200);
+    expect(res.body).toMatchObject({ metricId: 'H-02', status: 'ok' });
+    expect(JSON.stringify(res.body)).not.toContain('"e1"'); // counts only, never who
+    expect(audits.map((a) => [a.action, a.target, a.kind])).toEqual([['dashboard.ai-read.hr.requested', 'H-02', 'VIEW']]);
+    for (const metric of ['H-01', 'H-03', 'H-04', 'H-05', 'H-07']) await get(agent, 'hr', metric).expect(403);
+    await get(agent, 'franchise', 'W-01').expect(403);
+    expect(HR_OP.security).toEqual([{ aiToken: [] }, { machineToken: [] }]);
+    expect(FRANCHISE_OP.security).toEqual([{ aiToken: [] }]);
   });
 
   it('refuses split=depot on every metric of these groups (AI-7a): people, network and non-sum figures are never split', async () => {

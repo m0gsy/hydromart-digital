@@ -2,8 +2,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 /*
- * AI-31: of every route in the repository that admits a machine token, the money read of the
- * dashboard-service is the ONLY one a token holding just aiReadAgent passes. What a machine needs
+ * AI-31: of every route in the repository that admits a machine token, the money, stock, hr and visits
+ * reads of the dashboard-service are the ONLY ones a token holding just aiReadAgent passes. What a machine needs
  * is its @MachineCan, else (a machine-only route) its @Can, exactly as RolesGuard decides.
  */
 const SERVICES = join(__dirname, '../../..');
@@ -61,8 +61,13 @@ describe('routes that admit machine tokens', () => {
     }
   });
 
-  it('are refused to a token holding only aiReadAgent, except the dashboard money route', () => {
+  it('are refused to a token holding only aiReadAgent, except the four dashboard reads', () => {
     const passing = routes.filter((r) => r.needs === 'aiReadAgent').map((r) => `${r.file}#${r.handler}`);
-    expect(passing).toEqual(['dashboard-service/src/modules/ai-read.controller.ts#moneyMetric']);
+    expect(passing.sort()).toEqual([
+      'dashboard-service/src/modules/ai-read-stock.controller.ts#stockMetric',
+      'dashboard-service/src/modules/ai-read-visit.controller.ts#visitMetric',
+      'dashboard-service/src/modules/ai-read.controller.ts#hrMetric',
+      'dashboard-service/src/modules/ai-read.controller.ts#moneyMetric',
+    ]);
   });
 });

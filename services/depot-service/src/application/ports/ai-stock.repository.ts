@@ -51,6 +51,13 @@ export interface LabSource {
   tests: { depotId: string; kind: LabTestKind; takenOn: string; resultOn: string; result: LabTestResult; labName: string }[];
 }
 
+/** Q-03: one permit; `kind` is staff text. The number never leaves the depot screens. */
+export interface PermitRow {
+  depotId: string;
+  kind: string;
+  validUntil: string;
+}
+
 export interface ActiveHoldRow {
   depotId: string;
   reasonCode: QualityHoldReason;
@@ -82,6 +89,8 @@ export interface AiStockRepository {
   labSource(depotIds: readonly string[]): Promise<LabSource>;
   /** HD-AK2 Q-02: the ACTIVE hold of each of these depots that has one. */
   activeHolds(depotIds: readonly string[]): Promise<ActiveHoldRow[]>;
+  /** Q-03: every permit recorded for these depots. */
+  permits(depotIds: readonly string[]): Promise<PermitRow[]>;
 }
 
 export const AI_STOCK_REPOSITORY = Symbol('AiStockRepository');
