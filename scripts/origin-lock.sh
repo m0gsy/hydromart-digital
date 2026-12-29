@@ -48,7 +48,12 @@ cry() {
   fail "$1"
 }
 state() { cat "$STATE" 2>/dev/null || true; }
-forget_state() { rm -f .deploy/origin-lock; }
+# Off: nothing is left standing, and the next trouble is news again.
+forget_state() {
+  rm -f .deploy/origin-lock
+  alert_clear origin-lock
+  alert_clear origin-lock-open
+}
 env_of() { tr -d '\r' <.env 2>/dev/null | sed -n "s/^$1=//p" | head -1 || true; }
 ipt() { sudo -n iptables -w "$@"; }
 
@@ -222,8 +227,9 @@ case "$mode" in
     done
     ! stopped || fail "stopped by origin-unlock, not locked"
     if [ -n "$DIRECT$SILENT" ]; then
-      # Some clouds are orange: their visitors need the trust. None is: back to where it began.
-      if [ -z "$PROXIED$SILENT" ] && trust_off; then forget_state; else echo open >"$STATE"; fi
+      # Some clouds are orange: their visitors need the trust. None is: back to where it began, but only when
+      # the firewall says it is open: without a state cron never looks at it again.
+      if [ -z "$PROXIED$SILENT" ] && [ "$(wall || true)" = open ] && trust_off; then forget_state; else echo open >"$STATE"; fi
       fail "not locked. Still pointing here:${DIRECT:- none}. No answer:${SILENT:- none}"
     fi
     say "every name goes through Cloudflare; $TTL seconds for old DNS answers to run out"
@@ -236,11 +242,12 @@ case "$mode" in
     fi
     echo locked >"$STATE"
     if ! lock_on; then
-      lock_off || cry "the firewall was half set and could not be opened again"
+      lock_off || cry "the firewall was not set, or only half, and could not be opened again; cron keeps trying"
       echo open >"$STATE"
       fail "the firewall was not set. The clouds and the trust are on, so visitors are served"
     fi
     alert_clear origin-lock
+    alert_clear origin-lock-open
     say "LOCKED"
     ;;
   unlock)
@@ -278,8 +285,6 @@ case "$mode" in
         else
           trust_off || fail "Caddy did not reload, so it still trusts Cloudflare; the next run tries again"
           forget_state
-          alert_clear origin-lock
-          alert_clear origin-lock-open
         fi
         ;;
       *) fail "$STATE holds '$(state)', not a state" ;;

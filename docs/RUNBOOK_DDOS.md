@@ -37,7 +37,8 @@ Kalau workflow berhenti dengan `not locked`, baris itu menyebut nama yang awanny
 jalankan `origin-lock` lagi. Sementara itu pengunjung tetap dilayani.
 
 Berubah pikiran di tengah jalan? Jalankan `origin-unlock`, juga saat `origin-lock` masih menunggu. Membatalkan
-workflow di GitHub saja tidak cukup: skripnya bisa terus berjalan di server.
+workflow di GitHub saja tidak cukup: skripnya bisa terus berjalan di server. Kalau ada `origin-lock` kedua yang
+masih antre di GitHub, batalkan dulu yang itu, supaya tidak mengunci lagi sesudahnya.
 
 ## Mematikan
 
@@ -93,8 +94,12 @@ Di GitHub, rahasia `VPS_HOST` harus berisi alamat IP. Mode `origin-status` memer
 
 ## Latihan
 
-Sekali setelah dipasang, lalu setiap 6 bulan, setelah pukul 21.00 WIB. Nyalakan, periksa, matikan, lalu catat di
-tabel.
+Setelah pukul 21.00 WIB. Nyalakan, periksa, matikan, lalu catat di tabel.
+
+1. Malam pertama: hanya `depothydromart.id` dan `www`-nya yang dibuat oranye, 30 menit. `origin-lock` berakhir dengan
+   `not locked` setelah 15 menit, dan itu memang yang diharapkan: ia hanya mengunci kalau ketujuh nama oranye.
+2. Malam kedua: ketujuh nama, 30 menit.
+3. Setelah itu setiap 6 bulan, langkah 2 saja.
 
 Yang diperiksa: web, aplikasi pelanggan, aplikasi Ops, kasir, absen, pesan WhatsApp masuk, web AI, satu deploy, dan
 alamat IP di log aktivitas (harus alamat pemeriksa, bukan alamat Cloudflare).

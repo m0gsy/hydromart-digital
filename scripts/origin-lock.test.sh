@@ -34,21 +34,23 @@ STATE="$T/.deploy/origin-lock"
 OWN=198.51.100.7
 
 printf '#!/usr/bin/env bash\n[ "$1" = -n ] && shift\n[ -z "${FAKE_NO_SUDO:-}" ] || exit 1\nexec "$@"\n' >"$BIN/sudo"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$BIN/flock"
+printf '#!/usr/bin/env bash\n[ -z "${FAKE_FLOCK_BUSY:-}" ]\n' >"$BIN/flock"
 printf '#!/usr/bin/env bash\necho "sleep $1" >>"$FAKE_W/log"\n[ ! -f "$FAKE_W/on-sleep" ] || . "$FAKE_W/on-sleep"\n' >"$BIN/sleep"
 printf '#!/usr/bin/env bash\necho alert >>"$FAKE_W/log"\n' >"$BIN/curl"
 cat >"$BIN/ip" <<EOF
 #!/usr/bin/env bash
 case "\$*" in *route*) echo 'default via 198.51.100.1 dev eth0 proto static' ;; *) echo '2: eth0    inet $OWN/23 brd 198.51.101.255 scope global eth0' ;; esac
 EOF
-# One docker call matters: Caddy's reload. It says whether the trust file was there at that moment.
+# One docker call matters: Caddy's reload. It says whether the trust file was there at that moment, and
+# what the state was: the state must come first, or a run that dies here is never cleaned up.
 cat >"$BIN/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
   ps*) echo caddy1 ;;
   *'caddy reload'*)
     [ -z "${FAKE_BAD_CADDY:-}" ] || exit 1
-    if [ -f infra/caddy/behind-cloudflare/on.caddy ]; then echo 'reload trust=on'; else echo 'reload trust=off'; fi >>"$FAKE_W/log" ;;
+    if [ -f infra/caddy/behind-cloudflare/on.caddy ]; then t=on; else t=off; fi
+    echo "reload trust=$t state=$(cat .deploy/origin-lock 2>/dev/null)" >>"$FAKE_W/log" ;;
 esac
 EOF
 # DNS: $W/dns holds "name address" lines; a name that is not there gets no answer.
@@ -123,7 +125,7 @@ run ensure FAKE_NO_SUDO=1
 t "never switched on: cron does nothing and says nothing" '[ "$RC" = 0 ]' '[ ! -s "$W/out" ]' '[ ! -s "$W/log" ]'
 
 run lock
-t "clouds stay grey: no lock, and the trust is taken back" '[ "$RC" = 1 ]' open_ '[ ! -e "$ON" ]' '[ "$(st)" = off ]' 'said "Still pointing here: web.test"' 'logged "reload trust=on"' 'logged "reload trust=off"'
+t "clouds stay grey: no lock, and the trust is taken back" '[ "$RC" = 1 ]' open_ '[ ! -e "$ON" ]' '[ "$(st)" = off ]' 'said "Still pointing here: web.test"' 'logged "reload trust=on state=waiting"' 'logged "reload trust=off"'
 
 dns 104.16.0.1
 sed -i "s/^api.test .*/api.test $OWN/" "$W/dns"
@@ -162,6 +164,9 @@ dns 104.16.0.1
 run lock
 rm "$W/on-sleep"
 t "origin-unlock stops a lock that waits for old answers" '[ "$RC" = 1 ]' open_ 'said "stopped by origin-unlock"' '[ "$(grep -c sleep "$W/log")" = 1 ]'
+echo waiting >"$STATE"
+run unlock FAKE_FLOCK_BUSY=1
+t "origin-unlock says stop before it queues behind the waiting lock" '[ "$RC" = 1 ]' '[ "$(st)" = open ]' 'said "another run holds"'
 
 # A run that died halfway leaves its state behind, and cron ends what it began.
 echo waiting >"$STATE"
@@ -177,6 +182,9 @@ dns "$OWN"
 run ensure
 run ensure
 t "died while waiting, clouds grey: back to off in two runs" '[ "$(st)" = off ]' '[ ! -e "$ON" ]' 'logged "reload trust=off"'
+echo closing >"$STATE"
+run ensure
+t "died between dropping the file and the reload: Caddy is told, then off" '[ "$(st)" = off ]' 'logged "reload trust=off state=closing"'
 exit "$fails"
 fi
 
@@ -221,6 +229,10 @@ run lock
 dns "$OWN"
 run ensure FAKE_NO_SUDO=1
 t "names point here, locked, and the firewall does not answer: alerts" '[ "$RC" = 1 ]' '[ "$(st)" = locked ]' 'logged alert' 'said "so they are down"'
+run lock FAKE_NO_SUDO=1
+t "lock pressed again in that state: the wall is not forgotten" '[ "$RC" = 1 ]' locked '[ -e "$ON" ]' '[ "$(st)" = open ]'
+run ensure
+t "and cron opens it once the firewall answers" '[ "$RC" = 0 ]' open_
 run status FAKE_NO_SUDO=1
 t "status never calls a silent firewall open" 'said "firewall: no answer"'
 dns 104.16.0.1
