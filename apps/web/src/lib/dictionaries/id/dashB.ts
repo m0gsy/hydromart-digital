@@ -298,6 +298,8 @@ export const dashB = {
     noPayment: 'Belum ada pembayaran',
     cancelled: 'Dibatalkan',
     noMethod: 'Belum ada metode',
+    allMethods: 'Semua',
+    emptyMethod: 'Tidak ada transaksi dengan metode ini pada tanggal itu.',
     readOnly:
       'Layar ini baca-saja untuk peranmu. Konfirmasi lunas dikerjakan di antrean pesanan oleh kepala depot, staf depot, manajer, atau keuangan.',
     title: 'Rekonsiliasi pembayaran',

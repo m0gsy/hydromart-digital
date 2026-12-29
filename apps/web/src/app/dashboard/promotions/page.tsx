@@ -414,8 +414,9 @@ function PromotionsAdmin() {
 
       {editing !== undefined && (
         <PromoEditor
-          // A banner begun for one depot must not be saved to another.
-          key={own ? scopedId : 'network'}
+          // One form per depot and per banner: a banner begun for one depot must not be saved to
+          // another, and the list below stays usable, so another row's Edit starts its own form.
+          key={`${own ? scopedId : 'network'}:${editing?.id ?? 'new'}`}
           depotId={own ? (scopedId ?? undefined) : undefined}
           promo={editing}
           onCancel={() => setEditing(undefined)}

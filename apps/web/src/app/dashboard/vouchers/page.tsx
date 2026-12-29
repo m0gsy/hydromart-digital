@@ -192,6 +192,8 @@ function VouchersAdmin() {
           {/* The shared editor (components/voucher-form.tsx). A depot-scoped author picks among
               their own depots; head office may also leave it to the whole network. */}
           <VoucherForm
+            // The list below stays usable: another row's Edit must start a form of its own.
+            key={editing?.id ?? 'new'}
             voucher={editing}
             ownDepots={voucherNeedsDepot(customer?.role) ? depots : undefined}
             defaultDepotId={scopedId ?? ''}

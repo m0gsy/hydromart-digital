@@ -295,6 +295,8 @@ export const dashB = {
     noPayment: 'No payment yet',
     cancelled: 'Cancelled',
     noMethod: 'No method yet',
+    allMethods: 'All',
+    emptyMethod: 'No transactions with this method on that date.',
     readOnly:
       'This screen is read-only for your role. Marking a payment settled is done from the order queue by a depot head, depot staff, a manager, or finance.',
     title: 'Payment reconciliation',

@@ -229,6 +229,8 @@ export default function HqPromotionsPage() {
 
       {editing !== undefined && (
         <PromoEditor
+          // The list below stays usable: another row's Edit must start a form of its own.
+          key={editing?.id ?? 'new'}
           promo={editing}
           onCancel={() => setEditing(undefined)}
           onDone={() => {
