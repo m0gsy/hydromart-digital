@@ -11,6 +11,7 @@ import {
   FreeShippingNotForPickupError,
   InsufficientStockError,
   ResellerVoucherNotAllowedError,
+  VoucherWithPromoError,
 } from '../../src/domain/errors';
 import {
   FakeCashierShift,
@@ -498,5 +499,96 @@ describe('commitPricedOrder', () => {
     });
     // 3 x 18.000 = 54.000; 10% = 5.400 + 2.000 off; 4 galons of shipping.
     expect(order.total).toBe(54000 + 20000 - 7400);
+  });
+});
+
+/*
+ * Owner decision 2026-12-29: one promo per order. HM-20261229-1000665 took the automatic
+ * new-customer BOGO AND the "beli 1 gratis 1" voucher: four gallons for the price of one.
+ */
+describe('one promo per order: a voucher or the automatic promos, never both', () => {
+  let h: H;
+  let id: string;
+  beforeEach(() => {
+    h = build();
+    id = h.gallon(8000);
+  });
+  const two = () => [{ productId: id, quantity: 2 }];
+  const checkout = async (extra: Record<string, unknown> = {}) => {
+    await h.cartService.setItem(h.customer, id, 2, false);
+    return h.service.checkout(h.customer, { deliveryAddress: address, voucherCode: 'BELI1GRATIS1', ...extra }, AUTH);
+  };
+
+  it('withoutPromos: asks for no promo and sells at the depot price, shipping the paid galons only', async () => {
+    h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 7000, 2)], shippingFeeOverride: 1 };
+    const basket = await h.service.priceBasket(h.customer, depot, two(), false, noReseller, { withoutPromos: true });
+    expect(h.promoAutoApply.quoteCalls).toHaveLength(0);
+    expect(basket).toMatchObject({ subtotal: 16000, shippingFee: 10000, promoApplied: false });
+    expect(basket.items.map((i) => [i.unitPrice, i.quantity])).toEqual([[8000, 2]]);
+    expect(basket.autoPromoQuote.unavailable).toBeUndefined();
+  });
+
+  it.each([
+    ['a lower price', () => ({ ...noPromo, lines: [line(id, 7000)] })],
+    ['a free galon', () => ({ ...noPromo, lines: [line(id, 8000, 1)] })],
+    ['a lower ongkir', () => ({ ...noPromo, shippingAppliedRuleId: 's', shippingFeeOverride: 2000 })],
+    ['an order discount', () => ({ ...noPromo, orderDiscountRuleId: 'o', orderDiscountAmount: 1000 })],
+    ['a gift', () => ({ ...noPromo, gifts: [{ promoRuleId: 'g', productId: id, quantity: 1, triggerProductId: id }] })],
+  ])('settleBasket refuses a voucher on a basket with %s, before the voucher is even quoted', async (_name, quote) => {
+    h.promoAutoApply.quoteResult = quote();
+    const basket = await h.price(two());
+    expect(basket.promoApplied).toBe(true);
+    await expect(h.settle(basket, { voucherInput: 'BELI1GRATIS1' })).rejects.toBeInstanceOf(VoucherWithPromoError);
+    expect(h.promo.quoteCalls).toHaveLength(0);
+    // The promo itself is untouched: the same basket still sells without the voucher.
+    await expect(h.settle(basket)).resolves.toMatchObject({ voucherCode: null });
+  });
+
+  it('a promo that changed nothing does not block the voucher', async () => {
+    h.promoAutoApply.quoteResult = { ...noPromo, shippingAppliedRuleId: 's', shippingFeeOverride: 9000 };
+    expect((await h.price(two())).promoApplied).toBe(false);
+    h.promoAutoApply.quoteResult = { ...noPromo, shippingAppliedRuleId: 's', shippingFeeOverride: 1 };
+    // Nobody delivers a pick-up, so a shipping promo gives it nothing.
+    expect((await h.price(two(), depot, true)).promoApplied).toBe(false);
+  });
+
+  it('an agen is still told the agen reason, not the promo one', async () => {
+    h.reseller.result = { active: true, discountPct: 0, flatGallonPriceIdr: 5000, homeDepotId: depot.id };
+    h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 7000)] };
+    const basket = await h.service.priceBasket(h.customer, depot, two(), false, () => h.reseller.get(AUTH));
+    await expect(h.settle(basket, { voucherInput: 'X' })).rejects.toBeInstanceOf(ResellerVoucherNotAllowedError);
+  });
+
+  it('checkout: the voucher replaces the promos (two galons, one paid, at the normal price)', async () => {
+    h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 7000, 2)] };
+    h.promo.quoteDiscount = 8000;
+    const order = await checkout({ voucherReplacesPromos: true });
+    expect(order).toMatchObject({ subtotal: 16000, discount: 8000, deliveryFee: 10000, total: 18000 });
+    expect(order.items.map((i) => [i.unitPrice, i.quantity])).toEqual([[8000, 2]]);
+    const priced = { subtotal: 16000, shippingFee: 10000, lines: [expect.objectContaining({ unitPrice: 8000, quantity: 2 })] };
+    expect(h.promo.quoteCalls).toEqual([expect.objectContaining(priced)]);
+    expect(h.promo.redeemCalls).toEqual([expect.objectContaining(priced)]);
+    // No rule is credited with an order it did not price.
+    expect(h.promoAutoApply.applyCalls[0].lines[0]).toMatchObject({ appliedRuleIds: [], freeQty: 0, unitPriceAfter: 8000 });
+    expect(h.orders.notes).toEqual([]);
+  });
+
+  it('checkout from an app that still adds the two up is refused, with nothing placed, burned or emptied', async () => {
+    h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 8000, 2)] };
+    await expect(checkout()).rejects.toMatchObject({ code: 'ORDER_VOUCHER_WITH_PROMO', status: 422 });
+    expect(h.promo.redeemCalls).toHaveLength(0);
+    expect(h.inventory.reserveCalls).toHaveLength(0);
+    expect(await h.cart.findByCustomer(h.customer)).toHaveLength(1);
+  });
+
+  it('checkout from such an app still takes the voucher when no promo touches the basket', async () => {
+    h.promo.quoteDiscount = 8000;
+    expect(await checkout()).toMatchObject({ discount: 8000, total: 18000 });
+  });
+
+  it('the flag alone changes nothing: without a voucher the promos apply', async () => {
+    h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 7000)] };
+    const order = await checkout({ voucherCode: '  ', voucherReplacesPromos: true });
+    expect(order.subtotal).toBe(14000);
   });
 });

@@ -51,25 +51,21 @@ export function memberDiscount(subtotal: number, rate: number): number {
  * would come back 400 and read on screen as "voucher ditolak".
  */
 /**
- * The basket as a voucher limited to a product or category sees it: one entry per line at its
- * POST-promo total, because that is what the server prices the voucher on (free BOGO units are
- * 0 and add nothing, so they are not listed). A line a promo did not touch keeps its own total.
- * It also carries `quantity`/`unitPrice` so a FREE_UNIT voucher can price the cheapest unit.
+ * The basket as a voucher limited to a product or category sees it: one entry per line at the
+ * price WITHOUT the automatic promos, because a voucher replaces them (one promo per order) and
+ * that is what the server prices it on. `quantity`/`unitPrice` let a FREE_UNIT voucher price the
+ * cheapest unit.
  */
 export function voucherLinesFor(
-  cart: Pick<Cart, 'items' | 'promo'>,
+  cart: Pick<Cart, 'items'>,
 ): { productId: string; categoryId: string | null; lineTotal: number; quantity: number; unitPrice: number }[] {
-  return cart.items.map((item) => {
-    const promoLine = cart.promo?.lines.find((l) => l.productId === item.productId);
-    return {
-      productId: item.productId,
-      categoryId: item.categoryId ?? null,
-      lineTotal: promoLine ? promoLine.unitPriceAfter * item.quantity : item.lineTotal,
-      // FREE_UNIT: the free gallon is priced at what the customer pays per unit after promos.
-      quantity: item.quantity,
-      unitPrice: promoLine ? promoLine.unitPriceAfter : item.unitPrice,
-    };
-  });
+  return cart.items.map((item) => ({
+    productId: item.productId,
+    categoryId: item.categoryId ?? null,
+    lineTotal: item.lineTotal,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+  }));
 }
 
 export function shippingFeeFor(perGalonFee: number, items: CartLine[]): number {

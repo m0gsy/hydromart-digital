@@ -164,6 +164,7 @@ export class OrderController {
             }
           : undefined,
         voucherCode: dto.voucherCode ?? null,
+        voucherReplacesPromos: dto.voucherReplacesPromos ?? false,
         deliveryWindow: dto.deliveryWindow ?? null,
         scheduledFor: dto.scheduledFor ?? null,
         express: dto.express ?? false,

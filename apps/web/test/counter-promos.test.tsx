@@ -295,6 +295,24 @@ describe("the identified buyer's own vouchers, one tap", () => {
     expect(chip.getAttribute('aria-pressed')).toBe('false');
   });
 
+  // One promo per order: a voucher replaces every automatic promo, so suggesting one would have the
+  // cashier promise what the sale then does not give.
+  it('stops suggesting a promo while a voucher is on the sale', async () => {
+    granted = [voucher()];
+    activeRules = [rule({ kind: 'BUY_X_GET_Y', name: 'Beli 2 Gratis 1', productId: 'p-air', buyQty: 2, getQty: 1 })];
+    await openTill();
+    await addOneGalon();
+    await identifyBuyer();
+    expect(await screen.findByText(/^Tambah 1 .*Beli 2 Gratis 1/)).toBeTruthy();
+
+    const chip = await screen.findByRole('button', { name: /MAAF10/ });
+    await userEvent.click(chip);
+    expect(screen.queryByText(/^Tambah 1 /)).toBeNull();
+
+    await userEvent.click(chip);
+    expect(screen.getByText(/^Tambah 1 .*Beli 2 Gratis 1/)).toBeTruthy();
+  });
+
   it('shows no list for a buyer with no granted vouchers, and the box still works', async () => {
     granted = [];
     await openTill();

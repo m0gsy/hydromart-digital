@@ -4,6 +4,7 @@ import {
   PromoRuleCandidate,
   evaluateGifts,
   evaluateLine,
+  evaluateLines,
   evaluateOrderDiscount,
   evaluateShipping,
   ruleMatchesLine,
@@ -284,21 +285,6 @@ describe('evaluateLine', () => {
     expect(result.freeQty).toBe(2);
   });
 
-  it('stacks SPECIAL_PRICE and BUY_X_GET_Y on the same line', () => {
-    const result = evaluateLine(
-      [specialPrice({ specialPrice: 7000 }), bogo({ buyQty: 1, getQty: 1 })],
-      line({ quantity: 2 }),
-      ctx(),
-    );
-    expect(result.unitPriceAfter).toBe(7000);
-    expect(result.freeQty).toBe(2);
-    expect(result.appliedRuleIds).toEqual(
-      expect.arrayContaining(['rule-special', 'rule-bogo']),
-    );
-    // Paid: 2 * 7000 = 14000. Free units cost nothing.
-    expect(result.lineTotal).toBe(14000);
-  });
-
   it('never applies a SPECIAL_PRICE that is higher than the line\'s current unitPrice', () => {
     const result = evaluateLine([specialPrice({ specialPrice: 9000 })], line({ unitPrice: 8000 }), ctx());
     expect(result.unitPriceAfter).toBe(8000);
@@ -395,11 +381,6 @@ describe('PERCENTAGE_OFF', () => {
     expect(r.unitPriceAfter).toBe(1);
     const tiny = evaluateLine([percentOff({ percentOff: 10 })], line({ unitPrice: 1 }), ctx());
     expect(tiny).toMatchObject({ unitPriceAfter: 1, appliedRuleIds: [] });
-  });
-
-  it('stacks with BUY_X_GET_Y the way SPECIAL_PRICE does (free units valued at the new price)', () => {
-    const r = evaluateLine([percentOff(), bogo()], line({ quantity: 2 }), ctx());
-    expect(r).toMatchObject({ unitPriceAfter: 6000, freeQty: 2, appliedRuleIds: ['rule-pct', 'rule-bogo'] });
   });
 });
 
@@ -583,5 +564,106 @@ describe('dynamic price (currentPrice) competes as one more offer: cheapest wins
         expect(r.unitPriceAfter).toBeLessThanOrEqual(currentPrice);
       }
     }
+  });
+});
+
+describe('evaluateLines: one promo per order (owner decision 2026-12-29)', () => {
+  const newBuyer = { ...ctx(), firstOrder: true };
+  const newBuyerBogo = (overrides: Partial<PromoRuleCandidate> = {}) =>
+    bogo({ id: 'rule-new', firstOrderOnly: true, ...overrides });
+
+  it.each([1, 2, 3])('a new-customer BOGO gives one free unit for %i bought, never a multiple', (quantity) => {
+    const [r] = evaluateLines([newBuyerBogo()], [line({ quantity })], newBuyer);
+    expect(r).toMatchObject({ freeQty: 1, unitPriceAfter: 8000, lineTotal: 8000 * quantity, appliedRuleIds: ['rule-new'] });
+  });
+
+  it('gives the new-customer free unit once per order, not once per line', () => {
+    const lines = [line({ quantity: 2 }), line({ productId: 'prod-2', quantity: 2 }), line({ quantity: 1 })];
+    const r = evaluateLines([newBuyerBogo()], lines, newBuyer);
+    expect(r.map((l) => l.freeQty)).toEqual([1, 0, 0]);
+    expect(r.map((l) => l.appliedRuleIds)).toEqual([['rule-new'], [], []]);
+  });
+
+  it('gives it on the first line that qualifies when an earlier one does not', () => {
+    const lines = [line({ quantity: 5 }), line({ productId: 'prod-2', quantity: 1 })];
+    const r = evaluateLines([newBuyerBogo({ maxQty: 3 })], lines, newBuyer);
+    expect(r.map((l) => l.freeQty)).toEqual([0, 1]);
+  });
+
+  it('two new-customer BOGO rules still make one gift', () => {
+    const rules = [
+      newBuyerBogo({ id: 'new-a', productId: 'prod-1' }),
+      newBuyerBogo({ id: 'new-b', productId: 'prod-2' }),
+    ];
+    const r = evaluateLines(rules, [line(), line({ productId: 'prod-2' })], newBuyer);
+    expect(r.map((l) => l.freeQty)).toEqual([1, 0]);
+  });
+
+  it('leaves a BOGO that is open to everyone repeating as it is written', () => {
+    const r = evaluateLines([bogo()], [line({ quantity: 2 }), line({ productId: 'prod-2', quantity: 1 })], ctx());
+    expect(r.map((l) => l.freeQty)).toEqual([2, 1]);
+  });
+
+  it('a free unit on a Friday-price day is sold at the normal price, not the Friday price', () => {
+    const [r] = evaluateLines([specialPrice(), newBuyerBogo()], [line({ quantity: 2 })], newBuyer);
+    expect(r).toEqual({
+      productId: 'prod-1',
+      appliedRuleIds: ['rule-new'],
+      unitPriceAfter: 8000,
+      freeQty: 1,
+      lineTotal: 16000,
+    });
+  });
+
+  it('everyone else keeps the Friday price', () => {
+    const [r] = evaluateLines([specialPrice(), newBuyerBogo()], [line({ quantity: 2 })], ctx());
+    expect(r).toMatchObject({ unitPriceAfter: 7000, freeQty: 0, appliedRuleIds: ['rule-special'] });
+  });
+
+  it('the lower price wins when it saves more than the free unit', () => {
+    // 10 x 1.000 = 10.000 off, against one free unit worth 8.000.
+    const [r] = evaluateLines([specialPrice(), newBuyerBogo()], [line({ quantity: 10 })], newBuyer);
+    expect(r).toMatchObject({ unitPriceAfter: 7000, freeQty: 0, appliedRuleIds: ['rule-special'] });
+  });
+
+  it('an equal saving goes to the free unit', () => {
+    const [r] = evaluateLines([specialPrice(), newBuyerBogo()], [line({ quantity: 8 })], newBuyer);
+    expect(r).toMatchObject({ unitPriceAfter: 8000, freeQty: 1 });
+  });
+
+  it('the choice is for the whole order: a free unit on one product drops the lower price on another', () => {
+    const rules = [newBuyerBogo({ productId: 'prod-1' }), specialPrice({ productId: 'prod-2', specialPrice: 6000 })];
+    const r = evaluateLines(rules, [line(), line({ productId: 'prod-2', unitPrice: 7000 })], newBuyer);
+    expect(r.map((l) => [l.unitPriceAfter, l.freeQty])).toEqual([[8000, 1], [7000, 0]]);
+  });
+
+  it('two lower prices on two products are the same kind of promo and both stay', () => {
+    const rules = [specialPrice({ productId: 'prod-1' }), specialPrice({ id: 's2', productId: 'prod-2', specialPrice: 6000 })];
+    const r = evaluateLines(rules, [line(), line({ productId: 'prod-2', unitPrice: 7000 })], ctx());
+    expect(r.map((l) => l.unitPriceAfter)).toEqual([7000, 6000]);
+  });
+
+  it('values both sides at the depot price of the day, and the free unit keeps that price', () => {
+    const [r] = evaluateLines(
+      [specialPrice({ specialPrice: 6500 }), newBuyerBogo()],
+      [line({ quantity: 2, currentPrice: 7000 })],
+      newBuyer,
+    );
+    expect(r).toMatchObject({ unitPriceAfter: 7000, freeQty: 1, lineTotal: 14000 });
+  });
+
+  it('never touches a wholesale line, and answers one entry per line in order', () => {
+    const lines = [line({ skipPromo: true, quantity: 20 }), line({ productId: 'prod-2' })];
+    const r = evaluateLines([newBuyerBogo(), specialPrice()], lines, newBuyer);
+    expect(r.map((l) => [l.productId, l.freeQty, l.unitPriceAfter])).toEqual([
+      ['prod-1', 0, 8000],
+      ['prod-2', 1, 8000],
+    ]);
+  });
+
+  it('no rule, no change', () => {
+    expect(evaluateLines([], [line({ quantity: 2 })], ctx())).toEqual([
+      { productId: 'prod-1', appliedRuleIds: [], unitPriceAfter: 8000, freeQty: 0, lineTotal: 16000 },
+    ]);
   });
 });

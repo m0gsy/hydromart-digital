@@ -550,28 +550,47 @@ function CheckoutInner() {
   // because the voucher quote below needs it too: a FREE_SHIPPING voucher is priced against
   // the shipping fee, and quoting it without one made promo-service compute the waiver against
   // 0 — the screen showed "diskon Rp0" for a voucher the order then honoured in full.
-  // Automatic promos (item 5), from the server that bills them. Vouchers and the tier discount
-  // are priced on the POST-promo goods, while the minimum-order test above stays on the
-  // pre-promo subtotal — the same two bases order.service.ts uses.
-  const promoSavings = cart?.promo?.savings ?? 0;
+  // Automatic promos (item 5), from the server that bills them. The tier discount is priced on
+  // the POST-promo goods, while the minimum-order test above stays on the pre-promo subtotal —
+  // the same two bases order.service.ts uses.
+  /*
+   * CA-3-13. An agen gets the flat SOP price INSTEAD of a voucher — `placeOrder` does not
+   * even send the code. But reseller status is resolved per DEPOT, so a voucher applied
+   * before the switch survived it, and the preview went on subtracting a discount the
+   * order dropped. The quote stops counting the moment the agen price applies.
+   */
+  // A free-shipping quote has nothing to waive on a pick-up; the server refuses the order that carries it.
+  const activeQuote =
+    isReseller || (pickupMode && quote?.discountType === 'FREE_SHIPPING') ? null : quote;
+  // One promo per order: while a voucher is on the bill the automatic promos are off it. The server
+  // prices the order the same way (`voucherReplacesPromos` in the payload).
+  const promo = activeQuote ? null : (cart?.promo ?? null);
+  const promoSavings = promo?.savings ?? 0;
   const goodsSubtotal = cart ? cart.subtotal - promoSavings : 0;
   // ORDER_DISCOUNT joins the goods discount below; BUNDLE_GIFT is shown, not priced.
-  const promoOrderDiscount = cart?.promo?.orderDiscount ?? 0;
-  const promoGifts = cart?.promo?.gifts ?? [];
+  const promoOrderDiscount = promo?.orderDiscount ?? 0;
+  const promoGifts = promo?.gifts ?? [];
   // A SHIPPING_DISCOUNT replaces the per-galon fee (never above the depot's own), and the free
   // BOGO units are delivered too, so they count as galons — as in order.service.ts.
-  const promoShippingOverride = cart?.promo?.shippingFeeOverride ?? null;
+  const promoShippingOverride = promo?.shippingFeeOverride ?? null;
   // Nobody delivers a pick-up, so there is no fee at all, whatever shipping promo exists.
   const perGalonFee = pickupMode
     ? 0
     : promoShippingOverride !== null
       ? Math.min(promoShippingOverride, depot?.deliveryFee ?? 0)
       : (depot?.deliveryFee ?? 0);
-  const freeUnits = (cart?.promo?.lines ?? []).flatMap((l) => {
+  const freeUnits = (promo?.lines ?? []).flatMap((l) => {
     const item = cart?.items.find((i) => i.productId === l.productId);
     return item && l.freeQty > 0 ? [{ ...item, quantity: l.freeQty }] : [];
   });
   const shippingFeeEstimate = shippingFeeFor(perGalonFee, [...(cart?.items ?? []), ...freeUnits]);
+  // What a voucher is quoted on: this basket without the promos it would replace. Never read from
+  // `promo` above — that moves the moment a quote lands, and the quote would ask itself again.
+  const voucherSubtotal = cart?.subtotal ?? 0;
+  const voucherShippingFee = shippingFeeFor(
+    pickupMode ? 0 : (depot?.deliveryFee ?? 0),
+    cart?.items ?? [],
+  );
 
   /*
    * The gallon deposit, SHOWN and not added. The depot books `rate × gallons` as a titipan at
@@ -733,8 +752,8 @@ function CheckoutInner() {
         endpoints.vouchers.quote,
         {
           code,
-          subtotal: goodsSubtotal,
-          shippingFee: shippingFeeEstimate,
+          subtotal: voucherSubtotal,
+          shippingFee: voucherShippingFee,
           lines: voucherLinesFor(cart),
         },
         true,
@@ -773,7 +792,7 @@ function CheckoutInner() {
    */
   const priceKey =
     cart && cart.depotId === (depot?.id ?? null)
-      ? `${mode}|${depot?.id ?? ''}|${goodsSubtotal}|${shippingFeeEstimate}`
+      ? `${mode}|${depot?.id ?? ''}|${voucherSubtotal}|${voucherShippingFee}`
       : '';
   const quotedAgainst = useRef<string>('');
   useEffect(() => {
@@ -783,16 +802,6 @@ function CheckoutInner() {
     // would re-enter this effect on its own result.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priceKey]);
-
-  /*
-   * CA-3-13. An agen gets the flat SOP price INSTEAD of a voucher — `placeOrder` does not
-   * even send the code. But reseller status is resolved per DEPOT, so a voucher applied
-   * before the switch survived it, and the preview went on subtracting a discount the
-   * order dropped. The quote stops counting the moment the agen price applies.
-   */
-  // A free-shipping quote has nothing to waive on a pick-up; the server refuses the order that carries it.
-  const activeQuote =
-    isReseller || (pickupMode && quote?.discountType === 'FREE_SHIPPING') ? null : quote;
 
   async function placeOrder(e: React.FormEvent) {
     e.preventDefault();
@@ -863,6 +872,9 @@ function CheckoutInner() {
            * order goes through without one.
            */
           voucherCode: activeQuote?.code ?? undefined,
+          // This screen priced the voucher alone; without this the server refuses a voucher on a
+          // basket an automatic promo touches, because an older build showed the two added up.
+          voucherReplacesPromos: activeQuote ? true : undefined,
           // A pick-up has no window, slot or express: the server refuses them, so none is sent.
           deliveryWindow: pickupMode ? undefined : deliveryWindow || undefined,
           // FR-036: the booked day as a real instant, so it survives in the order (the label
@@ -1070,11 +1082,11 @@ function CheckoutInner() {
       ? (myVouchers?.find((v) => v.code === voucherCode.trim().toUpperCase()) ?? null)
       : null;
   const voucherShortfall =
-    failedVoucher && failedVoucher.minSpend > goodsSubtotal
-      ? failedVoucher.minSpend - goodsSubtotal
+    failedVoucher && failedVoucher.minSpend > voucherSubtotal
+      ? failedVoucher.minSpend - voucherSubtotal
       : 0;
   const voucherProgressPct = failedVoucher
-    ? Math.min(100, Math.round((goodsSubtotal / failedVoucher.minSpend) * 100))
+    ? Math.min(100, Math.round((voucherSubtotal / failedVoucher.minSpend) * 100))
     : 0;
   /*
    * G7. Wallet vouchers that already clear this cart, offered as one-tap swaps.
@@ -1088,7 +1100,7 @@ function CheckoutInner() {
     (v) =>
       v.status === 'AVAILABLE' &&
       v.code !== voucherCode.trim().toUpperCase() &&
-      v.minSpend <= goodsSubtotal,
+      v.minSpend <= voucherSubtotal,
   );
 
   const savedSelected = savedAddresses?.find((a) => a.id === selection) ?? null;
@@ -1853,6 +1865,9 @@ function CheckoutInner() {
               −<Money amount={voucherEffect} />
             </span>
           </div>
+        )}
+        {activeQuote && cart.promo && (
+          <p className="text-xs text-muted">{t('order.checkout.voucherReplacesPromos')}</p>
         )}
         {pickupMode ? (
           <p className="text-xs text-muted">{t('pickup.checkout.noShipping')}</p>
