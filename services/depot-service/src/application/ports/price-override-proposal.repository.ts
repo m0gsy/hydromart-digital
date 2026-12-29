@@ -31,6 +31,8 @@ export interface ListProposalsFilter {
   page: number;
   limit: number;
   status?: PriceOverrideStatus;
+  depotId?: string;
+  productId?: string;
 }
 
 export interface PriceOverrideProposalRepository {

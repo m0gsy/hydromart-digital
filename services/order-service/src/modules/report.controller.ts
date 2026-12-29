@@ -21,6 +21,7 @@ import {
   CurrentUser,
   InternalAuthGuard,
   Public,
+  OwnerCan,
   assertDepotAccess,
   depotScopeIds,
 } from '@hydromart/platform';
@@ -256,7 +257,11 @@ export class ReportController {
     return this.reports.refundsByDepot(toRange(q), ReportController.reportScope(user));
   }
 
+  // The three below also serve the owner of the depots asked about (owner, 2026-12-29), held to
+  // their own by `reportScope` and by DepotScopeGuard.
   @ApiOkResponse({ type: RatingByDepotResponseDto })
+  @Can('orderReports')
+  @OwnerCan('orderReportsDepot')
   @Get('rating-by-depot')
   @ApiOperation({ summary: 'Average customer rating per depot (compare 14d)' })
   ratingByDepot(
@@ -267,6 +272,8 @@ export class ReportController {
   }
 
   @ApiOkResponse({ type: DepotRatingsReportResponseDto })
+  @Can('orderReports')
+  @OwnerCan('orderReportsDepot')
   @Get('depot-ratings')
   @ApiOperation({
     summary: "One depot's ratings: average, star distribution, recent reviews (14b)",
@@ -389,6 +396,8 @@ export class ReportController {
   }
 
   @ApiOkResponse({ type: DepotCompareReportResponseDto })
+  @Can('orderReports')
+  @OwnerCan('orderReportsDepot')
   @Get('depot-compare')
   @ApiOperation({ summary: 'Cross-depot comparison: orders + revenue per depot (design 14d)' })
   depotCompare(

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { depotWhere } from '@hydromart/platform';
 import { Prisma } from '../../../prisma/generated/client';
 
 import {
@@ -35,9 +36,9 @@ export class DepotFixedCostPrismaRepository implements DepotFixedCostRepository 
     return row ? toRecord(row) : null;
   }
 
-  async listForMonth(month: string, depotId?: string): Promise<DepotFixedCost[]> {
+  async listForMonth(month: string, depotIds?: readonly string[]): Promise<DepotFixedCost[]> {
     const rows = await this.prisma.depotFixedCost.findMany({
-      where: { month, ...(depotId ? { depotId } : {}) },
+      where: { month, depotId: depotWhere(depotIds) },
       include: WITH_DEPOT,
       orderBy: [{ depot: { code: 'asc' } }, { category: 'asc' }],
     });

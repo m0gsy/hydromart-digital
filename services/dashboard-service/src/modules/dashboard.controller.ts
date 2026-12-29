@@ -2,7 +2,7 @@ import { Controller, Get, Headers, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { can } from '@hydromart/access';
-import { AuthenticatedUser, Can, CurrentUser, depotScopeIds } from '@hydromart/platform';
+import { AuthenticatedUser, Can, CurrentUser, OwnerCan, depotScopeIds } from '@hydromart/platform';
 
 import {
   DashboardService,
@@ -55,7 +55,11 @@ export class DashboardController {
     );
   }
 
+  // The owner of the depot reads its profit too (owner, 2026-12-29): DepotScopeGuard holds `depotId`
+  // to the depots they own, and `network-pnl` below answers for those alone.
   @ApiOkResponse({ type: MonthlyOperationalPnlResponseDto })
+  @Can('dashboard')
+  @OwnerCan('franchise')
   @Get('monthly-pnl')
   @ApiOperation({
     summary: 'Depot operational monthly P&L with explicit revenue/cost source availability',
@@ -84,6 +88,8 @@ export class DashboardController {
    * capability: whoever may read the network roll-up may read what it cost to make.
    */
   @ApiOkResponse({ type: NetworkPnlResponseDto })
+  @Can('dashboard')
+  @OwnerCan('franchise')
   @Get('network-pnl')
   @ApiOperation({
     summary: "Network profit-and-loss for a month, per depot, from recorded costs only",

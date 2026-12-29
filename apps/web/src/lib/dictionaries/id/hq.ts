@@ -373,6 +373,9 @@ export const hq = {
       partnerBillRemind: 'Baca tagihan mitra yang belum lunas untuk pengingat (akun mesin AI web)',
       voucherRequestDecide: 'Putuskan permintaan voucher',
       fraudReview: 'Tinjau tanda kecurangan',
+      ownerMoney: 'Pemilik waralaba: putuskan uang depot sendiri',
+      ownerPrice: 'Pemilik waralaba: tetapkan harga depot sendiri',
+      ownerDepot: 'Pemilik waralaba: akhiri quality hold depot sendiri',
       refundIssue: 'Ajukan refund',
       refundQueue: 'Putuskan refund',
       settlementRead: 'Buku settlement & rekonsiliasi',
@@ -866,6 +869,7 @@ export const hq = {
   refunds: {
     title: 'Persetujuan refund',
     subtitle: 'Di atas {amount} butuh persetujuan HQ',
+    ownerSubtitle: 'Di depot Anda, menunggu keputusan Anda',
     count: '{n} menunggu',
     order: 'Pesanan',
     reason: 'Alasan',

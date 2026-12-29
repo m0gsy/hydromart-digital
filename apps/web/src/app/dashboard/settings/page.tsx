@@ -10,7 +10,7 @@ import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { useT } from '@/lib/locale-context';
-import { can, canManageDepots, isSuperAdmin } from '@/lib/roles';
+import { can, canManageDepots, isSuperAdmin, ownerCan } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useQueryParam } from '@/lib/use-query-param';
 import {
@@ -103,8 +103,10 @@ function SettingRow({
 
   // A def can ask for more than the settings gate (`requires`). Draw it read-only for a role
   // that lacks it — the server answers 403 to the save AND to a reset, so an input here is a
-  // promise the page cannot keep.
-  if (def.requires && !can(def.requires, customer?.role)) {
+  // promise the page cannot keep. Some a franchise owner sets for their own depot.
+  const ownersDepot =
+    scope === 'DEPOT' && !!def.ownerRequires && ownerCan(def.ownerRequires, customer?.role);
+  if (def.requires && !ownersDepot && !can(def.requires, customer?.role)) {
     return (
       <Card className="flex flex-col gap-2 p-4">
         <div>

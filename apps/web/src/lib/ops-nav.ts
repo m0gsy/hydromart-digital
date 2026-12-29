@@ -46,12 +46,16 @@ import {
   canBroadcastToCouriers,
   canHandOverRewards,
   canPunchAttendance,
-  canUseManagerConsole,
+  canDecideRefunds,
+  canManageDepotCosts,
+  canViewDepotPnl,
+  canViewManagedDepot,
   isDepotOperator,
   canViewMeterReading,
   can,
   isHq,
   isStaff,
+  ownerCan,
   canViewResellers,
   canViewPromotions,
 } from '@/lib/roles';
@@ -190,7 +194,7 @@ export const GROUPS: RailGroup[] = [
         show: canViewInventory,
       },
       { href: '/dashboard/returns', labelKey: 'returns', show: canViewReturns },
-      { href: '/dashboard/wastage', labelKey: 'wastage', show: canUseManagerConsole },
+      { href: '/dashboard/wastage', labelKey: 'wastage', show: canViewManagedDepot },
       { href: '/dashboard/meter', labelKey: 'meter', show: canViewMeterReading },
     ],
   },
@@ -227,6 +231,12 @@ export const GROUPS: RailGroup[] = [
         labelKey: 'paymentRecon',
         show: canViewDepotFinance,
       },
+      // The refunds waiting at the owner's own depots; finance decides the network's at /hq/refunds.
+      {
+        href: '/dashboard/refunds',
+        labelKey: 'refunds',
+        show: (role) => ownerCan('ownerMoney', role),
+      },
     ],
   },
   {
@@ -254,7 +264,7 @@ export const GROUPS: RailGroup[] = [
       },
       { href: '/dashboard/crm', labelKey: 'crm', show: canViewDepotCrm },
       { href: '/dashboard/prospects', labelKey: 'prospects', show: canViewProspects },
-      { href: '/dashboard/ratings', labelKey: 'ratings', show: canUseManagerConsole },
+      { href: '/dashboard/ratings', labelKey: 'ratings', show: canViewManagedDepot },
       {
         href: '/dashboard/recommendations',
         labelKey: 'recommendations',
@@ -265,13 +275,13 @@ export const GROUPS: RailGroup[] = [
   {
     headKey: 'loyalty',
     items: [
-      { href: '/dashboard/loyalty', labelKey: 'loyalty', show: canUseManagerConsole },
+      { href: '/dashboard/loyalty', labelKey: 'loyalty', show: canViewManagedDepot },
       {
         href: '/dashboard/redemptions',
         labelKey: 'redemptions',
         show: canHandOverRewards,
       },
-      { href: '/dashboard/referral', labelKey: 'referral', show: canUseManagerConsole },
+      { href: '/dashboard/referral', labelKey: 'referral', show: canViewManagedDepot },
     ],
   },
   {
@@ -361,13 +371,19 @@ export const GROUPS: RailGroup[] = [
         show: canViewMonthlyClose,
       },
       // Built, gated and unreachable: nothing in any nav pointed at these two, so the only
-      // way in was to type the URL. `canViewDashboard` is the gate each page enforces.
+      // way in was to type the URL. Each row carries the gate its page enforces.
       {
         href: '/dashboard/monthly-pnl',
         labelKey: 'monthlyPnl',
-        show: canViewDashboard,
+        show: canViewDepotPnl,
       },
-      { href: '/dashboard/compare', labelKey: 'compare', show: canUseManagerConsole },
+      // Head office enters these at /hq/depot-costs; the owner enters their own depots' here.
+      {
+        href: '/dashboard/depot-costs',
+        labelKey: 'depotCosts',
+        show: (role) => ownerCan('ownerMoney', role),
+      },
+      { href: '/dashboard/compare', labelKey: 'compare', show: canViewManagedDepot },
     ],
   },
   {
@@ -460,7 +476,7 @@ export const GROUPS: RailGroup[] = [
       {
         href: '/dashboard/onboarding',
         labelKey: 'staffOnboarding',
-        show: canUseManagerConsole,
+        show: canViewManagedDepot,
       },
     ],
   },

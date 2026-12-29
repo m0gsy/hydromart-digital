@@ -10,7 +10,7 @@ import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { formatIDR } from '@/lib/format';
-import { canUseManagerConsole } from '@/lib/roles';
+import { canViewManagedDepot } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { BUSINESS_TZ, monthRangeWib } from '@/lib/wib';
 import type { InventoryWastageSummary } from '@/lib/types';
@@ -118,7 +118,7 @@ function WastageBody() {
 function Gate() {
   const { t } = useT();
   const { customer } = useAuth();
-  if (!canUseManagerConsole(customer?.role)) {
+  if (!canViewManagedDepot(customer?.role)) {
     return (
       <CenterState title={t('hrFix.wastage.managerOnly')} icon={<Lock size={40} weight="fill" />}>
         {t('hrFix.wastage.gateBody2')}

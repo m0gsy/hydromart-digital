@@ -13,7 +13,7 @@ import {
 } from '@hydromart/access';
 
 import { Role } from '../domain/role.enum';
-import { assertCapability } from './capability';
+import { assertCapability, ownerCan } from './capability';
 import { startCapabilityRefresh } from './capability-refresh';
 import { CAPABILITY_KEY, ROLES_KEY, IS_PUBLIC_KEY, SELF_SCOPED_KEY } from './decorators';
 import { RolesGuard } from './roles.guard';
@@ -48,6 +48,28 @@ function contextWith(
 function guardFor(ctx: ExecutionContext): RolesGuard {
   return new RolesGuard((ctx as unknown as { __reflector: Reflector }).__reflector);
 }
+
+describe('ownerCan', () => {
+  it('is true for a franchise owner holding the capability, and for nobody else', () => {
+    expect(ownerCan({ role: Role.FRANCHISE_OWNER }, 'ownerPrice')).toBe(true);
+    // The superuser holds every capability and still answers false: a rule the owner is excused from
+    // stays a rule for them.
+    for (const role of [Role.SUPER_ADMIN, Role.MANAGER, Role.HEAD_OFFICE, Role.STAFF_DEPOT]) {
+      expect(ownerCan({ role }, 'ownerPrice')).toBe(false);
+    }
+    expect(ownerCan(undefined, 'ownerPrice')).toBe(false);
+  });
+
+  it('follows the access matrix and a per-depot DENY', () => {
+    loadDepotOverrides([
+      { capability: 'ownerPrice', roleKey: 'FRANCHISE_OWNER', depotId: 'd-1', effect: 'DENY' },
+    ]);
+    expect(ownerCan({ role: Role.FRANCHISE_OWNER }, 'ownerPrice', 'd-1')).toBe(false);
+    expect(ownerCan({ role: Role.FRANCHISE_OWNER }, 'ownerPrice', 'd-2')).toBe(true);
+    loadOverrides({ ownerPrice: ['SUPER_ADMIN'] });
+    expect(ownerCan({ role: Role.FRANCHISE_OWNER }, 'ownerPrice', 'd-2')).toBe(false);
+  });
+});
 
 describe('RolesGuard capability path', () => {
   // PLAT-1: neither decorator used to mean no restriction — the same shape as a route

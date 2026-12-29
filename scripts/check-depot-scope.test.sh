@@ -256,6 +256,29 @@ else
   bad "an owner-only unguarded by-id route was not reported (rc=$RC): $OUT"
 fi
 
+# --- case 5d: @OwnerCan opens a head-office route to the owner ------------------
+# The route's own capability reaches no depot-scoped role, so without reading the marker this gate
+# would call it head office's business while a franchise owner walks through it by id.
+write_controller <<'TS'
+@Controller({ path: 'things', version: '1' })
+export class ThingController {
+  @ApiOkResponse({ type: Dto })
+  @Can('hqOnly')
+  @OwnerCan('ownerOnly')
+  @Patch(':id')
+  @ApiOperation({ summary: 'Update a thing (head office, or the owner of its depot)' })
+  update(@Param('id') id: string): Promise<Thing> {
+    return this.things.unguarded(id);
+  }
+}
+TS
+OUT="$(run)"; RC=$?
+if [ "$RC" = "1" ] && echo "$OUT" | grep -q "Patch :id"; then
+  ok "a head-office route opened with @OwnerCan is held to the depot check"
+else
+  bad "an @OwnerCan route with no depot check was not reported (rc=$RC): $OUT"
+fi
+
 # --- case 6: the ratchet lets a KNOWN route through, and only that one -------
 write_controller <<'TS'
 @Controller({ path: 'things', version: '1' })

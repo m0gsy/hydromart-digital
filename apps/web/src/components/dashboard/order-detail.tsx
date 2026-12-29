@@ -14,7 +14,7 @@ import { api, ApiError } from '@/lib/api';
 import { paymentMethodLabel, paymentStatusLabel } from '@/lib/code-labels';
 import { endpoints } from '@/lib/endpoints';
 import { entityHref } from '@/lib/entity-href';
-import { formatAddress, formatDateTime, mediaUrl, parseIdr } from '@/lib/format';
+import { formatAddress, formatDateTime, formatIDR, mediaUrl, parseIdr } from '@/lib/format';
 import { isPickupOrder, nextStatus, staffCanAdvance, statusLabel, tone } from '@/lib/order-status';
 import { printReceipt } from '@/lib/receipt';
 import { thermalErrorKey } from '@/lib/receipt-thermal';
@@ -23,7 +23,7 @@ import { useDepotContact } from '@/lib/use-depot-contact';
 import { useToast } from '@/components/toast';
 import { useAuth } from '@/lib/auth-context';
 import { canReadRoster } from '@/lib/drivers-scope';
-import { can, canConfirmPayment } from '@/lib/roles';
+import { can, canConfirmPayment, canRefund as mayRefund, ownerCan } from '@/lib/roles';
 import { courierAvailability, dispatchWindowStart, type CourierShift } from '@/lib/roster';
 import { useAsync } from '@/lib/use-async';
 import { canOpenRoute } from '@/lib/route-access';
@@ -45,7 +45,7 @@ export function PaymentSettle({ order }: { order: Order }) {
   const canConfirm = canConfirmPayment(customer?.role);
   // CA-2-24 — the same capability payment-service checks on POST :id/refund, so the button
   // is offered to exactly the roles the server will serve and to nobody else.
-  const canRefund = can('refundIssue', customer?.role);
+  const canRefund = mayRefund(customer?.role);
   const {
     data,
     error: readError,
@@ -155,7 +155,19 @@ export function PaymentSettle({ order }: { order: Order }) {
     if (!payment) return;
     const reason = await askReason({
       title: t('hrFix.orderDetail.refundTitle'),
-      message: t('hrFix.orderDetail.refundMessage', { order: order.orderNumber }),
+      message: t(
+        // Nothing of the owner's own waits for head office (owner, 2026-12-29).
+        ownerCan('ownerMoney', customer?.role)
+          ? 'hrFix.orderDetail.refundMessageOwner'
+          : 'hrFix.orderDetail.refundMessage',
+        {
+          order: order.orderNumber,
+          // A request already waiting is settled for the sum it asks, which may be a part.
+          amount: formatIDR(
+            (payment.refundApproval === 'PENDING' && payment.refundedAmount) || payment.amount,
+          ),
+        },
+      ),
       label: t('hrFix.orderDetail.refundReason'),
       placeholder: t('hrFix.orderDetail.refundReasonHint'),
       confirmLabel: t('hrFix.orderDetail.refundConfirm'),

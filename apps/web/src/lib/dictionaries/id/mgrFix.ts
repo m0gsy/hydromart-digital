@@ -130,7 +130,7 @@ export const mgrFix = {
       AMBIGUOUS_PO_COST: 'PO terbaru memuat lebih dari satu biaya untuk label yang sama.',
     },
     gate: 'Akses terbatas',
-    gateBody: 'Laporan L/R hanya untuk Manajer depot.',
+    gateBody: 'Laporan L/R hanya untuk Manajer depot dan pemilik waralaba.',
   },
   // 11a — customer broadcast audience selector.
   broadcast: {

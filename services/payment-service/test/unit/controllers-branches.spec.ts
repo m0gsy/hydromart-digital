@@ -369,8 +369,8 @@ describe('PaymentController', () => {
 
   it('listRefundQueue forwards the query', async () => {
     const query = { limit: 5 } as never;
-    await controller.listRefundQueue(query);
-    expect(svc.listRefundQueue).toHaveBeenCalledWith(query);
+    await controller.listRefundQueue(query, user);
+    expect(svc.listRefundQueue).toHaveBeenCalledWith(query, user);
   });
 
   it('get scopes to the current customer', async () => {
@@ -419,17 +419,21 @@ describe('PaymentController', () => {
 
   it('approveRefund forwards id and actor', async () => {
     await controller.approveRefund(user, 'pay-1');
-    expect(svc.approveRefund).toHaveBeenCalledWith('pay-1', 'user-1', { isSuperAdmin: false });
+    expect(svc.approveRefund).toHaveBeenCalledWith('pay-1', 'user-1', { isSuperAdmin: false, user });
   });
 
   it('approveRefund tells the service when the approver is the superuser (PPA-04 exemption)', async () => {
-    await controller.approveRefund({ ...user, role: 'SUPER_ADMIN' } as never, 'pay-1');
-    expect(svc.approveRefund).toHaveBeenLastCalledWith('pay-1', 'user-1', { isSuperAdmin: true });
+    const root = { ...user, role: 'SUPER_ADMIN' } as never;
+    await controller.approveRefund(root, 'pay-1');
+    expect(svc.approveRefund).toHaveBeenLastCalledWith('pay-1', 'user-1', {
+      isSuperAdmin: true,
+      user: root,
+    });
   });
 
   it('rejectRefund forwards id, actor and reason', async () => {
     await controller.rejectRefund(user, 'pay-1', { reason: 'invalid' } as never);
-    expect(svc.rejectRefund).toHaveBeenCalledWith('pay-1', 'user-1', 'invalid');
+    expect(svc.rejectRefund).toHaveBeenCalledWith('pay-1', 'user-1', 'invalid', user);
   });
 
   it('webhook forwards the signed payload', async () => {

@@ -142,9 +142,9 @@ describe('ApprovalController', () => {
     await c.get(ID, user);
     expect(svc.get).toHaveBeenCalledWith(ID);
     await c.decide(ID, { decision: 'APPROVE' } as never, user);
-    expect(svc.decide).toHaveBeenLastCalledWith(ID, 'APPROVE', null, 'user-1');
+    expect(svc.decide).toHaveBeenLastCalledWith(ID, 'APPROVE', null, 'user-1', false);
     await c.decide(ID, { decision: 'HOLD', note: 'n' } as never, user);
-    expect(svc.decide).toHaveBeenLastCalledWith(ID, 'HOLD', 'n', 'user-1');
+    expect(svc.decide).toHaveBeenLastCalledWith(ID, 'HOLD', 'n', 'user-1', false);
   });
 });
 
@@ -980,6 +980,7 @@ describe('Price override controllers', () => {
       DEPOT,
       'user-1',
       expect.objectContaining({ note: null }),
+      false,
     );
     await depotC.propose(user, DEPOT, {
       productId: 'p',
@@ -993,6 +994,7 @@ describe('Price override controllers', () => {
       DEPOT,
       'user-1',
       expect.objectContaining({ note: 'x' }),
+      false,
     );
   });
 

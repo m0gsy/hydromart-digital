@@ -17,6 +17,7 @@ import {
   CurrentUser,
   ImportSummary,
   assertDepotAccess,
+  ownerCan,
 } from '@hydromart/platform';
 
 import {
@@ -43,7 +44,8 @@ import {
 
 /**
  * Depot-side propose (design 7a): a depot manager proposes a per-product price
- * override for their depot. Gated on depotAdmin (MANAGER + SUPER_ADMIN).
+ * override for their depot. Gated on depotAdmin. A franchise owner's is applied at once at a depot
+ * they own (owner, 2026-12-29): there is nobody to propose it to.
  */
 @ApiTags('Price overrides')
 @ApiBearerAuth()
@@ -60,14 +62,20 @@ export class DepotPriceOverrideController {
     @Param('depotId', ParseUUIDPipe) depotId: string,
     @Body() dto: ProposePriceOverrideDto,
   ): Promise<PriceOverrideProposalRecord> {
-    return this.overrides.propose(depotId, user.sub, {
-      productId: dto.productId,
-      productName: dto.productName,
-      currentPrice: dto.currentPrice,
-      adjustType: dto.adjustType,
-      value: dto.value,
-      note: dto.note ?? null,
-    });
+    assertDepotAccess(user, depotId);
+    return this.overrides.propose(
+      depotId,
+      user.sub,
+      {
+        productId: dto.productId,
+        productName: dto.productName,
+        currentPrice: dto.currentPrice,
+        adjustType: dto.adjustType,
+        value: dto.value,
+        note: dto.note ?? null,
+      },
+      ownerCan(user, 'ownerPrice', depotId),
+    );
   }
 
   @ApiOkResponse({ type: ImportResponseDto })
@@ -79,6 +87,7 @@ export class DepotPriceOverrideController {
     @Param('depotId', ParseUUIDPipe) depotId: string,
     @Body() dto: ImportPriceOverridesDto,
   ): Promise<ImportSummary> {
+    assertDepotAccess(user, depotId);
     return this.overrides.importProposals(
       depotId,
       user.sub,
@@ -90,6 +99,7 @@ export class DepotPriceOverrideController {
         value: row.value,
         note: row.note ?? null,
       })),
+      ownerCan(user, 'ownerPrice', depotId),
     );
   }
 }

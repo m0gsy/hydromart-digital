@@ -11,7 +11,7 @@ import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { formatIDR } from '@/lib/format';
-import { canManageEarningRules } from '@/lib/roles';
+import { can, canManageEarningRules } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useT } from '@/lib/locale-context';
 import type { CourierEarningRule, Depot } from '@/lib/types';
@@ -61,10 +61,20 @@ function todayIso(): string {
   return todayWib();
 }
 
-function ApplyForm({ depots, onSaved }: { depots: Depot[]; onSaved: () => void }) {
+function ApplyForm({
+  depots,
+  network,
+  onSaved,
+}: {
+  depots: Depot[];
+  /** May write the network default. A franchise owner may not: they pick one of their depots. */
+  network: boolean;
+  onSaved: () => void;
+}) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
-  const [depotId, setDepotId] = useState('');
+  const [picked, setDepotId] = useState('');
+  const depotId = picked || (network ? '' : (depots[0]?.id ?? ''));
   const [baseFare, setBaseFare] = useState('5000');
   const [peakBonus, setPeakBonus] = useState('2000');
   const [onTimeBonus, setOnTimeBonus] = useState('1000');
@@ -132,7 +142,7 @@ function ApplyForm({ depots, onSaved }: { depots: Depot[]; onSaved: () => void }
           onChange={(e) => setDepotId(e.target.value)}
           className={selectClass()}
         >
-          <option value="">{t('opsFix.earningRules.networkDefault')}</option>
+          {network && <option value="">{t('opsFix.earningRules.networkDefault')}</option>}
           {depots.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -251,7 +261,7 @@ function ApplyForm({ depots, onSaved }: { depots: Depot[]; onSaved: () => void }
         <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>
           {t('opsFix.earningRules.cancel')}
         </Button>
-        <Button onClick={submit} loading={busy}>
+        <Button onClick={submit} loading={busy} disabled={!network && !depotId}>
           {t('opsFix.earningRules.apply')}
         </Button>
       </div>
@@ -263,11 +273,13 @@ function RuleRow({
   r,
   depotName,
   status,
+  mayDelete,
   onDeleted,
 }: {
   r: CourierEarningRule;
   depotName: string;
   status: RuleStatus;
+  mayDelete: boolean;
   onDeleted: () => void;
 }) {
   const { t } = useT();
@@ -364,7 +376,7 @@ function RuleRow({
           {' \u00b7 '}
           {hint}
         </p>
-        {status === 'scheduled' && (
+        {status === 'scheduled' && mayDelete && (
           <Button variant="ghost" onClick={remove} disabled={busy}>
             {t('opsFix.earningRules.deleteAction')}
           </Button>
@@ -377,6 +389,8 @@ function RuleRow({
 
 function Body() {
   const { t } = useT();
+  const { customer } = useAuth();
+  const network = can('earningRules', customer?.role);
   const { depots } = useDepot();
   const list = useAsync<CourierEarningRule[]>(() => api.get(endpoints.earningRules.list, true), []);
   const depotName = (id: string | null) =>
@@ -389,7 +403,7 @@ function Body() {
           <Coins size={24} weight="fill" className="text-brand-500" />
           <h1 className="text-2xl font-bold">{t('opsFix.earningRules.title')}</h1>
         </div>
-        <ApplyForm depots={depots} onSaved={list.reload} />
+        <ApplyForm depots={depots} network={network} onSaved={list.reload} />
       </div>
 
       {list.loading ? (
@@ -413,6 +427,7 @@ function Body() {
                 r={r}
                 depotName={depotName(r.depotId)}
                 status={status.get(r.id) ?? 'superseded'}
+                mayDelete={network || r.depotId !== null}
                 onDeleted={list.reload}
               />
             ));

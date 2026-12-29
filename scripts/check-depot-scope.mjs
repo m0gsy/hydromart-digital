@@ -21,7 +21,8 @@
  *   1. takes a path parameter that is NOT `depotId`/`depotIds` (so the guard is blind to it),
  *   2. is reachable by a depot-scoped role — `@Can(<cap>)` whose capability list contains one
  *      of STAFF_DEPOT / KEPALA_DEPOT / ASSISTANT_SUPERVISOR / SUPERVISOR / MANAGER, or no
- *      `@Can` at all on a route that is neither `@Public()` nor internal-key guarded,
+ *      `@Can` at all on a route that is neither `@Public()` nor internal-key guarded, or
+ *      `@OwnerCan(...)`, which opens the route to a franchise owner whatever `@Can` says,
  *
  * and reports the ones where neither the controller nor the service method it forwards to
  * mentions a depot-scope assertion. The count may only go DOWN: the baseline is checked in
@@ -208,9 +209,11 @@ for (const svc of readdirSync(servicesRoot)) {
       const decorators = decoratorsAt(lines, i);
       if (/@Public\(/.test(decorators) && /InternalAuthGuard/.test(decorators)) continue;
       const can = (decorators.match(/@Can\(\s*['"]([^'"]+)['"]/) || [])[1] ?? classCan;
-      const reachable = can
-        ? (CAPS[can] ?? []).some((r) => SCOPED_ROLES.includes(r))
-        : !/@Public\(/.test(decorators);
+      const reachable =
+        /@OwnerCan\(/.test(decorators) ||
+        (can
+          ? (CAPS[can] ?? []).some((r) => SCOPED_ROLES.includes(r))
+          : !/@Public\(/.test(decorators));
       if (!reachable) continue;
 
       const body = handlerAt(lines, i);
