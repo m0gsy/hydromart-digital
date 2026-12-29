@@ -505,7 +505,7 @@ describe('HD-AK2 Q-01 lab tests and Q-02 hold', () => {
   });
 
   it('sends a machine account no text a person typed: the hold note, the lab name and the kind of permit are null', async () => {
-    const machine = { ...user, role: 'MACHINE', via: 'machine' } as typeof user;
+    const machine = { ...user, role: 'MACHINE', via: 'machine' } as unknown as AuthenticatedUser;
     const { service } = build(WHOLE, { holds: jest.fn(async (ids: readonly string[]) => [{ depotId: ids[0], reasonCode: 'OTHER', note: 'Pak Budi sakit, uji ulang', startedAt: '2026-11-23T03:00:00.000Z' }]) });
     for (const id of ['Q-01', 'Q-02', 'Q-03']) {
       const res = await service.answer(id, machine, {}, NOW);
