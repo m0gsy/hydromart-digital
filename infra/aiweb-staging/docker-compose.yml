@@ -179,7 +179,8 @@ services:
       GBP_CLIENT_SECRET: ${STAGING_GBP_CLIENT_SECRET:-}
       GBP_REFRESH_TOKEN: ${STAGING_GBP_REFRESH_TOKEN:-}
       GBP_ACCOUNT_ID: ${STAGING_GBP_ACCOUNT_ID:-}
-      ADS_ENABLED: ${STAGING_ADS_ENABLED:-}
+      # On unless set to false: a person types each ad in by hand, nothing goes to Meta, and LIVE still needs /iklan/gerbang.
+      ADS_ENABLED: ${STAGING_ADS_ENABLED:-true}
       # More switches, all blank = off (nothing turns on until the owner sets them with ENV_SET_BLOCK, then deploy).
       # Sales sequences (SA-5) and meeting booking (SA-6): SALES_BOOKING_SECRET signs the booking link; to test it here, set a synthetic 64-hex value by hand (never production's).
       SALES_SEQUENCES_ENABLED: ${STAGING_SALES_SEQUENCES_ENABLED:-}
