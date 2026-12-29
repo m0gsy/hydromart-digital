@@ -3128,6 +3128,8 @@ describe('PriceOverrideProposalPrismaRepository', () => {
       skip: 5,
       take: 5,
     });
+    await repo.list({ page: 1, limit: 5, depotId: 'depot-1', productId: 'prod-1' });
+    expect(model.count).toHaveBeenLastCalledWith({ where: { depotId: 'depot-1', productId: 'prod-1' } });
   });
 
   it('counts by product, optionally filtering by status', async () => {

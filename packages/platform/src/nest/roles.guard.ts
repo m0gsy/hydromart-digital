@@ -8,7 +8,15 @@ import { AuthenticatedUser } from '../http/authenticated-user';
 import { isDepotLocked } from './depot-scope';
 import { DepotScopeGuard } from './depot-scope.guard';
 import { EXTERNAL_ACCESS_KEY, type ExternalCaller } from './external-access';
-import { CAPABILITY_KEY, IS_PUBLIC_KEY, MACHINE_CAPABILITY_KEY, ROLES_KEY, SELF_SCOPED_KEY } from './decorators';
+import {
+  CAPABILITY_KEY,
+  IS_PUBLIC_KEY,
+  MACHINE_CAPABILITY_KEY,
+  OWNER_CAPABILITY_KEY,
+  ROLES_KEY,
+  SELF_SCOPED_KEY,
+} from './decorators';
+import { Role } from '../domain/role.enum';
 
 /**
  * Enforces @Can(capability) and @Roles(...). Runs after JwtAuthGuard.
@@ -41,7 +49,7 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    const { capability, machineCapability, roles, selfScoped } = this.required(context);
+    const { capability, machineCapability, ownerCapability, roles, selfScoped } = this.required(context);
     // HD-2: a machine account holds no role. It may use exactly the capabilities its token
     // lists, and only through @Can; a @Roles list or a self-scoped route means nothing for it.
     // Checked first so no other branch can admit it.
@@ -79,8 +87,11 @@ export class RolesGuard implements CanActivate {
     }
     // `can()` already short-circuits SUPER_ADMIN; the @Roles path repeats the bypass so
     // the two branches cannot drift, and so it survives an empty literal list.
-    const allowed = capability
-      ? can(capability, user.role, RolesGuard.depotsOf(request, user))
+    // @OwnerCan names the capability a franchise owner needs here instead of the route's own. Only
+    // beside a @Can on the same handler: without one, the route was refused above.
+    const needed = user.role === Role.FRANCHISE_OWNER ? (ownerCapability ?? capability) : capability;
+    const allowed = capability && needed
+      ? can(needed, user.role, RolesGuard.depotsOf(request, user))
       : user.role === 'SUPER_ADMIN' || (!isRoleDisabled(user.role) && (roles ?? []).includes(user.role));
     if (!allowed) {
       throw new ForbiddenException('You do not have permission to perform this action.');
@@ -115,6 +126,7 @@ export class RolesGuard implements CanActivate {
   private required(context: ExecutionContext): {
     capability?: Capability;
     machineCapability?: Capability;
+    ownerCapability?: Capability;
     roles?: readonly string[];
     selfScoped?: boolean;
   } {
@@ -129,6 +141,7 @@ export class RolesGuard implements CanActivate {
       return {
         capability: handlerCapability,
         machineCapability: this.reflector.get<Capability | undefined>(MACHINE_CAPABILITY_KEY, handler),
+        ownerCapability: this.reflector.get<Capability | undefined>(OWNER_CAPABILITY_KEY, handler),
         roles: handlerRoles,
         selfScoped: handlerSelfScoped,
       };

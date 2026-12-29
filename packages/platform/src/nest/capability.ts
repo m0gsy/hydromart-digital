@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 
 import { can, type Capability } from '@hydromart/access';
 
+import { Role } from '../domain/role.enum';
 import { AuthenticatedUser } from '../http/authenticated-user';
 
 /**
@@ -20,4 +21,22 @@ export function assertCapability(
   if (!user || !can(capability, user.role, depotId ? [depotId] : undefined)) {
     throw new ForbiddenException('You do not have permission to perform this action.');
   }
+}
+
+/**
+ * The imperative twin of `@OwnerCan`: is this a franchise owner holding `capability`?
+ *
+ * For a rule INSIDE a service that a franchise owner is not held to at their own depot (a ceiling, a
+ * second pair of eyes). False for every other role, SUPER_ADMIN included, so asking it never changes
+ * what they may do. It does not say the depot is theirs: assert that first (`assertDepotAccess`).
+ */
+export function ownerCan(
+  user: Pick<AuthenticatedUser, 'role'> | undefined,
+  capability: Capability,
+  depotId?: string | null,
+): boolean {
+  return (
+    user?.role === Role.FRANCHISE_OWNER &&
+    can(capability, user.role, depotId ? [depotId] : undefined)
+  );
 }

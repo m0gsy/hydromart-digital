@@ -11,7 +11,7 @@ import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { formatIDR } from '@/lib/format';
-import { canUseManagerConsole } from '@/lib/roles';
+import { canViewManagedDepot } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { recentMonthsWib } from '@/lib/wib';
 import {
@@ -152,7 +152,7 @@ function CompareBody() {
 function Gate() {
   const { t } = useT();
   const { customer } = useAuth();
-  if (!canUseManagerConsole(customer?.role)) {
+  if (!canViewManagedDepot(customer?.role)) {
     return (
       <CenterState title={t('opsFix.compare.gate')} icon={<Lock size={40} weight="fill" />}>
         {t('opsFix.compare.gateBody')}

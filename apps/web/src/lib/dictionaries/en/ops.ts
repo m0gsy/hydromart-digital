@@ -83,6 +83,8 @@ export const ops = {
     payments: 'Payments & QRIS',
     cashbook: 'Cashbook',
     paymentRecon: 'Payment reconciliation',
+    refunds: 'Refunds',
+    depotCosts: 'Fixed costs',
     commission: 'Courier commission',
     reports: 'Reports',
     monthlyReview: 'Monthly review',

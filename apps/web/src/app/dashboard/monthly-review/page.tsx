@@ -12,7 +12,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { formatIDR } from '@/lib/format';
 import { useT } from '@/lib/locale-context';
-import { can, canViewDashboard, canViewMonthlyClose } from '@/lib/roles';
+import { can, canReopenBooks, canViewDepotPnl, canViewMonthlyClose } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import type { OperationalMonthlyPnl, ReportDepotMonthly } from '@/lib/types';
 
@@ -119,9 +119,9 @@ function MonthlyClose({ depotId, monthKey }: { depotId: string; monthKey: string
               <Lock size={12} weight="bold" className="inline" />{' '}
               {t('hrFix.monthlyReview.monthClosed')}
             </span>
-            {/* Reopening is head office only — a depot that can reopen its own month can
-                rewrite a total it already signed off. */}
-            {can('dailyCloseReopen', customer?.role) && (
+            {/* Not the depot's staff — whoever signs a month off must not rewrite it. Head office
+                may, and so may the franchise owner, whose month it is. */}
+            {canReopenBooks(customer?.role) && (
               <Button variant="ghost" onClick={() => void run(true)} loading={busy}>
                 {t('hrFix.monthlyReview.reopenMonth')}
               </Button>
@@ -169,9 +169,9 @@ function MonthlyReviewBody() {
   // offer the month that began after it opened. Twelve dates a render is nothing.
   const months = recentMonthsWib(12);
   const [monthKey, setMonthKey] = useState(months[0]!.key);
-  // KEPALA_DEPOT may review and seal the month but not open the P&L (canViewDashboard), so it
+  // KEPALA_DEPOT may review and seal the month but not open the P&L (canViewDepotPnl), so it
   // is neither asked for laba bersih nor shown it; the cash figure below is theirs.
-  const mayPnl = canViewDashboard(customer?.role);
+  const mayPnl = canViewDepotPnl(customer?.role);
   const monthLabel = months.find((m) => m.key === monthKey)?.label ?? monthKey;
 
   const review = useAsync<ReportDepotMonthly | null>(

@@ -883,6 +883,8 @@ export const hrFix = {
     refundTitle: 'Raise a payment refund',
     refundMessage:
       'The money for order {order} goes back to the customer. This cannot be undone; a high-value refund waits for HQ approval first.',
+    refundMessageOwner:
+      '{amount} of order {order} goes back to the customer right now. This cannot be undone.',
     refundReason: 'Refund reason',
     refundReasonHint: 'e.g. one gallon short, charged twice',
     refundConfirm: 'Raise refund',
@@ -1735,7 +1737,7 @@ export const hrFix = {
       'with a negative delta, so stock and loss value always agree with the inventory ledger. A rupiah value only appears for items that carry a selling price.',
     empty: 'No wastage (negative ADJUSTMENT) in this period.',
     details: 'Details',
-    gateBody2: 'Wastage tracking is for depot managers only.',
+    gateBody2: 'Wastage tracking is for depot managers and franchise owners only.',
     title: 'Wastage',
     value: 'Wastage value',
     units: 'Units written off',
@@ -2062,6 +2064,7 @@ export const hrFix = {
         'Upload an Excel or CSV file to create many stock lines at once. PRODUCT rows must carry sku (the catalogue code) or productId; raw stock rows must leave both blank. The name and unit of a PRODUCT row come from the catalogue, whatever the label column says.',
       pricing:
         'Every row becomes a proposed price override and still waits on HQ approval — none of it takes effect immediately.',
+      pricingOwner: 'Every row becomes your depot’s price at once, with no approval to wait for.',
       depots:
         'Upload Excel or CSV to create many depots at once, with opening hours, holidays, depot settings and service area. Hours: one column pair per weekday (leave a day blank = closed). hariLibur: 2026-08-17:Independence Day|2026-12-25. areaLayanan: lat,lng|lat,lng|lat,lng (separate polygons with #), dot decimals. In update mode only filled cells change.',
       staff:

@@ -1,3 +1,5 @@
+import { AuthenticatedUser } from '@hydromart/platform';
+
 import {
   InsufficientBalanceError,
   InvalidEarningRuleError,
@@ -557,7 +559,7 @@ it('credits base + on-time + peak using the WIB hour of deliveredAt', async () =
         ...validRule,
         effectiveDate: new Date('2030-01-19'),
       });
-      await service.deleteScheduledRule(created.id, new Date('2026-08-31'));
+      await service.deleteScheduledRule(created.id, undefined, new Date('2026-08-31'));
       expect(ledger.deleted).toEqual([created.id]);
       expect(await service.listEarningRules()).toHaveLength(0);
     });
@@ -567,9 +569,9 @@ it('credits base + on-time + peak using the WIB hour of deliveredAt', async () =
         ...validRule,
         effectiveDate: new Date('2026-01-01'),
       });
-      await expect(service.deleteScheduledRule(created.id, new Date('2026-08-31'))).rejects.toThrow(
-        /already taken effect/,
-      );
+      await expect(
+        service.deleteScheduledRule(created.id, undefined, new Date('2026-08-31')),
+      ).rejects.toThrow(/already taken effect/);
       expect(ledger.deleted).toEqual([]);
     });
 
@@ -577,7 +579,7 @@ it('credits base + on-time + peak using the WIB hour of deliveredAt', async () =
     it('refuses a rule effective at exactly the moment asked about', async () => {
       const now = new Date('2026-08-31T00:00:00.000Z');
       const created = await service.applyEarningRule({ ...validRule, effectiveDate: now });
-      await expect(service.deleteScheduledRule(created.id, now)).rejects.toThrow(
+      await expect(service.deleteScheduledRule(created.id, undefined, now)).rejects.toThrow(
         /already taken effect/,
       );
     });
@@ -586,6 +588,37 @@ it('credits base + on-time + peak using the WIB hour of deliveredAt', async () =
       await expect(
         service.deleteScheduledRule('00000000-0000-0000-0000-000000000000'),
       ).rejects.toThrow(/not found/);
+    });
+
+    // Owner decision 2026-12-29: a franchise owner sets courier pay at the depots they own.
+    describe('for a franchise owner', () => {
+      const owner = {
+        sub: 'w1',
+        role: 'FRANCHISE_OWNER',
+        depotIds: ['depot-own'],
+      } as unknown as AuthenticatedUser;
+      const future = new Date('2030-01-19');
+      const at = (depotId: string | null) =>
+        service.applyEarningRule({ ...validRule, depotId, effectiveDate: future });
+
+      it('lists their depots and the network default, never another depot', async () => {
+        for (const depotId of ['depot-own', 'depot-other', null]) await at(depotId);
+        const seen = (await service.listEarningRules(owner)).map((r) => r.depotId);
+        expect(new Set(seen)).toEqual(new Set(['depot-own', null]));
+        const finance = { sub: 'f1', role: 'FINANCE' } as unknown as AuthenticatedUser;
+        expect(await service.listEarningRules(finance)).toHaveLength(3);
+      });
+
+      it('deletes a scheduled rule of their own, not another depot’s and not the network’s', async () => {
+        const own = await at('depot-own');
+        const other = await at('depot-other');
+        const network = await at(null);
+        await service.deleteScheduledRule(own.id, owner);
+        for (const rule of [other, network]) {
+          await expect(service.deleteScheduledRule(rule.id, owner)).rejects.toThrow('tanggung jawabnya');
+        }
+        expect(ledger.deleted).toEqual([own.id]);
+      });
     });
 
     it('rejects a negative fare', async () => {

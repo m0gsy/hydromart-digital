@@ -125,7 +125,7 @@ export const mgrFix = {
       AMBIGUOUS_PO_COST: 'The latest PO contains multiple costs for the same label.',
     },
     gate: 'Depot Manager only',
-    gateBody: 'The P&L report is for Depot Managers only.',
+    gateBody: 'The P&L report is for Depot Managers and franchise owners only.',
   },
   // 11a — customer broadcast audience selector.
   broadcast: {

@@ -18,6 +18,7 @@ import {
   addLocalDays,
   assertDepotAccess,
   dayStartUtc,
+  ownerCan,
 } from '@hydromart/platform';
 
 import { can } from '@hydromart/access';
@@ -61,7 +62,8 @@ function toDate(v: string | undefined, edge: 'start' | 'end', timeZone: string):
  * DEP-25 (owner decision B, 2026-11-09). A manager may change prices directly only with a
  * PERCENT rule inside this ceiling; an ABSOLUTE price or a FIXED rupiah delta - or a bigger
  * percent - goes through the HQ proposal queue (price-override), which exists to approve
- * exactly that. HQ roles (priceOverrideDecide) are not limited here.
+ * exactly that. HQ roles (priceOverrideDecide) are not limited here, nor is a franchise owner at
+ * a depot they own (owner, 2026-12-29): the price there is theirs to set.
  *
  * The ceiling is a default awaiting the owner's number; raise or lower it here.
  */
@@ -69,10 +71,12 @@ export const DIRECT_PERCENT_CEILING = 20;
 
 function assertDirectPricing(
   user: AuthenticatedUser | undefined,
+  depotId: string,
   adjustType: string | undefined,
   value: number | undefined,
 ): void {
   if (user && can('priceOverrideDecide', user.role)) return;
+  if (ownerCan(user, 'ownerPrice', depotId)) return;
   if (adjustType === PricingAdjustType.PERCENT && Math.abs(value ?? 0) <= DIRECT_PERCENT_CEILING) return;
   throw new ForbiddenException(
     `Perubahan harga ini harus diajukan sebagai usulan harga ke HQ. Aturan langsung hanya untuk persentase sampai ${DIRECT_PERCENT_CEILING}%.`,
@@ -97,7 +101,8 @@ export class PricingController {
     @Body() dto: CreatePricingRuleDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<PricingRuleRecord> {
-    assertDirectPricing(user, dto.adjustType, dto.value);
+    assertDepotAccess(user, depotId);
+    assertDirectPricing(user, depotId, dto.adjustType, dto.value);
     return this.pricing.create(depotId, {
       productId: dto.productId ?? null,
       adjustType: dto.adjustType,
@@ -134,7 +139,12 @@ export class PricingController {
     // Check the rule as it will BE. Edits that touch neither the price nor whether the rule is
     // live (a window, a priority) stay open, and so does switching a rule off.
     if (dto.adjustType !== undefined || dto.value !== undefined || dto.active === true) {
-      assertDirectPricing(user, dto.adjustType ?? existing.adjustType, dto.value ?? existing.value);
+      assertDirectPricing(
+        user,
+        existing.depotId,
+        dto.adjustType ?? existing.adjustType,
+        dto.value ?? existing.value,
+      );
     }
     const patch: UpdatePricingRuleData = {};
     if (dto.productId !== undefined) patch.productId = dto.productId ?? null;

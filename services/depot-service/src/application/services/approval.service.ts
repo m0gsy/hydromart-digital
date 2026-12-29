@@ -201,6 +201,9 @@ export class ApprovalService {
    * stays PENDING, in the same queue, for the next `approvals` holder — another manager, or
    * above a lone manager the superuser — to decide. Paired with `approvalThresholdWrite`,
    * which stops the same person from simply raising the bar until nothing is reviewed.
+   *
+   * `ownDepot`: the franchise owner of this depot (owner, 2026-12-29). The loss is their own money and
+   * nobody stands above them there, so the second pair of eyes does not apply to them.
    */
   /**
    * DEP-05: what to undo when an item of this type is REJECTED. Registered by the service that
@@ -224,12 +227,13 @@ export class ApprovalService {
     decision: ApprovalDecision,
     note: string | null,
     decidedBy: string,
+    ownDepot = false,
   ): Promise<Approval> {
     const current = await this.require(id);
     if (current.status === ApprovalStatus.APPROVED || current.status === ApprovalStatus.REJECTED) {
       throw new ApprovalAlreadyDecidedError();
     }
-    if (current.submittedBy === decidedBy) {
+    if (!ownDepot && current.submittedBy === decidedBy) {
       throw new ApprovalSelfDecideError();
     }
     const status = DECISION_STATUS[decision];

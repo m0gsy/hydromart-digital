@@ -70,7 +70,11 @@ export class PriceOverrideProposalPrismaRepository implements PriceOverridePropo
   async list(
     filter: ListProposalsFilter,
   ): Promise<{ items: PriceOverrideProposalRecord[]; total: number }> {
-    const where = filter.status ? { status: filter.status } : {};
+    const where = {
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.depotId ? { depotId: filter.depotId } : {}),
+      ...(filter.productId ? { productId: filter.productId } : {}),
+    };
     const [rows, total] = await Promise.all([
       this.prisma.priceOverrideProposal.findMany({
         where,

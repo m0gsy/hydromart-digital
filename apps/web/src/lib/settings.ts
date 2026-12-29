@@ -21,6 +21,8 @@ export interface SettingDef {
    * not the capability, and was shown an editable box whose save answered 403.
    */
   requires?: Capability;
+  /** What a franchise owner needs instead of `requires`, for their own depot. */
+  ownerRequires?: Capability;
 }
 
 export interface SettingsSchema {

@@ -8,6 +8,12 @@ describe('setting definitions', () => {
     expect(SETTING_DEF_BY_KEY.gallonDepositIdr?.requires).toBe('approvalThresholdWrite');
   });
 
+  // Owner decision 2026-12-29: the bar is the owner's at their own depot; the deposit is customer money.
+  it('opens the auto-pass bar to a franchise owner, and nothing else', () => {
+    const opened = Object.values(SETTING_DEF_BY_KEY).filter((d) => d.ownerRequires);
+    expect(opened.map((d) => [d.key, d.ownerRequires])).toEqual([['approvalAutoPassIdr', 'ownerMoney']]);
+  });
+
   // Customer self-pickup ("ambil sendiri"): a depot opts in, so the switch is born off, and it
   // is an ordinary per-depot override — not network-only, and not a head-office decision.
   it('ships the pickup switch off, as a plain per-depot 0/1 override', () => {

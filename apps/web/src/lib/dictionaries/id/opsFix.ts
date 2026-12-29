@@ -592,7 +592,7 @@ const opsFixShared = {
     empty: 'Belum ada aturan',
     emptyBody: 'Terapkan aturan pertama — atau biarkan default jaringan bawaan berlaku.',
     gate: 'Khusus finance',
-    gateBody: 'Editor aturan penghasilan kurir tersedia untuk finance dan super admin.',
+    gateBody: 'Editor aturan penghasilan kurir tersedia untuk finance, pemilik waralaba, dan super admin.',
   },
   // dashboard/inventory/new-line-form — PR-8. Sebelumnya seluruhnya hardcoded.
   newLine: {
@@ -687,7 +687,7 @@ const opsFixShared = {
     pickDepot: 'Pilih depot',
     pickDepotBody: 'Pilih depot di switcher untuk melihat rating pelanggan.',
     gate: 'Akses terbatas',
-    gateBody: 'Rating & ulasan pelanggan hanya untuk Manajer depot.',
+    gateBody: 'Rating & ulasan pelanggan hanya untuk Manajer depot dan pemilik waralaba.',
     openOrder: 'Lihat pesanan',
   },
   // dashboard/settlements — PR-8. Sebelumnya seluruhnya hardcoded.
@@ -788,7 +788,7 @@ const opsFixShared = {
     insightBody:
       'Kelima metrik untuk bulan yang dipilih (WIB), sama dengan perbandingan kantor pusat: order dan pendapatan dari buku pesanan, SLA dari delivery-service, wastage dari depot-service, laba bersih dari laporan laba-rugi (omzet − HPP − gaji − komisi kurir − klaim biaya − refund). “—” berarti belum bisa dihitung — sumbernya tidak terbaca, atau (laba bersih) gaji bulan itu belum dijalankan — bukan nol.',
     gate: 'Akses terbatas',
-    gateBody: 'Banding antar depot hanya untuk Manajer depot.',
+    gateBody: 'Banding antar depot hanya untuk Manajer depot dan pemilik waralaba.',
   },
   cashierShift: {
     openShift: 'Buka shift',

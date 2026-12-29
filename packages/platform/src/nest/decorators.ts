@@ -10,6 +10,7 @@ export const ROLES_KEY = 'roles';
 export const CAPABILITY_KEY = 'capability';
 export const SELF_SCOPED_KEY = 'selfScoped';
 export const MACHINE_CAPABILITY_KEY = 'machineCapability';
+export const OWNER_CAPABILITY_KEY = 'ownerCapability';
 
 export const AUDIT_SELF_RECORDED_KEY = 'auditSelfRecorded';
 
@@ -54,6 +55,21 @@ export const Can = (capability: Capability): MethodDecorator & ClassDecorator =>
  */
 export const MachineCan = (capability: Capability): MethodDecorator & ClassDecorator =>
   SetMetadata(MACHINE_CAPABILITY_KEY, capability);
+
+/**
+ * Opens a route to a franchise owner, for the depots they own (owner decision 2026-12-29: an owner
+ * runs their depot without waiting for HR or head office).
+ *
+ * The capability a FRANCHISE_OWNER needs, in place of the one `@Can` names for everybody else. The
+ * other roles are still judged by `@Can` alone, so neither their defaults nor a super admin's
+ * runtime edit of that capability moves. Needs `@Can` beside it, on the same handler.
+ *
+ * It says who may knock, not which depot: the handler still has to refuse a row of another depot,
+ * and a row of NO depot, which is the whole network's. `check-depot-scope` treats every route
+ * carrying this as reachable by a depot-scoped role.
+ */
+export const OwnerCan = (capability: Capability): MethodDecorator =>
+  SetMetadata(OWNER_CAPABILITY_KEY, capability);
 
 /**
  * PLAT-1: declares that a route needs no role/capability check — either because it takes

@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestj
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
-import { AuthenticatedUser, Can, CurrentUser } from '@hydromart/platform';
+import { AuthenticatedUser, Can, CurrentUser, OwnerCan, assertDepotAccess } from '@hydromart/platform';
 
 import { DailyCloseService, DailyCloseView } from '../application/services/daily-close.service';
 import { DailyCloseRecord } from '../application/ports/daily-close.repository';
@@ -40,6 +40,7 @@ export class DayQueryDto {
  *
  * Closing is the depot's own leadership: they counted the drawer. Reopening is head office,
  * because a depot that can reopen its own books can rewrite a total it already signed off.
+ * A franchise owner is the exception (owner, 2026-12-29): the books of their depot are their own.
  */
 @ApiTags('Daily close')
 @ApiBearerAuth()
@@ -74,12 +75,14 @@ export class DailyCloseController {
   @ApiOkResponse({ type: DailyCloseRecordResponseDto })
   @Post('reopen')
   @Can('dailyCloseReopen')
-  @ApiOperation({ summary: 'Reopen a closed day (head office)' })
+  @OwnerCan('ownerMoney')
+  @ApiOperation({ summary: 'Reopen a closed day (head office, or the owner of the depot)' })
   reopen(
     @Param('depotId', ParseUUIDPipe) depotId: string,
     @Body() dto: DayQueryDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<DailyCloseRecord> {
+    assertDepotAccess(user, depotId);
     return this.dailyClose.reopen(depotId, dto.businessDate, user.sub);
   }
 }

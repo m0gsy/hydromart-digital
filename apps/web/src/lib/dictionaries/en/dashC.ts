@@ -108,7 +108,7 @@ export const dashC = {
     friendsJoined: '{n} friends joined',
     pointsValue: '{n} points',
     gateTitle: 'Depot managers only',
-    gateBody: 'The referral program is for depot managers only.',
+    gateBody: 'The referral program is for depot managers and franchise owners only.',
   },
   roles: {
     heading: 'Roles & access',
@@ -258,6 +258,9 @@ export const dashC = {
       partnerBillRemind: 'Read the partner bills not yet paid, for reminders (AI web machine account)',
       voucherRequestDecide: 'Decide voucher requests',
       fraudReview: 'Review fraud flags',
+      ownerMoney: 'Decide your own depot’s money',
+      ownerPrice: 'Set your own depot’s prices',
+      ownerDepot: 'End a quality hold at your own depot',
       refundIssue: 'Raise a refund',
       refundQueue: 'Decide the refund queue',
       settlementRead: 'Payment reconciliation',

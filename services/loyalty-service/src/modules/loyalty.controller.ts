@@ -18,6 +18,7 @@ import {
   CurrentUser,
   depotScopeIds,
   InternalAuthGuard,
+  OwnerCan,
   Public,
   Role,
   Roles,
@@ -335,6 +336,7 @@ export class LoyaltyController {
   @ApiOkResponse({ type: DepotLoyaltyResponseDto })
   @ApiBearerAuth()
   @Can('loyaltyRead')
+  @OwnerCan('orderReportsDepot')
   @Get('depot-summary')
   @ApiOperation({
     summary: 'Depot-scoped loyalty rollup: members, tiers, points outstanding, redeemed this month',

@@ -87,7 +87,7 @@ export const dashB = {
     rangeMid: '{from}–{to} pts',
     rangeTop: '{from}+ pts',
     gateTitle: 'Depot managers only',
-    gateBody: 'Loyalty & points is for depot managers only.',
+    gateBody: 'Loyalty & points is for depot managers and franchise owners only.',
   },
   redemptions: {
     anyDepot: 'Any depot',
@@ -226,7 +226,7 @@ export const dashB = {
     skip: 'Skip',
     startTour: 'Start tour',
     gateTitle: 'Depot managers only',
-    gateBody: 'This onboarding tour is for depot managers only.',
+    gateBody: 'This onboarding tour is for depot managers and franchise owners only.',
   },
   operatorSettings: {
     notifLowStock: 'Low stock',

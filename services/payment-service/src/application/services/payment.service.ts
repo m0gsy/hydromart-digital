@@ -7,8 +7,10 @@ import {
   FeatureFlagReader,
   Role as PlatformRole,
   assertDepotAccess,
+  depotScopeIds,
   isDepotScoped,
   money,
+  ownerCan,
   recordAuditEvent,
 } from '@hydromart/platform';
 
@@ -664,6 +666,23 @@ export class PaymentService {
     if (!user || !isDepotScoped(user.role as PlatformRole)) return;
     const depotId = paymentDepotId ?? (await this.orderCoordination.getOrderDepot(orderId));
     assertDepotAccess(user, depotId);
+  }
+
+  /**
+   * Is this the franchise owner of the payment's depot, deciding its refunds alone?
+   *
+   * Owner decision 2026-12-29: customers pay the depot's own account, so a refund there spends the
+   * owner's money and needs nobody at head office. Refuses an owner the payment of another depot;
+   * answers false for every other role, which keeps its own rules.
+   */
+  private async ownerDecidesRefund(
+    user: AuthenticatedUser | undefined,
+    payment: PaymentRecord,
+  ): Promise<boolean> {
+    if (user?.role !== PlatformRole.FRANCHISE_OWNER) return false;
+    const depotId = payment.depotId ?? (await this.orderCoordination.getOrderDepot(payment.orderId));
+    assertDepotAccess(user, depotId);
+    return ownerCan(user, 'ownerMoney', depotId);
   }
 
   /**
@@ -1327,14 +1346,35 @@ export class PaymentService {
     ) {
       throw new InvalidRefundAmountError(payment.amount);
     }
+    const ownerDecides = !forceQueue && (await this.ownerDecidesRefund(user, payment));
+    const waiting = payment.refundApproval === RefundApproval.PENDING;
     // What is actually going back. The HQ threshold, the queue row, the gateway and the order
-    // all use THIS, never the payment total, so a part-refund is judged by its own size.
-    const refundAmount = amountIdr ?? payment.amount;
+    // all use THIS, never the payment total, so a part-refund is judged by its own size. An owner
+    // who refunds a payment with a request waiting settles that request, for the sum it asks.
+    const refundAmount =
+      amountIdr ?? (ownerDecides && waiting ? payment.refundedAmount : null) ?? payment.amount;
     // Part-refund on a cancelled order: it is owed in full, and a payment can be refunded only
     // once, so a part would strand the rest with nothing able to return it.
     if (refundAmount < payment.amount) {
       const statuses = await this.orderCoordination.getOrderStatuses([payment.orderId]);
       if (statuses.get(payment.orderId) === 'CANCELLED') throw new PartialRefundOnCancelledOrderError();
+    }
+    // The depot's own franchise owner never waits on HQ, whatever the sum, and this also settles a
+    // request somebody else queued. Where HQ would have looked, the courier's cash still counts.
+    if (ownerDecides) {
+      if (
+        (waiting || refundAmount > this.config.refundApprovalThreshold) &&
+        (await this.courierHoldsCash(payment))
+      ) {
+        throw new RefundAwaitingCourierDepositError();
+      }
+      return this.executeRefund(
+        payment,
+        changedBy,
+        reason ?? payment.refundReason,
+        waiting ? RefundApproval.APPROVED : RefundApproval.NONE,
+        refundAmount,
+      );
     }
     // Already waiting on HQ: the first request stands. Asking again must not slide the due date
     // the customer was promised, nor add another "requested" row to the audit trail.
@@ -1342,7 +1382,7 @@ export class PaymentService {
     // ...unless the new ask is for MORE (a cancellation after a part-refund was queued): then the
     // request grows to it, compare-and-set on what was read, so the customer is not left with the
     // smaller sum. The due date and requester stay as they were.
-    if (payment.refundApproval === RefundApproval.PENDING) {
+    if (waiting) {
       const queued = payment.refundedAmount ?? payment.amount;
       if (refundAmount <= queued) return payment;
       const grown = await this.payments.updateIfStatus(
@@ -1723,11 +1763,19 @@ export class PaymentService {
    * Each row carries its order's HM-… number (§G-3). A payment row holds only the order
    * id, so this queue was the one screen that asked HQ to approve money against eight
    * hex characters while every other console showed the number.
+   *
+   * A franchise owner sees the requests of their own depots.
    */
-  async listRefundQueue(input: { page?: number; limit?: number }): Promise<Page<RefundQueueRow>> {
+  async listRefundQueue(
+    input: { page?: number; limit?: number },
+    user?: AuthenticatedUser,
+  ): Promise<Page<RefundQueueRow>> {
     const page = Math.max(1, input.page ?? 1);
     const limit = Math.min(PaymentService.MAX_LIMIT, Math.max(1, input.limit ?? 20));
-    const { items, total } = await this.payments.listPendingRefunds({ page, limit });
+    const { items, total } =
+      user?.role === PlatformRole.FRANCHISE_OWNER
+        ? await this.pendingRefundsAt(depotScopeIds(user) ?? [], page, limit)
+        : await this.payments.listPendingRefunds({ page, limit });
     const ids = items.map((i) => i.orderId);
     /*
      * CA-2-34: the status travels with the row so the console can say WHY a refusal is not
@@ -1751,39 +1799,78 @@ export class PaymentService {
     return buildPage(decorated, total, page, limit);
   }
 
-  /** HQ approves a queued refund → it settles now (finance/super-admin). */
+  /**
+   * The waiting refunds of some depots, newest first. A delivery payment names no depot, so
+   * order-service is asked; when it cannot answer, the queue fails instead of looking empty.
+   *
+   * ponytail: reads the whole network's queue (tens of rows). Store the order's depot on the
+   * payment if that queue ever grows to thousands.
+   */
+  private async pendingRefundsAt(
+    depotIds: readonly string[],
+    page: number,
+    limit: number,
+  ): Promise<{ items: PaymentRecord[]; total: number }> {
+    const mine: PaymentRecord[] = [];
+    for (let p = 1, more = true; more; p += 1) {
+      const batch = await this.payments.listPendingRefunds({ page: p, limit: PaymentService.MAX_LIMIT });
+      const orderIds = batch.items.flatMap((i) => (i.depotId ? [] : [i.orderId]));
+      const depots = await this.orderCoordination
+        .getOrderDepotsStrict(orderIds)
+        .catch((error: unknown) => {
+          // One orphan payment must not close the queue for good: read the orders that do exist.
+          if (error instanceof UnknownOrdersError) return this.orderCoordination.getOrderDepots(orderIds);
+          this.logger.warn(`Order depots unavailable for the refund queue: ${(error as Error).message}`);
+          throw new ServiceUnavailableException('Depot pesanan belum bisa dipastikan sekarang; coba lagi nanti.');
+        });
+      mine.push(...batch.items.filter((i) => depotIds.includes(i.depotId ?? depots.get(i.orderId) ?? '')));
+      more = p * PaymentService.MAX_LIMIT < batch.total;
+    }
+    return { items: mine.slice((page - 1) * limit, page * limit), total: mine.length };
+  }
+
+  /**
+   * D1 follow-up: does the courier still hold this order's cash? Fails CLOSED when nobody can say.
+   */
+  private async courierHoldsCash(payment: PaymentRecord): Promise<boolean> {
+    if (!this.courierDeposit || payment.method !== PaymentMethod.CASH || payment.depotId) return false;
+    const status = await this.courierDeposit.statusFor(payment.orderId).catch((error: unknown) => {
+      this.logger.warn(`courier deposit lookup failed: ${(error as Error).message}`);
+      throw new CourierDepositUnreadableError();
+    });
+    return status === 'AWAITING_DEPOSIT';
+  }
+
+  /**
+   * HQ approves a queued refund → it settles now (finance/super-admin), or the franchise owner of
+   * the depot does.
+   */
   async approveRefund(
     id: string,
     changedBy: string,
-    opts: { isSuperAdmin?: boolean } = {},
+    opts: { isSuperAdmin?: boolean; user?: AuthenticatedUser } = {},
   ): Promise<PaymentRecord> {
     const payment = await this.getAny(id);
+    const isOwner = await this.ownerDecidesRefund(opts.user, payment);
     if (payment.refundApproval !== RefundApproval.PENDING) {
       throw new RefundNotPendingError();
     }
     // PPA-04: four-eyes. `refundRequestedBy` was recorded "information only", so whoever asked
-    // for the money back could also release it. The superuser is the owner's stated exception.
+    // for the money back could also release it. The superuser is the owner's stated exception, and
+    // so is the franchise owner of the depot: it is their own money.
     if (
       payment.refundRequestedBy &&
       payment.refundRequestedBy === changedBy &&
-      !opts.isSuperAdmin
+      !opts.isSuperAdmin &&
+      !isOwner
     ) {
       throw new RefundSelfApprovalError();
     }
     // D1 follow-up: cash the courier still holds stays PAID so the deposit asks for it. Approving
     // moves it to REFUNDED and the ask disappears, so wait until a deposit lists the order.
     // Fails CLOSED. The superuser may override for a courier who never deposits (audited).
-    let beforeDeposit = false;
-    if (this.courierDeposit && payment.method === PaymentMethod.CASH && !payment.depotId) {
-      const status = await this.courierDeposit.statusFor(payment.orderId).catch((error: unknown) => {
-        this.logger.warn(`courier deposit lookup failed: ${(error as Error).message}`);
-        throw new CourierDepositUnreadableError();
-      });
-      if (status === 'AWAITING_DEPOSIT') {
-        if (!opts.isSuperAdmin) throw new RefundAwaitingCourierDepositError();
-        beforeDeposit = true;
-      }
-    }
+    const beforeDeposit = await this.courierHoldsCash(payment);
+    if (beforeDeposit && !opts.isSuperAdmin) throw new RefundAwaitingCourierDepositError();
     try {
       const refunded = await this.executeRefund(
         payment,
@@ -1822,8 +1909,15 @@ export class PaymentService {
    * cancelled, and refusing to reject is the answer that cannot take somebody's money by
    * accident. HQ retries; nothing is lost but a minute.
    */
-  async rejectRefund(id: string, changedBy: string, reason: string): Promise<PaymentRecord> {
+  async rejectRefund(
+    id: string,
+    changedBy: string,
+    reason: string,
+    user?: AuthenticatedUser,
+  ): Promise<PaymentRecord> {
     const payment = await this.getAny(id);
+    // Refuses a franchise owner another depot's request.
+    await this.ownerDecidesRefund(user, payment);
     if (payment.refundApproval !== RefundApproval.PENDING) {
       throw new RefundNotPendingError();
     }

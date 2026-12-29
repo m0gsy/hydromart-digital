@@ -36,6 +36,7 @@ import {
   CurrentUser,
   DomainError,
   InternalAuthGuard,
+  OwnerCan,
   Public,
   SelfScoped,
   SNIFFED_MIME,
@@ -117,7 +118,8 @@ import {
 // (design 6a) used to carry hand-written role arrays here, invisible to the shared map
 // and untunable by a super admin. They are now three capabilities — refundIssue stays
 // deliberately wider than refundQueue so whoever raises a refund is not whoever signs
-// it off.
+// it off. The franchise owner of the depot is outside that split (owner, 2026-12-29): it is their
+// own money, so `ownerMoney` opens all of it at the depots they own, checked in the service.
 
 /** A transfer receipt photographed on a phone. Same ceiling the PoD upload uses. */
 const MAX_PROOF_BYTES = 5 * 1024 * 1024;
@@ -639,6 +641,7 @@ export class PaymentController {
   @ApiOkResponse({ type: RefundRulesDto })
   @Get('refunds/rules')
   @Can('refundQueueRead')
+  @OwnerCan('ownerMoney')
   @ApiOperation({ summary: 'The refund rules the HQ queue states' })
   refundRules(): RefundRulesDto {
     return this.payments.refundRules();
@@ -650,9 +653,13 @@ export class PaymentController {
   @Get('refunds/queue')
   // Watching the queue is not deciding it: approve/reject below keep `refundQueue`.
   @Can('refundQueueRead')
-  @ApiOperation({ summary: 'List refunds awaiting HQ approval (finance/super-admin)' })
-  listRefundQueue(@Query() query: ListPaymentsQueryDto): Promise<Page<RefundQueueRow>> {
-    return this.payments.listRefundQueue(query);
+  @OwnerCan('ownerMoney')
+  @ApiOperation({ summary: 'List refunds awaiting approval (an owner: their own depots)' })
+  listRefundQueue(
+    @Query() query: ListPaymentsQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<Page<RefundQueueRow>> {
+    return this.payments.listRefundQueue(query, user);
   }
 
   /**
@@ -837,7 +844,8 @@ export class PaymentController {
   @ApiOkResponse({ type: PaymentResponseDto })
   @Post(':id/refund')
   @Can('refundIssue')
-  @ApiOperation({ summary: 'Refund a paid payment (finance/manager)' })
+  @OwnerCan('ownerMoney')
+  @ApiOperation({ summary: 'Refund a paid payment (finance/manager, or the owner of the depot)' })
   refund(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -849,17 +857,22 @@ export class PaymentController {
   @ApiOkResponse({ type: PaymentResponseDto })
   @Post(':id/refund/approve')
   @Can('refundQueue')
-  @ApiOperation({ summary: 'Approve a queued refund → settles now (HQ)' })
+  @OwnerCan('ownerMoney')
+  @ApiOperation({ summary: 'Approve a queued refund → settles now (HQ, or the owner of the depot)' })
   approveRefund(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PaymentRecord> {
-    return this.payments.approveRefund(id, user.sub, { isSuperAdmin: user.role === 'SUPER_ADMIN' });
+    return this.payments.approveRefund(id, user.sub, {
+      isSuperAdmin: user.role === 'SUPER_ADMIN',
+      user,
+    });
   }
 
   @ApiOkResponse({ type: PaymentResponseDto })
   @Post(':id/refund/reject')
   @Can('refundQueue')
+  @OwnerCan('ownerMoney')
   @ApiOperation({
     summary:
       'Reject a queued refund → no money moves (HQ). Refused on a CANCELLED order: a ' +
@@ -872,7 +885,7 @@ export class PaymentController {
   ): Promise<PaymentRecord> {
     // CA-2-34: the reason is required by the DTO, so the audit records the REJECTOR's
     // words rather than falling back to the requester's.
-    return this.payments.rejectRefund(id, user.sub, dto.reason);
+    return this.payments.rejectRefund(id, user.sub, dto.reason, user);
   }
 
   @ApiOkResponse({ type: Webhook3ResponseDto })

@@ -899,6 +899,8 @@ export const hrFix = {
     refundTitle: 'Ajukan refund pembayaran',
     refundMessage:
       'Uang pesanan {order} dikembalikan ke pelanggan. Tindakan ini tidak bisa dibatalkan; refund bernilai besar menunggu persetujuan HQ dulu.',
+    refundMessageOwner:
+      '{amount} dari pesanan {order} dikembalikan ke pelanggan sekarang juga. Tindakan ini tidak bisa dibatalkan.',
     refundReason: 'Alasan refund',
     refundReasonHint: 'Mis. galon kurang 1, tagihan dobel',
     refundConfirm: 'Ajukan refund',
@@ -1754,7 +1756,7 @@ export const hrFix = {
       'dengan delta negatif, sehingga stok dan nilai kerugian selalu sinkron dengan buku persediaan. Nilai rupiah hanya muncul untuk item yang punya harga jual.',
     empty: 'Belum ada penyusutan (ADJUSTMENT negatif) pada periode ini.',
     details: 'Rincian',
-    gateBody2: 'Pelacakan wastage hanya untuk Manajer depot.',
+    gateBody2: 'Pelacakan wastage hanya untuk Manajer depot dan pemilik waralaba.',
     title: 'Wastage',
     value: 'Nilai wastage',
     units: 'Total unit terbuang',
@@ -2083,6 +2085,7 @@ export const hrFix = {
         'Unggah Excel atau CSV untuk membuat banyak baris stok sekaligus. Baris PRODUK wajib mengisi sku (kode produk di katalog) atau productId; baris stok mentah harus mengosongkan keduanya. Nama dan satuan baris PRODUK diambil dari katalog, apa pun yang ditulis di kolom label.',
       pricing:
         'Setiap baris menjadi usulan override harga dan tetap menunggu persetujuan HQ — tidak langsung berlaku.',
+      pricingOwner: 'Setiap baris langsung menjadi harga depot Anda, tanpa menunggu persetujuan.',
       depots:
         'Unggah Excel atau CSV untuk membuat banyak depot sekaligus, lengkap dengan jam operasional, hari libur, setting depot, dan area layanan. Jam: kolom per hari (kosongkan semuanya = tutup). hariLibur: 2026-08-17:Hari Kemerdekaan|2026-12-25. areaLayanan: lat,lng|lat,lng|lat,lng (pisahkan poligon dengan #), titik desimal. Pada mode perbarui hanya sel yang terisi yang diubah.',
       staff:

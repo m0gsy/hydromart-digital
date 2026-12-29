@@ -370,6 +370,9 @@ export const hq = {
       partnerBillRemind: 'Read the partner bills not yet paid, for reminders (AI web machine account)',
       voucherRequestDecide: 'Decide voucher requests',
       fraudReview: 'Review fraud flags',
+      ownerMoney: 'Franchise owner: decide their own depot’s money',
+      ownerPrice: 'Franchise owner: set their own depot’s prices',
+      ownerDepot: 'Franchise owner: end a quality hold at their own depot',
       refundIssue: 'Raise a refund',
       refundQueue: 'Decide a refund',
       settlementRead: 'Settlement & reconciliation ledger',
@@ -861,6 +864,7 @@ export const hq = {
   refunds: {
     title: 'Refund approvals',
     subtitle: 'Above Rp 100k needs HQ approval',
+    ownerSubtitle: 'At your depots, waiting for your decision',
     count: '{n} pending',
     order: 'Order',
     reason: 'Reason',

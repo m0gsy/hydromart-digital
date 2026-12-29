@@ -9,12 +9,12 @@ import { useAuth } from '@/lib/auth-context';
 import { DEPOT_COST_IMPORT_COLUMNS } from '@/lib/depot-cost-import-columns';
 import { endpoints } from '@/lib/endpoints';
 import { useT } from '@/lib/locale-context';
-import { can } from '@/lib/roles';
+import { canManageDepotCosts } from '@/lib/roles';
 
 function Gate() {
   const { t } = useT();
   const { customer } = useAuth();
-  if (!can('depotCostAdmin', customer?.role)) {
+  if (!canManageDepotCosts(customer?.role)) {
     return (
       <CenterState title={t('hrFix.imports.gateTitle')} icon={<Lock size={40} weight="fill" />}>
         {t('hrFix.imports.gateBody')}

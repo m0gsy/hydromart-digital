@@ -46,7 +46,12 @@ class InMemoryProposalRepository implements PriceOverrideProposalRepository {
   }
   async list(filter: ListProposalsFilter) {
     const all = this.rows
-      .filter((r) => !filter.status || r.status === filter.status)
+      .filter(
+        (r) =>
+          (!filter.status || r.status === filter.status) &&
+          (!filter.depotId || r.depotId === filter.depotId) &&
+          (!filter.productId || r.productId === filter.productId),
+      )
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const start = (filter.page - 1) * filter.limit;
     return { items: all.slice(start, start + filter.limit), total: all.length };
@@ -156,6 +161,58 @@ describe('PriceOverrideService', () => {
       const summary = await svc.importProposals('d1', 'mgr-1', [PROPOSE, PROPOSE, PROPOSE]);
       expect(summary.created).toBe(3);
       expect(alerts).toEqual([{ depotId: 'd1', depotName: 'Depot A', count: 3, product: `${PROPOSE.productName}, …` }]);
+    });
+
+    // Owner decision 2026-12-29: at a depot they own there is nobody to ask, so nobody is woken.
+    it('applies a franchise owner’s price at once, whatever its size, and tells nobody', async () => {
+      const { svc, alerts } = told();
+      const big = { ...PROPOSE, adjustType: PricingAdjustType.FIXED, value: -500_000 };
+      const applied = await svc.propose('d1', 'owner-1', big, true);
+      expect(applied).toMatchObject({ status: PriceOverrideStatus.APPROVED, decidedBy: 'owner-1' });
+      const summary = await svc.importProposals('d1', 'owner-1', [big, big], true);
+      expect(summary.created).toBe(2);
+      expect(repo.rows.every((r) => r.status === PriceOverrideStatus.APPROVED)).toBe(true);
+      expect(pricingCreate).toHaveBeenCalledTimes(3);
+      expect(alerts).toEqual([]);
+    });
+
+    it('reports the row whose price could not be applied, and leaves nothing waiting at HQ', async () => {
+      const { svc } = told();
+      pricingCreate.mockRejectedValueOnce(new Error('rule store down'));
+      const summary = await svc.importProposals('d1', 'owner-1', [PROPOSE, PROPOSE], true);
+      expect(summary).toMatchObject({ created: 1, failed: 1 });
+      expect(repo.rows.map((r) => r.status)).toEqual([
+        PriceOverrideStatus.REJECTED,
+        PriceOverrideStatus.APPROVED,
+      ]);
+    });
+
+    it('closes what still waited for the same product, so a late approval cannot undo the owner’s price', async () => {
+      const { svc } = told();
+      const old = await svc.propose('d1', 'mgr-1', PROPOSE);
+      const elsewhere = await svc.propose('d2', 'mgr-2', PROPOSE);
+      const otherProduct = await svc.propose('d1', 'mgr-1', {
+        ...PROPOSE,
+        productId: '22222222-2222-4222-8222-222222222222',
+      });
+      await svc.propose('d1', 'owner-1', PROPOSE, true);
+      expect(await repo.findById(old.id)).toMatchObject({
+        status: PriceOverrideStatus.REJECTED,
+        decidedBy: 'owner-1',
+        decisionReason: 'Diganti harga dari pemilik depot',
+      });
+      await expect(svc.approve(old.id, 'hq-1')).rejects.toBeInstanceOf(PriceOverrideProposalDecidedError);
+      for (const { id } of [elsewhere, otherProduct]) {
+        expect((await repo.findById(id))?.status).toBe(PriceOverrideStatus.PENDING);
+      }
+    });
+
+    it('keeps the owner’s price when the older proposals cannot be read', async () => {
+      const { svc } = told();
+      jest.spyOn(repo, 'list').mockRejectedValueOnce(new Error('db down'));
+      await expect(svc.propose('d1', 'owner-1', PROPOSE, true)).resolves.toMatchObject({
+        status: PriceOverrideStatus.APPROVED,
+      });
     });
 
     it('keeps the proposal when the alert fails, and never waits on it', async () => {

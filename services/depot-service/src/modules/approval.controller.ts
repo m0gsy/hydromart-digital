@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { Can, CurrentUser, AuthenticatedUser, assertDepotAccess } from '@hydromart/platform';
+import { Can, CurrentUser, AuthenticatedUser, assertDepotAccess, ownerCan } from '@hydromart/platform';
 
 import { ApprovalService } from '../application/services/approval.service';
 import { Approval } from '../domain/approval';
@@ -78,7 +78,14 @@ export class ApprovalController {
     @Body() dto: DecideApprovalDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<Approval> {
-    assertDepotAccess(user, (await this.approvals.get(id)).depotId);
-    return this.approvals.decide(id, dto.decision, dto.note ?? null, user.sub);
+    const { depotId } = await this.approvals.get(id);
+    assertDepotAccess(user, depotId);
+    return this.approvals.decide(
+      id,
+      dto.decision,
+      dto.note ?? null,
+      user.sub,
+      ownerCan(user, 'ownerMoney', depotId),
+    );
   }
 }

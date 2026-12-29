@@ -89,7 +89,7 @@ export const dashB = {
     rangeMid: '{from}–{to} poin',
     rangeTop: '{from}+ poin',
     gateTitle: 'Akses terbatas',
-    gateBody: 'Loyalty & poin hanya untuk Manajer depot.',
+    gateBody: 'Loyalty & poin hanya untuk Manajer depot dan pemilik waralaba.',
   },
   redemptions: {
     anyDepot: 'Depot mana pun',
@@ -229,7 +229,7 @@ export const dashB = {
     skip: 'Lewati',
     startTour: 'Mulai tur',
     gateTitle: 'Akses terbatas',
-    gateBody: 'Tur onboarding ini hanya untuk Manajer depot.',
+    gateBody: 'Tur onboarding ini hanya untuk Manajer depot dan pemilik waralaba.',
   },
   operatorSettings: {
     notifLowStock: 'Stok menipis',

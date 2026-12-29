@@ -164,9 +164,13 @@ const HR = R(`
 /hr/attendance/import /hr/payroll/import /hr/shift/import /hr/depot-requests
 `);
 
-// A franchise owner's own screens: their dashboard and the attendance of the people at their depots.
+// A franchise owner's own screens: their dashboard, the attendance of the people at their depots, the
+// two doors only they have (refunds, fixed costs) and the manager's screens opened to them.
 const OWNER = R(`
-/dashboard/franchise /dashboard/franchise/attendance
+/dashboard/franchise /dashboard/franchise/attendance /dashboard/refunds
+/dashboard/depot-costs /dashboard/depot-costs/import /dashboard/earning-rules
+/dashboard/monthly-pnl /dashboard/compare /dashboard/ratings /dashboard/loyalty
+/dashboard/referral /dashboard/wastage
 `);
 
 // All 8 `/m/manager` screens — including the two nobody had ever loaded.

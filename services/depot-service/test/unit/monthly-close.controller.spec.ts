@@ -15,7 +15,7 @@ function makeService(): Mocked {
   } as unknown as Mocked;
 }
 
-const user = { sub: 'kd-1', role: 'KEPALA_DEPOT', phone: '0811' } as never;
+const user = { sub: 'kd-1', role: 'KEPALA_DEPOT', phone: '0811', depotId: 'd1' } as never;
 
 describe('MonthlyCloseController', () => {
   let service: Mocked;

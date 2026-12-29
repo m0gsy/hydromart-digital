@@ -78,20 +78,24 @@ export class PriceOverrideService {
 
   /**
    * Bulk-propose overrides from the CSV wizard; each row still enters the HQ queue. The
-   * deciders are told ONCE for the import, not once per row.
+   * deciders are told ONCE for the import, not once per row. `ownDepot`: the franchise owner of this
+   * depot, whose rows take effect at once and wake nobody.
    */
   async importProposals(
     depotId: string,
     proposedBy: string,
     rows: readonly ProposeOverrideInput[],
+    ownDepot = false,
   ): Promise<ImportSummary> {
     let first: PriceOverrideProposalRecord | null = null;
     const summary = await runImport(rows, async (row) => {
-      const created = await this.create(depotId, proposedBy, row);
+      const created = ownDepot
+        ? await this.applyOwn(depotId, proposedBy, row)
+        : await this.create(depotId, proposedBy, row);
       first ??= created;
       return { status: 'created', id: created.id };
     });
-    if (first && summary.created > 0) this.tell(first, summary.created);
+    if (first && summary.created > 0 && !ownDepot) this.tell(first, summary.created);
     return summary;
   }
 
@@ -99,10 +103,55 @@ export class PriceOverrideService {
     depotId: string,
     proposedBy: string,
     input: ProposeOverrideInput,
+    ownDepot = false,
   ): Promise<PriceOverrideProposalRecord> {
+    if (ownDepot) return this.applyOwn(depotId, proposedBy, input);
     const created = await this.create(depotId, proposedBy, input);
     this.tell(created, 1);
     return created;
+  }
+
+  /**
+   * The franchise owner's own price: recorded like any proposal and decided on the spot. One that
+   * cannot be applied is closed too, so HQ is never left a price the owner believes was refused.
+   */
+  private async applyOwn(
+    depotId: string,
+    owner: string,
+    input: ProposeOverrideInput,
+  ): Promise<PriceOverrideProposalRecord> {
+    const created = await this.create(depotId, owner, input);
+    let applied: PriceOverrideProposalRecord;
+    try {
+      applied = await this.approve(created.id, owner, true);
+    } catch (error) {
+      await this.reject(created.id, owner, (error as Error).message).catch((e: unknown) =>
+        this.logger.warn(`Price override ${created.id} could not be closed: ${(e as Error).message}`),
+      );
+      throw error;
+    }
+    await this.closeReplaced(applied, owner);
+    return applied;
+  }
+
+  /**
+   * The newest rule wins, so an older proposal HQ approved later would undo the owner's price without
+   * telling them. Whatever still waits for the same product at that depot is answered by this price.
+   */
+  private async closeReplaced(applied: PriceOverrideProposalRecord, owner: string): Promise<void> {
+    try {
+      const { items } = await this.proposals.list({
+        page: 1,
+        limit: 100,
+        status: PriceOverrideStatus.PENDING,
+        depotId: applied.depotId,
+        productId: applied.productId,
+      });
+      for (const old of items) await this.reject(old.id, owner, 'Diganti harga dari pemilik depot');
+    } catch (error) {
+      // The owner's price is already in force; HQ can still turn the old proposal down by hand.
+      this.logger.warn(`Proposals replaced by ${applied.id} still wait: ${(error as Error).message}`);
+    }
   }
 
   /**
@@ -213,7 +262,12 @@ export class PriceOverrideService {
     return this.require(id);
   }
 
-  async approve(id: string, decidedBy: string): Promise<PriceOverrideProposalRecord> {
+  /** `ownDepot`: the franchise owner of this depot, who needs no second approver there. */
+  async approve(
+    id: string,
+    decidedBy: string,
+    ownDepot = false,
+  ): Promise<PriceOverrideProposalRecord> {
     const proposal = await this.require(id);
     if (isTerminalStatus(proposal.status)) throw new PriceOverrideProposalDecidedError();
 
@@ -222,7 +276,10 @@ export class PriceOverrideService {
     // second knob. The proposal is left PENDING, so it simply stays in HQ's queue.
     const impactIdr = overrideImpactIdr(proposal.currentPrice, proposal.adjustType, proposal.value);
     const autoPassIdr = this.config.approvalAutoPassIdr(proposal.depotId);
-    if (needsSecondApprover(proposal.proposedBy, decidedBy, impactIdr, autoPassIdr)) {
+    if (
+      !ownDepot &&
+      needsSecondApprover(proposal.proposedBy, decidedBy, impactIdr, autoPassIdr)
+    ) {
       // The log line stays: it is stable, greppable, and predates the trail. It is no
       // longer the ONLY record — a blocked self-approval is a security-relevant attempt,
       // so it goes to the audit trail as an unsuccessful decision (H-29).

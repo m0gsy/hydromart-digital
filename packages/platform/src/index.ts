@@ -112,10 +112,12 @@ export {
   SELF_SCOPED_KEY,
   MachineCan,
   MACHINE_CAPABILITY_KEY,
+  OwnerCan,
+  OWNER_CAPABILITY_KEY,
   AuditSelfRecorded,
   AUDIT_SELF_RECORDED_KEY,
 } from './nest/decorators';
-export { assertCapability } from './nest/capability';
+export { assertCapability, ownerCan } from './nest/capability';
 export {
   recordAuditEvent,
   recordAuditEventOrThrow,
