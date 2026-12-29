@@ -222,6 +222,13 @@ describe('payment reconciliation filters the list by payment method', () => {
     expect(names()).toEqual(['1', '2', '3', '4']);
   });
 
+  it('never cuts the order number or the buyer short, however narrow the phone', async () => {
+    serveMixed();
+    view();
+    const ref = await screen.findByText('HM-20261119-000001 · Pembeli 1');
+    expect(ref.className).not.toMatch(/truncate|line-clamp|text-ellipsis/);
+  });
+
   it('counts and pages the filtered rows, twenty at a time', async () => {
     serveDay();
     view();

@@ -80,7 +80,8 @@ function reconRows(orders: Order[], payments: Payment[]): ReconRow[] {
     const payment = current.get(o.id) ?? null;
     return {
       id: o.id,
-      ref: `${o.orderNumber} · ${o.recipientName}`,
+      // The no-break space keeps the dot on the number's line when the name wraps.
+      ref: `${o.orderNumber}\u00a0· ${o.recipientName}`,
       // The order total is what is owed; the payment amount is what was attempted. They
       // agree today (SEC-1 validates one against the other on initiate) — the order is the
       // one that exists even when no payment does.
@@ -168,21 +169,22 @@ function ReconRowItem({ row, href }: { row: ReconRow; href: string | null }) {
   const { t } = useT();
   const inner = (
     <>
-      <div className="min-w-0">
-        <p className="truncate font-medium">{row.ref}</p>
+      {/* The status sits on the second line, so a long one never squeezes the order. The order
+          wraps rather than truncates: on a phone the cut took the end of its number and the
+          buyer's name, the two things that tell one order from the next. */}
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="min-w-0 break-words text-sm font-medium sm:text-base">{row.ref}</p>
+        <Money amount={row.amount} className="shrink-0 font-semibold" />
+      </div>
+      <div className="mt-0.5 flex items-center justify-between gap-3">
         <p className="text-xs text-muted">
           {row.method ? METHOD_LABEL[row.method] : t('dashB.paymentRecon.noMethod')}
         </p>
-      </div>
-      <div className="shrink-0 text-right">
-        <Money amount={row.amount} className="font-semibold" />
-        <div className="mt-0.5">
-          <StatusBadge status={row.status} cancelled={row.cancelled} />
-        </div>
+        <StatusBadge status={row.status} cancelled={row.cancelled} />
       </div>
     </>
   );
-  const className = 'flex items-center justify-between gap-3 border-b border-app py-3 last:border-0';
+  const className = 'block border-b border-app py-3 last:border-0';
   return href ? (
     <Link href={href} className={`${className} hover:bg-[color:var(--surface-soft)]`}>
       {inner}
@@ -289,7 +291,9 @@ function PaymentReconBody() {
               <p className="py-6 text-center text-sm text-muted">{t('dashB.paymentRecon.empty')}</p>
             ) : (
               <>
-                <div className="my-2 flex flex-wrap gap-2">
+                {/* Phones wrap these onto two rows: a real 44px button each, so that no two
+                    touch areas overlap the way stretched ones (tap-44) would. */}
+                <div className="my-1 flex flex-wrap gap-x-2">
                   {METHOD_FILTERS.map((m) => {
                     const count = byMethod(rows, m).length;
                     if (count === 0 && m !== method && !MAIN_METHODS.includes(m)) return null;
@@ -303,11 +307,16 @@ function PaymentReconBody() {
                       <button
                         key={m}
                         type="button"
-                        className="tap-44"
+                        className="inline-flex min-h-11 items-center"
                         onClick={() => setMethod(m)}
                         aria-pressed={method === m}
                       >
-                        <Chip tone={method === m ? 'ink' : 'outline'}>{`${label} · ${count}`}</Chip>
+                        <Chip
+                          tone={method === m ? 'ink' : 'outline'}
+                          className={method === m ? 'border border-transparent' : undefined}
+                        >
+                          {`${label} · ${count}`}
+                        </Chip>
                       </button>
                     );
                   })}
