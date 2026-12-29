@@ -1,13 +1,14 @@
-import { Controller, ForbiddenException, Get, Inject, Query, UseInterceptors } from '@nestjs/common';
+import { Controller, Get, Inject, Query, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AuthenticatedUser, Can, CurrentUser, ExternalAccess, MachineCan, localDayKey } from '@hydromart/platform';
 
+import { assertAgentMetric } from '../application/ai-read/agent-metrics';
 import { AnswerEnvelope, belumAda, ok } from '../application/ai-read/envelope';
 import { assertNoPersonalData } from '../application/ai-read/masking';
 import { FRANCHISE_METRICS, FranchiseMetricsService } from '../application/ai-read/franchise-metrics';
 import { HR_METRICS, HrMetricsService } from '../application/ai-read/hr-metrics';
-import { AI_AGENT_MONEY_METRICS, MONEY_METRICS, MoneyMetricsService } from '../application/ai-read/money-metrics';
+import { MONEY_METRICS, MoneyMetricsService } from '../application/ai-read/money-metrics';
 import { parsePeriod } from '../application/ai-read/period';
 import { ReadScopeService } from '../application/ai-read/scope.service';
 import { answerSeries } from '../application/ai-read/series';
@@ -36,7 +37,7 @@ export interface ScopeDepot {
  * HD-6: the AI web's read API (contracts/ai-v1/read.openapi.json). Every route answers the same
  * envelope, within the caller's own depots narrowed by the legal-entity matrix, in the WIB
  * calendar, with no phone, name or address. The person's own AI-web token; machine tokens are not
- * let in, but on `money` (AI-31: the AI web's own account, four metrics, the whole network). H1 is the foundation: `scope` answers what the caller may read, and each metric group
+ * let in, but on `money`, `stock`, `hr` and `visits` (AI-31: the AI web's own account, only the metrics of agent-metrics.ts, the whole network). H1 is the foundation: `scope` answers what the caller may read, and each metric group
  * adds its routes beside it.
  */
 @ApiTags('AI read')
@@ -110,8 +111,8 @@ export class AiReadController {
    * the `metric` query; the answer is the same envelope as `scope`, so a new metric changes only its id,
    * value and unit. An id outside the dictionary is a 404.
    *
-   * AI-31: also the one route the AI web's own machine account may read (a token holding
-   * aiReadAgent): the whole network, only the metrics the agents need, every read audited first.
+   * AI-31: also open to the AI web's own machine account (a token holding aiReadAgent): the whole
+   * network, only the metrics the agents need, every read audited first.
    */
   @ApiOkResponse({ type: AnswerEnvelopeDto })
   @ExternalAccess('ai', 'machine')
@@ -125,9 +126,7 @@ export class AiReadController {
     @Query() query: MoneyQueryDto,
   ): Promise<AnswerEnvelope> {
     const { metric, ...period } = query;
-    if (user.via === 'machine' && !AI_AGENT_MONEY_METRICS.has(metric)) {
-      throw new ForbiddenException('Akun mesin ini hanya boleh membaca metrik yang disediakan untuk agen AI.');
-    }
+    assertAgentMetric(user, metric);
     assertSplittable(metric, period, MONEY_METRICS);
     const now = new Date();
     const codes = {};
@@ -149,14 +148,17 @@ export class AiReadController {
     return this.franchise.answer(metric, user, period);
   }
 
-  /** HD-6 H5: headcount, attendance, payroll, kasbon and bonus (H-). Same envelope. */
+  /** HD-6 H5: headcount, attendance, payroll, kasbon and bonus (H-). Same envelope. A machine account reads H-02 only. */
   @ApiOkResponse({ type: AnswerEnvelopeDto })
-  @ExternalAccess('ai')
+  @ExternalAccess('ai', 'machine')
   @Can('aiRead')
+  @MachineCan('aiReadAgent')
+  @UseInterceptors(MachineReadAuditInterceptor)
   @Get('hr')
   @ApiOperation({ summary: 'One HR metric (headcount, attendance, payroll, kasbon) for a period' })
   hrMetric(@CurrentUser() user: AuthenticatedUser, @Query() query: HrQueryDto): Promise<AnswerEnvelope> {
     const { metric, ...period } = query;
+    assertAgentMetric(user, metric);
     assertSplittable(metric, period, HR_METRICS);
     return this.hr.answer(metric, user, period);
   }

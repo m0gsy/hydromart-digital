@@ -6,6 +6,7 @@ import {
   NestInterceptor,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants';
 import { Observable, catchError, from, switchMap, throwError } from 'rxjs';
 
 import { recordAuditEventOrThrow } from '@hydromart/platform';
@@ -38,14 +39,18 @@ export class MachineReadAuditInterceptor implements NestInterceptor {
     for (const key of ASKED) if (typeof query[key] === 'string') asked[key] = (query[key] as string).slice(0, 40);
     const metric = typeof query.metric === 'string' && METRIC_ID.test(query.metric) ? query.metric : 'invalid';
     asked.metric = metric;
+    // The route's own last segment (money, stock, hr, visits), never the caller's string.
+    const group = String(Reflect.getMetadata(PATH_METADATA, context.getHandler()) ?? 'unknown');
     return from(
       recordAuditEventOrThrow(
         { authServiceUrl: this.config.authServiceUrl, internalServiceKey: this.config.internalServiceKey },
         {
-          action: 'dashboard.ai-read.money.requested',
+          action: `dashboard.ai-read.${group}.requested`,
           actorId: req.user.sub ?? null,
           target: asked.metric,
           success: true,
+          // A read, not a change: without this the trail files it as a CHANGE and it buries the real ones.
+          kind: 'VIEW',
           metadata: { via: 'machine', ...asked },
         },
       ),

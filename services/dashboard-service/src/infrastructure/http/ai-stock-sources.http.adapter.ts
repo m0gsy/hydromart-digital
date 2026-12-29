@@ -10,6 +10,7 @@ import {
   MeterDayRow,
   OpenPurchaseRow,
   OrderUseRow,
+  PermitRow,
   SalesForecastRow,
   StockLossRow,
   StockPositionRow,
@@ -123,6 +124,11 @@ export class AiStockSourcesHttpAdapter implements AiStockSourcesPort {
     return items && items.every((r) => typeof r.reasonCode === 'string' && (r.note === null || typeof r.note === 'string') && typeof r.startedAt === 'string')
       ? (items as unknown as ActiveHoldRow[])
       : null;
+  }
+
+  async permits(depotIds: readonly string[]): Promise<PermitRow[] | null> {
+    const items = await this.items('permits', depotIds, {});
+    return items && items.every((r) => typeof r.kind === 'string' && typeof r.validUntil === 'string') ? (items as unknown as PermitRow[]) : null;
   }
 
   async meterDays(depotId: string, from: string, to: string): Promise<MeterDayRow[] | null> {

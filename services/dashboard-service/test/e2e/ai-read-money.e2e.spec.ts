@@ -259,7 +259,7 @@ describe('GET ai/read/money?metric= (HD-6 H2)', () => {
       const res = await get(agent(), 'P-01').expect(200);
       expect(res.body).toMatchObject({ metricId: 'P-01', status: 'ok', value: 600_000, scope: { depotIds: [D1, D2], legalEntityIds: [PT_A, PT_B] } });
       expect(audits).toHaveLength(1);
-      expect(audits[0]).toMatchObject({ action: 'dashboard.ai-read.money.requested', actorId: PERSON, target: 'P-01', metadata: { via: 'machine', metric: 'P-01', period: 'month' } });
+      expect(audits[0]).toMatchObject({ action: 'dashboard.ai-read.money.requested', actorId: PERSON, target: 'P-01', kind: 'VIEW', metadata: { via: 'machine', metric: 'P-01', period: 'month' } });
     });
 
     it('answers split=depot with the depot codes for U-02 (money sources unavailable here: belum_ada, not a 4xx)', async () => {
@@ -278,8 +278,10 @@ describe('GET ai/read/money?metric= (HD-6 H2)', () => {
       await get(agent(['franchiseApplicationNotify']), 'P-01').expect(403);
       const other = await request(app.getHttpServer()).get('/api/v1/ai/read/scope?period=month').set('Authorization', `Bearer ${agent()}`);
       expect(other.status).toBe(403);
-      const stock = await request(app.getHttpServer()).get('/api/v1/ai/read/stock?metric=S-01&period=month').set('Authorization', `Bearer ${agent()}`);
-      expect(stock.status).toBe(403);
+      for (const closed of ['loyalty?metric=O-04', 'franchise?metric=W-01', 'customers?metric=C-01', 'delivery?metric=K-01', 'gallons?metric=G-01']) {
+        const res = await request(app.getHttpServer()).get(`/api/v1/ai/read/${closed}&period=month`).set('Authorization', `Bearer ${agent()}`);
+        expect(res.status).toBe(403);
+      }
       expect(audits).toHaveLength(0);
     });
 

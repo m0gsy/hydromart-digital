@@ -63,6 +63,7 @@ function repo(over: Partial<AiStockRepository> = {}): AiStockRepository {
     orderUse: jest.fn().mockResolvedValue([]),
     labSource: jest.fn().mockResolvedValue({ depots: [], tests: [] }),
     activeHolds: jest.fn().mockResolvedValue([]),
+    permits: jest.fn().mockResolvedValue([]),
     ...over,
   };
 }
@@ -104,6 +105,17 @@ describe('AiStockService HD-AK2: order use, lab tests, holds', () => {
     const svc = new AiStockService(repo({ orderUse: jest.fn().mockResolvedValue(use), activeHolds: jest.fn().mockResolvedValue(hold) }));
     expect(await svc.orderUse([D1], FROM, TO)).toBe(use);
     expect(await svc.activeHolds([D1])).toBe(hold);
+  });
+
+  it('keeps the longest-valid permit of each kind per depot (a renewal replaces the old one)', async () => {
+    const rows = [
+      { depotId: D1, kind: 'SLHS', validUntil: '2026-06-30' },
+      { depotId: D1, kind: 'SLHS', validUntil: '2027-06-30' },
+      { depotId: D1, kind: 'NIB', validUntil: '2028-01-01' },
+      { depotId: D2, kind: 'SLHS', validUntil: '2026-12-31' },
+      { depotId: D2, kind: 'SLHS', validUntil: '2026-01-31' },
+    ];
+    expect(await new AiStockService(repo({ permits: jest.fn().mockResolvedValue(rows) })).permits([D1, D2])).toEqual([rows[1], rows[2], rows[3]]);
   });
 
   it('gives every depot a row for every kind; the latest wins, ties go to the later result; no test is latest null', async () => {
@@ -415,6 +427,16 @@ describe('AiStockPrismaRepository HD-AK2', () => {
     ]);
     expect(findMany.mock.calls[0][0].where).toEqual({ depotId: { in: [D1] }, status: 'ACTIVE' });
   });
+
+  it('reads the permits of these depots without their number, and refuses past the cap', async () => {
+    const row = { depotId: D1, kind: 'SLHS', validUntil: '2027-06-30' };
+    const findMany = jest.fn().mockResolvedValue([row]);
+    const r = prismaWith({ depotPermit: { findMany } });
+    expect(await r.permits([D1])).toEqual([row]);
+    expect(findMany.mock.calls[0][0]).toMatchObject({ where: { depotId: { in: [D1] } }, select: { depotId: true, kind: true, validUntil: true } });
+    findMany.mockResolvedValue(new Array(AI_STOCK_ROW_CAP + 1).fill(row));
+    await expect(r.permits([D1])).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
 });
 
 describe('AiStockController and its DTOs', () => {
@@ -427,6 +449,7 @@ describe('AiStockController and its DTOs', () => {
       orderUse: jest.fn().mockResolvedValue([5]),
       labTests: jest.fn().mockResolvedValue([6]),
       activeHolds: jest.fn().mockResolvedValue([7]),
+      permits: jest.fn().mockResolvedValue([8]),
     };
     const c = new AiStockController(stock as unknown as AiStockService);
     const q = { depotIds: `${D1},${D2}`, from: FROM.toISOString(), to: TO.toISOString() };
@@ -437,6 +460,7 @@ describe('AiStockController and its DTOs', () => {
     expect(await c.orderUse(q)).toEqual({ items: [5] });
     expect(await c.labTests(q)).toEqual({ items: [6] });
     expect(await c.holds(q)).toEqual({ items: [7] });
+    expect(await c.permits(q)).toEqual({ items: [8] });
     expect(stock.orderUse).toHaveBeenCalledWith([D1, D2], FROM, TO);
     expect(stock.openPurchases).toHaveBeenCalledWith([D1, D2]);
     expect(stock.wastage).toHaveBeenCalledWith([D1, D2], FROM, TO);

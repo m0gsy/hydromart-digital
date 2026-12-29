@@ -296,7 +296,7 @@ test('n8n: machine token, then the franchise notification, idempotent, validated
     assert.deepEqual(claims.scopes, [
       'franchiseApplicationNotify', 'morningSummaryNotify', 'aiAccessRequestNotify', 'customerReminderNotify', 'maintenanceDueNotify',
       'salesReportNotify', 'aiLeadNotify', 'aiAgentNotify', 'aiCsNotify', 'orderStatusByPhone', 'complianceDueNotify', 'qualityHoldNotify', 'waOptOutSync', 'partnerBillRemind',
-      'orderViaWhatsApp',
+      'orderViaWhatsApp', 'aiReadAgent',
     ]);
 
     const applicationId = randomUUID();
@@ -1097,7 +1097,7 @@ test('the read API: refusals use the contract shape (401, 403, 404, 400)', async
     const money = `${READ_PATH}/money?period=day&date=2026-11-24`;
     await refusal(await get(mock, `${money}&metric=P-01`), 401, 'UNAUTHORIZED');
     await refusal(await get(mock, `${money}&metric=P-01`, 'nope'), 401, 'UNAUTHORIZED');
-    await refusal(await get(mock, `${money}&metric=P-01`, await machineToken(mock)), 403, 'FORBIDDEN');
+    await refusal(await get(mock, `${money}&metric=P-04`, await machineToken(mock)), 403, 'FORBIDDEN');
     await refusal(await get(mock, `${money}&metric=P-01`, await tokenOf(mock, user('FRANCHISE_OWNER'))), 403, 'FORBIDDEN');
     await refusal(await get(mock, `${money}&metric=G-01`, hq), 404, 'NOT_FOUND');
     await refusal(await get(mock, `${money}&metric=ZZ-99`, hq), 404, 'NOT_FOUND');
@@ -1631,7 +1631,7 @@ test('the read API (HD-AK2): stock per item, cover days, lab tests, the hold and
       return res.json();
     };
     const stockSpec = read.paths[`${READ_PATH}/stock`].get;
-    assert.deepEqual(stockSpec.parameters.find((p) => p.name === 'metric').schema.enum.slice(-3), ['S-07', 'Q-01', 'Q-02']);
+    assert.deepEqual(stockSpec.parameters.find((p) => p.name === 'metric').schema.enum.slice(-4), ['S-07', 'Q-01', 'Q-02', 'Q-03']);
     const [stg1, stg2, stg3, stg4] = fixtures.depots.map((d) => d.id);
 
     // S-01: plain keeps its shape; split=depot adds the per-item rows for TUTUP, SEGEL, GALON.
@@ -1684,8 +1684,27 @@ test('the read API (HD-AK2): stock per item, cover days, lab tests, the hold and
     assert.ok(['LAB_FAIL', 'PERMIT', 'COMPLAINT', 'OTHER'].includes(holds.get(stg1).reasonCode));
     for (const id of [stg2, stg3, stg4]) assert.deepEqual(holds.get(id), { active: false });
 
+    // Q-03: a permit that ends in 12 days, one that ended, and a depot with none recorded.
+    const permits = await body('stock?metric=Q-03');
+    assertEnvelope(permits, 'stock', 'Q-03');
+    const ends = new Map(permits.value.byDepot.map((d) => [d.depotId, d.permits]));
+    assert.deepEqual(ends.get(stg1)[0], { kind: 'SLHS', validUntil: '2027-01-22' });
+    assert.deepEqual(ends.get(stg2), [{ kind: 'SLHS', validUntil: '2027-01-06' }]);
+    assert.deepEqual(ends.get(stg3), []);
+
+    // AI-31: the agents' machine account reads its own list over every depot, and nothing else.
+    const { accessToken } = await (await json('POST', mock.base, '/auth/api/v1/auth/machine/token', { accountId: MACHINE.id, secret: MACHINE.secret })).json();
+    for (const path of ['stock?metric=S-01', 'stock?metric=Q-01', 'stock?metric=Q-02', 'stock?metric=Q-03', 'visits?metric=V-02&split=depot', 'visits?metric=V-03&split=depot', 'hr?metric=H-02&period=month&date=2026-11-15', 'money?metric=U-02&period=week&date=2027-01-04']) {
+      const res = await get(mock, `${READ_PATH}/${path}`, accessToken);
+      assert.equal(res.status, 200, path);
+      assert.equal((await res.json()).scope.depotIds.length, fixtures.depots.length, path);
+    }
+    for (const path of ['stock?metric=S-07', 'visits?metric=V-01', 'hr?metric=H-01&period=month', 'money?metric=L-07&period=month', 'scope?period=day', 'customers?metric=C-01&period=month', 'gallons?metric=G-01']) {
+      assert.equal((await get(mock, `${READ_PATH}/${path}`, accessToken)).status, 403, path);
+    }
+
     // The 400s: split only on S-01, never bucket or untilTime on stock; unknown metric 404.
-    for (const q of ['S-07&split=depot', 'Q-01&split=depot', 'Q-02&split=depot', 'S-01&split=city', 'S-07&bucket=day', 'Q-02&untilTime=09:00&period=day']) {
+    for (const q of ['S-07&split=depot', 'Q-01&split=depot', 'Q-02&split=depot', 'Q-03&split=depot', 'S-01&split=city', 'S-07&bucket=day', 'Q-02&untilTime=09:00&period=day']) {
       await body(`stock?metric=${q}`, 400);
     }
     await body('stock?metric=S-02', 404);

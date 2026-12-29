@@ -32,6 +32,7 @@ export const STOCK_METRICS = {
   'S-07': { unit: 'hari', now: true },
   'Q-01': { unit: 'depot x jenis uji', now: true },
   'Q-02': { unit: 'depot', now: true },
+  'Q-03': { unit: 'depot x izin', now: true },
 } as const satisfies Record<string, { unit: string; now?: boolean }>;
 export type StockMetricId = keyof typeof STOCK_METRICS;
 export const STOCK_METRIC_IDS = Object.keys(STOCK_METRICS) as StockMetricId[];
@@ -143,6 +144,8 @@ export class StockMetricsService {
         return this.labTests(c);
       case 'Q-02':
         return this.holds(c);
+      case 'Q-03':
+        return this.permits(c);
       default:
         return this.forecast(c);
     }
@@ -287,6 +290,24 @@ export class StockMetricsService {
             hold: h ? { active: true, startedAt: h.startedAt, reasonCode: h.reasonCode, note: cleanText(h.note) } : { active: false },
           };
         }),
+      },
+    );
+  }
+
+  /** Q-03: per depot, each kind of permit recorded and the last day it is valid. */
+  private async permits(c: Ctx): Promise<AnswerEnvelope> {
+    const depots = this.nowDepots(c);
+    if (depots.length === 0) return c.none(NO_DEPOT_NOW);
+    const [rows, codes] = await Promise.all([this.chunked(depots, (ids) => this.sources.permits(ids)), this.named(c, depots)]);
+    if (!rows || !codes) return c.none(DOWN);
+    return ok(
+      { ...c.base, label: 'izin yang tercatat per depot dan hari terakhir berlakunya; depot tanpa catatan izin punya daftar kosong; jenis izin adalah teks staf dan dikosongkan bila memuat nomor telepon atau email; posisi saat ini' },
+      {
+        byDepot: depots.map((d) => ({
+          depotId: d,
+          code: codes.get(d) as string,
+          permits: rows.filter((r) => r.depotId === d).map((r) => ({ kind: cleanText(r.kind), validUntil: r.validUntil })),
+        })),
       },
     );
   }

@@ -628,10 +628,13 @@
     "/dashboard/api/v1/ai/read/stock": {
       "get": {
         "summary": "One stock metric (stock now with per-item rows, cover days, lab tests, quality hold, count differences, wastage, water meter, purchasing, forecast) for a period.",
-        "description": "The stock group of the metric dictionary (section 3.7). The metric is the `metric` query parameter; the answer is the AnswerEnvelope, with metricId, unit and the value shape fixed per metric in x-metrics. Amounts are whole rupiah as JSON numbers; litres and gallons have at most two decimals; percentages one. The period is WIB.\n\nS-01, S-05, S-06, S-07, Q-01 and Q-02 are about NOW: the period of the answer is today (WIB) whatever period is sent (a nonsense one is still 400; none at all is fine), and they count the depots the caller may read today. S-02, S-03 and S-04 count only the days each depot was readable by the caller (a depot that changed legal entity in the period is read per stretch of days).\n\nPeople: none of these metrics counts people, so none is group-masked; the personal-data guard still runs on every answer. No answer carries a name, phone or address.\n\nSources of truth: depot-service (stock, purchase orders, counts, wastage), order-service (water meter) and forecast-service (forecast). A source that fails, times out, answers non-2xx or answers a depot nobody asked about makes the metric belum_ada (never 0, never a partial sum). A single answer that would need more than 300 one-depot reads is belum_ada (\"persempit cakupan\"). split=depot is accepted by S-01 only (HD-AK2: it adds the per-item rows to byDepot) and refused with 400 on every other metric here: they are people, network-only, ratio, object or point-in-time figures, and a per-depot answer beside a network answer would let a reader subtract small groups. S-07, Q-01 and Q-02 are per depot by their own shape.\n\nAccess (HD-AK2): S-07, Q-01 and Q-02 are in this route, the stock group, so they follow S-01 exactly: the aiRead door and the role x legal entity grant, no new capability. The stock group is the narrowest one whose readers already see depot operations; a quality hold and the lab tests are part of what runs a depot.\n\nQ-01 and Q-02: staff text (a lab name, a hold note) is checked for personal data one by one; one that reads as a phone number or an email becomes null and the rest of the answer stays.",
+        "description": "The stock group of the metric dictionary (section 3.7). The metric is the `metric` query parameter; the answer is the AnswerEnvelope, with metricId, unit and the value shape fixed per metric in x-metrics. Amounts are whole rupiah as JSON numbers; litres and gallons have at most two decimals; percentages one. The period is WIB.\n\nS-01, S-05, S-06, S-07, Q-01, Q-02 and Q-03 are about NOW: the period of the answer is today (WIB) whatever period is sent (a nonsense one is still 400; none at all is fine), and they count the depots the caller may read today. S-02, S-03 and S-04 count only the days each depot was readable by the caller (a depot that changed legal entity in the period is read per stretch of days).\n\nPeople: none of these metrics counts people, so none is group-masked; the personal-data guard still runs on every answer. No answer carries a name, phone or address.\n\nSources of truth: depot-service (stock, purchase orders, counts, wastage), order-service (water meter) and forecast-service (forecast). A source that fails, times out, answers non-2xx or answers a depot nobody asked about makes the metric belum_ada (never 0, never a partial sum). A single answer that would need more than 300 one-depot reads is belum_ada (\"persempit cakupan\"). split=depot is accepted by S-01 only (HD-AK2: it adds the per-item rows to byDepot) and refused with 400 on every other metric here: they are people, network-only, ratio, object or point-in-time figures, and a per-depot answer beside a network answer would let a reader subtract small groups. S-07, Q-01, Q-02 and Q-03 are per depot by their own shape.\n\nAccess (HD-AK2): S-07, Q-01, Q-02 and Q-03 are in this route, the stock group, so they follow S-01 exactly: the aiRead door and the role x legal entity grant, no new capability. The stock group is the narrowest one whose readers already see depot operations; a quality hold and the lab tests are part of what runs a depot.\n\nQ-01, Q-02 and Q-03: staff text (a lab name, a hold note, a kind of permit) is checked for personal data one by one; one that reads as a phone number or an email becomes null and the rest of the answer stays.\n\nMachine account (AI-31, widened 29 Dec 2026): the AI web's own machine account (a token with aud hydromart-machine holding the capability aiReadAgent) may call this route with no person signed in, for the scheduled agents, over every depot of the network, and only for S-01, Q-01, Q-02 and Q-03; any other metric is 403. Every machine read is written to the audit trail before it is answered; when the trail cannot be written the answer is 503 and nothing is read.",
         "security": [
           {
             "aiToken": []
+          },
+          {
+            "machineToken": []
           }
         ],
         "parameters": [
@@ -650,7 +653,8 @@
                 "S-06",
                 "S-07",
                 "Q-01",
-                "Q-02"
+                "Q-02",
+                "Q-03"
               ]
             },
             "description": "A metric of this group. Any other id is 404; leaving it out is 400."
@@ -778,7 +782,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN: a machine token, or a person whose role does not hold aiRead (a franchise owner, by default). Not worth retrying until their role changes.",
+            "description": "FORBIDDEN: a machine token without aiReadAgent, or one that asks for a metric other than S-01, Q-01, Q-02 and Q-03, or a person whose role does not hold aiRead (a franchise owner, by default). Not worth retrying until their role changes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -890,6 +894,12 @@
             "wholeMonthOnly": false,
             "value": "{ byDepot: [{ depotId, code, hold: { active: false } | { active: true, startedAt, reasonCode, note } }] }",
             "rules": "The water quality hold of each depot readable today, now (follows S-01's access). startedAt = ISO instant the hold began; reasonCode is LAB_FAIL, PERMIT, COMPLAINT or OTHER. note is staff free text: it goes through the personal-data check and is null when it fails (the rest of the answer stays) or when there is none. A depot without an active hold is hold { active: false }. belum_ada when no depot is readable today or a source cannot answer. split, bucket and untilTime are 400."
+          },
+          "Q-03": {
+            "unit": "depot x izin",
+            "wholeMonthOnly": false,
+            "value": "{ byDepot: [{ depotId, code, permits: [{ kind, validUntil }] }] }",
+            "rules": "Permits recorded per depot, now (period TODAY WIB, depots readable today; follows S-01's access). One entry per kind of permit, the one valid the longest (a renewal replaces the old one, as in the depot's own reminder); validUntil is the last WIB day it is valid, so it is expired when validUntil is before today. kind is staff free text: null when it reads as a phone number or an email. The permit number is never sent. A depot with no permit recorded has an empty list: nothing recorded, NOT proof that it has no permit. belum_ada when no depot is readable today or a source cannot answer. split, bucket and untilTime are 400."
           }
         }
       }
@@ -1388,10 +1398,13 @@
     "/dashboard/api/v1/ai/read/hr": {
       "get": {
         "summary": "One HR metric (active employees H-01, attendance H-02, payroll H-03, kasbon H-04, daily gallon bonus H-05, overtime H-06, turnover H-07) for a period.",
-        "description": "HD-6 H5, section 3.10 of the metric dictionary. Same envelope and period rules as money. Employees are counted, never named; a depot whose figure rests on 1 or 2 people is not given (value null with flag \"kurang dari 3\", or left out and counted in heldBackDepots, as each metric says). Turnover (H-07) is a total over one closed month. Pay figures (H-03, H-04, H-05) need payrollRead, only count APPROVED or PAID payslips, and are belum_ada for a month that is not fully paid; they belong to the employee's home depot as it is now (a payslip stores no depot of its own), counted for the depots the caller may read on the last day of the payroll month. A source that cannot answer, or answers short, makes the metric belum_ada (never 0). split=depot is refused here with 400: these metrics are people, network-only, ratio, object or point-in-time figures, and a per-depot answer beside a network answer would let a reader subtract small groups.",
+        "description": "HD-6 H5, section 3.10 of the metric dictionary. Same envelope and period rules as money. Employees are counted, never named; a depot whose figure rests on 1 or 2 people is not given (value null with flag \"kurang dari 3\", or left out and counted in heldBackDepots, as each metric says). Turnover (H-07) is a total over one closed month. Pay figures (H-03, H-04, H-05) need payrollRead, only count APPROVED or PAID payslips, and are belum_ada for a month that is not fully paid; they belong to the employee's home depot as it is now (a payslip stores no depot of its own), counted for the depots the caller may read on the last day of the payroll month. A source that cannot answer, or answers short, makes the metric belum_ada (never 0). split=depot is refused here with 400: these metrics are people, network-only, ratio, object or point-in-time figures, and a per-depot answer beside a network answer would let a reader subtract small groups.\n\nMachine account (AI-31, widened 29 Dec 2026): the AI web's own machine account (a token with aud hydromart-machine holding the capability aiReadAgent) may call this route with no person signed in, for the scheduled agents, over every depot of the network, and only for H-02 (attendance of a closed month: counts and a rate, groups under 3 held back); any other metric is 403. Every machine read is written to the audit trail before it is answered; when the trail cannot be written the answer is 503 and nothing is read.",
         "security": [
           {
             "aiToken": []
+          },
+          {
+            "machineToken": []
           }
         ],
         "parameters": [
@@ -1515,7 +1528,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN: a machine token, or a person whose role does not hold aiRead (a franchise owner, by default). Not worth retrying until their role changes.",
+            "description": "FORBIDDEN: a machine token without aiReadAgent, or one that asks for a metric other than H-02, or a person whose role does not hold aiRead (a franchise owner, by default). Not worth retrying until their role changes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3061,10 +3074,13 @@
     "/dashboard/api/v1/ai/read/visits": {
       "get": {
         "summary": "One supervisor-visit metric (visits made V-01, days since the last visit V-02, follow-ups V-03, findings V-04) for a period.",
-        "description": "AI-21, the visits group: supervisors' visits to depots as COUNTS per depot. The metric is the `metric` query parameter; the answer is the AnswerEnvelope, with metricId, unit and the value shape fixed per metric in x-metrics. The period is WIB.\n\nV-01 and V-04 are counted over the period (a depot that changed legal entity mid-period counts only the days it was readable). V-02 and V-03 are about NOW: the period of the answer is today (WIB) whatever period is sent (a nonsense one is still 400; none at all is fine), over the depots the caller may read today.\n\nsplit=depot: V-01 and V-04 answer { total, byDepot: [{ depotId, value }] }; V-02 is only answered with it ({ byDepot: [{ depotId, days }] }, days null = never visited; without it the answer is belum_ada); V-03 answers { open, overdue } and, with it, adds byDepot: [{ depotId, open, overdue }].\n\nNever returned: the visitor, a finding text or note, a photo, a visit or checklist-line id. No metric counts people, so none is group-masked; the personal-data guard still runs on every answer. Source of truth: depot-service (visits and checklist lines). A source that fails, times out, answers non-2xx or answers a depot nobody asked about makes the metric belum_ada (never 0, never a partial sum). Needs the aiRead capability, the role x legal entity grant like every other group, and the visitRead capability (kepala depot, asisten supervisor, supervisor, manager, kantor pusat, direktur, super admin): any other role gets status ditahan with a reason, value null; the data group `visits` can be named in an access request.",
+        "description": "AI-21, the visits group: supervisors' visits to depots as COUNTS per depot. The metric is the `metric` query parameter; the answer is the AnswerEnvelope, with metricId, unit and the value shape fixed per metric in x-metrics. The period is WIB.\n\nV-01 and V-04 are counted over the period (a depot that changed legal entity mid-period counts only the days it was readable). V-02 and V-03 are about NOW: the period of the answer is today (WIB) whatever period is sent (a nonsense one is still 400; none at all is fine), over the depots the caller may read today.\n\nsplit=depot: V-01 and V-04 answer { total, byDepot: [{ depotId, value }] }; V-02 is only answered with it ({ byDepot: [{ depotId, days }] }, days null = never visited; without it the answer is belum_ada); V-03 answers { open, overdue } and, with it, adds byDepot: [{ depotId, open, overdue }].\n\nNever returned: the visitor, a finding text or note, a photo, a visit or checklist-line id. No metric counts people, so none is group-masked; the personal-data guard still runs on every answer. Source of truth: depot-service (visits and checklist lines). A source that fails, times out, answers non-2xx or answers a depot nobody asked about makes the metric belum_ada (never 0, never a partial sum). Needs the aiRead capability, the role x legal entity grant like every other group, and the visitRead capability (kepala depot, asisten supervisor, supervisor, manager, kantor pusat, direktur, super admin): any other role gets status ditahan with a reason, value null; the data group `visits` can be named in an access request.\n\nMachine account (AI-31, widened 29 Dec 2026): the AI web's own machine account (a token with aud hydromart-machine holding the capability aiReadAgent) may call this route with no person signed in, for the scheduled agents, over every depot of the network, and only for V-02 and V-03; any other metric is 403. Every machine read is written to the audit trail before it is answered; when the trail cannot be written the answer is 503 and nothing is read.",
         "security": [
           {
             "aiToken": []
+          },
+          {
+            "machineToken": []
           }
         ],
         "parameters": [
@@ -3200,7 +3216,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN: a machine token, or a person whose role does not hold aiRead (a franchise owner, by default). Not worth retrying until their role changes.",
+            "description": "FORBIDDEN: a machine token without aiReadAgent, or one that asks for a metric other than V-02 and V-03, or a person whose role does not hold aiRead (a franchise owner, by default). Not worth retrying until their role changes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3303,7 +3319,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "The AI web's own machine account (AI-31). ES256, aud hydromart-machine, scopes [aiReadAgent]; read-only, whole network, only the metrics the money route names for it."
+        "description": "The AI web's own machine account (AI-31). ES256, aud hydromart-machine, scopes [aiReadAgent]; read-only, whole network, only the metrics the money, stock, hr and visits routes name for it."
       }
     },
     "schemas": {

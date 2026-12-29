@@ -40,6 +40,13 @@ export interface LabTestRow {
   dueOn: string | null;
 }
 
+/** depot-service `internal/ai-stock/permits`: the last valid day of each kind of permit a depot has recorded. */
+export interface PermitRow {
+  depotId: string;
+  kind: string;
+  validUntil: string;
+}
+
 /** depot-service `internal/ai-stock/holds`: the active quality hold of a depot. */
 export interface ActiveHoldRow {
   depotId: string;
@@ -88,6 +95,8 @@ export interface AiStockSourcesPort {
   labTests(depotIds: readonly string[]): Promise<LabTestRow[] | null>;
   /** The active hold of each depot that has one. */
   holds(depotIds: readonly string[]): Promise<ActiveHoldRow[] | null>;
+  /** Each kind of permit these depots have recorded; a depot without one has no row. */
+  permits(depotIds: readonly string[]): Promise<PermitRow[] | null>;
   /** One depot, days `from`..`to` (`YYYY-MM-DD`, WIB, at most 92 of them); only days with a reading are returned. */
   meterDays(depotId: string, from: string, to: string): Promise<MeterDayRow[] | null>;
   /** One depot, the next 7 days from today. */

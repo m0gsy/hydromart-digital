@@ -256,7 +256,7 @@ export const dashC = {
       aiCsReply: 'Balas CS',
       aiCsManage: 'Kelola CS',
       aiCsNotify: 'CS (mesin)',
-      aiReadAgent: 'Baca angka keuangan semua depot untuk agen AI (akun mesin web AI)',
+      aiReadAgent: 'Baca keuangan, stok, uji air, izin, kunjungan, dan kehadiran bulanan semua depot untuk agen AI (akun mesin web AI)',
       partnerBillRead: 'Lihat tagihan royalti mitra',
       partnerBillApprove: 'Setujui dan kirim tagihan royalti mitra',
       partnerBillGenerate: 'Picu pembuatan draf tagihan royalti bulanan (akun mesin n8n)',

@@ -58,7 +58,8 @@ export class VisitMetricsService {
     }
     const c = await openGroup(this.scopes, VISIT_METRICS, 'kunjungan', metricId, user, asked, now);
     // aiRead is the door to the API, not to this group: visits are for the roles that may read visits at all.
-    if (!can('visitRead', user.role, c.scope.echo.depotIds)) return c.held('Data kunjungan hanya untuk peran yang boleh membaca kunjungan supervisor.');
+    // A machine account has no role: the route already holds it to the agents' metrics (agent-metrics.ts).
+    if (user.via !== 'machine' && !can('visitRead', user.role, c.scope.echo.depotIds)) return c.held('Data kunjungan hanya untuk peran yang boleh membaca kunjungan supervisor.');
     if (c.scope.spans.length === 0) return c.none(NO_SCOPE);
     switch (metricId as VisitMetricId) {
       case 'V-01':

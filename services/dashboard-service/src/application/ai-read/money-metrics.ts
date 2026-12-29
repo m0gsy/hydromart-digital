@@ -55,8 +55,6 @@ export const MONEY_METRICS = {
   'L-09': { unit: 'Rp', month: true },
 } as const satisfies Record<string, { unit: string; month?: boolean }>;
 export type MoneyMetricId = keyof typeof MONEY_METRICS;
-/** AI-31: the only metrics the AI web's machine account may read (the scheduled agents' cash scan and sales). */
-export const AI_AGENT_MONEY_METRICS: ReadonlySet<string> = new Set(['P-01', 'U-02', 'U-04', 'U-05']);
 export const MONEY_METRIC_IDS = Object.keys(MONEY_METRICS) as MoneyMetricId[];
 
 /** A request-scoped memo of depot codes, shared by the days of one series. */

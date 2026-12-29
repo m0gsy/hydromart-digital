@@ -1,4 +1,5 @@
 import { ExecutionContext, ServiceUnavailableException } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants';
 import { firstValueFrom, of } from 'rxjs';
 
 import { DashboardConfigService } from '../../src/config/dashboard-config.service';
@@ -11,7 +12,11 @@ describe('MachineReadAuditInterceptor', () => {
     global.fetch = realFetch;
   });
   const config = { authServiceUrl: 'http://auth:3001', internalServiceKey: 'internal-key' } as DashboardConfigService;
-  const ctx = (req: Record<string, unknown>) => ({ switchToHttp: () => ({ getRequest: () => req }) }) as unknown as ExecutionContext;
+  const ctx = (req: Record<string, unknown>, route: string | null = 'money') => {
+    const handler = () => undefined;
+    if (route !== null) Reflect.defineMetadata(PATH_METADATA, route, handler);
+    return { getHandler: () => handler, switchToHttp: () => ({ getRequest: () => req }) } as unknown as ExecutionContext;
+  };
   const machine = { user: { sub: 'machine-1', via: 'machine' }, query: { metric: 'U-02', period: 'week', split: 'depot', junk: 'x', date: 7 } };
 
   it('lets a person through without a row', async () => {
@@ -38,12 +43,25 @@ describe('MachineReadAuditInterceptor', () => {
     expect(calls[0].url).toBe('http://auth:3001/api/v1/auth/audit/internal');
     expect(calls[0].body).toMatchObject({
       action: 'dashboard.ai-read.money.requested',
+      kind: 'VIEW',
       actorId: 'machine-1',
       target: 'U-02',
       metadata: { via: 'machine', metric: 'U-02', period: 'week', split: 'depot' },
     });
     expect(calls[0].body.metadata).not.toHaveProperty('junk');
     expect(calls[0].body.metadata).not.toHaveProperty('date');
+  });
+
+  it('names the group of the route that was read, from the route itself', async () => {
+    const actions: string[] = [];
+    global.fetch = jest.fn(async (_u: string, init: { body: string }) => {
+      actions.push((JSON.parse(init.body) as { action: string }).action);
+      return { ok: true, status: 201 } as never;
+    }) as never;
+    for (const route of ['stock', 'hr', 'visits', null]) {
+      await firstValueFrom(new MachineReadAuditInterceptor(config).intercept(ctx(machine, route), { handle: () => of(1) }));
+    }
+    expect(actions).toEqual(['stock', 'hr', 'visits', 'unknown'].map((g) => `dashboard.ai-read.${g}.requested`));
   });
 
   it('writes only a well-formed metric id, "invalid" for any other caller string', async () => {

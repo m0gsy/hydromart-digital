@@ -2,7 +2,8 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import { AuthenticatedUser } from '@hydromart/platform';
 
-import { AI_AGENT_MONEY_METRICS, MONEY_METRIC_IDS, MONEY_METRICS, MoneyMetricsService } from '../../src/application/ai-read/money-metrics';
+import { AI_AGENT_METRICS } from '../../src/application/ai-read/agent-metrics';
+import { MONEY_METRIC_IDS, MONEY_METRICS, MoneyMetricsService } from '../../src/application/ai-read/money-metrics';
 import { assertSplittable } from '../../src/application/ai-read/split';
 import { ReadScope, ReadScopeService } from '../../src/application/ai-read/scope.service';
 import {
@@ -793,6 +794,6 @@ describe('MoneyMetricsService: D-01, the depot-day status (HD-AK1b)', () => {
   });
 
   it('is not open to the AI web machine account (only P-01, U-02, U-04 and U-05 are)', () => {
-    expect(AI_AGENT_MONEY_METRICS.has('D-01')).toBe(false);
+    expect(AI_AGENT_METRICS.has('D-01')).toBe(false);
   });
 });

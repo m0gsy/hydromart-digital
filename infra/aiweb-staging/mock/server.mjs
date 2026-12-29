@@ -160,8 +160,8 @@ const READ = {
     'P-01': 'Rp', 'P-04': 'pesanan', 'P-07': 'pesanan', 'P-08': 'pesanan, Rp', 'P-02': 'Rp', 'P-03': 'Rp', 'U-01': 'Rp', 'U-02': 'Rp, transaksi', 'U-04': 'Rp', 'U-05': 'Rp',
     'L-06': 'Rp', 'L-07': 'Rp', 'L-08': 'persen', 'L-09': 'Rp', 'D-01': 'depot-hari', 'P-13': 'pesanan, Rp',
   },
-  // HD-AK2: stock now (S-01 per item with split=depot, S-07 cover days), lab tests (Q-01) and the quality hold (Q-02).
-  stock: { 'S-01': 'unit, baris', 'S-07': 'hari', 'Q-01': 'depot x jenis uji', 'Q-02': 'depot' },
+  // HD-AK2: stock now (S-01 per item with split=depot, S-07 cover days), lab tests (Q-01), the quality hold (Q-02) and the permits (Q-03).
+  stock: { 'S-01': 'unit, baris', 'S-07': 'hari', 'Q-01': 'depot x jenis uji', 'Q-02': 'depot', 'Q-03': 'depot x izin' },
   hr: { 'H-01': 'orang', 'H-02': 'hari', 'H-07': 'persen' },
   visits: { 'V-01': 'kunjungan', 'V-02': 'hari', 'V-03': 'tindak lanjut', 'V-04': 'temuan' },
   gallons: { 'G-01': 'galon' },
@@ -179,7 +179,7 @@ const EXTRA = new Set(
     Object.keys(READ.stock).map((m) => `stock:${m}`),
   ),
 );
-// S-01 takes split=depot too (per-item rows); S-07, Q-01 and Q-02 are per depot already.
+// S-01 takes split=depot too (per-item rows); S-07 and Q-01 to Q-03 are per depot already.
 const SPLITTABLE = new Set(['S-01', 'P-08', 'L-07', 'U-02', 'U-04', 'U-05', 'V-01', 'V-02', 'V-03', 'V-04']);
 // HD-AK1: bucket=day (one entry per day of from..to, at most 62) and untilTime (an order cut at a WIB clock time).
 const BUCKET = new Set(['P-01', 'P-04', 'P-07', 'G-01', 'U-04', 'U-05', 'C-01']);
@@ -188,13 +188,16 @@ const MAX_SERIES_DAYS = 62;
 const MAX_C01_DAYS = 7;
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
 // The role x data group matrix, as far as the mock goes: visits are for the people who run depots and above.
-const VISIT_ROLES = new Set(['KEPALA_DEPOT', 'ASSISTANT_SUPERVISOR', 'SUPERVISOR', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN']);
+const VISIT_ROLES = new Set(['MACHINE', 'KEPALA_DEPOT', 'ASSISTANT_SUPERVISOR', 'SUPERVISOR', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN']);
 const ACCESS_GROUPS = ['scope', 'money', 'stock', 'loyalty', 'franchise', 'hr', 'customers', 'delivery', 'gallons', 'visits'];
 const ACCESS_KEYS = new Set(['eventId', 'requesterAccountId', 'legalEntityIds', 'group']);
+// AI-31: the only metrics a machine token with aiReadAgent may read (AI_AGENT_METRICS in dashboard-service).
+const AGENT_METRICS = new Set(['P-01', 'U-02', 'U-04', 'U-05', 'S-01', 'Q-01', 'Q-02', 'Q-03', 'V-02', 'V-03', 'H-02']);
+const AGENT_GROUPS = new Set(['money', 'stock', 'hr', 'visits']);
 const MACHINE_SCOPES = [
   'franchiseApplicationNotify', 'morningSummaryNotify', 'aiAccessRequestNotify', 'customerReminderNotify', 'maintenanceDueNotify',
   'salesReportNotify', 'aiLeadNotify', 'aiAgentNotify', 'aiCsNotify', 'orderStatusByPhone', 'complianceDueNotify', 'qualityHoldNotify', 'waOptOutSync', 'partnerBillRemind',
-  'orderViaWhatsApp',
+  'orderViaWhatsApp', 'aiReadAgent',
 ];
 export const AGENT_NOTICE_KINDS = ['FLAG', 'CAP_REACHED', 'STOPPED', 'STOPPED_ALL'];
 export const LEAD_NOTICE_KINDS = ['NEW', 'REMIND', 'ESCALATE'];
@@ -758,12 +761,16 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
   }
 
   // ------------------------------------------------------------------------- the read API
-  // The person's own token (aud hydromart-ai). A franchise owner holds no aiRead (the default) and a
-  // machine token is not a person's: both 403. A depot-bound person (depotId claim) reads that depot.
-  function reader(req) {
+  // The person's own token (aud hydromart-ai). A franchise owner holds no aiRead (the default): 403. A machine
+  // token is 403 too, except one with aiReadAgent on the metrics the scheduled agents need (AI-31), over every
+  // depot. A depot-bound person (depotId claim) reads that depot.
+  function reader(req, group, metric) {
     const auth = /^Bearer (.+)$/.exec(req.headers.authorization ?? '');
     const claims = auth ? readJwt(auth[1]) : null;
     if (!claims || state.killed || !(claims.exp > now() / 1000)) return { fail: refusedToken() };
+    if (claims.aud === 'hydromart-machine' && claims.scopes?.includes('aiReadAgent') && AGENT_GROUPS.has(group) && AGENT_METRICS.has(metric)) {
+      return { role: 'MACHINE', depots: fixtures.depots };
+    }
     if (claims.aud !== 'hydromart-ai' || claims.role === 'FRANCHISE_OWNER') {
       return { fail: [403, errorBody(403, 'FORBIDDEN', 'This token may not read this.')] };
     }
@@ -790,7 +797,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     return isoOf(Math.max(last, dayNo(LAB_CLOCK_STARTS_ON)) + LAB_EVERY_DAYS[kind]);
   }
 
-  /** HD-AK2: the stock group's S-01 (with split=depot), S-07, Q-01 and Q-02, all about now. */
+  /** HD-AK2: the stock group's S-01 (with split=depot), S-07 and Q-01 to Q-03, all about now. */
   function stockRoute(metric, depots, split, answer) {
     const today = dayNo(todayWib());
     const nowDate = isoOf(today);
@@ -837,6 +844,10 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
       }));
       return answer('day', nowDate, { value: { byDepot }, label: 'uji lab air (data contoh)' });
     }
+    if (metric === 'Q-03') {
+      const byDepot = depots.map((d) => ({ depotId: d.id, code: d.code, permits: d.permits.map((p) => ({ kind: p.kind, validUntil: isoOf(today + p.validDays) })) }));
+      return answer('day', nowDate, { value: { byDepot }, label: 'izin depot (data contoh)' });
+    }
     const wib = (n) => new Date(Date.parse(`${isoOf(n)}T09:00:00+07:00`)).toISOString();
     const byDepot = depots.map((d) => ({
       depotId: d.id,
@@ -859,7 +870,7 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
   }
 
   function readRoute(req, group, q) {
-    const who = reader(req);
+    const who = reader(req, group, q.get('metric'));
     if (who.fail) return who.fail;
     const bad = (m) => [400, errorBody(400, 'BAD_REQUEST', m)];
     const unit = q.get('period') ?? 'day';

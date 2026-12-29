@@ -165,6 +165,17 @@ describe('AiStockSourcesHttpAdapter HD-AK2: order use, lab tests, holds', () => 
     expect(h[0].url.pathname).toBe('/api/v1/internal/ai-stock/holds');
   });
 
+  it('asks the permits route; a row without its kind or its day, or a failed read, is null', async () => {
+    const permit = { depotId: D1, kind: 'SLHS', validUntil: '2027-06-30' };
+    const p = answer({ items: [permit] });
+    await expect(adapter().permits([D1])).resolves.toEqual([permit]);
+    expect(p[0].url.pathname).toBe('/api/v1/internal/ai-stock/permits');
+    for (const body of [{ items: [{ ...permit, kind: 1 }] }, { items: [{ ...permit, validUntil: null }] }, 'throw'] as const) {
+      answer(body);
+      await expect(adapter().permits([D1])).resolves.toBeNull();
+    }
+  });
+
   it.each([
     ['a use row without units', { items: [{ depotId: D1, itemType: 'TUTUP', units: 'x' }] }],
     ['a use row for a depot nobody asked about', { items: [{ depotId: D2, itemType: 'TUTUP', units: 1 }] }],

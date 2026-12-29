@@ -6,6 +6,7 @@ import {
   LabSource,
   MovementRow,
   OrderUseRow,
+  PermitRow,
   PurchaseOrderRow,
   RejectedOpnameRow,
   StockLineRow,
@@ -216,5 +217,15 @@ export class AiStockPrismaRepository implements AiStockRepository {
       select: { depotId: true, reasonCode: true, note: true, startedAt: true },
     });
     return rows.map((r) => ({ ...r, reasonCode: r.reasonCode as QualityHoldReason }));
+  }
+
+  async permits(depotIds: readonly string[]): Promise<PermitRow[]> {
+    return guard(
+      await this.prisma.depotPermit.findMany({
+        where: { depotId: { in: [...depotIds] } },
+        select: { depotId: true, kind: true, validUntil: true },
+        take: AI_STOCK_ROW_CAP + 1,
+      }),
+    );
   }
 }

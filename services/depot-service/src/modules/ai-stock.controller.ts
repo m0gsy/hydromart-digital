@@ -4,7 +4,7 @@ import { ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagg
 import { InternalAuthGuard, Public } from '@hydromart/platform';
 
 import { AiStockService, LabTestRow, LossRow, OpenPurchaseRow, StockPositionRow } from '../application/services/ai-stock.service';
-import { ActiveHoldRow, OrderUseRow } from '../application/ports/ai-stock.repository';
+import { ActiveHoldRow, OrderUseRow, PermitRow } from '../application/ports/ai-stock.repository';
 import { AiStockDepotsQueryDto, AiStockWindowQueryDto } from './dto/ai-stock.dto';
 
 /**
@@ -85,5 +85,15 @@ export class AiStockController {
   @ApiOperation({ summary: 'Active quality holds (internal service auth)' })
   async holds(@Query() q: AiStockDepotsQueryDto): Promise<{ items: ActiveHoldRow[] }> {
     return { items: await this.stock.activeHolds(q.depotIds.split(',')) };
+  }
+
+  @ApiOkResponse({ description: '`{ items: PermitRow[] }`: per depot and permit kind, the last day it is valid; a depot with no permit recorded has no row.' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('permits')
+  @ApiOperation({ summary: 'Permits and their last valid day per depot (internal service auth)' })
+  async permits(@Query() q: AiStockDepotsQueryDto): Promise<{ items: PermitRow[] }> {
+    return { items: await this.stock.permits(q.depotIds.split(',')) };
   }
 }
