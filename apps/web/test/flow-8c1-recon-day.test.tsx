@@ -172,3 +172,86 @@ describe('payment reconciliation covers the whole day', () => {
     expect(again.get('to')).toBe('2026-11-18T17:00:00.000Z');
   });
 });
+
+/*
+ * Owner request 2026-12-29: tell QRIS, COD and transfer payments apart in the list. The chips
+ * narrow the rows only; the cards and the unsettled count keep covering the whole day.
+ */
+describe('payment reconciliation filters the list by payment method', () => {
+  const chip = (name: RegExp) => screen.getByRole('button', { name });
+  const names = () => screen.queryAllByText(/^HM-20261119-/).map((el) => el.textContent!.slice(-1));
+
+  /** 1 COD paid, 2 QRIS paid, 3 transfer pending, 4 without any payment. */
+  const serveMixed = () => {
+    get.mockResolvedValue({ items: [1, 2, 3, 4].map(order), total: 4, page: 1, limit: 100, nextCursor: null });
+    post.mockResolvedValue([
+      { id: 'p-1', orderId: 'o-1', method: 'CASH', status: 'PAID', amount: 1000 },
+      { id: 'p-2', orderId: 'o-2', method: 'QRIS', status: 'PAID', amount: 1000 },
+      { id: 'p-3', orderId: 'o-3', method: 'TRANSFER', status: 'PENDING', amount: 1000 },
+    ]);
+  };
+
+  it('starts on every method, with the number of orders on each', async () => {
+    serveMixed();
+    view();
+    await screen.findByText(/HM-20261119-000001/);
+    expect(chip(/^Semua · 4$/).getAttribute('aria-pressed')).toBe('true');
+    expect(chip(/^COD · 1$/).getAttribute('aria-pressed')).toBe('false');
+    expect(chip(/^QRIS · 1$/)).toBeTruthy();
+    expect(chip(/^Transfer · 1$/)).toBeTruthy();
+    expect(chip(/^Belum ada metode · 1$/)).toBeTruthy();
+    // Nobody paid with these today, so they take no room.
+    expect(screen.queryByRole('button', { name: /E-wallet|Virtual account/ })).toBeNull();
+    expect(names()).toEqual(['1', '2', '3', '4']);
+  });
+
+  it.each([
+    [/^COD/, '1'],
+    [/^QRIS/, '2'],
+    [/^Transfer/, '3'],
+    [/^Belum ada metode/, '4'],
+  ])('%s shows only its own orders, and the day keeps its totals', async (name, id) => {
+    serveMixed();
+    view();
+    await screen.findByText(/HM-20261119-000001/);
+    fireEvent.click(chip(name));
+    expect(names()).toEqual([id]);
+    expect(chip(name).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/2 belum lunas/)).toBeTruthy();
+    fireEvent.click(chip(/^Semua/));
+    expect(names()).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('never cuts the order number or the buyer short, however narrow the phone', async () => {
+    serveMixed();
+    view();
+    const ref = await screen.findByText('HM-20261119-000001 · Pembeli 1');
+    expect(ref.className).not.toMatch(/truncate|line-clamp|text-ellipsis/);
+  });
+
+  it('counts and pages the filtered rows, twenty at a time', async () => {
+    serveDay();
+    view();
+    await screen.findByText(/HM-20261119-000001/);
+    fireEvent.click(screen.getByRole('button', { name: /Muat lebih banyak|Load more/i }));
+    expect(screen.getAllByText(/^HM-20261119-/)).toHaveLength(40);
+    // Another method starts at twenty again.
+    fireEvent.click(chip(/^COD · 150$/));
+    expect(screen.getAllByText(/^HM-20261119-/)).toHaveLength(20);
+    fireEvent.click(chip(/^QRIS · 0$/));
+    expect(screen.queryByText(/^HM-20261119-/)).toBeNull();
+    expect(screen.getByText('Tidak ada transaksi dengan metode ini pada tanggal itu.')).toBeTruthy();
+  });
+
+  it('keeps the chosen method when the date changes', async () => {
+    serveMixed();
+    view();
+    await screen.findByText(/HM-20261119-000001/);
+    fireEvent.click(chip(/^QRIS/));
+    get.mockClear();
+    fireEvent.change(screen.getByLabelText(/Tanggal|Date/), { target: { value: '2026-11-18' } });
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    await waitFor(() => expect(names()).toEqual(['2']));
+    expect(chip(/^QRIS/).getAttribute('aria-pressed')).toBe('true');
+  });
+});

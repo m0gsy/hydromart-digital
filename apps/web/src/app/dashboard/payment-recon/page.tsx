@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Lock, Info, Wallet, CheckCircle, Warning, ArrowCounterClockwise } from '@phosphor-icons/react';
 
 import { RequireAuth } from '@/components/require-auth';
-import { Card, CenterState, ErrorState, Input, ListFooter, Money, Skeleton } from '@/components/ui';
+import { Card, CenterState, Chip, ErrorState, Input, ListFooter, Money, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { fetchAllByCursor } from '@/lib/fetch-all-pages';
@@ -54,6 +54,17 @@ const METHOD_LABEL: Record<PaymentMethod, string> = {
   VA: 'Virtual account',
 };
 
+/** What the list can be narrowed to; NONE = the order has no payment row yet. */
+type MethodFilter = PaymentMethod | 'NONE' | 'ALL';
+
+/** Always offered, even at zero. The rest show up only on a day that has them. */
+const MAIN_METHODS: readonly MethodFilter[] = ['ALL', 'CASH', 'QRIS', 'TRANSFER'];
+const METHOD_FILTERS: readonly MethodFilter[] = [...MAIN_METHODS, 'EWALLET', 'VA', 'NONE'];
+
+function byMethod(rows: ReconRow[], filter: MethodFilter): ReconRow[] {
+  return filter === 'ALL' ? rows : rows.filter((r) => (r.method ?? 'NONE') === filter);
+}
+
 /**
  * Join one page of orders to their payments.
  *
@@ -69,7 +80,8 @@ function reconRows(orders: Order[], payments: Payment[]): ReconRow[] {
     const payment = current.get(o.id) ?? null;
     return {
       id: o.id,
-      ref: `${o.orderNumber} · ${o.recipientName}`,
+      // The no-break space keeps the dot on the number's line when the name wraps.
+      ref: `${o.orderNumber}\u00a0· ${o.recipientName}`,
       // The order total is what is owed; the payment amount is what was attempted. They
       // agree today (SEC-1 validates one against the other on initiate) — the order is the
       // one that exists even when no payment does.
@@ -157,21 +169,22 @@ function ReconRowItem({ row, href }: { row: ReconRow; href: string | null }) {
   const { t } = useT();
   const inner = (
     <>
-      <div className="min-w-0">
-        <p className="truncate font-medium">{row.ref}</p>
+      {/* The status sits on the second line, so a long one never squeezes the order. The order
+          wraps rather than truncates: on a phone the cut took the end of its number and the
+          buyer's name, the two things that tell one order from the next. */}
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="min-w-0 break-words text-sm font-medium sm:text-base">{row.ref}</p>
+        <Money amount={row.amount} className="shrink-0 font-semibold" />
+      </div>
+      <div className="mt-0.5 flex items-center justify-between gap-3">
         <p className="text-xs text-muted">
           {row.method ? METHOD_LABEL[row.method] : t('dashB.paymentRecon.noMethod')}
         </p>
-      </div>
-      <div className="shrink-0 text-right">
-        <Money amount={row.amount} className="font-semibold" />
-        <div className="mt-0.5">
-          <StatusBadge status={row.status} cancelled={row.cancelled} />
-        </div>
+        <StatusBadge status={row.status} cancelled={row.cancelled} />
       </div>
     </>
   );
-  const className = 'flex items-center justify-between gap-3 border-b border-app py-3 last:border-0';
+  const className = 'block border-b border-app py-3 last:border-0';
   return href ? (
     <Link href={href} className={`${className} hover:bg-[color:var(--surface-soft)]`}>
       {inner}
@@ -188,9 +201,11 @@ function PaymentReconBody() {
   const { scopedId, ready, depots } = useDepot();
   const wibDay = useWibDay();
   const { day } = wibDay;
-  // Rows drawn, per day: another day starts again at twenty.
-  const [more, setMore] = useState({ day, n: ROWS });
-  const shown = more.day === day ? more.n : ROWS;
+  const [method, setMethod] = useState<MethodFilter>('ALL');
+  // Rows drawn, per day and method: another list starts again at twenty.
+  const [more, setMore] = useState({ list: '', n: ROWS });
+  const list = `${day} ${method}`;
+  const shown = more.list === list ? more.n : ROWS;
   const dayLabel = useMemo(
     () =>
       new Date(dayStartWib(day)).toLocaleDateString('id-ID', {
@@ -230,6 +245,7 @@ function PaymentReconBody() {
   }, [scopedId, day]);
 
   const rows = recon.data ?? [];
+  const listed = byMethod(rows, method);
   const unsettled = rows.filter((r) => !isSettled(r)).length;
   const loading = !ready || recon.loading;
   const error = recon.error;
@@ -274,8 +290,41 @@ function PaymentReconBody() {
             ) : rows.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted">{t('dashB.paymentRecon.empty')}</p>
             ) : (
-              <div className="flex flex-col">
-                {rows.slice(0, shown).map((r) => (
+              <>
+                {/* Phones wrap these onto two rows: a real 44px button each, so that no two
+                    touch areas overlap the way stretched ones (tap-44) would. */}
+                <div className="my-1 flex flex-wrap gap-x-2">
+                  {METHOD_FILTERS.map((m) => {
+                    const count = byMethod(rows, m).length;
+                    if (count === 0 && m !== method && !MAIN_METHODS.includes(m)) return null;
+                    const label =
+                      m === 'ALL'
+                        ? t('dashB.paymentRecon.allMethods')
+                        : m === 'NONE'
+                          ? t('dashB.paymentRecon.noMethod')
+                          : METHOD_LABEL[m];
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        className="inline-flex min-h-11 items-center"
+                        onClick={() => setMethod(m)}
+                        aria-pressed={method === m}
+                      >
+                        <Chip
+                          tone={method === m ? 'ink' : 'outline'}
+                          className={method === m ? 'border border-transparent' : undefined}
+                        >
+                          {`${label} · ${count}`}
+                        </Chip>
+                      </button>
+                    );
+                  })}
+                </div>
+                {listed.length === 0 && (
+                  <p className="py-6 text-center text-sm text-muted">{t('dashB.paymentRecon.emptyMethod')}</p>
+                )}
+                {listed.slice(0, shown).map((r) => (
                   <ReconRowItem
                     key={r.id}
                     row={r}
@@ -283,12 +332,12 @@ function PaymentReconBody() {
                   />
                 ))}
                 <ListFooter
-                  shown={Math.min(shown, rows.length)}
-                  total={rows.length}
-                  hasMore={shown < rows.length}
-                  onMore={() => setMore({ day, n: shown + ROWS })}
+                  shown={Math.min(shown, listed.length)}
+                  total={listed.length}
+                  hasMore={shown < listed.length}
+                  onMore={() => setMore({ list, n: shown + ROWS })}
                 />
-              </div>
+              </>
             )}
             {!canSettle && (
               <p className="mt-3 text-xs text-muted">{t('dashB.paymentRecon.readOnly')}</p>

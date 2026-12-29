@@ -302,6 +302,8 @@ export function PromoRulesAdmin({
 
       {editing !== undefined && (
         <RuleEditor
+          // The list below stays usable: another row's Edit must start a form of its own.
+          key={editing?.id ?? `new-${template?.id ?? ''}`}
           scope={scope}
           depotName={depotName}
           rule={editing}
