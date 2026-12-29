@@ -24,7 +24,7 @@ export interface PromoRuleCandidate {
   shippingFeeOverride: number | null;
   /** PERCENTAGE_OFF: percent (1..99) off the unit price. ORDER_DISCOUNT: alternative to discountAmount. */
   percentOff: number | null;
-  /** ORDER_DISCOUNT: the post-item-promo subtotal at which the discount starts. */
+  /** ORDER_DISCOUNT: the subtotal at normal prices at which the discount starts. */
   minSubtotal: number | null;
   /** ORDER_DISCOUNT: rupiah off the order. */
   discountAmount: number | null;
@@ -243,6 +243,20 @@ export function evaluateLine(
   };
 }
 
+/** What a line sells for without any promo: a day the depot charges more is not a promo and stays. */
+const normalPrice = (l: CartLine): number => Math.max(l.unitPrice, l.currentPrice ?? l.unitPrice);
+
+/**
+ * The basket without any promo, which is what an ORDER_DISCOUNT is judged on: one promo per order,
+ * so it never comes on top of a lower price. A wholesale line counts at its own price.
+ */
+export function normalSubtotal(lines: CartLine[]): number {
+  return lines.reduce(
+    (sum, l) => sum + (l.skipPromo ? (l.currentPrice ?? l.unitPrice) : normalPrice(l)) * l.quantity,
+    0,
+  );
+}
+
 /**
  * Prices a whole basket under "one promo per order" (owner decision 2026-12-29): either the
  * lower prices apply or the free units do, never both, and whichever saves the customer more
@@ -257,7 +271,6 @@ export function evaluateLines(
   lines: CartLine[],
   ctx: EvaluationContext,
 ): LineResult[] {
-  const normalPrice = (l: CartLine) => Math.max(l.unitPrice, l.currentPrice ?? l.unitPrice);
   const priceRules = candidates.filter((r) => r.kind !== 'BUY_X_GET_Y');
   const lowered = lines.map((line) => evaluateLine(priceRules, line, ctx));
 
@@ -320,7 +333,7 @@ export function evaluateGifts(
 }
 
 /**
- * ORDER_DISCOUNT: once the order subtotal (after item promos) reaches `minSubtotal`, take a
+ * ORDER_DISCOUNT: once the order subtotal (`normalSubtotal`) reaches `minSubtotal`, take a
  * fixed amount or a percent off it. The biggest discount wins; never more than the subtotal.
  */
 export function evaluateOrderDiscount(

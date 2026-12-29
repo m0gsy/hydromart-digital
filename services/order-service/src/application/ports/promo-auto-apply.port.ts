@@ -41,7 +41,7 @@ export interface AutoApplyQuoteResult {
   shippingAppliedRuleId: string | null;
   shippingFeeOverride: number | null;
   /**
-   * ORDER_DISCOUNT: rupiah off the order, judged on the subtotal after item promos. Optional
+   * ORDER_DISCOUNT: rupiah off the order, judged on the subtotal at normal prices. Optional
    * so an older promo-service (which sends neither field) reads as "none".
    */
   orderDiscountRuleId?: string | null;

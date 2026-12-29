@@ -464,14 +464,18 @@ function CheckoutInner() {
    * same function checkout bills with. It used to be fetched with no depot at all and came
    * back at catalog base prices: measured Rp20.000 a galon on screen against Rp22.000
    * billed at a depot with a live +10% rule, and Rp105.000 against Rp30.000 for an agen
-   * buying five. Re-read when the depot changes, because the price does.
+   * buying five. Re-read when the depot changes, because the price does, and when the order
+   * becomes a pick-up or a delivery: it gets one promo, and which one is best depends on the ongkir.
    */
   const {
     data: cart,
     error,
     loading,
     reload,
-  } = useAsync<Cart>(() => api.get(endpoints.cart.view(depot?.id ?? null), true), [depot?.id]);
+  } = useAsync<Cart>(
+    () => api.get(endpoints.cart.view(depot?.id ?? null, pickupMode), true),
+    [depot?.id, pickupMode],
+  );
   // A4: the agen rule, answered once by the server (see the note where it used to live).
   const isReseller = cart?.reseller?.applies === true;
 

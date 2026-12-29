@@ -1,6 +1,6 @@
 import { CreateOrderItemData } from '../../src/application/ports/order.repository';
 import { AutoApplyQuoteResult } from '../../src/application/ports/promo-auto-apply.port';
-import { applyPromoQuote, stockLinesFor, summarizeAppliedPromos } from '../../src/domain/promo-adjustment';
+import { applyOnePromo, applyPromoQuote, stockLinesFor, summarizeAppliedPromos } from '../../src/domain/promo-adjustment';
 
 const item = (overrides: Partial<CreateOrderItemData> = {}): CreateOrderItemData => ({
   productId: 'p1',
@@ -313,5 +313,167 @@ describe('applyPromoQuote clamp (cheapest wins)', () => {
       [0, 1],
     ]);
     expect(r.appliedLines[0]).toMatchObject({ appliedRuleIds: ['bogo'], unitPriceAfter: 7000, freeQty: 1 });
+  });
+});
+
+describe('applyOnePromo: one promo per order, every kind (owner decision 2026-12-30)', () => {
+  // 5 galons at Rp8.000. Friday price Rp7.000 saves Rp5.000.
+  const basket = (quantity = 5, unitPrice = 8000, normal = 8000) => ({
+    items: [item({ unitPrice, quantity, lineTotal: unitPrice * quantity })],
+    normalUnitPrices: [normal],
+    tieredProductIds: new Set<string>(),
+  });
+  const line = (unitPriceAfter: number, freeQty = 0, rule = 'item') => ({
+    productId: 'p1',
+    appliedRuleIds: [rule],
+    unitPriceAfter,
+    freeQty,
+    lineTotal: 0,
+  });
+  const gift = { promoRuleId: 'gift', productId: 'g1', quantity: 1, triggerProductId: 'p1' };
+  const everything: AutoApplyQuoteResult = {
+    lines: [line(7000)],
+    shippingAppliedRuleId: 'ship',
+    shippingFeeOverride: 1000,
+    orderDiscountRuleId: 'order',
+    orderDiscountAmount: 4000,
+    gifts: [gift],
+    ruleNames: { item: 'Jumat Berkah' },
+  };
+  const worth = { deliveryFee: 1500, giftValue: 3000 }; // ongkir promo: 5 x 500 = 2500
+
+  /** The kinds that changed the bill. The rule under test: never more than one. */
+  const won = (r: ReturnType<typeof applyOnePromo>): string[] => [
+    ...(r.appliedLines.some((l) => l.appliedRuleIds.length > 0 || l.freeQty > 0) ? ['item'] : []),
+    ...((r.quote.orderDiscountAmount ?? 0) > 0 ? ['order'] : []),
+    ...((r.quote.gifts ?? []).length > 0 ? ['gift'] : []),
+    ...(r.quote.shippingFeeOverride !== null ? ['shipping'] : []),
+  ];
+
+  it('gives the lower price alone when it saves the most', () => {
+    const r = applyOnePromo(basket(), everything, worth);
+    expect(won(r)).toEqual(['item']);
+    expect(r.subtotal).toBe(35000);
+    expect(r.quote).toMatchObject({
+      orderDiscountRuleId: null,
+      orderDiscountAmount: 0,
+      gifts: [],
+      shippingAppliedRuleId: null,
+      shippingFeeOverride: null,
+      ruleNames: { item: 'Jumat Berkah' },
+    });
+  });
+
+  it('gives the order discount alone, on the normal price', () => {
+    const r = applyOnePromo(basket(), { ...everything, orderDiscountAmount: 6000 }, worth);
+    expect(won(r)).toEqual(['order']);
+    expect(r.quote).toMatchObject({ orderDiscountRuleId: 'order', orderDiscountAmount: 6000 });
+    expect(r.subtotal).toBe(40000);
+    expect(r.base.subtotal).toBe(40000);
+    expect(r.items).toHaveLength(1);
+  });
+
+  it('gives the gift alone, on the normal price', () => {
+    const r = applyOnePromo(basket(), everything, { ...worth, giftValue: 5500 });
+    expect(won(r)).toEqual(['gift']);
+    expect(r.quote.gifts).toEqual([gift]);
+    expect(r.subtotal).toBe(40000);
+  });
+
+  it('gives the cheaper ongkir alone, on the normal price', () => {
+    const r = applyOnePromo(basket(), everything, { ...worth, deliveryFee: 3000 }); // 5 x 2000
+    expect(won(r)).toEqual(['shipping']);
+    expect(r.quote).toMatchObject({ shippingAppliedRuleId: 'ship', shippingFeeOverride: 1000 });
+    expect(r.subtotal).toBe(40000);
+  });
+
+  it('gives the free units alone, and they win a tie', () => {
+    const free = { ...everything, lines: [line(8000, 2, 'bogo')], orderDiscountAmount: 16000 };
+    const tie = applyOnePromo(basket(), free, worth);
+    expect(won(tie)).toEqual(['item']);
+    expect(tie.items.map((i) => [i.quantity, i.unitPrice])).toEqual([[5, 8000], [2, 0]]);
+
+    const beaten = applyOnePromo(basket(), { ...free, orderDiscountAmount: 16001 }, worth);
+    expect(won(beaten)).toEqual(['order']);
+    expect(beaten.items.map((i) => [i.quantity, i.unitPrice])).toEqual([[5, 8000]]);
+  });
+
+  it("counts the depot's own price cut of the day as the item promo", () => {
+    const cut = basket(5, 7000, 8000); // no rule: saves Rp5.000 by itself
+    const none = { ...everything, lines: [{ ...line(7000), appliedRuleIds: [] }] };
+    const kept = applyOnePromo(cut, none, worth);
+    expect(won(kept)).toEqual([]);
+    expect(kept.subtotal).toBe(35000);
+
+    const lost = applyOnePromo(cut, { ...none, orderDiscountAmount: 6000 }, worth);
+    expect(won(lost)).toEqual(['order']);
+    expect(lost.subtotal).toBe(40000);
+    expect(lost.base.items[0].unitPrice).toBe(8000);
+  });
+
+  it('keeps a price the depot raised, whatever wins', () => {
+    const raised = basket(5, 9000, 8000);
+    const none = { ...everything, lines: [{ ...line(9000), appliedRuleIds: [] }] };
+    expect(applyOnePromo(raised, none, worth).subtotal).toBe(45000);
+  });
+
+  it('leaves a wholesale line at its band price and never counts the band as a promo', () => {
+    const tiered = { ...basket(20, 6000, 6000), tieredProductIds: new Set(['p1']) };
+    const r = applyOnePromo(tiered, { ...everything, lines: [line(6000)] }, worth);
+    expect(won(r)).toEqual(['shipping']); // 20 x 500 = 10.000 beats 4.000 and 3.000
+    expect(r.subtotal).toBe(120000);
+  });
+
+  it('gives no ongkir promo on a pick-up, or one above the depot fee', () => {
+    const onlyShipping = { ...emptyQuote, shippingAppliedRuleId: 'ship', shippingFeeOverride: 1000 };
+    for (const deliveryFee of [0, 1000]) {
+      const r = applyOnePromo(basket(), onlyShipping, { deliveryFee, giftValue: 0 });
+      expect(won(r)).toEqual([]);
+      expect(r.quote.shippingAppliedRuleId).toBeNull();
+    }
+  });
+
+  it('never takes more than the goods are worth, and ignores a gift worth nothing', () => {
+    const r = applyOnePromo(basket(1), { ...emptyQuote, orderDiscountRuleId: 'order', orderDiscountAmount: 90000, gifts: [gift] }, { deliveryFee: 0, giftValue: 0 });
+    expect(won(r)).toEqual(['order']);
+    expect(r.quote.orderDiscountAmount).toBe(8000);
+    expect(won(applyOnePromo(basket(1), { ...emptyQuote, gifts: [gift] }, { deliveryFee: 0, giftValue: 0 }))).toEqual([]);
+  });
+
+  it('a voucher still replaces them all and lists the normal price', () => {
+    const r = applyOnePromo(basket(5, 7000, 8000), emptyQuote, { deliveryFee: 3000, giftValue: 0 }, true);
+    expect(won(r)).toEqual([]);
+    expect(r.subtotal).toBe(40000);
+  });
+
+  it('never applies two kinds, and never less than the best one, over many baskets', () => {
+    for (const qty of [1, 2, 3, 5, 10]) {
+      for (const lines of [[], [line(7000)], [line(8000, 1)], [line(8000, qty)]]) {
+        for (const amount of [0, 5000, 20000]) {
+          for (const giftValue of [0, 6000, 30000]) {
+            for (const deliveryFee of [0, 2000, 6000]) {
+              const quote = { ...everything, lines, orderDiscountAmount: amount, gifts: giftValue ? [gift] : [] };
+              const r = applyOnePromo(basket(qty), quote, { deliveryFee, giftValue });
+              expect(won(r).length).toBeLessThanOrEqual(1);
+              const goods = 8000 * qty;
+              const free = lines[0]?.freeQty ?? 0;
+              const best = Math.max(
+                lines[0] ? (8000 - lines[0].unitPriceAfter) * qty + free * 8000 : 0,
+                Math.min(amount, goods),
+                giftValue,
+                Math.max(0, deliveryFee - 1000) * qty,
+              );
+              const got =
+                goods - r.subtotal +
+                r.appliedLines.reduce((n, l) => n + l.freeQty * 8000, 0) +
+                (r.quote.orderDiscountAmount ?? 0) +
+                ((r.quote.gifts ?? []).length ? giftValue : 0) +
+                (r.quote.shippingFeeOverride === null ? 0 : (deliveryFee - 1000) * qty);
+              expect(got).toBe(best);
+            }
+          }
+        }
+      }
+    }
   });
 });

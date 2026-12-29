@@ -13,6 +13,7 @@ import {
   evaluateLines,
   evaluateOrderDiscount,
   evaluateShipping,
+  normalSubtotal,
   ruleIsLive,
 } from '../../domain/promo-rule';
 import { PromoDepotOnHoldError, PromoRuleNotFoundError, PromoRuleValidationError } from '../../domain/errors';
@@ -394,11 +395,10 @@ export class PromoRuleService {
       firstOrder: input.firstOrder === true,
     };
     const lines = evaluateLines(candidates, input.lines, ctx);
-    // The subtotal an ORDER_DISCOUNT is judged on: every line after its item promos (a
-    // wholesale line comes back untouched, at its own price).
-    const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
+    // Every kind is answered here and order-service keeps ONE (`applyOnePromo`): only it knows the
+    // depot's ongkir and what a gift is worth. So the order discount is judged on normal prices.
     const shipping = evaluateShipping(candidates, ctx);
-    const orderDiscount = evaluateOrderDiscount(candidates, ctx, subtotal);
+    const orderDiscount = evaluateOrderDiscount(candidates, ctx, normalSubtotal(input.lines));
     const gifts = evaluateGifts(candidates, input.lines, ctx);
     const won = new Set<string>([
       ...lines.flatMap((l) => l.appliedRuleIds),

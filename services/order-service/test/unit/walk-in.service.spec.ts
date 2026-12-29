@@ -1223,35 +1223,57 @@ describe('OrderService.walkInSale', () => {
       expect(quote.shippingFee).toBe(0);
     });
 
-    it('names the promos behind the total, so the till can say why it is not subtotal minus discount', async () => {
+    /*
+     * Owner decision 2026-12-30: one promo per order, of whatever kind. The till names the one it
+     * gave, so the cashier can say why the total is not subtotal minus discount: a price cut is
+     * already out of the subtotal, an order discount is inside `discount`, a cheaper ongkir is
+     * already in the shipping fee, and a gift is a free row.
+     */
+    it('gives and names one promo only: the one worth the most to the buyer', async () => {
       const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+      const gift = catalog.seed({ id: randomUUID(), basePrice: 3000, isGallon: false });
       const lines = [{ productId: product.id, quantity: 3 }];
-      const base = await service.quoteCounterBasket(null, DEPOT, lines, null, '', true);
-      const depotFee = base.shippingFee / 3;
-
-      promoAutoApply.quoteResult = {
-        lines: [
-          { productId: product.id, appliedRuleIds: ['price-1'], unitPriceAfter: 18000, freeQty: 0, lineTotal: 54000 },
-        ],
-        shippingAppliedRuleId: 'ship-1',
-        shippingFeeOverride: depotFee - 100,
-        orderDiscountRuleId: 'ord-1',
-        orderDiscountAmount: 2000,
-        ruleNames: { 'price-1': 'Jumat Berkah', 'ship-1': 'Ongkir Murah', 'ord-1': 'Belanja Hemat' },
+      const depotFee = (await service.quoteCounterBasket(null, DEPOT, lines, null, '', true)).shippingFee / 3;
+      const quoteWith = (o: { price?: number; order?: number; gifts?: number; ongkir?: number }, deliver = true) => {
+        promoAutoApply.quoteResult = {
+          lines: [
+            { productId: product.id, appliedRuleIds: ['price-1'], unitPriceAfter: o.price ?? 19500, freeQty: 0, lineTotal: 0 },
+          ],
+          shippingAppliedRuleId: 'ship-1',
+          shippingFeeOverride: o.ongkir ?? depotFee - 100,
+          orderDiscountRuleId: 'ord-1',
+          orderDiscountAmount: o.order ?? 2000,
+          gifts: [{ promoRuleId: 'gift-1', productId: gift.id, quantity: o.gifts ?? 0, triggerProductId: product.id }].filter(
+            (g) => g.quantity > 0,
+          ),
+          ruleNames: { 'price-1': 'Jumat Berkah', 'ship-1': 'Ongkir Murah', 'ord-1': 'Belanja Hemat', 'gift-1': 'Bonus Botol' },
+        };
+        return service.quoteCounterBasket(null, DEPOT, lines, null, '', deliver);
       };
 
-      const quote = await service.quoteCounterBasket(null, DEPOT, lines, null, '', true);
+      const price = await quoteWith({ price: 18000 });
+      expect(price.appliedPromos).toEqual([{ ruleId: 'price-1', name: 'Jumat Berkah', effect: 'PRICE', amountIdr: 6000 }]);
+      expect(price).toMatchObject({ subtotal: 54000, discount: 0, shippingFee: depotFee * 3 });
 
-      expect(quote.appliedPromos).toEqual([
-        { ruleId: 'price-1', name: 'Jumat Berkah', effect: 'PRICE', amountIdr: 6000 },
-        { ruleId: 'ord-1', name: 'Belanja Hemat', effect: 'ORDER', amountIdr: 2000 },
-        { ruleId: 'ship-1', name: 'Ongkir Murah', effect: 'SHIPPING', amountIdr: 300 },
+      const order = await quoteWith({ order: 7000 });
+      expect(order.appliedPromos).toEqual([{ ruleId: 'ord-1', name: 'Belanja Hemat', effect: 'ORDER', amountIdr: 7000 }]);
+      expect(order).toMatchObject({ subtotal: 60000, discount: 7000, shippingFee: depotFee * 3 });
+
+      const bonus = await quoteWith({ gifts: 3 });
+      expect(bonus.appliedPromos).toEqual([expect.objectContaining({ ruleId: 'gift-1', name: 'Bonus Botol', amountIdr: 9000 })]);
+      expect(bonus.promoGifts.items).toHaveLength(1);
+      expect(bonus).toMatchObject({ subtotal: 60000, discount: 0, shippingFee: depotFee * 3 });
+
+      const ongkir = await quoteWith({ ongkir: 0 });
+      expect(ongkir.appliedPromos).toEqual([
+        { ruleId: 'ship-1', name: 'Ongkir Murah', effect: 'SHIPPING', amountIdr: depotFee * 3 },
       ]);
-      // The numbers the names explain: price cut out of the subtotal, order discount inside
-      // `discount`, ongkir already reduced by the override.
-      expect(quote.subtotal).toBe(54000);
-      expect(quote.discount).toBe(2000);
-      expect(quote.shippingFee).toBe((depotFee - 100) * 3);
+      expect(ongkir).toMatchObject({ subtotal: 60000, discount: 0, shippingFee: 0 });
+
+      // The same basket taken home has no ongkir to save, so the next best one is given.
+      const takenHome = await quoteWith({ ongkir: 0 }, false);
+      expect(takenHome.appliedPromos.map((p) => p.ruleId)).toEqual(['ord-1']);
+      expect(takenHome).toMatchObject({ subtotal: 60000, discount: 2000, shippingFee: 0 });
     });
 
     describe('the first-order promo has a daily ceiling per cashier', () => {

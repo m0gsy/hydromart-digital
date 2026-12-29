@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   buildCartService,
+  FakeDepotDirectory,
   FakeDepotPricing,
   FakeProductCatalog,
   FakePromoAutoApply,
@@ -19,10 +20,11 @@ describe('CartService promo preview', () => {
   let productId: string;
 
   let reseller: FakeResellerDiscount;
+  let depots: FakeDepotDirectory;
 
-  const view = (depotId: string | null = depot) => {
-    const service = buildCartService(cart, catalog, undefined, reseller, undefined, promo);
-    return service.view(customer, depotId, 'Bearer t');
+  const view = (depotId: string | null = depot, pickup = false) => {
+    const service = buildCartService(cart, catalog, undefined, reseller, undefined, promo, undefined, depots);
+    return service.view(customer, depotId, 'Bearer t', pickup);
   };
 
   beforeEach(async () => {
@@ -30,6 +32,8 @@ describe('CartService promo preview', () => {
     catalog = new FakeProductCatalog();
     promo = new FakePromoAutoApply();
     reseller = new FakeResellerDiscount();
+    depots = new FakeDepotDirectory();
+    depots.depots = [{ id: depot, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 5000, minOrderAmount: null }];
     productId = catalog.seed({ id: randomUUID(), basePrice: 10000, categoryId: 'cat-air' }).id;
     await cart.upsert(customer, productId, 4);
   });
@@ -75,6 +79,61 @@ describe('CartService promo preview', () => {
     expect(v.promo).toMatchObject({ savings: 0, lines: [], shippingFeeOverride: 1000 });
   });
 
+  describe('one promo per order (owner decision 2026-12-30)', () => {
+    // Four galons at Rp10.000. Ongkir promo: 4 x (5.000 - 1.000) = 16.000; order discount 6.000.
+    beforeEach(() => {
+      promo.quoteResult = {
+        lines: [],
+        shippingAppliedRuleId: 'ship',
+        shippingFeeOverride: 1000,
+        orderDiscountRuleId: 'r-order',
+        orderDiscountAmount: 6000,
+      };
+    });
+
+    it('shows the better one only', async () => {
+      expect((await view()).promo).toMatchObject({ shippingFeeOverride: 1000, orderDiscount: 0 });
+      depots.depots[0].deliveryFee = 2000; // the ongkir promo is now worth 4.000
+      expect((await view()).promo).toMatchObject({ shippingFeeOverride: null, orderDiscount: 6000 });
+    });
+
+    it('never offers the ongkir promo to a customer who collects the order', async () => {
+      expect((await view(depot, true)).promo).toMatchObject({ shippingFeeOverride: null, orderDiscount: 6000 });
+    });
+
+    it.each([
+      ['the depot list cannot be read', () => (depots.unreachable = true)],
+      ['the depot list throws', () => jest.spyOn(depots, 'listActiveDepots').mockRejectedValue(new Error('down'))],
+      ['the depot is not in it', () => (depots.depots = [])],
+    ])('leaves the ongkir promo out when %s, and still answers', async (_name, breakIt) => {
+      breakIt();
+      expect((await view()).promo).toMatchObject({ shippingFeeOverride: null, orderDiscount: 6000 });
+    });
+
+    it('does not read the depot list for a basket without an ongkir promo', async () => {
+      const read = jest.spyOn(depots, 'listActiveDepots');
+      promo.quoteResult = { ...promo.quoteResult, shippingAppliedRuleId: null, shippingFeeOverride: null };
+      await view();
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it("values a gift at the depot's own price, as checkout does", async () => {
+      const gift = catalog.seed({ id: randomUUID(), basePrice: 5000, name: 'Botol 600ml' });
+      promo.quoteResult = {
+        ...promo.quoteResult,
+        shippingAppliedRuleId: null,
+        shippingFeeOverride: null,
+        gifts: [{ promoRuleId: 'r-gift', productId: gift.id, quantity: 1, triggerProductId: productId }],
+      };
+      const pricing = new FakeDepotPricing();
+      const svc = buildCartService(cart, catalog, pricing, reseller, undefined, promo, undefined, depots);
+      const shown = async () => (await svc.view(customer, depot, 'Bearer t')).promo;
+      expect(await shown()).toMatchObject({ orderDiscount: 6000, gifts: [] }); // 5.000 against 6.000
+      pricing.setTier(depot, gift.id, 1, 7000);
+      expect(await shown()).toMatchObject({ orderDiscount: 0, gifts: [{ productId: gift.id, quantity: 1 }] });
+    });
+  });
+
   it('sends the catalog category and does not ask promo-service without a depot', async () => {
     await view();
     expect(promo.quoteCalls[0]).toMatchObject({
@@ -99,7 +158,7 @@ describe('CartService promo preview', () => {
     expect(v.reseller?.discount).toBe(3200); // 10% of 32000, not of 40000
   });
 
-  it('shows an order discount, capped at the post-promo goods', async () => {
+  it('shows an order discount, capped at the goods', async () => {
     promo.quoteResult = {
       lines: [],
       shippingAppliedRuleId: null,

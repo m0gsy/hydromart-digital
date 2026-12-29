@@ -47,6 +47,9 @@ describe('checkout agen price (A4/A9)', () => {
     );
     // No depot known yet is still a valid read — it answers with catalog prices, labelled.
     expect(endpoints.cart.view(null)).toBe('/orders/api/v1/cart');
+    // A customer who collects the order has no ongkir to save, so the server is told.
+    expect(endpoints.cart.view('depot-home', true)).toBe('/orders/api/v1/cart?depotId=depot-home&pickup=1');
+    expect(endpoints.cart.view(null, true)).toBe('/orders/api/v1/cart');
   });
 
   it('shows the agen discount as a number instead of "dihitung saat pesan"', () => {

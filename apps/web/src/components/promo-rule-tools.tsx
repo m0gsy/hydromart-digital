@@ -177,12 +177,16 @@ export function PromoSimulator({
     );
   }
 
-  const anyApplied =
-    result !== null &&
-    (result.lines.some((l) => l.appliedRuleIds.length > 0 || l.freeQty > 0) ||
-      result.orderDiscountAmount > 0 ||
-      result.shippingFeeOverride !== null ||
-      result.gifts.length > 0);
+  // The kinds that match this basket. An order takes one of them, and which one is the best also
+  // depends on the depot's ongkir and prices, so checkout decides that, not this preview.
+  const kindsMatched = result
+    ? [
+        result.lines.some((l) => l.appliedRuleIds.length > 0 || l.freeQty > 0),
+        result.orderDiscountAmount > 0,
+        result.shippingFeeOverride !== null,
+        result.gifts.length > 0,
+      ].filter(Boolean).length
+    : 0;
 
   return (
     <Card className="flex flex-col gap-4 p-5">
@@ -269,7 +273,8 @@ export function PromoSimulator({
 
       {result && (
         <div className="flex flex-col gap-2 rounded-lg border border-app p-4" aria-live="polite">
-          {!anyApplied && <p className="text-sm text-muted">{t('hq.promoTools.nothingApplied')}</p>}
+          {kindsMatched === 0 && <p className="text-sm text-muted">{t('hq.promoTools.nothingApplied')}</p>}
+          {kindsMatched > 1 && <p className="text-sm text-muted">{t('hq.promoTools.onlyOne')}</p>}
           {result.lines.map((line, i) => {
             const name = productById.get(line.productId)?.name ?? line.productId;
             const original = productById.get(line.productId)?.basePrice ?? line.unitPriceAfter;

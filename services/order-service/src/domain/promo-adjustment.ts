@@ -7,7 +7,7 @@ import { money } from '@hydromart/platform';
 import { CreateOrderItemData } from '../application/ports/order.repository';
 import { VoucherLine } from '../application/ports/promo.port';
 import { AutoApplyAppliedLine, AutoApplyCartLine, AutoApplyQuoteResult } from '../application/ports/promo-auto-apply.port';
-import { PricedLines } from './pricing';
+import { galonQuantity, PricedLines } from './pricing';
 
 /**
  * The post-promo basket as a voucher sees it. Built from the FINAL items (free BOGO rows
@@ -114,26 +114,73 @@ export function applyPromoQuote(
   return { items: result, subtotal, appliedLines };
 }
 
+/** What a quote's order-level promos are worth on this order. promo-service knows neither number. */
+export interface OrderPromoWorth {
+  /** The depot's own per-galon delivery fee; 0 when nobody delivers this order. */
+  deliveryFee: number;
+  /** Rupiah value of the quote's free products (BUNDLE_GIFT) at this depot. */
+  giftValue: number;
+}
+
 /**
- * `applyPromoQuote` under "one promo per order" (owner decision 2026-12-29), shared by checkout,
- * the till and the cart preview. The depot's price cut of the day is a promo to the customer too,
- * so an order that takes a voucher or a free unit is sold at the normal price. A rule that RAISES
- * the price is simply the depot's price and stays.
+ * `applyPromoQuote` under "one promo per order" (owner decisions 2026-12-29 and 2026-12-30), shared
+ * by checkout, the till, WhatsApp and the cart preview. The candidates are the item promos (lower
+ * prices or free units), an order discount, a gift and a cheaper ongkir. The one worth the most
+ * rupiah to the customer is applied, the item promos on a tie, and the others are taken out of the
+ * returned `quote`: read them from there, never from the quote that was passed in.
+ *
+ * The depot's price cut of the day is a promo to the customer too, so an order that takes a voucher
+ * or any promo other than a lower price is sold at the normal price. A rule that RAISES the price is
+ * simply the depot's price and stays.
  *
  * `base` is the basket the promo was applied to: what the screen lists and minimums are judged on.
  */
 export function applyOnePromo(
   priced: Pick<PricedLines, 'items' | 'normalUnitPrices' | 'tieredProductIds'>,
   quote: AutoApplyQuoteResult,
+  worth: OrderPromoWorth,
   hasVoucher = false,
-): { base: Pick<PricedLines, 'items' | 'subtotal'> } & ReturnType<typeof applyPromoQuote> {
-  const atNormalPrice = hasVoucher || quote.lines.some((l) => l.freeQty > 0);
-  const items = priced.items.map((i, idx) => {
-    const unitPrice = atNormalPrice ? Math.max(i.unitPrice, priced.normalUnitPrices[idx]) : i.unitPrice;
-    return { ...i, unitPrice, lineTotal: money(unitPrice * i.quantity) };
-  });
-  const subtotal = money(items.reduce((sum, i) => sum + i.lineTotal, 0));
-  return { base: { items, subtotal }, ...applyPromoQuote(items, quote, priced.tieredProductIds) };
+): {
+  base: Pick<PricedLines, 'items' | 'subtotal'>;
+  quote: AutoApplyQuoteResult;
+} & ReturnType<typeof applyPromoQuote> {
+  const build = (atNormalPrice: boolean, lines: AutoApplyQuoteResult['lines']) => {
+    const items = priced.items.map((i, idx) => {
+      const unitPrice = atNormalPrice ? Math.max(i.unitPrice, priced.normalUnitPrices[idx]) : i.unitPrice;
+      return { ...i, unitPrice, lineTotal: money(unitPrice * i.quantity) };
+    });
+    const subtotal = money(items.reduce((sum, i) => sum + i.lineTotal, 0));
+    return { base: { items, subtotal }, ...applyPromoQuote(items, { ...quote, lines }, priced.tieredProductIds) };
+  };
+  const normal = build(true, []);
+  const withItemPromos = build(hasVoucher || quote.lines.some((l) => l.freeQty > 0), quote.lines);
+
+  const itemPromos =
+    normal.subtotal -
+    withItemPromos.subtotal +
+    withItemPromos.appliedLines.reduce((sum, l, i) => sum + l.freeQty * normal.base.items[i].unitPrice, 0);
+  const orderDiscount = Math.min(Math.max(0, quote.orderDiscountAmount ?? 0), normal.subtotal);
+  const gifts = quote.gifts?.length ? worth.giftValue : 0;
+  // The override may be above the depot's own fee: promo-service never learns that fee.
+  const shipping =
+    quote.shippingFeeOverride == null
+      ? 0
+      : Math.max(0, worth.deliveryFee - quote.shippingFeeOverride) * galonQuantity(normal.items);
+
+  const best = Math.max(itemPromos, orderDiscount, gifts, shipping);
+  const winner =
+    best === itemPromos ? 'item' : best === orderDiscount ? 'order' : best === gifts ? 'gift' : 'shipping';
+  return {
+    ...(winner === 'item' ? withItemPromos : normal),
+    quote: {
+      ...quote,
+      orderDiscountRuleId: winner === 'order' ? quote.orderDiscountRuleId : null,
+      orderDiscountAmount: winner === 'order' ? orderDiscount : 0,
+      gifts: winner === 'gift' ? quote.gifts : [],
+      shippingAppliedRuleId: winner === 'shipping' ? quote.shippingAppliedRuleId : null,
+      shippingFeeOverride: winner === 'shipping' ? quote.shippingFeeOverride : null,
+    },
+  };
 }
 
 /**

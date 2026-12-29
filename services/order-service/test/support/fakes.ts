@@ -2058,8 +2058,9 @@ export function buildCartService(
   config: OrderConfigService = buildTestConfig(),
   promoAutoApply: PromoAutoApplyPort = new FakePromoAutoApply(),
   orders: OrderRepository = new InMemoryOrderRepository(),
+  depots: DepotDirectoryPort = new FakeDepotDirectory(),
 ): CartService {
-  return new CartService(cart, catalog, pricing, reseller, config, promoAutoApply, orders);
+  return new CartService(cart, catalog, pricing, reseller, config, promoAutoApply, orders, depots);
 }
 
 export function buildTestConfig(overrides: Record<string, string> = {}): OrderConfigService {

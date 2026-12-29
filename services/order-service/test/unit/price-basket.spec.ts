@@ -477,10 +477,15 @@ describe('commitPricedOrder', () => {
     ]);
   });
 
-  it('checkout stores exactly what the two steps price', async () => {
+  it('checkout stores exactly what the two steps price, with the best promo only', async () => {
     const id = h.gallon(20000);
     h.membership.rate = 0.1;
-    h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 18000, 1)], orderDiscountAmount: 2000 };
+    h.promoAutoApply.quoteResult = {
+      ...noPromo,
+      lines: [line(id, 18000, 1)],
+      orderDiscountRuleId: 'od-1',
+      orderDiscountAmount: 2000,
+    };
     const basket = await h.price([{ productId: id, quantity: 3 }]);
     const expected = await h.settle(basket, { readMembershipRate: rate(0.1) });
 
@@ -497,8 +502,10 @@ describe('commitPricedOrder', () => {
       discount: expected.discount,
       total: expected.total,
     });
-    // 3 x 18.000 = 54.000; 10% = 5.400 + 2.000 off; 4 galons of shipping.
-    expect(order.total).toBe(54000 + 20000 - 7400);
+    // 3 x 18.000 = 54.000; the member's 10% = 5.400; 4 galons of shipping. The Rp2.000 order
+    // discount is worth less than the lower price and the free galon, so it is not given on top.
+    expect(order.total).toBe(54000 + 20000 - 5400);
+    expect(h.promoAutoApply.applyCalls[0]).toMatchObject({ orderDiscountRuleId: null, orderDiscountAmount: 0 });
   });
 });
 
@@ -542,6 +549,60 @@ describe('one promo per order: a voucher or the automatic promos, never both', (
     expect(h.promo.quoteCalls).toHaveLength(0);
     // The promo itself is untouched: the same basket still sells without the voucher.
     await expect(h.settle(basket)).resolves.toMatchObject({ voucherCode: null });
+  });
+
+  /*
+   * Owner decision 2026-12-30: every kind of promo is under the rule. All four match this order
+   * (two galons at Rp8.000, ongkir Rp5.000 each); only the one worth most to the customer is given.
+   */
+  describe('all four kinds of promo match', () => {
+    let gift: string;
+    beforeEach(() => {
+      gift = h.gallon(3000);
+    });
+    const offer = (over: { price?: number; order?: number; gifts?: number; ongkir?: number }) => {
+      h.promoAutoApply.quoteResult = {
+        lines: [line(id, over.price ?? 7500)], // saves 1.000
+        orderDiscountRuleId: 'order-1',
+        orderDiscountAmount: over.order ?? 1500,
+        gifts: [{ promoRuleId: 'gift-1', productId: gift, quantity: over.gifts ?? 0, triggerProductId: id }].filter(
+          (g) => g.quantity > 0,
+        ),
+        shippingAppliedRuleId: 'ship-1',
+        shippingFeeOverride: over.ongkir ?? 4500, // saves 1.000
+      };
+    };
+    const place = async () => {
+      await h.cartService.setItem(h.customer, id, 2, false);
+      return h.service.checkout(h.customer, { deliveryAddress: address }, AUTH);
+    };
+
+    it.each([
+      ['the lower price', { price: 6000 }, { subtotal: 12000, discount: 0, deliveryFee: 10000 }, { lines: ['rule-1'] }],
+      ['the order discount', { order: 5000 }, { subtotal: 16000, discount: 5000, deliveryFee: 10000 }, { order: 'order-1' }],
+      ['the gift', { gifts: 2 }, { subtotal: 16000, discount: 0, deliveryFee: 10000 }, { gifts: ['gift-1'] }],
+      ['the lower ongkir', { ongkir: 1000 }, { subtotal: 16000, discount: 0, deliveryFee: 2000 }, { shipping: 'ship-1' }],
+    ] as [string, Parameters<typeof offer>[0], object, { lines?: string[]; order?: string; gifts?: string[]; shipping?: string }][])(
+      'gives %s alone when that saves the most, and credits no other rule',
+      async (_name, over, bill, credited) => {
+        offer(over);
+        const order = await place();
+        expect(order).toMatchObject(bill);
+        expect(order.items.some((i) => i.productId === gift)).toBe(credited.gifts !== undefined);
+        const audit = h.promoAutoApply.applyCalls[0];
+        expect(audit.lines[0].appliedRuleIds).toEqual(credited.lines ?? []);
+        expect(audit.orderDiscountRuleId ?? null).toBe(credited.order ?? null);
+        expect((audit.gifts ?? []).map((g) => g.promoRuleId)).toEqual(credited.gifts ?? []);
+        expect(audit.shippingAppliedRuleId).toBe(credited.shipping ?? null);
+      },
+    );
+
+    it('a pick-up never spends its one promo on the ongkir', async () => {
+      offer({ ongkir: 0 }); // would be worth 10.000 on a delivery
+      const basket = await h.price(two(), depot, true);
+      expect(basket).toMatchObject({ subtotal: 16000, promoOrderDiscount: 1500, shippingFee: 0 });
+      expect(basket.autoPromoQuote.shippingAppliedRuleId).toBeNull();
+    });
   });
 
   it('a promo that changed nothing does not block the voucher', async () => {

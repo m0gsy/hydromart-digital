@@ -7,6 +7,7 @@ import { applyOnePromo, promoQuoteLine } from '../../domain/promo-adjustment';
 import { DepotPrice, priceLines, resellerApplies, resellerDiscountFor } from '../../domain/pricing';
 import { CartItemRecord, CartRepository } from '../ports/cart.repository';
 import { OrderRepository } from '../ports/order.repository';
+import { DepotDirectoryPort } from '../ports/depot-directory.port';
 import { DepotPricingPort } from '../ports/depot-pricing.port';
 import { CatalogProduct, ProductCatalogPort } from '../ports/product-catalog.port';
 import { AutoApplyGift, PromoAutoApplyPort } from '../ports/promo-auto-apply.port';
@@ -101,6 +102,8 @@ export interface CartView {
  * quietly drops at the button. Lines in `items` stay at their pre-promo price.
  */
 export interface CartPromoView {
+  // One promo per order: at most one of `lines`, `shippingFeeOverride`, `orderDiscount` and `gifts`
+  // carries anything (`applyOnePromo`, the same choice checkout makes).
   /** Basket subtotal after promos — what checkout will bill for the goods. */
   subtotal: number;
   /** Rupiah the promos take off (pre-promo subtotal minus `subtotal`). */
@@ -109,7 +112,7 @@ export interface CartPromoView {
   lines: { productId: string; unitPriceAfter: number; freeQty: number }[];
   /** A SHIPPING_DISCOUNT's per-galon fee, before checkout caps it at the depot's own. */
   shippingFeeOverride: number | null;
-  /** ORDER_DISCOUNT: rupiah off the goods once the post-promo subtotal reaches its minimum. */
+  /** ORDER_DISCOUNT: rupiah off the goods once the subtotal at normal prices reaches its minimum. */
   orderDiscount: number;
   /**
    * BUNDLE_GIFT: free products the basket earns. Whether the depot has them in stock is only
@@ -152,6 +155,7 @@ export class CartService {
     private readonly config: OrderConfigService,
     @Inject(ORDER_TOKENS.PromoAutoApply) private readonly promoAutoApply: PromoAutoApplyPort,
     @Inject(ORDER_TOKENS.OrderRepository) private readonly orders: OrderRepository,
+    @Inject(ORDER_TOKENS.DepotDirectory) private readonly depotDirectory: DepotDirectoryPort,
   ) {}
 
   /** Add `quantity` to the line, or set it when `absolute` is true. */
@@ -198,6 +202,8 @@ export class CartService {
     customerId: string,
     depotId: string | null = null,
     authorization = '',
+    /** The customer collects it at the depot, so an ongkir promo is worth nothing to them. */
+    pickup = false,
   ): Promise<CartView> {
     const rows = await this.cart.findByCustomer(customerId);
     // The kill switch. Off = this service prices from the catalog as it always did, and
@@ -267,13 +273,19 @@ export class CartService {
         ),
         firstOrder,
       );
-      const after = applyOnePromo(priced, quote);
+      const offeredGifts = await this.resolveGifts(quote.gifts ?? [], depotId, pricingDepotId);
+      const after = applyOnePromo(priced, quote, {
+        // Only an ongkir promo needs the fee, so a basket without one costs no extra read.
+        deliveryFee: quote.shippingFeeOverride == null || pickup ? 0 : await this.deliveryFeeOf(depotId),
+        giftValue: offeredGifts.value,
+      });
       billed = after;
       listed = after.base;
       const touched = after.appliedLines.filter((l) => l.appliedRuleIds.length > 0 || l.freeQty > 0);
-      const orderDiscount = Math.min(Math.max(0, quote.orderDiscountAmount ?? 0), after.subtotal);
-      const gifts = await this.resolveGifts(quote.gifts ?? [], depotId);
-      if (touched.length > 0 || quote.shippingFeeOverride != null || orderDiscount > 0 || gifts.length > 0) {
+      const orderDiscount = after.quote.orderDiscountAmount ?? 0;
+      const shippingFeeOverride = after.quote.shippingFeeOverride;
+      const gifts = after.quote.gifts?.length ? offeredGifts.items : [];
+      if (touched.length > 0 || shippingFeeOverride !== null || orderDiscount > 0 || gifts.length > 0) {
         promo = {
           subtotal: after.subtotal,
           savings: money(listed.subtotal - after.subtotal),
@@ -282,7 +294,7 @@ export class CartService {
             unitPriceAfter: l.unitPriceAfter,
             freeQty: l.freeQty,
           })),
-          shippingFeeOverride: quote.shippingFeeOverride ?? null,
+          shippingFeeOverride,
           orderDiscount,
           gifts,
         };
@@ -383,22 +395,39 @@ export class CartService {
     }
   }
 
-  /** Gift products the customer can see by name; one that cannot be read is simply not shown. */
+  /** The depot's per-galon fee. Unreadable means no ongkir promo in the preview, never a guess. */
+  private async deliveryFeeOf(depotId: string): Promise<number> {
+    const depots = await this.depotDirectory.listActiveDepots().catch(() => null);
+    return depots?.find((d) => d.id === depotId)?.deliveryFee ?? 0;
+  }
+
+  /**
+   * Gift products the customer can see by name, and what they are worth at the depot's own price
+   * (the way checkout values them); one that cannot be read is simply not shown.
+   */
   private async resolveGifts(
     gifts: AutoApplyGift[],
     depotId: string,
-  ): Promise<{ productId: string; productName: string; quantity: number }[]> {
-    if (gifts.length === 0) return [];
+    pricingDepotId: string | null,
+  ): Promise<{ items: { productId: string; productName: string; quantity: number }[]; value: number }> {
+    if (gifts.length === 0) return { items: [], value: 0 };
     const quantity = new Map<string, number>();
     for (const g of gifts) quantity.set(g.productId, (quantity.get(g.productId) ?? 0) + g.quantity);
     try {
       const products = await this.catalog.getProducts([...quantity.keys()], depotId);
-      return [...quantity].flatMap(([productId, qty]) => {
-        const product = products.get(productId);
-        return product && product.active ? [{ productId, productName: product.name, quantity: qty }] : [];
-      });
+      const rows = [...quantity]
+        .filter(([productId]) => products.get(productId)?.active)
+        .map(([productId, qty]) => ({ productId, quantity: qty }));
+      const { prices } = pricingDepotId
+        ? await this.depotPricing.getPrices(pricingDepotId, rows.map((r) => r.productId), rows.map((r) => r.quantity))
+        : { prices: new Map<string, DepotPrice>() };
+      const priced = priceLines(rows, products, prices);
+      return {
+        items: priced.items.map((i) => ({ productId: i.productId, productName: i.productName, quantity: i.quantity })),
+        value: priced.subtotal,
+      };
     } catch {
-      return [];
+      return { items: [], value: 0 };
     }
   }
 

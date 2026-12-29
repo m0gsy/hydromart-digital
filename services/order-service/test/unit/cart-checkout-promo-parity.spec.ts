@@ -112,7 +112,7 @@ describe('cart preview and checkout agree under dynamic price + promo (cheapest 
     const depots = new FakeDepotDirectory();
     depots.depots = [depot];
     const config = buildTestConfig();
-    cartService = new CartService(cartRepo, catalog, pricing, resellerDiscount, config, promo, orders);
+    cartService = new CartService(cartRepo, catalog, pricing, resellerDiscount, config, promo, orders, depots);
     service = new OrderService(
       orders,
       cartRepo,
@@ -221,6 +221,62 @@ describe('cart preview and checkout agree under dynamic price + promo (cheapest 
     await setup(8000, ['FIXED', 1000]);
     const view = await cartService.view(customer, depot.id);
     expect(view.items[0]).toMatchObject({ unitPrice: 9000, normalUnitPrice: 9000 });
+  });
+
+  /*
+   * Owner decision 2026-12-30: whatever kinds match, the order gets one. The cart has to pick the
+   * same one checkout bills, or the customer is shown a price that changes at the button.
+   */
+  it.each([
+    ['the lower price', { unitPriceAfter: 2000 }],
+    ['the free galon', { freeQty: 2 }],
+    ['the order discount', { order: 12000 }],
+    ['the gift', { giftQty: 3 }],
+    ['the lower ongkir', { override: 0 }],
+  ])('every kind of promo matches: cart and checkout both give %s alone', async (_name, best) => {
+    const o = { unitPriceAfter: 8000, freeQty: 0, order: 3000, giftQty: 1, override: 4000, ...best };
+    const id = await setup(8000, ['FIXED', -500]);
+    const gift = catalog.seed({ id: randomUUID(), basePrice: 4500, isGallon: false });
+    jest.spyOn(promo, 'quote').mockResolvedValue({
+      lines: [
+        {
+          productId: id,
+          appliedRuleIds: ['r-item'],
+          unitPriceAfter: o.freeQty ? 8000 : Math.min(o.unitPriceAfter, 7500),
+          freeQty: o.freeQty,
+          lineTotal: 0,
+        },
+      ],
+      orderDiscountRuleId: 'r-order',
+      orderDiscountAmount: o.order,
+      gifts: [{ promoRuleId: 'r-gift', productId: gift.id, quantity: o.giftQty, triggerProductId: id }],
+      shippingAppliedRuleId: 'r-ship',
+      shippingFeeOverride: o.override,
+    });
+    const { promo: shown } = await cartService.view(customer, depot.id);
+    const order = await service.checkout(customer, { deliveryAddress: address });
+
+    const paid = order.items.find((i) => i.unitPrice > 0);
+    const freeUnits = order.items.filter((i) => i.productId === id && i.unitPrice === 0).reduce((n, i) => n + i.quantity, 0);
+    const gifts = order.items.filter((i) => i.productId === gift.id).map((i) => i.quantity);
+    const ongkir = order.deliveryFee / (2 + freeUnits);
+    expect({
+      subtotal: shown?.subtotal,
+      unit: shown?.lines[0]?.unitPriceAfter ?? 8000,
+      freeUnits: shown?.lines[0]?.freeQty ?? 0,
+      discount: shown?.orderDiscount,
+      gifts: shown?.gifts.map((g) => g.quantity),
+      ongkir: shown?.shippingFeeOverride ?? depot.deliveryFee,
+    }).toEqual({ subtotal: order.subtotal, unit: paid?.unitPrice, freeUnits, discount: order.discount, gifts, ongkir });
+
+    const given = [
+      (paid?.unitPrice ?? 0) < 8000 && 'the lower price',
+      freeUnits > 0 && 'the free galon',
+      order.discount > 0 && 'the order discount',
+      gifts.length > 0 && 'the gift',
+      ongkir < depot.deliveryFee && 'the lower ongkir',
+    ].filter(Boolean);
+    expect(given).toEqual([_name]);
   });
 
   it('a free galon drops the depot cut in the cart exactly as checkout bills it', async () => {

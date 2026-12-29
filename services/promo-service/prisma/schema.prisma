@@ -227,7 +227,7 @@ model PromoRule {
   /// PERCENTAGE_OFF: percent (1..99) off the unit price. ORDER_DISCOUNT: percent off the order,
   /// as an alternative to `discountAmount`.
   percentOff            Int?
-  /// ORDER_DISCOUNT: the order subtotal (after item promos) at which the discount starts.
+  /// ORDER_DISCOUNT: the order subtotal (at normal prices) at which the discount starts.
   minSubtotal           Int?
   /// ORDER_DISCOUNT: rupiah off the order. Exactly one of this and `percentOff`.
   discountAmount        Int?
