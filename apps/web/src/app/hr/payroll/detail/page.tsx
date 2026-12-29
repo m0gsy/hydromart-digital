@@ -207,7 +207,7 @@ export default function PayrollDetailPage() {
         </Card>
       )}
 
-      {canRun && p.status !== 'PAID' && (p.shares ?? []).length > 0 && (
+      {canRun && customer?.role !== 'FRANCHISE_OWNER' && p.status !== 'PAID' && (p.shares ?? []).length > 0 && (
         <PayrollShareEditor key={`${p.id}-${p.status}`} payroll={p} onSaved={reload} />
       )}
 

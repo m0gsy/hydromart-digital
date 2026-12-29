@@ -51,6 +51,6 @@ describe('assertNotSelf (HR-13)', () => {
   });
 
   it('an employee with no login can be acted on by anybody', () => {
-    expect(() => assertNotSelf(me, { authSubjectId: null }, undefined, 'menambah bonus')).not.toThrow();
+    expect(() => assertNotSelf(me, { ...theirs, authSubjectId: null }, undefined, 'menambah bonus')).not.toThrow();
   });
 });

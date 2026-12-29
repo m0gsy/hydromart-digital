@@ -24,7 +24,14 @@ import { PhoneChangeService } from '../../application/services/phone-change.serv
 import { DataSubjectService } from '../../application/services/data-subject.service';
 import { TokenService } from '../../application/services/token.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { AuditMutationsInterceptor, AuditSelfRecorded, Can, ImportSummary, SelfScoped } from '@hydromart/platform';
+import {
+  AuditMutationsInterceptor,
+  AuditSelfRecorded,
+  Can,
+  ImportSummary,
+  OwnerCan,
+  SelfScoped,
+} from '@hydromart/platform';
 
 import { getRequestContext } from '../../common/http/request-context';
 import { AuthenticatedUser } from '../../common/interfaces/authenticated-user';
@@ -322,6 +329,7 @@ export class AccountController {
    * phone was the only way to do this, and it carried a role and a reactivation with it.
    */
   @Can('staffAdmin')
+  @OwnerCan('ownerStaff')
   @UseInterceptors(AuditMutationsInterceptor)
   @Patch('auth/staff/:id/depot')
   @ApiOperation({ summary: 'Move a staff account to another depot' })
@@ -329,7 +337,9 @@ export class AccountController {
   async setStaffDepot(
     @Param('id') id: string,
     @Body() dto: SetStaffDepotDto,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<PublicCustomerDto> {
+    await this.account.assertOwnerMayRun(user, id, { toDepot: dto.depotId ?? null });
     const staff = await this.account.setStaffDepot(id, dto.depotId ?? null);
     return PublicCustomerDto.from(staff);
   }
@@ -358,6 +368,7 @@ export class AccountController {
    * direction (hr-service reporting a resignation) the only one that ever fired.
    */
   @Can('staffAdmin')
+  @OwnerCan('ownerStaff')
   @UseInterceptors(AuditMutationsInterceptor)
   @Patch('auth/staff/:id/status')
   @ApiOperation({ summary: 'Enable or disable a staff login (and their employee record)' })
@@ -367,6 +378,7 @@ export class AccountController {
     @Param('id') id: string,
     @Body() dto: SetStaffActiveConsoleDto,
   ): Promise<PublicCustomerDto> {
+    await this.account.assertOwnerMayRun(user, id);
     const staff = await this.account.setStaffActive(id, dto.active, user.sub);
     return PublicCustomerDto.from(staff);
   }
@@ -375,10 +387,12 @@ export class AccountController {
    * Delete a staff account: anonymise the identity everywhere and close the login for good.
    *
    * `staffDelete` (SUPER_ADMIN), not `staffAdmin`: head office may invite, and a mistaken
-   * invite is one click from being fixed. This one is not undoable.
+   * invite is one click from being fixed. This one is not undoable. A franchise owner deletes the
+   * logins of their own depot, and never one with a customer's history (`assertOwnerMayRun`).
    */
   @ApiOkResponse({ type: DeleteStaffResponseDto })
   @Can('staffDelete')
+  @OwnerCan('ownerStaff')
   @UseInterceptors(AuditMutationsInterceptor)
   @Delete('auth/staff/:id')
   @ApiOperation({ summary: 'Delete (anonymise) a staff account — irreversible' })
@@ -386,6 +400,7 @@ export class AccountController {
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<{ deleted: true; employeeAnonymised: boolean }> {
+    await this.account.assertOwnerMayRun(user, id, { forGood: true });
     return this.dataSubject.deleteStaffAccount(id, user.sub);
   }
 

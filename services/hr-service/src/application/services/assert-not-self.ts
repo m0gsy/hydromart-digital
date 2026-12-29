@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { AuthenticatedUser } from '@hydromart/platform';
 
 import { Employee } from '../../../prisma/generated/client';
+import { assertOwnersPerson } from './assert-row-depot';
 
 /** Fields that decide an employee's authority or pay: never self-editable (HR-13). */
 const SELF_LOCKED = [
@@ -22,13 +23,17 @@ const SELF_LOCKED = [
  * approval, bonus, deduction, attendance, kasbon). No role is exempt, SUPER_ADMIN included.
  * `action` completes "Anda tidak boleh ... Anda sendiri" for the thing that was refused; the
  * default is the HR-13 wording.
+ *
+ * Every one of those writes also has to be about somebody a franchise owner may change, so that is asked
+ * here too, first and whatever the fields.
  */
 export function assertNotSelf(
   user: AuthenticatedUser,
-  employee: Pick<Employee, 'authSubjectId'>,
+  employee: Pick<Employee, 'role' | 'authSubjectId' | 'depotId' | 'homeDepotId'>,
   input?: Record<string, unknown>,
   action = 'mengubah jabatan, status, gaji, atau tunjangan',
 ): void {
+  assertOwnersPerson(user, employee);
   if (!employee.authSubjectId || employee.authSubjectId !== user.sub) return;
   if (input && !SELF_LOCKED.some((k) => input[k] !== undefined)) return;
   throw new ForbiddenException(`Anda tidak boleh ${action} Anda sendiri`);

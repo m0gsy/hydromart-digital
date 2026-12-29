@@ -12,9 +12,11 @@ import {
 import {
   AuthenticatedUser,
   ImportSummary,
+  Role,
   assertDepotAccess,
   assertFresh,
   depotScopeIds,
+  ownerCan,
   localMonthKey,
   runImport,
 } from '@hydromart/platform';
@@ -22,6 +24,7 @@ import {
 import { BonusRule, Employee, Payroll, Prisma } from '../../../prisma/generated/client';
 import { HrConfigService } from '../../config/hr-config.service';
 import { assertNotSelf } from './assert-not-self';
+import { assertOwnersPerson } from './assert-row-depot';
 import { AuditService } from './audit.service';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
 import { calendarDayWeights, homeDepotOf } from '../../domain/depot-on';
@@ -179,6 +182,7 @@ export class PayrollService {
     }
     this.assertPeriodClosed(periodMonth);
     const loaded = await this.employees.getById(user, employeeId); // 404 + depot check
+    assertOwnersPerson(user, loaded); // a draft HR made for a manager is not the owner's to redo
     /*
      * Every RULE on a payslip - fines, tolerance, tax table, BPJS, THR, holidays, the rota,
      * the tenure raise - belongs to the depot the person BELONGS to, however they were lent
@@ -861,8 +865,15 @@ export class PayrollService {
      * Owner decision 2026-10-14: whoever generated a slip does not also sign it off. A
      * SUPER_ADMIN is the one exception, so a one-person HR desk is never locked out of its
      * own payroll. Slips with no recorded creator (imports, older rows) are not blocked.
+     * So is a franchise owner, for the people of a depot they own (owner, 2026-12-29): `load` has
+     * already refused them anybody else's slip.
      */
-    if (payroll.createdBy && payroll.createdBy === user.sub && user.role !== 'SUPER_ADMIN') {
+    if (
+      payroll.createdBy &&
+      payroll.createdBy === user.sub &&
+      user.role !== 'SUPER_ADMIN' &&
+      !ownerCan(user, 'ownerStaff')
+    ) {
       throw new ForbiddenException(
         'Slip ini dibuat oleh akun Anda sendiri; persetujuan harus dari orang lain (atau Super Admin).',
       );
@@ -1035,6 +1046,10 @@ export class PayrollService {
   ): Promise<PayrollShareRow[]> {
     if (!this.config.depotAssignmentEnabled || !this.repo.replaceShares || !this.repo.findShares) {
       throw new ConflictException('Pembagian per depot belum diaktifkan.');
+    }
+    // The split names other depots too, and an owner may not put a wage on somebody else's.
+    if (user.role === Role.FRANCHISE_OWNER) {
+      throw new ForbiddenException('Pembagian upah antar depot diatur kantor pusat.');
     }
     const payroll = await this.load(user, id, { forWrite: true });
     if (payroll.status === 'PAID') {

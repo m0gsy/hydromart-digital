@@ -83,6 +83,10 @@ const ADDED: Record<string, string[]> = {
     'refunds /dashboard/refunds',
     'staffOnboarding /dashboard/onboarding',
     'wastage /dashboard/wastage',
+    // ...and is the HR desk there: the door into the /hr console, and who has not read an SOP.
+    'hrEmployees /hr/employees',
+    'sop /dashboard/sop',
+    'staff /dashboard/staff',
   ],
   HEAD_OFFICE: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits', 'quality /dashboard/quality', 'held /dashboard/held', 'prospects /dashboard/prospects'],
   MANAGER: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits'],
@@ -179,7 +183,8 @@ describe('ops menu after the move to lib/ops-nav', () => {
         role,
         expectedOf(baseline.web)[role]?.includes(leave) && !screens.includes(leave)
           ? [...screens, leave].sort()
-          : screens,
+          : // The HR console's staff list is not in the Ops APK, so an owner's door to it is not either.
+            screens.filter((s) => s !== 'hrEmployees /hr/employees'),
       ]),
     );
     expect(screensOf(await menus())).toEqual(expected);

@@ -7,7 +7,11 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { get, who } = vi.hoisted(() => ({ get: vi.fn(), who: { role: 'SUPER_ADMIN' } }));
+const { get, who, mine } = vi.hoisted(() => ({
+  get: vi.fn(),
+  who: { role: 'SUPER_ADMIN' },
+  mine: { depots: [] as { id: string; name: string }[] },
+}));
 
 vi.mock('@/lib/api', () => ({
   api: { get, getCached: get, post: vi.fn(), patch: vi.fn(), del: vi.fn() },
@@ -31,6 +35,15 @@ vi.mock('@/components/confirm', () => ({
 vi.mock('@/lib/use-custom-roles', () => ({
   useCustomRoles: () => [],
   useDisabledRoles: () => new Set<string>(),
+}));
+vi.mock('@/lib/depot-context', () => ({
+  useDepot: () => ({
+    depots: mine.depots,
+    scopedId: mine.depots[0]?.id ?? null,
+    ready: true,
+    error: null,
+    reload: vi.fn(),
+  }),
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
@@ -99,6 +112,63 @@ describe('/dashboard/staff is the head-office directory', () => {
     expect(badge.closest('a')).toBeNull();
     // Nor a door to the import wizard, which lives under /hq.
     expect(screen.queryByRole('link', { name: 'hq.nav.staffImport' })).toBeNull();
+  });
+});
+
+/*
+ * Owner decision 2026-12-29: a franchise owner switches off, moves and deletes the logins of the depots
+ * they own. auth-service holds each call to those depots; the page offers nothing it would refuse.
+ */
+describe('/dashboard/staff for a franchise owner', () => {
+  const head = { ...courier, id: 'acc-2', fullName: 'Rina Kepala', role: 'KEPALA_DEPOT' };
+  const manager = { ...courier, id: 'acc-3', fullName: 'Tono Manajer', role: 'MANAGER' };
+  beforeEach(() => {
+    who.role = 'FRANCHISE_OWNER';
+    mine.depots = [{ id: 'd1', name: 'Depot Satu' }, { id: 'd2', name: 'Depot Dua' }];
+    get.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('/auth/staff')
+          ? { items: [courier, head, manager], total: 3, page: 1, limit: 50 }
+          : { rows: [], items: [], total: 0 },
+      ),
+    );
+  });
+
+  it('asks for one depot of theirs, and gives the controls on the two depot roles only', async () => {
+    await drawDepotPage();
+    expect(get.mock.calls.map(([u]) => String(u)).find((u) => u.includes('/auth/staff'))).toContain('depotId=d1');
+    for (const name of ['hq.staff.deactivate', 'hq.staff.delete']) {
+      expect(screen.getAllByRole('button', { name })).toHaveLength(2);
+    }
+    const pickers = screen.getAllByRole('combobox', { name: 'hq.staff.depot' });
+    expect(pickers).toHaveLength(2);
+    expect([...pickers[0]!.querySelectorAll('option')].map((o) => o.textContent)).toEqual(
+      expect.arrayContaining(['Depot Satu', 'Depot Dua']),
+    );
+    // Not theirs: the network's depot list, the role matrix, the invite and the authenticator reset.
+    expect(get.mock.calls.some(([u]) => String(u).includes('/depots/manage'))).toBe(false);
+    expect(screen.queryByRole('button', { name: /matrixTitle/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'hq.staff.totpReset' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'hrFix.employeeForm.addEmployee' }).getAttribute('href')).toBe(
+      '/hr/employees/new',
+    );
+    // The badge is a door only for somebody they may hire.
+    const badges = await screen.findAllByText('hq.staff.noEmployeeRecord');
+    expect(badges.map((b) => Boolean(b.closest('a')))).toEqual([true, true, false]);
+  });
+
+  it('has nowhere to move anybody with a single depot', async () => {
+    mine.depots = [{ id: 'd1', name: 'Depot Satu' }];
+    await drawDepotPage();
+    expect(screen.queryByRole('combobox', { name: 'hq.staff.depot' })).toBeNull();
+  });
+
+  it('stays shut to a manager', async () => {
+    who.role = 'MANAGER';
+    const { default: Page } = await import('@/app/dashboard/staff/page');
+    render(<Page />);
+    expect(screen.getByText('dashC.staff.gateTitle')).toBeTruthy();
+    expect(get).not.toHaveBeenCalled();
   });
 });
 

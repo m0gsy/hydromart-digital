@@ -57,6 +57,17 @@ export class HrDirectoryHttpAdapter implements HrDirectoryPort {
     return exists;
   }
 
+  async employeeHomeDepot(authSubjectId: string, phone: string): Promise<string | null> {
+    const body = await this.post('employees/internal/by-account', { authSubjectId, phone });
+    const home = (body as { homeDepotId?: unknown } | null)?.homeDepotId;
+    // Missing is not "nobody's": an hr-service one release behind does not send it, and reading that
+    // as null would let an owner act on somebody lent to them.
+    if (home !== null && typeof home !== 'string') {
+      throw new ServiceUnavailableException('hr-service mengembalikan hasil yang tidak dikenali.');
+    }
+    return home;
+  }
+
   async anonymiseEmployee(authSubjectId: string): Promise<void> {
     await this.post('employees/internal/anonymise', { authSubjectId });
   }

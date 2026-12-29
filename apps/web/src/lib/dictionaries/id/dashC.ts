@@ -266,6 +266,7 @@ export const dashC = {
       ownerMoney: 'Putuskan uang depot sendiri',
       ownerPrice: 'Tetapkan harga depot sendiri',
       ownerDepot: 'Akhiri quality hold depot sendiri',
+      ownerStaff: 'Atur karyawan depot sendiri',
       refundIssue: 'Ajukan refund',
       refundQueue: 'Putuskan antrean refund',
       settlementRead: 'Rekonsiliasi pembayaran',

@@ -8,6 +8,7 @@ import {
 import {
   AuthenticatedUser,
   ImportSummary,
+  Role,
   assertDepotAccess,
   depotScopeIds,
   runImport,
@@ -16,6 +17,7 @@ import {
 import { Prisma, Shift, ShiftAssignment, ShiftRotation } from '../../../prisma/generated/client';
 import { SHIFT_REPOSITORY, ShiftRepository } from '../ports/shift.repository';
 import { assertNotSelf } from './assert-not-self';
+import { assertRowDepot } from './assert-row-depot';
 import { EmployeeService } from './employee.service';
 
 export interface ShiftInput {
@@ -59,7 +61,7 @@ export class ShiftService {
   }
 
   async create(user: AuthenticatedUser, input: ShiftInput): Promise<Shift> {
-    if (input.depotId) assertDepotAccess(user, input.depotId);
+    assertRowDepot(user, input.depotId);
     return this.repo.create({
       depotId: input.depotId ?? null,
       name: input.name,
@@ -72,8 +74,8 @@ export class ShiftService {
   async update(user: AuthenticatedUser, id: string, input: Partial<ShiftInput>): Promise<Shift> {
     const shift = await this.repo.findById(id);
     if (!shift) throw new NotFoundException('Shift tidak ditemukan');
-    if (shift.depotId) assertDepotAccess(user, shift.depotId);
-    if (input.depotId) assertDepotAccess(user, input.depotId);
+    assertRowDepot(user, shift.depotId);
+    if (input.depotId !== undefined) assertRowDepot(user, input.depotId);
     return this.repo.update(id, {
       ...(input.depotId !== undefined ? { depotId: input.depotId } : {}),
       ...(input.name !== undefined ? { name: input.name } : {}),
@@ -100,7 +102,7 @@ export class ShiftService {
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
     const shift = await this.repo.findById(id);
     if (!shift) throw new NotFoundException('Shift tidak ditemukan');
-    if (shift.depotId) assertDepotAccess(user, shift.depotId);
+    assertRowDepot(user, shift.depotId);
     const references = await this.repo.countReferences(id);
     if (references > 0) {
       throw new ConflictException(
@@ -118,7 +120,7 @@ export class ShiftService {
   }
 
   async createRotation(user: AuthenticatedUser, input: RotationInput): Promise<ShiftRotation> {
-    if (input.depotId) assertDepotAccess(user, input.depotId);
+    assertRowDepot(user, input.depotId);
     const pattern = this.cleanPattern(input.pattern);
     await this.assertPatternShiftsExist(user, pattern);
     return this.repo.createRotation({
@@ -136,8 +138,8 @@ export class ShiftService {
   ): Promise<ShiftRotation> {
     const rotation = await this.repo.findRotationById(id);
     if (!rotation) throw new NotFoundException('Rotasi shift tidak ditemukan');
-    if (rotation.depotId) assertDepotAccess(user, rotation.depotId);
-    if (input.depotId) assertDepotAccess(user, input.depotId);
+    assertRowDepot(user, rotation.depotId);
+    if (input.depotId !== undefined) assertRowDepot(user, input.depotId);
     const pattern = input.pattern !== undefined ? this.cleanPattern(input.pattern) : undefined;
     if (pattern) await this.assertPatternShiftsExist(user, pattern);
     return this.repo.updateRotation(id, {
@@ -159,12 +161,13 @@ export class ShiftService {
       // Both or neither: there would be no single answer to "which shift today?".
       throw new BadRequestException('Isi salah satu: shiftId atau rotationId');
     }
-    if (input.shiftId && !(await this.repo.findById(input.shiftId))) {
-      throw new NotFoundException('Shift tidak ditemukan');
-    }
-    if (input.rotationId && !(await this.repo.findRotationById(input.rotationId))) {
-      throw new NotFoundException('Rotasi shift tidak ditemukan');
-    }
+    const shift = input.shiftId ? await this.repo.findById(input.shiftId) : null;
+    if (input.shiftId && !shift) throw new NotFoundException('Shift tidak ditemukan');
+    const rotation = input.rotationId ? await this.repo.findRotationById(input.rotationId) : null;
+    if (input.rotationId && !rotation) throw new NotFoundException('Rotasi shift tidak ditemukan');
+    // A franchise owner rosters their people on their own shifts or the network's, not another depot's.
+    const schedule = (shift ?? rotation)?.depotId;
+    if (schedule && user.role === Role.FRANCHISE_OWNER) assertDepotAccess(user, schedule);
     const effectiveFrom = new Date(`${input.effectiveFrom.slice(0, 10)}T00:00:00.000Z`);
     if (Number.isNaN(effectiveFrom.getTime())) {
       throw new BadRequestException('effectiveFrom bukan tanggal yang sah');

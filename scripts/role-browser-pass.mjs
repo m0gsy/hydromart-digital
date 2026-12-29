@@ -170,7 +170,11 @@ const OWNER = R(`
 /dashboard/franchise /dashboard/franchise/attendance /dashboard/refunds
 /dashboard/depot-costs /dashboard/depot-costs/import /dashboard/earning-rules
 /dashboard/monthly-pnl /dashboard/compare /dashboard/ratings /dashboard/loyalty
-/dashboard/referral /dashboard/wastage
+/dashboard/referral /dashboard/wastage /dashboard/sop /dashboard/sop/detail /dashboard/staff
+/hr /hr/adjustments /hr/assets /hr/attendance /hr/attendance/import /hr/calendar
+/hr/departments /hr/employees /hr/employees/detail /hr/employees/detail/edit
+/hr/employees/import /hr/employees/new /hr/leave /hr/loans /hr/performance
+/hr/rules /hr/shift /hr/shift/import
 `);
 
 // All 8 `/m/manager` screens — including the two nobody had ever loaded.

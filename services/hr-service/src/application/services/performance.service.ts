@@ -20,6 +20,7 @@ import { PERFORMANCE_REPOSITORY, PerformanceRepository } from '../ports/performa
 import { SALES_PORT, SalesPort } from '../ports/sales.port';
 import { EMPLOYEE_REPOSITORY, EmployeeRepository } from '../ports/employee.repository';
 import { EmployeeService } from './employee.service';
+import { assertOwnersPerson } from './assert-row-depot';
 
 /** How many staff one dashboard call will score. Beyond this the caller filters by depot. */
 const DASHBOARD_LIMIT = 200;
@@ -85,7 +86,7 @@ export class PerformanceService {
       managerNote?: string;
     },
   ): Promise<PerformanceReview> {
-    await this.employees.getById(user, input.employeeId); // 404 + depot check
+    assertOwnersPerson(user, await this.employees.getById(user, input.employeeId)); // 404 + depot check
     return this.repo.upsert({
       employeeId: input.employeeId,
       periodMonth: input.periodMonth,
@@ -122,6 +123,7 @@ export class PerformanceService {
     periodMonth: string,
     managerNote?: string,
   ): Promise<PerformanceReview> {
+    assertOwnersPerson(user, await this.employees.getById(user, employeeId));
     const scored = await this.score(user, employeeId, periodMonth);
     return this.repo.upsert({
       employeeId,

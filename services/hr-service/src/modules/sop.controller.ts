@@ -18,7 +18,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiConsumes, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, InternalAuthGuard, Public, SelfScoped, UPLOAD_LIMITS } from '@hydromart/platform';
+import { AuthenticatedUser, Can, OwnerCan, CurrentUser, InternalAuthGuard, Public, SelfScoped, UPLOAD_LIMITS } from '@hydromart/platform';
 
 import {
   InForceItem,
@@ -91,9 +91,10 @@ export class SopController {
   @ApiOkResponse({ type: SopSummaryResponseDto, isArray: true })
   @Get()
   @Can('sopRead')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Every SOP with the version in force and how many have read it' })
-  list(): Promise<SopSummaryView[]> {
-    return this.sops.list();
+  list(@CurrentUser() user: AuthenticatedUser): Promise<SopSummaryView[]> {
+    return this.sops.list(user);
   }
 
   /** Called by depot-service when a supervisor visit snapshots the SOP behind a checklist item. */
@@ -110,6 +111,7 @@ export class SopController {
   @ApiOkResponse({ type: SopUnreadResponseDto })
   @Get('versions/:versionId/unread')
   @Can('sopRead')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Who has not yet read a version, newest page first, with counts per depot' })
   unread(
     @Param('versionId', ParseUUIDPipe) versionId: string,
@@ -122,9 +124,13 @@ export class SopController {
   @ApiOkResponse({ type: SopDetailResponseDto })
   @Get(':id')
   @Can('sopRead')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'One SOP with its whole version history' })
-  getById(@Param('id', ParseUUIDPipe) id: string): Promise<SopDetailView> {
-    return this.sops.getById(id);
+  getById(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<SopDetailView> {
+    return this.sops.getById(user, id);
   }
 }
 

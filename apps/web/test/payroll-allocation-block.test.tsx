@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * one depot (every slip today) shows nothing extra.
  */
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, me } = vi.hoisted(() => ({ get: vi.fn(), me: { role: 'HR' } }));
 
 vi.mock('@/lib/api', () => ({
   api: { get, getCached: get, post: vi.fn(), patch: vi.fn(), put: vi.fn(), del: vi.fn() },
@@ -21,7 +21,7 @@ vi.mock('@/lib/locale-context', () => ({
   }),
 }));
 vi.mock('@/lib/auth-context', () => ({
-  useAuth: () => ({ customer: { id: 'u1', role: 'HR' }, ready: true }),
+  useAuth: () => ({ customer: { id: 'u1', role: me.role }, ready: true }),
 }));
 vi.mock('@/lib/depot-context', () => ({
   useDepot: () => ({
@@ -63,7 +63,10 @@ const slip = (shares?: unknown[]) => ({
   ...(shares ? { shares } : {}),
 });
 
-beforeEach(() => get.mockReset());
+beforeEach(() => {
+  get.mockReset();
+  me.role = 'HR';
+});
 
 describe('payroll slip allocation block', () => {
   it('names each depot with its days and its part when the slip is split', async () => {
@@ -78,6 +81,23 @@ describe('payroll slip allocation block', () => {
     expect(screen.getByText(/Galaksi/)).toBeInTheDocument();
     expect(screen.getByText(/Pekayon/)).toBeInTheDocument();
     expect(screen.getByText(/hrFix\.payrollDetail\.allocationDays:20/)).toBeInTheDocument();
+  });
+
+  // The split puts a wage on other depots' books, so a franchise owner reads it and head office moves it.
+  it.each([
+    ['HR', true],
+    ['FRANCHISE_OWNER', false],
+  ])('offers %s to redo the split: %s', async (role, offered) => {
+    me.role = role;
+    get.mockResolvedValue(
+      slip([
+        { depotId: 'dep-g', days: 20, gross: 2000000, bonus: 0, deduction: 0, shortfall: 0, net: 2000000 },
+        { depotId: 'dep-p', days: 10, gross: 1000000, bonus: 0, deduction: 0, shortfall: 0, net: 1000000 },
+      ]),
+    );
+    render(<PayrollDetailPage />);
+    expect(await screen.findByText('hrFix.payrollDetail.allocation')).toBeInTheDocument();
+    expect(!!screen.queryByText('hrFix.payrollDetail.reallocate')).toBe(offered);
   });
 
   // A depot the console cannot name reads as words, never as a piece of its id.

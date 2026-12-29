@@ -74,6 +74,12 @@ export interface HrDirectoryPort {
   hasEmployee(authSubjectId: string, phone: string): Promise<boolean>;
 
   /**
+   * The depot the employee behind this login BELONGS to; null when no record is linked to it. A login
+   * follows its holder to the depot they are lent to, so `assignedDepotId` cannot answer this.
+   */
+  employeeHomeDepot(authSubjectId: string, phone: string): Promise<string | null>;
+
+  /**
    * Strip identity from one employee record when HQ deletes their account.
    *
    * The per-person form of the departed-staff retention sweep, and it keeps that sweep's

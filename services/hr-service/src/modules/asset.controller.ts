@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, ImportSummary } from '@hydromart/platform';
+import { AuthenticatedUser, Can, OwnerCan, CurrentUser, ImportSummary } from '@hydromart/platform';
 
 import { AssetService } from '../application/services/asset.service';
 import {
@@ -40,6 +40,7 @@ export class AssetController {
   @ApiOkResponse({ type: EmployeeAssetResponseDto })
   @Post()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Register an asset (starts AVAILABLE, held by nobody)' })
   create(@Body() dto: CreateAssetDto, @CurrentUser() user: AuthenticatedUser): Promise<EmployeeAsset> {
     return this.assets.create(user, dto);
@@ -48,6 +49,7 @@ export class AssetController {
   @ApiOkResponse({ type: ImportResponseDto })
   @Post('import')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({
     summary: 'Bulk-import assets from the CSV wizard (optionally already handed out)',
   })
@@ -58,6 +60,7 @@ export class AssetController {
   @ApiOkResponse({ type: EmployeeAssetResponseDto })
   @Patch(':id')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Edit asset details — status and holder move via /movements only' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -70,6 +73,7 @@ export class AssetController {
   @ApiOkResponse({ type: EmployeeAssetResponseDto })
   @Post(':id/movements')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Hand over, transfer, take back, service or write off an asset' })
   move(
     @Param('id', ParseUUIDPipe) id: string,

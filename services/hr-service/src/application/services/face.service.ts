@@ -25,6 +25,7 @@ import {
 } from '../ports/face-embedding.repository';
 import { STORAGE_PORT, StoragePort } from '../ports/storage.port';
 import { EmployeeService } from './employee.service';
+import { assertOwnersPerson } from './assert-row-depot';
 
 /**
  * What the employee reads when the engine cannot take an enrolment (owner, 2026-11-27). The engine's
@@ -63,6 +64,7 @@ export class FaceService {
   ): Promise<FaceEmbedding> {
     this.refuseWhenPhotoOnly();
     const employee = await this.employees.getById(user, employeeId); // 404 + depot check (admin)
+    assertOwnersPerson(user, employee);
     await this.requireConsent(employee, consented, { by: user.sub, source: 'HR_DESK' });
     return this.enrollFor(employee, images, sourcePhotoUrl);
   }
@@ -173,8 +175,11 @@ export class FaceService {
   }
 
   /** The employee behind a withdrawal request: HR admin by id, or the caller's own record. */
-  employeeFor(user: AuthenticatedUser, employeeId?: string): Promise<{ id: string }> {
-    return employeeId ? this.employees.getById(user, employeeId) : this.employees.getSelf(user);
+  async employeeFor(user: AuthenticatedUser, employeeId?: string): Promise<{ id: string }> {
+    if (!employeeId) return this.employees.getSelf(user);
+    const employee = await this.employees.getById(user, employeeId);
+    assertOwnersPerson(user, employee);
+    return employee;
   }
 
   private async enrollFor(

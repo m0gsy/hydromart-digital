@@ -33,7 +33,8 @@ import {
   type RewardKind,
 } from '@/lib/hr';
 import { formatIDR } from '@/lib/format';
-import { canManageHr } from '@/lib/roles';
+import { useHrDepotChoice } from '@/lib/hr-depot';
+import { canManageHr, mayTouchHrRow } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 
 interface DepotOption {
@@ -77,6 +78,7 @@ function RulesBody() {
   const admin = canManageHr(customer?.role);
   const { toast: notify } = useToast();
   const [form, setForm] = useState(EMPTY);
+  const own = useHrDepotChoice();
   /*
    * CA-1-22 — `PATCH /bonus-rules/:id` accepts all eight fields; this screen only ever
    * sent `active`. So a rule with the wrong threshold, the wrong metric or a typo in its
@@ -98,6 +100,10 @@ function RulesBody() {
     () => api.get<{ items: DepotOption[] }>(endpoints.depots.browse({ limit: 100 }), true),
     [],
   );
+
+  // A franchise owner picks among the depots they own, never "every depot".
+  const target = form.depotId || own.depotId;
+  const choices: DepotOption[] = own.everywhere ? (depots.data?.items ?? []) : own.depots;
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -139,7 +145,7 @@ function RulesBody() {
       } else {
         await api.post(
           endpoints.hr.createBonusRule,
-          { ...(form.depotId ? { depotId: form.depotId } : {}), ...body },
+          { ...(target ? { depotId: target } : {}), ...body },
           true,
         );
         notify(t('hrFix.rules.added'));
@@ -236,7 +242,7 @@ function RulesBody() {
                   · {depotName(r.depotId)}
                 </p>
               </div>
-              {admin && (
+              {mayTouchHrRow(customer?.role, r.depotId) && (
                 <div className="flex shrink-0 gap-2">
                   <Button variant="secondary" onClick={() => startEdit(r)}>
                     {t('hrFix.rules.edit')}
@@ -347,12 +353,12 @@ function RulesBody() {
             </Field>
             <Field label={t('hrFix.rules.appliesTo')}>
               <select
-                value={form.depotId}
+                value={target}
                 onChange={(e) => set('depotId', e.target.value)}
                 className="surface-elevated w-full rounded-lg border border-app px-3.5 py-2.5 text-sm"
               >
-                <option value="">{t('hrFix.rules.allDepotsGlobal')}</option>
-                {depots.data?.items.map((d) => (
+                {own.everywhere && <option value="">{t('hrFix.rules.allDepotsGlobal')}</option>}
+                {choices.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
                   </option>

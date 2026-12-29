@@ -9,7 +9,7 @@ import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { isServedHere } from '@/lib/deep-link';
 import { canOpenHqPath } from '@/lib/hq-nav';
-import { can, canManageHr, canViewHr } from '@/lib/roles';
+import { can, canManageHr, canViewHr, ownerCan } from '@/lib/roles';
 
 type Role = string | null | undefined;
 
@@ -34,7 +34,13 @@ export interface DecisionQueue {
   count?: (role: Role, depotId: string | null) => Promise<number>;
 }
 
-const leaveStage = (role: Role) => (canManageHr(role) ? 'PENDING_HR' : 'PENDING_MANAGER');
+/** The stages of leave this role signs: a franchise owner both, HR the last, a manager the first. */
+const leaveStages = (role: Role) =>
+  ownerCan('ownerStaff', role)
+    ? (['PENDING_MANAGER', 'PENDING_HR'] as const)
+    : canManageHr(role)
+      ? (['PENDING_HR'] as const)
+      : (['PENDING_MANAGER'] as const);
 
 async function expensesWaiting(depotId: string | null): Promise<number> {
   if (!depotId) throw new Error('no depot to count at');
@@ -59,8 +65,12 @@ export const DECISION_QUEUES: DecisionQueue[] = [
     label: 'ops.nav.hrLeave',
     href: '/hr/leave',
     decides: (role) => can('leaveApprove', role) || canManageHr(role),
-    count: (role) =>
-      api.get<Totalled>(endpoints.hr.leavePendingCount(leaveStage(role)), true).then(totalOf),
+    count: async (role) => {
+      const waiting = await Promise.all(
+        leaveStages(role).map((s) => api.get<Totalled>(endpoints.hr.leavePendingCount(s), true).then(totalOf)),
+      );
+      return waiting.reduce((a, b) => a + b, 0);
+    },
   },
   {
     key: 'expenses',

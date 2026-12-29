@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, ImportSummary, SelfScoped } from '@hydromart/platform';
+import { AuthenticatedUser, Can, OwnerCan, CurrentUser, ImportSummary, SelfScoped } from '@hydromart/platform';
 
 import { LeaveService } from '../application/services/leave.service';
 import {
@@ -72,6 +72,7 @@ export class LeaveController {
   @ApiOkResponse({ type: ImportResponseDto })
   @Post('balances/import')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({
     summary: 'Bulk-import opening leave balances from the CSV wizard',
     description:
@@ -90,6 +91,7 @@ export class LeaveController {
   @ApiOkResponse({ type: LeaveRequestResponseDto })
   @Post('on-behalf')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'File a leave application for an employee (enters the normal queue)' })
   onBehalf(
     @Body() dto: SubmitLeaveForDto,
@@ -113,6 +115,7 @@ export class LeaveController {
   @ApiOkResponse({ type: LeaveRequestResponseDto })
   @Patch(':id/revoke')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'HR takes back an approved leave: quota for the days ahead returns, their LEAVE rows go' })
   revoke(
     @Param('id', ParseUUIDPipe) id: string,
@@ -125,6 +128,7 @@ export class LeaveController {
   @ApiOkResponse({ type: LeaveRequestResponseDto })
   @Patch(':id/hr-decision')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Stage 2: HR approves (writes the LEAVE attendance rows) or rejects' })
   hr(
     @Param('id', ParseUUIDPipe) id: string,

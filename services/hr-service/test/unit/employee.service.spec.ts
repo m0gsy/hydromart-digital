@@ -1902,6 +1902,18 @@ describe('EmployeeService.existsForAccount', () => {
   });
 });
 
+describe('EmployeeService.homeDepotByAccount', () => {
+  it('answers where the person belongs, not where they are lent to today', async () => {
+    const ACCOUNT = '00000000-0000-4000-8000-0000000000dd';
+    const { repo, svc } = make();
+    await expect(svc.homeDepotByAccount(ACCOUNT)).resolves.toBeNull();
+    const row = await svc.provisionFromInvite({ ...baseInput, authSubjectId: ACCOUNT });
+    const held = repo.rows.find((r) => r.id === row.id) as { depotId: string | null; homeDepotId: string | null };
+    Object.assign(held, { homeDepotId: 'home', depotId: 'borrower' });
+    await expect(svc.homeDepotByAccount(ACCOUNT)).resolves.toBe('home');
+  });
+});
+
 describe('EmployeeService.provisionFromInvite re-invite of a linked row (HR-25)', () => {
   const invite = { ...baseInput, authSubjectId: '00000000-0000-4000-8000-0000000000cc', role: 'STAFF_DEPOT' as const };
 

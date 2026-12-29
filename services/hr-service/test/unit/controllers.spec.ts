@@ -535,6 +535,7 @@ describe('EmployeesController', () => {
     'emailsByAccounts',
     'createAccountFor',
     'existsForAccount',
+    'homeDepotByAccount',
   ]);
   const c = new EmployeesController(emp as never);
 
@@ -605,9 +606,13 @@ describe('EmployeesController', () => {
     expect(emp.createAccountFor).toHaveBeenCalledWith(user, 'e1');
   });
 
-  it('tells auth-service whether a login is an employee, and nothing else about them', async () => {
+  it('tells auth-service whether a login is an employee and of which depot, and nothing else about them', async () => {
     emp.existsForAccount.mockResolvedValueOnce(true as never);
-    await expect(c.existsByAccount({ authSubjectId: 'a1', phone: '+628' })).resolves.toEqual({ exists: true });
+    emp.homeDepotByAccount.mockResolvedValueOnce('d1' as never);
+    await expect(c.existsByAccount({ authSubjectId: 'a1', phone: '+628' })).resolves.toEqual({
+      exists: true,
+      homeDepotId: 'd1',
+    });
     expect(emp.existsForAccount).toHaveBeenLastCalledWith('a1', '+628');
   });
 

@@ -1,5 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { AuthenticatedUser, assertDepotAccess, depotScopeIds } from '@hydromart/platform';
+import { AuthenticatedUser, depotScopeIds } from '@hydromart/platform';
+
+import { assertRowDepot } from './assert-row-depot';
 
 import { Department, Prisma } from '../../../prisma/generated/client';
 import { DEPARTMENT_REPOSITORY, DepartmentRepository } from '../ports/department.repository';
@@ -21,7 +23,7 @@ export class DepartmentService {
   }
 
   async create(user: AuthenticatedUser, input: DepartmentInput): Promise<Department> {
-    if (input.depotId) assertDepotAccess(user, input.depotId);
+    assertRowDepot(user, input.depotId);
     return this.guardCode(() =>
       this.repo.create({
         code: input.code.trim().toUpperCase(),
@@ -38,8 +40,8 @@ export class DepartmentService {
     input: Partial<DepartmentInput>,
   ): Promise<Department> {
     const department = await this.get(id);
-    if (department.depotId) assertDepotAccess(user, department.depotId);
-    if (input.depotId) assertDepotAccess(user, input.depotId);
+    assertRowDepot(user, department.depotId);
+    if (input.depotId !== undefined) assertRowDepot(user, input.depotId);
     return this.guardCode(() =>
       this.repo.update(id, {
         ...(input.code !== undefined ? { code: input.code.trim().toUpperCase() } : {}),
@@ -52,7 +54,7 @@ export class DepartmentService {
 
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
     const department = await this.get(id);
-    if (department.depotId) assertDepotAccess(user, department.depotId);
+    assertRowDepot(user, department.depotId);
     /*
      * CA-1-12 — the delete had no reference check on either side of the wire.
      *

@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
 }));
 vi.mock('@/components/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ customer: { role: 'HR' } }) }));
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
   return { ...actual, api: { ...actual.api, getCached, get: getCached, post: vi.fn(), patch } };

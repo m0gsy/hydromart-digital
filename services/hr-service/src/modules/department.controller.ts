@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { Can, AuthenticatedUser, CurrentUser } from '@hydromart/platform';
+import { Can, OwnerCan, AuthenticatedUser, CurrentUser } from '@hydromart/platform';
 
 import { DepartmentService } from '../application/services/department.service';
 import { CreateDepartmentDto, ListDepartmentDto, UpdateDepartmentDto } from './dto/department.dto';
@@ -37,6 +37,7 @@ export class DepartmentController {
   @ApiOkResponse({ type: DepartmentResponseDto })
   @Post()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Create a department (omit depotId for a network-wide one)' })
   create(@Body() dto: CreateDepartmentDto, @CurrentUser() user: AuthenticatedUser): Promise<Department> {
     return this.departments.create(user, dto);
@@ -45,6 +46,7 @@ export class DepartmentController {
   @ApiOkResponse({ type: DepartmentResponseDto })
   @Patch(':id')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Update a department' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -57,6 +59,7 @@ export class DepartmentController {
   @ApiOkResponse({ description: 'No content.' })
   @Delete(':id')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @HttpCode(204)
   @ApiOperation({ summary: 'Delete a department' })
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser): Promise<void> {

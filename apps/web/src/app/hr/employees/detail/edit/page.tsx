@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { employeeToForm, type Employee } from '@/lib/hr';
 import { useAuth } from '@/lib/auth-context';
-import { canManageHr } from '@/lib/roles';
+import { canManageHr, mayEditEmployee } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useQueryParam } from '@/lib/use-query-param';
 
@@ -16,12 +16,12 @@ export default function EditEmployeePage() {
   const { t } = useT();
   const { customer } = useAuth();
   const id = useQueryParam('id');
-  const mayEdit = canManageHr(customer?.role);
+  const mayAsk = canManageHr(customer?.role);
   const { data, error, loading, reload } = useAsync<Employee>(
     // Not even asked for when the reader may not edit it: a denied role should not put a
     // 403 in the logs on its way to a screen that was never going to open.
-    () => (mayEdit ? api.get<Employee>(endpoints.hr.employee(id), true) : Promise.resolve(null as unknown as Employee)),
-    [id, mayEdit],
+    () => (mayAsk ? api.get<Employee>(endpoints.hr.employee(id), true) : Promise.resolve(null as unknown as Employee)),
+    [id, mayAsk],
   );
 
   /*
@@ -36,7 +36,8 @@ export default function EditEmployeePage() {
    * Same denial component the HR layout already uses for the console-level gate, so the
    * two read as one rule rather than two.
    */
-  if (!mayEdit) {
+  // A franchise owner reads a manager placed at their depot, and does not edit them.
+  if (!mayAsk || (data && !mayEditEmployee(customer?.role, data))) {
     return <AccessDeniedHq role={customer?.role} />;
   }
 

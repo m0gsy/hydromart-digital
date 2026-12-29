@@ -217,7 +217,7 @@ export const CAP_SECTIONS: { key: string; caps: Capability[] }[] = [
       'earningRules',
     ],
   },
-  { key: 'hr', caps: ['hrView', 'hrViewOwn', 'hrAdmin', 'employeeAssign', 'employeeAssignRequest', 'hrPayroll', 'payrollRead', 'leaveApprove', 'sopManage', 'sopRead'] },
+  { key: 'hr', caps: ['hrView', 'hrViewOwn', 'hrAdmin', 'ownerStaff', 'employeeAssign', 'employeeAssignRequest', 'hrPayroll', 'payrollRead', 'leaveApprove', 'sopManage', 'sopRead'] },
 ];
 
 /**

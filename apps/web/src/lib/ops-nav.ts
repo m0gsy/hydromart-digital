@@ -456,6 +456,12 @@ export const GROUPS: RailGroup[] = [
       // Each carries the capability its own screen's server calls check.
       // The Ops binary keeps only selected HR routes, so each door below is guarded
       // by the exact route it opens (build-mobile reads the literal).
+      // The franchise owner is the HR desk of their own depots: the door into the /hr console.
+      {
+        href: '/hr/employees',
+        labelKey: 'hrEmployees',
+        show: (r) => ownerCan('ownerStaff', r) && isServedHere('/hr/employees'),
+      },
       {
         href: '/hr/leave',
         labelKey: 'hrLeave',
@@ -470,6 +476,12 @@ export const GROUPS: RailGroup[] = [
         href: '/hr/depot-requests',
         labelKey: 'hrDepotRequests',
         show: (r) => can('employeeAssignRequest', r) && isServedHere('/hr/depot-requests'),
+      },
+      // Head office reads these at /hq/sop, for every depot.
+      {
+        href: '/dashboard/sop',
+        labelKey: 'sop',
+        show: (r) => ownerCan('ownerStaff', r),
       },
       {
         href: '/dashboard/onboarding',

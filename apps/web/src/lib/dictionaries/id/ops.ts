@@ -62,6 +62,8 @@ export const ops = {
     targets: 'Target & goals',
     huddle: 'Huddle mingguan',
     selfService: 'Absen saya',
+    hrEmployees: 'Karyawan & gaji',
+    sop: 'SOP',
     hrLeave: 'Cuti karyawan',
     hrLoans: 'Kasbon & pinjaman',
     hrDepotRequests: 'Pinjam karyawan',

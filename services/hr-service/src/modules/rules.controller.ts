@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, ImportSummary } from '@hydromart/platform';
+import { AuthenticatedUser, Can, OwnerCan, CurrentUser, ImportSummary } from '@hydromart/platform';
 
 import { BonusRuleService } from '../application/services/bonus-rule.service';
 import { LoanListView, LoanService } from '../application/services/loan.service';
@@ -37,6 +37,7 @@ export class BonusRuleController {
   @ApiOkResponse({ type: BonusRuleResponseDto })
   @Post()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Create an auto-bonus rule' })
   create(@Body() dto: CreateBonusRuleDto, @CurrentUser() user: AuthenticatedUser): Promise<BonusRule> {
     return this.rules.create(user, dto);
@@ -45,6 +46,7 @@ export class BonusRuleController {
   @ApiOkResponse({ type: BonusRuleResponseDto })
   @Patch(':id')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Update an auto-bonus rule' })
   update(
     @Param('id') id: string,
@@ -90,6 +92,7 @@ export class LoanController {
   @ApiOkResponse({ type: LoanResponseDto })
   @Post()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Create an employee loan / kasbon' })
   create(@Body() dto: CreateLoanDto, @CurrentUser() user: AuthenticatedUser): Promise<Loan> {
     return this.loans.create(user, dto);
@@ -98,6 +101,7 @@ export class LoanController {
   @ApiOkResponse({ type: ImportResponseDto })
   @Post('import')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({
     summary: 'Bulk-import running loans from the CSV wizard',
     description: 'principal = the balance still owed at startPeriod, not the original amount.',
@@ -109,6 +113,7 @@ export class LoanController {
   @ApiOkResponse({ type: LoanResponseDto })
   @Patch(':id/deactivate')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Stop further deductions for a loan' })
   deactivate(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser): Promise<Loan> {
     return this.loans.deactivate(user, id);

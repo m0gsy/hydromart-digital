@@ -38,7 +38,7 @@ import {
   type HrPage,
   type ReadableContext,
 } from '@/lib/hr';
-import { can, canManageHr } from '@/lib/roles';
+import { can, canManageHr, mayEditEmployee } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useQueryParam } from '@/lib/use-query-param';
 import { HrBack } from '@/components/hr/hr-back';
@@ -127,7 +127,7 @@ export default function EmployeeDetailPage() {
         title={e.fullName}
         subtitle={`${e.employeeCode} · ${e.position}`}
         action={
-          isAdmin ? (
+          mayEditEmployee(customer?.role, e) ? (
             <LinkButton href={`/hr/employees/detail/edit?id=${id}`} variant="secondary">
               Edit
             </LinkButton>

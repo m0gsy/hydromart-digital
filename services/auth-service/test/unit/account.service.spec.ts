@@ -70,6 +70,9 @@ describe('AccountService', () => {
     /** Accounts hr-service answers "yes, an employee" for. */
     employees: Set<string>;
     hasEmployee(authSubjectId: string, phone: string): Promise<boolean>;
+    /** Where hr-service says the employee behind a login belongs. */
+    homes: Map<string, string>;
+    employeeHomeDepot(authSubjectId: string, phone: string): Promise<string | null>;
     setEmployeePhone(authSubjectId: string, phone: string): Promise<void>;
   };
 
@@ -110,6 +113,8 @@ describe('AccountService', () => {
       anonymised: [],
       employees: new Set(),
       hasEmployee: async (authSubjectId) => hr.employees.has(authSubjectId),
+      homes: new Map(),
+      employeeHomeDepot: async (authSubjectId) => hr.homes.get(authSubjectId) ?? null,
       setEmployeePhone: async () => undefined,
     };
     openErasure = new Set();
@@ -126,6 +131,79 @@ describe('AccountService', () => {
       } as never,
       { isUnused: async (id: string) => !shoppers.has(id) },
     );
+  });
+
+  /*
+   * Owner decision 2026-12-29: a franchise owner switches off, moves and deletes the logins of the
+   * people working in the depots they own, and nobody else's.
+   */
+  describe('which logins a franchise owner may run', () => {
+    const owner = { role: Role.FRANCHISE_OWNER, depotIds: ['depot-1', 'depot-3'] };
+    const staffAt = (phone: string, depotId: string | null, role: Role = Role.STAFF_DEPOT) =>
+      service.inviteStaff(phone, role, 'Sari', depotId, undefined, Role.SUPER_ADMIN);
+
+    it('their own depot staff and heads, there and to another depot of theirs', async () => {
+      const staff = await staffAt('+628997770201', 'depot-1');
+      hr.homes.set(staff.id, 'depot-1');
+      const head = await staffAt('+628997770202', 'depot-3', Role.KEPALA_DEPOT); // no HR record at all
+      for (const id of [staff.id, head.id]) {
+        await expect(service.assertOwnerMayRun(owner, id)).resolves.toBeUndefined();
+        await expect(service.assertOwnerMayRun(owner, id, { toDepot: 'depot-3' })).resolves.toBeUndefined();
+        await expect(service.assertOwnerMayRun(owner, id, { forGood: true })).resolves.toBeUndefined();
+      }
+    });
+
+    it('not another depot’s, nor a move to one, nor to no depot', async () => {
+      const other = await staffAt('+628997770203', 'depot-2');
+      await expect(service.assertOwnerMayRun(owner, other.id)).rejects.toBeInstanceOf(ForbiddenException);
+      const staff = await staffAt('+628997770204', 'depot-1');
+      for (const toDepot of ['depot-2', null]) {
+        await expect(service.assertOwnerMayRun(owner, staff.id, { toDepot })).rejects.toBeInstanceOf(ForbiddenException);
+      }
+      await expect(service.assertOwnerMayRun({ role: Role.FRANCHISE_OWNER }, staff.id)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
+
+    it('not a manager placed there, nor somebody lent in from another depot', async () => {
+      const manager = await staffAt('+628997770205', 'depot-1', Role.MANAGER);
+      await expect(service.assertOwnerMayRun(owner, manager.id)).rejects.toThrow(/kantor pusat/);
+      const lent = await staffAt('+628997770206', 'depot-1');
+      hr.homes.set(lent.id, 'depot-2');
+      await expect(service.assertOwnerMayRun(owner, lent.id)).rejects.toThrow(/depot lain/);
+    });
+
+    it('not a customer, and not somebody who does not exist', async () => {
+      const customer = await customers.create({
+        phone: '+628997770207',
+        email: null,
+        fullName: 'Ani',
+        role: Role.CUSTOMER,
+      });
+      await expect(service.assertOwnerMayRun(owner, customer.id)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.assertOwnerMayRun(owner, 'nobody')).rejects.toBeInstanceOf(CustomerNotFoundError);
+    });
+
+    it('never deletes a login that is also somebody’s customer account, though it may be switched off', async () => {
+      const staff = await staffAt('+628997770208', 'depot-1');
+      shoppers.add(staff.id);
+      await expect(service.assertOwnerMayRun(owner, staff.id)).resolves.toBeUndefined();
+      await expect(service.assertOwnerMayRun(owner, staff.id, { forGood: true })).rejects.toThrow(/pelanggan/);
+    });
+
+    it('refuses while HR cannot say where the person belongs', async () => {
+      const staff = await staffAt('+628997770209', 'depot-1');
+      hr.employeeHomeDepot = async () => {
+        throw new Error('down');
+      };
+      await expect(service.assertOwnerMayRun(owner, staff.id)).rejects.toThrow('down');
+      const blind = new AccountService(customers, sessions, new AuditService(audit));
+      await expect(blind.assertOwnerMayRun(owner, staff.id)).rejects.toThrow(/hr-service/);
+    });
+
+    it('asks nothing of anybody else: their capability already answered', async () => {
+      await expect(service.assertOwnerMayRun({ role: Role.HEAD_OFFICE }, 'nobody')).resolves.toBeUndefined();
+    });
   });
 
   /*
@@ -329,6 +407,52 @@ describe('AccountService', () => {
      * chain that ended with a franchise owner's balance released to a bank reference typed
      * by the same person.
      */
+    // Owner decision 2026-12-29: a franchise owner hires for their own depot. The invite promotes BY
+    // PHONE, so whose number it already is decides as much as the role asked for.
+    describe('a franchise owner hiring', () => {
+      const hire = (phone: string, role: Role = Role.STAFF_DEPOT, depotId = 'depot-1') =>
+        service.inviteStaff(phone, role, 'Sari', depotId, undefined, Role.FRANCHISE_OWNER);
+
+      it('makes a login for depot staff and a head of depot, and for nobody above', async () => {
+        await expect(hire('+628997770101')).resolves.toMatchObject({ role: Role.STAFF_DEPOT });
+        await expect(hire('+628997770102', Role.KEPALA_DEPOT)).resolves.toMatchObject({ role: Role.KEPALA_DEPOT });
+        for (const role of [Role.MANAGER, Role.SUPERVISOR, Role.ASSISTANT_SUPERVISOR, Role.FRANCHISE_OWNER, Role.HR]) {
+          await expect(hire('+628997770103', role)).rejects.toBeInstanceOf(RoleEscalationError);
+        }
+      });
+
+      it('cannot pull another depot’s staff over by their phone number, and may promote their own', async () => {
+        await service.inviteStaff('+628997770104', Role.STAFF_DEPOT, 'Budi', 'depot-2', undefined, Role.HR);
+        await expect(hire('+628997770104')).rejects.toThrow(/depot lain/);
+        await hire('+628997770105');
+        await expect(hire('+628997770105', Role.KEPALA_DEPOT)).resolves.toMatchObject({ role: Role.KEPALA_DEPOT });
+      });
+
+      it('cannot re-role somebody lent in, nor lift a customer’s suspension by hiring them', async () => {
+        const lent = await service.inviteStaff('+628997770107', Role.KEPALA_DEPOT, 'Tono', 'depot-1', undefined, Role.HR);
+        hr.homes.set(lent.id, 'depot-2');
+        await expect(hire('+628997770107')).rejects.toThrow(/depot lain/);
+        hr.homes.set(lent.id, 'depot-1');
+        await expect(hire('+628997770107')).resolves.toMatchObject({ role: Role.STAFF_DEPOT });
+
+        const customer = await customers.create({
+          phone: '+628997770108',
+          email: null,
+          fullName: 'Ani',
+          role: Role.CUSTOMER,
+        });
+        customer.setActive(false);
+        await customers.save(customer);
+        await expect(hire('+628997770108')).rejects.toThrow(/ditangguhkan/);
+        expect((await customers.findById(customer.id))?.role).toBe(Role.CUSTOMER);
+      });
+
+      it('cannot take a manager’s login by their phone number either', async () => {
+        await service.inviteStaff('+628997770106', Role.MANAGER, 'Bos', null, undefined, Role.HR);
+        await expect(hire('+628997770106')).rejects.toBeInstanceOf(RoleEscalationError);
+      });
+    });
+
     // FRANCHISE_OWNER joined on 2026-12-11: an owner holds a manager's decisions at the depots they own,
     // and head office also names a depot's owners, so it could invite itself and attach itself to one.
     it.each([Role.FINANCE, Role.HR, Role.MARKETING, Role.MANAGER, Role.FRANCHISE_OWNER])(
