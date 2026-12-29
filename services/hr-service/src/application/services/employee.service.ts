@@ -52,6 +52,8 @@ import {
   type EmployableRole,
   type HrManagedRole,
 } from '@hydromart/access';
+import { assertOwnersPerson } from './assert-row-depot';
+import { SHIFT_REPOSITORY, ShiftRepository } from '../ports/shift.repository';
 
 /** The roles an import may mint an account for — the allowlist auth-service enforces too. */
 const IMPORT_PROVISIONABLE_ROLES: readonly string[] = STAFF_IMPORT_ROLES;
@@ -210,6 +212,8 @@ export class EmployeeService {
     private readonly assignments?: DepotAssignmentRepository,
     // Last again (HR-6). Absent (specs), a changed salary account is logged but nobody is told.
     @Optional() @Inject(NOTIFICATION_PORT) private readonly notifications?: NotificationPort,
+    // Last again: absent (specs), a franchise owner cannot name a shift at all.
+    @Optional() @Inject(SHIFT_REPOSITORY) private readonly shifts?: ShiftRepository,
   ) {}
 
   /**
@@ -371,25 +375,37 @@ export class EmployeeService {
   }
 
   /**
-   * What stays out of a franchise owner's hands even at their own depot (owner, 2026-12-29).
-   *
-   * They run the people who work IN the depot. A manager or supervisor who happens to be placed there
-   * answers to head office and holds rights over other depots, so an owner neither makes one nor edits
-   * one. auth-service refuses the same roles again for the login. Linking a login by its id is refused
-   * too: any account can be named that way.
+   * What a franchise owner may write on an employee record, on top of whose record it is
+   * (`assertOwnersPerson`): the two depot roles, a depot of theirs, and a shift their depot can use.
+   * auth-service refuses the other roles again for the login. Linking a login by its id is refused
+   * because any account can be named that way, and so is naming a supervisor or a stored photo.
    */
-  private assertOwnerMay(
+  private async assertOwnerMay(
     user: AuthenticatedUser,
-    input: { role?: string; authSubjectId?: string },
-    current?: Pick<Employee, 'role'>,
-  ): void {
+    input: {
+      role?: string;
+      authSubjectId?: string;
+      depotId?: string | null;
+      shiftId?: string | null;
+      supervisorId?: string | null;
+      photoUrl?: string | null;
+    },
+    current?: Employee,
+  ): Promise<void> {
     if (user.role !== Role.FRANCHISE_OWNER) return;
-    const allowed: readonly string[] = OWNER_GRANTABLE_ROLES;
-    if (current?.role && !allowed.includes(current.role)) {
-      throw new ForbiddenException('Karyawan dengan jabatan ini diatur kantor pusat, bukan pemilik depot.');
-    }
-    if (input.role && !allowed.includes(input.role)) {
+    if (current) assertOwnersPerson(user, current);
+    // Null as well: a record moved to "no depot" leaves the owner's hands with its login still theirs.
+    if (input.depotId !== undefined) assertDepotAccess(user, input.depotId);
+    if (input.role && !(OWNER_GRANTABLE_ROLES as readonly string[]).includes(input.role)) {
       throw new ForbiddenException('Pemilik depot hanya bisa memberi jabatan Staf Depot atau Kepala Depot.');
+    }
+    if (input.supervisorId || input.photoUrl) {
+      throw new ForbiddenException('Atasan dan foto karyawan tidak bisa diisi lewat data ini.');
+    }
+    if (input.shiftId) {
+      const shift = await this.shifts?.findById(input.shiftId);
+      if (!shift) throw new BadRequestException('Shift tidak ditemukan');
+      if (shift.depotId) assertDepotAccess(user, shift.depotId);
     }
     if (input.authSubjectId !== undefined) {
       throw new ForbiddenException('Akun login tidak bisa ditautkan dari sini. Pakai tombol buat akun.');
@@ -482,7 +498,7 @@ export class EmployeeService {
     // A depot-locked creator may only add staff to their own depot.
     assertDepotAccess(user, input.depotId);
     // The import has asked already, and hands over the login it has just made.
-    if (!alreadyUnique) this.assertOwnerMay(user, input);
+    if (!alreadyUnique) await this.assertOwnerMay(user, input);
     const rates = this.salaryRates(input.salaryType, input.dailyRate, input.monthlyRate);
     this.assertContractWindow(input.joinDate, input.contractEndDate);
     this.assertExitWindow(input.joinDate, input.exitDate ?? null);
@@ -576,7 +592,7 @@ export class EmployeeService {
   async createAccountFor(user: AuthenticatedUser, id: string): Promise<Employee> {
     const employee = await this.getById(user, id); // 404 + depot check
     this.assertHomeAccess(user, employee);
-    this.assertOwnerMay(user, {}, employee);
+    await this.assertOwnerMay(user, {}, employee);
     if (employee.authSubjectId) {
       return employee;
     }
@@ -798,13 +814,13 @@ export class EmployeeService {
     const summary = await runImport(
       rows,
       async ({ role, supervisorCode: _supervisorCode, ...input }) => {
-        this.assertOwnerMay(user, { role });
+        await this.assertOwnerMay(user, { ...input, role });
         const existing = mode === 'UPSERT' ? await this.findForUpsert(input) : null;
         if (existing) {
           // `update` asks this too, but only after the login below has been made.
           this.assertHomeAccess(user, existing);
           if (input.depotId) assertDepotAccess(user, input.depotId);
-          this.assertOwnerMay(user, {}, existing);
+          await this.assertOwnerMay(user, {}, existing);
           // An EXISTING login is deliberately left alone. Changing someone's role — what
           // they may do in 18 services — is not a side effect a spreadsheet column should
           // have. A MISSING login is a different thing entirely: the row was added by hand,
@@ -980,8 +996,7 @@ export class EmployeeService {
       throw new BadRequestException(`Kode karyawan "${employeeCode}" tidak ditemukan`);
     }
     assertDepotAccess(user, employee.depotId);
-    // Somebody lent IN is another depot's person: a franchise owner's file does not write their record.
-    if (user.role === Role.FRANCHISE_OWNER) this.assertHomeAccess(user, employee);
+    assertOwnersPerson(user, employee); // every caller is an import that writes about this person
     return employee;
   }
 
@@ -994,7 +1009,7 @@ export class EmployeeService {
   ): Promise<Employee> {
     const current = await this.getById(user, id); // 404 + depot check
     this.assertHomeAccess(user, current);
-    this.assertOwnerMay(user, linkedHere ? { role: input.role } : input, current);
+    await this.assertOwnerMay(user, linkedHere ? { ...input, authSubjectId: undefined } : input, current);
     assertNotSelf(user, current, input);
     // Block moving an employee into a depot the caller can't touch.
     if (input.depotId) {

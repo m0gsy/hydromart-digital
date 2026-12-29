@@ -7,6 +7,7 @@ const { getCached } = vi.hoisted(() => ({ getCached: vi.fn() }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock('@/components/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ customer: { role: 'HR' } }) }));
 vi.mock('@/lib/api', () => ({
   api: { getCached, get: getCached, post: vi.fn(), patch: vi.fn() },
   ApiError: class ApiError extends Error {},

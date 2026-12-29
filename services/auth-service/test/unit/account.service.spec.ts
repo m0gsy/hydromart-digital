@@ -428,6 +428,25 @@ describe('AccountService', () => {
         await expect(hire('+628997770105', Role.KEPALA_DEPOT)).resolves.toMatchObject({ role: Role.KEPALA_DEPOT });
       });
 
+      it('cannot re-role somebody lent in, nor lift a customer’s suspension by hiring them', async () => {
+        const lent = await service.inviteStaff('+628997770107', Role.KEPALA_DEPOT, 'Tono', 'depot-1', undefined, Role.HR);
+        hr.homes.set(lent.id, 'depot-2');
+        await expect(hire('+628997770107')).rejects.toThrow(/depot lain/);
+        hr.homes.set(lent.id, 'depot-1');
+        await expect(hire('+628997770107')).resolves.toMatchObject({ role: Role.STAFF_DEPOT });
+
+        const customer = await customers.create({
+          phone: '+628997770108',
+          email: null,
+          fullName: 'Ani',
+          role: Role.CUSTOMER,
+        });
+        customer.setActive(false);
+        await customers.save(customer);
+        await expect(hire('+628997770108')).rejects.toThrow(/ditangguhkan/);
+        expect((await customers.findById(customer.id))?.role).toBe(Role.CUSTOMER);
+      });
+
       it('cannot take a manager’s login by their phone number either', async () => {
         await service.inviteStaff('+628997770106', Role.MANAGER, 'Bos', null, undefined, Role.HR);
         await expect(hire('+628997770106')).rejects.toBeInstanceOf(RoleEscalationError);

@@ -115,13 +115,14 @@ describe('who may do what', () => {
     expect(mayTouchHrRow('HR', null)).toBe(true);
   });
 
-  it('edits their own staff, not a manager placed there nor somebody lent in', () => {
-    const e = { role: 'STAFF_DEPOT', depotId: 'd-own', homeDepotId: 'd-own' };
+  it('edits their own staff, not a manager placed there', () => {
+    const e = { role: 'STAFF_DEPOT', authSubjectId: 'acc-1' };
     expect(mayEditEmployee('FRANCHISE_OWNER', e)).toBe(true);
-    expect(mayEditEmployee('FRANCHISE_OWNER', { ...e, role: null })).toBe(true);
     expect(mayEditEmployee('FRANCHISE_OWNER', { ...e, role: 'MANAGER' })).toBe(false);
-    expect(mayEditEmployee('FRANCHISE_OWNER', { ...e, homeDepotId: 'd-other' })).toBe(false);
-    expect(mayEditEmployee('HR', { ...e, role: 'MANAGER', homeDepotId: 'd-other' })).toBe(true);
+    // No jabatan in HR: an old row nobody can sign in with, or a custom role kept only on the login.
+    expect(mayEditEmployee('FRANCHISE_OWNER', { role: null, authSubjectId: null })).toBe(true);
+    expect(mayEditEmployee('FRANCHISE_OWNER', { ...e, role: null })).toBe(false);
+    expect(mayEditEmployee('HR', { ...e, role: 'MANAGER' })).toBe(true);
     expect(mayEditEmployee('MANAGER', e)).toBe(false);
   });
 

@@ -238,17 +238,16 @@ export const canManageHr = (role: string | null | undefined) =>
 export const mayTouchHrRow = (role: string | null | undefined, depotId: string | null) =>
   can('hrAdmin', role) || (depotId !== null && ownerCan('ownerStaff', role));
 /**
- * May this role change this person's record? An owner's own people only: somebody above the depot
- * (a manager) or lent in from another one is their own head's to edit, and the server refuses.
+ * May this role change this person's record? A franchise owner may not for a manager or supervisor placed
+ * at their depot. Somebody lent in needs no check here: the server does not open their record to an owner.
  */
 export const mayEditEmployee = (
   role: string | null | undefined,
-  e: { role?: string | null; depotId: string | null; homeDepotId?: string | null },
+  e: { role?: string | null; authSubjectId?: string | null },
 ) =>
   can('hrAdmin', role) ||
   (ownerCan('ownerStaff', role) &&
-    (!e.role || (OWNER_GRANTABLE_ROLES as readonly string[]).includes(e.role)) &&
-    (!e.homeDepotId || e.homeDepotId === e.depotId));
+    (e.role ? (OWNER_GRANTABLE_ROLES as readonly string[]).includes(e.role) : !e.authSubjectId));
 /** The SOP list and who has not read it: head office for every depot, an owner for their own. */
 export const canReadSops = (role: string | null | undefined) =>
   can('sopRead', role) || ownerCan('ownerStaff', role);

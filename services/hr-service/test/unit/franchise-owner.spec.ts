@@ -3,11 +3,19 @@ import { Reflector } from '@nestjs/core';
 import { AuthenticatedUser, DepotScopeGuard, Role, RolesGuard } from '@hydromart/platform';
 
 import { Employee } from '../../prisma/generated/client';
+import { AdjustmentService } from '../../src/application/services/adjustment.service';
+import { AllowanceService } from '../../src/application/services/allowance.service';
+import { AttendanceService } from '../../src/application/services/attendance.service';
 import { BonusRuleService } from '../../src/application/services/bonus-rule.service';
 import { DepartmentService } from '../../src/application/services/department.service';
+import { DocumentService } from '../../src/application/services/document.service';
 import { EmployeeService } from '../../src/application/services/employee.service';
+import { FaceService } from '../../src/application/services/face.service';
 import { HolidayService } from '../../src/application/services/holiday.service';
+import { LeaveService } from '../../src/application/services/leave.service';
+import { LoanService } from '../../src/application/services/loan.service';
 import { PayrollService } from '../../src/application/services/payroll.service';
+import { PerformanceService } from '../../src/application/services/performance.service';
 import { ShiftService } from '../../src/application/services/shift.service';
 import { BonusController, DeductionController } from '../../src/modules/adjustment.controller';
 import { AnnouncementController } from '../../src/modules/announcement.controller';
@@ -124,7 +132,9 @@ describe('a row that belongs to a depot, or to every depot', () => {
     assign: jest.fn(async (d: object) => d),
     list: jest.fn(async () => []),
   };
-  const employees = { getById: jest.fn(async () => ({ id: 'e1', depotId: OWN, homeDepotId: OWN })) };
+  const employees = {
+    getById: jest.fn(async () => ({ id: 'e1', depotId: OWN, homeDepotId: OWN, role: 'STAFF_DEPOT', authSubjectId: 'acct-1' })),
+  };
   const shift = new ShiftService(repo as never, employees as never);
   const holiday = new HolidayService(repo as never);
   const department = new DepartmentService(repo as never);
@@ -204,11 +214,16 @@ describe('the people of the depot', () => {
     };
     const identity = fakeIdentity();
     const supervision = { setSuperior: jest.fn(async () => undefined) };
+    const depotOf: Record<string, string | null> = { mine: OWN, theirs: OTHER, network: null };
+    const shifts = { findById: async (id: string) => (id in depotOf ? { id, depotId: depotOf[id] } : null) };
     return {
       repo,
       identity,
       supervision,
-      service: new EmployeeService(repo as never, identity, undefined, supervision as never),
+      service: new EmployeeService(
+        repo as never, identity, undefined, supervision as never, undefined, undefined, undefined, undefined,
+        shifts as never,
+      ),
     };
   }
   const NEW = {
@@ -228,6 +243,9 @@ describe('the people of the depot', () => {
     ['as a manager', { role: 'MANAGER' }],
     ['as an area supervisor', { role: 'ASSISTANT_SUPERVISOR' }],
     ['on a login named by its id', { authSubjectId: 'acct-9' }],
+    ['on another depot’s shift', { shiftId: 'theirs' }],
+    ['under a supervisor named by id', { supervisorId: 'e9' }],
+    ['with a stored photo named by address', { photoUrl: 'https://files.example/other-depot/face.jpg' }],
   ])('is refused somebody %s, before any login is made', async (_what, over) => {
     const { service, identity, repo } = make();
     await expect(service.create(owner, { ...NEW, ...over } as never)).rejects.toThrow(ForbiddenException);
@@ -249,14 +267,25 @@ describe('the people of the depot', () => {
     ['somebody lent in from another depot', { homeDepotId: OTHER }, { position: 'Kasir' }],
     ['somebody of no depot', { depotId: null, homeDepotId: null }, { position: 'Kasir' }],
     ['a manager placed at their depot', { role: 'MANAGER' }, { position: 'Kasir' }],
+    ['a login whose jabatan HR does not hold', { role: null }, { status: 'RESIGNED', exitDate: '2026-12-29' }],
     ['their own staff into a manager', {}, { role: 'MANAGER' }],
     ['their own staff into another depot', {}, { depotId: OTHER }],
+    ['their own staff out of every depot', {}, { depotId: null }],
+    ['their own staff onto another depot’s shift', {}, { shiftId: 'theirs' }],
     ['the login their own staff is linked to', {}, { authSubjectId: 'acct-9' }],
   ])('may not change %s', async (_what, row, input) => {
     const { service, repo, identity } = make([person(row as Partial<Employee>)]);
     await expect(service.update(owner, 'e1', input as never)).rejects.toThrow(ForbiddenException);
     expect(repo.update).not.toHaveBeenCalled();
     expect(identity.roleCalls).toHaveLength(0);
+  });
+
+  it('puts their staff on a shift of the depot or of the network, and refuses one that does not exist', async () => {
+    const { service, repo } = make();
+    await service.update(owner, 'e1', { shiftId: 'mine' });
+    await service.update(owner, 'e1', { shiftId: 'network' });
+    expect(repo.update).toHaveBeenCalledTimes(2);
+    await expect(service.update(owner, 'e1', { shiftId: 'gone' })).rejects.toThrow(/Shift tidak ditemukan/);
   });
 
   it('makes a login for their own staff, not for a manager placed there', async () => {
@@ -306,11 +335,78 @@ describe('the people of the depot', () => {
   });
 });
 
+describe('whose pay, days and papers the owner may write', () => {
+  const REACHED = new Error('reached');
+  // Anything a service asks once it is past the gate.
+  const past = new Proxy({}, {
+    get: (_t, name) => (name === 'then' ? undefined : () => Promise.reject(REACHED)),
+  }) as never;
+  const theirRow = { id: 'r1', employeeId: 'e1', depotId: OWN, status: 'PENDING', periodMonth: '2026-12' };
+  const holding = (...methods: string[]) =>
+    new Proxy({}, {
+      get: (_t, name) =>
+        name === 'then' ? undefined : methods.includes(String(name)) ? async () => theirRow : () => Promise.reject(REACHED),
+    }) as never;
+  const config = new Proxy({}, { get: () => false }) as never;
+
+  type Write = (row: object, employees: EmployeeService) => Promise<unknown>;
+  const writes: [string, Write][] = [
+    ['a bonus', (_r, e) => new AdjustmentService(past, past, e, past).addBonus(owner, { employeeId: 'e1', type: 'MANUAL' as never, amount: 1000, periodMonth: '2026-12' })],
+    ['a deduction', (_r, e) => new AdjustmentService(past, past, e, past).addDeduction(owner, { employeeId: 'e1', type: 'MANUAL' as never, amount: 1000, periodMonth: '2026-12' } as never)],
+    ['an allowance', (_r, e) => new AllowanceService(past, e).add(owner, { employeeId: 'e1', type: 'MEAL' as never, amount: 1000 } as never)],
+    ['a loan', (_r, e) => new LoanService(past, e, config, past).create(owner, { employeeId: 'e1', principal: 1000, installmentAmount: 100, startPeriod: '2026-12' })],
+    ['a shift', (_r, e) => new ShiftService(past, e).assign(owner, { employeeId: 'e1', effectiveFrom: '2027-01-01', shiftId: 's1' } as never)],
+    ['a document', (_r, e) => new DocumentService(past, past, e, past).upload(owner, { employeeId: 'e1', type: 'KTP' } as never, { buffer: Buffer.from('%PDF-1.4 '), mimetype: 'application/pdf', originalname: 'a.pdf', size: 9 } as never)],
+    ['a review', (_r, e) => new PerformanceService(past, e, past, past, config).upsert(owner, { employeeId: 'e1', periodMonth: '2026-12' } as never)],
+    ['a computed review', (_r, e) => new PerformanceService(past, e, past, past, config).generate(owner, 'e1', '2026-12')],
+    ['a face', (_r, e) => new FaceService(past, past, e, config).enroll(owner, 'e1', [], null, true)],
+    ['a withdrawn face', async (_r, e) => { await new FaceService(past, past, e, config).employeeFor(owner, 'e1'); throw REACHED; }],
+    ['leave on their behalf', (_r, e) => new LeaveService(past, past, e, config).submitFor(owner, 'e1', { type: 'ANNUAL' as never, startDate: '2027-01-04', endDate: '2027-01-04' } as never)],
+    ['the final word on leave', (_r, e) => new LeaveService(holding('findById'), past, e, config).decideHr(owner, 'r1', true)],
+    ['a decided late punch', (r) => new AttendanceService(holding('findById'), past, past, { findById: async () => r } as never, config).decide(owner, 'r1', 'APPROVE')],
+    ['a corrected day', (r) => new AttendanceService(holding('findById'), past, past, { findById: async () => r } as never, config).adjust(owner, 'r1', { reason: 'lupa' } as never)],
+    ['a day typed in', (r) => new AttendanceService(past, past, past, { findById: async () => r } as never, config).createManual(owner, { employeeId: 'e1', workDate: '2026-12-28', status: 'PRESENT' as never, reason: 'lupa' })],
+  ];
+  const of = (over: object) => {
+    const row = { id: 'e1', depotId: OWN, homeDepotId: OWN, role: 'STAFF_DEPOT', authSubjectId: 'acct-1', status: 'ACTIVE', ...over };
+    return [
+      row,
+      new EmployeeService({ findById: async () => row, findByAuthSubjectId: async () => null } as never, fakeIdentity()),
+    ] as const;
+  };
+
+  it.each(writes)('%s: their own staff, and nobody above the depot or lent in from another', async (_what, write) => {
+    // Their own staff gets past the gate: whatever stops it after that is not a refusal.
+    await write(...of({})).catch((e: unknown) => expect(e).not.toBeInstanceOf(ForbiddenException));
+    await write(...of({ role: 'KEPALA_DEPOT' })).catch((e: unknown) => expect(e).not.toBeInstanceOf(ForbiddenException));
+    for (const over of [{ role: 'MANAGER' }, { role: 'SUPERVISOR' }, { role: null }, { homeDepotId: OTHER }]) {
+      await expect(write(...of(over))).rejects.toThrow(ForbiddenException);
+    }
+  });
+
+  it('a franchise owner’s one approval is the whole decision for their staff, the first of two for a manager', async () => {
+    const decide = async (over: object) => {
+      const moves: string[] = [];
+      const [, employees] = of(over);
+      const service = new LeaveService(holding('findById'), past, employees, config);
+      jest.spyOn(service as never as { applyDecision: () => Promise<unknown> }, 'applyDecision').mockImplementation((async (row: object, move: string) => {
+        moves.push(move);
+        return row;
+      }) as never);
+      await service.decideManager(owner, 'r1', true);
+      return moves;
+    };
+    await expect(decide({})).resolves.toEqual(['MANAGER_APPROVE', 'HR_APPROVE']);
+    await expect(decide({ role: 'MANAGER' })).resolves.toEqual(['MANAGER_APPROVE']);
+    await expect(decide({ homeDepotId: OTHER })).resolves.toEqual(['MANAGER_APPROVE']);
+  });
+});
+
 describe('signing a payslip the owner generated', () => {
   const at = new Date('2027-01-02T03:00:00.000Z');
-  const build = (home: string) => {
+  const build = (home: string, role = 'STAFF_DEPOT') => {
     const approveUnderLock = jest.fn(async (id: string) => ({ id, status: 'APPROVED' }));
-    const employee = { id: 'e1', depotId: home, homeDepotId: home };
+    const employee = { id: 'e1', depotId: home, homeDepotId: home, role, authSubjectId: 'acct-1' };
     const repo = {
       findById: async () => ({
         id: 'p1', employeeId: 'e1', periodMonth: '2026-12', status: 'DRAFT', updatedAt: at, createdBy: owner.sub, items: [],
@@ -326,6 +422,7 @@ describe('signing a payslip the owner generated', () => {
   it('needs nobody else at their own depot, and is refused at another', async () => {
     await expect(build(OWN).approve(owner, 'p1', at.toISOString())).resolves.toMatchObject({ status: 'APPROVED' });
     await expect(build(OTHER).approve(owner, 'p1', at.toISOString())).rejects.toThrow(ForbiddenException);
+    await expect(build(OWN, 'MANAGER').approve(owner, 'p1', at.toISOString())).rejects.toThrow(ForbiddenException);
   });
 
   it('still needs a second person everywhere else', async () => {

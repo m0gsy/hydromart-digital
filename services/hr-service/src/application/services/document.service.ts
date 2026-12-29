@@ -14,6 +14,7 @@ import { DOCUMENT_REPOSITORY, DocumentRepository } from '../ports/document.repos
 import { FILE_SCAN_PORT, FileScanPort } from '../ports/file-scan.port';
 import { STORAGE_PORT, StoragePort } from '../ports/storage.port';
 import { EmployeeService } from './employee.service';
+import { assertOwnersPerson } from './assert-row-depot';
 
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
@@ -54,7 +55,7 @@ export class DocumentService {
     input: UploadDocumentInput,
     file: UploadedDocumentFile | undefined,
   ): Promise<DocumentView> {
-    await this.employees.getById(user, input.employeeId); // 404 + depot check
+    assertOwnersPerson(user, await this.employees.getById(user, input.employeeId)); // 404 + depot check
     if (!file) throw new BadRequestException('File dokumen wajib diunggah');
 
     // H-20: the multipart Content-Type is whatever the caller typed. An employee file is

@@ -470,14 +470,21 @@ export class AccountService {
       AccountService.assertMayTakeRole(existing.role, role, grantedBy);
       // An invite promotes BY PHONE, so a number typed by a franchise owner could pull another depot's
       // staff login over to theirs. hr-service checks the depot the person goes TO; this, where they are.
-      if (
-        grantedBy === Role.FRANCHISE_OWNER &&
-        !wasCustomer &&
-        existing.assignedDepotId !== (depotId ?? null)
-      ) {
-        throw new ForbiddenException(
-          'Nomor ini sudah dipakai akun staf di depot lain. Minta kantor pusat memindahkannya.',
-        );
+      if (grantedBy === Role.FRANCHISE_OWNER) {
+        // An invite also reactivates (see promoteToStaff): whoever suspended a customer decides that.
+        if (wasCustomer && existing.status === CustomerStatus.SUSPENDED) {
+          throw new ForbiddenException('Akun dengan nomor ini sedang ditangguhkan. Hubungi kantor pusat.');
+        }
+        // Lent in counts as elsewhere: their login points here today, HR knows where they belong.
+        if (
+          !wasCustomer &&
+          (existing.assignedDepotId !== (depotId ?? null) ||
+            ![null, depotId].includes(await this.homeDepotOf(existing)))
+        ) {
+          throw new ForbiddenException(
+            'Nomor ini sudah dipakai akun staf di depot lain. Minta kantor pusat memindahkannya.',
+          );
+        }
       }
       await this.assertNoOpenErasure(existing);
       existing.promoteToStaff(role, depotId);
@@ -780,6 +787,14 @@ export class AccountService {
     return changed;
   }
 
+  /** Where HR says this login's holder belongs; null without a linked record. Never a guess: it throws. */
+  private async homeDepotOf(staff: Customer): Promise<string | null> {
+    if (!this.hr) {
+      throw new ServiceUnavailableException('hr-service belum dikonfigurasi; akun staf tidak bisa diubah.');
+    }
+    return this.hr.employeeHomeDepot(staff.id, staff.phone);
+  }
+
   /**
    * Which logins a franchise owner may switch off, move or delete: the depot staff and heads of the
    * depots they own (owner, 2026-12-29). Everybody else passes, because the route's capability has
@@ -802,10 +817,7 @@ export class AccountService {
       throw new ForbiddenException('Akun dengan peran ini diatur kantor pusat, bukan pemilik depot.');
     }
     if (change.toDepot !== undefined) assertDepotAccess(owner, change.toDepot);
-    if (!this.hr) {
-      throw new ServiceUnavailableException('hr-service belum dikonfigurasi; akun staf tidak bisa diubah.');
-    }
-    const home = await this.hr.employeeHomeDepot(staff.id, staff.phone);
+    const home = await this.homeDepotOf(staff);
     if (home !== null && !owner.depotIds.includes(home)) {
       throw new ForbiddenException('Karyawan ini terdaftar di depot lain dan hanya diperbantukan di depot Anda.');
     }

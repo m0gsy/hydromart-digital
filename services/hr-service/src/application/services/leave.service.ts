@@ -50,6 +50,7 @@ import { LEAVE_REPOSITORY, LeaveRepository } from '../ports/leave.repository';
 import { NOTIFICATION_PORT, NotificationPort } from '../ports/notification.port';
 import { PAYROLL_REPOSITORY, PayrollRepository } from '../ports/payroll.repository';
 import { EmployeeService } from './employee.service';
+import { assertOwnersPerson, isOwnersPerson } from './assert-row-depot';
 
 export interface SubmitLeaveInput {
   type: LeaveType;
@@ -111,7 +112,9 @@ export class LeaveService {
     employeeId: string,
     input: SubmitLeaveInput,
   ): Promise<LeaveRequest> {
-    return this.fileFor(await this.employees.getById(user, employeeId), input);
+    const employee = await this.employees.getById(user, employeeId);
+    assertOwnersPerson(user, employee);
+    return this.fileFor(employee, input);
   }
 
   private async fileFor(employee: Employee, input: SubmitLeaveInput): Promise<LeaveRequest> {
@@ -310,11 +313,11 @@ export class LeaveService {
     await this.assertMayDecide(user, request);
     // A franchise owner is both signatures over their own people, so their one approval is the whole
     // decision. Should the second refuse (quota, a closed month), the request waits signed once.
+    // Not so for somebody lent in or a manager: there they sign the first stage, as they always have.
     let both = false;
     if (approve && ownerCan(user, 'ownerStaff', request.depotId)) {
       const person = await this.employees.findByIdInternal(request.employeeId);
-      const home = person && homeDepotOf(person);
-      both = !!home && (depotScopeIds(user) ?? []).includes(home);
+      both = !!person && isOwnersPerson(user, person);
     }
     const signed = await this.applyDecision(request, approve ? 'MANAGER_APPROVE' : 'MANAGER_REJECT', {
       actor: user.sub,
@@ -381,11 +384,11 @@ export class LeaveService {
 
   /**
    * The last word on leave spends the quota of the depot a person BELONGS to, and the request sits at
-   * the one they are working at. A franchise owner has it for their own people, not for somebody lent in
-   * (`getById` refuses those).
+   * the one they are working at. A franchise owner has it for their own people (`assertOwnersPerson`).
    */
   private async assertOwnPerson(user: AuthenticatedUser, request: LeaveRequest): Promise<void> {
-    if (user.role === Role.FRANCHISE_OWNER) await this.employees.getById(user, request.employeeId);
+    if (user.role !== Role.FRANCHISE_OWNER) return;
+    assertOwnersPerson(user, await this.employees.getById(user, request.employeeId));
   }
 
   private async get(id: string): Promise<LeaveRequest> {

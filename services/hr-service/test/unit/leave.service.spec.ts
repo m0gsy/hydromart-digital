@@ -44,6 +44,7 @@ const EMPLOYEE = {
   depotId: DEPOT_A,
   fullName: 'Budi',
   phone: '0811',
+  role: 'STAFF_DEPOT',
   authSubjectId: 'auth-emp',
   supervisorId: 'emp-boss',
   // Joined years ago, so every existing expectation here reads the full configured quota.
