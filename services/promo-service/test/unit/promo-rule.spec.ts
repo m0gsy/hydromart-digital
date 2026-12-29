@@ -479,6 +479,12 @@ describe('BUNDLE_GIFT', () => {
     ]);
   });
 
+  // "Once per order" is the free gallon of a new customer, not a gift of another product.
+  it('still counts every set for a new-customer rule', () => {
+    const r = gift({ buyQty: 1, getQty: 1, firstOrderOnly: true });
+    expect(evaluateGifts([r], [line({ quantity: 3 })], ctx({ firstOrder: true }))[0].quantity).toBe(3);
+  });
+
   it('gives nothing below buyQty, or when the line is out of the rule scope', () => {
     expect(evaluateGifts([gift()], [line({ quantity: 1 })], ctx())).toEqual([]);
     expect(evaluateGifts([gift({ productId: 'other' })], [line({ quantity: 5 })], ctx())).toEqual([]);

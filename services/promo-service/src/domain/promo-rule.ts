@@ -160,13 +160,14 @@ export function ruleMatchesLine(
 }
 
 /**
- * BUY_X_GET_Y free-unit count: floor(quantity / buyQty) * getQty. A new-customer rule is a
- * welcome gift, so it is given once however many are bought (owner decision 2026-12-29).
+ * Free-unit count: floor(quantity / buyQty) * getQty. A new-customer BUY_X_GET_Y is a welcome
+ * gift, so it is given once however many are bought (owner decision 2026-12-29).
  */
 function freeQtyFor(rule: PromoRuleCandidate, quantity: number): number {
   if (rule.buyQty === null || rule.getQty === null || rule.buyQty <= 0) return 0;
   const sets = Math.floor(quantity / rule.buyQty);
-  return (rule.firstOrderOnly ? Math.min(1, sets) : sets) * rule.getQty;
+  const once = rule.kind === 'BUY_X_GET_Y' && rule.firstOrderOnly;
+  return (once ? Math.min(1, sets) : sets) * rule.getQty;
 }
 
 /**
