@@ -846,7 +846,8 @@ here, never values. Webhooks are registered at Meta for the host `https://ai.hyd
   and opening hours filled in (see "Ordering over WhatsApp" above; pilot Jatiwaringin). Staging: `STAGING_WA2_ORDER_ENABLED`.
 - **Ads.** On while `AIWEB_ADS_ENABLED` is blank (owner, 29 December 2026: every agent runs); `false` turns it off. Nothing
   is sent to Meta: the person types an ad in by hand, and the LIVE mark still
-  needs the recorded legal opinion and the verified Meta business account on `/iklan/gerbang`.
+  needs, on `/iklan/gerbang`, the verified Meta business account and either a recorded legal opinion or the risk a
+  SUPER_ADMIN recorded as accepted.
 - **Further switches (all blank = off).** Production and staging pass these too, and each stays blank until the owner turns
   it on with `ENV_SET_BLOCK` + `env-set` + deploy: `AIWEB_SALES_SEQUENCES_ENABLED`, `AIWEB_SALES_BOOKING_ENABLED`,
   `AIWEB_QUOTES_ENABLED`, `AIWEB_QUOTE_WA_ENABLED`, `AIWEB_DOC_LINKS_MODE`, `AIWEB_INVOICES_ENABLED`,
