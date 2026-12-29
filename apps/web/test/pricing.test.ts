@@ -256,42 +256,25 @@ describe('voucherLinesFor (item 5 B)', () => {
   const item = (productId: string, quantity: number, lineTotal: number, categoryId?: string | null) =>
     ({ ...line('Galon 19L', quantity), productId, lineTotal, categoryId }) as CartLine;
 
-  it('uses the post-promo price where a promo touched the line, and the plain total elsewhere', () => {
-    const lines = voucherLinesFor({
-      items: [item('p1', 4, 40000, 'c1'), item('p2', 1, 5000)],
+  // One promo per order: the voucher is priced on the basket without the automatic promo, even
+  // when the cart it is given carries one.
+  it('ignores the automatic promo on the cart', () => {
+    const cart = {
+      items: [item('p1', 4, 80000, 'c1'), item('p2', 1, 20000)],
       promo: {
-        subtotal: 37000,
-        savings: 8000,
-        lines: [{ productId: 'p1', unitPriceAfter: 8000, freeQty: 1 }],
+        subtotal: 68000,
+        savings: 32000,
+        lines: [{ productId: 'p1', unitPriceAfter: 12000, freeQty: 1 }],
         shippingFeeOverride: null,
       },
-    });
-    expect(lines).toEqual([
-      { productId: 'p1', categoryId: 'c1', lineTotal: 32000, quantity: 4, unitPrice: 8000 },
-      { productId: 'p2', categoryId: null, lineTotal: 5000, quantity: 1, unitPrice: 20000 },
+    };
+    expect(voucherLinesFor(cart)).toEqual([
+      { productId: 'p1', categoryId: 'c1', lineTotal: 80000, quantity: 4, unitPrice: 20000 },
+      { productId: 'p2', categoryId: null, lineTotal: 20000, quantity: 1, unitPrice: 20000 },
     ]);
   });
 
-  it('keeps a BOGO line as one paid row: full cart quantity at unitPriceAfter, no zero-price row', () => {
-    // Mirrors order-service applyPromoQuote's paid row (full original.quantity, unitPrice = applied);
-    // its separate free row at 0 is filtered out by promo-service (price > 0) so it is not sent.
-    const lines = voucherLinesFor({
-      items: [item('p1', 2, 15000, 'c1')],
-      promo: {
-        subtotal: 7500,
-        savings: 7500,
-        lines: [{ productId: 'p1', unitPriceAfter: 7500, freeQty: 1 }],
-        shippingFeeOverride: null,
-      },
-    });
-    expect(lines).toEqual([
-      { productId: 'p1', categoryId: 'c1', lineTotal: 15000, quantity: 2, unitPrice: 7500 },
-    ]);
-    expect(lines.filter((l) => l.productId === 'p1')).toHaveLength(1);
-    expect(lines.every((l) => l.unitPrice > 0)).toBe(true);
-  });
-
-  it('is just the line totals when there is no promo', () => {
+  it('is just the line totals', () => {
     expect(voucherLinesFor({ items: [item('p1', 2, 40000, 'c1')] })).toEqual([
       { productId: 'p1', categoryId: 'c1', lineTotal: 40000, quantity: 2, unitPrice: 20000 },
     ]);

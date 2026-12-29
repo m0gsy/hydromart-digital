@@ -4495,7 +4495,7 @@ describe('OrderService', () => {
     ]);
   });
 
-  it('item 5 B: quotes AND redeems the voucher with the same post-promo lines, free BOGO row included at 0', async () => {
+  it('item 5 B: quotes AND redeems the voucher with the same lines, and no free BOGO row beside it', async () => {
     const p = catalog.seed({ id: randomUUID(), basePrice: 8000, categoryId: 'cat-air' });
     await cartService.setItem(customer, p.id, 4, false);
     promoAutoApply.quoteResult = {
@@ -4513,11 +4513,14 @@ describe('OrderService', () => {
     };
     promo.quoteDiscount = 3200;
 
-    await service.checkout(customer, { deliveryAddress: address, voucherCode: 'GALON10' });
+    await service.checkout(customer, {
+      deliveryAddress: address,
+      voucherCode: 'GALON10',
+      voucherReplacesPromos: true,
+    });
 
     const expected = [
       { productId: p.id, categoryId: 'cat-air', lineTotal: 32000, quantity: 4, unitPrice: 8000 },
-      { productId: p.id, categoryId: 'cat-air', lineTotal: 0, quantity: 1, unitPrice: 0 },
     ];
     expect(promo.quoteCalls[0].lines).toEqual(expected);
     expect(promo.redeemCalls[0].lines).toEqual(expected);
@@ -4525,7 +4528,7 @@ describe('OrderService', () => {
     expect(promo.redeemCalls[0].channel).not.toBe('COUNTER');
   });
 
-  it('item 5 B: a SPECIAL_PRICE-lowered, non-free line sends its post-promo unitPrice and quantity to quote and redeem', async () => {
+  it('item 5 B: a voucher order sends the normal unitPrice, not the SPECIAL_PRICE one, to quote and redeem', async () => {
     const p = catalog.seed({ id: randomUUID(), basePrice: 7500, categoryId: 'cat-air' });
     await cartService.setItem(customer, p.id, 4, false);
     promoAutoApply.quoteResult = {
@@ -4535,9 +4538,13 @@ describe('OrderService', () => {
     };
     promo.quoteDiscount = 2800;
 
-    await service.checkout(customer, { deliveryAddress: address, voucherCode: 'GALON10' });
+    await service.checkout(customer, {
+      deliveryAddress: address,
+      voucherCode: 'GALON10',
+      voucherReplacesPromos: true,
+    });
 
-    const expected = [{ productId: p.id, categoryId: 'cat-air', lineTotal: 28000, quantity: 4, unitPrice: 7000 }];
+    const expected = [{ productId: p.id, categoryId: 'cat-air', lineTotal: 30000, quantity: 4, unitPrice: 7500 }];
     expect(promo.quoteCalls[0].lines).toEqual(expected);
     expect(promo.redeemCalls[0].lines).toEqual(expected);
   });
@@ -4563,21 +4570,16 @@ describe('OrderService', () => {
       });
     });
 
-    it('never lets membership + voucher + order discount together eat past the goods', async () => {
+    it('never lets membership + order discount together eat past the goods', async () => {
       await addToCart(20000, 1); // subtotal 20000
-      membership.rate = 0.5; // 10000
-      promo.quoteDiscount = 5000;
-      promo.quoteDiscountType = 'FIXED';
+      membership.rate = 0.75; // 15000
       promoAutoApply.quoteResult = {
         ...noLines,
         orderDiscountRuleId: 'r-order',
         orderDiscountAmount: 10000,
       };
 
-      const order = await service.checkout(customer, {
-        deliveryAddress: address,
-        voucherCode: 'HEMAT',
-      });
+      const order = await service.checkout(customer, { deliveryAddress: address });
 
       expect(order.discount).toBe(20000); // capped at the goods, 25000 asked for
       expect(order.total).toBe(order.deliveryFee); // delivery is still paid
@@ -4828,21 +4830,14 @@ describe('OrderService', () => {
   });
 
   /*
-   * C-1 (promo-order-integration review #2): the Critical regression the first fix batch
-   * introduced while fixing the minimum-ORDER check (Fix 6). That batch moved the voucher
-   * `quote()` call onto `pricedSubtotal` (PRE-promo) but left `redeem()` on `subtotal`
-   * (POST-promo) — so a voucher was quoted against one number and redeemed against a
-   * different one. The owner's call: vouchers use the POST-promo subtotal everywhere
-   * (quote, quoteFor, redeem); `pricedSubtotal` stays scoped to the minimum-ORDER check
-   * alone. A PERCENTAGE voucher's own minSpend gate (promo-service, not modelled by this
-   * suite's FakePromo) would sit between the two subtotals in a live system — met against
-   * the correct POST-promo value, unmet against the stale PRE-promo one — so this asserts
-   * the exact subtotal every call actually carried, not just that checkout succeeded.
+   * C-1 (promo-order-integration review #2): a fix once moved the voucher `quote()` call onto
+   * another subtotal than `redeem()`, so a voucher was quoted against one number and redeemed
+   * against a different one. Since 2026-12-29 (one promo per order) both see the basket WITHOUT
+   * the automatic promo: this asserts the exact subtotal every call carried.
    */
-  it('C-1: quotes AND redeems a voucher on the POST-promo subtotal, never the pre-promo one', async () => {
-    const productId = await addToCart(10000, 10); // pre-promo (pricedSubtotal) = 100000
-    // A SPECIAL_PRICE-shaped match (freeQty: 0, no split row) cutting the subtotal to 80000
-    // — simpler than a BOGO for isolating "which subtotal did the voucher see".
+  it('C-1: quotes AND redeems a voucher on the same subtotal, the one without the automatic promo', async () => {
+    const productId = await addToCart(10000, 10); // 100000
+    // Without the voucher this rule would cut the subtotal to 80000.
     promoAutoApply.quoteResult = {
       lines: [
         {
@@ -4856,35 +4851,33 @@ describe('OrderService', () => {
       shippingAppliedRuleId: null,
       shippingFeeOverride: null,
     };
-    promo.quoteDiscount = 8000; // 10% of the POST-promo subtotal (80000), not the pre-promo one
+    promo.quoteDiscount = 10000; // 10% of 100000
     promo.quoteDiscountType = 'PERCENTAGE';
 
     const order = await service.checkout(customer, {
       deliveryAddress: address,
       voucherCode: 'HEMAT10',
+      voucherReplacesPromos: true,
     });
 
-    expect(order.subtotal).toBe(80000);
-    // The invariant: quote and redeem see the IDENTICAL subtotal, and it is the post-promo
-    // one — never `pricedSubtotal` (100000).
+    expect(order.subtotal).toBe(100000);
+    // The invariant: quote and redeem see the IDENTICAL subtotal.
     expect(promo.quoteCalls).toHaveLength(1);
-    expect(promo.quoteCalls[0].subtotal).toBe(80000);
+    expect(promo.quoteCalls[0].subtotal).toBe(100000);
     expect(promo.redeemCalls).toHaveLength(1);
-    expect(promo.redeemCalls[0].subtotal).toBe(80000);
-    // The discount landed on the order is computed on the POST-promo subtotal.
-    expect(order.discount).toBe(8000);
+    expect(promo.redeemCalls[0].subtotal).toBe(100000);
+    expect(order.discount).toBe(10000);
     // Per-galon delivery fee (10 galons @ homeDepot's Rp5000), not hardcoded here — the
     // point of this test is the voucher's subtotal, not the shipping math.
     expect(order.total).toBe(order.subtotal + order.deliveryFee - order.discount);
   });
 
   /*
-   * Item 5 fase C — the stacking policy, locked. An automatic promo, a membership tier and
-   * ONE voucher code all compose on a checkout (BR-015 forbids stacking vouchers, not a
-   * voucher with a promo or a tier). These pin the three ways that composition could
-   * silently over-discount.
+   * The stacking policy, locked. One promo per order (owner decision 2026-12-29, replacing the
+   * earlier "a voucher composes with a promo"): a voucher replaces the automatic promos. A
+   * membership tier still composes with either. These pin the ways that could over-discount.
    */
-  it('stacking: a value voucher larger than the post-promo subtotal is capped there, never eating the delivery fee', async () => {
+  it('stacking: a value voucher larger than the subtotal is capped there, never eating the delivery fee', async () => {
     const productId = await addToCart(10000, 1);
     promoAutoApply.quoteResult = {
       lines: [
@@ -4899,38 +4892,40 @@ describe('OrderService', () => {
       shippingAppliedRuleId: null,
       shippingFeeOverride: null,
     };
-    promo.quoteDiscount = 50000; // far above the 8000 post-promo subtotal
+    promo.quoteDiscount = 50000; // far above the 10000 subtotal
     promo.quoteDiscountType = 'FIXED';
 
     const order = await service.checkout(customer, {
       deliveryAddress: address,
       voucherCode: 'BESAR',
+      voucherReplacesPromos: true,
     });
 
-    expect(order.subtotal).toBe(8000);
-    expect(order.discount).toBe(8000); // capped at the subtotal
+    expect(order.subtotal).toBe(10000);
+    expect(order.discount).toBe(10000); // capped at the subtotal
     expect(order.total).toBe(order.deliveryFee); // goods free, delivery still paid
   });
 
-  it('stacking: a FREE_SHIPPING voucher is quoted on, and capped by, the promo-reduced shipping fee', async () => {
+  it('stacking: a FREE_SHIPPING voucher is quoted on, and capped by, the depot shipping fee, not the promo one', async () => {
     await addToCart(20000, 1); // 1 galon at depot-home (deliveryFee 5000)
     promoAutoApply.quoteResult = {
       lines: [],
       shippingAppliedRuleId: 'rule-shipping',
       shippingFeeOverride: 1000,
     };
-    promo.quoteDiscount = 5000; // promo-service would cap this against the fee it was shown
+    promo.quoteDiscount = 9000; // promo-service would cap this against the fee it was shown
     promo.quoteDiscountType = 'FREE_SHIPPING';
 
     const order = await service.checkout(customer, {
       deliveryAddress: address,
       voucherCode: 'ONGKIR',
+      voucherReplacesPromos: true,
     });
 
-    expect(promo.quoteCalls[0].shippingFee).toBe(1000); // the promo-reduced fee, not 5000
-    expect(promo.redeemCalls[0].shippingFee).toBe(1000);
-    expect(order.deliveryFee).toBe(1000);
-    expect(order.discount).toBe(1000); // never more than the shipping it waives
+    expect(promo.quoteCalls[0].shippingFee).toBe(5000); // the depot's fee, not the promo's 1000
+    expect(promo.redeemCalls[0].shippingFee).toBe(5000);
+    expect(order.deliveryFee).toBe(5000);
+    expect(order.discount).toBe(5000); // never more than the shipping it waives
     expect(order.total).toBe(order.subtotal);
   });
 
@@ -4952,7 +4947,7 @@ describe('OrderService', () => {
     promo.rejectQuote = true;
 
     await expect(
-      service.checkout(customer, { deliveryAddress: address, voucherCode: 'BASI' }),
+      service.checkout(customer, { deliveryAddress: address, voucherCode: 'BASI', voucherReplacesPromos: true }),
     ).rejects.toBeInstanceOf(VoucherRejectedError);
     expect(promoAutoApply.applyCalls).toHaveLength(0);
   });

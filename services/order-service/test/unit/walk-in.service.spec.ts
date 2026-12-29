@@ -2169,21 +2169,21 @@ describe('OrderService.walkInSale', () => {
     });
 
     /*
-     * Plan 2 minors: checkout() has a test that the voucher is quoted AND redeemed on the
-     * same POST-promo subtotal. The counter path reaches the same two promo calls through a
-     * different route (priceCounterBasket → counterDiscount → quoteFor, then walkInSale →
-     * redeem) and had no equivalent — and "quote and redeem disagree on the subtotal" is
-     * exactly the money bug an earlier fix batch introduced and then had to revert.
+     * Owner decision 2026-12-29: one promo per order. A voucher the buyer hands over replaces
+     * the automatic promos, and quoteFor and redeem price the same basket ("quote and redeem
+     * disagree on the subtotal" is the money bug an earlier fix batch introduced and reverted).
      */
-    it('quotes AND redeems a voucher on the POST-promo subtotal, never the pre-promo one', async () => {
+    it('a voucher replaces the automatic promos: quoted AND redeemed on the normal price', async () => {
       const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });
-      // 5 × 20000 = 100000 pre-promo; a special price of 16000 cuts it to 80000.
+      // Without the voucher this basket would sell at 16.000 each with 5 free.
       promoAutoApply.quoteResult = {
         lines: [
-          { productId: product.id, appliedRuleIds: ['special-1'], unitPriceAfter: 16000, freeQty: 0, lineTotal: 80000 },
+          { productId: product.id, appliedRuleIds: ['special-1', 'bogo-1'], unitPriceAfter: 16000, freeQty: 5, lineTotal: 80000 },
         ],
         shippingAppliedRuleId: null,
         shippingFeeOverride: null,
+        orderDiscountRuleId: 'od-1',
+        orderDiscountAmount: 3000,
       };
       promo.quoteDiscount = 8000;
 
@@ -2195,11 +2195,15 @@ describe('OrderService.walkInSale', () => {
         voucherCode: 'HEMAT10',
       });
 
-      expect(order.subtotal).toBe(80000);
+      expect(order).toMatchObject({ subtotal: 100000, discount: 8000, total: 92000 });
+      expect(order.items.map((i) => [i.unitPrice, i.quantity])).toEqual([[20000, 5]]);
+      expect(promoAutoApply.quoteCalls).toHaveLength(0);
       expect(promo.quoteForCalls).toHaveLength(1);
       expect(promo.redeemCalls).toHaveLength(1);
-      expect(promo.quoteForCalls[0].subtotal).toBe(80000);
+      expect(promo.quoteForCalls[0].subtotal).toBe(100000);
       expect(promo.redeemCalls[0].subtotal).toBe(promo.quoteForCalls[0].subtotal);
+      expect(promoAutoApply.applyCalls[0]).toMatchObject({ orderDiscountRuleId: null, orderDiscountAmount: 0 });
+      expect(promoAutoApply.applyCalls[0].lines[0]).toMatchObject({ appliedRuleIds: [], freeQty: 0 });
     });
 
     it('item 5 B: quoteFor and redeem both get the post-promo lines with their categories', async () => {
@@ -2221,32 +2225,6 @@ describe('OrderService.walkInSale', () => {
       expect(promo.redeemCalls[0].lines).toEqual(expected);
       expect(promo.redeemCalls[0].channel).toBe('COUNTER');
       expect(promo.redeemCalls[0].channel).not.toBe('APP');
-    });
-
-    it('item 5 B: a special-price-lowered, non-free line sends its post-promo unitPrice and quantity to quoteFor and redeem', async () => {
-      const product = catalog.seed({ id: randomUUID(), basePrice: 7500, categoryId: 'cat-air' });
-      promoAutoApply.quoteResult = {
-        lines: [
-          { productId: product.id, appliedRuleIds: ['special-1'], unitPriceAfter: 7000, freeQty: 0, lineTotal: 28000 },
-        ],
-        shippingAppliedRuleId: null,
-        shippingFeeOverride: null,
-      };
-      promo.quoteDiscount = 2800;
-
-      await service.walkInSale(operator, {
-        depotId: DEPOT,
-        lines: [{ productId: product.id, quantity: 4 }],
-        customerId: randomUUID(),
-        customerPhone: '0812',
-        voucherCode: 'GALON10',
-      });
-
-      const expected = [
-        { productId: product.id, categoryId: 'cat-air', lineTotal: 28000, quantity: 4, unitPrice: 7000 },
-      ];
-      expect(promo.quoteForCalls[0].lines).toEqual(expected);
-      expect(promo.redeemCalls[0].lines).toEqual(expected);
     });
 
     it('item 5 #11: an order discount applies at the till, even to a walk-in with no account', async () => {

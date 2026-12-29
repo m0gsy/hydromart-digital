@@ -1444,7 +1444,7 @@ export const hq = {
     empty: 'Belum ada aturan promo. Buat yang pertama.',
     editorNew: 'Aturan promo baru',
     priceNote:
-      'Kalau depot punya harga dinamis, pelanggan bayar yang termurah — tidak digabung.',
+      'Satu pesanan hanya kena satu promo: harga promo, gratis produk yang sama, atau voucher. Kalau depot punya harga dinamis, pelanggan bayar yang termurah.',
     editorEdit: 'Edit aturan promo',
     save: 'Simpan',
     create: 'Buat',
@@ -1479,7 +1479,8 @@ export const hq = {
       giftProductHint: 'Harus produk yang berbeda dari yang dibeli. Kalau stok hadiah habis, hadiah dilewati dan pesanan tetap jalan.',
       pickGiftProduct: 'Pilih produk hadiah',
       firstOrderOnly: 'Hanya pelanggan baru',
-      firstOrderOnlyHint: 'Berlaku untuk pelanggan yang belum punya pesanan aktif atau selesai.',
+      firstOrderOnlyHint:
+        'Berlaku untuk pelanggan yang belum punya pesanan aktif atau selesai. Beli X dapat Y diberikan sekali per pesanan, tidak berlipat.',
       depotId: 'Depot',
       depotIdHint: 'Kosongkan untuk berlaku network-wide (semua depot).',
       productId: 'Produk',
