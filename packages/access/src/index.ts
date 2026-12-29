@@ -814,7 +814,8 @@ export const CAPABILITIES = {
    * ownerMoney: refunds, courier pay, any expense claim, their own variances and the bar under which
    *   one passes by itself, reopening a day or month, fixed costs.
    * ownerPrice: any price, effective at once.
-   * ownerDepot: end a quality hold (a recorded PASS retest is still required).
+   * ownerDepot: close the depot and open it again, its own products, banners and rewards, and end a
+   *   quality hold (a recorded PASS retest is still required).
    * ownerStaff: the people of the depot, as the HR desk runs them elsewhere: their records, logins
    *   (depot staff and heads of depot only, see OWNER_GRANTABLE_ROLES), attendance, shifts, holidays,
    *   leave to the last stage, bonuses, deductions, and signing a payslip the owner generated.

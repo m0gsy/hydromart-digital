@@ -372,7 +372,7 @@ export const hq = {
       fraudReview: 'Review fraud flags',
       ownerMoney: 'Franchise owner: decide their own depot’s money',
       ownerPrice: 'Franchise owner: set their own depot’s prices',
-      ownerDepot: 'Franchise owner: end a quality hold at their own depot',
+      ownerDepot: 'Franchise owner: close or reopen their own depot, its products, banners and rewards, and end its quality hold',
       ownerStaff: 'Franchise owner: run the staff of their own depot',
       refundIssue: 'Raise a refund',
       refundQueue: 'Decide a refund',

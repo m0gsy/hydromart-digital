@@ -375,7 +375,7 @@ export const hq = {
       fraudReview: 'Tinjau tanda kecurangan',
       ownerMoney: 'Pemilik waralaba: putuskan uang depot sendiri',
       ownerPrice: 'Pemilik waralaba: tetapkan harga depot sendiri',
-      ownerDepot: 'Pemilik waralaba: akhiri quality hold depot sendiri',
+      ownerDepot: 'Pemilik waralaba: tutup dan buka depot sendiri, produk, banner, dan hadiahnya, serta akhiri quality hold',
       ownerStaff: 'Pemilik waralaba: atur karyawan depot sendiri',
       refundIssue: 'Ajukan refund',
       refundQueue: 'Putuskan refund',

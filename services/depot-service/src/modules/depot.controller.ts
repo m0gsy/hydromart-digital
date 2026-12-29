@@ -31,6 +31,7 @@ import {
   CurrentUser,
   depotScopeIds,
   InternalAuthGuard,
+  OwnerCan,
   Public,
   recordAuditEvent,
   Role,
@@ -80,6 +81,9 @@ import {
   PagedDepotResponseDto,
   PagedPublicDepotResponseDto,
 } from './dto/responses.generated.dto';
+
+/** The caller when they are a franchise owner: head office closes and opens a depot on other terms. */
+const asOwner = (user: AuthenticatedUser) => (user.role === Role.FRANCHISE_OWNER ? user.sub : undefined);
 
 /** A depot's owners as the audit trail records them. */
 function shares(depot: DepotRecord): DepotOwnerShare[] {
@@ -606,16 +610,19 @@ export class DepotController {
   @ApiOkResponse({ type: DepotResponseDto })
   @ApiBearerAuth()
   @Can('depotLifecycle')
+  @OwnerCan('ownerDepot')
   @Delete(':depotId')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Deactivate a depot (soft delete, head office)' })
+  @ApiOperation({ summary: 'Deactivate a depot (soft delete: head office, or its franchise owner)' })
   async remove(
     @Param('depotId', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
     @Query('force') force?: string,
   ): Promise<DepotRecord> {
-    const forced = force === 'true';
-    const removed = await this.depots.deactivate(id, { force: forced });
+    const owner = asOwner(user);
+    // Past work still in flight (customers' orders among it) only head office closes a depot.
+    const forced = force === 'true' && !owner;
+    const removed = await this.depots.deactivate(id, { force: forced, owner });
     await this.audit('depot.deactivate', user, removed.code, { depotId: id, force: forced });
     return removed;
   }
@@ -626,14 +633,15 @@ export class DepotController {
   @ApiOkResponse({ type: DepotResponseDto })
   @ApiBearerAuth()
   @Can('depotLifecycle')
+  @OwnerCan('ownerDepot')
   @Post(':depotId/reactivate')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reactivate a depot (head office)' })
+  @ApiOperation({ summary: 'Reactivate a depot (head office, or its franchise owner when an owner closed it)' })
   async reactivate(
     @Param('depotId', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<DepotRecord> {
-    const back = await this.depots.reactivate(id);
+    const back = await this.depots.reactivate(id, { owner: asOwner(user) });
     await this.audit('depot.reactivate', user, back.code, { depotId: id });
     return back;
   }

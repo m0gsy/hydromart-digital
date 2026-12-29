@@ -1771,6 +1771,8 @@ export interface DepotAdmin extends Depot, DepotPaymentInfo {
   deliveryFee: number;
   minOrderAmount: number | null;
   active: boolean;
+  /** The franchise owner who closed it; null on a closed depot = head office did. */
+  closedBy?: string | null;
   // Franchise owner account id (null for company-owned depots) — drives the payout card.
   ownerId?: string | null;
   /** Every owner of a franchise depot and their revenue share (empty for a company depot). */

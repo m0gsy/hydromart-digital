@@ -260,7 +260,7 @@ export const dashC = {
       fraudReview: 'Review fraud flags',
       ownerMoney: 'Decide your own depot’s money',
       ownerPrice: 'Set your own depot’s prices',
-      ownerDepot: 'End a quality hold at your own depot',
+      ownerDepot: 'Close or reopen your own depot, its products, banners and rewards, and end its quality hold',
       ownerStaff: 'Run your own depot’s staff',
       refundIssue: 'Raise a refund',
       refundQueue: 'Decide the refund queue',

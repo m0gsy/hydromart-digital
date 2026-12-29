@@ -7,6 +7,7 @@ import { Bank, Buildings, Clock, Lock, Money as MoneyIcon, QrCode } from '@phosp
 import { RemoteImage } from '@/components/remote-image';
 import { DepotHoursEditor } from '@/components/dashboard/depot-hours-editor';
 import { DepotDetail } from '@/components/dashboard/depot-detail';
+import { useConfirm } from '@/components/confirm';
 import { OwnersEditor } from '@/components/hq/owners-editor';
 import { RequireAuth } from '@/components/require-auth';
 import { Badge, Button, Card, CenterState, ErrorState, Field, Input, Money, Skeleton } from '@/components/ui';
@@ -29,7 +30,7 @@ import { endpoints } from '@/lib/endpoints';
 import { mediaUrl } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 import { useT } from '@/lib/locale-context';
-import { canManageDepotLifecycle, canManageDepots, canReadDepotRecords } from '@/lib/roles';
+import { canManageDepotLifecycle, canManageDepots, canReadDepotRecords, canSwitchDepot } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import type { DepotAdmin } from '@/lib/types';
 import { fetchAllDepots } from '@/lib/all-depots';
@@ -352,7 +353,7 @@ function DepotCard({
   onDetail,
   onChanged,
   canWrite,
-  canLifecycle,
+  role,
 }: {
   depot: DepotAdmin;
   onEdit: () => void;
@@ -362,8 +363,8 @@ function DepotCard({
   /** False for a read-only caller (the depot operator): the record is visible, the
    *  edit / hours / deactivate controls are not. */
   canWrite: boolean;
-  /** Deactivate / reactivate: head office only, a narrower power than editing. */
-  canLifecycle: boolean;
+  /** Whose screen this is: closing and reopening is narrower than editing (`canSwitchDepot`). */
+  role: string | null | undefined;
 }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
@@ -371,10 +372,22 @@ function DepotCard({
   // P3-4: closing re-routes every subscriber of this depot, reopening pulls them back; both
   // are said before the second press.
   const reroute = useRerouteGate();
+  const { confirm } = useConfirm();
+  const maySwitch = canSwitchDepot(role, depot);
 
   async function toggleActive() {
-    setBusy(true);
     setError(null);
+    // The reroute warning, once on screen, is the question; this one is for the first press.
+    if (depot.active && !reroute.impact) {
+      const sure = await confirm({
+        title: t('dashboard.depots.closeTitle', { depot: depot.name }),
+        message: t('dashboard.depots.closeBody'),
+        confirmLabel: t('dashboard.depots.deactivate'),
+        tone: 'danger',
+      });
+      if (!sure) return;
+    }
+    setBusy(true);
     try {
       // Closing pushes the depot's subscribers to neighbours; reopening pulls them back.
       const change = depot.active ? { depotId: depot.id, active: false } : reopenChange(depot);
@@ -422,6 +435,9 @@ function DepotCard({
         </p>
       )}
       {reroute.impact && <RerouteWarning impact={reroute.impact} />}
+      {!depot.active && !maySwitch && role === 'FRANCHISE_OWNER' && (
+        <p className="text-sm text-muted">{t('dashboard.depots.closedByHq')}</p>
+      )}
       <div className="flex flex-wrap justify-end gap-2 border-t border-app pt-2">
         <Button variant="ghost" onClick={onDetail} disabled={busy}>
           {t('dashboard.depots.detail')}
@@ -437,7 +453,7 @@ function DepotCard({
             </Button>
           </>
         )}
-        {canLifecycle && (
+        {maySwitch && (
           <Button variant={depot.active ? 'danger' : 'primary'} onClick={toggleActive} loading={busy}>
             {depot.active ? t('dashboard.depots.deactivate') : t('dashboard.depots.reactivate')}
           </Button>
@@ -548,7 +564,7 @@ function DepotsBody() {
               onDetail={() => setDetail(d)}
               onChanged={list.reload}
               canWrite={canWrite}
-              canLifecycle={canLifecycle}
+              role={customer?.role}
             />
           ))}
         </div>

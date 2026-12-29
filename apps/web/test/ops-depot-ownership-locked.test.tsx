@@ -63,6 +63,7 @@ vi.mock('next/navigation', () => ({
 
 const depot = DEPOT;
 
+import { ConfirmProvider } from '@/components/confirm';
 import { LocaleProvider } from '@/lib/locale-context';
 import DepotsPage from '@/app/dashboard/depots/page';
 
@@ -74,7 +75,9 @@ afterEach(() => {
 async function openEditor() {
   render(
     <LocaleProvider>
-      <DepotsPage />
+      <ConfirmProvider>
+        <DepotsPage />
+      </ConfirmProvider>
     </LocaleProvider>,
   );
   await userEvent.click(await screen.findByRole('button', { name: /^(Ubah|Edit)$/ }));

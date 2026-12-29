@@ -265,7 +265,7 @@ export const dashC = {
       fraudReview: 'Tinjau indikasi fraud',
       ownerMoney: 'Putuskan uang depot sendiri',
       ownerPrice: 'Tetapkan harga depot sendiri',
-      ownerDepot: 'Akhiri quality hold depot sendiri',
+      ownerDepot: 'Tutup dan buka depot sendiri, produk, banner, dan hadiahnya, serta akhiri quality hold',
       ownerStaff: 'Atur karyawan depot sendiri',
       refundIssue: 'Ajukan refund',
       refundQueue: 'Putuskan antrean refund',

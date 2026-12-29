@@ -158,6 +158,11 @@ export const canManageDepots = (role: string | null | undefined) => can('depotAd
 // the one you run. The server holds the same line: POST /depots and DELETE /depots/:id.
 export const canManageDepotLifecycle = (role: string | null | undefined) =>
   can('depotLifecycle', role);
+/** Close or reopen THIS depot: head office any, a franchise owner their own unless head office closed it. */
+export const canSwitchDepot = (
+  role: string | null | undefined,
+  depot: { active: boolean; closedBy?: string | null },
+) => can('depotLifecycle', role) || (ownerCan('ownerDepot', role) && (depot.active || !!depot.closedBy));
 // READ vs WRITE, kept apart on purpose: the operator shell carries a "Depot" tab, and the
 // screen behind it was gated on depotAdmin — create, edit, deactivate. Widening THAT to
 // reach the tab would have handed a depot operator the power to deactivate any depot in the

@@ -15,6 +15,7 @@ import {
 import { parseHolidays, parseOperatingHours } from '../../domain/depot-schedule';
 import { OwnershipType } from '../../domain/inventory';
 import {
+  DepotClosedByHeadOfficeError,
   DepotDeactivationBlockedError,
   DepotNotFoundError,
   DuplicateDepotCodeError,
@@ -384,22 +385,29 @@ export class DepotService {
   /**
    * Soft delete. Refuses while work is still in flight against the depot (DEP-10), unless
    * `force` says it is deliberate: a depot that is closing cannot wait for every PO.
+   *
+   * `owner` is a franchise owner closing their own depot (owner, 2026-12-29). A depot already closed is left
+   * as it is: their press must not turn head office's closing into one they may undo.
    */
-  async deactivate(id: string, opts: { force?: boolean } = {}): Promise<DepotRecord> {
-    await this.get(id, false);
+  async deactivate(id: string, opts: { force?: boolean; owner?: string } = {}): Promise<DepotRecord> {
+    const current = await this.get(id, false);
+    if (opts.owner && !current.active) return current;
     if (!opts.force) await this.assertNoBlockers(id);
-    return this.depots.update(id, { active: false });
+    return this.depots.update(id, { active: false, closedBy: opts.owner ?? null });
   }
 
   /**
    * Head office reopening a depot it closed (`depotLifecycle`, like closing it). A depot
    * already open is left untouched: a second click must not move its version under an edit
    * someone else has open (CA-2-53 would then refuse their save).
+   *
+   * A franchise owner opens again what an owner closed, never what head office closed.
    */
-  async reactivate(id: string): Promise<DepotRecord> {
+  async reactivate(id: string, opts: { owner?: string } = {}): Promise<DepotRecord> {
     const current = await this.get(id, false);
     if (current.active) return current;
-    return this.depots.update(id, { active: true });
+    if (opts.owner && !current.closedBy) throw new DepotClosedByHeadOfficeError();
+    return this.depots.update(id, { active: true, closedBy: null });
   }
 
   /** DEP-10: no closing a depot while work is still in flight against it. */

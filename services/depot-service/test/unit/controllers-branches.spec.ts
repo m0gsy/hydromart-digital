@@ -1645,7 +1645,14 @@ describe('DepotController', () => {
     expect(svc.deactivate).toHaveBeenLastCalledWith(ID, { force: false });
     svc.reactivate.mockResolvedValueOnce({ id: ID, code: 'D1', active: true });
     await expect(c.reactivate(ID, user)).resolves.toMatchObject({ active: true });
-    expect(svc.reactivate).toHaveBeenCalledWith(ID);
+    expect(svc.reactivate).toHaveBeenCalledWith(ID, {});
+    // A franchise owner closes and opens in their own name, and never past work still in flight.
+    const owner = { ...user, sub: 'own-1', role: 'FRANCHISE_OWNER' } as never;
+    await c.remove(ID, owner, 'true');
+    expect(svc.deactivate).toHaveBeenLastCalledWith(ID, { force: false, owner: 'own-1' });
+    svc.reactivate.mockResolvedValueOnce({ id: ID, code: 'D1', active: true });
+    await c.reactivate(ID, owner);
+    expect(svc.reactivate).toHaveBeenLastCalledWith(ID, { owner: 'own-1' });
   });
 
   /*
