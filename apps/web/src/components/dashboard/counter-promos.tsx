@@ -115,6 +115,12 @@ export function counterPromoNudge(
   return t('opsFix.walkIn.nudgeAddMore', { n: need, name, promo: r.name });
 }
 
+/** One promo per order: a lower price and free units never join on one sale. */
+const LOWERS_PRICE = new Set<PromoRule['kind']>(['SPECIAL_PRICE', 'PERCENTAGE_OFF']);
+const cannotJoin = (a: PromoRule, b: PromoRule) =>
+  (LOWERS_PRICE.has(a.kind) && b.kind === 'BUY_X_GET_Y') ||
+  (a.kind === 'BUY_X_GET_Y' && LOWERS_PRICE.has(b.kind));
+
 export function CounterPromoStrip({
   rules,
   productName,
@@ -125,6 +131,7 @@ export function CounterPromoStrip({
   productName: (id: string) => string | undefined;
   /** Rules the server applied to THIS basket (fresh quote only). */
   appliedIds?: ReadonlySet<string>;
+  /** Left out while a voucher is on the sale: it replaces every promo, so none is suggested. */
   basket?: NudgeBasket;
 }) {
   const { t } = useT();
@@ -138,7 +145,9 @@ export function CounterPromoStrip({
       <ul className="space-y-1.5">
         {rules.map((r) => {
           const applied = appliedIds.has(r.id);
-          const nudge = !applied && basket ? counterPromoNudge(r, basket, t, productName) : null;
+          const blocked = rules.some((o) => appliedIds.has(o.id) && cannotJoin(o, r));
+          const nudge =
+            !applied && !blocked && basket ? counterPromoNudge(r, basket, t, productName) : null;
           return (
             <li key={r.id} className="text-sm">
               <span className="font-semibold">{r.name}</span>

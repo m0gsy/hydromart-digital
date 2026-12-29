@@ -40,6 +40,7 @@ import {
   PinRequiredError,
   ProductUnavailableError,
   ResellerVoucherNotAllowedError,
+  VoucherWithPromoError,
   AnonymousVoucherNotAllowedError,
   CounterBuyerUnresolvedError,
   ShippingVoucherAtCounterError,
@@ -235,6 +236,13 @@ export interface CounterBasketQuote {
  */
 export const COUNTER_PICKUP_ADDRESS = 'Ambil langsung di depot';
 
+/** The quote of an order that takes no automatic promo, because its voucher is the promo. */
+const NO_PROMO: AutoApplyQuoteResult = {
+  lines: [],
+  shippingAppliedRuleId: null,
+  shippingFeeOverride: null,
+};
+
 /** The timeline note a handover writes; `handedOverBy` recognises a retry of it by this. */
 const HANDOVER_NOTE = 'Diserahkan di depot';
 
@@ -285,6 +293,11 @@ export interface CheckoutInput {
   pickup?: PickupInput;
   /** Optional voucher code to apply (validated against the promo-service). */
   voucherCode?: string | null;
+  /**
+   * The app priced this basket the way the voucher is billed: alone, without the automatic
+   * promos. Absent = an app build from before that rule, see `VoucherWithPromoError`.
+   */
+  voucherReplacesPromos?: boolean;
   /** Optional customer-preferred delivery time-window (free-form label, not slot-checked). */
   deliveryWindow?: string | null;
   /**
@@ -331,6 +344,8 @@ export interface PricedBasket {
     audit: { promoRuleId: string; productId: string; value: number }[];
   };
   autoPromoQuote: AutoApplyQuoteResult;
+  /** An automatic promo changed what this basket costs or carries, so no voucher may join it. */
+  promoApplied: boolean;
   /** Per-galon fee times galons, without any express surcharge. */
   shippingFee: number;
   catalogFallback: 'DEPOT_UNREACHABLE' | 'NO_DEPOT' | null;
@@ -865,8 +880,16 @@ export class OrderService {
     // The agen price is read from the caller's token, and fails open: a customer-service
     // outage prices at retail and the order says so (A5), rather than stopping anyone
     // ordering water.
-    const basket = await this.priceBasket(customerId, depot, lines, pickup !== null, () =>
-      this.resellerDiscount.get(authorization),
+    //
+    // One promo per order: with a voucher the automatic promos stand aside. Only for an app that
+    // showed that price; an older one is refused below if a promo touched the basket.
+    const basket = await this.priceBasket(
+      customerId,
+      depot,
+      lines,
+      pickup !== null,
+      () => this.resellerDiscount.get(authorization),
+      { withoutPromos: !!input.voucherCode?.trim() && input.voucherReplacesPromos === true },
     );
 
     // "Antar sekarang" is a paid speed upgrade the depot configures. The checkout screen
@@ -938,6 +961,8 @@ export class OrderService {
     lines: { productId: string; quantity: number }[],
     pickup: boolean,
     readReseller: () => Promise<ResellerLookup>,
+    /** The order carries a voucher, which replaces the automatic promos: none is asked for. */
+    opts: { withoutPromos?: boolean } = {},
   ): Promise<PricedBasket> {
     // HD-14: a depot on a quality hold takes no new order. The flag is read with the depot just
     // now, so there is no cache to outlive a hold.
@@ -963,17 +988,18 @@ export class OrderService {
     // Item 5 fase 1: auto-apply promo rules (SPECIAL_PRICE/BUY_X_GET_Y), computed BEFORE
     // membership/voucher discounting — see Plan 2's Global Constraints for the stacking
     // decision. Fails open by construction (the port never throws).
-    const firstOrder = await this.isFirstOrder(customerId);
-    const autoPromoQuote = await this.promoAutoApply.quote(
-      depot.id,
-      'APP',
-      // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
-      // it is judged from the normal price and must beat `currentPrice` to count.
-      pricedItems.map((i, idx) =>
-        promoQuoteLine(i, normalUnitPrices[idx], categoryIdByProductId.get(i.productId) ?? null, tieredProductIds.has(i.productId)),
-      ),
-      firstOrder,
-    );
+    const autoPromoQuote = opts.withoutPromos
+      ? NO_PROMO
+      : await this.promoAutoApply.quote(
+          depot.id,
+          'APP',
+          // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
+          // it is judged from the normal price and must beat `currentPrice` to count.
+          pricedItems.map((i, idx) =>
+            promoQuoteLine(i, normalUnitPrices[idx], categoryIdByProductId.get(i.productId) ?? null, tieredProductIds.has(i.productId)),
+          ),
+          await this.isFirstOrder(customerId),
+        );
     const { items, subtotal, appliedLines } = applyPromoQuote(
       pricedItems,
       autoPromoQuote,
@@ -1020,6 +1046,13 @@ export class OrderService {
       promoOrderDiscount,
       promoGifts,
       autoPromoQuote,
+      // What the promos really changed on this bill, not what they offered: an ongkir promo above
+      // the depot's own fee (or on a pick-up) gave nothing.
+      promoApplied:
+        appliedLines.some((l) => l.appliedRuleIds.length > 0 || l.freeQty > 0) ||
+        (!pickup && perGalonFee < depot.deliveryFee) ||
+        promoOrderDiscount > 0 ||
+        promoGifts.items.length > 0,
       shippingFee,
       catalogFallback,
       // A5: `unavailable` is the half that used to be thrown away. The price still falls back
@@ -1032,7 +1065,8 @@ export class OrderService {
   /**
    * Checkout's second pricing step: the customer's own discount on a priced basket — the
    * agen price, or the member rate plus a voucher — then the total and its PPN. Throws
-   * `ResellerVoucherNotAllowedError`, `FreeShippingNotForPickupError` and whatever the
+   * `ResellerVoucherNotAllowedError`, `VoucherWithPromoError` (a voucher on a basket an
+   * automatic promo already changed), `FreeShippingNotForPickupError` and whatever the
    * voucher quote throws.
    *
    * `readMembershipRate` is how the caller learns the member rate; it is started before
@@ -1086,6 +1120,7 @@ export class OrderService {
         ),
       );
     } else {
+      if (voucherCode && basket.promoApplied) throw new VoucherWithPromoError();
       // FR-032: the customer's membership tier gives an always-on discount on the
       // subtotal. Scoped to the fulfilling depot — it is the one absorbing the discount, and
       // it sets both the points needed for a tier and what that tier is worth there.
@@ -3758,16 +3793,21 @@ export class OrderService {
     // A buyer over the cashier's daily ceiling is still served — just without the promo that
     // is only for new customers. Quote and sale both pass through here, so they cannot differ.
     const firstOrder = isNewBuyer && !firstOrderCapped;
-    const autoPromoQuote = await this.promoAutoApply.quote(
-      depotId,
-      'COUNTER',
-      // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
-      // it is judged from the normal price and must beat `currentPrice` to count.
-      pricedItems.map((i, idx) =>
-        promoQuoteLine(i, normalUnitPrices[idx], categoryIdByProductId.get(i.productId) ?? null, tieredProductIds.has(i.productId)),
-      ),
-      firstOrder,
-    );
+    // One promo per order: a voucher the buyer hands over replaces the automatic promos. The till
+    // shows this very quote, so it needs no flag from the client the way checkout does.
+    const voucherCode = voucherCodeInput?.trim().toUpperCase() || null;
+    const autoPromoQuote = voucherCode
+      ? NO_PROMO
+      : await this.promoAutoApply.quote(
+          depotId,
+          'COUNTER',
+          // The promo competes against the depot's dynamic price (cheapest wins, never stacked):
+          // it is judged from the normal price and must beat `currentPrice` to count.
+          pricedItems.map((i, idx) =>
+            promoQuoteLine(i, normalUnitPrices[idx], categoryIdByProductId.get(i.productId) ?? null, tieredProductIds.has(i.productId)),
+          ),
+          firstOrder,
+        );
     const { items, subtotal, appliedLines } = applyPromoQuote(
       pricedItems,
       autoPromoQuote,
@@ -3806,7 +3846,6 @@ export class OrderService {
       shippingSaved = money((depot.deliveryFee - perGalonFee) * galonQuantity(items));
     }
 
-    const voucherCode = voucherCodeInput?.trim().toUpperCase() || null;
     const { discount: personalDiscount, shippingDiscount, agen } = await this.counterDiscount(
       customerId,
       depotId,

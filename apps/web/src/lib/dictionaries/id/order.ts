@@ -73,6 +73,7 @@ export const order = {
     apply: 'Terapkan',
     voucherApplied: 'Voucher {code} — hemat',
     voucherInvalid: 'Voucher itu tidak bisa dipakai.',
+    voucherReplacesPromos: 'Voucher dipakai, jadi promo lain tidak ikut di pesanan ini.',
     orderSummary: 'Ringkasan pesanan',
     subtotal: 'Subtotal',
     memberDiscount: 'Diskon member ({pct}%)',

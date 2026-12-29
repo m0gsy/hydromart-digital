@@ -85,7 +85,7 @@ describe('CounterPromoStrip', () => {
       <CounterPromoStrip
         rules={[
           rule({ id: 'a', name: 'Beli 2 Gratis 1' }),
-          rule({ id: 'b', name: 'Harga Grosir', kind: 'SPECIAL_PRICE', minQty: 3 }),
+          rule({ id: 'b', name: 'Beli 3 Gratis 2', buyQty: 3, getQty: 2 }),
         ]}
         productName={name}
         appliedIds={new Set(['a'])}
@@ -93,6 +93,26 @@ describe('CounterPromoStrip', () => {
       />,
     );
     expect(screen.getByText('✓ Berlaku')).toBeTruthy();
-    expect(screen.getByText('Tambah 1 Air Galon 19L lagi → Harga Grosir')).toBeTruthy();
+    expect(screen.getByText('Tambah 1 Air Galon 19L lagi → Beli 3 Gratis 2')).toBeTruthy();
+  });
+
+  // One promo per order: a lower price and free units never join, and which of the two wins at the
+  // bigger quantity is the server's sum, so the cashier must not promise the other one.
+  it.each([
+    ['free units while a promo price is on the basket', 'price'],
+    ['a promo price while free units are on the basket', 'free'],
+  ])('does not nudge towards %s', (_, applied) => {
+    render(
+      <CounterPromoStrip
+        rules={[
+          rule({ id: 'price', name: 'Harga Jumat', kind: 'SPECIAL_PRICE', minQty: applied === 'price' ? 1 : 3 }),
+          rule({ id: 'free', name: 'Beli 3 Gratis 1', buyQty: applied === 'free' ? 2 : 3 }),
+        ]}
+        productName={name}
+        appliedIds={new Set([applied])}
+        basket={basket(2)}
+      />,
+    );
+    expect(screen.queryByText(/^Tambah/)).toBeNull();
   });
 });

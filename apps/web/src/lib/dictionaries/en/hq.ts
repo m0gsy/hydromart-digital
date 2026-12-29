@@ -1438,7 +1438,7 @@ export const hq = {
     empty: 'No promo rules yet. Create the first one.',
     editorNew: 'New promo rule',
     priceNote:
-      'If the depot has a dynamic price, the customer pays whichever is cheaper — the two are never combined.',
+      'One promo per order: a promo price, free units of the same product, or a voucher. If the depot has a dynamic price, the customer pays whichever is cheaper.',
     editorEdit: 'Edit promo rule',
     save: 'Save',
     create: 'Create',
@@ -1473,7 +1473,8 @@ export const hq = {
       giftProductHint: 'Must be a different product from the one bought. If the gift is out of stock it is skipped and the order still goes through.',
       pickGiftProduct: 'Pick the gift product',
       firstOrderOnly: 'New customers only',
-      firstOrderOnlyHint: 'For customers with no active or completed order yet.',
+      firstOrderOnlyHint:
+        'For customers with no active or completed order yet. Buy X get Y is given once per order, never in multiples.',
       depotId: 'Depot',
       depotIdHint: 'Leave blank for network-wide (all depots).',
       productId: 'Product',

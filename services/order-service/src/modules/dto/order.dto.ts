@@ -157,6 +157,16 @@ export class CheckoutDto {
   voucherCode?: string;
 
   @ApiPropertyOptional({
+    example: true,
+    description:
+      'The client priced this basket with the voucher ALONE, without the automatic promos (one promo per order). ' +
+      'Without it, a voucher on a basket an automatic promo touches is refused as ORDER_VOUCHER_WITH_PROMO.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  voucherReplacesPromos?: boolean;
+
+  @ApiPropertyOptional({
     example: '2026-07-20 09:00-12:00',
     description:
       'Optional customer-preferred delivery time-window (free-form label, not slot-checked).',

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /*
- * Item 5 — checkout applies the automatic promos, so this screen has to price vouchers and
- * delivery on the same basis the server does: the voucher on the POST-promo goods, the
- * minimum-order test on the PRE-promo subtotal, and ongkir at the promo's per-galon fee on
- * every galon including the free ones.
+ * Item 5 — checkout applies the automatic promos, so this screen has to price delivery on the
+ * same basis the server does: ongkir at the promo's per-galon fee on every galon including the
+ * free ones. One promo per order (owner decision 2026-12-29): a voucher replaces those promos,
+ * so it is quoted on the basket WITHOUT them and the screen drops them while it is applied.
  */
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -108,26 +108,106 @@ beforeEach(() => {
 });
 afterEach(() => vi.clearAllMocks());
 
-describe('checkout prices on the post-promo basket (item 5)', () => {
-  it('quotes the voucher on the post-promo subtotal and the promo delivery fee for paid + free galons', async () => {
-    const user = userEvent.setup();
-    render(
-      <LocaleProvider>
-        <ToastProvider>
-          <CheckoutPage />
-        </ToastProvider>
-      </LocaleProvider>,
-    );
-    await screen.findAllByText(/Depot Satu/);
-    await user.click(screen.getAllByText(/^Voucher$/)[0]!);
-    await user.type(screen.getByLabelText(/kode voucher/i), 'HEMAT');
-    await user.click(screen.getByRole('button', { name: /Terapkan/i }));
-    await waitFor(() => expect(quoteCalls().length).toBe(1));
+const draw = async () => {
+  render(
+    <LocaleProvider>
+      <ToastProvider>
+        <CheckoutPage />
+      </ToastProvider>
+    </LocaleProvider>,
+  );
+  await screen.findAllByText(/Depot Satu/);
+};
+const applyVoucher = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getAllByText(/^Voucher$/)[0]!);
+  await user.type(screen.getByLabelText(/kode voucher/i), 'HEMAT');
+  await user.click(screen.getByRole('button', { name: /Terapkan/i }));
+  await waitFor(() => expect(quoteCalls().length).toBe(1));
+};
+const orders = () => post.mock.calls.filter(([p]) => String(p).includes('/orders/checkout'));
+const placeOrder = async (user: ReturnType<typeof userEvent.setup>) => {
+  const done = screen.queryByRole('button', { name: /^Selesai$/ });
+  if (done) await user.click(done);
+  await user.click(screen.getAllByRole('button', { name: /Buat pesanan/ })[0]!);
+  await waitFor(() => expect(orders()).toHaveLength(1));
+  return orders()[0]![1] as Record<string, unknown>;
+};
+const money = (idr: string) => new RegExp(`Rp\\s*${idr.replace('.', '\\.')}(?!\\d)`);
 
-    // 10.000 less the 2.000 promo; ongkir = min(promo 1.000, depot 5.000) x (1 paid + 1 free) galons.
-    expect(quoteCalls()[0]![1]).toMatchObject({ subtotal: 8_000, shippingFee: 2_000 });
+describe('one promo per order: a voucher or the automatic promos', () => {
+  it('quotes the voucher on the basket without the promo: full goods, depot ongkir, paid galons only', async () => {
+    const user = userEvent.setup();
+    await draw();
+    await applyVoucher(user);
+    expect(quoteCalls()[0]![1]).toMatchObject({
+      subtotal: 10_000,
+      shippingFee: 5_000,
+      lines: [{ productId: 'p1', quantity: 1, unitPrice: 10_000, lineTotal: 10_000 }],
+    });
   });
 
+  it('drops the promo from the bill while the voucher is on it, says so, and asks for the quote only once', async () => {
+    const user = userEvent.setup();
+    await draw();
+    // 10.000 - 2.000 promo + 2 galons x 1.000 promo ongkir.
+    expect(document.body.textContent).toMatch(money('10.000'));
+    expect(screen.getAllByText('Promo').length).toBeGreaterThan(0);
+
+    await applyVoucher(user);
+    await screen.findAllByText('Voucher HEMAT');
+    expect(screen.queryByText('Promo')).toBeNull();
+    // 10.000 - 500 voucher + 1 galon x 5.000.
+    expect(document.body.textContent).toMatch(money('14.500'));
+    expect(screen.getAllByText(/promo lain tidak ikut/i).length).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(quoteCalls()).toHaveLength(1);
+  });
+
+  it('brings the promo back when the voucher is taken off', async () => {
+    const user = userEvent.setup();
+    await draw();
+    await applyVoucher(user);
+    await screen.findAllByText('Voucher HEMAT');
+    await user.type(screen.getByLabelText(/kode voucher/i), 'X');
+    await waitFor(() => expect(screen.getAllByText('Promo').length).toBeGreaterThan(0));
+    expect(screen.queryByText(/promo lain tidak ikut/i)).toBeNull();
+  });
+
+  it('tells the server it showed the voucher price', async () => {
+    const user = userEvent.setup();
+    await draw();
+    await applyVoucher(user);
+    await screen.findAllByText('Voucher HEMAT');
+    expect(await placeOrder(user)).toMatchObject({ voucherCode: 'HEMAT', voucherReplacesPromos: true });
+  });
+
+  it('sends neither without a voucher', async () => {
+    const user = userEvent.setup();
+    await draw();
+    const body = await placeOrder(user);
+    expect(body.voucherCode).toBeUndefined();
+    expect(body.voucherReplacesPromos).toBeUndefined();
+  });
+
+  it('says nothing about promos when the basket has none', async () => {
+    const user = userEvent.setup();
+    get.mockReset().mockImplementation(async (path: string) => {
+      const p = String(path);
+      if (p.includes('/cart')) return { ...CART, promo: null };
+      if (p.includes('/addresses')) return SAVED.slice(0, 1);
+      if (p.includes('/depots/nearby')) return [depotRow('d-1', 'Depot Satu', 5_000)];
+      if (p.includes('delivery-options')) return { expressEnabled: false, expressFee: 0, slots: [] };
+      if (p.includes('/loyalty/')) return { tier: 'REGULAR', discountRate: 0, pointsBalance: 0 };
+      return [];
+    });
+    await draw();
+    await applyVoucher(user);
+    await screen.findAllByText('Voucher HEMAT');
+    expect(screen.queryByText(/promo lain tidak ikut/i)).toBeNull();
+  });
+});
+
+describe('checkout prices on the post-promo basket (item 5)', () => {
   it('shows the order discount and the gifts the basket earns', async () => {
     get.mockReset().mockImplementation(async (path: string) => {
       const p = String(path);

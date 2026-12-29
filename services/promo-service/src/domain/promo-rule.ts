@@ -159,15 +159,21 @@ export function ruleMatchesLine(
   return true;
 }
 
-/** BUY_X_GET_Y free-unit count: floor(quantity / buyQty) * getQty. */
+/**
+ * Free-unit count: floor(quantity / buyQty) * getQty. A new-customer BUY_X_GET_Y is a welcome
+ * gift, so it is given once however many are bought (owner decision 2026-12-29).
+ */
 function freeQtyFor(rule: PromoRuleCandidate, quantity: number): number {
   if (rule.buyQty === null || rule.getQty === null || rule.buyQty <= 0) return 0;
-  return Math.floor(quantity / rule.buyQty) * rule.getQty;
+  const sets = Math.floor(quantity / rule.buyQty);
+  const once = rule.kind === 'BUY_X_GET_Y' && rule.firstOrderOnly;
+  return (once ? Math.min(1, sets) : sets) * rule.getQty;
 }
 
 /**
- * Resolves one product line: matches candidates, picks a winner per kind (most beneficial
- * to the customer), stacks SPECIAL_PRICE with BUY_X_GET_Y when both match.
+ * Resolves one product line: matches candidates and picks a winner per kind (most beneficial
+ * to the customer). It does not choose BETWEEN a lower price and free units: price a basket
+ * through `evaluateLines`, which hands this function one of the two at a time.
  */
 export function evaluateLine(
   candidates: PromoRuleCandidate[],
@@ -227,6 +233,41 @@ export function evaluateLine(
     freeQty,
     lineTotal: unitPriceAfter * line.quantity,
   };
+}
+
+/**
+ * Prices a whole basket under "one promo per order" (owner decision 2026-12-29): either the
+ * lower prices apply or the free units do, never both, and whichever saves the customer more
+ * wins (the free units on a tie). When the free units win, every line is sold at the price it
+ * has without a promo, so a free gallon never comes on top of the Friday price.
+ *
+ * One entry per input line, in input order: `apply()` and order-service rely on the position.
+ */
+export function evaluateLines(
+  candidates: PromoRuleCandidate[],
+  lines: CartLine[],
+  ctx: EvaluationContext,
+): LineResult[] {
+  const priceRules = candidates.filter((r) => r.kind !== 'BUY_X_GET_Y');
+  const lowered = lines.map((line) => evaluateLine(priceRules, line, ctx));
+
+  let bogoRules = candidates.filter((r) => r.kind === 'BUY_X_GET_Y');
+  const withFree = lines.map((line) => {
+    const result = evaluateLine(bogoRules, line, ctx);
+    // The new-customer gift is one per ORDER: once a line has taken it, no later line can.
+    // ponytail: the first qualifying line gets it, not the dearest one.
+    if (bogoRules.some((r) => r.firstOrderOnly && result.appliedRuleIds.includes(r.id))) {
+      bogoRules = bogoRules.filter((r) => !r.firstOrderOnly);
+    }
+    return result;
+  });
+
+  const priceSaving = lowered.reduce((sum, l, i) => {
+    const current = lines[i].currentPrice ?? lines[i].unitPrice;
+    return sum + (current - l.unitPriceAfter) * lines[i].quantity;
+  }, 0);
+  const freeSaving = withFree.reduce((sum, l) => sum + l.freeQty * l.unitPriceAfter, 0);
+  return freeSaving > 0 && freeSaving >= priceSaving ? withFree : lowered;
 }
 
 /**

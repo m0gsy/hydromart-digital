@@ -342,6 +342,22 @@ export class VoucherRejectedError extends DomainError {
   }
 }
 
+/**
+ * One promo per order (owner decision 2026-12-29): a voucher replaces the automatic promos. An
+ * app build from before that rule still shows the two added up, so billing its order would charge
+ * a total its screen never showed. It is refused instead, and the voucher stays unspent.
+ */
+export class VoucherWithPromoError extends DomainError {
+  readonly code = 'ORDER_VOUCHER_WITH_PROMO';
+  readonly status = HTTP_STATUS.UNPROCESSABLE;
+  constructor() {
+    super(
+      'Voucher tidak bisa digabung dengan promo lain. Perbarui aplikasi untuk memakai voucher ini, ' +
+        'atau hapus vouchernya dan pesan dengan promo yang ada.',
+    );
+  }
+}
+
 /** A reseller's order already gets agen pricing — vouchers cannot stack on top of it. */
 export class ResellerVoucherNotAllowedError extends DomainError {
   readonly code = 'ORDER_RESELLER_VOUCHER_FORBIDDEN';

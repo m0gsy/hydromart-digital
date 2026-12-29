@@ -10,7 +10,7 @@ import {
   PromoRuleChannel,
   ShippingResult,
   evaluateGifts,
-  evaluateLine,
+  evaluateLines,
   evaluateOrderDiscount,
   evaluateShipping,
   ruleIsLive,
@@ -393,7 +393,7 @@ export class PromoRuleService {
       depotId: input.depotId,
       firstOrder: input.firstOrder === true,
     };
-    const lines = input.lines.map((line) => evaluateLine(candidates, line, ctx));
+    const lines = evaluateLines(candidates, input.lines, ctx);
     // The subtotal an ORDER_DISCOUNT is judged on: every line after its item promos (a
     // wholesale line comes back untouched, at its own price).
     const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);

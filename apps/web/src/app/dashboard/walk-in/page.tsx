@@ -1228,10 +1228,14 @@ function WalkIn({ depotId }: { depotId: string }) {
             rules={livePromos.data ?? []}
             productName={productNameById}
             appliedIds={appliedRuleIds}
-            basket={{
-              qtyOf: (id) => qty[id] ?? 0,
-              subtotal: quoteFresh ? (quote.data?.subtotalIdr ?? null) : null,
-            }}
+            basket={
+              voucher.trim()
+                ? undefined
+                : {
+                    qtyOf: (id) => qty[id] ?? 0,
+                    subtotal: quoteFresh ? (quote.data?.subtotalIdr ?? null) : null,
+                  }
+            }
           />
           <CounterHeldBaskets
             held={held}

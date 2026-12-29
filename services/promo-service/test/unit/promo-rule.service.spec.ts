@@ -1042,14 +1042,17 @@ describe('PromoRuleService', () => {
       expect(repo.applications).toMatchObject([{ discountValue: 2 * 7000 }]);
     });
 
-    it('BOGO and a price offer fire together: both recorded, price = the offer', async () => {
+    it('BOGO and a price offer never fire together: the free unit is worth more, so the price offer is dropped', async () => {
       await service.create(baseInput({ specialPrice: 6500, daysOfWeek: [] }), 'actor-1');
       await service.create(
         baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: 1, getQty: 1, daysOfWeek: [] }), 'actor-1',
       );
       const q = await quoteOne(8000, 7000, 1);
-      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 6500, freeQty: 1 });
-      expect(q.lines[0].appliedRuleIds).toHaveLength(2);
+      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 7000, freeQty: 1 });
+      expect(q.lines[0].appliedRuleIds).toHaveLength(1);
+      expect(Object.keys(q.ruleNames)).toEqual(q.lines[0].appliedRuleIds);
+      await applyFrom(q, 7000, 1);
+      expect(repo.applications).toMatchObject([{ promoRuleId: q.lines[0].appliedRuleIds[0], discountValue: 7000 }]);
     });
 
     it('currentPrice 0 behaves like unitPrice 0: no offer can win, result 0', async () => {

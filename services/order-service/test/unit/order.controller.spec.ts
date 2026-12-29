@@ -144,6 +144,15 @@ describe('OrderController', () => {
     expect(payload.idempotencyKey).toBeNull();
   });
 
+  // One promo per order: dropped here, every voucher order from the current app would be refused
+  // as if it came from an old build.
+  it('checkout: forwards voucherReplacesPromos, and reads its absence as an older app', async () => {
+    const dto = { deliveryAddress: address, voucherCode: 'HEMAT' };
+    await controller.checkout(customer, { ...dto, voucherReplacesPromos: true } as never, 'Bearer t');
+    await controller.checkout(customer, dto as never, 'Bearer t');
+    expect(service.checkout.mock.calls.map((c) => c[1].voucherReplacesPromos)).toEqual([true, false]);
+  });
+
   // B-13: the key only ever arrives as a header, so this hand-off is the whole of the
   // wiring — if it is dropped here, every guard behind it is dead code.
   it('checkout: forwards the Idempotency-Key header to the service', async () => {
