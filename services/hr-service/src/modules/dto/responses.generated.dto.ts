@@ -1029,6 +1029,9 @@ export class SetActive2ResponseDto {
 export class EmployeeByAccountResponseDto {
   @ApiProperty({ type: Boolean })
   exists!: boolean;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  homeDepotId!: string | null;
 }
 
 /** One account's HR email, as admin-service's staff email reads it. */

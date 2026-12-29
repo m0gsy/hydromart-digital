@@ -4,7 +4,13 @@
 // the backend's own definition, imported. Change a role once in @hydromart/access and
 // the server guard, every canX() gate, and the "Peran & hak akses" matrix all move
 // together. Covered by test/roles.test.ts.
-import { CAPABILITIES, can as compiledCan, canGrantRole, type Capability } from '@hydromart/access';
+import {
+  CAPABILITIES,
+  OWNER_GRANTABLE_ROLES,
+  can as compiledCan,
+  canGrantRole,
+  type Capability,
+} from '@hydromart/access';
 
 import { hqLandingItems } from './hq-nav';
 import { isServedHere } from './deep-link';
@@ -162,7 +168,12 @@ export const canViewFranchise = (role: string | null | undefined) => can('franch
 // A franchise owner reading attendance at the depots they own: log, face frames, summary.
 export const canViewOwnAttendance = (role: string | null | undefined) => can('hrViewOwn', role);
 export const canViewPayout = (role: string | null | undefined) => can('payout', role);
-export const canManageStaff = (role: string | null | undefined) => can('staffAdmin', role);
+// Head office for every login; a franchise owner for the depot staff and heads of their own depots.
+export const canManageStaff = (role: string | null | undefined) =>
+  can('staffAdmin', role) || ownerCan('ownerStaff', role);
+/** May a franchise owner switch off, move or delete this login? auth-service holds it to their depots. */
+export const ownerMayRunLogin = (role: string | null | undefined, staff: { role: string }) =>
+  ownerCan('ownerStaff', role) && (OWNER_GRANTABLE_ROLES as readonly string[]).includes(staff.role);
 // Every staff role has a list: what is addressed to them, the decisions their capability covers, and the
 // depot alerts only with `opsNotif` (crm-service cuts the rows). It used to be `opsNotif`, so an assistant
 // supervisor, finance, a franchise owner and marketing got notifications and no list to read them in.
@@ -219,7 +230,28 @@ export const canManageProcurement = (role: string | null | undefined) => can('pr
 // HRIS Lite (hr-service). hrView = read consoles/dashboards (incl. depot manager, scoped);
 // hrAdmin = manage employees/config/face; hrPayroll = generate/approve/pay payroll.
 export const canViewHr = (role: string | null | undefined) => can('hrView', role);
-export const canManageHr = (role: string | null | undefined) => can('hrAdmin', role);
+// A franchise owner is the HR desk of the depots they own (`ownerStaff`); the server holds each call
+// to those depots.
+export const canManageHr = (role: string | null | undefined) =>
+  can('hrAdmin', role) || ownerCan('ownerStaff', role);
+/** May this role change an HR row that belongs to `depotId`? Null is a row for every depot: HR's alone. */
+export const mayTouchHrRow = (role: string | null | undefined, depotId: string | null) =>
+  can('hrAdmin', role) || (depotId !== null && ownerCan('ownerStaff', role));
+/**
+ * May this role change this person's record? An owner's own people only: somebody above the depot
+ * (a manager) or lent in from another one is their own head's to edit, and the server refuses.
+ */
+export const mayEditEmployee = (
+  role: string | null | undefined,
+  e: { role?: string | null; depotId: string | null; homeDepotId?: string | null },
+) =>
+  can('hrAdmin', role) ||
+  (ownerCan('ownerStaff', role) &&
+    (!e.role || (OWNER_GRANTABLE_ROLES as readonly string[]).includes(e.role)) &&
+    (!e.homeDepotId || e.homeDepotId === e.depotId));
+/** The SOP list and who has not read it: head office for every depot, an owner for their own. */
+export const canReadSops = (role: string | null | undefined) =>
+  can('sopRead', role) || ownerCan('ownerStaff', role);
 export const canRunPayroll = (role: string | null | undefined) => can('hrPayroll', role);
 export const canReviewApprovals = (role: string | null | undefined) => can('approvals', role);
 export const canViewDepotFinance = (role: string | null | undefined) => can('depotFinance', role);

@@ -979,6 +979,68 @@ describe('LeaveService · CA-1-40 nobody signs both stages, nobody signs their o
     await expect(ctx.svc.decideHr(hr, req.id, true)).rejects.toThrow(/orang lain/i);
   });
 
+  // Owner decision 2026-12-29: a franchise owner has nobody above them at their own depot.
+  describe('a franchise owner', () => {
+    const owner = (...depotIds: string[]): AuthenticatedUser =>
+      ({ sub: 'fo-1', role: 'FRANCHISE_OWNER', phone: null, depotId: null, depotIds }) as never;
+
+    it('approves their own staff in one go, and only the employee is told', async () => {
+      const ctx = make();
+      const req = await ctx.svc.submit(staff, APPLY);
+      const done = await ctx.svc.decideManager(owner(DEPOT_A), req.id, true, 'silakan');
+      expect(done).toMatchObject({ status: 'APPROVED', managerDecidedBy: 'fo-1', hrDecidedBy: 'fo-1' });
+      expect(ctx.batches).toHaveLength(1);
+      expect(ctx.sent.map((s) => s.event)).toEqual(['LEAVE_SUBMITTED', 'LEAVE_APPROVED']);
+    });
+
+    it('gives the last word after a manager signed, and rejects in one go too', async () => {
+      const ctx = make();
+      const signed = await ctx.svc.submit(staff, APPLY);
+      await ctx.svc.decideManager(manager(DEPOT_A), signed.id, true);
+      await expect(ctx.svc.decideHr(owner(DEPOT_A), signed.id, true)).resolves.toMatchObject({ status: 'APPROVED' });
+      const second = make();
+      const req = await second.svc.submit(staff, APPLY);
+      await expect(second.svc.decideManager(owner(DEPOT_A), req.id, false, 'depot ramai')).resolves.toMatchObject({
+        status: 'REJECTED',
+      });
+    });
+
+    it('leaves the request signed once when the quota refuses, for them to decide again', async () => {
+      const ctx = make({ quota: 1 });
+      const req = await ctx.svc.submit(staff, { ...APPLY, type: 'SICK' });
+      Object.assign(ctx.repo.rows[0]!, { type: 'ANNUAL' });
+      await expect(ctx.svc.decideManager(owner(DEPOT_A), req.id, true)).rejects.toThrow();
+      expect(ctx.repo.rows[0]!.status).toBe('PENDING_HR');
+      await expect(ctx.svc.decideHr(owner(DEPOT_A), req.id, false, 'kuota habis')).resolves.toMatchObject({
+        status: 'REJECTED',
+      });
+    });
+
+    it('is refused at a depot they do not own, at either stage', async () => {
+      const ctx = make();
+      const req = await ctx.svc.submit(staff, APPLY);
+      await expect(ctx.svc.decideManager(owner(DEPOT_B), req.id, true)).rejects.toBeInstanceOf(ForbiddenException);
+      await ctx.svc.decideManager(manager(DEPOT_A), req.id, true);
+      await expect(ctx.svc.decideHr(owner(DEPOT_B), req.id, true)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(ctx.svc.revoke(owner(DEPOT_B), req.id, 'alasan')).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('signs only the first stage for somebody lent in: the quota is their own depot’s', async () => {
+      const ctx = make();
+      const req = await ctx.svc.submit(staff, APPLY);
+      const lent = { ...EMPLOYEE, homeDepotId: DEPOT_B };
+      Object.assign(ctx.employees, {
+        findByIdInternal: async () => lent,
+        // What EmployeeService.getById does for a franchise owner and a borrowed person.
+        getById: async () => {
+          throw new ForbiddenException();
+        },
+      });
+      await expect(ctx.svc.decideManager(owner(DEPOT_A), req.id, true)).resolves.toMatchObject({ status: 'PENDING_HR' });
+      await expect(ctx.svc.decideHr(owner(DEPOT_A), req.id, true)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
   it('still allows the normal two-person path', async () => {
     const ctx = make();
     const req = await ctx.svc.submit(staff, APPLY);

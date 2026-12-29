@@ -9,8 +9,8 @@ import { useAuth } from '@/lib/auth-context';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { fmtDate, type Holiday, type SettingsSchema, type Shift } from '@/lib/hr';
-import { canManageHr } from '@/lib/roles';
-import { useDepot } from '@/lib/depot-context';
+import { useHrDepotChoice } from '@/lib/hr-depot';
+import { canManageHr, mayTouchHrRow } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 
 export default function CalendarPage() {
@@ -38,9 +38,8 @@ export default function CalendarPage() {
    * shift that only the Bogor depot runs, could be seen but not made. Empty means
    * network-wide, which is what the forms did before, so nothing changes by accident.
    */
-  const { depots } = useDepot();
-  const [hDepot, setHDepot] = useState('');
-  const [sDepot, setSDepot] = useState('');
+  const { depots, depotId: hDepot, setDepotId: setHDepot, everywhere } = useHrDepotChoice();
+  const { depotId: sDepot, setDepotId: setSDepot } = useHrDepotChoice();
   const depotLabel = (id: string | null) => {
     if (!id) return null;
     const depot = depots.find((d) => d.id === id);
@@ -154,7 +153,7 @@ export default function CalendarPage() {
                     ? ` ${t('hrFix.calendar.depotNamed', { depot: depotLabel(h.depotId) ?? '' })}`
                     : ` ${t('hrFix.calendar.nationalScope')}`}
                 </span>
-                {isAdmin && (
+                {mayTouchHrRow(customer?.role, h.depotId) && (
                   <Button variant="ghost" onClick={() => delHoliday(h.id)}>
                     {t('hrFix.calendar.delete')}
                   </Button>
@@ -184,7 +183,7 @@ export default function CalendarPage() {
                 onChange={(e) => setHDepot(e.target.value)}
                 className="surface-elevated mt-1 block w-full rounded-lg border border-app px-3 py-2.5 text-sm"
               >
-                <option value="">{t('hrFix.calendar.scopeAll')}</option>
+                {everywhere && <option value="">{t('hrFix.calendar.scopeAll')}</option>}
                 {depots.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.code} — {d.name}
@@ -227,7 +226,7 @@ export default function CalendarPage() {
                     ? ` · ${t('hrFix.calendar.depotNamed', { depot: depotLabel(s.depotId) ?? '' })}`
                     : ''}
                 </span>
-                {isAdmin && (
+                {mayTouchHrRow(customer?.role, s.depotId) && (
                   <span className="flex shrink-0 gap-1">
                     <Button variant="ghost" onClick={() => toggleShift(s.id, s.active)}>
                       {s.active ? t('hrFix.calendar.deactivate') : t('hrFix.calendar.activate')}
@@ -267,7 +266,7 @@ export default function CalendarPage() {
                 onChange={(e) => setSDepot(e.target.value)}
                 className="surface-elevated mt-1 block w-full rounded-lg border border-app px-3 py-2.5 text-sm"
               >
-                <option value="">{t('hrFix.calendar.scopeAll')}</option>
+                {everywhere && <option value="">{t('hrFix.calendar.scopeAll')}</option>}
                 {depots.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.code} — {d.name}

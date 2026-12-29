@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, ImportSummary, InternalAuthGuard, Public } from '@hydromart/platform';
+import { AuthenticatedUser, Can, OwnerCan, CurrentUser, ImportSummary, InternalAuthGuard, Public } from '@hydromart/platform';
 
 import { EmployeeService } from '../application/services/employee.service';
 import { mayReadRates, withoutPayChange, withoutRate } from '../domain/pay-visibility';
@@ -173,6 +173,7 @@ export class EmployeesController {
   /**
    * auth-service asking whether a login is an employee before the console changes its role: an
    * employee's jabatan is changed here, in HR, where pay follows it. A RESIGNED row counts.
+   * `homeDepotId` is asked before a franchise owner switches off, moves or deletes a login.
    */
   @ApiOkResponse({ type: EmployeeByAccountResponseDto })
   @Public()
@@ -181,8 +182,13 @@ export class EmployeesController {
   @Post('internal/by-account')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Whether a login has an employee record (internal)' })
-  async existsByAccount(@Body() dto: EmployeeByAccountDto): Promise<{ exists: boolean }> {
-    return { exists: await this.employees.existsForAccount(dto.authSubjectId, dto.phone) };
+  async existsByAccount(
+    @Body() dto: EmployeeByAccountDto,
+  ): Promise<{ exists: boolean; homeDepotId: string | null }> {
+    return {
+      exists: await this.employees.existsForAccount(dto.authSubjectId, dto.phone),
+      homeDepotId: await this.employees.homeDepotByAccount(dto.authSubjectId),
+    };
   }
 
   /** HR emails by login id, for admin-service's staff email. Only accounts with an email answer. */
@@ -219,6 +225,7 @@ export class EmployeesController {
   @ApiOkResponse({ type: EmployeeResponseDto })
   @Post(':id/account')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Create the login account for an employee that has none' })
   createAccount(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.employees.createAccountFor(user, id);
@@ -256,6 +263,7 @@ export class EmployeesController {
   @ApiOkResponse({ type: EmployeeResponseDto })
   @Post()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Create an employee (auto-assigns HR-#### code)' })
   create(@Body() dto: CreateEmployeeDto, @CurrentUser() user: AuthenticatedUser): Promise<Employee> {
     return this.employees.create(user, dto);
@@ -264,6 +272,7 @@ export class EmployeesController {
   @ApiOkResponse({ type: ImportResponseDto })
   @Post('import')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({
     summary: 'Bulk-import employees from the CSV wizard (provisions a login per row)',
     description:
@@ -276,6 +285,7 @@ export class EmployeesController {
   @ApiOkResponse({ type: EmployeeResponseDto })
   @Patch(':id')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Update an employee (logs tracked-field changes to history)' })
   update(
     @Param('id', ParseUUIDPipe) id: string,

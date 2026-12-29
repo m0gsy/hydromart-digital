@@ -13,6 +13,8 @@ import {
   ImportSummary,
   assertDepotAccess,
   depotScopeIds,
+  ownerCan,
+  Role,
   localDayKey,
   runImport,
 } from '@hydromart/platform';
@@ -234,6 +236,7 @@ export class LeaveService {
     if (why.length < 3) throw new BadRequestException('Alasan pencabutan wajib diisi');
     const request = await this.get(id);
     assertDepotAccess(user, request.depotId);
+    await this.assertOwnPerson(user, request);
     const self = await this.employees.findByAuthSubjectId(user.sub);
     if (self && self.id === request.employeeId) {
       throw new ForbiddenException('Tidak bisa mencabut cuti Anda sendiri');
@@ -305,10 +308,20 @@ export class LeaveService {
     const request = await this.get(id);
     assertDepotAccess(user, request.depotId);
     await this.assertMayDecide(user, request);
-    return this.applyDecision(request, approve ? 'MANAGER_APPROVE' : 'MANAGER_REJECT', {
+    // A franchise owner is both signatures over their own people, so their one approval is the whole
+    // decision. Should the second refuse (quota, a closed month), the request waits signed once.
+    let both = false;
+    if (approve && ownerCan(user, 'ownerStaff', request.depotId)) {
+      const person = await this.employees.findByIdInternal(request.employeeId);
+      const home = person && homeDepotOf(person);
+      both = !!home && (depotScopeIds(user) ?? []).includes(home);
+    }
+    const signed = await this.applyDecision(request, approve ? 'MANAGER_APPROVE' : 'MANAGER_REJECT', {
       actor: user.sub,
       note,
+      quiet: both,
     });
+    return both ? this.applyDecision(signed, 'HR_APPROVE', { actor: user.sub, note }) : signed;
   }
 
   async decideHr(
@@ -319,6 +332,7 @@ export class LeaveService {
   ): Promise<LeaveRequest> {
     const request = await this.get(id);
     assertDepotAccess(user, request.depotId);
+    await this.assertOwnPerson(user, request);
     await this.assertMayDecide(user, request);
     return this.applyDecision(request, approve ? 'HR_APPROVE' : 'HR_REJECT', {
       actor: user.sub,
@@ -341,12 +355,18 @@ export class LeaveService {
    *    applicant has over their own row, and it stays untouched.
    * 2. Stage 2 is not signed by whoever signed stage 1. Two signatures from one account are
    *    one signature written twice, which is exactly what "dua tahap sekaligus" describes.
+   *    A franchise owner is excused at their own depot (owner, 2026-12-29): nobody there stands
+   *    above them to sign the second.
    *
    * `findByAuthSubjectId` rather than `getSelf`: an approver with no employee record of
    * their own is normal (head office, the superuser) and must not 404 here.
    */
   private async assertMayDecide(user: AuthenticatedUser, request: LeaveRequest): Promise<void> {
-    if (request.managerDecidedBy && request.managerDecidedBy === user.sub) {
+    if (
+      request.managerDecidedBy &&
+      request.managerDecidedBy === user.sub &&
+      !ownerCan(user, 'ownerStaff', request.depotId)
+    ) {
       throw new ForbiddenException(
         'Tahap kedua harus diputuskan orang lain, bukan pemutus tahap pertama',
       );
@@ -359,6 +379,15 @@ export class LeaveService {
 
   // ── internals ───────────────────────────────────────────────────────
 
+  /**
+   * The last word on leave spends the quota of the depot a person BELONGS to, and the request sits at
+   * the one they are working at. A franchise owner has it for their own people, not for somebody lent in
+   * (`getById` refuses those).
+   */
+  private async assertOwnPerson(user: AuthenticatedUser, request: LeaveRequest): Promise<void> {
+    if (user.role === Role.FRANCHISE_OWNER) await this.employees.getById(user, request.employeeId);
+  }
+
   private async get(id: string): Promise<LeaveRequest> {
     const request = await this.repo.findById(id);
     if (!request) throw new NotFoundException('Pengajuan cuti tidak ditemukan');
@@ -369,7 +398,8 @@ export class LeaveService {
   private async applyDecision(
     request: LeaveRequest,
     action: LeaveAction,
-    ctx: { actor: string; note?: string },
+    /** `quiet`: another decision follows at once, so nobody is told about this one. */
+    ctx: { actor: string; note?: string; quiet?: boolean },
   ): Promise<LeaveRequest> {
     const status = nextStatus(request.status, action);
     if (!status) {
@@ -436,6 +466,7 @@ export class LeaveService {
       throw new ConflictException('Pengajuan ini sudah diputuskan orang lain');
     }
 
+    if (ctx.quiet) return updated;
     await this.notifyEmployee(updated);
     // Stage one signed: the request now waits for HR, who had no way to know.
     if (updated.status === 'PENDING_HR') await this.notifyWaitingHr(updated, ctx.actor);

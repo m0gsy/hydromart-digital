@@ -6,14 +6,14 @@ import { UserGear } from '@phosphor-icons/react';
 import { useConfirm } from '@/components/confirm';
 import { useToast } from '@/components/toast';
 import { Badge, Card, CenterState, ErrorState, Input, ListFooter, Skeleton } from '@/components/ui';
-import { HR_MANAGED_ROLES } from '@hydromart/access';
+import { HR_MANAGED_ROLES, OWNER_GRANTABLE_ROLES } from '@hydromart/access';
 
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { isServedHere } from '@/lib/deep-link';
 import { endpoints } from '@/lib/endpoints';
 import { useT } from '@/lib/locale-context';
-import { can } from '@/lib/roles';
+import { can, ownerMayRunLogin } from '@/lib/roles';
 import { fetchAllDepots } from '@/lib/all-depots';
 import { useAsync } from '@/lib/use-async';
 import { usePagedList } from '@/lib/use-paged-list';
@@ -100,9 +100,12 @@ async function readLinkedAccountIds(): Promise<Set<string>> {
  */
 export function StaffDirectory({
   header,
+  own,
 }: {
   /** The page's header; it is handed the reload its invite needs and the one write gate. */
   header: (ctx: { reload: () => void; canAdmin: boolean }) => React.ReactNode;
+  /** A franchise owner's view: the staff of one depot of theirs, movable between their own depots. */
+  own?: { depotId: string; depots: { id: string; name: string }[] };
 }) {
   const { t } = useT();
   // Deleting is SUPER_ADMIN-only; head office sees every other control on the row.
@@ -127,10 +130,16 @@ export function StaffDirectory({
   const list = usePagedList<Customer>(
     (page) =>
       api.get<Page<Customer>>(
-        endpoints.auth.staff({ page, limit: 50, role: roleFilter || undefined, search: query || undefined }),
+        endpoints.auth.staff({
+          page,
+          limit: 50,
+          role: roleFilter || undefined,
+          depotId: own?.depotId,
+          search: query || undefined,
+        }),
         true,
       ),
-    [roleFilter, query],
+    [roleFilter, query, own?.depotId],
   );
   const items = list.rows;
   // Fail-soft: with no depot list the rows still render, they just cannot be moved.
@@ -140,7 +149,7 @@ export function StaffDirectory({
     () => (canAdminStaff ? fetchAllDepots().catch(() => null) : Promise.resolve(null)),
     [canAdminStaff],
   );
-  const depots = allDepots ?? [];
+  const depots = own?.depots ?? allDepots ?? [];
 
   /**
    * Accounts that have no employee record behind them.
@@ -183,7 +192,7 @@ export function StaffDirectory({
         <FilterChip active={roleFilter === ''} onClick={() => setRoleFilter('')}>
           {t('hq.staff.filterAll')}
         </FilterChip>
-        {[...FILTER_ROLES, ...customRoles.map((r) => r.key)].map((r) => (
+        {(own ? OWNER_GRANTABLE_ROLES : [...FILTER_ROLES, ...customRoles.map((r) => r.key)]).map((r) => (
           <FilterChip key={r} active={roleFilter === r} onClick={() => setRoleFilter(r)}>
             {roleLabel(t, r)}
           </FilterChip>
@@ -203,6 +212,7 @@ export function StaffDirectory({
         <div className="flex flex-col gap-2.5">
           {items.map((s) => {
             const active = s.status === 'ACTIVE';
+            const mayRun = canAdminStaff || ownerMayRunLogin(customer?.role, s);
             // `flex-wrap`: avatar + name + role badge + two actions on one non-wrapping row
             // ran 310px past a 320px screen, and `body` clips rather than scrolls — the
             // delete button was simply not on the page.
@@ -228,7 +238,7 @@ export function StaffDirectory({
                     // The Ops app does not carry the HR console's employee form: there the
                     // badge still says what is missing, without a door to a page that is not in
                     // the binary.
-                    (hrEmployeeForm ? (
+                    (hrEmployeeForm && (!own || mayRun) ? (
                       <a
                         href={`/hr/employees/new?fullName=${encodeURIComponent(s.fullName ?? '')}&phone=${encodeURIComponent(s.phone)}${hrManaged(s.role) ? `&role=${s.role}` : ''}${s.assignedDepotId ? `&depotId=${s.assignedDepotId}` : ''}`}
                         className="text-xs font-bold text-[color:var(--warning)] underline"
@@ -241,7 +251,9 @@ export function StaffDirectory({
                       </span>
                     ))}
                 </div>
-                {canAdminStaff && <DepotPicker staff={s} depots={depots} onMoved={reloadAll} />}
+                {mayRun && (!own || depots.length > 1) && (
+                  <DepotPicker staff={s} depots={depots} onMoved={reloadAll} />
+                )}
                 {/* Only while HR answered that there is no employee record: an employee's
                     jabatan is changed in HR, and the service refuses one here. */}
                 {linked && !linked.has(s.id) && canChangeRole(customer, s) ? (
@@ -252,10 +264,10 @@ export function StaffDirectory({
                 <Badge tone={active ? 'success' : 'neutral'}>
                   {active ? t('hq.staff.status.active') : t('hq.staff.status.inactive')}
                 </Badge>
-                {canAdminStaff && <ActiveToggle staff={s} onChanged={reloadAll} />}
+                {mayRun && <ActiveToggle staff={s} onChanged={reloadAll} />}
                 {/* AI-3a: SUPER_ADMIN only, never on their own row (the service refuses it). */}
                 {canResetTotp(customer, s) && <ResetTotp staff={s} />}
-                {can('staffDelete', customer?.role) && (
+                {(can('staffDelete', customer?.role) || ownerMayRunLogin(customer?.role, s)) && (
                   <DeleteStaff staff={s} onDeleted={reloadAll} />
                 )}
               </Card>
@@ -288,7 +300,7 @@ function DepotPicker({
   onMoved,
 }: {
   staff: Customer;
-  depots: DepotAdmin[];
+  depots: { id: string; name: string }[];
   onMoved: () => void;
 }) {
   const { t } = useT();
@@ -471,7 +483,7 @@ function ActiveToggle({ staff, onChanged }: { staff: Customer; onChanged: () => 
 }
 
 /**
- * Delete a staff account. SUPER_ADMIN only, and it cannot be undone: the identity is
+ * Delete a staff account. SUPER_ADMIN, or the owner of the depot it works at, and it cannot be undone: the identity is
  * anonymised across every service and the login is closed for good.
  *
  * The confirmation is a re-typed name, not a "are you sure?" dialog. Nobody reads those,

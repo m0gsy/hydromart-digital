@@ -26,7 +26,7 @@ import {
 
 import {
   AuthenticatedUser,
-  Can,
+  Can, OwnerCan,
   CurrentUser,
   ImportSummary,
   InternalAuthGuard,
@@ -119,6 +119,7 @@ export class AttendanceController {
   @Post('import')
   @HttpCode(200)
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Bulk-load past attendance from a spreadsheet (HR)' })
   import(@Body() dto: ImportAttendanceDto, @CurrentUser() user: AuthenticatedUser): Promise<ImportSummary> {
     return this.attendance.importHistory(user, dto.rows);
@@ -127,6 +128,7 @@ export class AttendanceController {
   @ApiOkResponse({ type: AttendanceResponseDto })
   @Post('manual')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Manual attendance entry (LEAVE/HOLIDAY/ABSENT) for a day' })
   createManual(@Body() dto: ManualAttendanceDto, @CurrentUser() user: AuthenticatedUser): Promise<Attendance> {
     return this.attendance.createManual(user, dto);
@@ -141,6 +143,7 @@ export class AttendanceController {
   @ApiOkResponse({ type: AttendanceAdjustmentResponseDto, isArray: true })
   @Get(':id/adjustments')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Corrections filed against one attendance row (audited trail)' })
   adjustments(
     @Param('id', ParseUUIDPipe) id: string,
@@ -182,6 +185,7 @@ export class AttendanceController {
   @ApiOkResponse({ type: AttendanceResponseDto })
   @Patch(':id/adjust')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Correct an attendance row (audited)' })
   adjust(
     @Param('id', ParseUUIDPipe) id: string,
@@ -194,6 +198,7 @@ export class AttendanceController {
   @ApiOkResponse({ type: AttendanceResponseDto })
   @Patch(':id/decide')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Approve or reject an offline punch waiting for HR (audited)' })
   decide(
     @Param('id', ParseUUIDPipe) id: string,

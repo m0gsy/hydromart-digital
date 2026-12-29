@@ -376,6 +376,7 @@ export const hq = {
       ownerMoney: 'Pemilik waralaba: putuskan uang depot sendiri',
       ownerPrice: 'Pemilik waralaba: tetapkan harga depot sendiri',
       ownerDepot: 'Pemilik waralaba: akhiri quality hold depot sendiri',
+      ownerStaff: 'Pemilik waralaba: atur karyawan depot sendiri',
       refundIssue: 'Ajukan refund',
       refundQueue: 'Putuskan refund',
       settlementRead: 'Buku settlement & rekonsiliasi',
@@ -2121,6 +2122,7 @@ export const hq = {
   sop: {
     title: 'SOP',
     subtitle: 'Prosedur kerja, versinya, dan siapa yang sudah membacanya',
+    subtitleOwner: 'Prosedur kerja untuk depot Anda, dan siapa di depot Anda yang belum membacanya',
     add: '＋ SOP baru',
     addVersion: '＋ Versi baru',
     empty: 'Belum ada SOP.',

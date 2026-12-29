@@ -1,5 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { AuthenticatedUser, assertDepotAccess, depotScopeIds } from '@hydromart/platform';
+import { AuthenticatedUser, depotScopeIds } from '@hydromart/platform';
+
+import { assertRowDepot } from './assert-row-depot';
 
 import { Holiday, Prisma } from '../../../prisma/generated/client';
 import { HOLIDAY_REPOSITORY, HolidayRepository } from '../ports/holiday.repository';
@@ -27,7 +29,7 @@ export class HolidayService {
   ): Promise<Holiday> {
     // A national holiday (no depotIds) is SUPER_ADMIN/HQ territory; a depot-scoped one is
     // limited to the caller's depot.
-    if (input.depotId) assertDepotAccess(user, input.depotId);
+    assertRowDepot(user, input.depotId);
     try {
       return await this.repo.create({
         date: new Date(input.date),
@@ -48,7 +50,7 @@ export class HolidayService {
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
     const holiday = await this.repo.findById(id);
     if (!holiday) throw new NotFoundException('Hari libur tidak ditemukan');
-    if (holiday.depotId) assertDepotAccess(user, holiday.depotId);
+    assertRowDepot(user, holiday.depotId);
     await this.repo.delete(id);
   }
 }

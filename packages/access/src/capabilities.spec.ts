@@ -525,6 +525,14 @@ describe('canGrantRole', () => {
     expect(grantorsFor('FRANCHISE_OWNER')).toEqual(['SUPER_ADMIN']);
   });
 
+  // Owner decision 2026-12-29: the owner hires and lets go inside the depot, and no higher.
+  it('lets a franchise owner grant the two depot roles and nothing else', () => {
+    const everyRole = [...new Set<string>(Object.values(CAPABILITIES).flat())];
+    const granted = everyRole.filter((r) => canGrantRole('FRANCHISE_OWNER', r));
+    expect(granted.sort()).toEqual(['KEPALA_DEPOT', 'STAFF_DEPOT']);
+    expect(canGrantRole('FRANCHISE_OWNER', 'C_KASIR')).toBe(false);
+  });
+
   // A promotion up the supervision chain is ordinary HR work (see HR_MANAGED_ROLES).
   it('lets HR promote to MANAGER and nothing above it', () => {
     expect(canGrantRole('HR', 'MANAGER')).toBe(true);
@@ -689,12 +697,13 @@ describe('FRANCHISE_OWNER runs their own depot', () => {
    * - who owns a depot, what it costs and where its approval bar sits (`depotLifecycle`,
    *   `depotCostAdmin`, `approvalThresholdWrite`, `depotQualityHoldEnd`, `priceOverrideDecide`):
    *   these lists reach every depot. At their OWN depot the owner decides (owner, 2026-12-29), and
-   *   that is `ownerMoney`, `ownerPrice` and `ownerDepot` below, read beside a depot check;
+   *   that is `ownerMoney`, `ownerPrice`, `ownerDepot` and `ownerStaff` below, read beside a depot check;
    * - accounts and the supervision map (`staffAdmin`, `staffDelete`, `hierarchyAdmin`): their
    *   routes act on an account BY ID with no depot fence, so held by an owner they would disable or
    *   move any franchise's staff. Inviting staff needs its own depot-fenced route first;
    * - money out and pay across the network (`hqPayout*`, `refundIssue`, `refundQueue`,
-   *   `hrPayroll`, `hrAdmin`); their own depot's refunds and courier pay are `ownerMoney`;
+   *   `hrPayroll`, `hrAdmin`); their own depot's refunds and courier pay are `ownerMoney`, its people
+   *   are `ownerStaff`;
    * - lookups of a customer by id or phone with no depot fence (`customerNameLookup`,
    *   `customerPhoneLookup`);
    * - borrowing an employee (`employeeAssignRequest`): the request names the person by their
@@ -763,11 +772,11 @@ describe('FRANCHISE_OWNER runs their own depot', () => {
   });
 
   /*
-   * Owner decision 2026-12-29: the franchise owner decides at their own depot. The three are read for
+   * Owner decision 2026-12-29: the franchise owner decides at their own depot. The four are read for
    * FRANCHISE_OWNER only, so nobody else may hold one, not even by a custom role.
    */
   it('holds the decisions of its own depot, which are nobody else’s', () => {
-    for (const cap of ['ownerMoney', 'ownerPrice', 'ownerDepot'] as const) {
+    for (const cap of ['ownerMoney', 'ownerPrice', 'ownerDepot', 'ownerStaff'] as const) {
       expect(CAPABILITIES[cap]).toEqual(['FRANCHISE_OWNER', 'SUPER_ADMIN']);
       expect(CUSTOM_FORBIDDEN).toContain(cap);
     }
@@ -809,6 +818,7 @@ describe('FRANCHISE_OWNER runs their own depot', () => {
         'ownerDepot',
         'ownerMoney',
         'ownerPrice',
+        'ownerStaff',
         'paymentSettle',
         'payout',
         'procurement',

@@ -111,6 +111,19 @@ describe('HrDirectoryHttpAdapter', () => {
     }
   });
 
+  it('asks where an employee belongs, and never reads a missing answer as "nowhere"', async () => {
+    const adapter = new HrDirectoryHttpAdapter(configured);
+    for (const homeDepotId of ['d1', null]) {
+      fetchMock.mockResolvedValue({ ok: true, json: async () => ({ exists: true, homeDepotId }) });
+      await expect(adapter.employeeHomeDepot('cust-1', '+628')).resolves.toBe(homeDepotId);
+    }
+    // An hr-service one release behind answers without the field.
+    for (const body of [{ exists: true }, null, { homeDepotId: 3 }]) {
+      fetchMock.mockResolvedValue({ ok: true, json: async () => body });
+      await expect(adapter.employeeHomeDepot('cust-1', '+628')).rejects.toThrow('tidak dikenali');
+    }
+  });
+
   // K-4: the whole file in one call. The per-row verdicts are the reason this route exists
   // separately — the caller has already minted those accounts and must say which rows are
   // still missing their employee half.

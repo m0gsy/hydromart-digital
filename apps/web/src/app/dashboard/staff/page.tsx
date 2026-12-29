@@ -6,11 +6,12 @@ import { Lock, UserGear } from '@phosphor-icons/react';
 import { StaffInvite } from '@/components/hq/staff-invite';
 import { RequireAuth } from '@/components/require-auth';
 import { StaffDirectory } from '@/components/staff/staff-directory';
-import { Badge, Card, CenterState, LinkButton } from '@/components/ui';
+import { Badge, Card, CenterState, ErrorState, LinkButton, Skeleton } from '@/components/ui';
 import { useAuth } from '@/lib/auth-context';
+import { useDepot } from '@/lib/depot-context';
 import { isServedHere } from '@/lib/deep-link';
 import { useT } from '@/lib/locale-context';
-import { CAPABILITIES, canManageStaff, type Capability } from '@/lib/roles';
+import { CAPABILITIES, can, canManageStaff, type Capability } from '@/lib/roles';
 
 // Reference matrix "Peran & hak akses" (7b). Rows are just (label -> capability):
 // the actual role lists are read from CAPABILITIES in lib/roles.ts — the SAME map
@@ -101,6 +102,33 @@ function StaffBody() {
   );
 }
 
+/** A franchise owner's staff: one depot of theirs at a time, the one picked in the console's switcher. */
+function OwnerStaffBody() {
+  const { t } = useT();
+  const { depots, scopedId, ready, error, reload } = useDepot();
+  if (!ready) return <Skeleton className="h-64 w-full" />;
+  if (!scopedId) {
+    return error ? <ErrorState message={error} onRetry={reload} /> : <CenterState title={t('hq.staff.empty')} />;
+  }
+  return (
+    <StaffDirectory
+      own={{ depotId: scopedId, depots }}
+      header={() => (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <UserGear size={24} weight="fill" className="text-brand-500" />
+            <h1 className="text-2xl font-bold">{t('dashC.staff.title')}</h1>
+          </div>
+          {/* A login is made with its employee record. The Ops app does not carry that form. */}
+          {isServedHere('/hr/employees/new') && (
+            <LinkButton href="/hr/employees/new">{t('hrFix.employeeForm.addEmployee')}</LinkButton>
+          )}
+        </div>
+      )}
+    />
+  );
+}
+
 function Gate() {
   const { t } = useT();
   const { customer } = useAuth();
@@ -111,7 +139,7 @@ function Gate() {
       </CenterState>
     );
   }
-  return <StaffBody />;
+  return can('staffAdmin', customer?.role) ? <StaffBody /> : <OwnerStaffBody />;
 }
 
 export default function StaffPage() {

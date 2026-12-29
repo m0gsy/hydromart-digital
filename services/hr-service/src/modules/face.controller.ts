@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { Can, AuthenticatedUser, CurrentUser, SelfScoped } from '@hydromart/platform';
+import { Can, OwnerCan, AuthenticatedUser, CurrentUser, SelfScoped } from '@hydromart/platform';
 
 import { FaceService } from '../application/services/face.service';
 import { EnrollFaceDto, FaceEnrolledResponseDto, WithdrawFaceResponseDto } from './dto/attendance.dto';
@@ -65,6 +65,7 @@ export class FaceController {
   @ApiOkResponse({ type: FaceEmbeddingResponseDto })
   @Post('enroll')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Enroll aligned face frames (replaces the current set)' })
   async enroll(
     @Param('id', ParseUUIDPipe) id: string,
@@ -81,6 +82,7 @@ export class FaceController {
   @ApiOkResponse({ type: WithdrawFaceResponseDto })
   @Delete()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Delete this employee’s face data and clear their consent' })
   async withdraw(
     @Param('id', ParseUUIDPipe) id: string,

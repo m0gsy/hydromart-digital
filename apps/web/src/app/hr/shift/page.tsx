@@ -18,7 +18,6 @@ import {
 } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { useDepot } from '@/lib/depot-context';
 import { endpoints } from '@/lib/endpoints';
 import {
   WEEKDAY_LABEL,
@@ -29,7 +28,8 @@ import {
   type ShiftAssignment,
   type ShiftRotation,
 } from '@/lib/hr';
-import { canManageHr } from '@/lib/roles';
+import { useHrDepotChoice } from '@/lib/hr-depot';
+import { canManageHr, mayTouchHrRow } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { todayWib } from '@/lib/wib';
 
@@ -84,11 +84,11 @@ function Rotations({
   rotations: ReturnType<typeof useAsync<ShiftRotation[]>>;
   isAdmin: boolean;
 }) {
-  const { depots } = useDepot();
+  const { customer } = useAuth();
+  const { depots, depotId, setDepotId, everywhere } = useHrDepotChoice();
   const { toast } = useToast();
   const { t } = useT();
   const [name, setName] = useState('');
-  const [depotId, setDepotId] = useState('');
   const [pattern, setPattern] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -159,7 +159,7 @@ function Rotations({
                       : t('hrFix.shift.allDepotsLower')}
                   </span>
                 </span>
-                {isAdmin && (
+                {mayTouchHrRow(customer?.role, r.depotId) && (
                   <Button variant="ghost" onClick={() => toggle(r)}>
                     {r.active ? t('hrFix.shift.deactivate') : t('hrFix.shift.activate')}
                   </Button>
@@ -191,7 +191,7 @@ function Rotations({
                 onChange={(e) => setDepotId(e.target.value)}
                 className="surface-elevated w-full rounded-lg border border-app px-3 py-2.5 text-sm"
               >
-                <option value="">{t('hrFix.shift.allDepots')}</option>
+                {everywhere && <option value="">{t('hrFix.shift.allDepots')}</option>}
                 {depots.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.code}

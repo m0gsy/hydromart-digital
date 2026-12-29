@@ -16,7 +16,7 @@ import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
-import { Can, AuthenticatedUser, CurrentUser, InternalAuthGuard, Public, UPLOAD_LIMITS } from '@hydromart/platform';
+import { Can, OwnerCan, AuthenticatedUser, CurrentUser, InternalAuthGuard, Public, UPLOAD_LIMITS } from '@hydromart/platform';
 import { UseGuards } from '@nestjs/common';
 
 import {
@@ -88,6 +88,7 @@ export class DocumentController {
   @ApiOkResponse({ type: EmployeeDocumentResponseDto })
   @Post()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Upload a document; an existing one of the same type is superseded' })
   @UseInterceptors(FileInterceptor('file', { limits: { ...UPLOAD_LIMITS, fileSize: MAX_DOCUMENT_BYTES } }))

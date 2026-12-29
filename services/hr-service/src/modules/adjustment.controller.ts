@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, ImportSummary } from '@hydromart/platform';
+import { AuthenticatedUser, Can, OwnerCan, CurrentUser, ImportSummary } from '@hydromart/platform';
 
 import { AdjustmentService } from '../application/services/adjustment.service';
 import {
@@ -33,6 +33,7 @@ export class BonusController {
   @ApiOkResponse({ type: BonusResponseDto })
   @Post()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Add a bonus' })
   create(@Body() dto: CreateBonusDto, @CurrentUser() user: AuthenticatedUser): Promise<Bonus> {
     return this.adjustments.addBonus(user, dto);
@@ -42,6 +43,7 @@ export class BonusController {
   @Delete(':id')
   @HttpCode(204)
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Delete a bonus typed by mistake (period must still be DRAFT)' })
   remove(
     @Param('id', ParseUUIDPipe) id: string,
@@ -70,6 +72,7 @@ export class DeductionController {
   @ApiOkResponse({ type: DeductionResponseDto })
   @Post()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Add a deduction' })
   create(@Body() dto: CreateDeductionDto, @CurrentUser() user: AuthenticatedUser): Promise<Deduction> {
     return this.adjustments.addDeduction(user, dto);
@@ -78,6 +81,7 @@ export class DeductionController {
   @ApiOkResponse({ type: ImportResponseDto })
   @Post('import')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Bulk-import deductions from the CSV wizard' })
   import(@Body() dto: ImportDeductionsDto, @CurrentUser() user: AuthenticatedUser): Promise<ImportSummary> {
     return this.adjustments.importDeductions(user, dto.rows);
@@ -87,6 +91,7 @@ export class DeductionController {
   @Delete(':id')
   @HttpCode(204)
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Delete a deduction typed by mistake (period must still be DRAFT)' })
   remove(
     @Param('id', ParseUUIDPipe) id: string,

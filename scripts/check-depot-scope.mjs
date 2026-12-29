@@ -56,7 +56,10 @@ const SCOPED_ROLES = [
   // party: a by-id route they can reach without a depot assertion reads another franchise's row.
   'FRANCHISE_OWNER',
 ];
-const GUARD = /assertDepotAccess|assertDepotOwnership|depotScopeIds|depotWhere|assertOrderDepotAccess/;
+// `assertRowDepot` and `employees.getById(user, …)` are hr-service's own: the first asserts the row's depot
+// (and refuses a franchise owner a row of no depot), the second asserts the depot of the row's employee.
+const GUARD =
+  /assertDepotAccess|assertDepotOwnership|assertRowDepot|depotScopeIds|depotWhere|assertOrderDepotAccess|this\.employees\.getById\(user\b/;
 
 /** Capability -> roles, read straight out of the one map both server and console use. */
 function capabilities() {

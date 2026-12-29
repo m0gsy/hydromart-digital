@@ -9,16 +9,16 @@ import { useToast } from '@/components/toast';
 import { Button, Card, ErrorState, Input, SectionHeader, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { useDepot } from '@/lib/depot-context';
 import { endpoints } from '@/lib/endpoints';
 import { type Department } from '@/lib/hr';
-import { canManageHr } from '@/lib/roles';
+import { useHrDepotChoice } from '@/lib/hr-depot';
+import { canManageHr, mayTouchHrRow } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 
 export default function DepartmentsPage() {
   const { t } = useT();
   const { customer } = useAuth();
-  const { depots } = useDepot();
+  const { depots, depotId, setDepotId, everywhere } = useHrDepotChoice();
   const { toast } = useToast();
   const { confirm } = useConfirm();
   const isAdmin = canManageHr(customer?.role);
@@ -30,7 +30,6 @@ export default function DepartmentsPage() {
 
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [depotId, setDepotId] = useState('');
 
   function fail(e: unknown) {
     toast(e instanceof ApiError ? e.message : t('hrFix.departments.failed'), 'error');
@@ -125,7 +124,7 @@ export default function DepartmentsPage() {
                   <b>{d.code}</b> · {d.name} · {depotName(d.depotId)}
                   {d.active ? '' : ` (${t('hrFix.departments.inactive')})`}
                 </Link>
-                {isAdmin && (
+                {mayTouchHrRow(customer?.role, d.depotId) && (
                   <span className="flex shrink-0 gap-1">
                     <Button variant="ghost" onClick={() => toggle(d)}>
                       {d.active
@@ -168,7 +167,7 @@ export default function DepartmentsPage() {
                 onChange={(e) => setDepotId(e.target.value)}
                 className="surface-elevated block rounded-lg border border-app px-3 py-2.5 text-sm"
               >
-                <option value="">{t('hrFix.departments.allDepots')}</option>
+                {everywhere && <option value="">{t('hrFix.departments.allDepots')}</option>}
                 {depots.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.code}

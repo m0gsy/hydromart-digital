@@ -261,6 +261,7 @@ export const dashC = {
       ownerMoney: 'Decide your own depot’s money',
       ownerPrice: 'Set your own depot’s prices',
       ownerDepot: 'End a quality hold at your own depot',
+      ownerStaff: 'Run your own depot’s staff',
       refundIssue: 'Raise a refund',
       refundQueue: 'Decide the refund queue',
       settlementRead: 'Payment reconciliation',

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { Can, AuthenticatedUser, CurrentUser } from '@hydromart/platform';
+import { Can, OwnerCan, AuthenticatedUser, CurrentUser } from '@hydromart/platform';
 
 import { PerformanceService } from '../application/services/performance.service';
 import {
@@ -49,6 +49,7 @@ export class PerformanceController {
   @ApiOkResponse({ type: PerformanceReviewResponseDto })
   @Post()
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Create or update a performance review for an employee + period' })
   upsert(@Body() dto: UpsertPerformanceDto, @CurrentUser() user: AuthenticatedUser): Promise<PerformanceReview> {
     return this.performance.upsert(user, dto);
@@ -57,6 +58,7 @@ export class PerformanceController {
   @ApiOkResponse({ type: PerformanceReviewResponseDto })
   @Post('generate')
   @Can('hrAdmin')
+  @OwnerCan('ownerStaff')
   @ApiOperation({ summary: 'Recompute the score from attendance + sales and save the review' })
   generate(@Body() dto: GeneratePerformanceDto, @CurrentUser() user: AuthenticatedUser): Promise<PerformanceReview> {
     return this.performance.generate(user, dto.employeeId, dto.periodMonth, dto.managerNote);

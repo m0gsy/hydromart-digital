@@ -9,18 +9,27 @@ import {
   PayloadTooLargeException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { AuthenticatedUser, SNIFFED_MIME, depotScopeIds, localDayKey, sniffFileType } from '@hydromart/platform';
+import {
+  AuthenticatedUser,
+  Role,
+  SNIFFED_MIME,
+  depotScopeIds,
+  localDayKey,
+  ownerCan,
+  sniffFileType,
+} from '@hydromart/platform';
 
 import { can } from '@hydromart/access';
 import { audienceMatches, resolveAudience } from '../../domain/announcement';
 import { calendarDayText } from '../../domain/calendar';
-import { audienceTargets, currentVersion, dayKeyOf, inForce, sopFileName } from '../../domain/sop';
+import { audienceTargets, coversDepot, currentVersion, dayKeyOf, inForce, sopFileName } from '../../domain/sop';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
 import { EMPLOYEE_REPOSITORY, EmployeeRepository } from '../ports/employee.repository';
 import { FILE_SCAN_PORT, FileScanPort } from '../ports/file-scan.port';
 import { NOTIFICATION_PORT, NotificationPort } from '../ports/notification.port';
 import {
   SOP_REPOSITORY,
+  SopListRow,
   SopRepository,
   SopVersionRow,
   SopVersionWithDepots,
@@ -133,6 +142,12 @@ export interface SopMineDetail extends SopMineItem {
   body: string | null;
 }
 
+/** See `ownerReach`. */
+interface OwnerReach {
+  trim<T extends SopListRow>(sop: T): T;
+  countAcks(versions: readonly SopVersionRow[]): Promise<Map<string, number>>;
+}
+
 export interface InForceItem {
   sopId: string;
   versionId: string;
@@ -216,9 +231,13 @@ export class SopService {
 
   // -- reading ---------------------------------------------------------
 
-  async list(): Promise<SopSummaryView[]> {
-    const sops = await this.repo.list();
-    const acks = await this.repo.countAcks(sops.flatMap((s) => s.versions.map((v) => v.id)));
+  async list(user: AuthenticatedUser): Promise<SopSummaryView[]> {
+    const own = await this.ownerReach(user);
+    const all = await this.repo.list();
+    const sops = own ? all.map((s) => own.trim(s)).filter((s) => s.versions.length > 0) : all;
+    const acks = own
+      ? await own.countAcks(sops.flatMap((s) => s.versions))
+      : await this.repo.countAcks(sops.flatMap((s) => s.versions.map((v) => v.id)));
     const today = localDayKey(new Date());
     return sops.map((sop) => {
       const shaped = sop.versions.map((v) => ({ v, ...SopService.shape(v) }));
@@ -235,8 +254,46 @@ export class SopService {
     });
   }
 
-  async getById(id: string): Promise<SopDetailView> {
-    return this.detail(await this.get(id));
+  async getById(user: AuthenticatedUser, id: string): Promise<SopDetailView> {
+    const sop = await this.get(id);
+    const own = await this.ownerReach(user);
+    if (!own) return this.detail(sop);
+    const trimmed = own.trim(sop);
+    if (trimmed.versions.length === 0) throw new NotFoundException('SOP tidak ditemukan');
+    return this.detail(trimmed, await own.countAcks(trimmed.versions));
+  }
+
+  /**
+   * A franchise owner's reading of the SOPs: the versions that reach a depot they own, naming only
+   * their depots, and counted over their own people. The numbers frozen at publish are the whole
+   * network's, and "12 of 180 have read it" says nothing about three depots. Null for everybody else.
+   */
+  private async ownerReach(user: AuthenticatedUser): Promise<OwnerReach | null> {
+    if (user.role !== Role.FRANCHISE_OWNER) return null;
+    const depots = depotScopeIds(user) ?? [];
+    const people = (await this.activeRoster()).filter((e) => !!e.depotId && depots.includes(e.depotId));
+    const audience = (v: SopVersionRow) => resolveAudience(audienceTargets(SopService.shape(v)), people);
+    return {
+      trim: (sop) => ({
+        ...sop,
+        versions: sop.versions
+          .filter((v) => depots.some((d) => coversDepot(SopService.shape(v), d)))
+          .map((v) => ({
+            ...v,
+            depots: v.depots.filter((d) => depots.includes(d.depotId)),
+            audienceSize: audience(v).length,
+          })),
+      }),
+      countAcks: async (versions) => {
+        const counts = new Map<string, number>();
+        // One read per version: a handful of SOPs, and an owner opens this now and then.
+        for (const v of versions) {
+          const acked = new Set(await this.repo.listAckedEmployeeIds(v.id));
+          counts.set(v.id, audience(v).filter((e) => acked.has(e.id)).length);
+        }
+        return counts;
+      },
+    };
   }
 
   /**
@@ -268,7 +325,7 @@ export class SopService {
     return {
       versionId,
       versionNo: version.versionNo,
-      audienceSize: version.audienceSize,
+      audienceSize: user.role === Role.FRANCHISE_OWNER ? inScope.length : version.audienceSize,
       ackCount: inScope.length - unread.length,
       unreadTotal: unread.length,
       byDepot: [...perDepot].map(([depotId, count]) => ({ depotId, unread: count })),
@@ -340,11 +397,22 @@ export class SopService {
     return { ...SopService.mineItem(version, version.sop.title, acks.get(versionId)), body: version.body };
   }
 
-  /** The PDF itself. Head office and HR (sopRead) may open any version; staff only their own. */
+  /**
+   * The PDF itself. Head office and HR (sopRead) may open any version, a franchise owner one that
+   * reaches a depot they own; staff only their own.
+   */
   async fileForSelf(user: AuthenticatedUser, versionId: string): Promise<{ body: Buffer; fileName: string }> {
-    const version = can('sopRead', user.role)
-      ? await this.repo.findVersion(versionId)
-      : (await this.readable(user, versionId)).version;
+    const version =
+      can('sopRead', user.role) || ownerCan(user, 'ownerStaff')
+        ? await this.repo.findVersion(versionId)
+        : (await this.readable(user, versionId)).version;
+    if (
+      version &&
+      user.role === Role.FRANCHISE_OWNER &&
+      !(depotScopeIds(user) ?? []).some((d) => coversDepot(SopService.shape(version), d))
+    ) {
+      throw new NotFoundException('File SOP tidak ditemukan');
+    }
     if (!version?.fileKey) throw new NotFoundException('File SOP tidak ditemukan');
     let object: Awaited<ReturnType<StoragePort['getObject']>>;
     try {
@@ -456,8 +524,8 @@ export class SopService {
     return sop;
   }
 
-  private async detail(sop: SopWithVersions): Promise<SopDetailView> {
-    const acks = await this.repo.countAcks(sop.versions.map((v) => v.id));
+  private async detail(sop: SopWithVersions, counted?: Map<string, number>): Promise<SopDetailView> {
+    const acks = counted ?? (await this.repo.countAcks(sop.versions.map((v) => v.id)));
     return {
       id: sop.id,
       title: sop.title,

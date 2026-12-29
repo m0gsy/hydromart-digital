@@ -373,6 +373,7 @@ export const hq = {
       ownerMoney: 'Franchise owner: decide their own depot’s money',
       ownerPrice: 'Franchise owner: set their own depot’s prices',
       ownerDepot: 'Franchise owner: end a quality hold at their own depot',
+      ownerStaff: 'Franchise owner: run the staff of their own depot',
       refundIssue: 'Raise a refund',
       refundQueue: 'Decide a refund',
       settlementRead: 'Settlement & reconciliation ledger',
@@ -2100,6 +2101,7 @@ export const hq = {
   sop: {
     title: 'SOPs',
     subtitle: 'Work procedures, their versions, and who has read them',
+    subtitleOwner: 'The work procedures for your depots, and who there has not read them yet',
     add: '+ New SOP',
     addVersion: '+ New version',
     empty: 'No SOPs yet.',

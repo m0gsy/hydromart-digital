@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Logger, NotFoundException, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Logger, NotFoundException, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { AuthenticatedUser, CAPABILITY_KEY, SELF_SCOPED_KEY } from '@hydromart/platform';
@@ -390,7 +390,7 @@ describe('SopService', () => {
       await service.create(head, 'SOP B', input({ effectiveFrom: '2027-03-01' }));
       // A third SOP whose only version is old: no upcoming.
       repo.sops.push({ ...repo.sops[0], id: 'sop-old', versions: [{ ...repo.sops[0].versions[0], id: 'ver-old', effectiveFrom: new Date('2026-01-01T00:00:00.000Z') }] } as never);
-      const list = await service.list();
+      const list = await service.list(head);
       expect(list).toHaveLength(3);
       expect(list[0]).toMatchObject({ title: 'SOP A', versionCount: 3 });
       expect(list[0].current).toMatchObject({ versionNo: 1, ackCount: 2, unread: 3, audienceSize: 5 });
@@ -402,13 +402,64 @@ describe('SopService', () => {
     it('never shows a negative unread count when more acked than the frozen audience', async () => {
       const a = await service.create(head, 'SOP A', input());
       repo.acks.set(a.versions[0].id, ['e1', 'e2', 'e3', 'e4', 'e5', 'e6']);
-      expect((await service.list())[0].current?.unread).toBe(0);
+      expect((await service.list(head))[0].current?.unread).toBe(0);
     });
 
     it('returns one SOP with its history, or 404', async () => {
       const a = await service.create(head, 'SOP A', input());
-      expect((await service.getById(a.id)).versions).toHaveLength(1);
-      await expect(service.getById(SOP2)).rejects.toBeInstanceOf(NotFoundException);
+      expect((await service.getById(head, a.id)).versions).toHaveLength(1);
+      await expect(service.getById(head, SOP2)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  // Owner, 2026-12-29: a franchise owner sees which SOPs bind their depot and who has not read them.
+  describe('a franchise owner', () => {
+    const owner = (...depotIds: string[]): AuthenticatedUser =>
+      ({ sub: 'fo-1', role: 'FRANCHISE_OWNER' as never, phone: null, depotId: null, depotIds }) as never;
+
+    it('lists the SOPs that reach their depots, counted over their own people', async () => {
+      const a = await service.create(head, 'SOP A', input({ effectiveFrom: TODAY }));
+      await service.create(head, 'SOP depot lain', input({ allDepots: false, depotIds: [D2, D3] }));
+      const mixed = await service.create(head, 'SOP dua depot', input({ allDepots: false, depotIds: [D1, D2] }));
+      repo.acks.set(a.versions[0].id, ['e1', 'e3', 'gone']); // e3 is another depot, gone has left
+      const list = await service.list(owner(D1));
+      expect(list.map((s) => s.title)).toEqual(['SOP A', 'SOP dua depot']);
+      expect(list[0].current).toMatchObject({ audienceSize: 2, ackCount: 1, unread: 1 });
+      // Names their own depot only, not the partner next door.
+      expect((await service.getById(owner(D1), mixed.id)).versions[0].depotIds).toEqual([D1]);
+    });
+
+    it('opens one SOP with only the versions that reach them, and 404s one that never does', async () => {
+      const a = await service.create(head, 'SOP A', input());
+      await service.addVersion(head, a.id, input({ allDepots: false, depotIds: [D2] }));
+      const seen = await service.getById(owner(D1), a.id);
+      expect(seen.versions.map((v) => v.versionNo)).toEqual([1]);
+      expect(seen.versions[0]).toMatchObject({ audienceSize: 2, unread: 2 });
+      const other = await service.create(head, 'SOP depot lain', input({ allDepots: false, depotIds: [D2] }));
+      await expect(service.getById(owner(D1), other.id)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('names who has not read a version at their own depots, and refuses another depot', async () => {
+      const a = await service.create(head, 'SOP A', input());
+      const page = await service.unread(owner(D1), a.versions[0].id, {});
+      expect(page.items.map((i) => i.employeeId)).toEqual(['e1', 'e2']);
+      expect(page).toMatchObject({ audienceSize: 2, unreadTotal: 2 });
+      await expect(service.unread(owner(D1), a.versions[0].id, { depotId: D2 })).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('opens the PDF of a version that reaches them, not one written for another depot', async () => {
+      storage.getObject.mockResolvedValue({ body: PDF });
+      const mine = await service.create(head, 'SOP A', input({ fileKey: FILE_KEY, fileName: 'a.pdf' }));
+      const other = await service.create(head, 'SOP B', input({ allDepots: false, depotIds: [D2], fileKey: FILE_KEY, fileName: 'b.pdf' }));
+      expect((await service.fileForSelf(owner(D1), mine.versions[0].id)).fileName).toBe('a.pdf');
+      await expect(service.fileForSelf(owner(D1), other.versions[0].id)).rejects.toBeInstanceOf(NotFoundException);
+      // Head office still opens any.
+      expect((await service.fileForSelf(head, other.versions[0].id)).fileName).toBe('b.pdf');
+    });
+
+    it('is refused while they own no depot', async () => {
+      await service.create(head, 'SOP A', input());
+      await expect(service.list(owner())).rejects.toBeInstanceOf(ForbiddenException);
     });
   });
 
@@ -652,15 +703,15 @@ describe('SopController', () => {
     expect(svc.create).toHaveBeenCalledWith(head, 'SOP', dto);
     c.addVersion(SOP1, dto, head);
     expect(svc.addVersion).toHaveBeenCalledWith(head, SOP1, dto);
-    c.list();
-    expect(svc.list).toHaveBeenCalled();
+    c.list(head);
+    expect(svc.list).toHaveBeenCalledWith(head);
     c.inForce({ depotId: D1, ids: [SOP1] });
     expect(svc.inForceFor).toHaveBeenCalledWith(D1, [SOP1]);
     const q = { depotId: D1, page: 2 };
     c.unread(SOP1, q, hr);
     expect(svc.unread).toHaveBeenCalledWith(hr, SOP1, q);
-    c.getById(SOP1);
-    expect(svc.getById).toHaveBeenCalledWith(SOP1);
+    c.getById(SOP1, hr);
+    expect(svc.getById).toHaveBeenCalledWith(hr, SOP1);
   });
 
   it('guards the writes with sopManage, the reads with sopRead, and the lookup with the internal key', () => {

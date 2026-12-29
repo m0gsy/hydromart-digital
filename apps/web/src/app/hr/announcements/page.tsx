@@ -34,7 +34,7 @@ import {
   type Department,
   type Employee,
 } from '@/lib/hr';
-import { canManageHr } from '@/lib/roles';
+import { can } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 
 const LEVEL_TONE: Record<AnnouncementLevel, 'neutral' | 'warning' | 'danger'> = {
@@ -87,7 +87,7 @@ export default function AnnouncementsPage() {
     [],
   );
   const { toast } = useToast();
-  const isAdmin = canManageHr(customer?.role);
+  const isAdmin = can('hrAdmin', customer?.role);
 
   const list = useAsync<{ rows: Announcement[]; total: number }>(
     () =>

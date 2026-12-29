@@ -3,10 +3,10 @@ import {
   assertFresh,
   isDecisionOnlyPatch,
   AuthenticatedUser,
-  assertDepotAccess,
   depotScopeIds,
 } from '@hydromart/platform';
 
+import { assertRowDepot } from './assert-row-depot';
 import { BonusRule, BonusType } from '../../../prisma/generated/client';
 import { BonusMetric, CompareOp, RewardKind } from '../../domain/bonus-rules';
 import {
@@ -47,7 +47,7 @@ export class BonusRuleService {
   async create(user: AuthenticatedUser, input: BonusRuleInput): Promise<BonusRule> {
     this.validate(input);
     const depotId = input.depotId ?? null;
-    if (depotId) assertDepotAccess(user, depotId);
+    assertRowDepot(user, depotId);
     return this.repo.create({
       depotId,
       bonusType: input.bonusType as BonusType,
@@ -72,7 +72,7 @@ export class BonusRuleService {
   ): Promise<BonusRule> {
     const existing = await this.repo.findById(id);
     if (!existing) throw new NotFoundException('Rule bonus tidak ditemukan');
-    if (existing.depotId) assertDepotAccess(user, existing.depotId);
+    assertRowDepot(user, existing.depotId);
     // Validation first: "your input is malformed" is a more useful answer than "reload",
     // and a malformed write is refused either way.
     this.validate({ ...existing, ...input } as BonusRuleInput, true);

@@ -59,6 +59,8 @@ export const ops = {
     targets: 'Targets & goals',
     huddle: 'Weekly huddle',
     selfService: 'My attendance',
+    hrEmployees: 'Employees & pay',
+    sop: 'SOPs',
     hrLeave: 'Leave requests',
     hrLoans: 'Advances & loans',
     hrDepotRequests: 'Borrow an employee',

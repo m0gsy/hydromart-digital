@@ -3,7 +3,7 @@
 import { CsvImport, dateCell, intCell, type ImportColumn } from '@/components/csv-import';
 import { useT } from '@/lib/locale-context';
 import { useAuth } from '@/lib/auth-context';
-import { can } from '@/lib/roles';
+import { canManageHr } from '@/lib/roles';
 import { RequireAuth } from '@/components/require-auth';
 import { Lock } from '@phosphor-icons/react';
 
@@ -33,7 +33,7 @@ function Body() {
 function Gate() {
   const { t } = useT();
   const { customer } = useAuth();
-  if (!can('hrAdmin', customer?.role)) {
+  if (!canManageHr(customer?.role)) {
     return (
       <CenterState title={t('hrFix.imports.gateTitle')} icon={<Lock size={40} weight="fill" />}>
         {t('hrFix.imports.gateBody')}

@@ -63,6 +63,8 @@ export interface Employee {
   email: string | null;
   /** Null for staff above a single depot (Asisten SPV and up). */
   depotId: string | null;
+  /** The depot they belong to; differs from `depotId` while they are lent to another one. */
+  homeDepotId?: string | null;
   position: string;
   /** Login role (jabatan). Editing it re-roles the person's account too. */
   role: HrManagedRole | null;

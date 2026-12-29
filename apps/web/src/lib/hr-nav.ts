@@ -76,8 +76,9 @@ export const HR_ITEMS = [
   { href: '/hr/shift', label: 'hrFix.nav.shift' },
   { href: '/hr/calendar', label: 'hrFix.nav.calendar' },
   { href: '/hr/reports', label: 'hrFix.nav.reports' },
-  { href: '/hr/settings', label: 'hrFix.nav.settings', adminOnly: true },
-  { href: '/hr/audit', label: 'hrFix.nav.audit', adminOnly: true },
+  // The whole network's rules and trail: HR's, not a franchise owner's (`canManageHr` is both).
+  { href: '/hr/settings', label: 'hrFix.nav.settings', adminOnly: true, can: 'hrAdmin' },
+  { href: '/hr/audit', label: 'hrFix.nav.audit', adminOnly: true, can: 'hrAdmin' },
   /*
    * CA-1-36. HR staff are employees too — they punch in, take leave and are paid — and the
    * console they work in all day had no link to their own record. `/hr/me` was reachable

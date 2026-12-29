@@ -25,6 +25,7 @@ import {
 // two Role enums carry identical string values, so the cast is a type bridge, not a
 // second source of truth.
 import {
+  assertDepotAccess,
   ImportSummary,
   isDepotLocked,
   isDepotResolved,
@@ -32,7 +33,14 @@ import {
   Role as PlatformRole,
   runImport,
 } from '@hydromart/platform';
-import { canGrantRole, currentCustomRoles, grantorsFor, isCustomRoleKey, isRoleDisabled } from '@hydromart/access';
+import {
+  canGrantRole,
+  currentCustomRoles,
+  grantorsFor,
+  isCustomRoleKey,
+  isRoleDisabled,
+  OWNER_GRANTABLE_ROLES,
+} from '@hydromart/access';
 
 import { claimEmail } from './registration.service';
 import { Customer } from '../../domain/customer/customer.entity';
@@ -460,6 +468,17 @@ export class AccountService {
     if (existing) {
       const wasCustomer = existing.role === Role.CUSTOMER;
       AccountService.assertMayTakeRole(existing.role, role, grantedBy);
+      // An invite promotes BY PHONE, so a number typed by a franchise owner could pull another depot's
+      // staff login over to theirs. hr-service checks the depot the person goes TO; this, where they are.
+      if (
+        grantedBy === Role.FRANCHISE_OWNER &&
+        !wasCustomer &&
+        existing.assignedDepotId !== (depotId ?? null)
+      ) {
+        throw new ForbiddenException(
+          'Nomor ini sudah dipakai akun staf di depot lain. Minta kantor pusat memindahkannya.',
+        );
+      }
       await this.assertNoOpenErasure(existing);
       existing.promoteToStaff(role, depotId);
       if (fullName !== undefined && fullName !== null && fullName !== '') {
@@ -759,6 +778,44 @@ export class AccountService {
     // for a suspended login.
     await this.sessions.revokeAll(customerId);
     return changed;
+  }
+
+  /**
+   * Which logins a franchise owner may switch off, move or delete: the depot staff and heads of the
+   * depots they own (owner, 2026-12-29). Everybody else passes, because the route's capability has
+   * already answered for them.
+   *
+   * `assignedDepotId` is where a login works TODAY, and it follows a person who is lent out. So HR is
+   * asked where they belong too: somebody lent in by another depot is not this owner's to switch off.
+   */
+  async assertOwnerMayRun(
+    user: { role: string; depotIds?: readonly string[] },
+    customerId: string,
+    change: { toDepot?: string | null; forGood?: boolean } = {},
+  ): Promise<void> {
+    if (user.role !== Role.FRANCHISE_OWNER) return;
+    const owner = { role: PlatformRole.FRANCHISE_OWNER, depotIds: [...(user.depotIds ?? [])] };
+    const staff = await this.customers.findById(customerId);
+    if (!staff || staff.status === CustomerStatus.DELETED) throw new CustomerNotFoundError();
+    assertDepotAccess(owner, staff.assignedDepotId);
+    if (!(OWNER_GRANTABLE_ROLES as readonly string[]).includes(staff.role)) {
+      throw new ForbiddenException('Akun dengan peran ini diatur kantor pusat, bukan pemilik depot.');
+    }
+    if (change.toDepot !== undefined) assertDepotAccess(owner, change.toDepot);
+    if (!this.hr) {
+      throw new ServiceUnavailableException('hr-service belum dikonfigurasi; akun staf tidak bisa diubah.');
+    }
+    const home = await this.hr.employeeHomeDepot(staff.id, staff.phone);
+    if (home !== null && !owner.depotIds.includes(home)) {
+      throw new ForbiddenException('Karyawan ini terdaftar di depot lain dan hanya diperbantukan di depot Anda.');
+    }
+    // Hiring turns a person's customer account into their staff login, and deleting wipes both. Same
+    // limit as for moving their number (F-002): the customer half is not the owner's to destroy.
+    if (change.forGood && !(await this.footprint?.isUnused(staff.id))) {
+      throw new ForbiddenException(
+        'Akun ini juga pernah dipakai sebagai pelanggan (punya pesanan, langganan, atau poin). Nonaktifkan saja, atau minta Super Admin menghapusnya.',
+      );
+    }
   }
 
   /**

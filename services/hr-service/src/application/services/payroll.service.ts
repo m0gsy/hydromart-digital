@@ -15,6 +15,7 @@ import {
   assertDepotAccess,
   assertFresh,
   depotScopeIds,
+  ownerCan,
   localMonthKey,
   runImport,
 } from '@hydromart/platform';
@@ -861,8 +862,15 @@ export class PayrollService {
      * Owner decision 2026-10-14: whoever generated a slip does not also sign it off. A
      * SUPER_ADMIN is the one exception, so a one-person HR desk is never locked out of its
      * own payroll. Slips with no recorded creator (imports, older rows) are not blocked.
+     * So is a franchise owner, for the people of a depot they own (owner, 2026-12-29): `load` has
+     * already refused them anybody else's slip.
      */
-    if (payroll.createdBy && payroll.createdBy === user.sub && user.role !== 'SUPER_ADMIN') {
+    if (
+      payroll.createdBy &&
+      payroll.createdBy === user.sub &&
+      user.role !== 'SUPER_ADMIN' &&
+      !ownerCan(user, 'ownerStaff')
+    ) {
       throw new ForbiddenException(
         'Slip ini dibuat oleh akun Anda sendiri; persetujuan harus dari orang lain (atau Super Admin).',
       );

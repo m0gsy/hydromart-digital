@@ -46,7 +46,12 @@ import {
   DepotAssignmentRepository,
 } from '../ports/depot-assignment.repository';
 import { hrStorageKey } from '../storage-key';
-import { STAFF_IMPORT_ROLES, type EmployableRole, type HrManagedRole } from '@hydromart/access';
+import {
+  OWNER_GRANTABLE_ROLES,
+  STAFF_IMPORT_ROLES,
+  type EmployableRole,
+  type HrManagedRole,
+} from '@hydromart/access';
 
 /** The roles an import may mint an account for — the allowlist auth-service enforces too. */
 const IMPORT_PROVISIONABLE_ROLES: readonly string[] = STAFF_IMPORT_ROLES;
@@ -365,6 +370,32 @@ export class EmployeeService {
     return redactForLendingDepot(employee);
   }
 
+  /**
+   * What stays out of a franchise owner's hands even at their own depot (owner, 2026-12-29).
+   *
+   * They run the people who work IN the depot. A manager or supervisor who happens to be placed there
+   * answers to head office and holds rights over other depots, so an owner neither makes one nor edits
+   * one. auth-service refuses the same roles again for the login. Linking a login by its id is refused
+   * too: any account can be named that way.
+   */
+  private assertOwnerMay(
+    user: AuthenticatedUser,
+    input: { role?: string; authSubjectId?: string },
+    current?: Pick<Employee, 'role'>,
+  ): void {
+    if (user.role !== Role.FRANCHISE_OWNER) return;
+    const allowed: readonly string[] = OWNER_GRANTABLE_ROLES;
+    if (current?.role && !allowed.includes(current.role)) {
+      throw new ForbiddenException('Karyawan dengan jabatan ini diatur kantor pusat, bukan pemilik depot.');
+    }
+    if (input.role && !allowed.includes(input.role)) {
+      throw new ForbiddenException('Pemilik depot hanya bisa memberi jabatan Staf Depot atau Kepala Depot.');
+    }
+    if (input.authSubjectId !== undefined) {
+      throw new ForbiddenException('Akun login tidak bisa ditautkan dari sini. Pakai tombol buat akun.');
+    }
+  }
+
   /** Strict: only the depot the person belongs to (or head office) may edit their record. */
   private assertHomeAccess(user: AuthenticatedUser, employee: Employee): void {
     assertDepotAccess(user, homeDepotOf(employee));
@@ -400,6 +431,16 @@ export class EmployeeService {
     const digits = (raw: string) => raw.replace(/\D/g, '').replace(/^(62)?0*/, '');
     const wanted = digits(phone);
     return (await this.repo.unlinkedPhones()).some((typed) => digits(typed) === wanted);
+  }
+
+  /**
+   * The depot the person behind a login belongs to, for auth-service: the login follows them to the
+   * depot they are lent to, and an owner may not switch off somebody else's employee. Null without a
+   * linked record.
+   */
+  async homeDepotByAccount(authSubjectId: string): Promise<string | null> {
+    const employee = await this.repo.findByAuthSubjectId(authSubjectId);
+    return employee ? homeDepotOf(employee) : null;
   }
 
   /** Resolve the caller's OWN employee record via the linked auth account (self-service). */
@@ -440,6 +481,8 @@ export class EmployeeService {
   ): Promise<Employee> {
     // A depot-locked creator may only add staff to their own depot.
     assertDepotAccess(user, input.depotId);
+    // The import has asked already, and hands over the login it has just made.
+    if (!alreadyUnique) this.assertOwnerMay(user, input);
     const rates = this.salaryRates(input.salaryType, input.dailyRate, input.monthlyRate);
     this.assertContractWindow(input.joinDate, input.contractEndDate);
     this.assertExitWindow(input.joinDate, input.exitDate ?? null);
@@ -533,6 +576,7 @@ export class EmployeeService {
   async createAccountFor(user: AuthenticatedUser, id: string): Promise<Employee> {
     const employee = await this.getById(user, id); // 404 + depot check
     this.assertHomeAccess(user, employee);
+    this.assertOwnerMay(user, {}, employee);
     if (employee.authSubjectId) {
       return employee;
     }
@@ -754,8 +798,13 @@ export class EmployeeService {
     const summary = await runImport(
       rows,
       async ({ role, supervisorCode: _supervisorCode, ...input }) => {
+        this.assertOwnerMay(user, { role });
         const existing = mode === 'UPSERT' ? await this.findForUpsert(input) : null;
         if (existing) {
+          // `update` asks this too, but only after the login below has been made.
+          this.assertHomeAccess(user, existing);
+          if (input.depotId) assertDepotAccess(user, input.depotId);
+          this.assertOwnerMay(user, {}, existing);
           // An EXISTING login is deliberately left alone. Changing someone's role — what
           // they may do in 18 services — is not a side effect a spreadsheet column should
           // have. A MISSING login is a different thing entirely: the row was added by hand,
@@ -763,16 +812,21 @@ export class EmployeeService {
           // `updated` forever without ever fixing it.
           const link = existing.authSubjectId
             ? {}
-            : await this.provisionForExisting(existing, { ...input, role });
+            : await this.provisionForExisting(user, existing, { ...input, role });
           // employeeCode is the key we matched ON, never a field to rewrite.
-          const updated = await this.update(user, existing.id, {
-            ...input,
-            employeeCode: undefined,
-            authSubjectId: link.authSubjectId,
-            // Only when the row carried no jabatan at all: that is the role the account we
-            // just minted actually holds, so recording it keeps the two from disagreeing.
-            role: link.authSubjectId && !existing.role ? role : undefined,
-          });
+          const updated = await this.update(
+            user,
+            existing.id,
+            {
+              ...input,
+              employeeCode: undefined,
+              authSubjectId: link.authSubjectId,
+              // Only when the row carried no jabatan at all: that is the role the account we
+              // just minted actually holds, so recording it keeps the two from disagreeing.
+              role: link.authSubjectId && !existing.role ? role : undefined,
+            },
+            true,
+          );
           return { status: 'updated', id: updated.id, message: link.message };
         }
         /*
@@ -782,13 +836,9 @@ export class EmployeeService {
          * and rejected the row second — the summary said `skipped`, and a staff login
          * nobody asked for stayed.
          */
+        assertDepotAccess(user, input.depotId); // `create` asks too, after the login is made
         await this.assertNobodyElseHas({ ...input, role });
-        const { customerId } = await this.identity.provisionStaff({
-          phone: input.phone,
-          role,
-          fullName: input.fullName,
-          depotId: input.depotId,
-        });
+        const customerId = await this.provisionRow(user, { ...input, role });
         // `role` is recorded on the employee too, not only on the login it just minted:
         // payroll reads the jabatan locally (KEPALA_DEPOT gets the tenure raise).
         const employee = await this.create(
@@ -826,6 +876,7 @@ export class EmployeeService {
    * gets made by hand in the HR form, which is the path allowed to reach those roles.
    */
   private async provisionForExisting(
+    user: AuthenticatedUser,
     existing: Employee,
     row: { phone: string; fullName: string; depotId?: string; role: StaffRole },
   ): Promise<{ authSubjectId?: string; message?: string }> {
@@ -835,13 +886,30 @@ export class EmployeeService {
         message: `Jabatan ${role} tidak bisa dibuatkan akun lewat impor — buat akun lewat form HR`,
       };
     }
-    const { customerId } = await this.identity.provisionStaff({
-      phone: row.phone,
-      role,
-      fullName: row.fullName,
-      depotId: row.depotId,
-    });
-    return { authSubjectId: customerId, message: 'Akun login dibuat' };
+    return {
+      authSubjectId: await this.provisionRow(user, { ...row, role }),
+      message: 'Akun login dibuat',
+    };
+  }
+
+  /**
+   * The login of one imported row. A franchise owner's goes through the route that says who is asking,
+   * so auth-service can refuse a number that is another depot's staff.
+   */
+  private async provisionRow(
+    user: AuthenticatedUser,
+    row: { phone: string; fullName: string; depotId?: string; role: StaffRole },
+  ): Promise<string> {
+    const login = { phone: row.phone, role: row.role, fullName: row.fullName, depotId: row.depotId };
+    const { customerId } =
+      user.role === Role.FRANCHISE_OWNER
+        ? await this.identity.provisionManagedStaff({
+            ...login,
+            role: login.role as HrManagedRole,
+            grantedBy: user.role,
+          })
+        : await this.identity.provisionStaff(login);
+    return customerId;
   }
 
   /** Upsert match, most specific key first. Phone last: it is the only non-unique one. */
@@ -861,7 +929,7 @@ export class EmployeeService {
    * resolving during row 3 would fail on a manager who only appears at row 40.
    */
   private async linkSupervisors(
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
     rows: ImportEmployeeInput[],
     summary: ImportSummary,
   ): Promise<void> {
@@ -869,7 +937,10 @@ export class EmployeeService {
       const code = row.supervisorCode?.trim().toUpperCase();
       const result = summary.results[index];
       if (!code || !result?.id) continue;
-      const supervisor = await this.repo.findByEmployeeCode(code);
+      const found = await this.repo.findByEmployeeCode(code);
+      // A franchise owner names somebody of their own depots; anybody else's code reads as unknown.
+      const theirs = !found || user.role !== Role.FRANCHISE_OWNER || this.reaches(user, homeDepotOf(found));
+      const supervisor = theirs ? found : null;
       if (!supervisor) {
         // The employee row itself is sound; it is the pointer that dangles. Saying so beats
         // rolling a good row back to `failed` over one bad cell.
@@ -909,12 +980,21 @@ export class EmployeeService {
       throw new BadRequestException(`Kode karyawan "${employeeCode}" tidak ditemukan`);
     }
     assertDepotAccess(user, employee.depotId);
+    // Somebody lent IN is another depot's person: a franchise owner's file does not write their record.
+    if (user.role === Role.FRANCHISE_OWNER) this.assertHomeAccess(user, employee);
     return employee;
   }
 
-  async update(user: AuthenticatedUser, id: string, input: UpdateEmployeeInput): Promise<Employee> {
+  async update(
+    user: AuthenticatedUser,
+    id: string,
+    input: UpdateEmployeeInput,
+    /** The import, linking the login it has just made for this row. */
+    linkedHere = false,
+  ): Promise<Employee> {
     const current = await this.getById(user, id); // 404 + depot check
     this.assertHomeAccess(user, current);
+    this.assertOwnerMay(user, linkedHere ? { role: input.role } : input, current);
     assertNotSelf(user, current, input);
     // Block moving an employee into a depot the caller can't touch.
     if (input.depotId) {

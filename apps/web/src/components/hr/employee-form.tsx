@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/locale-context';
 import { useState } from 'react';
 
-import { HR_MANAGED_ROLES, type HrManagedRole } from '@hydromart/access';
+import { HR_MANAGED_ROLES, OWNER_GRANTABLE_ROLES, type HrManagedRole } from '@hydromart/access';
 import { Button, Card, Field, Input, LoadError } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import { api, ApiError } from '@/lib/api';
@@ -25,6 +25,8 @@ import {
   type SalaryType,
   toEmployeePayload,
 } from '@/lib/hr';
+import { useAuth } from '@/lib/auth-context';
+import { mayTouchHrRow } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import type { Customer } from '@/lib/types';
 
@@ -38,6 +40,9 @@ export function EmployeeForm({ initial, id }: { initial: Form; id?: string }) {
   const { t } = useT();
   const router = useRouter();
   const { toast: notify } = useToast();
+  // A franchise owner files people at the depots they own, as depot staff or head of depot.
+  const ownDepotsOnly = !mayTouchHrRow(useAuth().customer?.role, null);
+  const roles: readonly HrManagedRole[] = ownDepotsOnly ? OWNER_GRANTABLE_ROLES : HR_MANAGED_ROLES;
   const [form, setForm] = useState<Form>(initial);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -45,8 +50,11 @@ export function EmployeeForm({ initial, id }: { initial: Form; id?: string }) {
   // K-9: reference data, so getCached — main converted every one of these reads (F-2/F-13)
   // and the contract is that a depot list and a department list are not re-fetched per form.
   const depots = useAsync<{ items: DepotOption[] }>(
-    () => api.getCached<{ items: DepotOption[] }>(endpoints.depots.browse({ limit: 100 }), true),
-    [],
+    () =>
+      ownDepotsOnly
+        ? api.getCached<DepotOption[]>(endpoints.depots.scope, true).then((items) => ({ items }))
+        : api.getCached<{ items: DepotOption[] }>(endpoints.depots.browse({ limit: 100 }), true),
+    [ownDepotsOnly],
   );
 
   const departments = useAsync<Department[]>(
@@ -75,7 +83,10 @@ export function EmployeeForm({ initial, id }: { initial: Form; id?: string }) {
     // D-13: so is a different jabatan. The dialog names the role the account is about to
     // become, so confirming "Kurir" and then switching to "Kepala Depot" promoted somebody
     // to a role nobody agreed to — the confirmation was for a different sentence.
-    if (k === 'phone' || k === 'role') setConfirmOwner(null);
+    if (k === 'phone' || k === 'role') {
+      setConfirmOwner(null);
+      setReadBack(false);
+    }
     if (k === 'phone') setCloseCustomer(null);
     setForm((f) => ({ ...f, [k]: v }));
   };
@@ -88,6 +99,12 @@ export function EmployeeForm({ initial, id }: { initial: Form; id?: string }) {
    * than discovered afterwards by the person who lost their account.
    */
   const [confirmOwner, setConfirmOwner] = useState<Customer | null>(null);
+
+  /**
+   * A franchise owner may not ask whose number it is (that is the customer directory), so the number
+   * itself is read back to them once before anybody gets a staff login on it.
+   */
+  const [readBack, setReadBack] = useState(false);
 
   /**
    * The corrected phone belongs to a customer account that was never used — usually the
@@ -107,7 +124,11 @@ export function EmployeeForm({ initial, id }: { initial: Form; id?: string }) {
     // Ask auth-service whose number this is, once, before the first save attempt. 404 (no
     // account) and any lookup failure both fall through to the normal save: the pre-check
     // is a warning, not a gate — the server still decides.
-    if (!id && !confirmOwner) {
+    if (!id && ownDepotsOnly && !readBack) {
+      setReadBack(true);
+      return;
+    }
+    if (!id && !ownDepotsOnly && !confirmOwner) {
       const owner = await api
         .get<Customer>(endpoints.auth.customerLookup(form.phone.trim()), true)
         .catch(() => null);
@@ -203,7 +224,7 @@ export function EmployeeForm({ initial, id }: { initial: Form; id?: string }) {
           >
             {/* Required when adding: the login account is created with this role. */}
             <option value="">{id ? t('hrFix.employeeForm.unchanged') : t('hrFix.employeeForm.pickRole')}</option>
-            {HR_MANAGED_ROLES.map((r) => (
+            {roles.map((r) => (
               <option key={r} value={r}>
                 {t(HR_ROLE_LABEL[r])}
               </option>
@@ -409,6 +430,17 @@ export function EmployeeForm({ initial, id }: { initial: Form; id?: string }) {
         </Card>
       )}
 
+      {readBack && (
+        <Card className="border-amber-300 bg-amber-50 p-4">
+          <p className="text-sm font-semibold text-[color:var(--warning)]" role="alert">
+            {t('hrFix.employeeForm.readBack', {
+              phone: form.phone,
+              role: form.role ? t(HR_ROLE_LABEL[form.role]) : t('hrFix.employeeForm.chosenRole'),
+            })}
+          </p>
+        </Card>
+      )}
+
       {closeCustomer && (
         <Card className="border-amber-300 bg-amber-50 p-4">
           <p className="text-sm font-semibold text-[color:var(--warning)]" role="alert">
@@ -423,7 +455,9 @@ export function EmployeeForm({ initial, id }: { initial: Form; id?: string }) {
             ? t('hrFix.employeeForm.useThatAccount')
             : closeCustomer
               ? t('hrFix.employeeForm.closeCustomerAndSave')
-              : id
+              : readBack
+                ? t('hrFix.employeeForm.readBackSave')
+                : id
                 ? t('hrFix.employeeForm.saveChanges')
                 : t('hrFix.employeeForm.addEmployee')}
         </Button>

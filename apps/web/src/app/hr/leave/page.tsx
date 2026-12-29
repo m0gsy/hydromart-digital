@@ -30,7 +30,7 @@ import {
   type LeaveStatus,
   type LeaveType,
 } from '@/lib/hr';
-import { can, canManageHr } from '@/lib/roles';
+import { can, canManageHr, ownerCan } from '@/lib/roles';
 import { usePagedList } from '@/lib/use-paged-list';
 import { FOCUS_RING, focusRowId, useFocusRow } from '@/lib/use-focus-row';
 
@@ -180,8 +180,10 @@ export default function LeaveQueuePage() {
   const focusId = useFocusRow();
   // …and a request a push names is shown whatever its stage: a new one waits on the manager,
   // and HR's default filter (their own stage) would hide it.
-  const [status, setStatus] = useState<LeaveStatus | ''>(
-    focusId ? '' : canManageHr(customer?.role) ? 'PENDING_HR' : 'PENDING_MANAGER',
+  // A franchise owner gives both, so what waits for them is both stages.
+  const bothStages = ownerCan('ownerStaff', customer?.role);
+  const [status, setStatus] = useState<LeaveStatus | 'WAITING' | ''>(
+    focusId ? '' : bothStages ? 'WAITING' : isHr ? 'PENDING_HR' : 'PENDING_MANAGER',
   );
   const [note, setNote] = useState<Record<string, string>>({});
 
@@ -192,13 +194,15 @@ export default function LeaveQueuePage() {
    * waiting on that decision has no way to tell that nobody ever saw their form.
    */
   const queue = usePagedList<LeaveRequest>(
-    (page) =>
-      api
-        .get<HrPage<LeaveRequest>>(
-          endpoints.hr.leaveQueue({ status: status || undefined, page, pageSize: PAGE_SIZE }),
-          true,
-        )
-        .then((p) => ({ items: p.rows, total: p.total })),
+    async (page) => {
+      const stages = status === 'WAITING' ? (['PENDING_MANAGER', 'PENDING_HR'] as const) : [status || undefined];
+      const pages = await Promise.all(
+        stages.map((s) =>
+          api.get<HrPage<LeaveRequest>>(endpoints.hr.leaveQueue({ status: s, page, pageSize: PAGE_SIZE }), true),
+        ),
+      );
+      return { items: pages.flatMap((p) => p.rows), total: pages.reduce((n, p) => n + p.total, 0) };
+    },
     [status, focusId],
   );
 
@@ -233,7 +237,7 @@ export default function LeaveQueuePage() {
     <div className="mx-auto max-w-3xl space-y-5">
       <SectionHeader
         title={t('hrFix.leave.title')}
-        subtitle={t('hrFix.leave.subtitle')}
+        subtitle={t(bothStages ? 'hrFix.leave.subtitleOwner' : 'hrFix.leave.subtitle')}
         action={
           isHr ? (
             <LinkButton href="/hr/leave/balances-import" variant="secondary">
@@ -249,10 +253,11 @@ export default function LeaveQueuePage() {
         <select
           aria-label={t('hrFix.leave.allStatuses')}
           value={status}
-          onChange={(e) => setStatus(e.target.value as LeaveStatus | '')}
+          onChange={(e) => setStatus(e.target.value as LeaveStatus | 'WAITING' | '')}
           className="surface-elevated rounded-lg border border-app px-3 py-2.5 text-sm"
         >
           <option value="">{t('hrFix.leave.allStatuses')}</option>
+          {bothStages && <option value="WAITING">{t('hrFix.leave.waitingYou')}</option>}
           {(Object.keys(LEAVE_STATUS_LABEL) as LeaveStatus[]).map((s) => (
             <option key={s} value={s}>
               {t(LEAVE_STATUS_LABEL[s])}

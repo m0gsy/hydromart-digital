@@ -815,10 +815,14 @@ export const CAPABILITIES = {
    *   one passes by itself, reopening a day or month, fixed costs.
    * ownerPrice: any price, effective at once.
    * ownerDepot: end a quality hold (a recorded PASS retest is still required).
+   * ownerStaff: the people of the depot, as the HR desk runs them elsewhere: their records, logins
+   *   (depot staff and heads of depot only, see OWNER_GRANTABLE_ROLES), attendance, shifts, holidays,
+   *   leave to the last stage, bonuses, deductions, and signing a payslip the owner generated.
    */
   ownerMoney: ['FRANCHISE_OWNER', 'SUPER_ADMIN'],
   ownerPrice: ['FRANCHISE_OWNER', 'SUPER_ADMIN'],
   ownerDepot: ['FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  ownerStaff: ['FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // payment-service — START a refund. Wider than deciding one: a depot manager may
   // raise it, only finance signs it off.
   refundIssue: ['FINANCE', 'MANAGER', 'SUPER_ADMIN'],
@@ -1179,6 +1183,12 @@ export const RESTRICTED_GRANTS: Partial<Record<Role, readonly Role[]>> = {
 };
 
 /**
+ * The only roles a franchise owner hands out, or takes away (owner, 2026-12-29): the people who work
+ * inside one depot. Everybody above them answers to head office, wherever they are placed.
+ */
+export const OWNER_GRANTABLE_ROLES = ['STAFF_DEPOT', 'KEPALA_DEPOT'] as const satisfies readonly Role[];
+
+/**
  * Whether `actorRole` may grant `targetRole`.
  *
  * An unknown actor — an internal call that did not say who is asking — may grant an
@@ -1190,6 +1200,9 @@ export function canGrantRole(actorRole: Role | string | undefined | null, target
   // minted by SUPER_ADMIN and carries whatever capabilities SUPER_ADMIN gave it, so letting a
   // `staffAdmin` holder (HEAD_OFFICE) hand it out would be the same side door the map closes.
   if (isCustomRoleKey(targetRole)) return actorRole === 'SUPER_ADMIN';
+  if (actorRole === 'FRANCHISE_OWNER') {
+    return (OWNER_GRANTABLE_ROLES as readonly string[]).includes(targetRole);
+  }
   const grantors = (RESTRICTED_GRANTS as Record<string, readonly string[] | undefined>)[targetRole];
   if (!grantors) return true;
   return actorRole != null && grantors.includes(actorRole);
@@ -1351,6 +1364,7 @@ export const CUSTOM_FORBIDDEN: readonly Capability[] = [
   'ownerMoney',
   'ownerPrice',
   'ownerDepot',
+  'ownerStaff',
 ];
 
 /**
