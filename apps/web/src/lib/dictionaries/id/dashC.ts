@@ -2,6 +2,15 @@
 // referral/roles/search/staff/tracking/wholesale). Consumed via useT() — mirrors
 // en/dashC.ts. Bahasa Indonesia is the source of truth for the key shape.
 export const dashC = {
+  // Rows one depot owns (a franchise owner's products, banners, rewards, tax).
+  ownDepot: {
+    badge: 'Khusus {depot}',
+    badgeUnknown: 'Khusus satu depot',
+    bannerSubtitle: 'Gambar di beranda app untuk pelanggan yang dilayani depot ini. Hanya tampilan: potongan harga diatur di Promo otomatis dan Kode voucher.',
+    taxFollowsNetwork: 'Depot ini belum punya pengaturan pajak sendiri, jadi masih memakai pengaturan kantor pusat. Isi dan simpan untuk memakai pengaturan sendiri.',
+    taxGateTitle: 'Akses terbatas',
+    taxGateBody: 'Pajak depot diatur oleh pemilik waralabanya. Pajak jaringan ada di konsol kantor pusat.',
+  },
   productsManage: {
     formInvalid: 'Lengkapi nama, SKU, satuan, dan harga dasar yang valid.',
     saveError: 'Gagal menyimpan produk.',
@@ -38,13 +47,16 @@ export const dashC = {
     inactive: 'Nonaktif',
     edit: 'Ubah',
     deactivate: 'Nonaktifkan',
+    activate: 'Aktifkan lagi',
     heading: 'Produk',
     countLine: '{n} produk · {active} aktif',
     info: 'Harga dasar jadi acuan; aturan harga dinamis & borongan menyesuaikan di atasnya.',
     emptyTitle: 'Belum ada produk',
     emptyBody: 'Katalog depot ini masih kosong.',
-    gateTitle: 'Manajer depot saja',
-    gateBody: 'Pengelolaan produk & harga dasar hanya untuk manajer depot.',
+    ownInfo: 'Produk di sini hanya dijual di depot ini. Supaya muncul di kasir, tambahkan juga di halaman Stok. Produk kantor pusat tetap dijual dan harganya diatur di halaman Harga.',
+    ownEmpty: 'Depot ini belum punya produk sendiri. Produk kantor pusat tetap dijual seperti biasa.',
+    gateTitle: 'Akses terbatas',
+    gateBody: 'Pengelolaan produk & harga dasar hanya untuk manajer depot dan pemilik waralaba.',
   },
   profile: {
     role: 'Manajer depot',
@@ -265,7 +277,7 @@ export const dashC = {
       fraudReview: 'Tinjau indikasi fraud',
       ownerMoney: 'Putuskan uang depot sendiri',
       ownerPrice: 'Tetapkan harga depot sendiri',
-      ownerDepot: 'Akhiri quality hold depot sendiri',
+      ownerDepot: 'Tutup dan buka depot sendiri, produk, banner, dan hadiahnya, serta akhiri quality hold',
       ownerStaff: 'Atur karyawan depot sendiri',
       refundIssue: 'Ajukan refund',
       refundQueue: 'Putuskan antrean refund',

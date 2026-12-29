@@ -1128,6 +1128,22 @@ describe('SubscriptionService', () => {
     });
   });
 
+  // Owner, 2026-12-29: a franchise owner's own product is sold at their depot and nowhere else.
+  it('starts a plan for a product of one depot only where that depot serves', async () => {
+    const p = seedProduct();
+    const plan = {
+      productId: p.id,
+      quantity: 1,
+      frequency: 'WEEKLY' as const,
+      firstDeliveryAt: new Date('2026-07-20T00:00:00Z'),
+      address,
+    };
+    catalog.soldOnlyAt.set(p.id, randomUUID());
+    await expect(service.create(customer, plan)).rejects.toBeInstanceOf(ProductUnavailableError);
+    catalog.soldOnlyAt.set(p.id, homeDepot.id);
+    await expect(service.create(customer, plan)).resolves.toMatchObject({ productId: p.id });
+  });
+
   it('refuses to subscribe to an inactive/unknown product', async () => {
     const inactive = catalog.seed({ id: randomUUID(), basePrice: 8000, active: false });
     await expect(

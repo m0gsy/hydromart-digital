@@ -26,6 +26,7 @@ vi.mock('@/lib/locale-context', () => ({
   // statusLabel() reads the status word through translate(); the mock has to offer it.
   translate: (k: string) => k,
 }));
+vi.mock('@/lib/depot-context', () => ({ useDepot: () => ({ scopedId: 'dep-1' }) }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/',
@@ -63,6 +64,8 @@ describe('depot console search (CA-2-61)', () => {
 
     await waitFor(() => expect(screen.getByText('HM-240101-0007')).toBeTruthy());
     expect(urls().some((u) => u.includes('orderNumber=HM-240101-0007'))).toBe(true);
+    // A depot also sells products of its own, so its console finds them too.
+    expect(urls().some((u) => u.startsWith('/products/') && u.includes('depotId=dep-1'))).toBe(true);
   });
 });
 

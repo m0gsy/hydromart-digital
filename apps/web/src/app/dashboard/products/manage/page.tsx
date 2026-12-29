@@ -23,7 +23,7 @@ import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { useT } from '@/lib/locale-context';
-import { can } from '@/lib/roles';
+import { canManageProducts, ownerCan } from '@/lib/roles';
 import { fetchAllPages } from '@/lib/fetch-all-pages';
 import { useAsync } from '@/lib/use-async';
 import type { Category, Product } from '@/lib/types';
@@ -34,11 +34,14 @@ const selectClass =
 /** Create/edit form for a product (POST create / PATCH update). */
 function ProductForm({
   initial,
+  depotId,
   categories,
   onDone,
   onCancel,
 }: {
   initial?: Product;
+  /** A new product of this depot only; absent = the network's. */
+  depotId?: string;
   categories: Category[];
   onDone: () => void;
   onCancel: () => void;
@@ -49,6 +52,7 @@ function ProductForm({
   const [sku, setSku] = useState(initial?.sku ?? '');
   const [unit, setUnit] = useState(initial?.unit ?? '');
   const [basePrice, setBasePrice] = useState(initial ? String(initial.basePrice) : '');
+  const [isGallon, setIsGallon] = useState(initial?.isGallon ?? false);
   // Without this the form posted no categoryId at all, so every product added from the depot
   // console landed uncategorised — invisible behind every category pill on /products, which
   // reads as "the filter is broken" to the customer.
@@ -83,6 +87,7 @@ function ProductForm({
       name: name.trim(),
       sku: sku.trim(),
       unit: unit.trim(),
+      isGallon,
       basePrice: price,
       categoryId: categoryId || null,
       imageUrl: imageUrl.trim() || null,
@@ -96,7 +101,7 @@ function ProductForm({
           { ...body, seenUpdatedAt: initial.updatedAt },
           true,
         );
-      else await api.post(endpoints.products.create, body, true);
+      else await api.post(endpoints.products.create, { ...body, depotId }, true);
       onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('dashC.productsManage.saveError'));
@@ -143,6 +148,16 @@ function ProductForm({
             ))}
           </select>
         </Field>
+        {/* Delivery is charged per gallon off this tick alone, never off the unit's name. */}
+        <div className="flex flex-col justify-center gap-1">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={isGallon} onChange={(e) => setIsGallon(e.target.checked)} />
+            {t('hq.catalog.fields.isGallon')}
+          </label>
+          {!isGallon && /galon/i.test(unit) && (
+            <p className="text-xs text-[color:var(--warning)]">{t('hq.catalog.gallonUnticked')}</p>
+          )}
+        </div>
       </div>
       <Field label={t('dashC.productsManage.mainImage')} hint={t('dashC.productsManage.mainImageHint')}>
         <ProductImageInput
@@ -234,6 +249,24 @@ function ProductItem({
       onChanged();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('dashC.productsManage.deactivateError'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function activate() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(
+        endpoints.products.update(product.id),
+        { active: true, seenUpdatedAt: product.updatedAt },
+        true,
+      );
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('dashC.productsManage.saveError'));
+    } finally {
       setBusy(false);
     }
   }
@@ -283,9 +316,13 @@ function ProductItem({
         <Button variant="ghost" onClick={() => setEditing(true)} disabled={busy}>
           {t('dashC.productsManage.edit')}
         </Button>
-        {product.active && (
+        {product.active ? (
           <Button variant="ghost" className="text-[color:var(--danger)]" onClick={deactivate} loading={busy}>
             {t('dashC.productsManage.deactivate')}
+          </Button>
+        ) : (
+          <Button variant="ghost" onClick={activate} loading={busy}>
+            {t('dashC.productsManage.activate')}
           </Button>
         )}
       </div>
@@ -296,14 +333,23 @@ function ProductItem({
 function ProductsManageBody() {
   const { t } = useT();
   const { selected, depots, scopedId } = useDepot();
+  // A franchise owner manages the products only their depot sells; the network's are head office's.
+  const own = ownerCan('ownerDepot', useAuth().customer?.role);
   const products = useAsync<Product[]>(
     () =>
-      // K3.5: every page, not the first hundred. See lib/fetch-all-pages.ts — a
-      // truncated catalogue is a wrong screen that looks right.
-      fetchAllPages<Product>(({ page, limit }) =>
-        api.get(endpoints.products.browse({ page, limit }), true),
-      ),
-    [],
+      own && !scopedId
+        ? Promise.resolve([])
+        : // K3.5: every page, not the first hundred. See lib/fetch-all-pages.ts — a
+          // truncated catalogue is a wrong screen that looks right.
+          fetchAllPages<Product>(({ page, limit }) =>
+            api.get(
+              own
+                ? endpoints.products.browseAll({ page, limit, depotId: scopedId })
+                : endpoints.products.browse({ page, limit }),
+              true,
+            ),
+          ),
+    [own, own && scopedId],
   );
   // Same public list the shop's category pills are built from, so the two can't disagree.
   const categories = useAsync<Category[]>(() => api.getCached(endpoints.products.categories), []);
@@ -326,7 +372,7 @@ function ProductsManageBody() {
             </p>
           </div>
         </div>
-        {!creating && (
+        {!creating && (!own || scopedId) && (
           <Button onClick={() => setCreating(true)}>
             <Plus size={16} /> {t('dashC.productsManage.newTitle')}
           </Button>
@@ -339,6 +385,9 @@ function ProductsManageBody() {
 
       {creating && (
         <ProductForm
+          // A product begun for one depot must not be saved to another.
+          key={own ? scopedId : 'network'}
+          depotId={own ? (scopedId ?? undefined) : undefined}
           categories={categories.data ?? []}
           onDone={() => {
             setCreating(false);
@@ -351,7 +400,7 @@ function ProductsManageBody() {
       <Card className="flex gap-3 bg-[color:var(--surface-soft)] p-4">
         <Info size={20} weight="fill" className="mt-0.5 shrink-0 text-brand-600" />
         <p className="text-sm text-muted">
-          {t('dashC.productsManage.info')}
+          {t(own ? 'dashC.productsManage.ownInfo' : 'dashC.productsManage.info')}
         </p>
       </Card>
 
@@ -361,7 +410,7 @@ function ProductsManageBody() {
         <ErrorState message={products.error} onRetry={products.reload} />
       ) : items.length === 0 ? (
         <CenterState title={t('dashC.productsManage.emptyTitle')} icon={<Package size={40} weight="fill" />}>
-          {t('dashC.productsManage.emptyBody')}
+          {t(own ? 'dashC.productsManage.ownEmpty' : 'dashC.productsManage.emptyBody')}
         </CenterState>
       ) : (
         <div className="flex flex-col gap-2">
@@ -382,8 +431,8 @@ function ProductsManageBody() {
 function Gate() {
   const { t } = useT();
   const { customer } = useAuth();
-  // Same pair as the rail row (`lib/ops-nav.ts`): the saves here are `catalogWrite` on the server.
-  if (!can('depotAdmin', customer?.role) || !can('catalogWrite', customer?.role)) {
+  // The rail row's own gate (`lib/ops-nav.ts`).
+  if (!canManageProducts(customer?.role)) {
     return (
       <CenterState title={t('dashC.productsManage.gateTitle')} icon={<Lock size={40} weight="fill" />}>
         {t('dashC.productsManage.gateBody')}

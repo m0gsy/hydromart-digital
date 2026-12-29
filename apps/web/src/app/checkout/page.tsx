@@ -45,6 +45,7 @@ import { api, ApiError } from '@/lib/api';
 import { useQueryParam } from '@/lib/use-query-param';
 import { voucherToApply } from '@/lib/vouchers';
 import { TaxPreviewLine } from '@/components/order/tax-preview-line';
+import { UnsoldLines } from '@/components/order/unsold-lines';
 import { dayKey, slotInstant } from '@/lib/delivery-schedule';
 import { endpoints } from '@/lib/endpoints';
 import {
@@ -1022,8 +1023,15 @@ function CheckoutInner() {
 
   if (loading) return <Skeleton className="h-96 w-full" />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
+  // Judged only once the depot is known: before that, no depot sells the lines of its own.
+  const unsoldHere = depot && (cart?.removed?.length ?? 0) > 0 ? cart : null;
   if (!cart || cart.items.length === 0) {
-    return <ErrorState message={t('order.checkout.emptyCart')} />;
+    return (
+      <>
+        <UnsoldLines cart={unsoldHere} onRemoved={reload} />
+        <ErrorState message={t('order.checkout.emptyCart')} />
+      </>
+    );
   }
 
   const isSavedSelection = savedAddresses?.some((a) => a.id === selection) ?? false;
@@ -1778,9 +1786,11 @@ function CheckoutInner() {
       : pickupClosed
         ? t('pickup.checkout.closedNow', { name: depot.name })
         : null;
-  const submitBlocked = pickupMode
-    ? !depot || pickupLoading || pickupClosed || depotOnHold
-    : pinMissing || nearbyLoading || outOfServiceArea || depotOnHold || expressBlocked || belowMinimum;
+  const submitBlocked =
+    unsoldHere !== null ||
+    (pickupMode
+      ? !depot || pickupLoading || pickupClosed || depotOnHold
+      : pinMissing || nearbyLoading || outOfServiceArea || depotOnHold || expressBlocked || belowMinimum);
 
   // One summary, two places: the rail at `lg:`, the sheet behind the sticky bar below it.
   const summaryBody = (
@@ -1919,7 +1929,7 @@ function CheckoutInner() {
         <span>{t('order.checkout.total')}</span>
         <Money amount={displayedTotal} />
       </div>
-      <TaxPreviewLine total={displayedTotal} />
+      <TaxPreviewLine total={displayedTotal} depotId={depot?.id ?? null} />
       {pickupMode && (
         <p className="text-xs leading-relaxed text-muted">
           {t('pickup.checkout.holdNote', { hours: delivery.pickupHoldHours ?? 24 })}
@@ -2029,6 +2039,7 @@ function CheckoutInner() {
             </p>
           )}
 
+          <UnsoldLines cart={unsoldHere} onRemoved={reload} />
           <Button
             type="submit"
             loading={submitting}
@@ -2093,6 +2104,7 @@ function CheckoutInner() {
           {submitError}
         </p>
       )}
+      <UnsoldLines cart={unsoldHere} onRemoved={reload} className="mb-2 lg:hidden" />
       {!pickupMode && pinMissing && (
         <p className="mb-2 text-xs text-muted lg:hidden">{t('order.checkout.pinRequired')}</p>
       )}

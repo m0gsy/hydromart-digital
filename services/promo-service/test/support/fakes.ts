@@ -57,14 +57,14 @@ export class InMemoryPromotionRepository implements PromotionRepository {
     this.rows = this.rows.filter((row) => row.id !== id);
   }
 
-  async findAll(): Promise<PromotionRecord[]> {
-    return [...this.rows];
+  async findAll(depotIds?: readonly string[]): Promise<PromotionRecord[]> {
+    return this.rows.filter((row) => !depotIds || (row.depotId && depotIds.includes(row.depotId)));
   }
 
-  async findActive(now: Date): Promise<PromotionRecord[]> {
+  async findActive(now: Date, depotId?: string): Promise<PromotionRecord[]> {
     return this.rows.filter(
       (row) =>
-        row.active && (!row.startsAt || row.startsAt <= now) && (!row.endsAt || row.endsAt >= now),
+        (!row.depotId || row.depotId === depotId) && row.active && (!row.startsAt || row.startsAt <= now) && (!row.endsAt || row.endsAt >= now),
     );
   }
 }

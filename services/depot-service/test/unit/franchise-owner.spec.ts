@@ -5,6 +5,7 @@ import { AuthenticatedUser, DepotScopeGuard, Role, RolesGuard } from '@hydromart
 import { PricingAdjustType } from '../../src/domain/pricing-rule';
 import { ApprovalController } from '../../src/modules/approval.controller';
 import { DailyCloseController } from '../../src/modules/daily-close.controller';
+import { DepotController } from '../../src/modules/depot.controller';
 import { DepotFixedCostController } from '../../src/modules/depot-fixed-cost.controller';
 import { MonthlyCloseController } from '../../src/modules/monthly-close.controller';
 import { DepotPriceOverrideController, PriceOverrideController } from '../../src/modules/price-override.controller';
@@ -53,6 +54,8 @@ describe('the franchise owner at their own depot', () => {
     ['reopens a day', DailyCloseController, 'reopen', at],
     ['reopens a month', MonthlyCloseController, 'reopen', at],
     ['ends a quality hold', QualityHoldController, 'end', at],
+    ['closes the depot', DepotController, 'remove', at],
+    ['opens it again', DepotController, 'reactivate', at],
     ['reads fixed costs', DepotFixedCostController, 'list', (depotId: string) => ({ query: { depotId } })],
     ['writes a price rule', PricingController, 'create', at],
     ['sets a product price', DepotPriceOverrideController, 'propose', at],
@@ -71,6 +74,8 @@ describe('the franchise owner at their own depot', () => {
     [DailyCloseController, 'reopen'],
     [MonthlyCloseController, 'reopen'],
     [QualityHoldController, 'end'],
+    [DepotController, 'remove'],
+    [DepotController, 'reactivate'],
     [DepotFixedCostController, 'list'],
     [DepotFixedCostController, 'import'],
   ] as const)('leaves %p %s closed to the depot roles it was closed to', async (controller, method) => {

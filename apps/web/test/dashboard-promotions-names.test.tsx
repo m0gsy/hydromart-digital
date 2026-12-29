@@ -23,6 +23,7 @@ vi.mock('@/lib/locale-context', () => ({
 vi.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ customer: { id: 'u1', role: 'MARKETING' }, ready: true }),
 }));
+vi.mock('@/lib/depot-context', () => ({ useDepot: () => ({ scopedId: 'dep-1' }) }));
 vi.mock('@/components/require-auth', () => ({
   RequireAuth: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));

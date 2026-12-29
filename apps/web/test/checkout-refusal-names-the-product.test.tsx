@@ -13,7 +13,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
+const { get, post, patch, del } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), del: vi.fn() }));
 
 // The real error carries the code and the server's own sentence beside the message (lib/api.ts).
 vi.mock('@/lib/api', () => {
@@ -27,7 +27,7 @@ vi.mock('@/lib/api', () => {
       super(message);
     }
   }
-  return { api: { get, getCached: get, post, patch }, ApiError };
+  return { api: { get, getCached: get, post, patch, del }, ApiError };
 });
 vi.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ customer: { id: 'c-1', role: 'CUSTOMER', fullName: 'Wahyu' }, ready: true }),
@@ -143,6 +143,29 @@ afterEach(() => {
 });
 
 describe('checkout says which product the refusal is about', () => {
+  // Another depot's own product, or one nobody sells any more: in the cart, in no total, and refused.
+  it('says before the press that this depot does not sell a line, and takes it out', async () => {
+    let held = true;
+    const others = get.getMockImplementation()!;
+    get.mockImplementation(async (path: string) =>
+      String(path).includes('/cart')
+        ? { ...CART, removed: held ? [{ productId: STRANGER, productName: 'Teh Botol', quantity: 1 }] : [] }
+        : others(path),
+    );
+    del.mockReset().mockImplementation(async () => {
+      held = false;
+      return CART;
+    });
+    await draw();
+    expect((await screen.findAllByText(/Teh Botol tidak dijual di depot yang melayanimu/)).length).toBeGreaterThan(0);
+    expect(enabledSubmit()).toBeUndefined();
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Keluarkan dari keranjang' })[0]!);
+    expect(String(del.mock.calls[0]![0])).toContain(`/cart/items/${STRANGER}`);
+    await waitFor(() => expect(enabledSubmit()).toBeTruthy());
+    expect(screen.queryByText(/Teh Botol/)).toBeNull();
+  });
+
   it('names the product that ran short, with what was asked for and what the depot has', async () => {
     refuseWith(
       new ApiError(

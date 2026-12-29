@@ -1070,9 +1070,9 @@ function InventoryBody() {
       // K3.5: every page, not the first hundred. See lib/fetch-all-pages.ts — a
       // truncated catalogue is a wrong screen that looks right.
       fetchAllPages<Product>(({ page, limit }) =>
-        api.get(endpoints.products.browse({ page, limit })),
+        api.get(endpoints.products.browse({ page, limit, depotId: scopedId })),
       ),
-    [],
+    [scopedId],
   );
 
   // The depot label — the selected depot, or the first when "All" is active.

@@ -1990,7 +1990,14 @@ export class FakePromoAutoApply implements PromoAutoApplyPort {
 
 export class FakeProductCatalog implements ProductCatalogPort {
   products = new Map<string, CatalogProduct>();
+  /** A product only one depot sells: product id to that depot. */
+  soldOnlyAt = new Map<string, string>();
   throwOnGet = false;
+
+  private at(product: CatalogProduct, depotId: string | null): CatalogProduct {
+    const only = this.soldOnlyAt.get(product.id);
+    return only && only !== depotId ? { ...product, active: false } : product;
+  }
 
   seed(product: Partial<CatalogProduct> & { id: string }): CatalogProduct {
     const full: CatalogProduct = {
@@ -2008,21 +2015,22 @@ export class FakeProductCatalog implements ProductCatalogPort {
     this.products.set(full.id, full);
     return full;
   }
-  async getProduct(productId: string): Promise<CatalogProduct | null> {
+  async getProduct(productId: string, depotId: string | null): Promise<CatalogProduct | null> {
     if (this.throwOnGet) {
       throw new Error('catalog down');
     }
-    return this.products.get(productId) ?? null;
+    const product = this.products.get(productId);
+    return product ? this.at(product, depotId) : null;
   }
   // WhatsApp ordering: the active products in seed order, at most `limit`.
-  async listActive(limit: number): Promise<CatalogProduct[]> {
+  async listActive(limit: number, depotId: string): Promise<CatalogProduct[]> {
     if (this.throwOnGet) throw new Error('catalog down');
-    return [...this.products.values()].filter((p) => p.active).slice(0, limit);
+    return [...this.products.values()].filter((p) => this.at(p, depotId).active).slice(0, limit);
   }
   // Audit S-7: the batch the order path uses. Counted, because "one call for the whole
   // cart" is the claim the baseline makes.
   batchCalls = 0;
-  async getProducts(productIds: string[]): Promise<Map<string, CatalogProduct>> {
+  async getProducts(productIds: string[], depotId: string | null): Promise<Map<string, CatalogProduct>> {
     this.batchCalls += 1;
     if (this.throwOnGet) {
       throw new Error('catalog down');
@@ -2031,7 +2039,7 @@ export class FakeProductCatalog implements ProductCatalogPort {
     for (const id of productIds) {
       const product = this.products.get(id);
       // The real route returns ACTIVE products only; an inactive one is simply absent.
-      if (product && product.active) found.set(id, product);
+      if (product && product.active) found.set(id, this.at(product, depotId));
     }
     return found;
   }

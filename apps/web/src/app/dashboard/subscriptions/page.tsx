@@ -98,10 +98,10 @@ function CreateForm({ depotId, onCreated }: { depotId: string; onCreated: () => 
       // truncated catalogue is a wrong screen that looks right.
       open
         ? fetchAllPages<Product>(({ page, limit }) =>
-            api.get<Page<Product>>(endpoints.products.browse({ page, limit })),
+            api.get<Page<Product>>(endpoints.products.browse({ page, limit, depotId })),
           )
         : Promise.resolve([]),
-    [open],
+    [open, depotId],
   );
 
   const customers = useAsync<DepotCustomer[]>(

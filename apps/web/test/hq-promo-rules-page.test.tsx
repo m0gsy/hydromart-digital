@@ -94,6 +94,7 @@ const serve = (rules: PromoRule[], usage: unknown[] = []) =>
     const p = String(path);
     if (p === endpoints.promoRules.usage) return usage;
     const page = (items: unknown[]) => ({ items, total: items.length, page: 1, limit: 100 });
+    if (p.includes('/products/api/v1/products/batch')) return [];
     if (p.includes('/products/api/v1/products')) {
       return page([{ id: 'prod-9', name: 'Galon 19L', basePrice: 8000, categoryId: 'cat-1' }]);
     }

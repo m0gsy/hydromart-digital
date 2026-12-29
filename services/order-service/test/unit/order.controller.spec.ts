@@ -745,7 +745,9 @@ describe('OrderController', () => {
       amount: 2477,
       percent: 11,
     });
-    expect(service.taxPreview).toHaveBeenCalledWith(25000);
+    expect(service.taxPreview).toHaveBeenCalledWith(25000, undefined);
+    await controller.taxPreview({ total: 25000, depotId: 'd1' });
+    expect(service.taxPreview).toHaveBeenLastCalledWith(25000, 'd1');
   });
 
   it('reschedule: moves the caller own order to the requested slot', async () => {

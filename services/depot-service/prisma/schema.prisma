@@ -89,6 +89,9 @@ model Depot {
   /// Closure dates (FR-080): [{ date: "2026-08-17", label?: "..." }].
   holidays       Json          @default("[]")
   active         Boolean       @default(true)
+  /// The franchise owner (account id) who closed this depot. Null on a closed depot = head office did, so
+  /// only head office opens it again.
+  closedBy       String?       @db.Uuid
   /// HD-21: the AI web CRM's prospect this depot was onboarded from; set by the activation PR.
   crmProspectId  String?       @db.Uuid
   /// HD-21: the legacy franchise application it came from, when there was one.

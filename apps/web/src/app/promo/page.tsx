@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useT } from '@/lib/locale-context';
 import { useDepotPrices } from '@/lib/depot-price';
+import { useLocation } from '@/lib/location-context';
 import { useMemberRate } from '@/lib/member';
 import { useAsync } from '@/lib/use-async';
 import type { Page, Product, Promotion } from '@/lib/types';
@@ -146,6 +147,7 @@ function VoucherCard({ promo }: { promo: Promotion }) {
 export default function PromoPage() {
   const { t } = useT();
   const memberRate = useMemberRate();
+  const depotId = useLocation().location?.depotId ?? null;
 
   // Public active-promo feed (active + within date window, sorted). Fail-soft: on
   // error we fall through to the fallback hero + empty voucher note, never a dead end.
@@ -154,14 +156,16 @@ export default function PromoPage() {
     loading,
     error: promoError,
     reload: reloadPromos,
-  } = useAsync<Promotion[]>(() => api.get<Promotion[]>(endpoints.promotions.list), []);
+  } = useAsync<Promotion[]>(() => api.get<Promotion[]>(endpoints.promotions.list(depotId)), [depotId]);
 
   // ponytail: no promo-tagged product endpoint exists, so the strip just shows the
   // active catalog head. Swap to a promo-scoped query when the backend grows one.
   const { data: productPage } = useAsync<Page<Product>>(
     () =>
-      api.get<Page<Product>>(endpoints.products.browse({ page: 1, limit: PROMO_PRODUCT_LIMIT })),
-    [],
+      api.get<Page<Product>>(
+        endpoints.products.browse({ page: 1, limit: PROMO_PRODUCT_LIMIT, depotId }),
+      ),
+    [depotId],
   );
 
   const hero = promos?.[0] ?? null;

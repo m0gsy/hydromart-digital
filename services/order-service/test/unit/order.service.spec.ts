@@ -2046,6 +2046,26 @@ describe('OrderService', () => {
     );
   });
 
+  // Owner, 2026-12-29: a franchise owner's own product is sold at their depot and nowhere else.
+  it('sells a product of one depot there, and refuses it when another depot would serve the order', async () => {
+    const productId = await addToCart(20000, 1);
+    const placed = await service.checkout(customer, { deliveryAddress: address });
+    catalog.soldOnlyAt.set(productId, placed.depotId!);
+    await cart.upsert(customer, productId, 1);
+    await expect(service.checkout(customer, { deliveryAddress: address })).resolves.toMatchObject({
+      depotId: placed.depotId,
+    });
+    // Ordering it again brings it back, because it is the same depot's.
+    expect((await service.repeat(customer, placed.id)).items.map((i) => i.productId)).toEqual([productId]);
+
+    catalog.soldOnlyAt.set(productId, randomUUID());
+    await expect(service.checkout(customer, { deliveryAddress: address })).rejects.toBeInstanceOf(
+      ProductUnavailableError,
+    );
+    await cart.clear(customer);
+    expect((await service.repeat(customer, placed.id)).items).toHaveLength(0);
+  });
+
   it('fails closed when the catalog is unreachable at checkout', async () => {
     const p = catalog.seed({ id: randomUUID() });
     await cart.upsert(customer, p.id, 1);
@@ -4170,9 +4190,9 @@ describe('OrderService', () => {
         percent: 11,
         rounding: TaxRounding.HALF_UP,
       };
-      calls = 0;
-      async current() {
-        this.calls += 1;
+      askedFor: (string | undefined)[] = [];
+      async current(depotId?: string) {
+        this.askedFor.push(depotId);
         return this.rate;
       }
     }
@@ -4216,6 +4236,8 @@ describe('OrderService', () => {
       // 25000 * 11 / 111 = 2477.48 -> 2477 (HALF_UP)
       expect(order.taxAmount).toBe(2477);
       expect(order.taxPercent).toBe(11);
+      // A franchise depot may have its own rate, so the depot that serves the order is named.
+      expect(taxRate.askedFor).toEqual([order.depotId]);
     });
 
     it('applies the rounding method payment-service holds', async () => {

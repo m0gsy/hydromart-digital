@@ -11,7 +11,6 @@ import { PrismaService } from './prisma.service';
 type Decimalish = { toNumber(): number };
 
 interface TaxSettingsRow {
-  id: string;
   ppnPercent: Decimalish;
   priceIncludesTax: boolean;
   taxRounding: string;
@@ -26,7 +25,7 @@ interface TaxSettingsRow {
 export class TaxSettingsPrismaRepository implements TaxSettingsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  private toRecord(row: TaxSettingsRow): TaxSettingsRecord {
+  private toRecord(row: TaxSettingsRow, depotId: string | null): TaxSettingsRecord {
     return {
       ppnPercent: row.ppnPercent.toNumber(),
       priceIncludesTax: row.priceIncludesTax,
@@ -38,20 +37,31 @@ export class TaxSettingsPrismaRepository implements TaxSettingsRepository {
       npwp: row.npwp,
       address: row.address,
       updatedAt: row.updatedAt,
+      depotId,
     };
   }
 
-  async get(): Promise<TaxSettingsRecord | null> {
-    const row = await this.prisma.taxSettings.findFirst({ orderBy: { updatedAt: 'desc' } });
-    return row ? this.toRecord(row) : null;
+  async get(depotId: string | null): Promise<TaxSettingsRecord | null> {
+    const row = depotId
+      ? await this.prisma.depotTaxSettings.findUnique({ where: { depotId } })
+      : await this.prisma.taxSettings.findFirst({ orderBy: { updatedAt: 'desc' } });
+    return row ? this.toRecord(row, depotId) : null;
   }
 
-  async upsert(input: TaxSettingsInput): Promise<TaxSettingsRecord> {
+  async upsert(depotId: string | null, input: TaxSettingsInput): Promise<TaxSettingsRecord> {
+    if (depotId) {
+      const own = await this.prisma.depotTaxSettings.upsert({
+        where: { depotId },
+        create: { depotId, ...input },
+        update: input,
+      });
+      return this.toRecord(own, depotId);
+    }
     // Singleton: reuse the one existing row if present, otherwise create it.
     const existing = await this.prisma.taxSettings.findFirst();
     const row = existing
       ? await this.prisma.taxSettings.update({ where: { id: existing.id }, data: input })
       : await this.prisma.taxSettings.create({ data: input });
-    return this.toRecord(row);
+    return this.toRecord(row, null);
   }
 }

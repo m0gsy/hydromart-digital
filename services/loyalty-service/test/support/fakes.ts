@@ -321,6 +321,7 @@ export class InMemoryRewardRepository implements RewardRepository {
       imageUrl: null,
       active: true,
       stock: null,
+      depotId: null,
       // CA-2-53: the version a form edits against; a fake without it cannot tell a stale
       // save from a fresh one.
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -330,12 +331,12 @@ export class InMemoryRewardRepository implements RewardRepository {
     return full;
   }
 
-  async listActiveItems(): Promise<RewardItemRecord[]> {
-    return this.items.filter((i) => i.active).map((i) => ({ ...i }));
+  async listActiveItems(depotId?: string): Promise<RewardItemRecord[]> {
+    return this.items.filter((i) => i.active && (!i.depotId || i.depotId === depotId)).map((i) => ({ ...i }));
   }
 
-  async listAllItems(): Promise<RewardItemRecord[]> {
-    return this.items.map((i) => ({ ...i }));
+  async listAllItems(depotIds?: readonly string[]): Promise<RewardItemRecord[]> {
+    return this.items.filter((i) => !depotIds || (i.depotId && depotIds.includes(i.depotId))).map((i) => ({ ...i }));
   }
 
   async findItem(id: string): Promise<RewardItemRecord | null> {

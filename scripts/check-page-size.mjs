@@ -106,6 +106,9 @@ const KNOWN_CALLERS = {
   // The product picker on the promo-rule and voucher forms (item 5 D): the full catalogue, so a
   // rule can name ANY product. Depots go through all-depots.ts above; categories are unpaged.
   'apps/web/src/components/catalog-select.tsx': 'product-service',
+  // The public depot list: where a reward is collected, and the name on a row one depot owns.
+  'apps/web/src/app/rewards/page.tsx': 'depot-service',
+  'apps/web/src/components/depot-only-badge.tsx': 'depot-service',
   // The whole depot directory — every network screen that COUNTS depots reads through it.
   'apps/web/src/lib/all-depots.ts': 'depot-service',
   // Courier load, counted over every active delivery rather than the first page of them.

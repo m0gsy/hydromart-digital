@@ -7,13 +7,13 @@ import {
 import { TaxRounding } from '@hydromart/platform';
 
 class InMemoryTaxSettingsRepository implements TaxSettingsRepository {
-  row: TaxSettingsRecord | null = null;
-  async get(): Promise<TaxSettingsRecord | null> {
-    return this.row ? { ...this.row } : null;
+  rows = new Map<string | null, TaxSettingsRecord>();
+  async get(depotId: string | null): Promise<TaxSettingsRecord | null> {
+    return this.rows.get(depotId) ?? null;
   }
-  async upsert(input: TaxSettingsInput): Promise<TaxSettingsRecord> {
-    this.row = { ...input, updatedAt: new Date() };
-    return { ...this.row };
+  async upsert(depotId: string | null, input: TaxSettingsInput): Promise<TaxSettingsRecord> {
+    this.rows.set(depotId, { ...input, depotId, updatedAt: new Date() });
+    return this.rows.get(depotId)!;
   }
 }
 
@@ -135,6 +135,24 @@ describe('TaxSettingsService', () => {
       first.updatedAt!.toISOString(),
     );
     expect(second.ppnPercent).toBe(0);
+  });
+
+  // Owner, 2026-12-29: a franchise owner is often another company, with its own tax status and its own name
+  // on the invoice. A depot that never set its own uses the network's.
+  it('gives a depot its own settings, and leaves every other depot on the network’s', async () => {
+    const service = new TaxSettingsService(new InMemoryTaxSettingsRepository());
+    const network = await service.update(sample);
+    expect(await service.get('d1')).toMatchObject({ companyName: 'PT Uji', depotId: null });
+
+    // The first save of a depot has no version to name: what the screen showed was the network's.
+    const own = await service.update({ ...sample, ppnPercent: 0, companyName: 'CV Pemilik' }, undefined, 'd1');
+    expect(own).toMatchObject({ ppnPercent: 0, depotId: 'd1' });
+    expect(await service.get('d1')).toMatchObject({ companyName: 'CV Pemilik', ppnPercent: 0 });
+    expect(await service.get('d2')).toEqual(network);
+    expect(await service.get()).toEqual(network);
+
+    // From then on a depot's settings have a version of their own.
+    await expect(service.update(sample, '2020-01-01T00:00:00.000Z', 'd1')).rejects.toMatchObject({ code: 'STALE_WRITE' });
   });
 
   it('refuses a save that says nothing about what it saw, once a row exists', async () => {

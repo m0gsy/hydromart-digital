@@ -17,7 +17,7 @@ const ID = '22222222-2222-4222-8222-222222222222';
 
 describe('the freshness stamp does not reach the patch', () => {
   it('product', async () => {
-    const svc = { update: jest.fn().mockResolvedValue({}) };
+    const svc = { get: jest.fn().mockResolvedValue({ depotId: null }), update: jest.fn().mockResolvedValue({}) };
     const dto = plainToInstance(UpdateProductDto, { active: false, seenUpdatedAt: SEEN });
     await new ProductController(svc as never).update(ID, dto, { sub: 'u' } as never);
     const [, patch, seen, by] = svc.update.mock.calls[0];

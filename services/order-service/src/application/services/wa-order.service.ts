@@ -198,7 +198,7 @@ export class WaOrderService {
     if (!customer.location) return { kind: 'NEED_LOCATION' };
     const found = await this.depotFor(this.newSnapshot(customer, customer.location), now);
     if ('kind' in found) return found;
-    const products = await this.catalog.listActive(CATALOG_SIZE).catch(() => {
+    const products = await this.catalog.listActive(CATALOG_SIZE, found.depot.id).catch(() => {
       throw new CatalogUnavailableError();
     });
     if (products.length === 0) return { kind: 'PRODUCT_UNAVAILABLE' };

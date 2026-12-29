@@ -5,9 +5,11 @@ import {
   AuthenticatedUser,
   Can,
   CurrentUser,
+  OwnerCan,
   Public,
   Role,
   Roles,
+  assertRowDepot,
   depotScopeIds,
 } from '@hydromart/platform';
 
@@ -22,7 +24,9 @@ import {
   UpdateRewardItemDto,
 } from './dto/reward.dto';
 
-// Catalogue management sits with the roles that already adjust points by hand.
+// Catalogue management sits with the roles that already adjust points by hand. Owner, 2026-12-29: a
+// franchise owner manages the rewards of their own depots; one of no depot is every depot's to hand
+// over, so it stays with the network (`assertRowDepot`).
 
 @ApiTags('Rewards')
 @Controller({ path: 'rewards', version: '1' })
@@ -32,9 +36,11 @@ export class RewardController {
   @ApiOkResponse({ type: RewardItemDto, isArray: true })
   @Public()
   @Get('catalog')
-  @ApiOperation({ summary: 'List redeemable reward items (FR-015)' })
-  async catalog(): Promise<RewardItemDto[]> {
-    const items = await this.rewards.listCatalog();
+  @ApiOperation({ summary: 'List redeemable reward items (FR-015), with those of the depot named' })
+  async catalog(
+    @Query('depotId', new ParseUUIDPipe({ optional: true })) depotId?: string,
+  ): Promise<RewardItemDto[]> {
+    const items = await this.rewards.listCatalog(depotId);
     return items.map((i) => RewardItemDto.from(i));
   }
 
@@ -43,19 +49,30 @@ export class RewardController {
   @ApiOkResponse({ type: RewardItemDto, isArray: true })
   @ApiBearerAuth()
   @Can('rewardCatalog')
+  @OwnerCan('ownerDepot')
   @Get('items')
-  @ApiOperation({ summary: 'List every reward item, retired ones included' })
-  async items(): Promise<RewardItemDto[]> {
-    const items = await this.rewards.listAll();
+  @ApiOperation({ summary: 'List every reward item, retired ones included; a franchise owner, their own' })
+  async items(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('depotId', new ParseUUIDPipe({ optional: true })) depotId?: string,
+  ): Promise<RewardItemDto[]> {
+    const items = await this.rewards.listAll(
+      user.role === Role.FRANCHISE_OWNER ? depotScopeIds(user, depotId) : depotId ? [depotId] : undefined,
+    );
     return items.map((i) => RewardItemDto.from(i));
   }
 
   @ApiOkResponse({ type: RewardItemDto })
   @ApiBearerAuth()
   @Can('rewardCatalog')
+  @OwnerCan('ownerDepot')
   @Post('items')
-  @ApiOperation({ summary: 'Add a reward item to the catalogue' })
-  async createItem(@Body() dto: CreateRewardItemDto): Promise<RewardItemDto> {
+  @ApiOperation({ summary: 'Add a reward item to the catalogue; a franchise owner, at a depot of theirs' })
+  async createItem(
+    @Body() dto: CreateRewardItemDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<RewardItemDto> {
+    assertRowDepot(user, dto.depotId);
     return RewardItemDto.from(
       await this.rewards.createItem({
         name: dto.name,
@@ -64,6 +81,7 @@ export class RewardController {
         imageUrl: dto.imageUrl ?? null,
         stock: dto.stock ?? null,
         active: dto.active ?? true,
+        depotId: dto.depotId ?? null,
       }),
     );
   }
@@ -71,12 +89,16 @@ export class RewardController {
   @ApiOkResponse({ type: RewardItemDto })
   @ApiBearerAuth()
   @Can('rewardCatalog')
+  @OwnerCan('ownerDepot')
   @Patch('items/:id')
   @ApiOperation({ summary: 'Edit price/stock/label, or retire the item with active:false' })
   async updateItem(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateRewardItemDto,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<RewardItemDto> {
+    // Whose reward it is never changes, so reading it before the write is no race.
+    assertRowDepot(user, (await this.rewards.getItem(id)).depotId);
     // `seenUpdatedAt` is the version the client read, a token for the freshness check and not a column:
     // it has to stop here. Forwarded with the rest of the patch it reached Prisma as an unknown field
     // ("Unknown argument `seenUpdatedAt`") and the save answered 500 — for every console form that

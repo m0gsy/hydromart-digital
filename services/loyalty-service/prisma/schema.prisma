@@ -101,6 +101,8 @@ model RewardItem {
   active     Boolean @default(true)
   /// Remaining redeemable stock; null = unlimited.
   stock      Int?
+  /// The one depot that gives it; null = any depot.
+  depotId    String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

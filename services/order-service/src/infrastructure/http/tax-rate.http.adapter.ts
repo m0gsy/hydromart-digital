@@ -11,25 +11,31 @@ import { TaxRate, TaxRatePort } from '../../application/ports/tax-rate.port';
  * Cached for five minutes, and a stale value outlives a failed refresh: the rate changes a few
  * times a year, every checkout asks for it, and the answer to "payment-service blinked" is the
  * last rate we knew, not "no tax". Never throws; null only when no rate has ever been read.
+ *
+ * One entry per depot, because a franchise depot may have its own rate. The preview route takes the depot
+ * from the client, so the store is emptied when it holds more than there can be depots.
  */
 @Injectable()
 export class TaxRateHttpAdapter implements TaxRatePort {
   private static readonly TTL_MS = 5 * 60_000;
   private static readonly TIMEOUT_MS = 3000;
+  private static readonly MAX_DEPOTS = 1000;
   private readonly logger = new Logger(TaxRateHttpAdapter.name);
-  private cached: { rate: TaxRate; at: number } | null = null;
+  private readonly cache = new Map<string, { rate: TaxRate; at: number }>();
 
   constructor(private readonly config: OrderConfigService) {}
 
-  async current(): Promise<TaxRate | null> {
+  async current(depotId = ''): Promise<TaxRate | null> {
     const now = Date.now();
-    if (this.cached && now - this.cached.at < TaxRateHttpAdapter.TTL_MS) return this.cached.rate;
+    const cached = this.cache.get(depotId);
+    if (cached && now - cached.at < TaxRateHttpAdapter.TTL_MS) return cached.rate;
     const { internalServiceKey, paymentServiceUrl } = this.config;
-    if (!internalServiceKey || !paymentServiceUrl) return this.cached?.rate ?? null;
+    if (!internalServiceKey || !paymentServiceUrl) return cached?.rate ?? null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TaxRateHttpAdapter.TIMEOUT_MS);
     try {
-      const res = await fetch(`${paymentServiceUrl}/api/v1/tax-settings/internal/rate`, {
+      const query = depotId ? `?depotId=${encodeURIComponent(depotId)}` : '';
+      const res = await fetch(`${paymentServiceUrl}/api/v1/tax-settings/internal/rate${query}`, {
         headers: { accept: 'application/json', 'x-internal-key': internalServiceKey },
         signal: controller.signal,
       });
@@ -40,13 +46,14 @@ export class TaxRateHttpAdapter implements TaxRatePort {
         throw new Error('unreadable tax rate');
       }
       const rate: TaxRate = { percent, rounding: body.taxRounding };
-      this.cached = { rate, at: now };
+      if (this.cache.size >= TaxRateHttpAdapter.MAX_DEPOTS) this.cache.clear();
+      this.cache.set(depotId, { rate, at: now });
       return rate;
     } catch (error) {
       this.logger.warn(
-        `PPN rate unavailable, using ${this.cached ? 'the last one' : 'none'}: ${(error as Error).message}`,
+        `PPN rate unavailable, using ${cached ? 'the last one' : 'none'}: ${(error as Error).message}`,
       );
-      return this.cached?.rate ?? null;
+      return cached?.rate ?? null;
     } finally {
       clearTimeout(timer);
     }

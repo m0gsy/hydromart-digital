@@ -88,6 +88,7 @@ export const dashB = {
     memberCount: '{n} anggota',
     rangeMid: '{from}–{to} poin',
     rangeTop: '{from}+ poin',
+    ownRewardsHint: 'Hadiah di sini hanya bisa ditukar dan diambil di depot ini. Hadiah dari kantor pusat tetap berlaku juga.',
     gateTitle: 'Akses terbatas',
     gateBody: 'Loyalty & poin hanya untuk Manajer depot dan pemilik waralaba.',
   },

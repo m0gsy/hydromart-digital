@@ -4,6 +4,7 @@ import {
   assertFresh,
   addLocalDays,
   localDayKey,
+  Role,
   startOfLocalDay,
 } from '@hydromart/platform';
 
@@ -58,14 +59,14 @@ export class PromotionService {
     private readonly accountNames?: AccountNameResolver,
   ) {}
 
-  /** Live promotions for the customer Home page (active + inside date window). */
-  listActive(now: Date = new Date()): Promise<PromotionRecord[]> {
-    return this.repo.findActive(now);
+  /** Live promotions for the customer Home page (active + inside date window), at the depot they shop at. */
+  listActive(now: Date = new Date(), depotId?: string): Promise<PromotionRecord[]> {
+    return this.repo.findActive(now, depotId);
   }
 
-  /** All promotions incl. inactive/scheduled (admin). */
-  listAll(): Promise<PromotionRecord[]> {
-    return this.repo.findAll();
+  /** All promotions incl. inactive/scheduled (admin); a franchise owner's are those of `depotIds`. */
+  listAll(depotIds?: readonly string[]): Promise<PromotionRecord[]> {
+    return this.repo.findAll(depotIds);
   }
 
   create(input: CreatePromotionData): Promise<PromotionRecord> {
@@ -113,6 +114,12 @@ export class PromotionService {
     viewerRole?: string | null,
   ): Promise<PromotionAnalytics> {
     const promotion = await this.getById(id);
+    // Another depot's own banner does not exist for somebody whose depots are listed, and neither does the
+    // network's for a franchise owner.
+    const theirs = promotion.depotId
+      ? !depotIds || depotIds.includes(promotion.depotId)
+      : viewerRole !== Role.FRANCHISE_OWNER;
+    if (!theirs) throw new PromotionNotFoundError();
     // H-16: the 7-day strip was bucketed on UTC days, so a redemption at 02:00 WIB
     // landed on the previous bar and "today" only began at 07:00 WIB.
     const tz = this.config.businessTimeZone;
@@ -209,7 +216,7 @@ export class PromotionService {
     };
   }
 
-  private async getById(id: string): Promise<PromotionRecord> {
+  async getById(id: string): Promise<PromotionRecord> {
     const promotion = await this.repo.findById(id);
     if (!promotion) throw new PromotionNotFoundError();
     return promotion;

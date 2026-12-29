@@ -60,6 +60,28 @@ describe('TaxRateHttpAdapter (FR-034)', () => {
     expect(await adapter.current()).toEqual({ percent: 11, rounding: 'HALF_UP' });
   });
 
+  // Owner, 2026-12-29: a franchise depot may be another company with its own rate.
+  it('asks for the depot that serves the order, and never answers one depot with another’s rate', async () => {
+    const adapter = new TaxRateHttpAdapter(config());
+    fetchMock.mockResolvedValueOnce(res({ ppnPercent: 11, taxRounding: 'HALF_UP' }));
+    expect(await adapter.current('d1')).toEqual({ percent: 11, rounding: 'HALF_UP' });
+    expect(fetchMock.mock.calls[0][0]).toBe('http://payment:3005/api/v1/tax-settings/internal/rate?depotId=d1');
+    fetchMock.mockResolvedValueOnce(res({ ppnPercent: 0, taxRounding: 'DOWN' }));
+    expect(await adapter.current('d2')).toEqual({ percent: 0, rounding: 'DOWN' });
+    expect(await adapter.current('d1')).toEqual({ percent: 11, rounding: 'HALF_UP' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Down, and never read for this depot: no tax, not a neighbour's.
+    fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
+    expect(await adapter.current('d3')).toBeNull();
+  });
+
+  it('does not let a client’s made-up depots fill the memory', async () => {
+    fetchMock.mockResolvedValue(res({ ppnPercent: 11, taxRounding: 'HALF_UP' }));
+    const adapter = new TaxRateHttpAdapter(config());
+    for (let i = 0; i <= 1000; i += 1) await adapter.current(`d${i}`);
+    expect((adapter as unknown as { cache: Map<string, unknown> }).cache.size).toBe(1);
+  });
+
   it('answers null, never throws, when nothing has ever been read', async () => {
     fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
     expect(await new TaxRateHttpAdapter(config()).current()).toBeNull();

@@ -1,4 +1,4 @@
-import { DepotDeactivationBlockedError } from '../../src/domain/errors';
+import { DepotClosedByHeadOfficeError, DepotDeactivationBlockedError } from '../../src/domain/errors';
 import { DepotService } from '../../src/application/services/depot.service';
 import { DepotDeactivationPrismaProbe } from '../../src/infrastructure/prisma/depot-deactivation.prisma.probe';
 import { InMemoryDepotRepository } from '../support/fakes';
@@ -62,6 +62,30 @@ describe('DepotService.deactivate (DEP-10)', () => {
     // A second click: no write, so nobody's open edit is refused as stale.
     await expect(svc.reactivate(depot.id)).resolves.toMatchObject({ active: true });
     expect(repo.rows.find((r) => r.id === depot.id)!.updatedAt).toBe(stamp);
+  });
+
+  // Owner, 2026-12-29: a franchise owner closes and reopens their own depot.
+  it('lets an owner open again what an owner closed', async () => {
+    const { svc, depot } = await create({ blockers: async () => [] });
+    await expect(svc.deactivate(depot.id, { owner: 'own-1' })).resolves.toMatchObject({ active: false, closedBy: 'own-1' });
+    // Any owner of the depot: it may have two.
+    await expect(svc.reactivate(depot.id, { owner: 'own-2' })).resolves.toMatchObject({ active: true, closedBy: null });
+  });
+
+  it('does not let an owner open what head office closed, nor make that closing theirs', async () => {
+    const { svc, depot, repo } = await create({ blockers: async () => [] });
+    await svc.deactivate(depot.id);
+    await svc.deactivate(depot.id, { owner: 'own-1' });
+    await expect(svc.reactivate(depot.id, { owner: 'own-1' })).rejects.toThrow(DepotClosedByHeadOfficeError);
+    expect(repo.rows.find((r) => r.id === depot.id)).toMatchObject({ active: false, closedBy: null });
+    await expect(svc.reactivate(depot.id)).resolves.toMatchObject({ active: true });
+  });
+
+  it('head office closing a depot its owner had closed takes the reopening back', async () => {
+    const { svc, depot } = await create({ blockers: async () => [] });
+    await svc.deactivate(depot.id, { owner: 'own-1' });
+    await svc.deactivate(depot.id);
+    await expect(svc.reactivate(depot.id, { owner: 'own-1' })).rejects.toThrow(DepotClosedByHeadOfficeError);
   });
 });
 

@@ -238,7 +238,7 @@ export class OrderController {
       'What the checkout screen prints beside its total. Same function checkout records on the order.',
   })
   taxPreview(@Query() query: TaxPreviewQueryDto): Promise<TaxPreviewResponseDto> {
-    return this.orders.taxPreview(query.total);
+    return this.orders.taxPreview(query.total, query.depotId);
   }
 
   // Declared before any ':id' route so 'walk-in' is never read as an order id.

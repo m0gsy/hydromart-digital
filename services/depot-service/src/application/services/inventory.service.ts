@@ -284,7 +284,7 @@ export class InventoryService {
     // of a UUID. Resolved first, before the PRODUK-needs-a-product check below, because a
     // SKU-only row legitimately arrives with no id at all.
     if (productId === null && input.sku && isProductLine(input.itemType)) {
-      const bySku = await this.catalog.findBySku(input.sku);
+      const bySku = await this.catalog.findBySku(input.sku, depotId);
       if (bySku.status !== 'found') {
         // Including 'unavailable': with only a SKU there is nothing to fall back to, and
         // importing the row without an id would create a line no order could ever match.
@@ -309,7 +309,7 @@ export class InventoryService {
     // first place. If the catalog is unreachable we take the typed label — depot work
     // does not stop because product-service is down.
     if (productId !== null && productId === (input.productId ?? null)) {
-      const lookup = await this.catalog.find(productId);
+      const lookup = await this.catalog.find(productId, depotId);
       if (lookup.status === 'missing') {
         throw new CatalogProductNotFoundError();
       }

@@ -55,6 +55,7 @@ import {
   isStaff,
   ownerCan,
   canViewResellers,
+  canManageProducts,
   canViewPromotions,
 } from '@/lib/roles';
 import { canViewInsight } from '@/lib/insight/access';
@@ -235,6 +236,12 @@ export const GROUPS: RailGroup[] = [
         labelKey: 'refunds',
         show: (role) => ownerCan('ownerMoney', role),
       },
+      // The owner's own depot's; the network's is /hq/tax.
+      {
+        href: '/dashboard/tax',
+        labelKey: 'tax',
+        show: (role) => ownerCan('ownerMoney', role),
+      },
     ],
   },
   {
@@ -315,13 +322,13 @@ export const GROUPS: RailGroup[] = [
   {
     headKey: 'catalog',
     items: [
-      // The page edits the NETWORK catalogue, which the server guards with `catalogWrite`; a role
-      // that edits only its own depot (`depotAdmin` alone: a franchise owner) would be offered
+      // The page edits the NETWORK catalogue, which the server guards with `catalogWrite`, or for
+      // a franchise owner the products of their own depot. `depotAdmin` alone would be offered
       // forms whose every save answers 403.
       {
         href: '/dashboard/products/manage',
         labelKey: 'manageProducts',
-        show: (role) => canManageDepots(role) && can('catalogWrite', role),
+        show: canManageProducts,
       },
       { href: '/dashboard/pricing', labelKey: 'pricing', show: canManagePricing },
       { href: '/dashboard/wholesale', labelKey: 'wholesale', show: canManagePricing },

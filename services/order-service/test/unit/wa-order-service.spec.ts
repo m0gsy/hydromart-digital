@@ -448,6 +448,9 @@ describe('WaOrderService.catalogFor', () => {
   it("lists the nearest depot's active products at its own price", async () => {
     const h = build();
     h.catalog.seed({ id: 'off', active: false });
+    // Another franchise depot's own product is not on this depot's list either.
+    h.catalog.seed({ id: 'elsewhere' });
+    h.catalog.soldOnlyAt.set('elsewhere', 'another-depot');
     const out = await h.wa.catalogFor({ msisdn: MSISDN, location: PIN });
     expect(out).toEqual({
       kind: 'CATALOG',

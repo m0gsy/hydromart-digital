@@ -812,9 +812,10 @@ export const CAPABILITIES = {
    * What stays with PT: the commission rate, paying out a balance, and who owns a depot.
    *
    * ownerMoney: refunds, courier pay, any expense claim, their own variances and the bar under which
-   *   one passes by itself, reopening a day or month, fixed costs.
+   *   one passes by itself, reopening a day or month, fixed costs, their own tax settings.
    * ownerPrice: any price, effective at once.
-   * ownerDepot: end a quality hold (a recorded PASS retest is still required).
+   * ownerDepot: close the depot and open it again, its own products, banners and rewards, and end a
+   *   quality hold (a recorded PASS retest is still required).
    * ownerStaff: the people of the depot, as the HR desk runs them elsewhere: their records, logins
    *   (depot staff and heads of depot only, see OWNER_GRANTABLE_ROLES), attendance, shifts, holidays,
    *   leave to the last stage, bonuses, deductions, and signing a payslip the owner generated.

@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useCart } from '@/lib/cart-context';
 import { useT } from '@/lib/locale-context';
 import { isStaff } from '@/lib/roles';
+import { soldAt } from '@/lib/depot-price';
 import { useRecommendationProducts } from '@/lib/product-photos';
 import { useAsync } from '@/lib/use-async';
 import { useFeatureFlag } from '@/lib/feature-flags';
@@ -182,10 +183,15 @@ export function ProductRecRail({
   // The four the rail will actually draw — asked for in ONE call, not one per card, and
   // only once the recommendations are known. A failure here costs the photos, never the
   // rail: the cards fall back to the placeholder they used to always show.
-  const shown = (data ?? []).slice(0, 4);
-  const productFor = useRecommendationProducts(shown);
+  const candidates = (data ?? []).slice(0, 4);
+  const productFor = useRecommendationProducts(candidates);
+  // Another depot's own product cannot be bought here, so it is not suggested here.
+  const shown = candidates.filter((item) => {
+    const product = productFor.get(item.productId);
+    return !product || soldAt(product, cartDepotId());
+  });
 
-  if (loading || error || !data || data.length === 0) return null;
+  if (loading || error || shown.length === 0) return null;
 
   return (
     <section>

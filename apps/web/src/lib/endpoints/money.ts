@@ -7,6 +7,8 @@
 // conflict in the same file. Splitting it by area changes no path and no call site:
 // `endpoints` is still one object, assembled in ./index.ts.
 
+import { depotQuery } from './depot-query';
+
 export const money = {
   payments: {
     initiateStaff: '/payments/api/v1/payments/staff',
@@ -68,10 +70,11 @@ export const money = {
     },
   },
 
-  // HQ tax & invoice settings (payment-service, FINANCE/SUPER_ADMIN). GET current, PUT to save.
+  // Tax & invoice settings (payment-service). Without a depot the network's (FINANCE/SUPER_ADMIN);
+  // with one, that depot's own, for its owner.
   tax: {
-    get: '/payments/api/v1/tax-settings',
-    update: '/payments/api/v1/tax-settings',
+    get: (depotId?: string | null) => `/payments/api/v1/tax-settings${depotQuery(depotId)}`,
+    update: (depotId?: string | null) => `/payments/api/v1/tax-settings${depotQuery(depotId)}`,
   },
 
   // HQ refund-approval queue (payment-service, FINANCE/SUPER_ADMIN). Above the HQ threshold.

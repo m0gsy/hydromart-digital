@@ -11,8 +11,10 @@ import { PrismaService } from './prisma.service';
 
 // Live at `now`: active AND started (startsAt null | <= now) AND not ended
 // (endsAt null | >= now). Mirrors domain/isPromotionLiveAt as a Prisma filter.
-const liveWhere = (now: Date) => ({
+// `depotId` null = shown everywhere; one depot's own banner is shown only to who shops there.
+const liveWhere = (now: Date, depotId?: string) => ({
   active: true,
+  ...(depotId ? { OR: [{ depotId: null }, { depotId }] } : { depotId: null }),
   AND: [
     { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
     { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
@@ -53,11 +55,14 @@ export class PromotionPrismaRepository implements PromotionRepository {
     await this.prisma.promotion.delete({ where: { id } });
   }
 
-  async findAll(): Promise<PromotionRecord[]> {
-    return this.prisma.promotion.findMany({ orderBy: ORDER_BY });
+  async findAll(depotIds?: readonly string[]): Promise<PromotionRecord[]> {
+    return this.prisma.promotion.findMany({
+      ...(depotIds ? { where: { depotId: { in: [...depotIds] } } } : {}),
+      orderBy: ORDER_BY,
+    });
   }
 
-  async findActive(now: Date): Promise<PromotionRecord[]> {
-    return this.prisma.promotion.findMany({ where: liveWhere(now), orderBy: ORDER_BY });
+  async findActive(now: Date, depotId?: string): Promise<PromotionRecord[]> {
+    return this.prisma.promotion.findMany({ where: liveWhere(now, depotId), orderBy: ORDER_BY });
   }
 }

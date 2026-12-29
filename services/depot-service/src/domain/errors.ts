@@ -12,6 +12,15 @@ export class DepotDeactivationBlockedError extends DomainError {
   }
 }
 
+/** A franchise owner opens again what an owner closed, not what head office closed. */
+export class DepotClosedByHeadOfficeError extends DomainError {
+  readonly code = 'DEPOT_CLOSED_BY_HEAD_OFFICE';
+  readonly status = HTTP_STATUS.FORBIDDEN;
+  constructor() {
+    super('Depot ini ditutup oleh kantor pusat. Hubungi kantor pusat untuk membukanya lagi.');
+  }
+}
+
 export class DepotNotFoundError extends DomainError {
   readonly code = 'DEPOT_NOT_FOUND';
   readonly status = HTTP_STATUS.NOT_FOUND;

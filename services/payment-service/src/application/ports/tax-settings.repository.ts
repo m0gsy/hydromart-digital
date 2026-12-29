@@ -11,12 +11,15 @@ export interface TaxSettingsRecord {
   address: string;
   /** Null when no row has been saved yet (service defaults are returned). */
   updatedAt: Date | null;
+  /** The depot whose own settings these are; null = the network's. */
+  depotId: string | null;
 }
 
-export type TaxSettingsInput = Omit<TaxSettingsRecord, 'updatedAt'>;
+export type TaxSettingsInput = Omit<TaxSettingsRecord, 'updatedAt' | 'depotId'>;
 
-/** Singleton tax & invoice settings (feature 19f). At most one row. */
+/** Tax & invoice settings (feature 19f): one row for the network, and one per depot that has its own. */
 export interface TaxSettingsRepository {
-  get(): Promise<TaxSettingsRecord | null>;
-  upsert(input: TaxSettingsInput): Promise<TaxSettingsRecord>;
+  /** The row of that depot, or of the network when `depotId` is null. No falling back here. */
+  get(depotId: string | null): Promise<TaxSettingsRecord | null>;
+  upsert(depotId: string | null, input: TaxSettingsInput): Promise<TaxSettingsRecord>;
 }

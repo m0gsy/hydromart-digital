@@ -13,7 +13,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { Can, SNIFFED_MIME, sniffFileType, UPLOAD_LIMITS } from '@hydromart/platform';
+import { Can, OwnerCan, SNIFFED_MIME, sniffFileType, UPLOAD_LIMITS } from '@hydromart/platform';
 
 import { PRODUCT_TOKENS } from '../application/tokens';
 import { StoragePort } from '../application/ports/storage.port';
@@ -32,7 +32,10 @@ export class UploadController {
 
   constructor(@Inject(PRODUCT_TOKENS.Storage) private readonly storage: StoragePort) {}
 
+  // @Can is repeated from the class: @OwnerCan is only read beside a handler's own @Can.
   @ApiOkResponse({ type: Upload3ResponseDto })
+  @Can('catalogWrite')
+  @OwnerCan('ownerDepot')
   @Post('images')
   @ApiOperation({ summary: 'Upload a product image; returns its URL (admin)' })
   @ApiConsumes('multipart/form-data')

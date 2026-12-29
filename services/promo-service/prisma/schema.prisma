@@ -151,6 +151,8 @@ model Promotion {
   active      Boolean   @default(true)
   startsAt    DateTime?
   endsAt      DateTime?
+  /// The one depot whose customers see it; null = every depot.
+  depotId     String?   @db.Uuid
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

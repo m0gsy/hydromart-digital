@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { Role } from '../domain/role.enum';
-import { assertDepotAccess, depotScopeIds, depotWhere, reportScopeIds } from './depot-scope';
+import { assertDepotAccess, assertRowDepot, depotScopeIds, depotWhere, reportScopeIds } from './depot-scope';
 
 const A = '11111111-1111-1111-1111-111111111111';
 const B = '22222222-2222-2222-2222-222222222222';
@@ -104,6 +104,24 @@ describe('assertDepotAccess', () => {
     );
     expect(() => assertDepotAccess({ role: Role.HEAD_OFFICE, depotId: null }, null)).not.toThrow();
     expect(() => assertDepotAccess(undefined, C)).not.toThrow();
+  });
+});
+
+describe('assertRowDepot', () => {
+  it('lets a franchise owner write a row of their own depot, never one of another or of no depot', () => {
+    const owner = { role: Role.FRANCHISE_OWNER, depotIds: [A] };
+    expect(() => assertRowDepot(owner, A)).not.toThrow();
+    for (const theirs of [B, null, undefined]) {
+      expect(() => assertRowDepot(owner, theirs)).toThrow(ForbiddenException);
+    }
+  });
+
+  it('checks the depot of everybody else only when the row has one', () => {
+    const manager = { role: Role.MANAGER, depotIds: [A] };
+    expect(() => assertRowDepot(manager, null)).not.toThrow();
+    expect(() => assertRowDepot(manager, A)).not.toThrow();
+    expect(() => assertRowDepot(manager, B)).toThrow(ForbiddenException);
+    expect(() => assertRowDepot({ role: Role.HEAD_OFFICE }, B)).not.toThrow();
   });
 });
 

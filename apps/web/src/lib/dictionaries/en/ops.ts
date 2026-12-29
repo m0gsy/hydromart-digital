@@ -86,6 +86,7 @@ export const ops = {
     cashbook: 'Cashbook',
     paymentRecon: 'Payment reconciliation',
     refunds: 'Refunds',
+    tax: 'Tax & invoice',
     depotCosts: 'Fixed costs',
     commission: 'Courier commission',
     reports: 'Reports',

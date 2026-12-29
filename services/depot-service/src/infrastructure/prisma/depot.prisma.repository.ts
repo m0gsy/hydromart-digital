@@ -43,6 +43,7 @@ interface DepotRow {
   /** HD-14: the ACTIVE hold's start, when the row was read with WITH_OWNERS. */
   qualityHolds?: { startedAt: Date }[];
   active: boolean;
+  closedBy: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

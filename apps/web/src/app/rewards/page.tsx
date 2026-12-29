@@ -28,6 +28,7 @@ import { useToast } from '@/components/toast';
 import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { tierLabel } from '@/lib/code-labels';
+import { fetchAllPages } from '@/lib/fetch-all-pages';
 import { formatDateTime, formatIDR } from '@/lib/format';
 import { useLocation } from '@/lib/location-context';
 import { useT } from '@/lib/locale-context';
@@ -262,22 +263,32 @@ function VoucherWallet({ onHistory }: { onHistory: () => void }) {
 /* ============================ Redeem catalog ============================ */
 
 function RedeemCatalog({
+  depotId: shopDepotId,
   balance,
   onRedeemed,
   anchorRef,
 }: {
+  /** The customer's depot: what it hands out of its own is listed beside the network's rewards. */
+  depotId: string | null;
   balance: number;
   onRedeemed: (newBalance: number) => void;
   anchorRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = useT();
   const { toast } = useToast();
-  const { data, error, loading, reload } = useAsync<RewardItem[]>(() => api.get(endpoints.rewards.catalog));
+  const { data, error, loading, reload } = useAsync<RewardItem[]>(
+    () => api.get(endpoints.rewards.catalog(shopDepotId)),
+    [shopDepotId],
+  );
   const [pending, setPending] = useState<string | null>(null);
   // Which depot the customer will collect from is asked here rather than guessed later:
   // the staff queue is only scopable if the customer actually said where they will turn up.
   const [choosing, setChoosing] = useState<RewardItem | null>(null);
-  const depots = useAsync<Page<Depot>>(() => api.get(endpoints.depots.browse({ limit: 50 })));
+  const depots = useAsync<Depot[]>(() =>
+    fetchAllPages<Depot>(({ page, limit }) => api.get(endpoints.depots.browse({ page, limit }))),
+  );
+  // A depot's own reward is handed over by that depot only.
+  const collectAt = (depots.data ?? []).filter((d) => !choosing?.depotId || d.id === choosing.depotId);
 
   // APP-06: ONE key per (item, depot) attempt. A request whose answer was lost and is tapped
   // again must carry the same key, or the server's per-customer dedupe never sees a repeat and
@@ -380,7 +391,7 @@ function RedeemCatalog({
           <ErrorState message={depots.error} onRetry={depots.reload} />
         ) : (
           <ul className="flex flex-col gap-2">
-            {(depots.data?.items ?? []).map((depot) => (
+            {collectAt.map((depot) => (
               <li key={depot.id}>
                 <button
                   type="button"
@@ -822,6 +833,7 @@ function RewardsInner() {
         }`}
       >
         <RedeemCatalog
+          depotId={depotId}
           balance={liveBalance}
           onRedeemed={(newBalance) => {
             setBalance(newBalance);

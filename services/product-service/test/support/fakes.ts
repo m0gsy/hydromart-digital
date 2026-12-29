@@ -49,8 +49,10 @@ export class InMemoryCategoryRepository implements CategoryRepository {
 export class InMemoryProductRepository implements ProductRepository {
   rows: ProductRecord[] = [];
 
-  private match(r: ProductRecord, q: Pick<ProductQuery, 'categoryId' | 'search' | 'activeOnly'>): boolean {
+  private match(r: ProductRecord, q: Pick<ProductQuery, 'categoryId' | 'search' | 'activeOnly' | 'soldAt' | 'depotIds'>): boolean {
     if (q.activeOnly && !r.active) return false;
+    if (q.depotIds && !(r.depotId && q.depotIds.includes(r.depotId))) return false;
+    if (q.soldAt !== undefined && r.depotId && r.depotId !== q.soldAt) return false;
     if (q.categoryId && r.categoryId !== q.categoryId) return false;
     if (q.search) {
       const s = q.search.toLowerCase();
@@ -78,7 +80,7 @@ export class InMemoryProductRepository implements ProductRepository {
   }
   async create(data: CreateProductData): Promise<ProductRecord> {
     const now = nextDate();
-    const rec: ProductRecord = { ...data, id: randomUUID(), active: true, createdAt: now, updatedAt: now };
+    const rec: ProductRecord = { ...data, depotId: data.depotId ?? null, id: randomUUID(), active: true, createdAt: now, updatedAt: now };
     this.rows.push(rec);
     return { ...rec };
   }

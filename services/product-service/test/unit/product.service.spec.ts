@@ -69,6 +69,23 @@ describe('ProductService', () => {
     ).rejects.toBeInstanceOf(CategoryNotFoundError);
   });
 
+  // Owner, 2026-12-29: a franchise owner's own product is sold at their depot and nowhere else.
+  it('shows a product of one depot only to who shops there', async () => {
+    const depot = '6f1c0812-3456-4789-8abc-0000000000d1';
+    await service.create(base({ name: 'Galon', sku: 'NET' }));
+    const own = await service.create({ ...base({ name: 'Es batu', sku: 'OWN' }), depotId: depot });
+    const skus = async (...args: Parameters<typeof service.browse>) =>
+      (await service.browse(...args)).items.map((p) => p.sku).sort();
+    const page = { page: 1, limit: 10 };
+    expect(await skus({ ...page, depotId: depot }, true)).toEqual(['NET', 'OWN']);
+    expect(await skus({ ...page, depotId: '6f1c0812-3456-4789-8abc-0000000000d2' }, true)).toEqual(['NET']);
+    expect(await skus(page, true)).toEqual(['NET']);
+    // The management list: everything for head office, their own for an owner.
+    expect(await skus(page, false)).toEqual(['NET', 'OWN']);
+    expect(await skus(page, false, [depot])).toEqual(['OWN']);
+    expect(own.depotId).toBe(depot);
+  });
+
   it('browses only active products with pagination and search', async () => {
     await service.create(base({ name: 'Air Galon 19L', sku: 'A1' }));
     await service.create(base({ name: 'Botol 600ml', sku: 'B1' }));

@@ -168,7 +168,7 @@ const HR = R(`
 // two doors only they have (refunds, fixed costs) and the manager's screens opened to them.
 const OWNER = R(`
 /dashboard/franchise /dashboard/franchise/attendance /dashboard/refunds
-/dashboard/depot-costs /dashboard/depot-costs/import /dashboard/earning-rules
+/dashboard/depot-costs /dashboard/depot-costs/import /dashboard/tax /dashboard/earning-rules
 /dashboard/monthly-pnl /dashboard/compare /dashboard/ratings /dashboard/loyalty
 /dashboard/referral /dashboard/wastage /dashboard/sop /dashboard/sop/detail /dashboard/staff
 /hr /hr/adjustments /hr/assets /hr/attendance /hr/attendance/import /hr/calendar

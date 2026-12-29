@@ -186,6 +186,21 @@ describe('ProductPrismaRepository', () => {
     });
   });
 
+  // Beside the search's own OR, never merged with it: one widening the other would show another depot's product.
+  it('limits the list to what a depot sells, or to what an owner manages', async () => {
+    model.findMany.mockResolvedValue([]);
+    model.count.mockResolvedValue(0);
+    const whereOf = async (query: object) => {
+      await repo.search({ page: 1, limit: 10, activeOnly: true, ...query });
+      return model.findMany.mock.calls.at(-1)![0].where;
+    };
+    const sold = await whereOf({ soldAt: 'd1', search: 'gal' });
+    expect(sold.AND).toEqual([{ OR: [{ depotId: null }, { depotId: 'd1' }] }]);
+    expect(sold.OR).toHaveLength(2);
+    expect((await whereOf({ soldAt: null })).AND).toEqual([{ OR: [{ depotId: null }] }]);
+    expect(await whereOf({ depotIds: ['d1'], activeOnly: false })).toEqual({ depotId: { in: ['d1'] } });
+  });
+
   it('findById scopes to active when activeOnly is true', async () => {
     model.findFirst.mockResolvedValue(productRow());
     const record = await repo.findById('prod-1', true);

@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 
 import { StoragePort } from '../../src/application/ports/storage.port';
 import { PaymentController } from '../../src/modules/payment.controller';
@@ -551,12 +551,13 @@ describe('TaxController', () => {
   };
   const svc = { get: jest.fn(), update: jest.fn() };
   const controller = new TaxController(svc as unknown as TaxSettingsService);
+  const finance = { sub: 'f', role: 'FINANCE' } as never;
 
   beforeEach(() => jest.clearAllMocks());
 
   it('get maps the record through the DTO', async () => {
     svc.get.mockResolvedValue(record);
-    const out = await controller.get();
+    const out = await controller.get(finance);
     expect(out.ppnPercent).toBe(11);
     expect(out.updatedAt).toBe('2026-01-01T00:00:00.000Z');
   });
@@ -570,9 +571,34 @@ describe('TaxController', () => {
     // CA-2-53: the version the edit started from travels beside the body.
     const dto = { ppnPercent: 12, seenUpdatedAt: '2026-09-09T10:00:00.000Z' } as never;
     svc.update.mockResolvedValue({ ...record, ppnPercent: 12 });
-    const out = await controller.update(dto);
-    expect(svc.update).toHaveBeenCalledWith(dto, '2026-09-09T10:00:00.000Z');
+    const out = await controller.update(dto, finance);
+    // The version is not a column: passed on with the rest it reached Prisma, which refused the save.
+    expect(svc.update).toHaveBeenCalledWith({ ppnPercent: 12 }, '2026-09-09T10:00:00.000Z', undefined);
     expect(out.ppnPercent).toBe(12);
+  });
+
+  it('rate: answers for the depot that serves the order', async () => {
+    svc.get.mockResolvedValue({ ...record, taxRounding: 'HALF_UP' });
+    await controller.rate('d1');
+    expect(svc.get).toHaveBeenCalledWith('d1');
+  });
+
+  // Owner, 2026-12-29: a franchise owner sets the tax of their own depot. The network's row is what every
+  // depot without its own uses, so it is not theirs.
+  it('lets a franchise owner read and set their own depot’s, never the network’s or another’s', async () => {
+    const owner = { sub: 'o', role: 'FRANCHISE_OWNER', depotIds: ['d1'] } as never;
+    const dto = { ppnPercent: 11 } as never;
+    svc.get.mockResolvedValue(record);
+    svc.update.mockResolvedValue({ ...record, depotId: 'd1' });
+    await controller.get(owner, 'd1');
+    expect((await controller.update(dto, owner, 'd1')).depotId).toBe('d1');
+    expect(svc.update).toHaveBeenCalledWith({ ppnPercent: 11 }, undefined, 'd1');
+    for (const depot of ['d2', undefined]) {
+      await expect(controller.get(owner, depot)).rejects.toThrow(ForbiddenException);
+      await expect(controller.update(dto, owner, depot)).rejects.toThrow(ForbiddenException);
+    }
+    expect(svc.get).toHaveBeenCalledTimes(1);
+    expect(svc.update).toHaveBeenCalledTimes(1);
   });
 });
 

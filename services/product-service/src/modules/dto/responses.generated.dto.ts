@@ -47,6 +47,8 @@ export class ProductResponseDto {
   images!: string[];
   @ApiProperty({ type: Boolean })
   active!: boolean;
+  @ApiProperty({ type: String, nullable: true })
+  depotId!: string | null;
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: string;
   @ApiProperty({ type: String, format: 'date-time' })

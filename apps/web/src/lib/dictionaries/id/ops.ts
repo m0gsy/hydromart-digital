@@ -89,6 +89,7 @@ export const ops = {
     cashbook: 'Buku kas',
     paymentRecon: 'Rekonsiliasi bayar',
     refunds: 'Refund',
+    tax: 'Pajak & faktur',
     depotCosts: 'Biaya tetap',
     commission: 'Komisi kurir',
     reports: 'Laporan',

@@ -51,8 +51,8 @@ export function NewLineForm({
       // K3.5: every page, not the first hundred. See lib/fetch-all-pages.ts — a
       // truncated catalogue is a wrong screen that looks right.
       fetchAllPages<Product>(({ page, limit }) =>
-        api.get(endpoints.products.browse({ page, limit })),
-      ), []);
+        api.get(endpoints.products.browse({ page, limit, depotId })),
+      ), [depotId]);
   const [itemType, setItemType] = useState<InventoryItemType>('PRODUK');
   const [productId, setProductId] = useState(preselectProductId ?? '');
   const [label, setLabel] = useState('');

@@ -50,6 +50,8 @@ export interface DepotRecord {
   /** HD-14: whether the depot is on a quality hold (no reason, no note); absent on a freshly created row. */
   qualityHold?: QualityHoldFlag;
   active: boolean;
+  /** The owner who closed it; null on a closed depot = head office did. */
+  closedBy?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -91,7 +93,7 @@ export interface CreateDepotData {
   serviceArea?: ServiceArea | null;
 }
 
-export type UpdateDepotData = Partial<CreateDepotData & { active: boolean }>;
+export type UpdateDepotData = Partial<CreateDepotData & { active: boolean; closedBy: string | null }>;
 
 export interface DepotRepository {
   search(query: DepotQuery): Promise<{ items: DepotRecord[]; total: number }>;

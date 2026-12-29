@@ -37,7 +37,7 @@ import { useLocation } from '@/lib/location-context';
 import { cartDepotId } from '@/lib/location-store';
 import { currentPath, setPendingAdd } from '@/lib/pending-add';
 import { useT } from '@/lib/locale-context';
-import { useDepotPrices } from '@/lib/depot-price';
+import { soldAt, useDepotPrices } from '@/lib/depot-price';
 import { memberPrice, useMemberRate } from '@/lib/member';
 import { depotOpenState } from '@/lib/opening-hours';
 import { useRecommendationProducts } from '@/lib/product-photos';
@@ -124,6 +124,7 @@ export default function ProductDetailPage() {
   const serves = depot?.withinService === true;
   const openState = depot ? depotOpenState(depot.operatingHours, depot.holidays) : 'tutup';
   const shelfPrice = (product && shelf.prices.get(product.id)) ?? product?.basePrice ?? 0;
+  const soldHere = !product || soldAt(product, location?.depotId);
 
   const recommendationsOn = useFeatureFlag('recommendations.ai');
   const subscriptionsOn = useFeatureFlag('subscriptions.galon');
@@ -137,8 +138,13 @@ export default function ProductDetailPage() {
   // The four that will actually be drawn, and their photos — one catalogue call for the
   // row, never one per card. Hooks run before the early returns below, so the slice is
   // computed here rather than at the render site.
-  const shownRelated = (related ?? []).slice(0, 4);
-  const relatedProducts = useRecommendationProducts(shownRelated);
+  const relatedCandidates = (related ?? []).slice(0, 4);
+  const relatedProducts = useRecommendationProducts(relatedCandidates);
+  // Another depot's own product cannot be bought here, so it is not suggested here.
+  const shownRelated = relatedCandidates.filter((item) => {
+    const other = relatedProducts.get(item.productId);
+    return !other || soldAt(other, location?.depotId);
+  });
 
   const [qty, setQty] = useState(1);
   const [adding, setAdding] = useState(false);
@@ -383,7 +389,12 @@ export default function ProductDetailPage() {
               </p>
             )}
             {/* Flow PR-7b: the subscription form, opened on this product. */}
-            {subscriptionsOn && (
+            {!soldHere && (
+              <p className="rounded-xl bg-[color:var(--surface-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-muted">
+                {t('shop.pdp.notSoldHere')}
+              </p>
+            )}
+            {subscriptionsOn && soldHere && (
               <Link
                 href={`/subscriptions?product=${encodeURIComponent(id)}`}
                 className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-brand-700"
@@ -399,6 +410,7 @@ export default function ProductDetailPage() {
               <Button
                 onClick={addToCart}
                 loading={adding}
+                disabled={!soldHere}
                 className="h-[54px] min-w-0 flex-1 basis-full rounded-full text-[15.5px] font-extrabold sm:basis-auto"
               >
                 {added ? (
@@ -423,7 +435,7 @@ export default function ProductDetailPage() {
       )}
 
       {/* Frequently bought together — omitted entirely when there's no related data */}
-      {product && related && related.length > 0 && (
+      {product && shownRelated.length > 0 && (
         <section className="mt-6">
           <h2 className="mb-4 text-[21px] font-extrabold tracking-tight">
             {t('shop.pdp.related')}

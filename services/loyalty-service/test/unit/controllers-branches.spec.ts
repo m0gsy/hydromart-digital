@@ -246,6 +246,7 @@ describe('LoyaltyController (delegation)', () => {
 });
 
 describe('RewardController (delegation)', () => {
+  const hq = user({ role: 'MARKETING' });
   const item: RewardItemRecord = {
     id: 'ri-1',
     name: 'Galon',
@@ -254,10 +255,12 @@ describe('RewardController (delegation)', () => {
     imageUrl: null,
     active: true,
     stock: 5,
+    depotId: null,
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   };
   const rewards = {
     listCatalog: jest.fn(async () => [item]),
+    getItem: jest.fn(async (): Promise<RewardItemRecord> => item),
     listAll: jest.fn(async () => [item, { ...item, id: 'ri-2', active: false }]),
     createItem: jest.fn(async () => item),
     updateItem: jest.fn(async () => ({ ...item, active: false })),
@@ -320,19 +323,26 @@ describe('RewardController (delegation)', () => {
         imageUrl: null,
         stock: 5,
         active: true,
+        depotId: null,
         updatedAt: '2026-01-01T00:00:00.000Z',
       },
     ]);
   });
 
   it('items() lists retired entries too', async () => {
-    const out = await ctrl.items();
+    const out = await ctrl.items(hq);
     expect(out).toHaveLength(2);
     expect(out[1]).toMatchObject({ id: 'ri-2', active: false });
+    expect(rewards.listAll).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('items() narrows head office to one depot when it asks for one', async () => {
+    await ctrl.items(hq, '6f1c0812-3456-4789-8abc-0000000000d1');
+    expect(rewards.listAll).toHaveBeenLastCalledWith(['6f1c0812-3456-4789-8abc-0000000000d1']);
   });
 
   it('createItem() defaults optional fields instead of passing undefined through', async () => {
-    await ctrl.createItem({ name: 'Galon', unit: 'galon', pointsCost: 800 } as never);
+    await ctrl.createItem({ name: 'Galon', unit: 'galon', pointsCost: 800 } as never, hq);
     expect(rewards.createItem).toHaveBeenCalledWith({
       name: 'Galon',
       unit: 'galon',
@@ -340,6 +350,7 @@ describe('RewardController (delegation)', () => {
       imageUrl: null,
       stock: null,
       active: true,
+      depotId: null,
     });
   });
 
@@ -351,7 +362,7 @@ describe('RewardController (delegation)', () => {
       stock: 0,
       active: false,
       imageUrl: 'u',
-    } as never);
+    } as never, hq);
     expect(rewards.createItem).toHaveBeenCalledWith({
       name: 'Galon',
       unit: 'galon',
@@ -359,14 +370,51 @@ describe('RewardController (delegation)', () => {
       imageUrl: 'u',
       stock: 0,
       active: false,
+      depotId: null,
     });
   });
 
   it('updateItem() forwards the patch and maps the result', async () => {
-    const out = await ctrl.updateItem('ri-1', { active: false } as never);
+    const out = await ctrl.updateItem('ri-1', { active: false } as never, hq);
     // CA-2-53: the version travels beside the body; this call names none.
     expect(rewards.updateItem).toHaveBeenCalledWith('ri-1', { active: false }, undefined);
     expect(out).toMatchObject({ id: 'ri-1', active: false });
+  });
+
+  // Owner, 2026-12-29: a franchise owner runs the rewards of their own depot. One of no depot is every
+  // depot's to hand over, so it is not theirs.
+  describe('a franchise owner', () => {
+    const OWN = '6f1c0812-3456-4789-8abc-0000000000d1';
+    const OTHER = '6f1c0812-3456-4789-8abc-0000000000d2';
+    const owner = user({ role: 'FRANCHISE_OWNER', depotIds: [OWN] });
+
+    it('lists the rewards of their own depots, and is refused another depot', async () => {
+      await ctrl.items(owner);
+      expect(rewards.listAll).toHaveBeenLastCalledWith([OWN]);
+      await expect(ctrl.items(owner, OTHER)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('adds a reward to their own depot only', async () => {
+      const dto = { name: 'Galon', unit: 'galon', pointsCost: 800 };
+      await ctrl.createItem({ ...dto, depotId: OWN } as never, owner);
+      expect(rewards.createItem).toHaveBeenCalledWith(expect.objectContaining({ depotId: OWN }));
+      rewards.createItem.mockClear();
+      await expect(ctrl.createItem({ ...dto, depotId: OTHER } as never, owner)).rejects.toThrow(ForbiddenException);
+      await expect(ctrl.createItem(dto as never, owner)).rejects.toThrow(ForbiddenException);
+      expect(rewards.createItem).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [OWN, true],
+      [OTHER, false],
+      [null, false],
+    ])('changes a reward of depot %s: %s', async (depotId, allowed) => {
+      rewards.getItem.mockResolvedValueOnce({ ...item, depotId });
+      const save = ctrl.updateItem('ri-1', { active: false } as never, owner);
+      if (allowed) await save;
+      else await expect(save).rejects.toThrow(ForbiddenException);
+      expect(rewards.updateItem).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    });
   });
 
   it('redeem() maps the redeem result', async () => {
@@ -620,9 +668,11 @@ describe('response DTO mappers', () => {
       imageUrl: 'x',
       active: true,
       stock: null,
+      depotId: null,
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     };
     expect(RewardItemDto.from(item)).toEqual({
+      depotId: null,
       id: 'ri-1',
       name: 'Galon',
       unit: 'galon',

@@ -78,6 +78,10 @@ const ADDED: Record<string, string[]> = {
     'earningRules /dashboard/earning-rules',
     'loyalty /dashboard/loyalty',
     'monthlyPnl /dashboard/monthly-pnl',
+    // The products, banners and tax of their own depot.
+    'manageProducts /dashboard/products/manage',
+    'promo /dashboard/promotions',
+    'tax /dashboard/tax',
     'ratings /dashboard/ratings',
     'referral /dashboard/referral',
     'refunds /dashboard/refunds',

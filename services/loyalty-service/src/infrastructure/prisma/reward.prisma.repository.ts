@@ -52,15 +52,16 @@ async function rejectRedeemRace(
 export class RewardPrismaRepository implements RewardRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listActiveItems(): Promise<RewardItemRecord[]> {
+  async listActiveItems(depotId?: string): Promise<RewardItemRecord[]> {
     return this.prisma.rewardItem.findMany({
-      where: { active: true },
+      where: { active: true, ...(depotId ? { OR: [{ depotId: null }, { depotId }] } : { depotId: null }) },
       orderBy: { pointsCost: 'asc' },
     });
   }
 
-  async listAllItems(): Promise<RewardItemRecord[]> {
+  async listAllItems(depotIds?: readonly string[]): Promise<RewardItemRecord[]> {
     return this.prisma.rewardItem.findMany({
+      ...(depotIds ? { where: { depotId: { in: [...depotIds] } } } : {}),
       orderBy: [{ active: 'desc' }, { pointsCost: 'asc' }],
     });
   }

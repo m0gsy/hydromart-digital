@@ -14,7 +14,17 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser, ImportSummary, Public } from '@hydromart/platform';
+import {
+  AuthenticatedUser,
+  Can,
+  CurrentUser,
+  ImportSummary,
+  OwnerCan,
+  Public,
+  Role,
+  assertRowDepot,
+  depotScopeIds,
+} from '@hydromart/platform';
 
 import { PriceChangeView, ProductService } from '../application/services/product.service';
 import { ProductRecord } from '../application/ports/product.repository';
@@ -53,10 +63,15 @@ export class ProductController {
   @ApiOkResponse({ type: PagedProductResponseDto })
   @ApiBearerAuth()
   @Can('catalogWrite')
+  @OwnerCan('ownerDepot')
   @Get('all')
-  @ApiOperation({ summary: 'Browse every product, active or not (admin)' })
-  browseAll(@Query() query: BrowseProductsQueryDto): Promise<Page<ProductRecord>> {
-    return this.products.browse(query, false);
+  @ApiOperation({ summary: 'Browse every product, active or not (admin); a franchise owner, their own depots’' })
+  browseAll(
+    @Query() query: BrowseProductsQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<Page<ProductRecord>> {
+    const own = user.role === Role.FRANCHISE_OWNER ? depotScopeIds(user, query.depotId) : undefined;
+    return this.products.browse(query, false, own ?? (query.depotId ? [query.depotId] : undefined));
   }
 
   // The batch of the route below (audit S-7): checkout resolves every cart line at once,
@@ -102,9 +117,14 @@ export class ProductController {
   @ApiOkResponse({ type: ProductResponseDto })
   @ApiBearerAuth()
   @Can('catalogWrite')
+  @OwnerCan('ownerDepot')
   @Post()
-  @ApiOperation({ summary: 'Create a product (admin)' })
-  create(@Body() dto: CreateProductDto): Promise<ProductRecord> {
+  @ApiOperation({ summary: 'Create a product (admin); a franchise owner, at a depot of theirs' })
+  create(
+    @Body() dto: CreateProductDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ProductRecord> {
+    assertRowDepot(user, dto.depotId);
     return this.products.create({
       categoryId: dto.categoryId ?? null,
       name: dto.name,
@@ -116,15 +136,22 @@ export class ProductController {
       basePrice: dto.basePrice,
       imageUrl: dto.imageUrl ?? null,
       images: dto.images ?? [],
+      depotId: dto.depotId ?? null,
     });
+  }
+
+  /** Whose product it is. It never changes hands, so reading it before the write is no race. */
+  private async assertMayWrite(id: string, user: AuthenticatedUser): Promise<void> {
+    assertRowDepot(user, (await this.products.get(id, false)).depotId);
   }
 
   @ApiOkResponse({ type: ProductResponseDto })
   @ApiBearerAuth()
   @Can('catalogWrite')
+  @OwnerCan('ownerDepot')
   @Patch(':id')
   @ApiOperation({ summary: 'Update a product (admin)' })
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProductDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -136,6 +163,7 @@ export class ProductController {
     // ("Unknown argument `seenUpdatedAt`") and the save answered 500 — for every console form that
     // sends the stamp, which is what CA-2-53 made them all do.
     const { seenUpdatedAt, ...patch } = dto;
+    await this.assertMayWrite(id, user);
     return this.products.update(id, patch, seenUpdatedAt, user.sub);
   }
 
@@ -148,19 +176,29 @@ export class ProductController {
   @ApiOkResponse({ type: PriceChangeResponseDto, isArray: true })
   @ApiBearerAuth()
   @Can('catalogWrite')
+  @OwnerCan('ownerDepot')
   @Get(':id/price-history')
   @ApiOperation({ summary: 'Recorded base-price changes for a product (admin)' })
-  priceHistory(@Param('id', ParseUUIDPipe) id: string): Promise<PriceChangeView[]> {
+  async priceHistory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<PriceChangeView[]> {
+    await this.assertMayWrite(id, user);
     return this.products.priceHistory(id);
   }
 
   @ApiOkResponse({ type: ProductResponseDto })
   @ApiBearerAuth()
   @Can('catalogWrite')
+  @OwnerCan('ownerDepot')
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Deactivate a product (soft delete, admin)' })
-  remove(@Param('id', ParseUUIDPipe) id: string): Promise<ProductRecord> {
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ProductRecord> {
+    await this.assertMayWrite(id, user);
     return this.products.deactivate(id);
   }
 }

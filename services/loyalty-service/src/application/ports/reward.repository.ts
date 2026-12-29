@@ -7,6 +7,8 @@ export interface RewardItemRecord {
   active: boolean;
   /** Remaining redeemable stock; null = unlimited. */
   stock: number | null;
+  /** The one depot that gives it (a franchise owner's own); null = any depot. */
+  depotId: string | null;
   /** CA-2-53: the version a console form edits against. */
   updatedAt: Date;
 }
@@ -73,14 +75,17 @@ export interface CreateRewardItemData {
   /** Finite remaining stock, or null for unlimited. */
   stock: number | null;
   active: boolean;
+  depotId: string | null;
 }
 
-export type UpdateRewardItemData = Partial<CreateRewardItemData>;
+/** Whose reward it is, is fixed when it is made. */
+export type UpdateRewardItemData = Partial<Omit<CreateRewardItemData, 'depotId'>>;
 
 export interface RewardRepository {
-  listActiveItems(): Promise<RewardItemRecord[]>;
-  /** Catalogue management view — includes retired items the customer catalogue hides. */
-  listAllItems(): Promise<RewardItemRecord[]>;
+  /** What a customer may redeem: any depot's rewards, plus `depotId`'s own. */
+  listActiveItems(depotId?: string): Promise<RewardItemRecord[]>;
+  /** Catalogue management view, retired items included; only those of `depotIds` when given. */
+  listAllItems(depotIds?: readonly string[]): Promise<RewardItemRecord[]>;
   findItem(id: string): Promise<RewardItemRecord | null>;
   createItem(data: CreateRewardItemData): Promise<RewardItemRecord>;
   updateItem(id: string, data: UpdateRewardItemData): Promise<RewardItemRecord>;
