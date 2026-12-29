@@ -272,12 +272,21 @@ describe('the people of the depot', () => {
     ['their own staff into another depot', {}, { depotId: OTHER }],
     ['their own staff out of every depot', {}, { depotId: null }],
     ['their own staff onto another depot’s shift', {}, { shiftId: 'theirs' }],
+    ['the jabatan of their own staff into none', {}, { role: null }],
+    ['somebody of theirs lent out, to a third depot', { depotId: OTHER }, { depotId: '00000000-0000-4000-8000-00000000000c' }],
     ['the login their own staff is linked to', {}, { authSubjectId: 'acct-9' }],
   ])('may not change %s', async (_what, row, input) => {
     const { service, repo, identity } = make([person(row as Partial<Employee>)]);
     await expect(service.update(owner, 'e1', input as never)).rejects.toThrow(ForbiddenException);
     expect(repo.update).not.toHaveBeenCalled();
     expect(identity.roleCalls).toHaveLength(0);
+  });
+
+  it('edits somebody of theirs who is lent out: the form sends the depot back unchanged', async () => {
+    const { service, repo } = make([person({ depotId: OTHER })]);
+    await service.update(owner, 'e1', { depotId: OTHER, role: 'STAFF_DEPOT', position: 'Kasir' } as never);
+    expect(repo.update).toHaveBeenCalledTimes(1);
+    await expect(service.getByCode(owner, 'HR-0001')).resolves.toMatchObject({ id: 'e1' });
   });
 
   it('puts their staff on a shift of the depot or of the network, and refuses one that does not exist', async () => {
@@ -347,7 +356,7 @@ describe('whose pay, days and papers the owner may write', () => {
       get: (_t, name) =>
         name === 'then' ? undefined : methods.includes(String(name)) ? async () => theirRow : () => Promise.reject(REACHED),
     }) as never;
-  const config = new Proxy({}, { get: () => false }) as never;
+  const config = new Proxy({}, { get: (_t, name) => (name === 'timeZone' ? 'Asia/Jakarta' : false) }) as never;
 
   type Write = (row: object, employees: EmployeeService) => Promise<unknown>;
   const writes: [string, Write][] = [
@@ -359,6 +368,7 @@ describe('whose pay, days and papers the owner may write', () => {
     ['a document', (_r, e) => new DocumentService(past, past, e, past).upload(owner, { employeeId: 'e1', type: 'KTP' } as never, { buffer: Buffer.from('%PDF-1.4 '), mimetype: 'application/pdf', originalname: 'a.pdf', size: 9 } as never)],
     ['a review', (_r, e) => new PerformanceService(past, e, past, past, config).upsert(owner, { employeeId: 'e1', periodMonth: '2026-12' } as never)],
     ['a computed review', (_r, e) => new PerformanceService(past, e, past, past, config).generate(owner, 'e1', '2026-12')],
+    ['a payslip draft', (_r, e) => new PayrollService(past, past, past, past, e, config).generate(owner, 'e1', '2026-01')],
     ['a face', (_r, e) => new FaceService(past, past, e, config).enroll(owner, 'e1', [], null, true)],
     ['a withdrawn face', async (_r, e) => { await new FaceService(past, past, e, config).employeeFor(owner, 'e1'); throw REACHED; }],
     ['leave on their behalf', (_r, e) => new LeaveService(past, past, e, config).submitFor(owner, 'e1', { type: 'ANNUAL' as never, startDate: '2027-01-04', endDate: '2027-01-04' } as never)],
@@ -423,6 +433,14 @@ describe('signing a payslip the owner generated', () => {
     await expect(build(OWN).approve(owner, 'p1', at.toISOString())).resolves.toMatchObject({ status: 'APPROVED' });
     await expect(build(OTHER).approve(owner, 'p1', at.toISOString())).rejects.toThrow(ForbiddenException);
     await expect(build(OWN, 'MANAGER').approve(owner, 'p1', at.toISOString())).rejects.toThrow(ForbiddenException);
+  });
+
+  it('may not move a wage onto another depot’s books', async () => {
+    const none = {} as never;
+    const repo = { replaceShares: jest.fn(), findShares: jest.fn() };
+    const service = new PayrollService(repo as never, none, none, none, none, { depotAssignmentEnabled: true } as never);
+    await expect(service.reallocate(owner, 'p1', { reason: 'salah', shares: [] })).rejects.toThrow(ForbiddenException);
+    expect(repo.replaceShares).not.toHaveBeenCalled();
   });
 
   it('still needs a second person everywhere else', async () => {

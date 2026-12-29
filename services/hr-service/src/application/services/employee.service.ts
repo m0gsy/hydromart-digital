@@ -395,8 +395,10 @@ export class EmployeeService {
     if (user.role !== Role.FRANCHISE_OWNER) return;
     if (current) assertOwnersPerson(user, current);
     // Null as well: a record moved to "no depot" leaves the owner's hands with its login still theirs.
-    if (input.depotId !== undefined) assertDepotAccess(user, input.depotId);
-    if (input.role && !(OWNER_GRANTABLE_ROLES as readonly string[]).includes(input.role)) {
+    // Unchanged is no move: the form sends it back, for somebody of theirs lent out it is another depot.
+    if (input.depotId !== undefined && input.depotId !== current?.depotId) assertDepotAccess(user, input.depotId);
+    const role = input.role === current?.role ? undefined : input.role;
+    if (role !== undefined && !(OWNER_GRANTABLE_ROLES as readonly string[]).includes(role)) {
       throw new ForbiddenException('Pemilik depot hanya bisa memberi jabatan Staf Depot atau Kepala Depot.');
     }
     if (input.supervisorId || input.photoUrl) {
@@ -995,8 +997,10 @@ export class EmployeeService {
     if (!employee) {
       throw new BadRequestException(`Kode karyawan "${employeeCode}" tidak ditemukan`);
     }
-    assertDepotAccess(user, employee.depotId);
-    assertOwnersPerson(user, employee); // every caller is an import that writes about this person
+    // Every caller is an import that writes about this person. For an owner that is about where the person
+    // belongs, as on the single-record routes, not where they are lent to today.
+    if (user.role === Role.FRANCHISE_OWNER) assertOwnersPerson(user, employee);
+    else assertDepotAccess(user, employee.depotId);
     return employee;
   }
 
@@ -1012,7 +1016,7 @@ export class EmployeeService {
     await this.assertOwnerMay(user, linkedHere ? { ...input, authSubjectId: undefined } : input, current);
     assertNotSelf(user, current, input);
     // Block moving an employee into a depot the caller can't touch.
-    if (input.depotId) {
+    if (input.depotId && input.depotId !== current.depotId) {
       assertDepotAccess(user, input.depotId);
     }
 
