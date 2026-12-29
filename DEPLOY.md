@@ -844,7 +844,8 @@ here, never values. Webhooks are registered at Meta for the host `https://ai.hyd
   then points to the app), with number 2's lines above already on and `HYDROMART_WEB_URL` https (fixed in compose: the
   tracking and terms links). The flag alone takes no order: a depot prices a quote only with its setting `waOrder` at 1
   and opening hours filled in (see "Ordering over WhatsApp" above; pilot Jatiwaringin). Staging: `STAGING_WA2_ORDER_ENABLED`.
-- **Ads.** `AIWEB_ADS_ENABLED=true`. Nothing is sent to Meta: the person types an ad in by hand, and the LIVE mark still
+- **Ads.** On while `AIWEB_ADS_ENABLED` is blank (owner, 29 December 2026: every agent runs); `false` turns it off. Nothing
+  is sent to Meta: the person types an ad in by hand, and the LIVE mark still
   needs the recorded legal opinion and the verified Meta business account on `/iklan/gerbang`.
 - **Further switches (all blank = off).** Production and staging pass these too, and each stays blank until the owner turns
   it on with `ENV_SET_BLOCK` + `env-set` + deploy: `AIWEB_SALES_SEQUENCES_ENABLED`, `AIWEB_SALES_BOOKING_ENABLED`,
