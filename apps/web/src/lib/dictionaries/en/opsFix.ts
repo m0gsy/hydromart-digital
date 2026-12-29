@@ -543,6 +543,7 @@ export const opsFix = {
     promoUntil: 'until {time}',
     promoFirstOrder: 'new customers (look the buyer up first)',
     promoMinQty: 'min. {qty} pcs',
+    promoMaxFree: 'max. {max} free',
     promoApplied: '✓ Applied',
     nudgeAddMore: 'Add {n} more {name} → {promo}',
     nudgeSpendMore: 'Spend {amount} more → {promo}',

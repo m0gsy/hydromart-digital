@@ -368,6 +368,8 @@ export interface CartLine {
   sku: string;
   unit: string;
   unitPrice: number;
+  /** Without the depot's price cut of the day: what a voucher order pays. Absent on an older API. */
+  normalUnitPrice?: number;
   quantity: number;
   lineTotal: number;
   /** Catalog flag delivery is charged on — see `galonQuantity` in lib/pricing.ts. */

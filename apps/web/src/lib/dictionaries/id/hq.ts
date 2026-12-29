@@ -976,7 +976,7 @@ export const hq = {
     pricingRule: {
       title: 'Aturan harga baru',
       promoNote:
-        'Berlaku di app dan kasir walk-in. Kalau barang yang sama juga kena promo, pelanggan bayar yang termurah — tidak digabung.',
+        'Berlaku di app dan kasir walk-in. Kalau barang yang sama juga kena promo, pelanggan bayar yang termurah — tidak digabung. Potongan harga tidak berlaku untuk pesanan yang memakai voucher atau dapat gratis produk.',
       subtitle: 'Sesuaikan harga produk untuk satu depot',
       product: 'Produk',
       depot: 'Depot',
@@ -1448,7 +1448,7 @@ export const hq = {
     empty: 'Belum ada aturan promo. Buat yang pertama.',
     editorNew: 'Aturan promo baru',
     priceNote:
-      'Satu pesanan hanya kena satu promo: harga promo, gratis produk yang sama, atau voucher. Kalau depot punya harga dinamis, pelanggan bayar yang termurah.',
+      'Satu pesanan hanya kena satu promo: harga promo, gratis produk yang sama, atau voucher. Potongan harga dinamis depot dihitung sebagai promo juga.',
     editorEdit: 'Edit aturan promo',
     save: 'Simpan',
     create: 'Buat',
@@ -1484,7 +1484,7 @@ export const hq = {
       pickGiftProduct: 'Pilih produk hadiah',
       firstOrderOnly: 'Hanya pelanggan baru',
       firstOrderOnlyHint:
-        'Berlaku untuk pelanggan yang belum punya pesanan aktif atau selesai. Beli X dapat Y diberikan sekali per pesanan, tidak berlipat.',
+        'Berlaku untuk pelanggan yang belum punya pesanan aktif atau selesai. Untuk Beli X dapat Y, jumlah gratisnya diatur di Maksimal gratis.',
       depotId: 'Depot',
       depotIdHint: 'Kosongkan untuk berlaku network-wide (semua depot).',
       productId: 'Produk',
@@ -1503,7 +1503,12 @@ export const hq = {
       startTime: 'Jam mulai',
       endTime: 'Jam berakhir',
       minQty: 'Qty minimum',
+      minQtyHint: 'Jumlah yang dibeli. Kurang dari ini, promo tidak berlaku.',
       maxQty: 'Qty maksimum',
+      maxQtyHint: 'Jumlah yang dibeli. Lebih dari ini, promo tidak berlaku. Kosongkan kalau tanpa batas.',
+      maxFree: 'Maksimal gratis (per pesanan)',
+      maxFreeHint:
+        'Beli lebih banyak tetap dapat gratis, tapi berhenti di angka ini. Contoh beli 1 gratis 1 diisi 2: beli 2, 5 atau 10 dapat gratis 2. Kosong: pelanggan baru dapat sekali, promo lain tanpa batas.',
       channels: 'Channel',
       channelApp: 'Aplikasi',
       channelCounter: 'Kasir',

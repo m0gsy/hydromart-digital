@@ -3,7 +3,7 @@ import { money } from '@hydromart/platform';
 
 import { OrderConfigService } from '../../config/order-config.service';
 import { ProductUnavailableError } from '../../domain/errors';
-import { applyPromoQuote, promoQuoteLine } from '../../domain/promo-adjustment';
+import { applyOnePromo, promoQuoteLine } from '../../domain/promo-adjustment';
 import { DepotPrice, priceLines, resellerApplies, resellerDiscountFor } from '../../domain/pricing';
 import { CartItemRecord, CartRepository } from '../ports/cart.repository';
 import { OrderRepository } from '../ports/order.repository';
@@ -20,6 +20,11 @@ export interface CartLineView {
   sku: string;
   unit: string;
   unitPrice: number;
+  /**
+   * The price without the depot's price cut of the day: what a voucher order pays, because a
+   * voucher replaces every other promo. The same as `unitPrice` when there is no cut.
+   */
+  normalUnitPrice: number;
   quantity: number;
   lineTotal: number;
   /** Catalogue category, so the checkout can price a category-scoped voucher on this line. */
@@ -235,19 +240,6 @@ export class CartService {
       }));
     const priced = priceLines(live, products, lookup.prices);
 
-    const items: CartLineView[] = priced.items.map((i) => ({
-      productId: i.productId,
-      productName: i.productName,
-      sku: i.sku,
-      unit: i.unit,
-      unitPrice: i.unitPrice,
-      quantity: i.quantity,
-      lineTotal: i.lineTotal,
-      isGallon: i.isGallon,
-      categoryId: priced.categoryIdByProductId.get(i.productId) ?? null,
-      imageUrl: products.get(i.productId)?.imageUrl ?? null,
-    }));
-
     // A9 asks the DEPOT question, not the pricing-switch question: turning the switch off
     // must not hand cross-depot agen badges back, so this reads `depotId`, not the one the
     // switch may have blanked.
@@ -257,6 +249,9 @@ export class CartService {
     // What the discounts below are computed ON. Checkout takes the reseller percentage off
     // the POST-promo basket, so the preview must too or the two screens disagree.
     let billed: { items: typeof priced.items; subtotal: number } = priced;
+    // What the screen lists: the basket the promo is applied to. A free unit is sold at the normal
+    // price, so with one the lines lose the depot's price cut here, as they do on the bill.
+    let listed: { items: typeof priced.items; subtotal: number } = priced;
     if (depotId && priced.items.length > 0) {
       const firstOrder = await this.isFirstOrder(customerId);
       const quote = await this.promoAutoApply.quote(
@@ -272,15 +267,16 @@ export class CartService {
         ),
         firstOrder,
       );
-      const after = applyPromoQuote(priced.items, quote, priced.tieredProductIds);
+      const after = applyOnePromo(priced, quote);
       billed = after;
+      listed = after.base;
       const touched = after.appliedLines.filter((l) => l.appliedRuleIds.length > 0 || l.freeQty > 0);
       const orderDiscount = Math.min(Math.max(0, quote.orderDiscountAmount ?? 0), after.subtotal);
       const gifts = await this.resolveGifts(quote.gifts ?? []);
       if (touched.length > 0 || quote.shippingFeeOverride != null || orderDiscount > 0 || gifts.length > 0) {
         promo = {
           subtotal: after.subtotal,
-          savings: money(priced.subtotal - after.subtotal),
+          savings: money(listed.subtotal - after.subtotal),
           lines: touched.map((l) => ({
             productId: l.productId,
             unitPriceAfter: l.unitPriceAfter,
@@ -293,13 +289,27 @@ export class CartService {
       }
     }
 
+    const items: CartLineView[] = listed.items.map((i, idx) => ({
+      productId: i.productId,
+      productName: i.productName,
+      sku: i.sku,
+      unit: i.unit,
+      unitPrice: i.unitPrice,
+      normalUnitPrice: Math.max(i.unitPrice, priced.normalUnitPrices[idx]),
+      quantity: i.quantity,
+      lineTotal: i.lineTotal,
+      isGallon: i.isGallon,
+      categoryId: priced.categoryIdByProductId.get(i.productId) ?? null,
+      imageUrl: products.get(i.productId)?.imageUrl ?? null,
+    }));
+
     const applies = resellerApplies(reseller, depotId);
     const basis: PricingBasis = pricingDepotId && !lookup.unavailable ? 'DEPOT' : 'CATALOG';
     return {
       items,
       removed,
       promo,
-      subtotal: priced.subtotal,
+      subtotal: listed.subtotal,
       depotId,
       pricingBasis: basis,
       reseller: reseller

@@ -208,4 +208,32 @@ describe('cart preview and checkout agree under dynamic price + promo (cheapest 
       }
     });
   });
+
+  it("names the normal price beside the depot's cut, so the app can show what a voucher order costs", async () => {
+    promo.offer = { kind: 'PERCENT', pct: 0 };
+    await setup(8000, ['FIXED', -1000]);
+    const view = await cartService.view(customer, depot.id);
+    expect(view.items[0]).toMatchObject({ unitPrice: 7000, normalUnitPrice: 8000 });
+  });
+
+  it('a price the depot raised is the normal price', async () => {
+    promo.offer = { kind: 'PERCENT', pct: 0 };
+    await setup(8000, ['FIXED', 1000]);
+    const view = await cartService.view(customer, depot.id);
+    expect(view.items[0]).toMatchObject({ unitPrice: 9000, normalUnitPrice: 9000 });
+  });
+
+  it('a free galon drops the depot cut in the cart exactly as checkout bills it', async () => {
+    const id = await setup(8000, ['FIXED', -1000]);
+    jest.spyOn(promo, 'quote').mockResolvedValue({
+      lines: [{ productId: id, appliedRuleIds: ['r-free'], unitPriceAfter: 8000, freeQty: 1, lineTotal: 16000 }],
+      shippingAppliedRuleId: null,
+      shippingFeeOverride: null,
+    });
+    const view = await cartService.view(customer, depot.id);
+    const order = await service.checkout(customer, { deliveryAddress: address });
+    expect(view.items[0]).toMatchObject({ unitPrice: 8000, lineTotal: 16000 });
+    expect(view).toMatchObject({ subtotal: 16000, promo: { subtotal: 16000, savings: 0 } });
+    expect(order.subtotal).toBe(16000);
+  });
 });

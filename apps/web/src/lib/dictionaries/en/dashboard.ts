@@ -114,7 +114,7 @@ export const dashboard = {
   pricing: {
     title: 'Dynamic pricing',
     promoNote:
-      'Applies in the app and at the walk-in counter. If the same item also has a promo, the customer pays whichever is cheaper — the two are never combined.',
+      'Applies in the app and at the walk-in counter. If the same item also has a promo, the customer pays whichever is cheaper — the two are never combined. A price cut does not apply to an order with a voucher or free units.',
     previewOpen: 'Preview prices',
     previewClose: 'Close preview',
     newRule: 'New rule',
