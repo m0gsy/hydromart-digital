@@ -197,7 +197,7 @@ describe('DailyCloseController (delegation)', () => {
 
   // Reopening carries the ACTOR, not the caller object: the row records who did it.
   it('reopens with the actor id', async () => {
-    await ctrl.reopen('d1', { businessDate: '2026-08-04' }, { sub: 'hq-1' } as never);
+    await ctrl.reopen('d1', { businessDate: '2026-08-04' }, { sub: 'hq-1', role: 'HEAD_OFFICE' } as never);
     expect(service.reopen).toHaveBeenCalledWith('d1', '2026-08-04', 'hq-1');
   });
 });

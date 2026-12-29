@@ -89,7 +89,7 @@ import { selectNearestDepot } from '../../domain/geo';
 import { isOpenAt } from '../../domain/opening-hours';
 import {
   AppliedPromoSummary,
-  applyPromoQuote,
+  applyOnePromo,
   promoQuoteLine,
   stockLinesFor,
   summarizeAppliedPromos,
@@ -344,7 +344,7 @@ export interface PricedBasket {
     audit: { promoRuleId: string; productId: string; value: number }[];
   };
   autoPromoQuote: AutoApplyQuoteResult;
-  /** An automatic promo changed what this basket costs or carries, so no voucher may join it. */
+  /** A promo, or the depot's price cut of the day, is on this basket, so no voucher may join it. */
   promoApplied: boolean;
   /** Per-galon fee times galons, without any express surcharge. */
   shippingFee: number;
@@ -975,7 +975,6 @@ export class OrderService {
     const [
       {
         items: pricedItems,
-        subtotal: pricedSubtotal,
         tierPricedTotal,
         tieredProductIds,
         categoryIdByProductId,
@@ -1000,10 +999,10 @@ export class OrderService {
           ),
           await this.isFirstOrder(customerId),
         );
-    const { items, subtotal, appliedLines } = applyPromoQuote(
-      pricedItems,
+    const { base, items, subtotal, appliedLines } = applyOnePromo(
+      { items: pricedItems, normalUnitPrices, tieredProductIds },
       autoPromoQuote,
-      tieredProductIds,
+      opts.withoutPromos,
     );
     const voucherLines = voucherLinesFor(items, categoryIdByProductId);
     // Item 5 (#11): an ORDER_DISCOUNT is worked out on the subtotal after item promos; it joins
@@ -1018,7 +1017,7 @@ export class OrderService {
     // promo ran) to get rejected at checkout.
     // A pick-up is not a delivery, so the depot's delivery minimum does not apply to it — the
     // same call the counter makes for a sale the buyer takes with them (priceCounterBasket).
-    if (!pickup && depot.minOrderAmount !== null && pricedSubtotal < depot.minOrderAmount) {
+    if (!pickup && depot.minOrderAmount !== null && base.subtotal < depot.minOrderAmount) {
       throw new BelowMinimumOrderError(depot.minOrderAmount);
     }
     // Delivery is charged per galon (FR: Rp perUnitFee × galon count), not a flat
@@ -1050,6 +1049,8 @@ export class OrderService {
       // the depot's own fee (or on a pick-up) gave nothing.
       promoApplied:
         appliedLines.some((l) => l.appliedRuleIds.length > 0 || l.freeQty > 0) ||
+        // The depot's price cut of the day is a promo to the customer as well.
+        base.items.some((i, idx) => i.unitPrice < normalUnitPrices[idx]) ||
         (!pickup && perGalonFee < depot.deliveryFee) ||
         promoOrderDiscount > 0 ||
         promoGifts.items.length > 0,
@@ -3776,7 +3777,6 @@ export class OrderService {
     await this.assertDepotSelling(depotId);
     const {
       items: pricedItems,
-      subtotal: pricedSubtotal,
       tierPricedTotal,
       tieredProductIds,
       categoryIdByProductId,
@@ -3808,10 +3808,10 @@ export class OrderService {
           ),
           firstOrder,
         );
-    const { items, subtotal, appliedLines } = applyPromoQuote(
-      pricedItems,
+    const { base, items, subtotal, appliedLines } = applyOnePromo(
+      { items: pricedItems, normalUnitPrices, tieredProductIds },
       autoPromoQuote,
-      tieredProductIds,
+      voucherCode !== null,
     );
     const voucherLines = voucherLinesFor(items, categoryIdByProductId);
     const promoOrderDiscount = Math.min(Math.max(0, autoPromoQuote.orderDiscountAmount ?? 0), subtotal);
@@ -3829,7 +3829,7 @@ export class OrderService {
       // W5: the app checkout refuses a cart under the depot's minimum; the counter never did, so
       // a Rp8.000 antar went out on a Rp16.000 ongkir. Same basis as checkout (Fix 6): the
       // PRE-promo subtotal. Pick-up is not a delivery and is never held to it.
-      if (depot.minOrderAmount !== null && pricedSubtotal < depot.minOrderAmount) {
+      if (depot.minOrderAmount !== null && base.subtotal < depot.minOrderAmount) {
         throw new CounterBelowMinimumError(depot.minOrderAmount);
       }
       originalShippingFee = depot.deliveryFee;

@@ -543,6 +543,7 @@ export const opsFix = {
     promoUntil: 'until {time}',
     promoFirstOrder: 'new customers (look the buyer up first)',
     promoMinQty: 'min. {qty} pcs',
+    promoMaxFree: 'max. {max} free',
     promoApplied: '✓ Applied',
     nudgeAddMore: 'Add {n} more {name} → {promo}',
     nudgeSpendMore: 'Spend {amount} more → {promo}',
@@ -749,7 +750,7 @@ export const opsFix = {
     empty: 'No rules yet',
     emptyBody: 'Apply the first rule — or leave the built-in network default in force.',
     gate: 'Finance only',
-    gateBody: 'The courier earning-rule editor is for finance and super admins.',
+    gateBody: 'The courier earning-rule editor is for finance, franchise owners and super admins.',
   },
   // dashboard/inventory/new-line-form — PR-8. Mirrors id/opsFix.newLine key for key.
   newLine: {
@@ -844,7 +845,7 @@ export const opsFix = {
     pickDepot: 'Pick a depot',
     pickDepotBody: 'Pick a depot in the switcher to see its customer ratings.',
     gate: 'Depot managers only',
-    gateBody: 'Customer ratings and reviews are for depot managers only.',
+    gateBody: 'Customer ratings and reviews are for depot managers and franchise owners only.',
     openOrder: 'View order',
   },
   // dashboard/settlements — PR-8. Mirrors id/opsFix.settlements key for key.
@@ -945,7 +946,7 @@ export const opsFix = {
     insightBody:
       'All five metrics for the month picked (WIB), the same as head office compares: orders and revenue from the order book, SLA from delivery-service, wastage from depot-service, net profit from the P&L (revenue − COGS − wages − courier commission − expense claims − refunds). “—” means it cannot be worked out yet — the source could not be read, or (net profit) that month’s payroll has not been run — not zero.',
     gate: 'Depot managers only',
-    gateBody: 'Comparing depots is for depot managers only.',
+    gateBody: 'Comparing depots is for depot managers and franchise owners only.',
   },
   cashierShift: {
     openShift: 'Open shift',

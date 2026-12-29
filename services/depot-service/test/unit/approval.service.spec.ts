@@ -294,6 +294,13 @@ describe('ApprovalService', () => {
       );
     });
 
+    // Owner decision 2026-12-29: at a depot they own, the owner is the last word on their own loss.
+    it('lets the franchise owner of the depot decide the item they raised', async () => {
+      const a = await raise(-240_000);
+      const decided = await service.decide(a.id, 'APPROVE', null, SUBMITTER, true);
+      expect(decided).toMatchObject({ status: 'APPROVED', decidedBy: SUBMITTER });
+    });
+
     it('leaves the item PENDING and decidable by somebody else', async () => {
       const a = await raise(-240_000);
       await expect(service.decide(a.id, 'APPROVE', null, SUBMITTER)).rejects.toThrow();

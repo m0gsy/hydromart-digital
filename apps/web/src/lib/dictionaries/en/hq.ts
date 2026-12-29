@@ -370,6 +370,9 @@ export const hq = {
       partnerBillRemind: 'Read the partner bills not yet paid, for reminders (AI web machine account)',
       voucherRequestDecide: 'Decide voucher requests',
       fraudReview: 'Review fraud flags',
+      ownerMoney: 'Franchise owner: decide their own depot’s money',
+      ownerPrice: 'Franchise owner: set their own depot’s prices',
+      ownerDepot: 'Franchise owner: end a quality hold at their own depot',
       refundIssue: 'Raise a refund',
       refundQueue: 'Decide a refund',
       settlementRead: 'Settlement & reconciliation ledger',
@@ -861,6 +864,7 @@ export const hq = {
   refunds: {
     title: 'Refund approvals',
     subtitle: 'Above Rp 100k needs HQ approval',
+    ownerSubtitle: 'At your depots, waiting for your decision',
     count: '{n} pending',
     order: 'Order',
     reason: 'Reason',
@@ -967,7 +971,7 @@ export const hq = {
     pricingRule: {
       title: 'New pricing rule',
       promoNote:
-        'Applies in the app and at the walk-in counter. If the same item also has a promo, the customer pays whichever is cheaper — the two are never combined.',
+        'Applies in the app and at the walk-in counter. If the same item also has a promo, the customer pays whichever is cheaper — the two are never combined. A price cut does not apply to an order with a voucher or free units.',
       subtitle: 'Adjust a product price for one depot',
       product: 'Product',
       depot: 'Depot',
@@ -1438,7 +1442,7 @@ export const hq = {
     empty: 'No promo rules yet. Create the first one.',
     editorNew: 'New promo rule',
     priceNote:
-      'One promo per order: a promo price, free units of the same product, or a voucher. If the depot has a dynamic price, the customer pays whichever is cheaper.',
+      'One promo per order: a promo price, free units of the same product, or a voucher. A dynamic price cut at the depot counts as a promo too.',
     editorEdit: 'Edit promo rule',
     save: 'Save',
     create: 'Create',
@@ -1474,7 +1478,7 @@ export const hq = {
       pickGiftProduct: 'Pick the gift product',
       firstOrderOnly: 'New customers only',
       firstOrderOnlyHint:
-        'For customers with no active or completed order yet. Buy X get Y is given once per order, never in multiples.',
+        'For customers with no active or completed order yet. For Buy X get Y, set how many are free under Most given free.',
       depotId: 'Depot',
       depotIdHint: 'Leave blank for network-wide (all depots).',
       productId: 'Product',
@@ -1493,7 +1497,12 @@ export const hq = {
       startTime: 'Start time',
       endTime: 'End time',
       minQty: 'Min qty',
+      minQtyHint: 'How many are bought. Below this the promo does not apply.',
       maxQty: 'Max qty',
+      maxQtyHint: 'How many are bought. Above this the promo does not apply. Leave blank for no limit.',
+      maxFree: 'Most given free (per order)',
+      maxFreeHint:
+        'Buying more keeps the free units but stops at this number. Buy 1 get 1 set to 2: buying 2, 5 or 10 gives 2 free. Blank: once for new customers, no limit for other promos.',
       channels: 'Channels',
       channelApp: 'App',
       channelCounter: 'Counter',

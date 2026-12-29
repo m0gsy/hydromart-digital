@@ -21,6 +21,11 @@ export interface SettingDef {
    * the input a role may not save is disabled instead of failing after the click.
    */
   requires?: Capability;
+  /**
+   * What a franchise owner needs instead of `requires`, for a depot they own (owner, 2026-12-29).
+   * Unset = the setting stays with whoever holds `requires`.
+   */
+  ownerRequires?: Capability;
 }
 
 // Business tunables ONLY. Env keys stay the boot-time fallback; values here are the
@@ -37,7 +42,8 @@ export const SETTING_DEFS: SettingDef[] = [
     envDefault: 20000,
     // DEP-31: a refund uses the CURRENT rate, so a depot admin who changed it after customers
     // paid changed what those customers get back. Head office and the superuser only, the same
-    // capability as the approval auto-pass limit.
+    // capability as the approval auto-pass limit. No `ownerRequires`: it is the customers' money, so a
+    // franchise owner does not set it either.
     requires: 'approvalThresholdWrite',
   },
   {
@@ -75,8 +81,10 @@ export const SETTING_DEFS: SettingDef[] = [
     min: 0,
     max: 100000000,
     envDefault: 100000,
-    // Owner decision D7: head office and the superuser, nobody else — see the capability.
+    // Owner decision D7: head office and the superuser, nobody else — see the capability. Except a
+    // franchise owner at their own depot (2026-12-29): the money that passes unreviewed there is theirs.
     requires: 'approvalThresholdWrite',
+    ownerRequires: 'ownerMoney',
   },
   /*
    * Customer self-pickup ("ambil sendiri") through the app: may a customer order here and collect

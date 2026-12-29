@@ -87,6 +87,7 @@ export const walkIn = {
   promoUntil: 'sampai {time}',
   promoFirstOrder: 'pelanggan baru (tekan Cek pelanggan)',
   promoMinQty: 'min. {qty} pcs',
+  promoMaxFree: 'maks. {max} gratis',
   promoApplied: '✓ Berlaku',
   nudgeAddMore: 'Tambah {n} {name} lagi → {promo}',
   nudgeSpendMore: 'Belanja {amount} lagi → {promo}',

@@ -52,6 +52,9 @@ export function describeCounterPromo(
   const product = r.productId ? productName(r.productId) : undefined;
   if (product) parts.push(product);
   if (r.minQty > 1) parts.push(t('opsFix.walkIn.promoMinQty', { qty: r.minQty }));
+  if (r.kind === 'BUY_X_GET_Y' && r.maxQty !== null) {
+    parts.push(t('opsFix.walkIn.promoMaxFree', { max: r.maxQty }));
+  }
   if (r.endTime) parts.push(t('opsFix.walkIn.promoUntil', { time: r.endTime }));
   if (r.firstOrderOnly) parts.push(t('opsFix.walkIn.promoFirstOrder'));
   return parts.join(' · ');
@@ -102,6 +105,8 @@ export function counterPromoNudge(
   let need = 0;
   if (r.kind === 'BUY_X_GET_Y' || r.kind === 'BUNDLE_GIFT') {
     if (!r.buyQty || !r.getQty) return null;
+    // On BUY_X_GET_Y the maximum is what the rule gives free: once reached, more earns nothing.
+    if (r.kind === 'BUY_X_GET_Y' && Math.floor(q / r.buyQty) * r.getQty >= (r.maxQty ?? Infinity)) return null;
     // Short of the minimum, or short of the next bonus: whichever is further.
     need = Math.max(
       r.minQty - q,
@@ -111,7 +116,7 @@ export function counterPromoNudge(
     need = r.minQty - q;
   }
   if (need <= 0) return null;
-  if (r.maxQty !== null && q + need > r.maxQty) return null;
+  if (r.kind !== 'BUY_X_GET_Y' && r.maxQty !== null && q + need > r.maxQty) return null;
   return t('opsFix.walkIn.nudgeAddMore', { n: need, name, promo: r.name });
 }
 

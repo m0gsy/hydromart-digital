@@ -274,6 +274,13 @@ describe('voucherLinesFor (item 5 B)', () => {
     ]);
   });
 
+  it("prices each line without the depot's price cut of the day", () => {
+    const cut = { ...item('p1', 2, 14000, 'c1'), unitPrice: 7000, normalUnitPrice: 8000 };
+    expect(voucherLinesFor({ items: [cut] })).toEqual([
+      { productId: 'p1', categoryId: 'c1', lineTotal: 16000, quantity: 2, unitPrice: 8000 },
+    ]);
+  });
+
   it('is just the line totals', () => {
     expect(voucherLinesFor({ items: [item('p1', 2, 40000, 'c1')] })).toEqual([
       { productId: 'p1', categoryId: 'c1', lineTotal: 40000, quantity: 2, unitPrice: 20000 },

@@ -33,8 +33,8 @@ class InMemoryCosts implements DepotFixedCostRepository {
     return this.rows.find((r) => r.depotId === depotId && r.month === month && r.category === category) ?? null;
   }
 
-  async listForMonth(month: string, depotId?: string) {
-    return this.rows.filter((r) => r.month === month && (!depotId || r.depotId === depotId));
+  async listForMonth(month: string, depotIds?: readonly string[]) {
+    return this.rows.filter((r) => r.month === month && (!depotIds || depotIds.includes(r.depotId)));
   }
 
   async totalsForDepots(month: string, depotIds: string[]) {
@@ -188,7 +188,36 @@ describe('DepotFixedCostService', () => {
     const controller = new DepotFixedCostController(service);
     const out = await controller.import({ rows: [row()] }, HQ);
     expect(out.created).toBe(1);
-    expect((await controller.list({ month: '2026-11' })).rows).toHaveLength(1);
+    expect((await controller.list({ month: '2026-11' }, HQ)).rows).toHaveLength(1);
+  });
+
+  // Owner decision 2026-12-29: a franchise owner keeps the cost sheet of the depots they own.
+  describe('for a franchise owner', () => {
+    let owner: AuthenticatedUser;
+    beforeEach(async () => {
+      await service.import([row(), row({ depotCode: 'BDG-01', amountIdr: 9 })], HQ);
+      const own = repo.rows.find((r) => r.depotCode === 'JKT-01')!.depotId;
+      owner = { sub: 'w1', role: 'FRANCHISE_OWNER', depotIds: [own] } as unknown as AuthenticatedUser;
+    });
+
+    it('lists their own depots when none is named, and refuses another', async () => {
+      const sheet = await service.list('2026-11', undefined, owner);
+      expect(sheet.rows.map((r) => r.depotCode)).toEqual(['JKT-01']);
+      expect(sheet.totalIdr).toBe(3_500_000);
+      const other = repo.rows.find((r) => r.depotCode === 'BDG-01')!.depotId;
+      await expect(service.list('2026-11', other, owner)).rejects.toThrow('tanggung jawabnya');
+      expect((await service.list('2026-11', undefined, HQ)).rows).toHaveLength(2);
+    });
+
+    it('writes their own rows and refuses the row of another depot, leaving it as it was', async () => {
+      const out = await service.import(
+        [row({ amountIdr: 1 }), row({ depotCode: 'BDG-01', amountIdr: 1 })],
+        owner,
+      );
+      expect(statuses(out)).toEqual(['updated', 'failed']);
+      expect(out.results[1]!.message).toContain('tanggung jawabnya');
+      expect(repo.rows.map((r) => [r.depotCode, r.amountIdr])).toEqual([['JKT-01', 1], ['BDG-01', 9]]);
+    });
   });
 });
 
@@ -240,8 +269,8 @@ describe('DepotFixedCostPrismaRepository', () => {
     model.findMany.mockResolvedValue([dbRow]);
     expect(await repo.listForMonth('2026-11')).toHaveLength(1);
     expect(model.findMany.mock.calls[0][0].where).toEqual({ month: '2026-11' });
-    await repo.listForMonth('2026-11', 'd1');
-    expect(model.findMany.mock.calls[1][0].where).toEqual({ month: '2026-11', depotId: 'd1' });
+    await repo.listForMonth('2026-11', ['d1']);
+    expect(model.findMany.mock.calls[1][0].where).toEqual({ month: '2026-11', depotId: { in: ['d1'] } });
   });
 
   it('sums one month per depot in a single grouped query', async () => {

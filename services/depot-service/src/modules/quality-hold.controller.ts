@@ -7,6 +7,7 @@ import {
   AuthenticatedUser,
   Can,
   CurrentUser,
+  OwnerCan,
 } from '@hydromart/platform';
 
 import { QualityHoldService } from '../application/services/quality-hold.service';
@@ -42,6 +43,7 @@ export class QualityHoldController {
 
   @ApiOkResponse({ description: 'The hold, ENDED. 422 unless the named test is a PASS of this depot from the hold start day on.' })
   @Can('depotQualityHoldEnd')
+  @OwnerCan('ownerDepot')
   @UseInterceptors(AuditMutationsInterceptor)
   @Post('quality-hold/end')
   @HttpCode(HttpStatus.OK)

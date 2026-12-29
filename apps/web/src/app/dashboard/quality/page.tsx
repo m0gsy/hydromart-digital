@@ -10,7 +10,7 @@ import { api, ApiError } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { roleLabel } from '@/lib/custom-role';
 import { formatDate, formatDateTime } from '@/lib/format';
-import { can } from '@/lib/roles';
+import { can, canEndQualityHold } from '@/lib/roles';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { useT } from '@/lib/locale-context';
@@ -77,7 +77,7 @@ function HoldCard({ depotId, tests, onChanged }: { depotId: string; tests: Depot
             {t('dashB.quality.reason')}: {t(`dashB.quality.${active.reasonCode}`)}
             {active.note ? ` · ${active.note}` : ''}
           </p>
-          {can('depotQualityHoldEnd', role) && (
+          {canEndQualityHold(role) && (
             <div className="flex flex-col gap-2">
               {eligible.length === 0 ? (
                 <p className="text-xs text-[color:var(--text-muted)]">{t('dashB.quality.endNone')}</p>

@@ -511,10 +511,10 @@ describe('ExpenseClaimService', () => {
       });
     });
 
-    // A franchise owner decides claims for the depots they own: depot-level, exactly like a manager,
-    // so the same ceiling holds them. The check used to be the literal MANAGER, so an owner (and any
-    // custom role granted the capability) approved any amount.
-    it('holds a franchise owner and a custom approver to the same ceiling', async () => {
+    // The check used to be the literal MANAGER, so a custom role granted the capability approved any
+    // amount. A franchise owner is excused from it (owner, 2026-12-29): the claim is paid out of the
+    // depot they own, and only at that depot.
+    it('holds a custom approver to the same ceiling, and not the owner of the depot', async () => {
       const capped = new ExpenseClaimService(
         claims,
         ledger,
@@ -533,12 +533,16 @@ describe('ExpenseClaimService', () => {
       } as unknown as AuthenticatedUser;
 
       const big = await capped.submit(COURIER, input(750_000));
-      await expect(capped.approve(big.id, 'o-1', undefined, owner)).rejects.toThrow('FINANCE');
       await expect(capped.approve(big.id, 'c-9', undefined, custom)).rejects.toThrow('FINANCE');
+      const elsewhere = { ...owner, depotIds: ['depot-2'] } as unknown as AuthenticatedUser;
+      await expect(capped.approve(big.id, 'o-1', undefined, elsewhere)).rejects.toThrow('tanggung jawabnya');
       expect(ledger.entries).toHaveLength(0);
+      await expect(capped.approve(big.id, 'o-1', undefined, owner)).resolves.toMatchObject({
+        status: 'APPROVED',
+      });
 
       const small = await capped.submit(COURIER, input(400_000));
-      await expect(capped.approve(small.id, 'o-1', undefined, owner)).resolves.toMatchObject({
+      await expect(capped.approve(small.id, 'c-9', undefined, custom)).resolves.toMatchObject({
         status: 'APPROVED',
       });
       // Rejecting stays open to them at any amount.

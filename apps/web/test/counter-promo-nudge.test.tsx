@@ -11,7 +11,7 @@ vi.mock('@/lib/locale-context', async () => {
   return { useT: () => ({ t: lookup }) };
 });
 
-import { CounterPromoStrip, counterPromoNudge } from '@/components/dashboard/counter-promos';
+import { CounterPromoStrip, counterPromoNudge, describeCounterPromo } from '@/components/dashboard/counter-promos';
 import type { PromoRule } from '@/lib/types';
 
 const t = (key: string, vars: Record<string, string | number> = {}) =>
@@ -59,8 +59,21 @@ describe('counterPromoNudge', () => {
   });
 
   it('never promises past the rule ceiling or to a buyer it cannot check', () => {
-    expect(counterPromoNudge(rule({ maxQty: 1 }), basket(1), t, name)).toBeNull();
+    expect(counterPromoNudge(rule({ kind: 'SPECIAL_PRICE', minQty: 3, maxQty: 2 }), basket(1), t, name)).toBeNull();
     expect(counterPromoNudge(rule({ firstOrderOnly: true }), basket(1), t, name)).toBeNull();
+  });
+
+  it('stops at the most a rule gives for free, however many are bought', () => {
+    const r = rule({ buyQty: 1, getQty: 1, maxQty: 2, minQty: 1 });
+    expect(counterPromoNudge(r, basket(2), t, name)).toBeNull();
+    // Two of a "buy 2 get 1, at most 1 free" are in: the third and fourth earn nothing more.
+    expect(counterPromoNudge(rule({ maxQty: 1 }), basket(3), t, name)).toBeNull();
+    expect(counterPromoNudge(rule({ maxQty: 1 }), basket(1), t, name)).toContain('"n":1');
+  });
+
+  it('tells the cashier the most that is free', () => {
+    expect(describeCounterPromo(rule({ buyQty: 1, maxQty: 2 }), t, name)).toContain('opsFix.walkIn.promoMaxFree{"max":2}');
+    expect(describeCounterPromo(rule({ kind: 'SPECIAL_PRICE', maxQty: 2 }), t, name)).not.toContain('promoMaxFree');
   });
 
   it('counts a minimum quantity for a price promo', () => {

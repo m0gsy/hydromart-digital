@@ -74,7 +74,7 @@ export const order: typeof base = {
     apply: 'Apply',
     voucherApplied: 'Voucher {code} — save',
     voucherInvalid: "That voucher can't be used.",
-    voucherReplacesPromos: 'Your voucher replaces the other promos on this order.',
+    voucherReplacesPromos: 'Your voucher replaces the other promos and price cuts on this order.',
     orderSummary: 'Order summary',
     subtotal: 'Subtotal',
     memberDiscount: 'Member discount ({pct}%)',

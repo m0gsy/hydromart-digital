@@ -62,7 +62,7 @@ import { checkoutRefusalText } from '@/lib/order-refusal';
 import { formatAddress, formatIDR } from '@/lib/format';
 import { offeredMethods, PAYMENT_METHODS, rememberedMethod, rememberMethod } from '@/lib/payments';
 import { haptic } from '@/lib/platform';
-import { galonQuantity, memberDiscount, shippingFeeFor, voucherLinesFor } from '@/lib/pricing';
+import { atNormalPrice, galonQuantity, memberDiscount, shippingFeeFor, voucherLinesFor } from '@/lib/pricing';
 import { useAuth } from '@/lib/auth-context';
 import { useT } from '@/lib/locale-context';
 import { useAsync } from '@/lib/use-async';
@@ -543,8 +543,6 @@ function CheckoutInner() {
    * about it, and the button that cannot succeed can simply not be pressable.
    */
   const minOrder = depot?.minOrderAmount ?? null;
-  // A pick-up is not a delivery, so the delivery minimum does not apply to it (as at the counter).
-  const belowMinimum = !pickupMode && minOrder !== null && cart != null && cart.subtotal < minOrder;
 
   // Ongkir estimate, charged per galon exactly as order.service.ts does it. Declared up here
   // because the voucher quote below needs it too: a FREE_SHIPPING voucher is priced against
@@ -566,7 +564,14 @@ function CheckoutInner() {
   // prices the order the same way (`voucherReplacesPromos` in the payload).
   const promo = activeQuote ? null : (cart?.promo ?? null);
   const promoSavings = promo?.savings ?? 0;
-  const goodsSubtotal = cart ? cart.subtotal - promoSavings : 0;
+  // The depot's price cut of the day is a promo as well, so a voucher order lists normal prices.
+  const voucherItems = atNormalPrice(cart?.items ?? []);
+  const voucherSubtotal = voucherItems.reduce((sum, i) => sum + i.lineTotal, 0);
+  const listedItems = activeQuote ? voucherItems : (cart?.items ?? []);
+  const listedSubtotal = activeQuote ? voucherSubtotal : (cart?.subtotal ?? 0);
+  const goodsSubtotal = listedSubtotal - promoSavings;
+  // A pick-up is not a delivery, so the delivery minimum does not apply to it (as at the counter).
+  const belowMinimum = !pickupMode && minOrder !== null && cart != null && listedSubtotal < minOrder;
   // ORDER_DISCOUNT joins the goods discount below; BUNDLE_GIFT is shown, not priced.
   const promoOrderDiscount = promo?.orderDiscount ?? 0;
   const promoGifts = promo?.gifts ?? [];
@@ -584,9 +589,9 @@ function CheckoutInner() {
     return item && l.freeQty > 0 ? [{ ...item, quantity: l.freeQty }] : [];
   });
   const shippingFeeEstimate = shippingFeeFor(perGalonFee, [...(cart?.items ?? []), ...freeUnits]);
-  // What a voucher is quoted on: this basket without the promos it would replace. Never read from
-  // `promo` above — that moves the moment a quote lands, and the quote would ask itself again.
-  const voucherSubtotal = cart?.subtotal ?? 0;
+  // A voucher is quoted on `voucherSubtotal` and this fee: the basket without the promos it would
+  // replace. Never on `promo` or `listedSubtotal` — those move the moment a quote lands, and the
+  // quote would ask itself again.
   const voucherShippingFee = shippingFeeFor(
     pickupMode ? 0 : (depot?.deliveryFee ?? 0),
     cart?.items ?? [],
@@ -1788,7 +1793,7 @@ function CheckoutInner() {
             : t('order.checkout.servedBy', { name: depot.name })}
         </p>
       )}
-      {cart.items.map((l) => (
+      {listedItems.map((l) => (
         <div key={l.productId} className="flex items-center gap-3">
           <div className="h-11 w-11 flex-shrink-0 rounded-[10px] bg-[color:var(--surface-muted)]" />
           <div className="min-w-0 flex-1">
@@ -1802,7 +1807,7 @@ function CheckoutInner() {
       <div className="flex flex-col gap-2.5 border-t border-app pt-3.5 text-[13.5px]">
         <div className="flex justify-between">
           <span className="text-muted">{t('order.checkout.subtotal')}</span>
-          <Money amount={cart.subtotal} className="font-bold" />
+          <Money amount={listedSubtotal} className="font-bold" />
         </div>
         {promoSavings > 0 && (
           <div className="flex justify-between text-[color:var(--success)]">
@@ -1866,7 +1871,7 @@ function CheckoutInner() {
             </span>
           </div>
         )}
-        {activeQuote && cart.promo && (
+        {activeQuote && (cart.promo || voucherSubtotal > cart.subtotal) && (
           <p className="text-xs text-muted">{t('order.checkout.voucherReplacesPromos')}</p>
         )}
         {pickupMode ? (
@@ -2059,7 +2064,7 @@ function CheckoutInner() {
             <p className="text-xs font-medium text-[color:var(--danger)]" role="alert">
               {t('customerFix.checkout.belowMinimum', {
                 min: minOrder!.toLocaleString('id-ID'),
-                short: (minOrder! - cart.subtotal).toLocaleString('id-ID'),
+                short: (minOrder! - listedSubtotal).toLocaleString('id-ID'),
               })}
             </p>
           )}
@@ -2131,7 +2136,7 @@ function CheckoutInner() {
         <p className="mb-2 text-xs font-medium text-[color:var(--danger)] lg:hidden" role="alert">
           {t('customerFix.checkout.belowMinimum', {
             min: minOrder!.toLocaleString('id-ID'),
-            short: (minOrder! - cart.subtotal).toLocaleString('id-ID'),
+            short: (minOrder! - listedSubtotal).toLocaleString('id-ID'),
           })}
         </p>
       )}

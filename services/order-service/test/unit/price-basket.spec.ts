@@ -503,7 +503,7 @@ describe('commitPricedOrder', () => {
 });
 
 /*
- * Owner decision 2026-12-29: one promo per order. HM-20261229-1000665 took the automatic
+ * Owner decision 2026-12-29: one promo per order. A first app order took the automatic
  * new-customer BOGO AND the "beli 1 gratis 1" voucher: four gallons for the price of one.
  */
 describe('one promo per order: a voucher or the automatic promos, never both', () => {
@@ -584,6 +584,55 @@ describe('one promo per order: a voucher or the automatic promos, never both', (
   it('checkout from such an app still takes the voucher when no promo touches the basket', async () => {
     h.promo.quoteDiscount = 8000;
     expect(await checkout()).toMatchObject({ discount: 8000, total: 18000 });
+  });
+
+  /*
+   * The depot's own price cut of the day (a dynamic rule) is a promo to the customer, at every
+   * depot: a voucher or a free galon is sold at the normal price.
+   */
+  describe("the depot's price cut of the day", () => {
+    beforeEach(() => h.pricing.setRule(depot.id, id, 'FIXED', -1000));
+
+    it('stands on its own when nothing else is taken', async () => {
+      expect(await h.price(two())).toMatchObject({ subtotal: 14000 });
+    });
+
+    it('stands aside for a voucher', async () => {
+      h.promo.quoteDiscount = 8000;
+      const order = await checkout({ voucherReplacesPromos: true });
+      expect(order).toMatchObject({ subtotal: 16000, discount: 8000, total: 18000 });
+      const priced = { subtotal: 16000, lines: [expect.objectContaining({ unitPrice: 8000, quantity: 2 })] };
+      expect(h.promo.quoteCalls).toEqual([expect.objectContaining(priced)]);
+      expect(h.promo.redeemCalls).toEqual([expect.objectContaining(priced)]);
+    });
+
+    it('refuses the voucher of an app that still shows the two together', async () => {
+      await expect(checkout()).rejects.toMatchObject({ code: 'ORDER_VOUCHER_WITH_PROMO' });
+      expect(h.promo.redeemCalls).toHaveLength(0);
+    });
+
+    it('stands aside for a free galon, and the audit row credits the free galon alone', async () => {
+      h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 8000, 1)] };
+      const basket = await h.price(two());
+      expect(basket.subtotal).toBe(16000);
+      expect(basket.items.map((i) => [i.unitPrice, i.quantity])).toEqual([[8000, 2], [0, 1]]);
+      expect(basket.appliedLines).toEqual([
+        { productId: id, unitPrice: 8000, quantity: 2, appliedRuleIds: ['rule-1'], unitPriceAfter: 8000, freeQty: 1 },
+      ]);
+    });
+
+    it('holds the delivery minimum against the price the order is sold at', async () => {
+      const strict = { ...depot, minOrderAmount: 15000 };
+      await expect(h.price(two(), strict)).rejects.toBeInstanceOf(BelowMinimumOrderError);
+      await expect(
+        h.service.priceBasket(h.customer, strict, two(), false, noReseller, { withoutPromos: true }),
+      ).resolves.toMatchObject({ subtotal: 16000 });
+    });
+
+    it('a day the depot charges more keeps its price under a voucher, on any app', async () => {
+      h.pricing.setRule(depot.id, id, 'FIXED', 1000);
+      expect(await checkout()).toMatchObject({ subtotal: 18000 });
+    });
   });
 
   it('the flag alone changes nothing: without a voucher the promos apply', async () => {

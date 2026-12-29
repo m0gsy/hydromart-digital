@@ -9,7 +9,7 @@ describe('DepotPriceOverrideController.import', () => {
   it('normalizes a missing note to null before handing rows to the service', async () => {
     overrides.importProposals.mockResolvedValue({ created: 1, skipped: 0, failed: 0, results: [] });
 
-    await controller.import({ sub: 'mgr-1' } as never, DEPOT, {
+    await controller.import({ sub: 'mgr-1', role: 'MANAGER', depotId: DEPOT } as never, DEPOT, {
       rows: [
         {
           productId: '11111111-1111-4111-8111-111111111111',
@@ -30,6 +30,6 @@ describe('DepotPriceOverrideController.import', () => {
         value: -10,
         note: null,
       },
-    ]);
+    ], false);
   });
 });

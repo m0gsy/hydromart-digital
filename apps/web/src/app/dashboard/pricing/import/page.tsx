@@ -3,7 +3,7 @@
 import { CsvImport, intCell, numberCell, type ImportColumn } from '@/components/csv-import';
 import { useT } from '@/lib/locale-context';
 import { useAuth } from '@/lib/auth-context';
-import { can } from '@/lib/roles';
+import { can, ownerCan } from '@/lib/roles';
 import { RequireAuth } from '@/components/require-auth';
 import { Lock } from '@phosphor-icons/react';
 
@@ -29,6 +29,7 @@ const COLUMNS: ImportColumn[] = [
 function ImportPricesBody() {
   const { t } = useT();
   const { selectedId, ready } = useDepot();
+  const { customer } = useAuth();
 
   // selectedId, NOT scopedId — see the note in the pelanggan import: "Semua depot" would
   // silently resolve to depots[0] and propose price overrides for the wrong depot.
@@ -43,7 +44,12 @@ function ImportPricesBody() {
   return (
     <CsvImport
       title="hrFix.importsPricing.title"
-      description="hrFix.imports.desc.pricing"
+      // The franchise owner's own prices wait for nobody (owner, 2026-12-29).
+      description={
+        ownerCan('ownerPrice', customer?.role)
+          ? 'hrFix.imports.desc.pricingOwner'
+          : 'hrFix.imports.desc.pricing'
+      }
       columns={COLUMNS}
       endpoint={endpoints.priceOverrides.import(selectedId)}
       templateName="harga-depot"

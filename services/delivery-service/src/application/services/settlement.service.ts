@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import { can } from '@hydromart/access';
-import { AuthenticatedUser, assertDepotAccess, parkAuditBefore } from '@hydromart/platform';
+import { AuthenticatedUser, assertDepotAccess, ownerCan, parkAuditBefore } from '@hydromart/platform';
 
 import {
   SettlementAlreadyExistsError,
@@ -323,7 +323,9 @@ export class SettlementService {
 
   /**
    * Second person approves a raised shortfall charge. Never the raiser (SUPER_ADMIN may be
-   * raiser or approver, but still not both on one charge).
+   * raiser or approver, but still not both on one charge). The franchise owner of the depot is
+   * excused (owner, 2026-12-29): the missing cash is theirs, and `pendingCharge` has already held
+   * them to their own depots.
    *
    * CA-2-32: the debit is posted BEFORE the settlement claims it was, and a push that does
    * not land refuses the approval — the charge stays pending, and the push is idempotent
@@ -331,7 +333,12 @@ export class SettlementService {
    */
   async approveCharge(user: AuthenticatedUser, id: string): Promise<SettlementRecord> {
     const settlement = await this.pendingCharge(user, id);
-    if (settlement.chargeRequestedBy === user.sub) throw new SettlementChargeSelfApprovalError();
+    if (
+      settlement.chargeRequestedBy === user.sub &&
+      !ownerCan(user, 'ownerMoney', settlement.depotId)
+    ) {
+      throw new SettlementChargeSelfApprovalError();
+    }
     /*
      * Claimed BEFORE the push. Two approvers (or an approver and a rejecter) both passed the
      * pending check above and the debit could land in payout while the settlement ended up

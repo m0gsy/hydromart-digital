@@ -1653,6 +1653,19 @@ describe('InventoryService', () => {
       ]);
     });
 
+    it('is the franchise owner’s at a depot they own, even one HQ also holds', async () => {
+      const line = await produkLine(PRODUCT_ID, 5);
+      const owner = (depotIds: string[]) =>
+        ({ sub: 'w1', role: Role.FRANCHISE_OWNER, depotIds }) as unknown as AuthenticatedUser;
+      await inventory.updateMeta(line.id, { sellPrice: 9000 }, owner([depotId]));
+      expect(await inventory.pricesForProducts(depotId, [PRODUCT_ID])).toEqual([
+        { productId: PRODUCT_ID, sellPrice: 9000 },
+      ]);
+      await expect(
+        inventory.updateMeta(line.id, { sellPrice: 1 }, owner(['another-depot'])),
+      ).rejects.toThrow(/tanggung jawab/);
+    });
+
     it('stays free for a waralaba depot', async () => {
       const waralaba = await new DepotService(depotRepo).create({
         code: 'WRL-01',

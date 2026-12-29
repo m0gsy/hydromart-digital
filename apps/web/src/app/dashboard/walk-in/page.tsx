@@ -442,6 +442,16 @@ function WalkIn({ depotId }: { depotId: string }) {
       products.map((p) => [p.id, computeEffective(p.basePrice, byId.get(p.id)).effective]),
     );
   }, [products, resolved.data]);
+  /** The same prices without the depot's rule of the day. A wholesale band has no such rule. */
+  const normalPriceById = useMemo(() => {
+    const byId = new Map((resolved.data ?? []).map((r) => [r.productId, r]));
+    return new Map(
+      products.map((p) => {
+        const r = byId.get(p.id);
+        return [p.id, computeEffective(p.basePrice, r && { ...r, adjustType: undefined }).effective];
+      }),
+    );
+  }, [products, resolved.data]);
 
   const lines = products
     .map((p) => ({ product: p, quantity: qty[p.id] ?? 0 }))
@@ -590,6 +600,26 @@ function WalkIn({ depotId }: { depotId: string }) {
   // instead let the previous answer pass for one render whenever a new key settled, because
   // `loading` only turns on in useAsync's effect, after that render is on screen.
   const quoteFresh = !quote.loading && !quote.error && priced.data?.key === quoteKey;
+  /**
+   * What the server lists the goods at: its subtotal, plus the price promos it already took out
+   * (they have their own row below). Higher than `subtotal` when the sale took a voucher or a free
+   * unit: those are sold at the normal price, without the depot's price cut of the day, and the
+   * basket has to say so or it does not add up to the total.
+   */
+  const listedSubtotal =
+    quoteFresh && quote.data
+      ? (quote.data.appliedPromos ?? [])
+          .filter((p) => p.effect === 'PRICE')
+          .reduce((sum, p) => sum + p.amountIdr, quote.data.subtotalIdr)
+      : subtotal;
+  const listedLines = lines.map((l) => {
+    const unitPrice = priceById.get(l.product.id) ?? l.product.basePrice;
+    const listed =
+      listedSubtotal > subtotal
+        ? Math.max(unitPrice, normalPriceById.get(l.product.id) ?? unitPrice)
+        : unitPrice;
+    return { ...l, unitPrice: listed, lineTotal: listed * l.quantity };
+  });
   // What leaves the counter at no charge. Only from a quote for THIS basket: a stale answer
   // would tell the cashier to hand over a bonus the current basket does not earn.
   const freeItems = quoteFresh ? (quote.data?.freeItems ?? []) : [];
@@ -1348,7 +1378,7 @@ function WalkIn({ depotId }: { depotId: string }) {
                 <p className="mt-1 text-sm text-muted">{t('opsFix.walkIn.basketEmpty')}</p>
               ) : (
                 <ul className="mt-1 divide-y divide-[color:var(--border)]">
-                  {lines.map((l) => (
+                  {listedLines.map((l) => (
                     <li
                       key={l.product.id}
                       className="flex items-baseline justify-between gap-3 py-1.5 text-sm"
@@ -1361,7 +1391,7 @@ function WalkIn({ depotId }: { depotId: string }) {
                           })}
                         </span>
                         <span className="text-xs text-muted">
-                          @ <Money amount={priceById.get(l.product.id) ?? l.product.basePrice} />
+                          @ <Money amount={l.unitPrice} />
                         </span>
                       </span>
                       <span className="shrink-0 tabular-nums">
@@ -1645,7 +1675,7 @@ function WalkIn({ depotId }: { depotId: string }) {
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted">{t('opsFix.walkIn.subtotal')}</span>
               <span className="tabular-nums">
-                <Money amount={subtotal} />
+                <Money amount={listedSubtotal} />
               </span>
             </div>
             {/* Why the total is not subtotal minus discount: a price promo is already out of the

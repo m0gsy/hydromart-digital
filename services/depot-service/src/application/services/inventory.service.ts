@@ -6,6 +6,7 @@ import {
   AuthenticatedUser,
   ImportSummary,
   assertDepotAccess,
+  ownerCan,
   runImport,
   parkAuditBeforeOf,
 } from '@hydromart/platform';
@@ -232,14 +233,15 @@ export class InventoryService {
   /**
    * DEP-25 (owner decision 2026-11-09): an HQ-owned (HKP) depot's price changes go through the
    * HQ proposal queue, exactly like its pricing rules. Waralaba depots price independently by
-   * design. A call with no user is an internal one and is not asked.
+   * design, and a franchise owner sets the price of any depot they own (owner, 2026-12-29). A call
+   * with no user is an internal one and is not asked.
    */
   private async assertDirectPrice(
     depotId: string,
     user: AuthenticatedUser | undefined,
     refusal: string,
   ): Promise<void> {
-    if (!user || can('priceOverrideDecide', user.role)) return;
+    if (!user || can('priceOverrideDecide', user.role) || ownerCan(user, 'ownerPrice', depotId)) return;
     const depot = await this.depots.findById(depotId, false);
     if (depot?.ownershipType === OwnershipType.HKP) {
       throw new ForbiddenException(refusal);

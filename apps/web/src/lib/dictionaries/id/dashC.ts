@@ -110,7 +110,7 @@ export const dashC = {
     friendsJoined: '{n} teman bergabung',
     pointsValue: '{n} poin',
     gateTitle: 'Akses terbatas',
-    gateBody: 'Program referral hanya untuk Manajer depot.',
+    gateBody: 'Program referral hanya untuk Manajer depot dan pemilik waralaba.',
   },
   roles: {
     heading: 'Peran & hak akses',
@@ -263,6 +263,9 @@ export const dashC = {
       partnerBillRemind: 'Baca tagihan mitra yang belum lunas untuk pengingat (akun mesin AI web)',
       voucherRequestDecide: 'Putuskan permintaan voucher',
       fraudReview: 'Tinjau indikasi fraud',
+      ownerMoney: 'Putuskan uang depot sendiri',
+      ownerPrice: 'Tetapkan harga depot sendiri',
+      ownerDepot: 'Akhiri quality hold depot sendiri',
       refundIssue: 'Ajukan refund',
       refundQueue: 'Putuskan antrean refund',
       settlementRead: 'Rekonsiliasi pembayaran',

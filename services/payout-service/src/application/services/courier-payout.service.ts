@@ -1,5 +1,14 @@
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { localHour, addLocalMonths, localMonthKey, startOfLocalMonth, parkAuditBefore } from '@hydromart/platform';
+import {
+  AuthenticatedUser,
+  addLocalMonths,
+  assertDepotAccess,
+  depotScopeIds,
+  localHour,
+  localMonthKey,
+  parkAuditBefore,
+  startOfLocalMonth,
+} from '@hydromart/platform';
 
 import { computeEarning, tiersReached, tiersValid } from '../../domain/courier-earning';
 import {
@@ -196,9 +205,15 @@ export class CourierPayoutService {
    * live. To change a rule that IS in force, apply a new one from today; that is what
    * effective dating is for, and the screen now says so.
    */
-  async deleteScheduledRule(id: string, asOf: Date = new Date()): Promise<void> {
+  async deleteScheduledRule(
+    id: string,
+    user?: AuthenticatedUser,
+    asOf: Date = new Date(),
+  ): Promise<void> {
     const rule = await this.ledger.findRule(id);
     if (!rule) throw new NotFoundException(`Earning rule ${id} not found`);
+    // Also refuses the network default (no depot) to a caller tied to some depots.
+    assertDepotAccess(user, rule.depotId);
     if (rule.effectiveDate.getTime() <= asOf.getTime()) {
       throw new ConflictException(
         'This rule has already taken effect and may have priced real deliveries. Apply a new rule from today to change what couriers earn; history stays as it was.',
@@ -389,9 +404,14 @@ export class CourierPayoutService {
     return buildPage(items, total, page, limit);
   }
 
-  /** Every earning rule, newest effective first (rule editor, design 6b). */
-  listEarningRules(): Promise<CourierEarningRuleRecord[]> {
-    return this.ledger.listRules();
+  /**
+   * Every earning rule, newest effective first (rule editor, design 6b). A caller tied to some
+   * depots sees those depots' rules and the network default, which prices a depot that has none.
+   */
+  async listEarningRules(user?: AuthenticatedUser): Promise<CourierEarningRuleRecord[]> {
+    const scope = depotScopeIds(user);
+    const rules = await this.ledger.listRules();
+    return scope ? rules.filter((r) => r.depotId === null || scope.includes(r.depotId)) : rules;
   }
 
   /**

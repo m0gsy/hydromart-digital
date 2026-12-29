@@ -2206,6 +2206,25 @@ describe('OrderService.walkInSale', () => {
       expect(promoAutoApply.applyCalls[0].lines[0]).toMatchObject({ appliedRuleIds: [], freeQty: 0 });
     });
 
+    it("a voucher is priced without the depot's price cut of the day either", async () => {
+      const product = catalog.seed({ id: randomUUID(), basePrice: 8000 });
+      pricing.setRule(DEPOT, product.id, 'FIXED', -1000);
+      promo.quoteDiscount = 8000;
+      const sale = { depotId: DEPOT, lines: [{ productId: product.id, quantity: 2 }] };
+
+      expect((await service.walkInSale(operator, sale)).subtotal).toBe(14000);
+      const order = await service.walkInSale(operator, {
+        ...sale,
+        customerId: randomUUID(),
+        customerPhone: '0812',
+        voucherCode: 'HEMAT10',
+      });
+
+      expect(order).toMatchObject({ subtotal: 16000, discount: 8000, total: 8000 });
+      expect(promo.quoteForCalls[0].subtotal).toBe(16000);
+      expect(promo.redeemCalls[0].subtotal).toBe(16000);
+    });
+
     it('item 5 B: quoteFor and redeem both get the post-promo lines with their categories', async () => {
       const product = catalog.seed({ id: randomUUID(), basePrice: 20000, categoryId: 'cat-air' });
       promo.quoteDiscount = 1000;

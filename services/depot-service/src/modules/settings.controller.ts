@@ -1,7 +1,15 @@
 import { Body, Controller, Delete, Get, HttpCode, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { assertCapability, Can, AuthenticatedUser, CurrentUser, narrowSettingsSchema } from '@hydromart/platform';
+import {
+  assertCapability,
+  assertDepotAccess,
+  Can,
+  AuthenticatedUser,
+  CurrentUser,
+  narrowSettingsSchema,
+  ownerCan,
+} from '@hydromart/platform';
 
 import { SettingsService } from '../application/services/settings.service';
 import { PutSettingDto, ResetSettingDto } from './dto/settings.dto';
@@ -41,7 +49,7 @@ export class SettingsController {
     if (dto.scope === 'GLOBAL') {
       assertCapability(user, 'settingsGlobal');
     }
-    this.assertMayWriteKey(dto.key, user);
+    this.assertMayWriteKey(dto, user);
     await this.settings.put({
       scope: dto.scope,
       depotId: dto.depotId ?? null,
@@ -59,7 +67,7 @@ export class SettingsController {
     if (dto.scope === 'GLOBAL') {
       assertCapability(user, 'settingsGlobal');
     }
-    this.assertMayWriteKey(dto.key, user);
+    this.assertMayWriteKey(dto, user);
     await this.settings.reset(dto.scope, dto.depotId ?? null, dto.key, user.sub);
   }
 
@@ -71,9 +79,20 @@ export class SettingsController {
    * depot manager who decides the queue could raise their own depot's bar until nothing
    * reached it — and clearing the override back to a higher global default does the very
    * same thing by another route, which is why reset is guarded and not only put.
+   *
+   * A franchise owner sets a key that carries `ownerRequires`, for a depot they own (owner,
+   * 2026-12-29). Never the GLOBAL value, which is every depot's.
    */
-  private assertMayWriteKey(key: string, user: AuthenticatedUser): void {
-    const required = SETTING_DEF_BY_KEY[key]?.requires;
-    if (required) assertCapability(user, required);
+  private assertMayWriteKey(
+    dto: Pick<PutSettingDto, 'key' | 'scope' | 'depotId'>,
+    user: AuthenticatedUser,
+  ): void {
+    const def = SETTING_DEF_BY_KEY[dto.key];
+    if (!def?.requires) return;
+    if (dto.scope === 'DEPOT' && def.ownerRequires && ownerCan(user, def.ownerRequires, dto.depotId)) {
+      assertDepotAccess(user, dto.depotId);
+      return;
+    }
+    assertCapability(user, def.requires);
   }
 }

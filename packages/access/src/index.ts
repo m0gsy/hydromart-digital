@@ -803,6 +803,22 @@ export const CAPABILITIES = {
   voucherRequestDecide: ['HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
   // admin-service — review, block or clear a fraud flag.
   fraudReview: ['HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'],
+  /*
+   * The franchise owner's own decisions (owner, 2026-12-29: a franchise owner runs their own depot,
+   * with no HR or head-office approval). Read ONLY for FRANCHISE_OWNER, through `@OwnerCan` on a
+   * route and `ownerCan` inside a service, and always beside a check that the depot is one they own.
+   * Rows of their own rather than the owner's name added to the lists around them, for two reasons:
+   * those lists carry production overrides, and a depot the owner runs is not a power over the network.
+   * What stays with PT: the commission rate, paying out a balance, and who owns a depot.
+   *
+   * ownerMoney: refunds, courier pay, any expense claim, their own variances and the bar under which
+   *   one passes by itself, reopening a day or month, fixed costs.
+   * ownerPrice: any price, effective at once.
+   * ownerDepot: end a quality hold (a recorded PASS retest is still required).
+   */
+  ownerMoney: ['FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  ownerPrice: ['FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  ownerDepot: ['FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // payment-service — START a refund. Wider than deciding one: a depot manager may
   // raise it, only finance signs it off.
   refundIssue: ['FINANCE', 'MANAGER', 'SUPER_ADMIN'],
@@ -1331,6 +1347,10 @@ export const CUSTOM_FORBIDDEN: readonly Capability[] = [
   'employeeAssign',
   // AREA-1: which depot owns a B2B prospect is head office's arbitration, never a per-depot grant.
   'b2bProspectReassign',
+  // Read for FRANCHISE_OWNER alone (`@OwnerCan`, `ownerCan`): on a custom role they would do nothing.
+  'ownerMoney',
+  'ownerPrice',
+  'ownerDepot',
 ];
 
 /**

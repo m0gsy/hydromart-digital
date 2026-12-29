@@ -45,8 +45,7 @@ const ADDED: Record<string, string[]> = {
     'tracking /dashboard/tracking',
     'walkIn /dashboard/walk-in',
     // ...and, by the owner's choice ("operasional + manajer + SDM depot"), the manager's decisions
-    // over their own depots and the people in them. Not the catalogue editor (catalogWrite), not
-    // the manager-console pages (role-checked: wastage, ratings, loyalty, referral, compare).
+    // over their own depots and the people in them. Not the catalogue editor (catalogWrite).
     'approvalsQueue /dashboard/approvals',
     'churn /dashboard/churn',
     'depots /dashboard/depots',
@@ -72,6 +71,18 @@ const ADDED: Record<string, string[]> = {
     'visits /dashboard/visits',
     'vouchers /dashboard/vouchers',
     'wholesale /dashboard/wholesale',
+    // Owner decision 2026-12-29: the franchise owner runs their depots alone. The manager's own
+    // screens, courier pay, the P&L, and two doors that are theirs only: refunds and fixed costs.
+    'compare /dashboard/compare',
+    'depotCosts /dashboard/depot-costs',
+    'earningRules /dashboard/earning-rules',
+    'loyalty /dashboard/loyalty',
+    'monthlyPnl /dashboard/monthly-pnl',
+    'ratings /dashboard/ratings',
+    'referral /dashboard/referral',
+    'refunds /dashboard/refunds',
+    'staffOnboarding /dashboard/onboarding',
+    'wastage /dashboard/wastage',
   ],
   HEAD_OFFICE: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits', 'quality /dashboard/quality', 'held /dashboard/held', 'prospects /dashboard/prospects'],
   MANAGER: ['salesImport /dashboard/sales-import', 'visits /dashboard/visits'],

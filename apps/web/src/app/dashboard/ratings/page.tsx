@@ -11,7 +11,7 @@ import { endpoints } from '@/lib/endpoints';
 import { entityHref } from '@/lib/entity-href';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
-import { canUseManagerConsole } from '@/lib/roles';
+import { canViewManagedDepot } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useT } from '@/lib/locale-context';
 import type { DepotRatingsReport } from '@/lib/types';
@@ -198,7 +198,7 @@ function RatingsBody() {
 function Gate() {
   const { t } = useT();
   const { customer } = useAuth();
-  if (!canUseManagerConsole(customer?.role)) {
+  if (!canViewManagedDepot(customer?.role)) {
     return (
       <CenterState title={t('opsFix.ratings.gate')} icon={<Lock size={40} weight="fill" />}>
         {t('opsFix.ratings.gateBody')}

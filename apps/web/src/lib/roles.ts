@@ -49,6 +49,14 @@ export function can(capability: Capability, role: string | null | undefined): bo
 }
 
 /**
+ * The web twin of the server's `@OwnerCan` (owner decision 2026-12-29): a franchise owner decides
+ * for the depots they own, with nobody at head office. False for every other role, so
+ * `can(x) || ownerCan(y)` changes nothing for them. The server holds each call to the owner's depots.
+ */
+export const ownerCan = (capability: Capability, role: string | null | undefined): boolean =>
+  role === 'FRANCHISE_OWNER' && can(capability, role);
+
+/**
  * May this role edit the courier shift roster? (B7)
  *
  * `/dashboard/shift` gated its Atur-shift button on `isStaff`, which is "anybody who is not
@@ -182,7 +190,21 @@ export const canBroadcastToCouriers = (role: string | null | undefined) =>
   can('depotBroadcast', role);
 // Courier earning-rule editor (design 6b). Follows the server's `earningRules` capability (WEB-02),
 // so a custom role granted it sees the screen and one stripped of it does not.
-export const canManageEarningRules = (role: string | null | undefined) => can('earningRules', role);
+export const canManageEarningRules = (role: string | null | undefined) =>
+  can('earningRules', role) || ownerCan('ownerMoney', role);
+// The franchise owner's money decisions at their own depot, beside whoever else may take them.
+export const canRefund = (role: string | null | undefined) =>
+  can('refundIssue', role) || ownerCan('ownerMoney', role);
+export const canDecideRefunds = (role: string | null | undefined) =>
+  can('refundQueue', role) || ownerCan('ownerMoney', role);
+export const canReopenBooks = (role: string | null | undefined) =>
+  can('dailyCloseReopen', role) || ownerCan('ownerMoney', role);
+export const canManageDepotCosts = (role: string | null | undefined) =>
+  can('depotCostAdmin', role) || ownerCan('ownerMoney', role);
+export const canEndQualityHold = (role: string | null | undefined) =>
+  can('depotQualityHoldEnd', role) || ownerCan('ownerDepot', role);
+export const canViewDepotPnl = (role: string | null | undefined) =>
+  can('dashboard', role) || ownerCan('franchise', role);
 // Depot console additions (operator/manager surfaces).
 export const canViewDepotCrm = (role: string | null | undefined) => can('depotCrm', role);
 // Bulk-import into the depot's customer directory. Narrower than the read: HR sees the
@@ -234,6 +256,9 @@ export const isSuperAdmin = (role: string | null | undefined) => role === 'SUPER
 // unaffected.
 export const canUseManagerConsole = (role: string | null | undefined) =>
   isDepotManager(role) || isSuperAdmin(role);
+/** The manager's depot screens (wastage, ratings, loyalty, referral, compare), for its owner too. */
+export const canViewManagedDepot = (role: string | null | undefined) =>
+  canUseManagerConsole(role) || ownerCan('orderReportsDepot', role);
 export const canUseOperatorConsole = (role: string | null | undefined) =>
   isDepotOperator(role) || isSuperAdmin(role);
 export const canUseCourierApp = (role: string | null | undefined) =>

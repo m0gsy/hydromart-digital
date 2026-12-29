@@ -7,6 +7,7 @@ import { money } from '@hydromart/platform';
 import { CreateOrderItemData } from '../application/ports/order.repository';
 import { VoucherLine } from '../application/ports/promo.port';
 import { AutoApplyAppliedLine, AutoApplyCartLine, AutoApplyQuoteResult } from '../application/ports/promo-auto-apply.port';
+import { PricedLines } from './pricing';
 
 /**
  * The post-promo basket as a voucher sees it. Built from the FINAL items (free BOGO rows
@@ -111,6 +112,28 @@ export function applyPromoQuote(
 
   const subtotal = money(result.reduce((sum, i) => sum + i.lineTotal, 0));
   return { items: result, subtotal, appliedLines };
+}
+
+/**
+ * `applyPromoQuote` under "one promo per order" (owner decision 2026-12-29), shared by checkout,
+ * the till and the cart preview. The depot's price cut of the day is a promo to the customer too,
+ * so an order that takes a voucher or a free unit is sold at the normal price. A rule that RAISES
+ * the price is simply the depot's price and stays.
+ *
+ * `base` is the basket the promo was applied to: what the screen lists and minimums are judged on.
+ */
+export function applyOnePromo(
+  priced: Pick<PricedLines, 'items' | 'normalUnitPrices' | 'tieredProductIds'>,
+  quote: AutoApplyQuoteResult,
+  hasVoucher = false,
+): { base: Pick<PricedLines, 'items' | 'subtotal'> } & ReturnType<typeof applyPromoQuote> {
+  const atNormalPrice = hasVoucher || quote.lines.some((l) => l.freeQty > 0);
+  const items = priced.items.map((i, idx) => {
+    const unitPrice = atNormalPrice ? Math.max(i.unitPrice, priced.normalUnitPrices[idx]) : i.unitPrice;
+    return { ...i, unitPrice, lineTotal: money(unitPrice * i.quantity) };
+  });
+  const subtotal = money(items.reduce((sum, i) => sum + i.lineTotal, 0));
+  return { base: { items, subtotal }, ...applyPromoQuote(items, quote, priced.tieredProductIds) };
 }
 
 /**

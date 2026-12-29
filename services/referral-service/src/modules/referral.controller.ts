@@ -18,6 +18,7 @@ import {
   CurrentUser,
   depotScopeIds,
   InternalAuthGuard,
+  OwnerCan,
   Public,
   SelfScoped,
 } from '@hydromart/platform';
@@ -142,6 +143,7 @@ export class ReferralController {
   @ApiOkResponse({ type: DepotReferralSummaryDto })
   @ApiBearerAuth()
   @Can('loyaltyRead')
+  @OwnerCan('orderReportsDepot')
   @Get('depot-summary')
   @ApiOperation({ summary: 'Depot-scoped referral aggregate (staff): invited/qualified/points + top referrers' })
   async depotSummary(

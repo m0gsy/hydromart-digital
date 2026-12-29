@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestj
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
-import { AuthenticatedUser, Can, CurrentUser } from '@hydromart/platform';
+import { AuthenticatedUser, Can, CurrentUser, OwnerCan, assertDepotAccess } from '@hydromart/platform';
 
 import {
   MonthlyCloseService,
@@ -37,7 +37,7 @@ export class MonthQueryDto {
  *
  * Same split as the day it wraps: closing is the depot's own leadership, reopening is head
  * office, because a depot that can reopen its own month can rewrite a total it already
- * signed off.
+ * signed off. A franchise owner is the exception (owner, 2026-12-29): the books are their own.
  */
 @ApiTags('Monthly close')
 @ApiBearerAuth()
@@ -72,12 +72,14 @@ export class MonthlyCloseController {
   @ApiOkResponse({ type: MonthlyCloseRecordResponseDto })
   @Post('reopen')
   @Can('dailyCloseReopen')
-  @ApiOperation({ summary: 'Reopen a sealed month (head office)' })
+  @OwnerCan('ownerMoney')
+  @ApiOperation({ summary: 'Reopen a sealed month (head office, or the owner of the depot)' })
   reopen(
     @Param('depotId', ParseUUIDPipe) depotId: string,
     @Body() dto: MonthQueryDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<MonthlyCloseRecord> {
+    assertDepotAccess(user, depotId);
     return this.monthlyClose.reopen(depotId, dto.businessMonth, user.sub);
   }
 }

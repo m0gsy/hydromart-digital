@@ -62,6 +62,7 @@ const PRODUCT = {
 
 let quoteTotal = 20000;
 let quoteExtra: Record<string, unknown> = {};
+let depotPrices: Array<Record<string, unknown>> = [];
 let quoteFails = false;
 let recent: Array<Record<string, unknown>> = [];
 let paymentCalls: string[] = [];
@@ -85,6 +86,7 @@ beforeEach(() => {
   localStorage.clear();
   quoteTotal = 20000;
   quoteExtra = {};
+  depotPrices = [];
   quoteFails = false;
   recent = [];
   paymentCalls = [];
@@ -129,6 +131,7 @@ beforeEach(() => {
         status: 'OPEN',
       };
     }
+    if (p.includes('/inventory/prices')) return depotPrices;
     if (p.includes('/inventory')) {
       return [
         { id: 'i1', productId: 'p-air', quantity: 12, reserved: 0, available: 12, minimum: 0 },
@@ -181,6 +184,51 @@ describe('W1 · the payment method is never assumed', () => {
       'false',
     );
     expect(screen.getByTestId('counter-mode-pickup').getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('the basket and its subtotal add up to the total', () => {
+  // The depot cuts Rp2.000 today. What the server lists the goods at depends on the promo.
+  const row = (label: string) => screen.getByText(label).closest('div')!.textContent;
+  const basketLine = () => screen.getByText('@', { exact: false, selector: 'li span' }).closest('li')!.textContent;
+  beforeEach(() => {
+    depotPrices = [{ productId: 'p-air', adjustType: 'FIXED', value: -2000 }];
+  });
+
+  it('a free gallon is sold at the normal price, not at the depot price cut', async () => {
+    quoteExtra = {
+      subtotalIdr: 20000,
+      freeItems: [{ productId: 'p-air', quantity: 1 }],
+      appliedPromos: [{ ruleId: 'r1', name: 'Pelanggan Baru', effect: 'FREE', amountIdr: 20000 }],
+    };
+    render(<WalkInPage />, { wrapper });
+    await ringOne();
+    await waitFor(() => expect(row('Subtotal')).toMatch(/20\.000/));
+    expect(basketLine()).toMatch(/@ .*20\.000.*20\.000/);
+    expect(basketLine()).not.toMatch(/18\.000/);
+  });
+
+  it('a sale without a promo keeps the price cut', async () => {
+    quoteTotal = 18000;
+    quoteExtra = { subtotalIdr: 18000 };
+    render(<WalkInPage />, { wrapper });
+    await ringOne();
+    // The bar above the products shows the server's total once the quote is in.
+    await waitFor(() => expect(screen.getByText('1 item', { exact: false }).textContent).toMatch(/18\.000/));
+    expect(row('Subtotal')).toMatch(/18\.000/);
+    expect(basketLine()).toMatch(/@ .*18\.000.*18\.000/);
+  });
+
+  it('a promo price is taken off the subtotal once, not twice', async () => {
+    quoteTotal = 17000;
+    quoteExtra = {
+      subtotalIdr: 17000,
+      appliedPromos: [{ ruleId: 'r2', name: 'Jumat Berkah', effect: 'PRICE', amountIdr: 1000 }],
+    };
+    render(<WalkInPage />, { wrapper });
+    await ringOne();
+    await waitFor(() => expect(row('Jumat Berkah')).toMatch(/1\.000/));
+    expect(row('Subtotal')).toMatch(/18\.000/);
   });
 });
 

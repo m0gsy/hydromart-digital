@@ -687,12 +687,14 @@ describe('FRANCHISE_OWNER runs their own depot', () => {
    * - network-wide (`dashboard`, `orderReports`, `loyalty*`, `catalogWrite`, `pendingApprovals`,
    *   `aiRead`): they read or write what belongs to every franchise, or to head office;
    * - who owns a depot, what it costs and where its approval bar sits (`depotLifecycle`,
-   *   `depotCostAdmin`, `approvalThresholdWrite`, `depotQualityHoldEnd`): the owner is a party to
-   *   them, not the judge;
+   *   `depotCostAdmin`, `approvalThresholdWrite`, `depotQualityHoldEnd`, `priceOverrideDecide`):
+   *   these lists reach every depot. At their OWN depot the owner decides (owner, 2026-12-29), and
+   *   that is `ownerMoney`, `ownerPrice` and `ownerDepot` below, read beside a depot check;
    * - accounts and the supervision map (`staffAdmin`, `staffDelete`, `hierarchyAdmin`): their
    *   routes act on an account BY ID with no depot fence, so held by an owner they would disable or
    *   move any franchise's staff. Inviting staff needs its own depot-fenced route first;
-   * - money out and pay (`hqPayout*`, `refundIssue`, `refundQueue`, `hrPayroll`, `hrAdmin`);
+   * - money out and pay across the network (`hqPayout*`, `refundIssue`, `refundQueue`,
+   *   `hrPayroll`, `hrAdmin`); their own depot's refunds and courier pay are `ownerMoney`;
    * - lookups of a customer by id or phone with no depot fence (`customerNameLookup`,
    *   `customerPhoneLookup`);
    * - borrowing an employee (`employeeAssignRequest`): the request names the person by their
@@ -761,6 +763,17 @@ describe('FRANCHISE_OWNER runs their own depot', () => {
   });
 
   /*
+   * Owner decision 2026-12-29: the franchise owner decides at their own depot. The three are read for
+   * FRANCHISE_OWNER only, so nobody else may hold one, not even by a custom role.
+   */
+  it('holds the decisions of its own depot, which are nobody else’s', () => {
+    for (const cap of ['ownerMoney', 'ownerPrice', 'ownerDepot'] as const) {
+      expect(CAPABILITIES[cap]).toEqual(['FRANCHISE_OWNER', 'SUPER_ADMIN']);
+      expect(CUSTOM_FORBIDDEN).toContain(cap);
+    }
+  });
+
+  /*
    * What the superuser hands over with an owner invite, written down: the capabilities an owner
    * holds that head office does NOT, each one only at the depots the owner owns. Pinned so that
    * adding to the owner is a decision somebody reads here and not a line that slips into a diff.
@@ -793,6 +806,9 @@ describe('FRANCHISE_OWNER runs their own depot', () => {
         'leaveApprove',
         'meterWrite',
         'orderFulfilment',
+        'ownerDepot',
+        'ownerMoney',
+        'ownerPrice',
         'paymentSettle',
         'payout',
         'procurement',

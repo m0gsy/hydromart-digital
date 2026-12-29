@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  assertDepotAccess,
   AuthenticatedUser,
+  depotScopeIds,
   ImportRowOutcome,
   ImportSummary,
   INT4_MAX,
@@ -47,8 +49,9 @@ export class DepotFixedCostService {
     @Inject(DEPOT_TOKENS.DepotRepository) private readonly depots: DepotRepository,
   ) {}
 
-  async list(month: string, depotId?: string): Promise<DepotFixedCostMonth> {
-    const rows = await this.costs.listForMonth(month, depotId);
+  /** With no depot named, a caller tied to some depots gets those, never the network's sheet. */
+  async list(month: string, depotId?: string, user?: AuthenticatedUser): Promise<DepotFixedCostMonth> {
+    const rows = await this.costs.listForMonth(month, depotScopeIds(user, depotId));
     const byDepot = new Map<string, DepotFixedCostMonth['byDepot'][number]>();
     for (const r of rows) {
       const line = byDepot.get(r.depotId) ?? {
@@ -89,6 +92,8 @@ export class DepotFixedCostService {
       if (!code) throw new Error('Kode depot kosong');
       const depotId = depotByCode.get(code);
       if (!depotId) throw new Error(`Depot ${code} tidak ditemukan`);
+      // The file names depots by code, row by row, where DepotScopeGuard cannot see them.
+      assertDepotAccess(user, depotId);
       const month = row.month.trim();
       if (!monthInRange(month)) {
         throw new Error(`Bulan "${row.month}" harus berformat YYYY-MM, tahun ${FIRST_YEAR} sampai tahun depan`);

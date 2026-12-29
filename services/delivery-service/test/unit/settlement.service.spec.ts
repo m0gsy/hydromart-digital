@@ -377,6 +377,24 @@ describe('SettlementService', () => {
       expect(payout.variances).toHaveLength(0);
     });
 
+    // Owner decision 2026-12-29: the missing cash is the owner's own, so nobody signs with them.
+    it('lets the franchise owner of the depot sign the charge they raised, at their depot only', async () => {
+      const owner = {
+        ...MANAGER,
+        sub: randomUUID(),
+        role: Role.FRANCHISE_OWNER,
+        depotId: null,
+        depotIds: [DEPOT_ID],
+      } as unknown as AuthenticatedUser;
+      const elsewhere = { ...owner, depotIds: [randomUUID()] } as unknown as AuthenticatedUser;
+      const s = await submit(60000, 75000);
+      await service.verify(owner, s.id, { chargedToDriver: true });
+      await expect(service.approveCharge(elsewhere, s.id)).rejects.toThrow('tanggung jawabnya');
+      expect(payout.variances).toHaveLength(0);
+      expect((await service.approveCharge(owner, s.id)).chargedToDriver).toBe(true);
+      expect(payout.variances).toHaveLength(1);
+    });
+
     it('lets a SUPER_ADMIN be either the raiser or the approver', async () => {
       const root: AuthenticatedUser = { ...MANAGER, sub: randomUUID(), role: Role.SUPER_ADMIN };
       const a = await submit(60000, 75000);

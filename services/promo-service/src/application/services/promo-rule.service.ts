@@ -565,8 +565,9 @@ export class PromoRuleService {
       );
     }
     // Fix 1: minQty > maxQty would make the quantity window impossible to satisfy — reject
-    // at creation rather than ship a rule that can never fire.
-    if (data.minQty != null && data.maxQty != null && data.minQty > data.maxQty) {
+    // at creation rather than ship a rule that can never fire. On BUY_X_GET_Y maxQty is the most
+    // given free, not a window, so "buy 3, at most 1 free" is a fine rule.
+    if (data.kind !== 'BUY_X_GET_Y' && data.minQty != null && data.maxQty != null && data.minQty > data.maxQty) {
       throw new PromoRuleValidationError('minQty tidak boleh lebih besar dari maxQty.');
     }
     switch (data.kind) {

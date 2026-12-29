@@ -158,7 +158,7 @@ describe('one promo per order: a voucher or the automatic promos', () => {
     expect(screen.queryByText('Promo')).toBeNull();
     // 10.000 - 500 voucher + 1 galon x 5.000.
     expect(document.body.textContent).toMatch(money('14.500'));
-    expect(screen.getAllByText(/promo lain tidak ikut/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/voucher dipakai, jadi/i).length).toBeGreaterThan(0);
     await new Promise((r) => setTimeout(r, 80));
     expect(quoteCalls()).toHaveLength(1);
   });
@@ -170,7 +170,7 @@ describe('one promo per order: a voucher or the automatic promos', () => {
     await screen.findAllByText('Voucher HEMAT');
     await user.type(screen.getByLabelText(/kode voucher/i), 'X');
     await waitFor(() => expect(screen.getAllByText('Promo').length).toBeGreaterThan(0));
-    expect(screen.queryByText(/promo lain tidak ikut/i)).toBeNull();
+    expect(screen.queryByText(/voucher dipakai, jadi/i)).toBeNull();
   });
 
   it('tells the server it showed the voucher price', async () => {
@@ -203,7 +203,61 @@ describe('one promo per order: a voucher or the automatic promos', () => {
     await draw();
     await applyVoucher(user);
     await screen.findAllByText('Voucher HEMAT');
-    expect(screen.queryByText(/promo lain tidak ikut/i)).toBeNull();
+    expect(screen.queryByText(/voucher dipakai, jadi/i)).toBeNull();
+  });
+});
+
+// The depot's own price cut of the day is a promo to the customer too: a voucher pays the normal price.
+describe("a voucher and the depot's price cut of the day", () => {
+  const cutCart = {
+    ...CART,
+    items: [{ ...line(7_000), normalUnitPrice: 8_000, quantity: 2, lineTotal: 14_000 }],
+    subtotal: 14_000,
+    promo: null,
+  };
+  const serveCut = (minOrderAmount: number | null = null) =>
+    get.mockReset().mockImplementation(async (path: string) => {
+      const p = String(path);
+      if (p.includes('/cart')) return cutCart;
+      if (p.includes('/addresses')) return SAVED.slice(0, 1);
+      if (p.includes('/depots/nearby')) return [{ ...depotRow('d-1', 'Depot Satu', 5_000), minOrderAmount }];
+      if (p.includes('delivery-options')) return { expressEnabled: false, expressFee: 0, slots: [] };
+      if (p.includes('/loyalty/')) return { tier: 'REGULAR', discountRate: 0, pointsBalance: 0 };
+      return [];
+    });
+
+  it('shows, quotes and orders at the normal price while the voucher is on, and the cut again without it', async () => {
+    const user = userEvent.setup();
+    serveCut();
+    await draw();
+    // 2 x 7.000 + 2 galons x 5.000 ongkir.
+    expect(document.body.textContent).toMatch(money('24.000'));
+
+    await applyVoucher(user);
+    await screen.findAllByText('Voucher HEMAT');
+    expect(quoteCalls()[0]![1]).toMatchObject({
+      subtotal: 16_000,
+      lines: [{ productId: 'p1', quantity: 2, unitPrice: 8_000, lineTotal: 16_000 }],
+    });
+    // 16.000 - 500 voucher + 10.000 ongkir.
+    expect(document.body.textContent).toMatch(money('25.500'));
+    expect(document.body.textContent).not.toMatch(money('14.000'));
+    expect(screen.getAllByText(/voucher dipakai, jadi/i).length).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(quoteCalls()).toHaveLength(1);
+
+    await user.type(screen.getByLabelText(/kode voucher/i), 'X');
+    await waitFor(() => expect(document.body.textContent).toMatch(money('24.000')));
+  });
+
+  it('holds the delivery minimum against the price the order is sold at', async () => {
+    const user = userEvent.setup();
+    serveCut(15_000);
+    await draw();
+    const button = () => screen.getAllByRole('button', { name: /Buat pesanan/, hidden: true })[0] as HTMLButtonElement;
+    await waitFor(() => expect(button().disabled).toBe(true));
+    await applyVoucher(user);
+    await waitFor(() => expect(button().disabled).toBe(false));
   });
 });
 

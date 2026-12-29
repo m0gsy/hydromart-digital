@@ -167,7 +167,12 @@ export class CreatePromoRuleDto {
   @Max(INT4_MAX)
   minQty?: number;
 
-  @ApiPropertyOptional({ example: 10 })
+  @ApiPropertyOptional({
+    example: 10,
+    description:
+      'The most bought for the rule to apply. On BUY_X_GET_Y: the most given free in one order; ' +
+      'blank = once for a firstOrderOnly rule, no limit otherwise.',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
