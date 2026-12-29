@@ -51,15 +51,28 @@ export function memberDiscount(subtotal: number, rate: number): number {
  * would come back 400 and read on screen as "voucher ditolak".
  */
 /**
+ * The lines as a voucher order pays for them: without the depot's price cut of the day, because a
+ * voucher replaces every other promo (owner decision 2026-12-29). Same as `applyOnePromo` in
+ * order-service.
+ */
+export function atNormalPrice(items: CartLine[]): CartLine[] {
+  return items.map((i) =>
+    i.normalUnitPrice === undefined
+      ? i
+      : { ...i, unitPrice: i.normalUnitPrice, lineTotal: money(i.normalUnitPrice * i.quantity) },
+  );
+}
+
+/**
  * The basket as a voucher limited to a product or category sees it: one entry per line at the
- * price WITHOUT the automatic promos, because a voucher replaces them (one promo per order) and
+ * price WITHOUT any other promo, because a voucher replaces them (one promo per order) and
  * that is what the server prices it on. `quantity`/`unitPrice` let a FREE_UNIT voucher price the
  * cheapest unit.
  */
 export function voucherLinesFor(
   cart: Pick<Cart, 'items'>,
 ): { productId: string; categoryId: string | null; lineTotal: number; quantity: number; unitPrice: number }[] {
-  return cart.items.map((item) => ({
+  return atNormalPrice(cart.items).map((item) => ({
     productId: item.productId,
     categoryId: item.categoryId ?? null,
     lineTotal: item.lineTotal,

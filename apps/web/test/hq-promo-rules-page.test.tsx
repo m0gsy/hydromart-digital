@@ -229,7 +229,9 @@ describe('hq/promo-rules editor', () => {
     await user.type(screen.getByLabelText(T.fields.endTime), '17:00');
     await user.clear(screen.getByLabelText(T.fields.minQty));
     await user.type(screen.getByLabelText(T.fields.minQty), '3');
-    await user.type(screen.getByLabelText(T.fields.maxQty), '20');
+    // On this kind the number is the most that is free, not a quantity window, and says so.
+    expect(screen.queryByLabelText(T.fields.maxQty)).toBeNull();
+    await user.type(screen.getByLabelText(T.fields.maxFree), '20');
     await user.click(screen.getByRole('checkbox', { name: T.days[1] }));
     await user.click(screen.getByRole('checkbox', { name: T.days[3] }));
     await user.click(screen.getByRole('checkbox', { name: T.days[3] })); // toggled back off

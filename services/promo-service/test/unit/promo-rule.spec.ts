@@ -591,9 +591,34 @@ describe('evaluateLines: one promo per order (owner decision 2026-12-29)', () =>
   });
 
   it('gives it on the first line that qualifies when an earlier one does not', () => {
-    const lines = [line({ quantity: 5 }), line({ productId: 'prod-2', quantity: 1 })];
-    const r = evaluateLines([newBuyerBogo({ maxQty: 3 })], lines, newBuyer);
+    const lines = [line({ quantity: 1 }), line({ productId: 'prod-2', quantity: 2 })];
+    const r = evaluateLines([newBuyerBogo({ minQty: 2 })], lines, newBuyer);
     expect(r.map((l) => l.freeQty)).toEqual([0, 1]);
+  });
+
+  // On a BUY_X_GET_Y rule maxQty is the most that is FREE in one order, set by the depot. Buying
+  // more than that keeps the gift instead of losing it.
+  it.each([
+    [1, 1],
+    [2, 2],
+    [3, 2],
+    [5, 2],
+    [10, 2],
+  ])('with a maximum of 2 free, %i bought gives %i free', (quantity, freeQty) => {
+    const [r] = evaluateLines([newBuyerBogo({ maxQty: 2 })], [line({ quantity })], newBuyer);
+    expect(r).toMatchObject({ freeQty, unitPriceAfter: 8000, lineTotal: 8000 * quantity });
+  });
+
+  it('spreads the maximum over the lines of the order', () => {
+    const lines = [line({ quantity: 1 }), line({ productId: 'prod-2', quantity: 5 }), line({ quantity: 1 })];
+    const r = evaluateLines([newBuyerBogo({ maxQty: 2 })], lines, newBuyer);
+    expect(r.map((l) => l.freeQty)).toEqual([1, 1, 0]);
+    expect(r.map((l) => l.appliedRuleIds)).toEqual([['rule-new'], ['rule-new'], []]);
+  });
+
+  it('holds the maximum of a BOGO that is open to everyone too', () => {
+    const lines = [line({ quantity: 10 }), line({ productId: 'prod-2', quantity: 10 })];
+    expect(evaluateLines([bogo({ maxQty: 3 })], lines, ctx()).map((l) => l.freeQty)).toEqual([3, 0]);
   });
 
   it('two new-customer BOGO rules still make one gift', () => {
@@ -649,13 +674,34 @@ describe('evaluateLines: one promo per order (owner decision 2026-12-29)', () =>
     expect(r.map((l) => l.unitPriceAfter)).toEqual([7000, 6000]);
   });
 
-  it('values both sides at the depot price of the day, and the free unit keeps that price', () => {
-    const [r] = evaluateLines(
-      [specialPrice({ specialPrice: 6500 }), newBuyerBogo()],
-      [line({ quantity: 2, currentPrice: 7000 })],
+  it("a free unit is sold without the depot's price cut of the day, on every line of the order", () => {
+    const r = evaluateLines(
+      [newBuyerBogo({ productId: 'prod-1' })],
+      [line({ quantity: 2, currentPrice: 7000 }), line({ productId: 'prod-2', currentPrice: 7500 })],
       newBuyer,
     );
-    expect(r).toMatchObject({ unitPriceAfter: 7000, freeQty: 1, lineTotal: 14000 });
+    expect(r.map((l) => [l.unitPriceAfter, l.freeQty, l.lineTotal])).toEqual([[8000, 1, 16000], [8000, 0, 8000]]);
+  });
+
+  it("the depot's price cut wins when it saves more than the free unit", () => {
+    // 10 x 1.000 = 10.000 off, against one free unit worth 8.000.
+    const [r] = evaluateLines([newBuyerBogo()], [line({ quantity: 10, currentPrice: 7000 })], newBuyer);
+    expect(r).toMatchObject({ unitPriceAfter: 7000, freeQty: 0, appliedRuleIds: [] });
+  });
+
+  it('counts the depot cut and the promo price together against the free unit', () => {
+    // 6 x (8.000 - 6.500) = 9.000 off the normal price, against 8.000.
+    const [r] = evaluateLines(
+      [specialPrice({ specialPrice: 6500 }), newBuyerBogo()],
+      [line({ quantity: 6, currentPrice: 7000 })],
+      newBuyer,
+    );
+    expect(r).toMatchObject({ unitPriceAfter: 6500, freeQty: 0, appliedRuleIds: ['rule-special'] });
+  });
+
+  it('a day the depot charges MORE keeps its price: that is not a promo', () => {
+    const [r] = evaluateLines([newBuyerBogo()], [line({ quantity: 2, currentPrice: 9000 })], newBuyer);
+    expect(r).toMatchObject({ unitPriceAfter: 9000, freeQty: 1, lineTotal: 18000 });
   });
 
   it('never touches a wholesale line, and answers one entry per line in order', () => {

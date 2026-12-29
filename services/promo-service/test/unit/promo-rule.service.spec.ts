@@ -275,6 +275,11 @@ describe('PromoRuleService', () => {
     });
 
     // Fix 1's sibling: minQty > maxQty makes the quantity window impossible to satisfy.
+    it('accepts it on BUY_X_GET_Y, where maxQty is the most that is free', async () => {
+      const rule = baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: 3, getQty: 1, minQty: 3, maxQty: 1 });
+      await expect(service.create(rule, 'actor-1')).resolves.toMatchObject({ minQty: 3, maxQty: 1 });
+    });
+
     it('rejects a minQty greater than maxQty', async () => {
       await expect(
         service.create(baseInput({ minQty: 10, maxQty: 5 }), 'actor-1'),
@@ -998,7 +1003,8 @@ describe('PromoRuleService', () => {
         occurredAt: FRI,
         lines: [{ productId: 'p1', categoryId: null, quantity, unitPrice, currentPrice }],
       });
-    // Contract: the caller sends as apply's unitPrice the price WITHOUT a promo = the dynamic price.
+    // Contract: the caller sends as apply's unitPrice the price WITHOUT a promo = the dynamic price,
+    // or the normal price when free units won (they drop the depot's price cut of the day).
     const applyFrom = (q: Awaited<ReturnType<typeof quoteOne>>, unitPrice: number, quantity = 2) =>
       service.apply({
         orderId: 'order-cp',
@@ -1032,14 +1038,14 @@ describe('PromoRuleService', () => {
       expect(repo.applications).toMatchObject([{ discountValue: 300 * 3 }]);
     });
 
-    it('d) free units are valued at the dynamic price', async () => {
+    it('d) free units are valued at the normal price, which the order is then sold at', async () => {
       await service.create(
         baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: 1, getQty: 1, daysOfWeek: [] }), 'actor-1',
       );
       const q = await quoteOne(8000, 7000, 2);
-      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 7000, freeQty: 2 });
-      await applyFrom(q, 7000, 2);
-      expect(repo.applications).toMatchObject([{ discountValue: 2 * 7000 }]);
+      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 8000, freeQty: 2 });
+      await applyFrom(q, 8000, 2);
+      expect(repo.applications).toMatchObject([{ discountValue: 2 * 8000 }]);
     });
 
     it('BOGO and a price offer never fire together: the free unit is worth more, so the price offer is dropped', async () => {
@@ -1048,11 +1054,11 @@ describe('PromoRuleService', () => {
         baseInput({ kind: 'BUY_X_GET_Y', specialPrice: null, buyQty: 1, getQty: 1, daysOfWeek: [] }), 'actor-1',
       );
       const q = await quoteOne(8000, 7000, 1);
-      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 7000, freeQty: 1 });
+      expect(q.lines[0]).toMatchObject({ unitPriceAfter: 8000, freeQty: 1 });
       expect(q.lines[0].appliedRuleIds).toHaveLength(1);
       expect(Object.keys(q.ruleNames)).toEqual(q.lines[0].appliedRuleIds);
-      await applyFrom(q, 7000, 1);
-      expect(repo.applications).toMatchObject([{ promoRuleId: q.lines[0].appliedRuleIds[0], discountValue: 7000 }]);
+      await applyFrom(q, 8000, 1);
+      expect(repo.applications).toMatchObject([{ promoRuleId: q.lines[0].appliedRuleIds[0], discountValue: 8000 }]);
     });
 
     it('currentPrice 0 behaves like unitPrice 0: no offer can win, result 0', async () => {

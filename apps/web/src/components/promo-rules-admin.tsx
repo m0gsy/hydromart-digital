@@ -168,10 +168,13 @@ function RuleEditor({
         </Field>
         {!isOrderLevelKind(form.kind) && (
           <>
-            <Field label={T('fields.minQty')}>
+            <Field label={T('fields.minQty')} hint={T('fields.minQtyHint')}>
               <Input type="number" value={form.minQty} onChange={set('minQty')} />
             </Field>
-            <Field label={T('fields.maxQty')}>
+            <Field
+              label={T(form.kind === 'BUY_X_GET_Y' ? 'fields.maxFree' : 'fields.maxQty')}
+              hint={T(form.kind === 'BUY_X_GET_Y' ? 'fields.maxFreeHint' : 'fields.maxQtyHint')}
+            >
               <Input type="number" value={form.maxQty} onChange={set('maxQty')} />
             </Field>
           </>

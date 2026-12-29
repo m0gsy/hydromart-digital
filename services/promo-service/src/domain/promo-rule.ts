@@ -38,6 +38,10 @@ export interface PromoRuleCandidate {
   startTime: string | null;
   endTime: string | null;
   minQty: number;
+  /**
+   * The most bought for the rule to apply. On BUY_X_GET_Y it is the most given FREE in one order
+   * instead (`maxFree`): buying more keeps the gift.
+   */
   maxQty: number | null;
   channels: PromoRuleChannel[];
 }
@@ -154,20 +158,24 @@ export function ruleMatchesLine(
   if (rule.firstOrderOnly && ctx.firstOrder !== true) return false;
 
   if (line.quantity < rule.minQty) return false;
-  if (rule.maxQty !== null && line.quantity > rule.maxQty) return false;
+  if (rule.kind !== 'BUY_X_GET_Y' && rule.maxQty !== null && line.quantity > rule.maxQty) return false;
 
   return true;
 }
 
 /**
- * Free-unit count: floor(quantity / buyQty) * getQty. A new-customer BUY_X_GET_Y is a welcome
- * gift, so it is given once however many are bought (owner decision 2026-12-29).
+ * The most a BUY_X_GET_Y gives free in one order: what the depot set, however many are bought.
+ * Left blank, a new-customer rule is a welcome gift and is given once (owner decision 2026-12-29).
  */
+function maxFree(rule: PromoRuleCandidate): number {
+  return rule.maxQty ?? (rule.firstOrderOnly ? (rule.getQty ?? 0) : Infinity);
+}
+
+/** Free-unit count: floor(quantity / buyQty) * getQty, up to `maxFree` for a BUY_X_GET_Y. */
 function freeQtyFor(rule: PromoRuleCandidate, quantity: number): number {
   if (rule.buyQty === null || rule.getQty === null || rule.buyQty <= 0) return 0;
-  const sets = Math.floor(quantity / rule.buyQty);
-  const once = rule.kind === 'BUY_X_GET_Y' && rule.firstOrderOnly;
-  return (once ? Math.min(1, sets) : sets) * rule.getQty;
+  const free = Math.floor(quantity / rule.buyQty) * rule.getQty;
+  return rule.kind === 'BUY_X_GET_Y' ? Math.min(free, maxFree(rule)) : free;
 }
 
 /**
@@ -238,8 +246,9 @@ export function evaluateLine(
 /**
  * Prices a whole basket under "one promo per order" (owner decision 2026-12-29): either the
  * lower prices apply or the free units do, never both, and whichever saves the customer more
- * wins (the free units on a tie). When the free units win, every line is sold at the price it
- * has without a promo, so a free gallon never comes on top of the Friday price.
+ * wins (the free units on a tie). When the free units win, every line is sold at the normal
+ * price: a free gallon never comes on top of a Friday price, be it a promo rule or the depot's own
+ * price cut of the day (`currentPrice`). A day the depot charges more is not a promo and stays.
  *
  * One entry per input line, in input order: `apply()` and order-service rely on the position.
  */
@@ -248,24 +257,29 @@ export function evaluateLines(
   lines: CartLine[],
   ctx: EvaluationContext,
 ): LineResult[] {
+  const normalPrice = (l: CartLine) => Math.max(l.unitPrice, l.currentPrice ?? l.unitPrice);
   const priceRules = candidates.filter((r) => r.kind !== 'BUY_X_GET_Y');
   const lowered = lines.map((line) => evaluateLine(priceRules, line, ctx));
 
   let bogoRules = candidates.filter((r) => r.kind === 'BUY_X_GET_Y');
   const withFree = lines.map((line) => {
-    const result = evaluateLine(bogoRules, line, ctx);
-    // The new-customer gift is one per ORDER: once a line has taken it, no later line can.
+    const result = evaluateLine(bogoRules, { ...line, currentPrice: normalPrice(line) }, ctx);
+    // The maximum is per ORDER: later lines get what this one left. Two new-customer rules make
+    // one welcome gift, so taking one closes the others.
     // ponytail: the first qualifying line gets it, not the dearest one.
-    if (bogoRules.some((r) => r.firstOrderOnly && result.appliedRuleIds.includes(r.id))) {
-      bogoRules = bogoRules.filter((r) => !r.firstOrderOnly);
+    const won = bogoRules.find((r) => result.appliedRuleIds.includes(r.id));
+    if (won) {
+      bogoRules = bogoRules
+        .filter((r) => r === won || !(won.firstOrderOnly && r.firstOrderOnly))
+        .map((r) => (r === won ? { ...r, maxQty: maxFree(r) - result.freeQty } : r));
     }
     return result;
   });
 
-  const priceSaving = lowered.reduce((sum, l, i) => {
-    const current = lines[i].currentPrice ?? lines[i].unitPrice;
-    return sum + (current - l.unitPriceAfter) * lines[i].quantity;
-  }, 0);
+  const priceSaving = lowered.reduce(
+    (sum, l, i) => sum + (normalPrice(lines[i]) - l.unitPriceAfter) * lines[i].quantity,
+    0,
+  );
   const freeSaving = withFree.reduce((sum, l) => sum + l.freeQty * l.unitPriceAfter, 0);
   return freeSaving > 0 && freeSaving >= priceSaving ? withFree : lowered;
 }
