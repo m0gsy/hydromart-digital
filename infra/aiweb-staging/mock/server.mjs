@@ -769,7 +769,14 @@ export function createMock({ env = process.env, now = () => Date.now(), fixtures
     const claims = auth ? readJwt(auth[1]) : null;
     if (!claims || state.killed || !(claims.exp > now() / 1000)) return { fail: refusedToken() };
     if (claims.aud === 'hydromart-machine' && claims.scopes?.includes('aiReadAgent') && AGENT_GROUPS.has(group) && AGENT_METRICS.has(metric)) {
-      return { role: 'MACHINE', depots: fixtures.depots };
+      // As the real API: a machine never gets text that staff typed.
+      const depots = fixtures.depots.map((d) => ({
+        ...d,
+        labs: d.labs.map((t) => ({ ...t, labName: null })),
+        hold: d.hold && { ...d.hold, note: null },
+        permits: d.permits.map((p) => ({ ...p, kind: null })),
+      }));
+      return { role: 'MACHINE', depots };
     }
     if (claims.aud !== 'hydromart-ai' || claims.role === 'FRANCHISE_OWNER') {
       return { fail: [403, errorBody(403, 'FORBIDDEN', 'This token may not read this.')] };

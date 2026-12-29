@@ -11,6 +11,7 @@ import { Observable, catchError, from, switchMap, throwError } from 'rxjs';
 
 import { recordAuditEventOrThrow } from '@hydromart/platform';
 
+import { AI_AGENT_METRICS } from '../application/ai-read/agent-metrics';
 import { DashboardConfigService } from '../config/dashboard-config.service';
 
 const REFUSED = 'The audit trail is unavailable, so this read was not answered.';
@@ -48,7 +49,8 @@ export class MachineReadAuditInterceptor implements NestInterceptor {
           action: `dashboard.ai-read.${group}.requested`,
           actorId: req.user.sub ?? null,
           target: asked.metric,
-          success: true,
+          // A metric outside the agents' list is refused by the route (403) right after this row.
+          success: AI_AGENT_METRICS.has(metric),
           // A read, not a change: without this the trail files it as a CHANGE and it buries the real ones.
           kind: 'VIEW',
           metadata: { via: 'machine', ...asked },

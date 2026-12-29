@@ -77,6 +77,19 @@ describe('MachineReadAuditInterceptor', () => {
     expect(bodies.map((b) => b.target)).toEqual(['U-05', 'invalid', 'invalid', 'invalid']);
   });
 
+  it('marks a read the route is about to refuse as not successful', async () => {
+    const rows: Array<[string, boolean]> = [];
+    global.fetch = jest.fn(async (_u: string, init: { body: string }) => {
+      const row = JSON.parse(init.body) as { target: string; success: boolean };
+      rows.push([row.target, row.success]);
+      return { ok: true, status: 201 } as never;
+    }) as never;
+    for (const metric of ['H-02', 'H-03']) {
+      await firstValueFrom(new MachineReadAuditInterceptor(config).intercept(ctx({ user: { sub: 'm', via: 'machine' }, query: { metric } }, 'hr'), { handle: () => of(1) }));
+    }
+    expect(rows).toEqual([['H-02', true], ['H-03', false]]);
+  });
+
   it('answers 503 and reads nothing when the row cannot be stored', async () => {
     global.fetch = jest.fn(async () => ({ ok: false, status: 500 }) as never) as never;
     const run = jest.fn(() => of('answer'));

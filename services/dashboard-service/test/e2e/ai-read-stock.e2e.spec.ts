@@ -250,7 +250,9 @@ describe('GET ai/read/stock and ai/read/loyalty (HD-6 H4)', () => {
     }
     expect(audits.map((a) => [a.action, a.target, a.actorId, a.kind])).toEqual(['S-01', 'Q-01', 'Q-02', 'Q-03'].map((m) => ['dashboard.ai-read.stock.requested', m, PERSON, 'VIEW']));
     asked.length = 0;
+    audits.length = 0;
     for (const metric of ['S-02', 'S-04', 'S-07', 'X-99']) await get(agent(['aiReadAgent']), 'stock', metric).expect(403);
+    expect(audits.map((a) => a.success)).toEqual([false, false, false, false]);
     await get(agent(['aiCsNotify']), 'stock', 'S-01').expect(403);
     await get(agent(['aiReadAgent']), 'loyalty', 'O-04', CLOSED).expect(403);
     expect(asked).toHaveLength(0);

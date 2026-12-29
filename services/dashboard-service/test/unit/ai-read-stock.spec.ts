@@ -504,6 +504,18 @@ describe('HD-AK2 Q-01 lab tests and Q-02 hold', () => {
     expect((await build(scopeOf([])).service.answer('Q-03', user, {}, NOW)).status).toBe('belum_ada');
   });
 
+  it('sends a machine account no text a person typed: the hold note, the lab name and the kind of permit are null', async () => {
+    const machine = { ...user, role: 'MACHINE', via: 'machine' } as typeof user;
+    const { service } = build(WHOLE, { holds: jest.fn(async (ids: readonly string[]) => [{ depotId: ids[0], reasonCode: 'OTHER', note: 'Pak Budi sakit, uji ulang', startedAt: '2026-11-23T03:00:00.000Z' }]) });
+    for (const id of ['Q-01', 'Q-02', 'Q-03']) {
+      const res = await service.answer(id, machine, {}, NOW);
+      expect(res.status).toBe('ok');
+      expect(JSON.stringify(res.value)).not.toMatch(/Budi|Lab A|SLHS/);
+    }
+    expect((await service.answer('Q-02', machine, {}, NOW)).value).toMatchObject({ byDepot: [{ hold: { active: true, reasonCode: 'OTHER', note: null } }, { hold: { active: false } }] });
+    expect(JSON.stringify((await service.answer('Q-02', user, {}, NOW)).value)).toContain('Budi');
+  });
+
   it('Q-02 is belum_ada when the source fails or nobody is readable', async () => {
     expect((await build(WHOLE, { holds: jest.fn(async () => null) }).service.answer('Q-02', user, {}, NOW)).status).toBe('belum_ada');
     expect((await build(scopeOf([])).service.answer('Q-02', user, {}, NOW)).status).toBe('belum_ada');

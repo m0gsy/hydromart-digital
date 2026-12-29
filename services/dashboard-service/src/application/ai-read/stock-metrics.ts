@@ -118,7 +118,7 @@ export class StockMetricsService {
     const split = query.split === 'depot';
     if (scope.spans.length === 0) return none('Tidak ada depot yang boleh Anda baca pada periode ini.');
     try {
-      return await this.compute(id, { period, scope, today: localDayKey(now, period.timeZone), base, none, split, network: scope.network });
+      return await this.compute(id, { period, scope, today: localDayKey(now, period.timeZone), base, none, split, network: scope.network, staffText: user.via === 'machine' ? () => null : cleanText });
     } catch (error) {
       if (error instanceof TooManyReads) {
         return none('Terlalu banyak depot untuk dihitung satu per satu dalam satu jawaban; persempit cakupan atau periode.');
@@ -266,7 +266,7 @@ export class StockMetricsService {
           code: codes.get(d) as string,
           tests: rows
             .filter((r) => r.depotId === d)
-            .map((r) => ({ kind: r.kind, latest: r.latest && { ...r.latest, labName: cleanText(r.latest.labName) }, dueOn: r.dueOn })),
+            .map((r) => ({ kind: r.kind, latest: r.latest && { ...r.latest, labName: c.staffText(r.latest.labName) }, dueOn: r.dueOn })),
         })),
       },
     );
@@ -287,7 +287,7 @@ export class StockMetricsService {
           return {
             depotId: d,
             code: codes.get(d) as string,
-            hold: h ? { active: true, startedAt: h.startedAt, reasonCode: h.reasonCode, note: cleanText(h.note) } : { active: false },
+            hold: h ? { active: true, startedAt: h.startedAt, reasonCode: h.reasonCode, note: c.staffText(h.note) } : { active: false },
           };
         }),
       },
@@ -306,7 +306,7 @@ export class StockMetricsService {
         byDepot: depots.map((d) => ({
           depotId: d,
           code: codes.get(d) as string,
-          permits: rows.filter((r) => r.depotId === d).map((r) => ({ kind: cleanText(r.kind), validUntil: r.validUntil })),
+          permits: rows.filter((r) => r.depotId === d).map((r) => ({ kind: c.staffText(r.kind), validUntil: r.validUntil })),
         })),
       },
     );
@@ -407,6 +407,8 @@ function itemsOf(byType: readonly { itemType: string; availableUnits: number; on
 
 interface Ctx {
   split: boolean;
+  /** What a text a person typed becomes: checked for personal data, and always null for a machine account (a note may name someone). */
+  staffText: (text: string | null) => string | null;
   network?: NetworkDepot[];
   period: ResolvedPeriod;
   scope: ReadScope;

@@ -1697,7 +1697,9 @@ test('the read API (HD-AK2): stock per item, cover days, lab tests, the hold and
     for (const path of ['stock?metric=S-01', 'stock?metric=Q-01', 'stock?metric=Q-02', 'stock?metric=Q-03', 'visits?metric=V-02&split=depot', 'visits?metric=V-03&split=depot', 'hr?metric=H-02&period=month&date=2026-11-15', 'money?metric=U-02&period=week&date=2027-01-04']) {
       const res = await get(mock, `${READ_PATH}/${path}`, accessToken);
       assert.equal(res.status, 200, path);
-      assert.equal((await res.json()).scope.depotIds.length, fixtures.depots.length, path);
+      const said = await res.json();
+      assert.equal(said.scope.depotIds.length, fixtures.depots.length, path);
+      assert.doesNotMatch(JSON.stringify(said.value), /Lab Contoh|SLHS|Uji E/, `${path}: no text that staff typed`);
     }
     for (const path of ['stock?metric=S-07', 'visits?metric=V-01', 'hr?metric=H-01&period=month', 'money?metric=L-07&period=month', 'scope?period=day', 'customers?metric=C-01&period=month', 'gallons?metric=G-01']) {
       assert.equal((await get(mock, `${READ_PATH}/${path}`, accessToken)).status, 403, path);
