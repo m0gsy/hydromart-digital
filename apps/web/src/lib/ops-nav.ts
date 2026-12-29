@@ -46,8 +46,6 @@ import {
   canBroadcastToCouriers,
   canHandOverRewards,
   canPunchAttendance,
-  canDecideRefunds,
-  canManageDepotCosts,
   canViewDepotPnl,
   canViewManagedDepot,
   isDepotOperator,

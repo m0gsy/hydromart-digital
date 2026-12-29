@@ -16,7 +16,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
 import { formatDateTime, formatIDR } from '@/lib/format';
 import { statusLabel } from '@/lib/order-status';
-import { can, canReopenBooks, canViewDashboard, isStaff } from '@/lib/roles';
+import { canReopenBooks, canViewDashboard, isStaff } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useT } from '@/lib/locale-context';
 import type { DepotDailyReport, DepotWeeklyReport } from '@/lib/types';
