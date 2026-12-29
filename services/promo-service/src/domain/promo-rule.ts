@@ -262,19 +262,22 @@ export function evaluateLines(
   const lowered = lines.map((line) => evaluateLine(priceRules, line, ctx));
 
   let bogoRules = candidates.filter((r) => r.kind === 'BUY_X_GET_Y');
-  const withFree = lines.map((line) => {
+  const withFree: LineResult[] = [];
+  // Dearest line first: the order of the cart must not decide what the customer gets.
+  const dearestFirst = lines.map((_, i) => i).sort((a, b) => normalPrice(lines[b]) - normalPrice(lines[a]));
+  for (const i of dearestFirst) {
+    const line = lines[i];
     const result = evaluateLine(bogoRules, { ...line, currentPrice: normalPrice(line) }, ctx);
     // The maximum is per ORDER: later lines get what this one left. Two new-customer rules make
     // one welcome gift, so taking one closes the others.
-    // ponytail: the first qualifying line gets it, not the dearest one.
     const won = bogoRules.find((r) => result.appliedRuleIds.includes(r.id));
     if (won) {
       bogoRules = bogoRules
         .filter((r) => r === won || !(won.firstOrderOnly && r.firstOrderOnly))
         .map((r) => (r === won ? { ...r, maxQty: maxFree(r) - result.freeQty } : r));
     }
-    return result;
-  });
+    withFree[i] = result;
+  }
 
   const priceSaving = lowered.reduce(
     (sum, l, i) => sum + (normalPrice(lines[i]) - l.unitPriceAfter) * lines[i].quantity,

@@ -616,6 +616,21 @@ describe('evaluateLines: one promo per order (owner decision 2026-12-29)', () =>
     expect(r.map((l) => l.appliedRuleIds)).toEqual([['rule-new'], ['rule-new'], []]);
   });
 
+  // The cart's own order must not decide what the customer gets.
+  it.each([
+    ['cheap line first', ['cheap', 'dear'], [0, 1]],
+    ['dear line first', ['dear', 'cheap'], [1, 0]],
+  ])('gives the maximum to the dearest line: %s', (_name, order, freeQty) => {
+    const price: Record<string, number> = { cheap: 3000, dear: 20000 };
+    const lines = order.map((productId) => line({ productId, quantity: 1, unitPrice: price[productId] }));
+    const pct20 = specialPrice({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 20 });
+    const r = evaluateLines([bogo({ maxQty: 1 }), pct20], lines, ctx());
+    expect(r.map((l) => l.productId)).toEqual(order);
+    // 20.000 free against 4.600 off: worked out on the cheap line (3.000) the price cut would win.
+    expect(r.map((l) => l.freeQty)).toEqual(freeQty);
+    expect(r.map((l) => l.unitPriceAfter)).toEqual(order.map((id) => price[id]));
+  });
+
   it('holds the maximum of a BOGO that is open to everyone too', () => {
     const lines = [line({ quantity: 10 }), line({ productId: 'prod-2', quantity: 10 })];
     expect(evaluateLines([bogo({ maxQty: 3 })], lines, ctx()).map((l) => l.freeQty)).toEqual([3, 0]);
