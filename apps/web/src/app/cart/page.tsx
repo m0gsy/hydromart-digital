@@ -18,6 +18,7 @@ import {
 import { useConfirm } from '@/components/confirm';
 import { Sheet } from '@/components/overlay';
 import { QuantityStepper } from '@/components/quantity-stepper';
+import { UnsoldLines } from '@/components/order/unsold-lines';
 import { RemoteImage } from '@/components/remote-image';
 import { useRecommendationProducts } from '@/lib/product-photos';
 import { RequireAuth } from '@/components/require-auth';
@@ -26,6 +27,7 @@ import { ErrorState, LinkButton, Money, Skeleton, StickyActionBar } from '@/comp
 import { ApiError, api } from '@/lib/api';
 import { endpoints } from '@/lib/endpoints';
 import { useCart } from '@/lib/cart-context';
+import { soldAt } from '@/lib/depot-price';
 import { useT } from '@/lib/locale-context';
 import { useLocation } from '@/lib/location-context';
 import { memberDiscount } from '@/lib/pricing';
@@ -248,6 +250,7 @@ function CartInner() {
         </div>
         <h2 className="text-[16px] font-extrabold">{t('order.cart.emptyTitle')}</h2>
         <p className="text-[13.5px] leading-relaxed text-muted">{t('order.cart.emptyBody')}</p>
+        <UnsoldLines cart={data} onRemoved={reload} />
         <LinkButton href="/products" className="mt-1 rounded-full">
           {t('order.cart.startShopping')}
           <ArrowRight size={16} />
@@ -256,7 +259,11 @@ function CartInner() {
     );
   }
 
-  const recItems = recs.data ?? [];
+  // Another depot's own product cannot be bought here, so it is not suggested here.
+  const recItems = (recs.data ?? []).filter((rec) => {
+    const product = addOnProducts.get(rec.productId);
+    return !product || soldAt(product, depotId);
+  });
 
   // One summary, two places: the rail at `lg:`, the sheet below it. Writing it twice is how
   // the two drift.
@@ -336,15 +343,7 @@ function CartInner() {
        * next, with no message — the only sign was a total that had gone down. The server
        * now names them; this is where the customer reads it.
        */}
-      {(data?.removed?.length ?? 0) > 0 && (
-        <p className="text-[12.5px] leading-relaxed text-[color:var(--warning)]" role="alert">
-          {t('order.cart.removedLines', {
-            names: data!
-              .removed!.map((r) => r.productName ?? t('order.cart.removedUnknown'))
-              .join(', '),
-          })}
-        </p>
-      )}
+      <UnsoldLines cart={data} onRemoved={reload} />
       <p className="text-[12.5px] leading-relaxed text-muted">{t('order.cart.shippingNote')}</p>
       {/* G7. The hint named a thing the customer owns and then left them to find it: the
           voucher wallet is a real screen, and this was the one place that mentioned

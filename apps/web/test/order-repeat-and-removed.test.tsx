@@ -14,15 +14,16 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { get, post, toast, push } = vi.hoisted(() => ({
+const { get, post, del, toast, push } = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  del: vi.fn(),
   toast: vi.fn(),
   push: vi.fn(),
 }));
 
 vi.mock('@/lib/api', () => ({
-  api: { get, getCached: get, post, put: vi.fn(), del: vi.fn(), patch: vi.fn() },
+  api: { get, getCached: get, post, put: vi.fn(), del, patch: vi.fn() },
   ApiError: class ApiError extends Error {},
 }));
 vi.mock('@/components/toast', () => ({ useToast: () => ({ toast }) }));
@@ -196,8 +197,14 @@ describe('the cart names the line it dropped (CA-3-23)', () => {
 
     expect(await screen.findByText('Galon 19L')).toBeTruthy();
     await waitFor(() =>
-      expect(screen.getAllByText(/Botol 600ml tidak lagi dijual/).length).toBeGreaterThan(0),
+      expect(screen.getAllByText(/Botol 600ml tidak dijual di depot yang melayanimu/).length).toBeGreaterThan(0),
     );
+
+    // It is still in the cart, and an order is refused while it is, so one tap takes it out.
+    del.mockResolvedValue({ ...emptyCart });
+    await userEvent.click(screen.getByRole('button', { name: 'Keluarkan dari keranjang' }));
+    await waitFor(() => expect(del).toHaveBeenCalledTimes(1));
+    expect(String(del.mock.calls[0]![0])).toContain('/cart/items/p-2');
   });
 
   it('says nothing on an ordinary cart', async () => {

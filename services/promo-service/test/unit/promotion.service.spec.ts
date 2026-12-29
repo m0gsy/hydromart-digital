@@ -118,6 +118,13 @@ describe('PromotionService date-window filter', () => {
     // Its numbers belong to that depot as well.
     await expect(service.analytics(own.id, new Date(), ['d2'])).rejects.toBeInstanceOf(PromotionNotFoundError);
     await expect(service.analytics(own.id, new Date(), ['d1'])).resolves.toMatchObject({ title: 'Depot ini' });
+    const networks = await service.create(base({ title: 'Promo jaringan' }));
+    await expect(
+      service.analytics(networks.id, new Date(), ['d1'], 'FRANCHISE_OWNER'),
+    ).rejects.toBeInstanceOf(PromotionNotFoundError);
+    await expect(
+      service.analytics(networks.id, new Date(), ['d1'], 'KEPALA_DEPOT'),
+    ).resolves.toMatchObject({ title: 'Promo jaringan' });
   });
 
   it('excludes a promotion that has not started yet', async () => {

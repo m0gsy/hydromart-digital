@@ -4,6 +4,7 @@ import {
   assertFresh,
   addLocalDays,
   localDayKey,
+  Role,
   startOfLocalDay,
 } from '@hydromart/platform';
 
@@ -113,10 +114,12 @@ export class PromotionService {
     viewerRole?: string | null,
   ): Promise<PromotionAnalytics> {
     const promotion = await this.getById(id);
-    // Another depot's own banner does not exist for somebody whose depots are listed.
-    if (promotion.depotId && depotIds && !depotIds.includes(promotion.depotId)) {
-      throw new PromotionNotFoundError();
-    }
+    // Another depot's own banner does not exist for somebody whose depots are listed, and neither does the
+    // network's for a franchise owner.
+    const theirs = promotion.depotId
+      ? !depotIds || depotIds.includes(promotion.depotId)
+      : viewerRole !== Role.FRANCHISE_OWNER;
+    if (!theirs) throw new PromotionNotFoundError();
     // H-16: the 7-day strip was bucketed on UTC days, so a redemption at 02:00 WIB
     // landed on the previous bar and "today" only began at 07:00 WIB.
     const tz = this.config.businessTimeZone;

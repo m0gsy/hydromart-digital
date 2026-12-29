@@ -333,6 +333,12 @@ describe('RewardController (delegation)', () => {
     const out = await ctrl.items(hq);
     expect(out).toHaveLength(2);
     expect(out[1]).toMatchObject({ id: 'ri-2', active: false });
+    expect(rewards.listAll).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('items() narrows head office to one depot when it asks for one', async () => {
+    await ctrl.items(hq, '6f1c0812-3456-4789-8abc-0000000000d1');
+    expect(rewards.listAll).toHaveBeenLastCalledWith(['6f1c0812-3456-4789-8abc-0000000000d1']);
   });
 
   it('createItem() defaults optional fields instead of passing undefined through', async () => {

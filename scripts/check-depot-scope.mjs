@@ -176,6 +176,9 @@ function servicesOf(svcDir) {
 }
 
 const findings = [];
+// `RolesGuard` reads `@OwnerCan` only beside the handler's OWN `@Can`; under a class-level one it is ignored
+// and the owner is refused. That fails closed, and silently: the screen has the button, the server says 403.
+const deadOwnerCan = [];
 // key -> the line it was found on, for the message only. See the note on `key` below.
 const lineOf = new Map();
 const servicesRoot = join(ROOT, 'services');
@@ -201,6 +204,9 @@ for (const svc of readdirSync(servicesRoot)) {
     const classCan =
       (src.match(/@Can\(\s*['"]([^'"]+)['"][\s\S]{0,400}?@Controller\(/) || [])[1] ?? null;
     for (let i = 0; i < lines.length; i++) {
+      if (/^\s*@OwnerCan\(/.test(lines[i]) && !/@Can\(/.test(decoratorsAt(lines, i))) {
+        deadOwnerCan.push(`${rel}:${i + 1}`);
+      }
       const m = lines[i].match(/@(Get|Post|Patch|Put|Delete)\(\s*['"`]([^'"`]*)['"`]\s*\)/);
       if (!m) continue;
       const route = m[2];
@@ -254,6 +260,11 @@ for (const svc of readdirSync(servicesRoot)) {
   }
 }
 findings.sort();
+if (deadOwnerCan.length) {
+  console.error('depot-scope: @OwnerCan without @Can on the same handler is never read. Add the @Can there too:');
+  for (const at of deadOwnerCan) console.error(`    ${at}`);
+  process.exit(1);
+}
 
 const write = process.argv.includes('--write');
 if (write) {

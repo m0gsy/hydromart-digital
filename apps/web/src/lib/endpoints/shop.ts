@@ -114,7 +114,7 @@ export const shop = {
     },
     items: (depotId?: string | null) => withDepot('/orders/api/v1/cart/items', depotId),
     item: (productId: string, depotId?: string | null) =>
-      withDepot(`/orders/api/v1/cart/items/${productId}`, depotId),
+      `/orders/api/v1/cart/items/${productId}${depotQuery(depotId)}`,
     clear: '/orders/api/v1/cart',
   },
 

@@ -23,8 +23,8 @@ import { TaxSettingsService } from '../application/services/tax-settings.service
 import { TaxSettingsDto, UpdateTaxSettingsDto } from './dto/tax-settings.dto';
 
 // Tax & invoice settings (feature 19f). Finance owns billing configuration. Owner, 2026-12-29: a
-// franchise owner sets the tax of their own depot; the network's row, which every depot without its own
-// uses, is not theirs to read or write (`assertRowDepot`).
+// franchise owner sets the tax of their own depot, never the network's row (`assertRowDepot`). Asked about a
+// depot without a row of its own, both get the network's: it is what that depot's invoices print.
 
 /** `?depotId=`: which depot. Absent means the network. */
 const DepotQuery = () => Query('depotId', new ParseUUIDPipe({ optional: true }));
