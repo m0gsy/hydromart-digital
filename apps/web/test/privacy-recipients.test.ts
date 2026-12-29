@@ -37,6 +37,8 @@ const RECIPIENTS: { name: string; provenBy: { file: string; needle: string } }[]
   { name: 'Meta', provenBy: { file: 'services/crm-service/src/infrastructure/whatsapp/meta-whatsapp.sender.adapter.ts', needle: 'graph.facebook.com' } },
   // The AI web's suggested replies on that number: the customer service assistant's model route names the vendor.
   { name: 'Anthropic', provenBy: { file: 'infra/aiweb/docker-compose.yml', needle: 'agent:cs-faq=anthropic' } },
+  // F-014: only while the flood switch is on, but then all of it.
+  { name: 'Cloudflare', provenBy: { file: 'infra/caddy/cloudflare-ips.caddy', needle: 'client_ip_headers CF-Connecting-IP' } },
 ];
 
 /*

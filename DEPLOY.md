@@ -1455,7 +1455,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d alertmanag
   (`PostgresDown`, `PostgresConnectionsNearMax`, `PostgresDeadlocks`), and business
   (`NoOrdersCreated`, `CheckoutFailing`, `PaymentConfirmFailing`, `SchedulerSweepsSilent`). A firing
   critical inhibits same-service warnings so an incident pages once, not three times. What to do for
-  each: [docs/RUNBOOK_INCIDENTS.md](docs/RUNBOOK_INCIDENTS.md); who is woken and how fast:
+  each: [docs/RUNBOOK_INCIDENTS.md](docs/RUNBOOK_INCIDENTS.md); a flood of fake visits:
+  [docs/RUNBOOK_DDOS.md](docs/RUNBOOK_DDOS.md); who is woken and how fast:
   [docs/RUNBOOK_ONCALL.md](docs/RUNBOOK_ONCALL.md). Everything above lives ON the box; the one check that
   does not is `.github/workflows/uptime.yml`, which asks production from GitHub every ten minutes.
 - **View state:** Prometheus `Alerts` tab at `127.0.0.1:9090` (SSH-tunnel), or

@@ -4,6 +4,8 @@
 menjawab **apa yang dilakukan** — per alert, dengan perintah yang benar-benar ada di repo. Jam dua pagi
 bukan waktu untuk menemukan bahwa "restart" bukan jawabannya.
 
+Situs dibanjiri kunjungan palsu punya dokumennya sendiri: [RUNBOOK_DDOS.md](RUNBOOK_DDOS.md).
+
 Baca sekali sekarang. Yang menentukan hasilnya hampir selalu urutan: **lihat dulu, baru sentuh**.
 
 ---

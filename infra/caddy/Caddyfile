@@ -13,6 +13,31 @@
 # non-TLS deploy path (no `--profile tls`, bare IP) gets no HSTS and no CSP,
 # because there is no HTTPS for HSTS to assert and no proxy to attach CSP to.
 
+# F-014: the switch for a flood (docs/RUNBOOK_DDOS.md). Normally the folder is empty: DNS points straight
+# here and the visitor is whoever opened the connection. While Cloudflare's proxy is on, every connection
+# comes from Cloudflare, and scripts/origin-lock.sh puts a file here that imports cloudflare-ips.caddy.
+# Without it all visitors would share a handful of rate limits; with it for good, anybody could forge theirs.
+{
+	servers {
+		import behind-cloudflare/*.caddy
+	}
+}
+
+# Inside every reverse_proxy: the app behind it reads X-Forwarded-For, and gets exactly one address.
+# The other two are set as well, because Caddy would otherwise pass on what a visitor typed into them
+# once the connection comes from a trusted proxy. scripts/check-visitor-ip.sh holds this in place.
+(visitor) {
+	header_up X-Forwarded-For {client_ip}
+	header_up X-Forwarded-Proto {scheme}
+	header_up X-Forwarded-Host {host}
+}
+
+# An answer that says nothing about caching may hold somebody's data: no cache on the way keeps it.
+# The browser may, but asks again each time, which is what it did without the header.
+(private) {
+	header ?Cache-Control "private, no-cache"
+}
+
 # One year. No `preload` — that is a one-way submission to a browser-vendor list
 # and needs a deliberate decision, not a config default.
 (hsts) {
@@ -37,11 +62,14 @@ www.{$WEB_DOMAIN} {
 	# are the camera capture and the QR/canvas renders.
 	header ?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://{$API_DOMAIN} {$SENTRY_INGEST_ORIGIN:https://*.ingest.sentry.io}; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 	encode zstd gzip
-	reverse_proxy web:3000
+	reverse_proxy web:3000 {
+		import visitor
+	}
 }
 
 {$API_DOMAIN} {
 	import hsts
+	import private
 	# A JSON API renders nothing, so it needs nothing. `/docs` is fail-closed in
 	# production; if it is ever re-opened there, this policy must grow a
 	# script-src/style-src for Swagger UI or the page will render blank.
@@ -74,7 +102,9 @@ www.{$WEB_DOMAIN} {
 		max_size 25MB
 	}
 
-	reverse_proxy gateway:8080
+	reverse_proxy gateway:8080 {
+		import visitor
+	}
 }
 
 # HD-1: one file per extra site, e.g. sites/aiweb.caddy for the AI web, which reaches its

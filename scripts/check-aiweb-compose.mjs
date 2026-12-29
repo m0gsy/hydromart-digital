@@ -354,14 +354,14 @@ if (!siteSvc) {
   }
   if (!pubFlat.includes(' handle /situs* { respond 404 }')) bad(`${publicSiteFile} must refuse /situs* (handle /situs* { respond 404 }): the public reaches the pages without it`);
   const pages = '^/(tentang|peluang|faq|konsultasi|kelola|depot(?:/[a-z0-9-]+)?|galeri|_hit|robots[.]txt|sitemap[.]xml|(?:skrip|font|brand)/[A-Za-z0-9._@-]+)$';
-  if (!pubFlat.includes(` @public path_regexp public ${pages} handle @public { rewrite * /situs/{re.public.1} reverse_proxy site:3000 }`)) {
+  if (!pubFlat.includes(` @public path_regexp public ${pages} handle @public { rewrite * /situs/{re.public.1} reverse_proxy site:3000 { import visitor } }`)) {
     bad(`${publicSiteFile} must name the public paths as \`@public path_regexp public ${pages}\` and send them on with \`rewrite * /situs/{re.public.1}\``);
   }
-  if (!pubFlat.includes(' handle / { rewrite * /situs reverse_proxy site:3000 }')) bad(`${publicSiteFile} must send "/" to /situs (handle / { rewrite * /situs reverse_proxy site:3000 })`);
+  if (!pubFlat.includes(' handle / { rewrite * /situs reverse_proxy site:3000 { import visitor } }')) bad(`${publicSiteFile} must send "/" to /situs (handle / { rewrite * /situs reverse_proxy site:3000 { import visitor } })`);
   if (pub.includes('{path}') || (pub.match(/\{uri\}/g) ?? []).length !== 1) {
     bad(`${publicSiteFile} must never pass the request path on ({path}), and must keep {uri} for the www redirect alone`);
   }
-  if (!/ handle \{ rewrite \* \/situs\/[a-z-]+ reverse_proxy site:3000 \}/.test(pubFlat)) bad(`${publicSiteFile} must send everything else to one fixed /situs page (handle { rewrite * /situs/<page> reverse_proxy site:3000 })`);
+  if (!/ handle \{ rewrite \* \/situs\/[a-z-]+ reverse_proxy site:3000 \{ import visitor \} \}/.test(pubFlat)) bad(`${publicSiteFile} must send everything else to one fixed /situs page (handle { rewrite * /situs/<page> reverse_proxy site:3000 { import visitor } })`);
   const upstreams = [...pub.matchAll(/reverse_proxy\s+(\S+)/g)].map((m) => m[1]);
   if (upstreams.length === 0 || upstreams.some((u) => u !== 'site:3000')) bad(`${publicSiteFile} must proxy to site:3000 and nothing else, found: ${upstreams.join(', ') || 'none'}`);
   if (/(^|\s)log(\s|\{|$)/m.test(pub)) bad(`${publicSiteFile} must not write an access log (no \`log\` directive)`);

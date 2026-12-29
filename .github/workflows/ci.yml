@@ -454,6 +454,13 @@ jobs:
       - name: Caddy config validates (pinned image)
         run: bash scripts/check-caddy-validate.sh
 
+      # F-014: every rate limit hangs on the visitor's address, with Cloudflare's proxy off and on.
+      - name: The apps get the visitor's real address (pinned image)
+        run: bash scripts/check-visitor-ip.sh
+
+      - name: The flood switch locks and opens (F-014, fake firewall)
+        run: bash scripts/origin-lock.test.sh
+
       # D3 staging, part A: the fake hydromart the staging AI web signs in to. Held against
       # contracts/ai-v1 (routes, patterns, shapes); it holds no secret and runs on stdlib only.
       - name: Staging AI web fake hydromart self-check

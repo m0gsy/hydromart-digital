@@ -61,8 +61,11 @@ import { AUTH_TOKENS } from '../tokens';
  *
  * 2026-12-29: the Terms ask for an age of 18 or a parent's or guardian's permission (F-021); the privacy
  * policy says the same, names the right to limit processing, and has sections for agents and for staff.
+ *
+ * 2026-12-30: the privacy policy names Cloudflare, whose servers every visit passes while the flood switch
+ * is on (F-014, docs/RUNBOOK_DDOS.md).
  */
-export const CONSENT_DOCUMENT_VERSION = '2026-12-29';
+export const CONSENT_DOCUMENT_VERSION = '2026-12-30';
 
 export interface ConsentStateEntry {
   purpose: ConsentPurpose;
