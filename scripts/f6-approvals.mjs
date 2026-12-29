@@ -134,7 +134,9 @@ const DECISIONS = [
   // the design deliberately gives the read to, and reported the design as a bug twice.
   { label: 'refund queue (read)', cap: 'refundQueueRead', method: 'GET', path: '/payments/api/v1/payments/refunds/queue' },
   { label: 'leave stage 1 (manager)', cap: 'leaveApprove', method: 'PATCH', path: `/hr/api/v1/leave/${NIL}/manager-decision` },
-  { label: 'leave stage 2 (HR)', cap: 'hrAdmin', method: 'PATCH', path: `/hr/api/v1/leave/${NIL}/hr-decision` },
+  // `@OwnerCan`: a franchise owner closes the leave of their own depot's people (owner decision
+  // 2026-12-29). Whose leave it is, the service decides per row.
+  { label: 'leave stage 2 (HR)', cap: 'hrAdmin', ownerCap: 'ownerStaff', method: 'PATCH', path: `/hr/api/v1/leave/${NIL}/hr-decision` },
   { label: 'courier expense approve', cap: 'expenseApprove', method: 'POST', path: `/payout/api/v1/expenses/${NIL}/approve` },
   { label: 'courier expense reject', cap: 'expenseApprove', method: 'POST', path: `/payout/api/v1/expenses/${NIL}/reject` },
   { label: 'fraud flag block', cap: 'fraudReview', method: 'POST', path: `/admin/api/v1/fraud-flags/${NIL}/block` },
@@ -161,7 +163,10 @@ const SEPARATION = [
 async function decisions() {
   console.log('— item 5: approval decision guards');
   for (const d of DECISIONS) {
-    const allow = CAPABILITIES[d.cap];
+    const allow = CAPABILITIES[d.cap] && [
+      ...CAPABILITIES[d.cap],
+      ...(CAPABILITIES[d.ownerCap] ?? []).filter((r) => r === 'FRANCHISE_OWNER'),
+    ];
     if (!allow) {
       check(`${d.label}: capability '${d.cap}' exists`, false, 'not in @hydromart/access');
       continue;
