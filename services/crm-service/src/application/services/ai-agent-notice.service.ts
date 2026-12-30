@@ -21,10 +21,14 @@ const EVENT_OF: Record<AiAgentNoticeKind, NotificationEvent> = {
   CAP_REACHED: NotificationEvent.AI_AGENT_CAP,
   STOPPED: NotificationEvent.AI_AGENT_STOPPED,
   STOPPED_ALL: NotificationEvent.AI_AGENT_STOPPED,
+  CONTENT_READY: NotificationEvent.AI_CONTENT_READY,
+  AD_READY: NotificationEvent.AI_AD_READY,
 };
 
+const READY_PAGE: Partial<Record<AiAgentNoticeKind, string>> = { CONTENT_READY: '/konten', AD_READY: '/inbox' };
+
 /**
- * AI-31: an AI agent of the "Tim AI" flagged something, hit its cap or was stopped. n8n carries
+ * AI-31: an AI agent of the "Tim AI" flagged something, hit its cap, was stopped, or has posts or ads ready. n8n carries
  * ids and a kind; the words, the link and the recipients are hydromart's: the holders of
  * `aiTeamManage` (Direksi), plus the agent's boss role when that role holds `aiTeamRead`. No amount
  * and no depot staff are told. There is no depotId: the depot-scope guard reads that body field before validation, so a machine token sending one is refused 403 (checked in the e2e).
@@ -59,7 +63,8 @@ export class AiAgentNoticeService {
     const all = dto.kind === 'STOPPED_ALL';
     const vars = {
       who: all ? 'Semua agen AI' : `Agen ${dto.agentName}`,
-      link: `${origin}/tim-ai${all ? '' : `/${dto.agentId}`}`,
+      // What is ready is handled on its own screen (the content calendar; the inbox for ads that wait for approval), not on the agent's page.
+      link: READY_PAGE[dto.kind] ? `${origin}${READY_PAGE[dto.kind]}` : `${origin}/tim-ai${all ? '' : `/${dto.agentId}`}`,
     };
     let notified = 0;
     let failed = 0;

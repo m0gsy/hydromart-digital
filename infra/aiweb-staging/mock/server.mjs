@@ -199,7 +199,7 @@ const MACHINE_SCOPES = [
   'salesReportNotify', 'aiLeadNotify', 'aiAgentNotify', 'aiCsNotify', 'orderStatusByPhone', 'complianceDueNotify', 'qualityHoldNotify', 'waOptOutSync', 'partnerBillRemind',
   'orderViaWhatsApp', 'aiReadAgent',
 ];
-export const AGENT_NOTICE_KINDS = ['FLAG', 'CAP_REACHED', 'STOPPED', 'STOPPED_ALL'];
+export const AGENT_NOTICE_KINDS = ['FLAG', 'CAP_REACHED', 'STOPPED', 'STOPPED_ALL', 'CONTENT_READY', 'AD_READY'];
 export const LEAD_NOTICE_KINDS = ['NEW', 'REMIND', 'ESCALATE'];
 export const CS_NOTICE_KINDS = ['NEW', 'REMIND', 'ESCALATE'];
 export const REMINDER_KINDS = ['SUBSCRIPTION_TOMORROW', 'POINTS_EXPIRING', 'UNPAID_ORDER'];

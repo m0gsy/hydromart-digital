@@ -34,6 +34,25 @@ describe('AiAgentNoticeService', () => {
     expect(staffIdsByRoles.mock.calls[0]![0]).toEqual(expect.arrayContaining(['DIREKTUR', 'SUPER_ADMIN']));
   });
 
+  it('points a ready post at the content calendar, under its own event', async () => {
+    const { service, notify } = build();
+    await service.run({ eventId: 'w1', agentId: 'konten', agentName: 'Konten', kind: 'CONTENT_READY' });
+    expect(notify).toHaveBeenCalledWith(
+      NotificationEvent.AI_CONTENT_READY,
+      '',
+      { who: 'Agen Konten', link: 'https://ai.test/konten' },
+      'a',
+      null,
+      'ai-agent:CONTENT_READY:konten:w1:a',
+    );
+  });
+
+  it('points ads that wait for approval at the inbox', async () => {
+    const { service, notify } = build();
+    await service.run({ eventId: 'w1', agentId: 'iklan', agentName: 'Iklan', kind: 'AD_READY' });
+    expect(notify).toHaveBeenCalledWith(NotificationEvent.AI_AD_READY, '', { who: 'Agen Iklan', link: 'https://ai.test/inbox' }, 'a', null, 'ai-agent:AD_READY:iklan:w1:a');
+  });
+
   it('refuses a boss role that may not read the AI team, and adds one that may', async () => {
     await expect(build().service.run({ ...DTO, bossRole: 'MANAGER' })).rejects.toBeInstanceOf(BossRoleUnknownError);
     const ok = build();
