@@ -8,6 +8,7 @@ export const closing = {
   day: 'Closing date',
   loadError: 'Could not load the closing report.',
   notClosed: 'Not closed yet',
+  notFrozen: 'This day was closed without a stored closing sheet. The figures below are worked out from the data as it is now, so they may differ from when it was closed.',
   closedBy: 'Closed {time} by {name}',
   unread: 'not readable yet',
   unreadSection: 'Not readable yet.',
@@ -30,7 +31,9 @@ export const closing = {
     needCash: 'Enter the cash handed in.',
     needNote: 'There is a difference: give the reason in the note, at least 4 characters.',
     confirmTitle: 'Close {date}?',
-    confirmBody: 'Once closed, the depot cannot undo it. Handed in {amount}.',
+    confirmBody: 'Once closed, the depot cannot undo it. Handed in {amount}, difference {difference}.',
+    changed: 'The cash to hand in changed since this screen was opened. Check the new figures, then press Close the day again.',
+    reload: 'Read again',
     error: 'Could not close the day.',
   },
   actions: {

@@ -86,11 +86,31 @@ export function closingText(report: ClosingReport, close: ClosingView['close'], 
   const s = report.sales;
   if (!s) sales.push(`- ${x('salesUnread')}`);
   else {
+    // A gallon line needs no product name; anything else would not say what was sold. So gallons
+    // of one kind at one price are one line, as the depots write them ("23 x Rp8.000"): two gallon
+    // products at the same price would otherwise read as the same line twice.
+    const lines: { kind: string; what: string; unit: number; quantity: number; amount: number; gallon: boolean }[] = [];
     for (const l of s.lines) {
-      // A gallon line needs no product name; anything else would not say what was sold.
-      const what = l.isGallon ? '' : ` ${l.productName}`;
+      const same = l.isGallon
+        ? lines.find((row) => row.gallon && row.kind === l.kind && row.unit === l.unitPriceIdr)
+        : undefined;
+      if (same) {
+        same.quantity += l.quantity;
+        same.amount += l.amountIdr;
+      } else {
+        lines.push({
+          kind: l.kind,
+          what: l.isGallon ? '' : ` ${l.productName}`,
+          unit: l.unitPriceIdr,
+          quantity: l.quantity,
+          amount: l.amountIdr,
+          gallon: l.isGallon,
+        });
+      }
+    }
+    for (const l of lines) {
       sales.push(
-        `- ${t(`closing.kind.${l.kind}`)}${what}: ${count(l.quantity)} x ${rupiah(l.unitPriceIdr)} = ${rupiah(l.amountIdr)}`,
+        `- ${t(`closing.kind.${l.kind}`)}${l.what}: ${count(l.quantity)} x ${rupiah(l.unit)} = ${rupiah(l.amount)}`,
       );
     }
     const other = (n: number) => (n > 0 ? ` + ${x('otherGoods', { n })}` : '');

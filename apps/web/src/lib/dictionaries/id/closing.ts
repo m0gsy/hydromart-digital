@@ -9,6 +9,7 @@ export const closing = {
   day: 'Tanggal closing',
   loadError: 'Laporan closing tidak bisa dimuat.',
   notClosed: 'Belum ditutup',
+  notFrozen: 'Tanggal ini ditutup tanpa lembar closing tersimpan. Angka di bawah dihitung dari data sekarang, jadi bisa berbeda dari saat ditutup.',
   closedBy: 'Ditutup {time} oleh {name}',
   unread: 'belum terbaca',
   unreadSection: 'Belum terbaca.',
@@ -31,7 +32,9 @@ export const closing = {
     needCash: 'Isi uang yang disetor.',
     needNote: 'Ada selisih: tulis alasannya di catatan, minimal 4 huruf.',
     confirmTitle: 'Tutup hari {date}?',
-    confirmBody: 'Setelah ditutup, depot tidak bisa membatalkannya. Disetor {amount}.',
+    confirmBody: 'Setelah ditutup, depot tidak bisa membatalkannya. Disetor {amount}, selisih {difference}.',
+    changed: 'Tunai yang harus disetor berubah sejak layar ini dibuka. Lihat angka yang baru, lalu tekan Tutup hari lagi.',
+    reload: 'Baca ulang',
     error: 'Gagal menutup hari.',
   },
   actions: {

@@ -27,9 +27,10 @@ const STOCK: StockItem[] = ['GALON_KOSONG', 'TUTUP', 'SEGEL', 'TISU'];
 const MIN_NOTE = 4;
 /**
  * Digits only. A number input reads "322.000" as 322, which is how Indonesians write the
- * amount; dropping everything but digits reads it as 322000.
+ * amount; dropping everything but digits reads it as 322000. A comma starts the cents in that
+ * way of writing, so what follows one is dropped: a pasted "431.000,00" is 431000, not 43100000.
  */
-const digits = (v: string) => v.replace(/\D/g, '');
+const digits = (v: string) => (v.split(',')[0] ?? '').replace(/\D/g, '');
 
 type Counts = Partial<Record<StockItem, { counted?: string; received?: string }>>;
 
@@ -53,12 +54,16 @@ function CloseForm({
   report,
   depotId,
   date,
-  onClosed,
+  meterHref,
+  reload,
 }: {
   report: ClosingReport;
   depotId: string;
   date: string;
-  onClosed: () => void;
+  /** The meter form for this day, or null when it cannot be reached from here. */
+  meterHref: string | null;
+  /** Reads the day again. What is typed stays: the form is kept while the same day reloads. */
+  reload: () => void;
 }) {
   const { t } = useT();
   const { customer } = useAuth();
@@ -93,7 +98,10 @@ function CloseForm({
     const [y, m, d] = date.split('-');
     const ok = await confirm({
       title: t('closing.form.confirmTitle', { date: `${d}/${m}/${y}` }),
-      message: t('closing.form.confirmBody', { amount: rupiah(deposited) }),
+      message: t('closing.form.confirmBody', {
+        amount: rupiah(deposited),
+        difference: difference === 0 || difference === null ? t('closing.text.even') : rupiah(difference),
+      }),
       confirmLabel: t('closing.form.submit'),
     });
     if (!ok) return;
@@ -105,11 +113,23 @@ function CloseForm({
       closing: { depositedCashIdr: deposited, stock: stockBody(counts) },
     };
     try {
+      // What is signed is the sheet the server composes at that moment, not the one on this
+      // screen. A late sale or a bon approved since it was read moves the cash to hand in, and
+      // the person would sign a difference they never saw: read the day again first, and when
+      // the figure moved show the new one instead of closing.
+      const fresh = await api.get<ClosingView>(endpoints.depots.closingReport(depotId, date), true);
+      if (fresh.report.deposit.expectedIdr !== expected) {
+        reload();
+        setError(t('closing.form.changed'));
+        return;
+      }
       await api.post(endpoints.depots.closeDay(depotId), body, true);
-      onClosed();
+      reload();
     } catch (err) {
-      // The server's refusals are Indonesian sentences written for this reader.
+      // The server's refusals are Indonesian sentences written for this reader. A refusal can
+      // mean the day moved under the form, so the figures are read again beside the sentence.
       setError(err instanceof ApiError ? err.message : t('closing.form.error'));
+      reload();
     } finally {
       setBusy(false);
     }
@@ -121,12 +141,22 @@ function CloseForm({
         <h2 id="closing-form" className="text-sm font-extrabold">
           {t('closing.form.title')}
         </h2>
+        {/* Before the fields: following it leaves this screen, and what is typed below with it. */}
+        {meterMissing && meterHref && canViewMeterReading(customer?.role) && (
+          <Link
+            href={meterHref}
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-600 underline"
+          >
+            {t('closing.form.meter')}
+          </Link>
+        )}
         <Field label={t('closing.form.cash')} htmlFor="closing-cash" hint={t('closing.form.cashHint')}>
           <Input
             id="closing-cash"
             inputMode="numeric"
             autoComplete="off"
-            maxLength={13}
+            // Nine digits: below the server's ceiling of one billion rupiah.
+            maxLength={9}
             value={cash}
             onChange={(e) => setCash(digits(e.target.value))}
           />
@@ -156,7 +186,8 @@ function CloseForm({
                 <Input
                   inputMode="numeric"
                   autoComplete="off"
-                  maxLength={7}
+                  // Six digits: below the server's ceiling of one million.
+                  maxLength={6}
                   aria-label={t(
                     field === 'counted' ? 'closing.form.stockItemCounted' : 'closing.form.stockItemReceived',
                     { item: t(`closing.stockItem.${item}`) },
@@ -180,19 +211,15 @@ function CloseForm({
           />
         </Field>
 
-        {meterMissing && canViewMeterReading(customer?.role) && (
-          <Link
-            href={`/dashboard/meter?depot=${depotId}`}
-            className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-600 underline"
-          >
-            {t('closing.form.meter')}
-          </Link>
-        )}
-
         {blocked && (
           <p id="closing-blocked" className="text-sm text-muted">
             {blocked}
           </p>
+        )}
+        {expected === null && (
+          <Button type="button" variant="secondary" onClick={reload}>
+            {t('closing.form.reload')}
+          </Button>
         )}
         <FormError message={error} />
         <Button
@@ -228,7 +255,12 @@ function Actions({ view, depotId, date }: { view: ClosingView; depotId: string; 
     try {
       const blob = await getBlob(endpoints.depots.closingReportPdf(depotId, date));
       if (kind === 'pdf') downloadBlob(fileName, blob);
-      else await navigator.share({ files: [new File([blob], fileName, { type: 'application/pdf' })] });
+      else {
+        await navigator.share({ files: [new File([blob], fileName, { type: 'application/pdf' })] });
+        // The sheet names every buyer: a copy handed to the share sheet is recorded as an export,
+        // as a saved one is by downloadBlob.
+        void import('@/lib/export-log').then((m) => m.recordBrowserExport(fileName)).catch(() => undefined);
+      }
     } catch (err) {
       // Closing the share sheet is not a failure.
       if ((err as Error).name !== 'AbortError') {
@@ -272,7 +304,9 @@ function Actions({ view, depotId, date }: { view: ClosingView; depotId: string; 
 function ClosingBody() {
   const { t } = useT();
   const { scopedId, depots } = useDepot();
-  const wibDay = useWibDay(true, useQueryParam('day'));
+  // Not rolling over: this screen edits the day it shows. A figure typed before WIB midnight and
+  // sent after it must go to the day the person was looking at, as on the meter form.
+  const wibDay = useWibDay(false, useQueryParam('day'));
   const { day } = wibDay;
   const state = useAsync<ClosingView | null>(() => {
     if (!scopedId) return Promise.resolve(null);
@@ -323,8 +357,20 @@ function ClosingBody() {
         <div key={`${scopedId}:${day}`} className="flex flex-col gap-5">
           {state.error && <FormError message={state.error} />}
           <Actions view={view} depotId={scopedId} date={day} />
+          {view.close && !view.frozen && (
+            <p className="rounded-xl bg-[color:var(--surface-soft)] px-3 py-2 text-sm" role="note">
+              {t('closing.notFrozen')}
+            </p>
+          )}
           {!view.close && (
-            <CloseForm report={view.report} depotId={scopedId} date={day} onClosed={state.reload} />
+            <CloseForm
+              report={view.report}
+              depotId={scopedId}
+              date={day}
+              // The meter form is today's only: it takes no day.
+              meterHref={wibDay.isToday ? `/dashboard/meter?depot=${scopedId}` : null}
+              reload={state.reload}
+            />
           )}
           <ClosingReportSections report={view.report} />
         </div>

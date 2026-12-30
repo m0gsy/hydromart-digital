@@ -79,6 +79,33 @@ describe('closingText: the WhatsApp summary', () => {
     expect(text).toContain('- Bon lain: Rp6.000 (Plastik kresek)');
   });
 
+  // A gallon line carries no product name, so two gallon products of one kind at one price would
+  // read as the same line twice. They are one line, as a depot writes it.
+  it('adds up gallons of one kind at one price, and keeps other goods apart', () => {
+    const base = closingReport();
+    const line = (kind: 'KASIR' | 'ANTARAN', productName: string, unitPriceIdr: number, quantity: number, isGallon = true) => ({
+      kind, productName, unitPriceIdr, quantity, amountIdr: unitPriceIdr * quantity, isGallon,
+    });
+    const text = closingText(
+      closingReport({
+        sales: {
+          ...base.sales!,
+          lines: [
+            line('KASIR', 'Galon A', 7000, 1),
+            line('KASIR', 'Galon A', 8000, 7),
+            line('KASIR', 'Galon B', 7000, 4),
+            line('ANTARAN', 'Galon B', 7000, 2),
+            line('KASIR', 'Tutup galon', 7000, 3, false),
+          ],
+        },
+      }),
+      CLOSE,
+      translate,
+    );
+    expect(text).toContain('- Kasir: 5 x Rp7.000 = Rp35.000\n- Kasir: 7 x Rp8.000 = Rp56.000\n- Antaran: 2 x Rp7.000 = Rp14.000\n- Kasir Tutup galon: 3 x Rp7.000 = Rp21.000');
+    expect(text.match(/- Kasir: /g)).toHaveLength(2);
+  });
+
   it('says an open day is not closed, and that the cash is not entered rather than unreadable', () => {
     const text = closingText(openReport(), null, translate);
     expect(text).toContain('27/12/2026 (BELUM DITUTUP)');

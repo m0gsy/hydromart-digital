@@ -2,7 +2,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { get, post, getBlob, downloadBlob, openExternal, confirm, role, depot } = vi.hoisted(() => ({
+const { get, post, getBlob, downloadBlob, openExternal, confirm, recordBrowserExport, role, depot } = vi.hoisted(() => ({
+  recordBrowserExport: vi.fn(),
   get: vi.fn(),
   post: vi.fn(),
   getBlob: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('@/lib/csv', async () => {
   const actual = await vi.importActual<typeof import('@/lib/csv')>('@/lib/csv');
   return { ...actual, downloadBlob };
 });
+vi.mock('@/lib/export-log', () => ({ recordBrowserExport }));
 vi.mock('@/lib/platform', async () => {
   const actual = await vi.importActual<typeof import('@/lib/platform')>('@/lib/platform');
   return { ...actual, openExternal };
@@ -68,7 +70,7 @@ const submit = () => screen.getByRole('button', { name: 'Tutup hari' }) as HTMLB
 const section = (name: string) => screen.getByRole('region', { name });
 
 beforeEach(() => {
-  for (const fn of [get, post, getBlob, downloadBlob, openExternal, confirm]) fn.mockReset();
+  for (const fn of [get, post, getBlob, downloadBlob, openExternal, confirm, recordBrowserExport]) fn.mockReset();
   confirm.mockResolvedValue(true);
   post.mockResolvedValue({});
   role.current = 'KEPALA_DEPOT';
@@ -161,6 +163,49 @@ describe('the closing screen', () => {
     expect(screen.queryByRole('form')).toBeNull();
   });
 
+  /*
+   * What is signed is the sheet the server composes when the close arrives, not the one on the
+   * screen. A late sale or a bon approved in between moves the cash to hand in: the person must
+   * see the new figure before signing, never after.
+   */
+  it('reads the day again before closing, and shows the new figure instead of closing when it moved', async () => {
+    await open();
+    type('Uang yang disetor', '431000');
+    expect(within(screen.getByRole('form')).getByText('Harus disetor').nextElementSibling?.textContent).toBe('Rp431.000');
+    const moved = openReport();
+    serve({ ...moved, deposit: { ...moved.deposit, cashInIdr: 475_000, outIdr: 74_000, expectedIdr: 401_000 } });
+    fireEvent.click(submit());
+
+    expect(await screen.findByText(/Tunai yang harus disetor berubah sejak layar ini dibuka/)).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(within(screen.getByRole('form')).getByText('Harus disetor').nextElementSibling?.textContent).toBe('Rp401.000'),
+    );
+    // What was typed stays, and now shows a difference that needs a reason.
+    expect((screen.getByLabelText('Uang yang disetor') as HTMLInputElement).value).toBe('431000');
+    expect(within(screen.getByRole('form')).getByText('Selisih').nextElementSibling?.textContent).toBe('Rp30.000');
+    expect(submit().disabled).toBe(true);
+  });
+
+  it('reads the day again after a refusal, so the figures beside the sentence are current', async () => {
+    post.mockRejectedValue(new ApiError(400, 'Uang yang disetor berbeda dari yang harus disetor. Isi catatan alasannya dulu.'));
+    await open();
+    type('Uang yang disetor', '431000');
+    const before = get.mock.calls.length;
+    fireEvent.click(submit());
+    expect(await screen.findByText(/Isi catatan alasannya dulu/)).toBeTruthy();
+    // once before the post, once after the refusal
+    await waitFor(() => expect(get.mock.calls.length).toBe(before + 2));
+  });
+
+  it('reads a pasted amount the Indonesian way: dots are thousands, a comma starts the cents', async () => {
+    await open();
+    type('Uang yang disetor', '431.000,00');
+    expect((screen.getByLabelText('Uang yang disetor') as HTMLInputElement).value).toBe('431000');
+    type('Uang yang disetor', 'Rp 322.000');
+    expect((screen.getByLabelText('Uang yang disetor') as HTMLInputElement).value).toBe('322000');
+  });
+
   it('closes nothing when the confirmation is refused', async () => {
     confirm.mockResolvedValue(false);
     await open();
@@ -247,11 +292,29 @@ describe('the closing screen', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Bagikan PDF' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share.mock.calls[0]![0].files[0].name).toBe(`closing-${todayWib()}.pdf`);
+    // The sheet names every buyer: a shared copy is logged as an export, like a saved one.
+    await waitFor(() => expect(recordBrowserExport).toHaveBeenCalledWith(`closing-${todayWib()}.pdf`));
 
     share.mockRejectedValueOnce(new Error('NotAllowed'));
     fireEvent.click(await screen.findByRole('button', { name: 'Bagikan PDF' }));
     expect(await screen.findByText(/PDF tidak bisa dibagikan/)).toBeTruthy();
     delete (navigator as { canShare?: unknown }).canShare;
+  });
+
+  // Closed by an app build from before the report: nothing was frozen, so what is drawn is the
+  // day as the data stands now, and the screen says so.
+  it('says when a closed day has no stored sheet, and not when it has one', async () => {
+    const close = { closedAt: '2026-12-27T14:14:00.000Z', closedByName: 'Kepala Contoh' };
+    get.mockResolvedValue({ frozen: false, close, report: { ...closingReport(), date: todayWib() } });
+    const first = render(<ClosingPage />);
+    expect(await screen.findByText(/ditutup tanpa lembar closing tersimpan/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Tutup hari' })).toBeNull();
+    first.unmount();
+
+    serve(closingReport(), close);
+    render(<ClosingPage />);
+    await screen.findByText('Ditutup 21:14 oleh Kepala Contoh');
+    expect(screen.queryByText(/ditutup tanpa lembar closing tersimpan/)).toBeNull();
   });
 
   it('a closed day has no form and says who closed it', async () => {
