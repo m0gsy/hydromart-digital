@@ -123,7 +123,15 @@ export function closingText(report: ClosingReport, close: ClosingView['close'], 
   const o = report.moneyOut;
   const moneyOut = [
     `${t('closing.section.moneyOut')}: ${rp(o ? o.totalIdr : null)}`,
-    ...(o?.items ?? []).map((it) => `- ${t(`closing.outKind.${it.kind}`)} ${it.label}: ${rupiah(it.amountIdr)}`),
+    ...(o?.items ?? []).map((it) => {
+      const kind = t(`closing.outKind.${it.kind}`);
+      const label = it.label.trim();
+      // A kasbon is somebody's own advance: a group is told the amount, not whose it is (the
+      // screen and the PDF, which only the depot's managers open, name them). A label that only
+      // repeats the kind adds nothing.
+      const said = it.kind === 'KASBON' || label === '' || label.toLowerCase() === kind.toLowerCase();
+      return `- ${kind}: ${rupiah(it.amountIdr)}${said ? '' : ` (${label})`}`;
+    }),
   ];
 
   const { expectedIdr, depositedIdr, differenceIdr } = report.deposit;

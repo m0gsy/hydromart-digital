@@ -31,8 +31,8 @@ describe('closingText: the WhatsApp summary', () => {
         '- Transfer: Rp0',
         '',
         'Uang keluar: Rp44.000',
-        '- Bensin Bensin motor: Rp12.000',
-        '- Ongkir kurir Kurir Contoh: Rp32.000',
+        '- Bensin: Rp12.000 (Bensin motor)',
+        '- Ongkir kurir: Rp32.000 (Kurir Contoh)',
         '',
         'Harus disetor: Rp431.000',
         'Disetor: Rp322.000',
@@ -50,6 +50,33 @@ describe('closingText: the WhatsApp summary', () => {
     );
     expect(text.length).toBeLessThan(1800);
     expect(text).not.toContain('Pembeli');
+  });
+
+  // The text goes to a WhatsApp group. A kasbon is somebody's own advance: the amount is said, not
+  // whose it is. A bon whose description only repeats its kind is not said twice.
+  it('names no employee on a kasbon line, and does not repeat a bon that is described by its kind', () => {
+    const base = closingReport();
+    const out = (kind: 'FUEL' | 'KASBON' | 'OTHER', id: string, label: string, amountIdr: number) => ({
+      kind, id, label, amountIdr, at: '2026-12-27T05:00:00.000Z', requestedBy: null, approvedBy: null, notas: null, gallons: null,
+    });
+    const text = closingText(
+      closingReport({
+        moneyOut: {
+          ...base.moneyOut!,
+          items: [
+            out('KASBON', 'k1', 'Karyawan Contoh', 50_000),
+            out('FUEL', 'f2', ' bensin ', 12_000),
+            out('OTHER', 'o1', 'Plastik kresek', 6_000),
+          ],
+        },
+      }),
+      CLOSE,
+      translate,
+    );
+    expect(text).toContain('- Kasbon: Rp50.000\n');
+    expect(text).not.toContain('Karyawan Contoh');
+    expect(text).toContain('- Bensin: Rp12.000\n');
+    expect(text).toContain('- Bon lain: Rp6.000 (Plastik kresek)');
   });
 
   it('says an open day is not closed, and that the cash is not entered rather than unreadable', () => {
