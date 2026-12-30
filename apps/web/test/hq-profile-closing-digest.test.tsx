@@ -51,7 +51,7 @@ describe('the closing digest switch on /hq/profile', () => {
 
     fireEvent.click(push);
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
-    expect(put.mock.calls[0][1]).toEqual({
+    expect(put.mock.calls[0]?.[1]).toEqual({
       events: [EVENTS[0], { id: 'closingDigest', push: true, email: false, wa: false }],
     });
   });
@@ -64,7 +64,7 @@ describe('the closing digest switch on /hq/profile', () => {
     fireEvent.click(other);
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
     // The hidden row travels with the save: hiding a switch never drops what was stored for it.
-    expect(put.mock.calls[0][1]).toEqual({
+    expect(put.mock.calls[0]?.[1]).toEqual({
       events: [{ id: 'criticalSla', push: true, email: false, wa: false }, EVENTS[1]],
     });
   });
