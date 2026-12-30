@@ -28,6 +28,7 @@ describe('decisions that reach everybody who may make them', () => {
         NotificationEvent.LEAVE_SUBMITTED,
         NotificationEvent.LEAVE_WAITING_HR,
         NotificationEvent.LOAN_REQUEST_SUBMITTED,
+        NotificationEvent.REFUND_REQUESTED,
       ].sort(),
     );
     for (const event of UNADDRESSED_DECISION_EVENTS) {

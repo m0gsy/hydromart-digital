@@ -634,6 +634,20 @@ describe('PaymentService', () => {
       });
     });
 
+    // A franchise owner decides the refunds of their own depots, so the alert has to say which depot.
+    it("names the order's depot in the alert when the payment has none", async () => {
+      const told: unknown[] = [];
+      const alerted = new PaymentService(repo, gateway, orders, buildTestConfig(), undefined, undefined, {
+        requested: jest.fn(async (a: unknown) => void told.push(a)),
+      });
+      const payment = await initiate(PaymentMethod.VA, 250000);
+      await service.confirm(payment.id, 'staff');
+      orders.orderDepots.set(payment.orderId, 'dep-9');
+      await alerted.refund(payment.id, 'mgr', 'part', undefined, 120000);
+      await new Promise((r) => setImmediate(r));
+      expect(told).toEqual([{ paymentId: payment.id, depotId: 'dep-9', amount: 120000 }]);
+    });
+
     it('queues a partial refund above the threshold and settles exactly that amount on approval', async () => {
       const payment = await initiate(PaymentMethod.VA, 250000);
       await service.confirm(payment.id, 'staff');
