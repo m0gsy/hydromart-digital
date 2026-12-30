@@ -506,17 +506,28 @@ export class LoanRequestService {
     }));
   }
 
-  /** The closing report's "still waiting": one depot's PENDING kasbon requests, oldest first. */
-  async pendingFor(
-    depotId: string,
-  ): Promise<{ id: string; employeeName: string | null; amountIdr: number; createdAt: string }[]> {
-    const rows = await this.repo.listPendingFor(depotId);
-    return rows.map((r) => ({
-      id: r.id,
-      employeeName: r.employeeName,
-      amountIdr: Math.round(r.amount),
-      createdAt: r.createdAt.toISOString(),
-    }));
+  /** The most open requests the closing report lists for one depot; past it the answer says it was cut. */
+  static readonly PENDING_CAP = 200;
+
+  /**
+   * The closing report's "still waiting": one depot's PENDING kasbon requests, oldest first.
+   * `truncated` says more are waiting than listed, so a cut list is never read as the whole of it.
+   */
+  async pendingFor(depotId: string): Promise<{
+    items: { id: string; employeeName: string | null; amountIdr: number; createdAt: string }[];
+    truncated: boolean;
+  }> {
+    const cap = LoanRequestService.PENDING_CAP;
+    const rows = await this.repo.listPendingFor(depotId, cap + 1);
+    return {
+      items: rows.slice(0, cap).map((r) => ({
+        id: r.id,
+        employeeName: r.employeeName,
+        amountIdr: Math.round(r.amount),
+        createdAt: r.createdAt.toISOString(),
+      })),
+      truncated: rows.length > cap,
+    };
   }
 
   async reopenOrphaned(now: Date = new Date()): Promise<{ reopened: number }> {

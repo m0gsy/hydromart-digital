@@ -272,10 +272,11 @@ row reads "Belum dibayar".
 
 - `expenses/internal/approved` items gain `courierId` and `reviewedBy`;
   `loan-requests/internal/approved` items gain `decidedBy`. Additive.
-- `GET expenses/internal/pending?depotId` → `{ items: { id, category, amountIdr, description, courierId, createdAt }[] }`.
-- `GET loan-requests/internal/pending?depotId` → `{ items: { id, employeeName, amountIdr, createdAt }[] }`.
+- `GET expenses/internal/pending?depotId` → `{ items: { id, category, amountIdr, description, courierId, createdAt }[], truncated }`.
+- `GET loan-requests/internal/pending?depotId` → `{ items: { id, employeeName, amountIdr, createdAt }[], truncated }`.
 
-Both pending reads are plain per-depot reads of `PENDING` rows, oldest first, at most 200.
+Both pending reads are plain per-depot reads of `PENDING` rows, oldest first, at most 200;
+`truncated` says more are waiting than listed, and the report then says "more than 200".
 
 ### customer-service
 
@@ -285,7 +286,8 @@ most 2,000), answers `{ customerIds: string[] }`: those with an active reseller 
 ### delivery-service
 
 `GET settlements/internal/by-courier?depotId&from&to` (internal key): the settlements behind
-`internal/deposited`, keyed on `verifiedAt` like it, grouped by courier:
+`internal/deposited`, keyed on `verifiedAt` like it, grouped by courier, the sums and the
+shortfalls read in one snapshot:
 
 ```ts
 { items: { driverId: string; expectedIdr: number; depositedIdr: number; shortfallIdr: number; settlements: number }[] }

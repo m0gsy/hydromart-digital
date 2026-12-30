@@ -3284,14 +3284,14 @@ describe('LoanRequestPrismaRepository', () => {
       { id: 'lr2', amount: 50000, createdAt, employee: null },
     ]);
     const repo = new LoanRequestPrismaRepository(asService(p));
-    await expect(repo.listPendingFor('d1')).resolves.toEqual([
+    await expect(repo.listPendingFor('d1', 201)).resolves.toEqual([
       { id: 'lr1', employeeName: 'Budi', amount: 100000, createdAt },
       { id: 'lr2', employeeName: null, amount: 50000, createdAt },
     ]);
     expect(m(p, 'loanRequest').findMany).toHaveBeenLastCalledWith({
       where: { depotId: 'd1', status: 'PENDING' },
       orderBy: { createdAt: 'asc' },
-      take: 200,
+      take: 201,
       select: { id: true, amount: true, createdAt: true, employee: { select: { fullName: true } } },
     });
   });

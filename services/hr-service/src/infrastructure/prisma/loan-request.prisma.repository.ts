@@ -139,13 +139,13 @@ export class LoanRequestPrismaRepository implements LoanRequestRepository {
     }));
   }
 
-  async listPendingFor(depotId: string): Promise<PendingLoanRequestRow[]> {
+  async listPendingFor(depotId: string, limit: number): Promise<PendingLoanRequestRow[]> {
     const rows = await this.prisma.loanRequest.findMany({
       where: { depotId, status: 'PENDING' },
       orderBy: { createdAt: 'asc' },
-      // ponytail: no paging. One open request per person, so a depot has a handful; the cap
-      // only keeps a mistake from reading the table.
-      take: 200,
+      // ponytail: no paging. One open request per person, so a depot has a handful; the caller's
+      // bound only keeps a mistake from reading the table, and the caller says when it was hit.
+      take: limit,
       select: { id: true, amount: true, createdAt: true, employee: { select: { fullName: true } } },
     });
     return rows.map((r) => ({

@@ -46,15 +46,16 @@ export class LoanRequestInternalController {
    * The closing report's "still waiting": the kasbon requests one depot has not decided yet.
    * Internal key, for the same reason as the read above.
    */
-  @ApiOkResponse({ description: '{ items: [{ id, employeeName, amountIdr, createdAt }] }' })
+  @ApiOkResponse({
+    description:
+      '{ items: [{ id, employeeName, amountIdr, createdAt }], truncated }; truncated = more than 200 are waiting.',
+  })
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
   @Get('internal/pending')
   @ApiOperation({ summary: "One depot's kasbon requests still waiting, oldest first (internal service auth)" })
-  async pending(@Query() q: PendingLoanRequestsQueryDto): Promise<{
-    items: Awaited<ReturnType<LoanRequestService['pendingFor']>>;
-  }> {
-    return { items: await this.requests.pendingFor(q.depotId) };
+  pending(@Query() q: PendingLoanRequestsQueryDto): ReturnType<LoanRequestService['pendingFor']> {
+    return this.requests.pendingFor(q.depotId);
   }
 }

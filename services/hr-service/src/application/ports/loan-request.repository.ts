@@ -110,8 +110,8 @@ export interface LoanRequestRepository {
    * depot handed out in cash in that window (the cash book's "Keluar").
    */
   listApprovedIn(depotId: string, from: Date, to: Date): Promise<ApprovedLoanRequestRow[]>;
-  /** One depot's PENDING requests, oldest first, at most 200. */
-  listPendingFor(depotId: string): Promise<PendingLoanRequestRow[]>;
+  /** One depot's PENDING requests, oldest first, at most `limit`. */
+  listPendingFor(depotId: string, limit: number): Promise<PendingLoanRequestRow[]>;
   /** HR-15: ids of APPROVED requests with no loan, decided before the cutoff (oldest first, bounded). */
   listOrphanedApprovals(decidedBefore: Date, limit: number): Promise<string[]>;
 }

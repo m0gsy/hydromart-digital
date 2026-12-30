@@ -401,9 +401,9 @@ describe('HolidayController / ShiftController', () => {
     const items = [
       { id: 'lr2', employeeName: 'Budi', amountIdr: 100000, createdAt: '2026-12-27T03:00:00.000Z' },
     ];
-    const requests = { pendingFor: jest.fn().mockResolvedValue(items) };
+    const requests = { pendingFor: jest.fn().mockResolvedValue({ items, truncated: false }) };
     const internal = new LoanRequestInternalController(requests as never);
-    await expect(internal.pending({ depotId: 'd1' })).resolves.toEqual({ items });
+    await expect(internal.pending({ depotId: 'd1' })).resolves.toEqual({ items, truncated: false });
     expect(requests.pendingFor).toHaveBeenCalledWith('d1');
   });
 
