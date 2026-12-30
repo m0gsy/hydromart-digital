@@ -148,7 +148,7 @@ export function DepotHoursEditor({
                   type="button"
                   onClick={() => toggleDay(d.key)}
                   aria-pressed={!!dh}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                  className={`relative ml-auto h-6 w-11 shrink-0 rounded-full transition-colors ${
                     dh ? 'bg-brand-600' : 'bg-[color:var(--surface-soft)]'
                   }`}
                 >
