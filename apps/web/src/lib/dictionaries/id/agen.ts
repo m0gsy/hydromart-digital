@@ -17,7 +17,7 @@ export const agen = {
 
   // Kenapa depot asal ditampilkan sama menonjolnya dengan harga: harga agen hanya berlaku
   // di depot itu, dan itu satu-satunya alasan paling sering harga agen tidak muncul.
-  depotNote: 'Harga agen hanya berlaku untuk pesanan dari depot ini.',
+  depotNote: 'Harga agen hanya berlaku untuk pesanan dari depot ini, dan tidak digabung dengan promo atau voucher.',
 
   changesTitle: 'Perubahan harga',
   changesBody: 'Setiap perubahan harga atau status dikirim ke Notifikasi.',

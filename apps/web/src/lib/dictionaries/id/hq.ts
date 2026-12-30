@@ -1450,7 +1450,7 @@ export const hq = {
     empty: 'Belum ada aturan promo. Buat yang pertama.',
     editorNew: 'Aturan promo baru',
     priceNote:
-      'Satu pesanan hanya kena satu promo: harga promo, gratis produk, hadiah, diskon belanja, potongan ongkir, atau voucher. Kalau beberapa cocok, yang dipakai adalah yang paling menguntungkan pelanggan. Voucher yang dipakai pelanggan menggantikan promo otomatis. Potongan harga dinamis depot dihitung sebagai promo juga.',
+      'Satu pesanan hanya kena satu promo: harga promo, gratis produk, hadiah, diskon belanja, potongan ongkir, atau voucher. Kalau beberapa cocok, yang dipakai adalah yang paling menguntungkan pelanggan. Voucher yang dipakai pelanggan menggantikan promo otomatis. Potongan harga dinamis depot dihitung sebagai promo juga. Pembeli agen selalu bayar harga agen, tanpa promo.',
     editorEdit: 'Edit aturan promo',
     save: 'Simpan',
     create: 'Buat',

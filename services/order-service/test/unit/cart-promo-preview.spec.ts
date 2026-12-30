@@ -147,15 +147,31 @@ describe('CartService promo preview', () => {
     expect(v.promo).toBeNull();
   });
 
-  it('computes the agen percentage on the POST-promo basket, like checkout', async () => {
+  it('shows an agen the agen price and no promo, like checkout', async () => {
     reseller.result = { active: true, discountPct: 10, flatGallonPriceIdr: 0, homeDepotId: depot };
+    promo.quoteResult = {
+      lines: [{ productId, appliedRuleIds: ['r1'], unitPriceAfter: 8000, freeQty: 4, lineTotal: 32000 }],
+      shippingAppliedRuleId: 'ship',
+      shippingFeeOverride: 0,
+      orderDiscountRuleId: 'r-order',
+      orderDiscountAmount: 6000,
+    };
+    const v = await view();
+    expect(v.promo).toBeNull();
+    expect(v.subtotal).toBe(40000);
+    expect(v.reseller).toMatchObject({ applies: true, discount: 4000 }); // 10% of 40.000
+  });
+
+  it('still shows the promo to an agen registered at another depot', async () => {
+    reseller.result = { active: true, discountPct: 10, flatGallonPriceIdr: 0, homeDepotId: randomUUID() };
     promo.quoteResult = {
       lines: [{ productId, appliedRuleIds: ['r1'], unitPriceAfter: 8000, freeQty: 0, lineTotal: 32000 }],
       shippingAppliedRuleId: null,
       shippingFeeOverride: null,
     };
     const v = await view();
-    expect(v.reseller?.discount).toBe(3200); // 10% of 32000, not of 40000
+    expect(v.promo).toMatchObject({ subtotal: 32000, savings: 8000 });
+    expect(v.reseller).toMatchObject({ applies: false, discount: 0 });
   });
 
   it('shows an order discount, capped at the goods', async () => {

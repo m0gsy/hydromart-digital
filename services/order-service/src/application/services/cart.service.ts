@@ -249,16 +249,15 @@ export class CartService {
     // A9 asks the DEPOT question, not the pricing-switch question: turning the switch off
     // must not hand cross-depot agen badges back, so this reads `depotId`, not the one the
     // switch may have blanked.
+    const applies = resellerApplies(reseller, depotId);
     // Same quote, same skip rules and same fail-open as checkout, so the preview cannot
     // promise a price checkout then disagrees with. Needs a depot: rules are depot-scoped.
+    // An agen pays the agen price and gets no promo, so nothing is asked for them either.
     let promo: CartPromoView | null = null;
-    // What the discounts below are computed ON. Checkout takes the reseller percentage off
-    // the POST-promo basket, so the preview must too or the two screens disagree.
-    let billed: { items: typeof priced.items; subtotal: number } = priced;
     // What the screen lists: the basket the promo is applied to. A free unit is sold at the normal
     // price, so with one the lines lose the depot's price cut here, as they do on the bill.
     let listed: { items: typeof priced.items; subtotal: number } = priced;
-    if (depotId && priced.items.length > 0) {
+    if (depotId && !applies && priced.items.length > 0) {
       const firstOrder = await this.isFirstOrder(customerId);
       const quote = await this.promoAutoApply.quote(
         depotId,
@@ -279,7 +278,6 @@ export class CartService {
         deliveryFee: quote.shippingFeeOverride == null || pickup ? 0 : await this.deliveryFeeOf(depotId),
         giftValue: offeredGifts.value,
       });
-      billed = after;
       listed = after.base;
       const touched = after.appliedLines.filter((l) => l.appliedRuleIds.length > 0 || l.freeQty > 0);
       const orderDiscount = after.quote.orderDiscountAmount ?? 0;
@@ -315,7 +313,6 @@ export class CartService {
       imageUrl: products.get(i.productId)?.imageUrl ?? null,
     }));
 
-    const applies = resellerApplies(reseller, depotId);
     const basis: PricingBasis = pricingDepotId && !lookup.unavailable ? 'DEPOT' : 'CATALOG';
     return {
       items,
@@ -335,8 +332,8 @@ export class CartService {
                 : applies
                   ? resellerDiscountFor(
                       reseller,
-                      billed.items,
-                      billed.subtotal,
+                      priced.items,
+                      priced.subtotal,
                       priced.tieredProductIds,
                       priced.tierPricedTotal,
                     )

@@ -77,6 +77,7 @@ export const walkIn = {
   payThisAmount: 'Total yang harus dibayar',
   promoStripTitle: 'Promo aktif sekarang',
   promoStripHint: 'Berlaku otomatis di kasir. Tidak perlu diinput.',
+  promoStripAgen: 'Pembeli ini agen: bayar harga agen, tanpa promo.',
   promoSpecialPrice: 'Harga {price}',
   promoPercentOff: 'Diskon {pct}%',
   promoBuyGet: 'Beli {buy} gratis {get}',

@@ -129,6 +129,7 @@ export function CounterPromoStrip({
   productName,
   appliedIds = new Set<string>(),
   basket,
+  agen = false,
 }: {
   rules: readonly PromoRule[];
   productName: (id: string) => string | undefined;
@@ -136,6 +137,8 @@ export function CounterPromoStrip({
   appliedIds?: ReadonlySet<string>;
   /** Left out while a voucher is on the sale: it replaces every promo, so none is suggested. */
   basket?: NudgeBasket;
+  /** The buyer pays the agen price, which no promo joins: say so, and suggest none. */
+  agen?: boolean;
 }) {
   const { t } = useT();
   if (rules.length === 0) return null;
@@ -143,14 +146,16 @@ export function CounterPromoStrip({
     <Card className="space-y-2 p-3" testId="counter-promo-strip">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm font-bold">{t('opsFix.walkIn.promoStripTitle')}</span>
-        <span className="text-[11.5px] text-muted">{t('opsFix.walkIn.promoStripHint')}</span>
+        <span className="text-[11.5px] text-muted">
+          {agen ? t('opsFix.walkIn.promoStripAgen') : t('opsFix.walkIn.promoStripHint')}
+        </span>
       </div>
       <ul className="space-y-1.5">
         {rules.map((r) => {
           const applied = appliedIds.has(r.id);
           const blocked = rules.some((o) => appliedIds.has(o.id) && cannotJoin(o, r));
           const nudge =
-            !applied && !blocked && basket ? counterPromoNudge(r, basket, t, productName) : null;
+            !applied && !blocked && !agen && basket ? counterPromoNudge(r, basket, t, productName) : null;
           return (
             <li key={r.id} className="text-sm">
               <span className="font-semibold">{r.name}</span>

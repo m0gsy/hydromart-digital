@@ -993,7 +993,8 @@ export class OrderService {
     // Item 5 fase 1: auto-apply promo rules (SPECIAL_PRICE/BUY_X_GET_Y), computed BEFORE
     // membership/voucher discounting — see Plan 2's Global Constraints for the stacking
     // decision. Fails open by construction (the port never throws).
-    const promoQuote = opts.withoutPromos
+    // An agen pays the agen price and gets no promo (owner decision 2026-12-30), as with a voucher.
+    const promoQuote = opts.withoutPromos || resellerApplies(resellerLookup.reseller, depot.id)
       ? NO_PROMO
       : await this.promoAutoApply.quote(
           depot.id,
@@ -1126,13 +1127,8 @@ export class OrderService {
     let membershipUnavailable = false;
     if (isReseller) {
       if (opts.voucherInput?.trim()) throw new ResellerVoucherNotAllowedError();
-      discount = money(
-        Math.min(
-          subtotal,
-          resellerDiscountFor(reseller!, items, subtotal, tieredProductIds, tierPricedTotal) +
-            promoOrderDiscount,
-        ),
-      );
+      // No promo to add: `priceBasket` gives an agen none.
+      discount = resellerDiscountFor(reseller!, items, subtotal, tieredProductIds, tierPricedTotal);
     } else {
       if (voucherCode && basket.promoApplied) throw new VoucherWithPromoError();
       // FR-032: the customer's membership tier gives an always-on discount on the
@@ -2158,6 +2154,8 @@ export class OrderService {
     tieredProductIds: Set<string>,
     tierPricedTotal: number,
     voucherLines: VoucherLine[],
+    /** Read once by the caller, by BUYER id: it also decides whether any promo applies. */
+    reseller: ResellerDiscount | null,
   ): Promise<{ discount: number; shippingDiscount: number; agen: boolean }> {
     if (customerId === ANONYMOUS_CUSTOMER_ID) {
       if (voucherCode) throw new AnonymousVoucherNotAllowedError();
@@ -2167,10 +2165,8 @@ export class OrderService {
     // paid the flat SOP price online and the list price minus their membership tier in
     // person. It then existed and still never ran: the read went out on the CASHIER's
     // bearer, and `resellerView` lists neither KEPALA_DEPOT nor STAFF_DEPOT, so it 403'd
-    // and the adapter reported "not a reseller" (A6). It reads the internal route now, and
-    // throws rather than quietly charging retail — a person is standing at the till and can
-    // be asked to retry.
-    const reseller = await this.resellerDiscount.getFor(customerId);
+    // and the adapter reported "not a reseller" (A6). The caller reads the internal route now,
+    // which throws rather than quietly charging retail.
     if (resellerApplies(reseller, depotId)) {
       if (voucherCode) throw new ResellerVoucherNotAllowedError();
       // C12: reported, not just applied. The screen shows an "Harga agen" badge, and it has
@@ -3801,7 +3797,13 @@ export class OrderService {
     // Global Constraints). `channel: 'COUNTER'` is how a Senin-Optimis-style counter-only
     // rule distinguishes itself from an app order. ONE call for both the item-level discount
     // below and the shipping-fee math (Fix I-3) — see the method doc.
-    const isNewBuyer = await this.isFirstOrder(customerId);
+    //
+    // An agen pays the agen price and gets no promo (owner decision 2026-12-30), so who is buying is
+    // settled first. Fails CLOSED: a person is standing at the till and can be asked to retry.
+    const reseller =
+      customerId === ANONYMOUS_CUSTOMER_ID ? null : await this.resellerDiscount.getFor(customerId);
+    const isAgen = resellerApplies(reseller, depotId);
+    const isNewBuyer = !isAgen && (await this.isFirstOrder(customerId));
     const firstOrderCapped = isNewBuyer && (await this.counterFirstOrderCapReached(depotId, cashierId));
     // A buyer over the cashier's daily ceiling is still served — just without the promo that
     // is only for new customers. Quote and sale both pass through here, so they cannot differ.
@@ -3809,7 +3811,7 @@ export class OrderService {
     // One promo per order: a voucher the buyer hands over replaces the automatic promos. The till
     // shows this very quote, so it needs no flag from the client the way checkout does.
     const voucherCode = voucherCodeInput?.trim().toUpperCase() || null;
-    const promoQuote = voucherCode
+    const promoQuote = voucherCode || isAgen
       ? NO_PROMO
       : await this.promoAutoApply.quote(
           depotId,
@@ -3879,6 +3881,7 @@ export class OrderService {
       tieredProductIds,
       tierPricedTotal,
       voucherLines,
+      reseller,
     );
     // The order discount is the till's too, and applies to a walk-in with no account as well.
     // W2: the shipping part rides on top of the goods ceiling, capped by the fee in counterDiscount.

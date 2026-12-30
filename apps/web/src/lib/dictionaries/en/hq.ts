@@ -1444,7 +1444,7 @@ export const hq = {
     empty: 'No promo rules yet. Create the first one.',
     editorNew: 'New promo rule',
     priceNote:
-      'One promo per order: a promo price, free units, a gift, a spend discount, a shipping discount, or a voucher. When several match, the one worth most to the customer is used. A voucher the customer uses replaces the automatic promos. A dynamic price cut at the depot counts as a promo too.',
+      'One promo per order: a promo price, free units, a gift, a spend discount, a shipping discount, or a voucher. When several match, the one worth most to the customer is used. A voucher the customer uses replaces the automatic promos. A dynamic price cut at the depot counts as a promo too. Agents always pay the agent price, with no promos.',
     editorEdit: 'Edit promo rule',
     save: 'Save',
     create: 'Create',

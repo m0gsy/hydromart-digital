@@ -391,6 +391,9 @@ describe('WaOrderService.quote', () => {
     if (q.kind !== 'QUOTE') throw new Error(q.kind);
     expect(q.total).toBeLessThan(50000);
     expect(h.reseller.byCustomerCalls).toEqual([h.customerId]);
+    // An agen gets no promo here either: a cheaper ongkir changes nothing on their bill.
+    h.promoAutoApply.quoteResult = { lines: [], shippingAppliedRuleId: 's', shippingFeeOverride: 0 };
+    expect(await h.wa.quote(newQuote(h))).toMatchObject({ kind: 'QUOTE', total: q.total });
     h.reseller.throwOnCounterRead = true;
     await expect(h.wa.quote(newQuote(h))).rejects.toBeInstanceOf(WaOrderDependencyError);
   });
