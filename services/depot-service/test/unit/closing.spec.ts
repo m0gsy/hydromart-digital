@@ -4,6 +4,7 @@ import {
   SalesMeter,
   SalesNota,
   composeClosing,
+  courierFees,
 } from '../../src/domain/closing';
 
 /*
@@ -478,6 +479,22 @@ describe('composeClosing: cash to hand in', () => {
     expect(report.moneyOut).toMatchObject({ totalIdr: 0, ongkirIdr: 0, items: [] });
     expect(report.deposit.expectedIdr).toBe(11000);
     expect(report.attention).toContainEqual({ code: 'FEE_WITHOUT_COURIER', count: 1, amountIdr: 3000 });
+  });
+
+  it('names the courier on the ongkir row the way "Per kurir" does, whichever nota carried the name', () => {
+    const fee = (id: string, driverId: string, driverName: string | null) =>
+      nota({ id, isWalkIn: false, isPickup: false, driverId, driverName, deliveryFeeIdr: 2000, subtotalIdr: 8000, totalIdr: 10000 });
+    const notas = [fee('u1', 'kurir-a', null), fee('u2', 'kurir-a', 'Kurir A'), fee('u3', 'kurir-b', null), fee('u4', 'kurir-c', null)];
+    // one name arrives on a later nota, one only from the account lookup, one from nowhere
+    expect(courierFees(notas).map((f) => [f.courierId, f.name])).toEqual([
+      ['kurir-a', 'Kurir A'],
+      ['kurir-b', null],
+      ['kurir-c', null],
+    ]);
+    const report = compose({ sales: { notas, meter: meter() }, agenIds: [], money: [], claims: [], kasbon: [], courierDeposits: [], names: { 'kurir-b': 'Kurir B' } });
+    const labels = (rows: { label?: string; name?: string }[] | undefined) => rows?.map((r) => r.label ?? r.name).sort();
+    expect(labels(report.moneyOut?.items)).toEqual(['Kurir', 'Kurir A', 'Kurir B']);
+    expect(labels(report.couriers ?? undefined)).toEqual(['Kurir', 'Kurir A', 'Kurir B']);
   });
 
   // The sale and its ongkir are counted the moment the nota exists. Whoever reads the sheet while

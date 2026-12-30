@@ -537,11 +537,15 @@ function courierRows(
     if (!courierId || m.method !== 'CASH' || m.channel !== 'delivery') continue;
     collected.set(courierId, (collected.get(courierId) ?? 0) + m.amountIdr);
   }
+  // Any nota that carries the courier's name names them, not only the first one met.
+  const named = new Map(
+    notas.flatMap((n) => (n.driverId && n.driverName ? [[n.driverId, n.driverName] as const] : [])).reverse(),
+  );
   const rows = new Map<string, CourierRow>();
-  const rowOf = (courierId: string, name: string | null): CourierRow => {
+  const rowOf = (courierId: string): CourierRow => {
     const row = rows.get(courierId) ?? {
       courierId,
-      name: name ?? names[courierId] ?? 'Kurir',
+      name: named.get(courierId) ?? names[courierId] ?? 'Kurir',
       delivered: 0,
       failed: 0,
       gallons: 0,
@@ -557,7 +561,7 @@ function courierRows(
   };
   for (const n of notas) {
     if (!n.driverId) continue;
-    const row = rowOf(n.driverId, n.driverName);
+    const row = rowOf(n.driverId);
     if (n.countsAsSale) {
       row.delivered += 1;
       row.gallons += gallonsOf(n);
@@ -569,7 +573,7 @@ function courierRows(
   // A courier who only handed in cash today (yesterday's deliveries) still has a row: the rows
   // then add up to the depot's own deposit figure.
   for (const d of deposits ?? []) {
-    const row = rowOf(d.driverId, null);
+    const row = rowOf(d.driverId);
     row.expectedIdr = d.expectedIdr;
     row.depositedIdr = d.depositedIdr;
     row.shortfallIdr = d.shortfallIdr;
@@ -593,6 +597,8 @@ export function courierFees(notas: readonly SalesNota[]): CourierFee[] {
       gallons: 0,
       amountIdr: 0,
     };
+    // The first nota may have come without the courier's name and a later one with it.
+    fee.name ??= n.driverName;
     fee.notas += 1;
     fee.gallons += gallonsOf(n);
     fee.amountIdr += n.deliveryFeeIdr;
@@ -718,7 +724,11 @@ export function composeClosing(
 
   // The cash book's own arithmetic, with ongkir asked for: `null` fees when the notas could not
   // be read, so "Keluar" goes unknown instead of reading as "no ongkir".
-  const fees = live ? courierFees(live) : null;
+  // A courier no nota names is named from the account lookup, as "Per kurir" names them: the
+  // ongkir row under "Keluar" must not say "Kurir" for somebody the row above knows.
+  const fees = live
+    ? courierFees(live).map((f) => ({ ...f, name: f.name ?? sources.names[f.courierId] ?? null }))
+    : null;
   const cashDay = composeCashDay(depotId, date, {
     collected: money ? collectedFrom(depotId, money) : null,
     claims: sources.claims,
