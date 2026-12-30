@@ -44,9 +44,9 @@ need(
 // already waiting there, and nothing starts it again (2026-12-30, twice).
 need(
   workflow,
-  /^concurrency:\n {2}group: \$\{\{ github\.event_name == 'workflow_run' && github\.event\.workflow_run\.conclusion != 'success' && format\('not-shipped-\{0\}', github\.run_id\) \|\| /m,
+  /^concurrency:\n {2}group: \$\{\{ github\.event_name == 'workflow_run' && !\(github\.event\.workflow_run\.conclusion == 'success' && github\.event\.workflow_run\.head_repository\.full_name == github\.repository\) && format\('not-shipped-\{0\}', github\.run_id\) \|\| /m,
   '.github/workflows/deploy.yml',
-  'the run of a red CI shares the deploy queue — it would cancel a green commit waiting its turn, and that commit would not ship',
+  'a run that ships nothing (red CI, or a fork) shares the deploy queue — it would cancel a green commit waiting its turn, and that commit would not ship',
 );
 need(
   script,
