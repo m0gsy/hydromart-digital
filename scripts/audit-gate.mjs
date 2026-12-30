@@ -61,19 +61,10 @@ const ALLOWLIST = {
   // own sharp is on 0.35.3.
   'GHSA-rgj7-g3m4-5g8c': 'sharp libheif CVEs — next optional image-opt, local assets only',
 
-  // postcss, all four: the ROOT postcss is 8.5.25 (patched, via the override that
-  // has been here since 2026-08-05). The vulnerable copy is next/node_modules/postcss
-  // @8.4.31 — next BUNDLES its own, so the override cannot reach it. Every one of
-  // these needs attacker-controlled CSS: a `</style>` in stringify output, or a
-  // sourceMappingURL comment. This copy processes the app's OWN stylesheets at BUILD
-  // time in CI. No user CSS is compiled, at build time or at run time.
-  'GHSA-qx2v-qp2m-jg93': 'postcss </style> XSS — next-bundled build-time copy, our own CSS only',
-  'GHSA-6g55-p6wh-862q':
-    'postcss sourceMappingURL file read — next-bundled build-time copy, our own CSS only',
-  'GHSA-fxqj-rqcc-2cmp':
-    'postcss sourceMappingURL (incomplete fix) — next-bundled build-time copy, our own CSS only',
-  'GHSA-r28c-9q8g-f849':
-    'postcss source-map path traversal — next-bundled build-time copy, our own CSS only',
+  // postcss, all four (GHSA-qx2v-qp2m-jg93, GHSA-6g55-p6wh-862q, GHSA-fxqj-rqcc-2cmp,
+  // GHSA-r28c-9q8g-f849) lived here until 2026-12-30 as "next BUNDLES its own copy, so the override
+  // cannot reach it". It is an ordinary dependency of next: `npm update next postcss` re-resolved it
+  // under the root override and next/node_modules/postcss is gone.
 
   // multer's four entries (GHSA-wc9g/qfvm/qvfw/535w) lived here until 2026-10-01 as
   // "no fix to take: @nestjs/platform-express pins multer 2.2.0". That was checked
