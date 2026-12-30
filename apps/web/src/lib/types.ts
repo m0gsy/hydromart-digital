@@ -3776,8 +3776,8 @@ export interface CashbookResponse {
   summary: { inIdr: number; outIdr: number; netIdr: number };
 }
 
-/** How the cash book groups what went out: Bensin, Kasbon, Bon lain. */
-export type CashOutKind = 'FUEL' | 'KASBON' | 'OTHER';
+/** How the cash book groups what went out: Bensin, Kasbon, Bon lain, Ongkir kurir. */
+export type CashOutKind = 'FUEL' | 'KASBON' | 'OTHER' | 'ONGKIR';
 
 /**
  * One depot's cash day (depot-service `cashbook/day`), owner decision 2026-12-30.
@@ -3805,7 +3805,14 @@ export interface CashDay {
     fuelIdr: number;
     kasbonIdr: number;
     otherIdr: number;
-    items: { kind: CashOutKind; id: string; label: string; amountIdr: number; at: string }[];
+    /**
+     * Courier ongkir, paid in cash from the till every night (owner decision 2026-12-30): the
+     * delivery fees of the day's live notas, per courier. Present when the day was asked with
+     * `fees=1`, and then already inside `totalIdr`, `netIdr` and `cashToDepositIdr`.
+     */
+    ongkirIdr?: number;
+    /** `at` is null for an ONGKIR row: it is owed for the day, not approved at a moment. */
+    items: { kind: CashOutKind; id: string; label: string; amountIdr: number; at: string | null }[];
   } | null;
   netIdr: number | null;
   cashToDepositIdr: number | null;
