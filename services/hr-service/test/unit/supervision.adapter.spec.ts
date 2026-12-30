@@ -131,6 +131,52 @@ describe('SupervisionHttpAdapter', () => {
     await expect(adapter.assistantOfDepot('d-1')).rejects.toThrow('DEPOT_SERVICE_URL');
   });
 
+  /*
+   * Owner decision 2026-12-30: at a franchise depot the kasbon is its owner's to decide. Whose
+   * the depot is comes from depot-service, and every doubt RAISES: a failed lookup read as
+   * "company depot" would hand a franchise owner's money to head office.
+   */
+  it("reads a franchise depot's owners, null for a company depot, and raises on any doubt", async () => {
+    const adapter = new SupervisionHttpAdapter(config());
+    const answer = (body: unknown) => fetchMock.mockResolvedValue(new Response(JSON.stringify(body)));
+
+    answer({
+      ownershipType: 'WARALABA',
+      ownerId: 'o-1',
+      owners: [{ ownerId: 'o-1', isPrimary: true }, { ownerId: 'o-2' }, { ownerId: 7 }, null],
+    });
+    await expect(adapter.franchiseOwnersOf('d-1')).resolves.toEqual(['o-1', 'o-2']);
+    expect(String(fetchMock.mock.calls.at(-1)![0])).toBe('http://depot:3007/api/v1/depots/internal/d-1/owner');
+    expect(fetchMock.mock.calls.at(-1)![1]).toMatchObject({ headers: { 'x-internal-key': expect.any(String) } });
+
+    // The primary owner of a depot recorded before it could have several.
+    answer({ ownershipType: 'WARALABA', ownerId: 'o-1', owners: [] });
+    await expect(adapter.franchiseOwnersOf('d-1')).resolves.toEqual(['o-1']);
+
+    // A franchise depot with no owner recorded: nobody decides, not everybody.
+    answer({ ownershipType: 'WARALABA', ownerId: null });
+    await expect(adapter.franchiseOwnersOf('d-1')).resolves.toEqual([]);
+
+    answer({ ownershipType: 'HKP', ownerId: null, owners: [] });
+    await expect(adapter.franchiseOwnersOf('d-1')).resolves.toBeNull();
+
+    for (const doubt of [{ owners: [{ ownerId: 'o-1' }] }, { ownershipType: 'KEMITRAAN' }, null]) {
+      answer(doubt);
+      await expect(adapter.franchiseOwnersOf('d-1')).rejects.toBeInstanceOf(ServiceUnavailableException);
+    }
+    fetchMock.mockResolvedValue(new Response('nope', { status: 404 }));
+    await expect(adapter.franchiseOwnersOf('d-1')).rejects.toBeInstanceOf(ServiceUnavailableException);
+    fetchMock.mockResolvedValue(new Response('not json'));
+    await expect(adapter.franchiseOwnersOf('d-1')).rejects.toBeInstanceOf(ServiceUnavailableException);
+    fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
+    await expect(adapter.franchiseOwnersOf('d-1')).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    const calls = fetchMock.mock.calls.length;
+    delete process.env.DEPOT_SERVICE_URL;
+    await expect(adapter.franchiseOwnersOf('d-1')).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+
   // undici rejects with things that are not Errors. Reading `.message` off one of those
   // throws inside the catch, which turns a fail-soft read into a 500.
   it('handles a rejection that is not an Error, in both directions', async () => {

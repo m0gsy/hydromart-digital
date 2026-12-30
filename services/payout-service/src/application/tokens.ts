@@ -8,6 +8,8 @@ export const PAYOUT_TOKENS = {
   PhotoLink: Symbol('PhotoLink'),
   // Flow 6b: a claim waiting for a reviewer, to the accounts that may decide it (via crm).
   ExpenseClaimAlert: Symbol('ExpenseClaimAlert'),
+  /** Whose a depot is: at a franchise depot its owner decides an expense claim. Fails CLOSED. */
+  DepotOwnership: Symbol('DepotOwnership'),
   ReleaseRequestRepository: Symbol('ReleaseRequestRepository'),
   BankAccountRepository: Symbol('BankAccountRepository'),
   /** HD-11: the count behind the AI web's "waiting for your decision". */
