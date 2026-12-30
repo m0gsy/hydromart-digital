@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional, Logger } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Optional, Logger } from '@nestjs/common';
 import { AuthenticatedUser, assertDepotAccess, depotScopeIds, ownerCan } from '@hydromart/platform';
 
 import {
@@ -15,6 +15,7 @@ import {
 } from '../../domain/expense-claim';
 import { PayoutConfigService } from '../../config/payout-config.service';
 import { CourierLedgerRepository } from '../ports/courier-ledger.repository';
+import { DepotOwnershipPort } from '../ports/depot-ownership.port';
 import { ExpenseClaimRecord, ExpenseClaimRepository } from '../ports/expense-claim.repository';
 import { PhotoLinkPort } from '../ports/photo-link.port';
 import { ExpenseClaimAlertPort } from '../ports/expense-claim-alert.port';
@@ -39,6 +40,9 @@ export class ExpenseClaimService {
     @Inject(PAYOUT_TOKENS.CourierLedgerRepository)
     private readonly ledger: CourierLedgerRepository,
     private readonly config: PayoutConfigService,
+    // Required, and before the optional ports on purpose: a build that forgot to provide it must
+    // fail to start, not quietly let head office decide a franchise owner's claims.
+    @Inject(PAYOUT_TOKENS.DepotOwnership) private readonly ownership: DepotOwnershipPort,
     @Optional() @Inject(PAYOUT_TOKENS.PhotoLink) private readonly photos?: PhotoLinkPort,
     // Flow 6b. Optional: without it a claim waits in the queue and nobody is woken, as before.
     @Optional() @Inject(PAYOUT_TOKENS.ExpenseClaimAlert) private readonly alert?: ExpenseClaimAlertPort,
@@ -349,8 +353,30 @@ export class ExpenseClaimService {
     // AUTHZ-A5: approving takes cash out of a depot's till. Whose depot the claim came from was
     // never asked, so any holder of `expenseApprove` could move money for any depot.
     assertDepotAccess(reviewer, claim.depotId);
+    await this.assertOwnerDecides(reviewer, claim.depotId);
     if (claim.status !== 'PENDING') throw new ExpenseClaimNotPendingError();
     return claim;
+  }
+
+  /**
+   * Owner decision 2026-12-30: at a franchise depot the claim is decided (approved OR rejected)
+   * by that depot's own franchise owner. The cash leaves the owner's till, so a manager or
+   * finance at head office does not decide it; a super admin stays as the fallback. A company
+   * depot is unchanged.
+   *
+   * The reviewer is matched against the depot's RECORDED owners, not against their role, so it
+   * holds whatever a role's reach is set to. A claim of no depot has no owner to ask, and a
+   * call with no reviewer is this service's own (a test, a job), as everywhere else here.
+   */
+  private async assertOwnerDecides(
+    reviewer: AuthenticatedUser | undefined,
+    depotId: string | null,
+  ): Promise<void> {
+    if (!reviewer || !depotId || reviewer.role === 'SUPER_ADMIN') return;
+    const owners = await this.ownership.franchiseOwnersOf(depotId);
+    if (owners && !owners.includes(reviewer.sub)) {
+      throw new ForbiddenException('Klaim di depot waralaba diputuskan oleh pemilik waralabanya.');
+    }
   }
 
   /**

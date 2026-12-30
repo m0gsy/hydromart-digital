@@ -277,6 +277,8 @@ function make(
   overrides: {
     depotId?: string | null;
     assistant?: string | null;
+    /** The depot's franchise owners; absent or null = a company depot. 'THROW' = cannot tell. */
+    owners?: readonly string[] | null | 'THROW';
     owed?: number;
     loanFails?: boolean;
   } = {},
@@ -310,6 +312,10 @@ function make(
       lookups.inflight -= 1;
       if (assistant === 'THROW') throw new ServiceUnavailableException('depot-service');
       return assistant ?? null;
+    },
+    franchiseOwnersOf: async () => {
+      if (overrides.owners === 'THROW') throw new ServiceUnavailableException('depot-service');
+      return overrides.owners ?? null;
     },
   };
   const sent: { event: string; subjectId: string | null; depotId: string | null | undefined }[] = [];
@@ -915,6 +921,120 @@ describe('LoanRequestInternalController (HR-15)', () => {
  * The decision inbox's kasbon count (flow follow-up, owner 2026-11-19): the same K1/K2 rule as
  * `decide`, so the badge never counts a request that would answer 403.
  */
+/*
+ * Owner decision 2026-12-30. A kasbon is cash out of the depot's till, and at a franchise depot
+ * that till is the franchise owner's. So there it is decided, approved OR rejected, by the depot's
+ * own owner: not by the assistant supervisor, a manager or HR. A super admin stays as the
+ * fallback, and a company depot keeps the K1/K2 rule.
+ */
+describe('LoanRequestService.decide — a franchise depot is decided by its owner', () => {
+  const OWNER = 'owner-account-1';
+  const owner: AuthenticatedUser = {
+    sub: OWNER,
+    role: 'FRANCHISE_OWNER' as never,
+    phone: '0810',
+    depotId: null,
+    depotIds: [DEPOT_A],
+  };
+  const superAdmin: AuthenticatedUser = { sub: 'sa-1', role: 'SUPER_ADMIN' as never, phone: '0811', depotId: null };
+  const hr: AuthenticatedUser = { sub: 'hr-1', role: 'HR' as never, phone: '0812', depotId: null };
+  const yes = (r: { updatedAt: Date }) => ({
+    approve: true,
+    installmentAmount: 100_000,
+    startPeriod: '2026-10',
+    seenUpdatedAt: r.updatedAt.toISOString(),
+  });
+  const no = (r: { updatedAt: Date }) => ({
+    approve: false,
+    note: 'tidak',
+    seenUpdatedAt: r.updatedAt.toISOString(),
+  });
+
+  it('lets the owner approve, even where an assistant supervisor is recorded', async () => {
+    const { svc, created } = make({ owners: [OWNER], assistant: ASV });
+    const r = await svc.submit(staff, APPLY);
+    await expect(svc.decide(owner, r.id, yes(r))).resolves.toMatchObject({
+      status: 'APPROVED',
+      decidedBy: OWNER,
+      loanId: 'loan-1',
+    });
+    expect(created).toHaveLength(1);
+  });
+
+  it('lets the owner reject', async () => {
+    const { svc } = make({ owners: ['somebody-else', OWNER], assistant: null });
+    const r = await svc.submit(staff, APPLY);
+    await expect(svc.decide(owner, r.id, no(r))).resolves.toMatchObject({ status: 'REJECTED' });
+  });
+
+  it.each([
+    ['the assistant supervisor recorded for the depot', asv],
+    ['a manager whose scope reaches the depot', managerOf(DEPOT_A)],
+    ['HR', hr],
+  ])('refuses %s to approve or to reject, and creates no loan', async (_who, user) => {
+    const { svc, repo, created } = make({ owners: [OWNER], assistant: ASV });
+    const r = await svc.submit(staff, APPLY);
+    await expect(svc.decide(user, r.id, yes(r))).rejects.toThrow(
+      'Kasbon di depot waralaba diputuskan oleh pemilik waralabanya.',
+    );
+    await expect(svc.decide(user, r.id, no(r))).rejects.toBeInstanceOf(ForbiddenException);
+    expect(repo.rows[0]!.status).toBe('PENDING');
+    expect(created).toHaveLength(0);
+  });
+
+  // Matched against the depot's recorded owners, not against the role.
+  it('refuses a franchise owner who is not an owner of this depot', async () => {
+    const { svc, repo } = make({ owners: ['somebody-else'], assistant: null });
+    const r = await svc.submit(staff, APPLY);
+    await expect(svc.decide(owner, r.id, yes(r))).rejects.toBeInstanceOf(ForbiddenException);
+    expect(repo.rows[0]!.status).toBe('PENDING');
+  });
+
+  it('a franchise depot with no owner recorded is decided by nobody but a super admin', async () => {
+    const { svc } = make({ owners: [], assistant: null });
+    const r = await svc.submit(staff, APPLY);
+    await expect(svc.decide(managerOf(DEPOT_A), r.id, yes(r))).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.decide(superAdmin, r.id, yes(r))).resolves.toMatchObject({ status: 'APPROVED' });
+  });
+
+  it('keeps a super admin as the fallback', async () => {
+    const { svc } = make({ owners: [OWNER], assistant: ASV });
+    const r = await svc.submit(staff, APPLY);
+    await expect(svc.decide(superAdmin, r.id, yes(r))).resolves.toMatchObject({
+      status: 'APPROVED',
+      decidedBy: 'sa-1',
+    });
+  });
+
+  // A lookup that failed is not "company depot": that reading would hand the decision to the
+  // assistant supervisor or head office exactly when the system cannot tell whose the depot is.
+  it('refuses everybody while depot-service cannot say whose the depot is', async () => {
+    const { svc, repo, created } = make({ owners: 'THROW', assistant: ASV });
+    const r = await svc.submit(staff, APPLY);
+    for (const user of [asv, owner, superAdmin]) {
+      await expect(svc.decide(user, r.id, yes(r))).rejects.toBeInstanceOf(ServiceUnavailableException);
+    }
+    expect(repo.rows[0]!.status).toBe('PENDING');
+    expect(created).toHaveLength(0);
+  });
+
+  it('counts a franchise depot in its owner\'s inbox, and in nobody else\'s', async () => {
+    const { svc, repo } = make({ owners: [OWNER], assistant: ASV });
+    await repo.create({ employeeId: 'emp-1', depotId: DEPOT_A, amount: 100000, reason: 'a' });
+    await repo.create({ employeeId: 'emp-2', depotId: DEPOT_A, amount: 100000, reason: 'b' });
+    await expect(svc.decidableCount(owner)).resolves.toEqual({ total: 2 });
+    // The assistant recorded for the depot does not decide there, so it is not their queue.
+    await expect(svc.decidableCount(asv)).resolves.toEqual({ total: 0 });
+    await expect(svc.decidableSummary('mgr-account-1', undefined)).resolves.toMatchObject({ count: 0 });
+  });
+
+  it('the inbox count fails closed too', async () => {
+    const { svc, repo } = make({ owners: 'THROW', assistant: ASV });
+    await repo.create({ employeeId: 'emp-1', depotId: DEPOT_A, amount: 100000, reason: 'a' });
+    await expect(svc.decidableCount(owner)).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+});
+
 describe('LoanRequestService.decidableCount', () => {
   async function seed(repo: FakeRepo) {
     await repo.create({ employeeId: 'emp-1', depotId: DEPOT_A, amount: 100000, reason: 'a' });

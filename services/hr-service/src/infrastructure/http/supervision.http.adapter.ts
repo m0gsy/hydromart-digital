@@ -72,6 +72,41 @@ export class SupervisionHttpAdapter implements SupervisionPort {
   }
 
   /**
+   * Whose a depot is: its franchise owners, or null for a company depot.
+   *
+   * The route order-service asks before crediting a franchise owner. Every doubt is a 503, never
+   * "company depot" (see the port).
+   */
+  async franchiseOwnersOf(depotId: string): Promise<readonly string[] | null> {
+    const unsure = () =>
+      new ServiceUnavailableException('Kepemilikan depot belum bisa dipastikan; coba lagi nanti.');
+    const { url, internalKey } = this.config.depotService;
+    if (!url || !internalKey) throw unsure();
+    let body: { ownerId?: unknown; owners?: unknown; ownershipType?: unknown } | null;
+    try {
+      const res = await fetch(
+        `${url.replace(/\/$/, '')}/api/v1/depots/internal/${encodeURIComponent(depotId)}/owner`,
+        { headers: { 'x-internal-key': internalKey }, signal: AbortSignal.timeout(5000) },
+      );
+      if (!res.ok) throw new Error(`depot-service responded ${res.status}`);
+      body = (await res.json()) as typeof body;
+    } catch {
+      throw unsure();
+    }
+    if (body?.ownershipType === 'HKP') return null;
+    if (body?.ownershipType !== 'WARALABA') throw unsure();
+    const owners = Array.isArray(body.owners) ? body.owners : [];
+    const ids = owners.flatMap((o) =>
+      typeof (o as { ownerId?: unknown } | null)?.ownerId === 'string'
+        ? [(o as { ownerId: string }).ownerId]
+        : [],
+    );
+    // The primary owner, for a depot recorded before it could have several.
+    if (typeof body.ownerId === 'string') ids.push(body.ownerId);
+    return [...new Set(ids)];
+  }
+
+  /**
    * Writes through the console's own route rather than a new internal one: the internal key
    * authenticates as the system principal, and that route is `hierarchyAdmin`
    * (SUPER_ADMIN), so it already accepts this caller — one writer, one set of rules,

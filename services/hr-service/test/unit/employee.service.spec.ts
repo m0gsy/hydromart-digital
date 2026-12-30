@@ -205,6 +205,9 @@ function make(notifications?: NotificationPort) {
     async assistantOfDepot() {
       return null;
     },
+    async franchiseOwnersOf() {
+      return null;
+    },
   };
   return {
     repo,

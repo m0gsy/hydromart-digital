@@ -185,6 +185,9 @@ const config = {
   receiptStorageBaseUrl: RECEIPT_BASE,
 } as unknown as PayoutConfigService;
 
+/** Every depot here is a company depot: nobody's franchise. */
+const companyDepot = { franchiseOwnersOf: async () => null };
+
 describe('ExpenseClaimService edges', () => {
   let ledger: Ledger;
   let claims: Claims;
@@ -193,7 +196,7 @@ describe('ExpenseClaimService edges', () => {
   beforeEach(() => {
     ledger = new Ledger();
     claims = new Claims();
-    service = new ExpenseClaimService(claims, ledger, config, {
+    service = new ExpenseClaimService(claims, ledger, config, companyDepot, {
       signedUrl: async () => null,
       exists: async () => true,
     });
@@ -215,7 +218,7 @@ describe('ExpenseClaimService edges', () => {
   it('tells the reviewers about a claim that waits, and only that one', async () => {
     const told: unknown[] = [];
     const alert = { submitted: jest.fn(async (a: unknown) => void told.push(a)) };
-    const svc = new ExpenseClaimService(claims, ledger, config, { signedUrl: async () => null, exists: async () => true }, alert);
+    const svc = new ExpenseClaimService(claims, ledger, config, companyDepot, { signedUrl: async () => null, exists: async () => true }, alert);
     const pending = await svc.submit('cou-1', {
       category: 'FUEL',
       amount: 90_000,
@@ -231,7 +234,7 @@ describe('ExpenseClaimService edges', () => {
     });
     expect(told).toEqual([{ claimId: pending.id, depotId: 'dep-1', amount: 90_000, category: 'FUEL' }]);
 
-    const failing = new ExpenseClaimService(claims, ledger, config, undefined, {
+    const failing = new ExpenseClaimService(claims, ledger, config, companyDepot, undefined, {
       submitted: jest.fn(async () => {
         throw new Error('crm down');
       }),
@@ -536,7 +539,7 @@ describe('CourierLedgerPrismaRepository edges', () => {
       return new ExpenseClaimService(
         repo,
         new Ledger(),
-        config,
+        config, companyDepot,
         photos && { ...photos, exists: async () => false },
       );
     };

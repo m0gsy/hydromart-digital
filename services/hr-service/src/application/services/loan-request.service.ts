@@ -276,13 +276,19 @@ export class LoanRequestService {
     // ponytail: one depot-service read per depot, all at once (about a hundred depots at most
     // today); a batch route on depot-service when the network outgrows that. Still fails
     // closed: one failed lookup rejects the whole answer.
-    const deciders = await Promise.all(groups.map((g) => this.supervision.assistantOfDepot(g.depotId)));
+    const [deciders, franchises] = await Promise.all([
+      Promise.all(groups.map((g) => this.supervision.assistantOfDepot(g.depotId))),
+      Promise.all(groups.map((g) => this.supervision.franchiseOwnersOf(g.depotId))),
+    ]);
     let count = 0;
     let oldestAt: Date | null = null;
     const mine: string[] = [];
     for (const [i, g] of groups.entries()) {
       const decider = deciders[i];
-      if (decider && decider !== actorId) continue;
+      const owners = franchises[i];
+      // A franchise depot is its owners' to decide (the same rule `decide` enforces). A super
+      // admin may still decide there as the fallback, and is not counted: it is not their queue.
+      if (owners ? !owners.includes(actorId) : decider && decider !== actorId) continue;
       count += g.count;
       mine.push(g.depotId);
       if (!oldestAt || g.oldestAt < oldestAt) oldestAt = g.oldestAt;
@@ -352,12 +358,23 @@ export class LoanRequestService {
     // Throws 503 rather than answering "nobody" when depot-service is unreachable: a failed
     // lookup is not the same answer as no assistant, and the difference here is who is
     // allowed to hand out money. This half fails CLOSED.
-    const decider = await this.supervision.assistantOfDepot(request.depotId);
-    // K2: a depot with no assistant recorded escalates to whoever's scope already reaches
-    // it — a manager holding a direct grant, since the hierarchy walk cannot derive a depot
-    // that hangs off nobody. `assertDepotAccess` above IS that check.
-    if (decider && decider !== user.sub) {
-      throw new ForbiddenException('Kasbon ini diputuskan oleh asisten supervisor depotnya.');
+    // Owner decision 2026-12-30: at a franchise depot the kasbon is decided by that depot's own
+    // owner, whoever else is recorded above it. The cash leaves the owner's till, so the
+    // assistant supervisor, a manager and HR do not decide it; a super admin stays as the
+    // fallback. Matched against the depot's RECORDED owners, not the role. Fails closed too.
+    const owners = await this.supervision.franchiseOwnersOf(request.depotId);
+    if (owners) {
+      if (String(user.role) !== 'SUPER_ADMIN' && !owners.includes(user.sub)) {
+        throw new ForbiddenException('Kasbon di depot waralaba diputuskan oleh pemilik waralabanya.');
+      }
+    } else {
+      const decider = await this.supervision.assistantOfDepot(request.depotId);
+      // K2: a depot with no assistant recorded escalates to whoever's scope already reaches
+      // it — a manager holding a direct grant, since the hierarchy walk cannot derive a depot
+      // that hangs off nobody. `assertDepotAccess` above IS that check.
+      if (decider && decider !== user.sub) {
+        throw new ForbiddenException('Kasbon ini diputuskan oleh asisten supervisor depotnya.');
+      }
     }
 
     // Unconditional: a decision is a record somebody read before answering, and two
