@@ -197,8 +197,8 @@ edge is added.
 
 ```text
 web /dashboard/closing
-  ├─ GET  depots/api/v1/depots/:depotId/closing?businessDate          (new)
-  ├─ GET  depots/api/v1/depots/:depotId/closing/pdf?businessDate      (new)
+  ├─ GET  depots/api/v1/depots/:depotId/daily-close/report?businessDate      (new)
+  ├─ GET  depots/api/v1/depots/:depotId/daily-close/report/pdf?businessDate  (new)
   ├─ POST depots/api/v1/depots/:depotId/daily-close                   (exists, body grows)
   └─ PUT  orders/api/v1/reports/meter/:depotId/:date                  (exists, the meter form)
 
@@ -309,9 +309,12 @@ shortfalls read in one snapshot:
 - `domain/cash-day.ts`: `CashDaySources` gains optional `courierFees`. When given, `out` gains
   `ongkirIdr` and one item of kind `ONGKIR` per courier, and both formulas subtract it. When
   not given, the result is byte-for-byte today's.
-- The existing cash-day sources port and its HTTP adapter gain the reads above.
-- `ClosingService.day(depotId, date)`: resolves the WIB window with the helpers the daily close
-  uses, reads the sources, resolves names in one batch, composes.
+- `ClosingSourcesPort` and its HTTP adapter hold the reads above, beside the cash-day port, which
+  is left as it is. Every answer is checked field by field, and one that is late, refused or
+  malformed becomes `null`, which the report prints as "tidak terbaca", never as 0.
+- `ClosingService.compose(depotId, date, inputs)`: resolves the WIB window, reads the sources
+  side by side, asks customer-service only about the buyers of the live notas, resolves names
+  in one batch, composes. `view` and `pdf` sit on top of it and assert depot access.
 - `DailyCloseService.close` takes an optional `closing` input
   `{ depositedCashIdr, stock: { item, counted?, received? }[] }` with `item` one of
   `GALON_KOSONG`, `TUTUP`, `SEGEL`, `TISU`. With it, the rules under "Flow" apply and the
@@ -319,16 +322,19 @@ shortfalls read in one snapshot:
   empty inputs. The existing snapshot columns keep their meaning.
 - `depot_daily_closes` gains three nullable columns: `expectedDepositIdr Int`,
   `depositedCashIdr Int`, `closingReport Json`.
-- `GET depots/:depotId/closing?businessDate` (`dailyClose`, depot access asserted): the frozen
-  report when the day is closed and holds one, otherwise the report composed now, with
-  `frozen: boolean` saying which.
-- `GET depots/:depotId/closing/pdf?businessDate` (same gate): the twelve sections on A4, from
-  the same `ClosingReport` the screen draws. `pdfkit` is added to depot-service at the version
-  order-service uses, typed by hand as the other two renderers are.
+- `GET depots/:depotId/daily-close/report?businessDate` (`dailyClose`, depot access asserted):
+  `{ frozen, close, report }`. The frozen report when the day is closed and holds one, otherwise
+  the report composed now; a day head office reopened is open again and is composed afresh. It
+  sits on the daily-close controller, beside the close it belongs to.
+- `GET depots/:depotId/daily-close/report/pdf?businessDate` (same gate): the twelve sections on
+  A4, from the same `ClosingReport` the screen draws. `pdfkit` is added to depot-service at the
+  version order-service uses, typed by hand as the other two renderers are. Every table cell is
+  measured and cut to its column: pdfkit wraps a text wider than its width onto a second line
+  even with `lineBreak: false`, and in a table that line lands on the row below.
 - `GET cashbook/day` takes `fees=1`. With it the cash day includes courier ongkir; without it
   the answer is unchanged, so the Buku kas screen that is live keeps working until the new one
   ships. The parameter is removed once no client calls without it.
-- `POST closing/internal/unclosed-reminder` (internal key): the 22:00 sweep. It asks
+- In PR 3b: `POST closing/internal/unclosed-reminder` (internal key): the 22:00 sweep. It asks
   order-service's existing `reports/internal/depot-sales-summary` which active depots sold
   today, leaving out the demo depot (code `DEMO-…`, as the AI read API does), drops those with
   a close for today that is not reopened, and sends `DEPOT_NOT_CLOSED` for each of the rest and
@@ -373,17 +379,20 @@ them today. That is what closing the day requires, and it is one depot only.
 
 ## Release order
 
-1. PR 1: the migration alone (three nullable columns, with its `rollback.sql`).
+1. PR 1: the migration alone (three nullable columns, with its `rollback.sql`). Merged as #1411.
 2. PR 2: the source reads in order, payment, payout, hr, customer and delivery. Nothing calls
-   them yet.
-3. PR 3: depot-service, the two crm events, the sweep line and its schedule entry.
-4. Production replay, before any screen: Jatiwaringin's 27, 28 and 29 Dec composed by the
+   them yet. Merged as #1413.
+3. PR 3: depot-service: the report composed, read, frozen at close and printed, and the cash
+   book able to count ongkir. It sends no notification.
+4. PR 3b: the notifications: the three crm events, the profile switch for the digest, the
+   depot-service notifier, the 22:00 sweep with its crontab line and schedule entry.
+5. Production replay, before any screen: Jatiwaringin's 27, 28 and 29 Dec composed by the
    deployed code inside the depot container and compared with plain SQL, to the rupiah. For
    27 Dec the report must say 70 gallons, Rp475.000, Kasir 23 × 8.000 and 3 × 7.000, Antaran
    11 × 8.000, Reseller 25 gallons for Rp150.000, Gratis/voucher 8, ongkir Rp32.000 on 8 notas,
    bensin Rp12.000, cash to hand in Rp431.000, meter 1.359 m³.
-5. PR 4: web.
-6. A new app build, because the phone app carries its own copy of the web screens.
+6. PR 4: web.
+7. A new app build, because the phone app carries its own copy of the web screens.
 
 Each merges after 21:00 WIB on the owner's approval of that PR.
 
