@@ -3565,6 +3565,41 @@ export interface CashbookResponse {
   summary: { inIdr: number; outIdr: number; netIdr: number };
 }
 
+/** How the cash book groups what went out: Bensin, Kasbon, Bon lain. */
+export type CashOutKind = 'FUEL' | 'KASBON' | 'OTHER';
+
+/**
+ * One depot's cash day (depot-service `cashbook/day`), owner decision 2026-12-30.
+ *
+ * Kas bersih = (cashIn + nonCash) - out, and the cash to hand in = cashIn - out. A figure the
+ * server could not read is null and is drawn as a dash: a 0 would name an amount to hand in.
+ */
+export interface CashDay {
+  depotId: string;
+  /** The business (WIB) day, YYYY-MM-DD. */
+  date: string;
+  /** Cash sales paid in the day: the counter and courier COD. */
+  cashIn: { totalIdr: number; counterIdr: number; deliveryIdr: number; count: number } | null;
+  /** Every other method paid in the day. `otherIdr` is e-wallet and virtual account. */
+  nonCash: {
+    totalIdr: number;
+    qrisIdr: number;
+    transferIdr: number;
+    otherIdr: number;
+    count: number;
+  } | null;
+  /** Expense claims and kasbon approved in the day, oldest first. */
+  out: {
+    totalIdr: number;
+    fuelIdr: number;
+    kasbonIdr: number;
+    otherIdr: number;
+    items: { kind: CashOutKind; id: string; label: string; amountIdr: number; at: string }[];
+  } | null;
+  netIdr: number | null;
+  cashToDepositIdr: number | null;
+}
+
 // Order disputes (15c).
 export type DisputeCategory = 'WRONG_ITEM' | 'NOT_RECEIVED' | 'OVERCHARGED' | 'QUALITY' | 'OTHER';
 export type DisputeStatus = 'OPEN' | 'RESOLVED' | 'REJECTED';

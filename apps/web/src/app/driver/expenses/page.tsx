@@ -158,7 +158,11 @@ function Expenses() {
             className="block w-full text-sm"
           />
           <p className="mt-1 text-[11px] text-[color:var(--text-muted)]">
-            {receipt ? t('hrFix.expenses.receiptPicked') : t('hrFix.expenses.receiptHint')}
+            {receipt
+              ? t('hrFix.expenses.receiptPicked')
+              : limit !== null && limit > 0
+                ? t('hrFix.expenses.receiptHint')
+                : t('hrFix.expenses.receiptHintManual')}
           </p>
         </Field>
         <FormError message={error} />
@@ -169,8 +173,10 @@ function Expenses() {
           {/* CA-4-21: "small claims" said nothing about what small means, so a courier
               could not tell why one claim cleared instantly and the next waited on a
               manager. The figure is a per-depot setting, read from the server. */}
-          {limit === null
-            ? t('hrFix.expenses.autoApproveUnknown')
+          {/* Owner decision 2026-12-30: an approved claim is paid in cash at the depot, and
+              out of the box none is approved without a person (the limit is 0). */}
+          {limit === null || limit <= 0
+            ? t('hrFix.expenses.needsApproval')
             : t('hrFix.expenses.autoApprove', { amount: formatIDR(limit) })}
         </p>
       </Card>

@@ -28,8 +28,16 @@ export function useWibDay(
    * not to a new day the reader never saw. True (the default) for read screens.
    */
   rollOver = true,
+  /**
+   * The day to open on, for a screen reached from a link that names one (`?day=`). Anything
+   * that is not a pickable day is ignored, and today's own date keeps rolling over.
+   */
+  initial?: string | null,
 ) {
-  const [picked, setPicked] = useState<string | null>(() => (rollOver ? null : todayWib()));
+  const [picked, setPicked] = useState<string | null>(() => {
+    if (initial && isPickable(initial) && initial !== todayWib()) return initial;
+    return rollOver ? null : todayWib();
+  });
   // What the field shows while a date is being typed; only a whole, sane date becomes the day.
   const [draft, setDraft] = useState<string | null>(null);
   const today = todayWib();

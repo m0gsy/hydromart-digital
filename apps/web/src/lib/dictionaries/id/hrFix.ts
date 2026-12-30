@@ -999,8 +999,10 @@ export const hrFix = {
     receipt: 'Foto struk',
     receiptHint: 'Wajib untuk persetujuan otomatis. Tanpa struk, klaim menunggu persetujuan depot.',
     autoApprove:
-      'Klaim sampai {amount} disetujui otomatis; di atasnya menunggu persetujuan manajer.',
-    autoApproveUnknown: 'Klaim kecil disetujui otomatis; sisanya menunggu persetujuan manajer.',
+      'Klaim sampai {amount} disetujui otomatis; di atasnya menunggu persetujuan manajer. Klaim yang disetujui dibayar tunai di kas depot.',
+    needsApproval:
+      'Semua klaim menunggu persetujuan. Klaim yang disetujui dibayar tunai di kas depot.',
+    receiptHintManual: 'Lampirkan struk supaya klaim lebih cepat diperiksa.',
     receiptPicked: 'Struk siap diunggah.',
     submitClaim: 'Kirim klaim',
     emptyBody2: 'Klaim pengeluaran yang kamu kirim akan muncul di sini.',
@@ -1148,7 +1150,8 @@ export const hrFix = {
     usedMessage: 'Penukaran ini ditandai sudah diambil pelanggan dan tidak bisa dikembalikan.',
     usedConfirm: 'Ya, sudah diambil',
     claimTitle: 'Setujui klaim ini?',
-    claimMessage: 'Klaim akan disetujui dan masuk ke pembayaran. Pastikan bukti sudah diperiksa.',
+    claimMessage:
+      'Klaim akan disetujui dan dibayar tunai dari kas depot, lalu tercatat sebagai Keluar di Buku kas. Pastikan bukti sudah diperiksa.',
     claimConfirm: 'Ya, setujui',
     schemeTitle: 'Terapkan skema komisi baru?',
     schemeMessage: 'Skema baru berlaku mulai tanggal yang dipilih dan memengaruhi hitungan komisi depot terkait.',

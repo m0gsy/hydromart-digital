@@ -54,11 +54,16 @@ import CashbookPage from '@/app/dashboard/cashbook/page';
 import OrdersQueuePage from '@/app/dashboard/orders/page';
 import { StaffDirectory } from '@/components/staff/staff-directory';
 
+// The entries list, not `cashbook/day` (the day's figures share the prefix).
+const LIST = '/depots/api/v1/cashbook?';
+const NO_DAY = { depotId: 'd1', date: '', cashIn: null, nonCash: null, out: null, netIdr: null, cashToDepositIdr: null };
+
 const calls = (path: string) =>
   get.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith(path)).map((u) => new URL(u, 'http://x').searchParams);
 
 beforeEach(() => {
   get.mockReset().mockImplementation(async (url: string) => {
+    if (url.startsWith('/depots/api/v1/cashbook/day')) return NO_DAY;
     if (url.startsWith('/depots/api/v1/cashbook')) return { entries: [], summary: { inIdr: 0, outIdr: 0, netIdr: 0 } };
     if (url.includes('/drivers') || url.includes('/shifts') || url.includes('liabilit')) return [];
     return { items: [], total: 0, page: 1, limit: 50 };
@@ -69,27 +74,27 @@ afterEach(() => vi.useRealTimers());
 describe('the cash book reads one WIB day', () => {
   it("opens on today's WIB window and reads another day when one is picked", async () => {
     render(<CashbookPage />);
-    await waitFor(() => expect(calls('/depots/api/v1/cashbook')).toHaveLength(1));
-    const first = calls('/depots/api/v1/cashbook')[0]!;
+    await waitFor(() => expect(calls(LIST)).toHaveLength(1));
+    const first = calls(LIST)[0]!;
     // A WIB day runs 17:00Z to 17:00Z, the end exclusive: no browser midnight, no open end.
     expect(first.get('from')).toMatch(/T17:00:00\.000Z$/);
     expect(Date.parse(first.get('to')!) - Date.parse(first.get('from')!)).toBe(24 * 3_600_000);
     expect(screen.getByText('opsFix.cashbook.today')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('opsFix.cashbook.day'), { target: { value: '2026-11-01' } });
-    await waitFor(() => expect(calls('/depots/api/v1/cashbook')).toHaveLength(2));
-    const picked = calls('/depots/api/v1/cashbook')[1]!;
+    await waitFor(() => expect(calls(LIST)).toHaveLength(2));
+    const picked = calls(LIST)[1]!;
     expect(picked.get('from')).toBe('2026-10-31T17:00:00.000Z');
     expect(picked.get('to')).toBe('2026-11-01T17:00:00.000Z');
-    // Not today any more: the chip and the "today" heading go.
+    // Not today any more: the chip goes.
     expect(screen.queryByText('opsFix.cashbook.today')).toBeNull();
-    expect(screen.getByText('opsFix.cashbook.dayTx')).toBeTruthy();
   });
 });
 
 describe('a correction on an earlier day', () => {
   it('shows today afterwards, where the server dates the reversal', async () => {
     get.mockImplementation(async (url: string) => {
+      if (url.startsWith('/depots/api/v1/cashbook/day')) return NO_DAY;
       if (url.startsWith('/depots/api/v1/cashbook'))
         return {
           entries: [
@@ -101,17 +106,17 @@ describe('a correction on an earlier day', () => {
       return { items: [], total: 0 };
     });
     render(<CashbookPage />);
-    await waitFor(() => expect(calls('/depots/api/v1/cashbook')).toHaveLength(1));
-    const today = calls('/depots/api/v1/cashbook')[0]!.get('from');
+    await waitFor(() => expect(calls(LIST)).toHaveLength(1));
+    const today = calls(LIST)[0]!.get('from');
 
     fireEvent.change(screen.getByLabelText('opsFix.cashbook.day'), { target: { value: '2026-11-01' } });
-    await waitFor(() => expect(calls('/depots/api/v1/cashbook')).toHaveLength(2));
+    await waitFor(() => expect(calls(LIST)).toHaveLength(2));
     fireEvent.click(await screen.findByRole('button', { name: 'opsFix.cashbook.correct' }));
     fireEvent.change(screen.getByLabelText('opsFix.cashbook.reason'), { target: { value: 'salah input' } });
     fireEvent.click(screen.getByRole('button', { name: 'opsFix.cashbook.correctConfirm' }));
 
-    await waitFor(() => expect(calls('/depots/api/v1/cashbook')).toHaveLength(3));
-    expect(calls('/depots/api/v1/cashbook')[2]!.get('from')).toBe(today);
+    await waitFor(() => expect(calls(LIST)).toHaveLength(3));
+    expect(calls(LIST)[2]!.get('from')).toBe(today);
   });
 });
 

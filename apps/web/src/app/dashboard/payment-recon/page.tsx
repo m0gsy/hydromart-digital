@@ -199,7 +199,12 @@ function PaymentReconBody() {
   const { customer } = useAuth();
   const canSettle = canConfirmPayment(customer?.role);
   const { scopedId, ready, depots } = useDepot();
-  const wibDay = useWibDay();
+  // The cash book links here with the day it is showing. Read once from the address itself:
+  // `useSearchParams` would need a Suspense boundary in the static (app) build for one value.
+  const wibDay = useWibDay(
+    true,
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('day'),
+  );
   const { day } = wibDay;
   const [method, setMethod] = useState<MethodFilter>('ALL');
   // Rows drawn, per day and method: another list starts again at twenty.
