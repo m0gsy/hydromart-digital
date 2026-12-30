@@ -3059,7 +3059,7 @@ export interface SecurityPolicy {
 
 // Per-admin notification prefs (23a). Event ids are canonical; labels are i18n on the web.
 export type NotificationEventId =
-  'criticalSla' | 'newFranchiseApp' | 'morningSummary' | 'aiAccessRequest' | 'salesWeekly' | 'aiAgent' | 'aiLead' | 'aiCs' | 'maintenanceDue' | 'visitFinding' | 'payoutPending' | 'systemIncident' | 'dailyDigest';
+  'criticalSla' | 'newFranchiseApp' | 'morningSummary' | 'aiAccessRequest' | 'salesWeekly' | 'aiAgent' | 'aiLead' | 'aiCs' | 'maintenanceDue' | 'visitFinding' | 'payoutPending' | 'systemIncident' | 'dailyDigest' | 'closingDigest';
 export interface NotificationChannelPref {
   id: NotificationEventId;
   push: boolean;

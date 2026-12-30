@@ -15,6 +15,7 @@ import { useTheme } from '@/lib/theme-context';
 import { useAsync } from '@/lib/use-async';
 import type { AdminNotificationPrefs, NotificationChannelPref } from '@/lib/types';
 import { roleLabel } from '@/lib/custom-role';
+import { can } from '@/lib/roles';
 
 // Design 23a — admin profile & notification prefs. The account block is REAL (the signed-in
 // user IS auth.me). Language + theme controls are real. The per-EVENT channel matrix is now
@@ -30,6 +31,10 @@ export default function HqProfilePage() {
   const [events, setEvents] = useState<NotificationChannelPref[] | null>(null);
 
   const rows = events ?? query.data?.events ?? [];
+  // The closing digest opens the day's report, which needs `dailyClose`. An account that cannot
+  // open it (Finance) is not offered a switch that would notify it of a page it cannot read. The
+  // row stays in what is saved, so hiding it never drops a stored choice.
+  const shown = rows.filter((e) => e.id !== 'closingDigest' || can('dailyClose', customer?.role));
 
   async function setChan(id: string, chan: Channel, v: boolean) {
     const next = rows.map((e) => (e.id === id ? { ...e, [chan]: v } : e));
@@ -94,7 +99,7 @@ export default function HqProfilePage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((e) => (
+                {shown.map((e) => (
                   <tr key={e.id} className="border-b border-app last:border-0">
                     <td className="py-2.5 pr-3">{t(`hq.profile.events.${e.id}`)}</td>
                     {channels.map((c) => (

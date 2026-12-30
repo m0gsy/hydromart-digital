@@ -2511,6 +2511,7 @@ export const hq = {
       payoutPending: 'Payout pending release',
       systemIncident: 'System incident (critical)',
       dailyDigest: 'Daily digest (email)',
+      closingDigest: 'Closing report, every depot',
       newOrder: 'New depot order',
       lowStock: 'Low stock (depot)',
       courierFail: 'Courier failed to deliver',

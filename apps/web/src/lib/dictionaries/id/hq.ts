@@ -2533,6 +2533,7 @@ export const hq = {
       payoutPending: 'Payout menunggu rilis',
       systemIncident: 'Insiden sistem (kritis)',
       dailyDigest: 'Ringkasan harian (email)',
+      closingDigest: 'Laporan closing semua depot',
       newOrder: 'Pesanan baru masuk (depot)',
       lowStock: 'Stok menipis (depot)',
       courierFail: 'Kurir gagal antar',
