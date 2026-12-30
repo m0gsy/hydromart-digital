@@ -86,8 +86,11 @@ Every live nota (not CANCELLED, not VOIDED) falls in exactly one kind:
 1. Reseller: the buyer is a registered agen when the day is composed.
 2. Antaran: otherwise, the nota carries a delivery fee, or it is neither a counter sale nor
    "ambil sendiri" (`!isWalkIn && !isPickup`).
-3. Ambil sendiri: otherwise, `isPickup`.
-4. Kasir: everything else, which is a counter sale taken away by the buyer.
+3. Kasir: otherwise, `isWalkIn`: a counter sale the buyer takes away. Production flags such a
+   sale `isWalkIn` AND `isPickup` (364 notas in the 30 days to 30 Dec), so this rule comes
+   before the next one; the other way round every counter sale reads as "ambil sendiri".
+4. Ambil sendiri: everything else, which is an app or WhatsApp order collected at the depot
+   (`isPickup` and not `isWalkIn`).
 
 Within a kind, lines are grouped by product and unit price, so "Air Galon 19L 23 × 8.000"
 and "Air Galon 19L 3 × 7.000" are two lines. A product is named as the nota names it.
@@ -95,16 +98,19 @@ and "Air Galon 19L 3 × 7.000" are two lines. A product is named as the nota nam
 Free and discounted gallons, for a nota that is not a reseller's:
 
 - A line at unit price 0 (a promo's free unit) counts as Gratis/voucher.
-- An order discount pays for whole gallons first: `floor(discount / dearest gallon unit price)`
-  gallons, capped at the nota's paid gallons, move from their kind to Gratis/voucher at 0. What
-  is left of the discount is "Potongan lain", in rupiah.
+- An order discount pays for whole gallons first, dearest line first: from each paid gallon
+  line, as many units as the discount still covers at that line's unit price move to
+  Gratis/voucher at 0. What is left of the discount is "Potongan lain", in rupiah.
 
 A reseller's nota keeps its gallons in Reseller, at the rupiah left after its discount, with
 the average price per gallon shown.
 
 Ongkir is the sum of the notas' delivery fees, with the number of notas and gallons behind it.
-By construction: kinds + Gratis/voucher (0) − Potongan lain + Ongkir = the day's income, and
-that equality is asserted in the code and in the tests.
+By construction: kinds + Gratis/voucher (0) − Potongan lain + Ongkir = the day's income. It
+rests on three facts production held for every nota of the 30 days to 30 Dec: a total is its
+subtotal less its discount plus its delivery fee, a subtotal is the sum of its lines, and a
+line is its unit price times its quantity. A nota that breaks one does not stop a close: the
+section carries the gap as its own line and "Perlu dilihat" names it.
 
 ### Cash to hand in
 
@@ -152,6 +158,8 @@ inventory lines for this depot are seed numbers with no opname behind them.
 - A cash difference other than 0.
 - A meter difference above the depot's tolerance.
 - A stock difference other than 0.
+- A day with sales and no payment by transfer or QRIS (a transfer rung as cash looks like this).
+- A nota whose lines do not add up to its total.
 - A figure whose source could not be read.
 
 ## Flow
@@ -383,7 +391,8 @@ Each merges after 21:00 WIB on the owner's approval of that PR.
 
 The day's 26 live notas as production holds them: time, kind, agen, courier named, ongkir,
 discount, total, lines. It carries no name, phone or id, and it is the fixture `composeClosing`
-is tested on.
+is tested on. As production flags them: "konter" with no courier is `isWalkIn` and `isPickup`,
+"konter" with a courier is `isWalkIn` only, and "app" is neither.
 
 ```text
 07:24 konter -    courier  4000      0  36000  4x8000
