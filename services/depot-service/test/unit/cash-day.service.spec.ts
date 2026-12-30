@@ -46,6 +46,22 @@ describe('CashDayService', () => {
     });
   });
 
+  // Sales rows carry the depot id as stored and are matched as text: an id typed in capitals
+  // would match none of them and answer "nothing was sold" as a number.
+  it('reads the depot by its stored (lower-case) id, however the id was typed', async () => {
+    const depot = '11111111-aaaa-4bbb-8ccc-dddddddddddd';
+    const { svc, sources, depots } = make({
+      collected: jest.fn().mockResolvedValue([
+        { depotId: depot, channel: 'counter', method: 'CASH', amountIdr: 100_000, count: 3 },
+      ]),
+    });
+    const day = await svc.day(depot.toUpperCase(), '2026-12-30');
+    expect(depots.exists).toHaveBeenCalledWith(depot);
+    expect(sources.collected).toHaveBeenCalledWith(depot, expect.any(Date), expect.any(Date));
+    expect(day.depotId).toBe(depot);
+    expect(day.cashIn?.totalIdr).toBe(100_000);
+  });
+
   it('a source that fails leaves its figure unknown and the rest readable', async () => {
     const { svc } = make({ approvedKasbon: jest.fn().mockResolvedValue(null) });
     const day = await svc.day(DEPOT, '2026-12-30');

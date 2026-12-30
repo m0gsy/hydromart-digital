@@ -23,7 +23,12 @@ export class CashDayService {
     private readonly config: DepotConfigService,
   ) {}
 
-  async day(depotId: string, date: string): Promise<CashDay> {
+  async day(requestedDepotId: string, date: string): Promise<CashDay> {
+    // A uuid is accepted in either case, and the database matches it in either case. But
+    // payment-service's rows carry the id as stored (lower case) and are matched to the depot as
+    // text, so an id typed in capitals would find the depot, match none of its sales, and answer
+    // "nothing was sold" as a figure.
+    const depotId = requestedDepotId.toLowerCase();
     if (!(await this.depots.exists(depotId))) {
       throw new DepotNotFoundError();
     }

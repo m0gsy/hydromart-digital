@@ -193,7 +193,8 @@ when the name is null. `PARKING_TOLL`, `VEHICLE_REPAIR` and `OTHER` are kind `OT
 - [ ] Independent review of the diff (code-review skill); fix every finding on a money path.
 - [ ] Push, open PR 1, wait for CI green, ask the owner to approve the merge.
 - [ ] After the deploy, on the box, from inside the depot container (the key never printed): call the three internal reads for every depot with sales for each of the last 7 WIB days, and compare with plain SQL on `payments`, `expense_claims`, `loan_requests`. Every figure equal to the rupiah.
-- [ ] Check production settings for a stored `expenseAutoApproveMaxIdr` row (GLOBAL or DEPOT) above 0; report any to the owner in a popup.
+- [x] Production holds no stored `expenseAutoApproveMaxIdr` row (checked 2026-12-30, `service_settings` is empty), so the new default of 0 is what applies.
+- [ ] Rollback note for the PR: a claim approved by the new code is `APPROVED` with no ledger entry, which is what the old sweep credited. Do not revert the payout or scheduler part while such claims exist; PR 3 follows the same night.
 
 ## PR 2 — web (branch `feat/cashbook-linked-day-web`, from `main` once PR 1 is live)
 
@@ -217,21 +218,22 @@ when the name is null. `PARKING_TOLL`, `VEHICLE_REPAIR` and `OTHER` are kind `OT
 
 ```sql
 -- Owner decision 2026-12-30: claims approved under the old rule were paid in cash at the
--- depot, so the credit each one put on the courier's balance is reversed. Idempotent on
+-- depot, so the credit each one put on the courier's balance is reversed. Matched on the
+-- credit's own "sourceRef" ('expense:<claim id>'), not on expense_claims."ledgerEntryId":
+-- a credit that landed but was never linked to its claim is still a credit. Idempotent on
 -- the unique "sourceRef". No schema change.
 INSERT INTO "courier_ledger_entries"
   ("id", "courierId", "depotId", "type", "amount", "description", "sourceRef", "occurredAt", "createdAt")
 SELECT gen_random_uuid(), l."courierId", l."depotId", 'ADJUSTMENT'::"CourierLedgerEntryType", -l."amount",
-       'Koreksi: klaim sudah dibayar tunai di depot', 'expense-cash:' || c."id",
+       'Koreksi: klaim sudah dibayar tunai di depot', 'expense-cash:' || substr(l."sourceRef", 9),
        (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
-FROM "expense_claims" c
-JOIN "courier_ledger_entries" l ON l."id" = c."ledgerEntryId"
-WHERE c."status" = 'APPROVED' AND l."amount" > 0
+FROM "courier_ledger_entries" l
+WHERE l."sourceRef" LIKE 'expense:%' AND l."amount" > 0
 ON CONFLICT ("sourceRef") DO NOTHING;
 ```
 
 - [ ] `rollback.sql`: `DELETE FROM "courier_ledger_entries" WHERE "sourceRef" LIKE 'expense-cash:%';`
-- [ ] Run both against a local Postgres seeded with two credited claims, one rejected claim and one uncredited approved claim: two reversals, a second run adds none, the rollback removes exactly two.
+- [ ] Run both against a local Postgres seeded with two credited claims (one of them never linked to its claim), one rejected claim, one uncredited approved claim and one unrelated `earning:` entry: two reversals, a second run adds none, the rollback removes exactly two.
 - [ ] `bash scripts/check-rollbacks.sh`, `node scripts/check-destructive-migrations.mjs` → pass.
 - [ ] PR 3, CI, owner approval, merge. After the deploy: on production, `SUM(amount)` over `sourceRef LIKE 'expense:%' OR sourceRef LIKE 'expense-cash:%'` is 0, and no `expense:` entry lacks its `expense-cash:` twin.
 
