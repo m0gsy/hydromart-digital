@@ -92,6 +92,7 @@ export const SWEEP_SCHEDULE: ScheduledSweep[] = [
     label: 'Pengingat galon telat',
   },
   { job: 'visits/internal/overdue-sweep', everyMinutes: 1440, label: 'Pengingat tindak lanjut kunjungan' },
+  { job: 'closing/internal/unclosed-reminder', everyMinutes: 1440, label: 'Pengingat tutup buku' },
   {
     job: 'subscriptions/internal/rehome',
     everyMinutes: 15,

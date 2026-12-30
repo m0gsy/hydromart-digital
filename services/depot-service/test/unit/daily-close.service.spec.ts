@@ -138,6 +138,7 @@ function fakeClosing() {
       version: 1,
       depotId,
       date,
+      summary: { gallonsSold: 70, revenueIdr: 475_000 },
       meter: state.meter === 'none' ? null : { closingM3: state.meter === 'closed' ? 1356.092 : null },
       deposit: {
         expectedIdr: state.expectedIdr,
@@ -634,5 +635,73 @@ describe('DailyCloseService.close and the closing report', () => {
       service.close(kepalaDepot(depotId), depotId, DAY, 'catatan alasan', [] as never),
     ).rejects.toThrow('Uang yang disetor belum diisi');
     expect(closes.rows).toHaveLength(0);
+  });
+});
+
+// The notice is news about a close that is already written: nothing about it may fail or slow one.
+describe('DailyCloseService.close and its notice', () => {
+  async function withNotifier(closed: (...args: unknown[]) => unknown) {
+    const made = make();
+    const depotId = await seedDepot(made.depots);
+    const notifier = { closed: jest.fn(closed), notClosed: jest.fn() };
+    const service = new DailyCloseService(
+      made.closes,
+      made.cashbook,
+      made.shifts as never,
+      made.depots as never,
+      { depositedInWindow: async () => ({ depositedIdr: 0, expectedIdr: 0, settlements: 0 }) } as never,
+      made.monthlySeal as never,
+      { businessTimeZone: 'Asia/Jakarta' } as never,
+      made.closing as never,
+      notifier as never,
+    );
+    const close = () =>
+      service.close(kepalaDepot(depotId), depotId, DAY, 'Kasbon belum diajukan', {
+        depositedCashIdr: 322_000,
+        stock: [],
+      });
+    return { ...made, depotId, notifier, close };
+  }
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('tells of the close with the figures of the report it froze', async () => {
+    const { close, notifier, depotId } = await withNotifier(async () => true);
+    const record = await close();
+    await settled();
+    expect(notifier.closed).toHaveBeenCalledWith({
+      depotId,
+      depotName: 'Depot Satu',
+      date: DAY,
+      closedAt: record.closedAt.toISOString(),
+      gallons: 70,
+      revenueIdr: 475_000,
+      expectedIdr: 431_000,
+      depositedIdr: 322_000,
+    });
+  });
+
+  it.each([
+    ['rejects', async () => Promise.reject(new Error('crm down'))],
+    [
+      'throws',
+      () => {
+        throw new Error('crm down');
+      },
+    ],
+    ['never answers', () => new Promise(() => undefined)],
+  ])('keeps the close when the notifier %s', async (_how, closed) => {
+    const { close, closes, notifier, depotId } = await withNotifier(closed);
+    await expect(close()).resolves.toMatchObject({ depotId });
+    await settled();
+    expect(notifier.closed).toHaveBeenCalledTimes(1);
+    expect(closes.rows).toHaveLength(1);
+  });
+
+  it('tells nobody of a close that was refused', async () => {
+    const { close, closing, notifier } = await withNotifier(async () => true);
+    closing.state.expectedIdr = null;
+    await expect(close()).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await settled();
+    expect(notifier.closed).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,8 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 
@@ -20,6 +22,7 @@ import { ClosingReport, StockItem } from '../../domain/closing';
 import { DepotNotFoundError } from '../../domain/errors';
 import { CashbookRepository } from '../ports/cashbook.repository';
 import { CashierShiftRepository } from '../ports/cashier-shift.repository';
+import { ClosingNotifierPort } from '../ports/closing-notifier.port';
 import { COURIER_COD_PORT, CourierCodPort } from '../ports/courier-cod.port';
 import {
   DAILY_CLOSE_REPOSITORY,
@@ -73,6 +76,8 @@ export interface DailyCloseView {
  */
 @Injectable()
 export class DailyCloseService {
+  private readonly logger = new Logger(DailyCloseService.name);
+
   constructor(
     @Inject(DAILY_CLOSE_REPOSITORY) private readonly closes: DailyCloseRepository,
     @Inject(DEPOT_TOKENS.CashbookRepository) private readonly cashbook: CashbookRepository,
@@ -82,6 +87,9 @@ export class DailyCloseService {
     @Inject(MONTHLY_CLOSE_REPOSITORY) private readonly monthlyCloses: MonthlyCloseRepository,
     private readonly config: DepotConfigService,
     private readonly closing: ClosingService,
+    @Optional()
+    @Inject(DEPOT_TOKENS.ClosingNotifier)
+    private readonly notifier?: ClosingNotifierPort,
   ) {}
 
   /** Refuses when `businessDate` falls inside a month this depot has already sealed. */
@@ -149,7 +157,8 @@ export class DailyCloseService {
     inputs: CloseInputs | null = null,
   ): Promise<DailyCloseRecord> {
     assertDepotAccess(user, depotId);
-    if (!(await this.depots.findById(depotId, false))) {
+    const depot = await this.depots.findById(depotId, false);
+    if (!depot) {
       throw new DepotNotFoundError();
     }
     const existing = await this.closes.find(depotId, businessDate);
@@ -193,7 +202,7 @@ export class DailyCloseService {
     const sum = (predicate: (e: (typeof entries)[number]) => boolean) =>
       entries.filter(predicate).reduce((total, e) => total + e.amountIdr, 0);
 
-    return this.closes.close({
+    const record = await this.closes.close({
       depotId,
       businessDate,
       closedBy: user.sub,
@@ -215,6 +224,29 @@ export class DailyCloseService {
         report,
       },
     });
+    this.announce(depot, record, report);
+    return record;
+  }
+
+  /**
+   * Tells crm the day is closed. Deliberately not awaited: the close is written, and a slow or
+   * broken notice must neither delay nor fail it.
+   */
+  private announce(depot: { id: string; name: string }, record: DailyCloseRecord, report: ClosingReport): void {
+    void Promise.resolve()
+      .then(() =>
+        this.notifier?.closed({
+          depotId: depot.id,
+          depotName: depot.name,
+          date: record.businessDate,
+          closedAt: record.closedAt.toISOString(),
+          gallons: report.summary.gallonsSold,
+          revenueIdr: report.summary.revenueIdr,
+          expectedIdr: report.deposit.expectedIdr,
+          depositedIdr: report.deposit.depositedIdr,
+        }),
+      )
+      .catch((e: Error) => this.logger.warn(`closing notice for ${depot.name} not sent: ${e.message}`));
   }
 
   /**
