@@ -49,6 +49,7 @@ const OUT_KIND_LABEL: Record<CashOutKind, string> = {
   FUEL: 'opsFix.cashbook.fuel',
   KASBON: 'opsFix.cashbook.kasbon',
   OTHER: 'opsFix.cashbook.otherOut',
+  ONGKIR: 'opsFix.cashbook.courierFee',
 };
 
 /**
@@ -339,7 +340,7 @@ function CashbookBody() {
       [summary, '', t('opsFix.cashbook.toDeposit'), cell(figures.cashToDepositIdr), ''],
       ...(out?.items ?? []).map((i): CsvCell[] => [
         t('opsFix.cashbook.out'),
-        timeFmt.format(new Date(i.at)),
+        i.at ? timeFmt.format(new Date(i.at)) : '',
         `${t(OUT_KIND_LABEL[i.kind])} · ${i.label}`,
         '',
         i.amountIdr,
@@ -433,6 +434,11 @@ function CashbookBody() {
                       named('opsFix.cashbook.fuel', out.fuelIdr),
                       named('opsFix.cashbook.kasbon', out.kasbonIdr),
                       named('opsFix.cashbook.otherOut', out.otherIdr),
+                      // Courier ongkir is cash out of the till too (owner decision 2026-12-30),
+                      // and is already inside the total the server sent.
+                      ...(out.ongkirIdr === undefined
+                        ? []
+                        : [named('opsFix.cashbook.courierFee', out.ongkirIdr)]),
                     ]
                   : []
               }
@@ -485,7 +491,8 @@ function CashbookBody() {
                       <div className="min-w-0 flex-1">
                         <p className="break-words font-medium">{item.label}</p>
                         <p className="text-xs text-[color:var(--text-muted)]">
-                          {timeFmt.format(new Date(item.at))} · {t(OUT_KIND_LABEL[item.kind])}
+                          {/* An ongkir row has no moment: it is owed for the day. */}
+                          {item.at ? timeFmt.format(new Date(item.at)) : DASH} · {t(OUT_KIND_LABEL[item.kind])}
                         </p>
                       </div>
                       <span className="shrink-0 text-sm font-semibold tabular-nums text-[color:var(--danger)]">
