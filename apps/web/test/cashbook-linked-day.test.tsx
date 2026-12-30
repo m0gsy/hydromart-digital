@@ -281,16 +281,19 @@ describe('the doors to the approval screens follow the reader', () => {
     expect(screen.getByText('closing.title').getAttribute('href')).toBe(
       `/dashboard/closing?depot=d1&day=${todayWib()}`,
     );
-    expect(screen.queryByText('opsFix.cashbook.dailyReport')).toBeNull();
+    expect(screen.getByText(/opsFix\.cashbook\.closeBookAt/)).toBeTruthy();
   });
 
-  it('points a reader who may not close a day at the daily report, as before', async () => {
+  // A supervisor or Finance reads the book and may not close a day. The old pointer sent them to
+  // the daily report, which refuses them: they get no pointer rather than a door that is shut.
+  it('gives a reader who may not close a day no pointer at all', async () => {
     role.current = 'SUPERVISOR';
     serve(FULL);
     render(<CashbookPage />);
     await screen.findByText('opsFix.cashbook.outDetail');
-    expect(screen.getByText('opsFix.cashbook.dailyReport').getAttribute('href')).toBe('/dashboard/reports');
     expect(screen.queryByText('closing.title')).toBeNull();
+    expect(screen.queryByText(/opsFix\.cashbook\.closeBookAt/)).toBeNull();
+    expect(document.querySelector('a[href="/dashboard/reports"]')).toBeNull();
   });
 
   it('a supervisor, who reads the cash book but decides neither, gets none', async () => {

@@ -244,8 +244,20 @@ function notaRow(n: ClosingNotaRow, t: Translate): Row {
     compact: {
       title: `${clock(n.at)} · ${n.orderNumber}`,
       amount: rupiah(n.totalIdr),
-      // Unknown parts (a dash) are left out of the line; the table on a wide screen keeps them.
-      rest: [n.buyer, kind, t('closing.nota.gallonsOf', { n: gallons }), paid, by].filter((part) => part !== DASH),
+      // The line has no column headings, so payment says what it is: a bare "Belum" beside
+      // "Antaran" reads as not delivered yet, and payments that could not be read must not
+      // simply be missing. Other unknown parts (a dash) are left out; the table keeps them.
+      rest: [
+        n.buyer,
+        kind,
+        t('closing.nota.gallonsOf', { n: gallons }),
+        n.methods === null
+          ? t('closing.nota.payUnread')
+          : n.methods.length === 0
+            ? t('closing.nota.unpaidLong')
+            : paid,
+        by,
+      ].filter((part) => part !== DASH),
     },
   };
 }

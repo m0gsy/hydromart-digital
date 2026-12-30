@@ -671,26 +671,22 @@ function CashbookBody() {
         state and the late-entry warning that make the action safe to take.
       */}
       {/*
-        The day is closed on the Closing screen now, for the depot and day this book shows. An
-        account that reads the book and may not close a day (Finance, a supervisor) is still
-        pointed at the daily report, which is where it can see whether the day is closed.
+        The day is closed on the Closing screen, for the depot and day this book shows. An account
+        that reads the book and may not close a day (Finance, a supervisor) gets no pointer at all:
+        the old one sent it to the daily report, which answers that account with a refusal.
       */}
-      <p className="text-center text-[12.5px] text-[color:var(--text-muted)]">
-        {t('opsFix.cashbook.closeBookAt')}{' '}
-        {can('dailyClose', customer?.role) ? (
+      {can('dailyClose', customer?.role) && (
+        <p className="text-center text-[12.5px] text-[color:var(--text-muted)]">
+          {t('opsFix.cashbook.closeBookAt')}{' '}
           <Link
             href={`/dashboard/closing?${new URLSearchParams({ ...(scopedId ? { depot: scopedId } : {}), day }).toString()}`}
             className="font-semibold text-brand-600 hover:underline"
           >
             {t('closing.title')}
           </Link>
-        ) : (
-          <Link href="/dashboard/reports" className="font-semibold text-brand-600 hover:underline">
-            {t('opsFix.cashbook.dailyReport')}
-          </Link>
-        )}
-        .
-      </p>
+          .
+        </p>
+      )}
     </div>
   );
 }

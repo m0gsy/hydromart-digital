@@ -748,7 +748,6 @@ const opsFixShared = {
     correctError: 'Gagal mencatat koreksi.',
     closeBookAt: 'Tutup buku harian ada di',
     exportExcel: 'Ekspor Excel',
-    dailyReport: 'Laporan harian',
     title: 'Buku kas',
     today: 'Hari ini',
     in: 'Masuk',

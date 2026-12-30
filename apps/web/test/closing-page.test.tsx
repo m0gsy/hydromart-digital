@@ -129,7 +129,9 @@ describe('the closing screen', () => {
     // Number and total are struck; the line that says "Void" is not, and the reason follows it.
     expect(within(voided).getByText('08:00 · N-002').className).toContain('line-through');
     expect(within(voided).getByText('Rp8.000').className).toContain('line-through');
-    expect(words(voided)).toBe('Pembeli Dua · Void · 1 galon · Belum · Kasir Contoh');
+    // No column heading on this line, so payment says what it is: not a bare "Belum".
+    expect(words(voided)).toBe('Pembeli Dua · Void · 1 galon · Belum bayar · Kasir Contoh');
+    expect(notas.getAllByText('Belum')).toHaveLength(1); // the table's own cell, under its "Bayar" heading
     expect(voided.querySelector('p')?.className).not.toContain('line-through');
     expect(voided.querySelectorAll('p .line-through')).toHaveLength(0);
     expect(within(voided).getByText('Alasan: salah ketik')).toBeTruthy();
@@ -425,6 +427,22 @@ describe('the closing screen', () => {
     const struck = Array.from(document.querySelectorAll('li .line-through'));
     expect(struck.length).toBeGreaterThan(0);
     expect(document.querySelectorAll('li dt.line-through, li dl.line-through')).toHaveLength(0);
+  });
+
+  // Payments that could not be read are said to be unread on a nota's phone line: left out, the
+  // line would read as if the nota simply had no payment worth mentioning.
+  it('says on the phone line that a payment could not be read', async () => {
+    const base = closingReport();
+    serve(
+      { ...base, notas: base.notas!.map((n) => ({ ...n, methods: null })) },
+      { closedAt: '2026-12-27T14:14:00.000Z', closedByName: 'Kepala Contoh' },
+    );
+    render(<ClosingPage />);
+    await screen.findByText('Ditutup 21:14 oleh Kepala Contoh');
+    const line = within(section('4. Tiap nota')).getByText('07:24 · N-001').closest('li')!.querySelector('p');
+    expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Pembeli Satu · Kasir · 4 (1 gratis) galon · Bayar belum terbaca · Kasir Contoh',
+    );
   });
 
   it('a closed day has no form and says who closed it', async () => {
