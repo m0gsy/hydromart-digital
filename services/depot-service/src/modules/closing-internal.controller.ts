@@ -1,5 +1,5 @@
 import { Controller, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
-import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
 import { InternalAuthGuard, Public } from '@hydromart/platform';
 
@@ -11,6 +11,7 @@ import { ClosingReminderService } from '../application/services/closing-reminder
 export class ClosingInternalController {
   constructor(private readonly reminders: ClosingReminderService) {}
 
+  @ApiOkResponse({ description: '`{ ok, date, depots }`: the business day and how many depots were reminded.' })
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
