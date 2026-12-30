@@ -57,6 +57,12 @@ interface Row {
   struck?: boolean;
   /** A line under the row, such as why it was voided. */
   extra?: string;
+  /**
+   * How the row reads on a phone when a labelled card is too much: what it is and its amount on
+   * one line, the rest as one quiet line under it. A day has dozens of notas, and a card of eight
+   * labelled cells for each made the page seventeen screens long.
+   */
+  compact?: { title: string; amount: string; rest: string[] };
 }
 
 /**
@@ -97,6 +103,32 @@ function Rows({ head, rows }: { head: string[]; rows: Row[] }) {
       <ul className="m-0 flex list-none flex-col divide-y divide-[color:var(--border)] p-0 sm:hidden">
         {rows.map((row) => (
           <li key={row.key} className="py-2 text-[12.5px]">
+            {row.compact ? (
+              <>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className={`min-w-0 break-words font-semibold tabular-nums ${row.struck ? 'line-through' : ''}`}>
+                    {row.compact.title}
+                  </span>
+                  <span className={`shrink-0 font-semibold tabular-nums ${row.struck ? 'line-through' : ''}`}>
+                    {row.compact.amount}
+                  </span>
+                </div>
+                {/* Not struck: "Void" or "Batal" is among these words and has to stay readable. */}
+                {/* Each part wraps as one piece and carries its own separator behind it, so a
+                    line never starts with a dot and "3 galon" is never split across two lines. A
+                    part longer than the line (a very long name) still breaks inside itself. */}
+                <p className="m-0 break-words text-muted">
+                  {row.compact.rest.map((part, i, all) => (
+                    <span key={i}>
+                      <span className="inline-block max-w-full">
+                        {part}
+                        {i < all.length - 1 ? ' ·' : ''}
+                      </span>{' '}
+                    </span>
+                  ))}
+                </p>
+              </>
+            ) : (
             <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-1">
               {row.cells.map((cell, i) =>
                 // A cell with nothing in it (a discount has no quantity or price) gets no label on
@@ -116,6 +148,7 @@ function Rows({ head, rows }: { head: string[]; rows: Row[] }) {
                 ),
               )}
             </dl>
+            )}
             {row.extra && <p className="text-muted">{row.extra}</p>}
           </li>
         ))}
@@ -194,24 +227,38 @@ function notaRow(n: ClosingNotaRow, t: Translate): Row {
     : n.status === 'VOIDED'
       ? t('closing.nota.void')
       : t('closing.nota.cancelled');
+  const gallons =
+    n.freeGallons > 0 ? t('closing.nota.free', { n: n.gallons, free: n.freeGallons }) : String(n.gallons);
+  const paid =
+    n.methods === null
+      ? DASH
+      : n.methods.length === 0
+        ? t('closing.nota.unpaid')
+        : n.methods.map((m) => methodName(m, t)).join('+');
+  const by = n.courierName ?? n.cashierName ?? DASH;
   return {
     key: n.id,
     struck: !n.countsAsSale,
     extra: n.voidReason ? t('closing.nota.reason', { reason: n.voidReason }) : undefined,
-    cells: [
-      clock(n.at),
-      n.orderNumber,
-      n.buyer,
-      kind,
-      n.freeGallons > 0 ? t('closing.nota.free', { n: n.gallons, free: n.freeGallons }) : String(n.gallons),
-      rupiah(n.totalIdr),
-      n.methods === null
-        ? DASH
-        : n.methods.length === 0
-          ? t('closing.nota.unpaid')
-          : n.methods.map((m) => methodName(m, t)).join('+'),
-      n.courierName ?? n.cashierName ?? DASH,
-    ],
+    cells: [clock(n.at), n.orderNumber, n.buyer, kind, gallons, rupiah(n.totalIdr), paid, by],
+    compact: {
+      title: `${clock(n.at)} · ${n.orderNumber}`,
+      amount: rupiah(n.totalIdr),
+      // The line has no column headings, so payment says what it is: a bare "Belum" beside
+      // "Antaran" reads as not delivered yet, and payments that could not be read must not
+      // simply be missing. Other unknown parts (a dash) are left out; the table keeps them.
+      rest: [
+        n.buyer,
+        kind,
+        t('closing.nota.gallonsOf', { n: gallons }),
+        n.methods === null
+          ? t('closing.nota.payUnread')
+          : n.methods.length === 0
+            ? t('closing.nota.unpaidLong')
+            : paid,
+        by,
+      ].filter((part) => part !== DASH),
+    },
   };
 }
 

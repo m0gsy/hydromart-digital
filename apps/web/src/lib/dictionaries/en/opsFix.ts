@@ -907,7 +907,6 @@ export const opsFix = {
     correctError: 'Could not post the correction.',
     closeBookAt: 'Closing the daily book lives in',
     exportExcel: 'Export to Excel',
-    dailyReport: 'Daily report',
     title: 'Cash book',
     today: 'Today',
     in: 'In',

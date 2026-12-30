@@ -103,9 +103,38 @@ describe('the closing screen', () => {
     expect(within(section('1. Ringkasan')).getByText('Rp475.000')).toBeTruthy();
     // A voided nota is labelled and says why, in the table and in the phone list.
     const notas = within(section('4. Tiap nota'));
-    expect(notas.getAllByText('Void')).toHaveLength(2);
+    expect(notas.getAllByText('Void')).toHaveLength(1);
     expect(notas.getAllByText('Alasan: salah ketik')).toHaveLength(2);
-    expect(notas.getAllByText('4 (1 gratis)')).toHaveLength(2);
+    expect(notas.getAllByText('4 (1 gratis)')).toHaveLength(1);
+    /*
+     * On a phone a nota is two lines, not a card of eight labelled cells: what it is and its
+     * total, then the rest in one quiet line. A day has dozens of them, and the cards made the
+     * page seventeen screens long.
+     */
+    const row = (title: string) => notas.getByText(title).closest('li') as HTMLElement;
+    const sale = row('07:24 · N-001');
+    expect(within(sale).getByText('Rp36.000')).toBeTruthy();
+    const words = (li: HTMLElement) => li.querySelector('p')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(words(sale)).toBe('Pembeli Satu · Kasir · 4 (1 gratis) galon · Tunai · Kasir Contoh');
+    // Each part is one piece that wraps whole, with its separator behind it.
+    expect(Array.from(sale.querySelectorAll('p span.inline-block')).map((s) => s.textContent)).toEqual([
+      'Pembeli Satu ·',
+      'Kasir ·',
+      '4 (1 gratis) galon ·',
+      'Tunai ·',
+      'Kasir Contoh',
+    ]);
+    expect(within(sale).queryAllByRole('term')).toHaveLength(0);
+    const voided = row('08:00 · N-002');
+    // Number and total are struck; the line that says "Void" is not, and the reason follows it.
+    expect(within(voided).getByText('08:00 · N-002').className).toContain('line-through');
+    expect(within(voided).getByText('Rp8.000').className).toContain('line-through');
+    // No column heading on this line, so payment says what it is: not a bare "Belum".
+    expect(words(voided)).toBe('Pembeli Dua · Void · 1 galon · Belum bayar · Kasir Contoh');
+    expect(notas.getAllByText('Belum')).toHaveLength(1); // the table's own cell, under its "Bayar" heading
+    expect(voided.querySelector('p')?.className).not.toContain('line-through');
+    expect(voided.querySelectorAll('p .line-through')).toHaveLength(0);
+    expect(within(voided).getByText('Alasan: salah ketik')).toBeTruthy();
     // An opening count from an older night is shown with its day.
     expect(within(section('11. Stok')).getAllByText('Galon kosong (awal 24/12)')).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Isi meter air' }).getAttribute('href')).toBe(
@@ -395,9 +424,25 @@ describe('the closing screen', () => {
     const amount = within(discount).getByText('-Rp12.000').closest('div') as HTMLElement;
     expect(amount.className).toContain('col-start-2');
 
-    const struck = Array.from(document.querySelectorAll('li dd.line-through'));
+    const struck = Array.from(document.querySelectorAll('li .line-through'));
     expect(struck.length).toBeGreaterThan(0);
     expect(document.querySelectorAll('li dt.line-through, li dl.line-through')).toHaveLength(0);
+  });
+
+  // Payments that could not be read are said to be unread on a nota's phone line: left out, the
+  // line would read as if the nota simply had no payment worth mentioning.
+  it('says on the phone line that a payment could not be read', async () => {
+    const base = closingReport();
+    serve(
+      { ...base, notas: base.notas!.map((n) => ({ ...n, methods: null })) },
+      { closedAt: '2026-12-27T14:14:00.000Z', closedByName: 'Kepala Contoh' },
+    );
+    render(<ClosingPage />);
+    await screen.findByText('Ditutup 21:14 oleh Kepala Contoh');
+    const line = within(section('4. Tiap nota')).getByText('07:24 · N-001').closest('li')!.querySelector('p');
+    expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Pembeli Satu · Kasir · 4 (1 gratis) galon · Bayar belum terbaca · Kasir Contoh',
+    );
   });
 
   it('a closed day has no form and says who closed it', async () => {
