@@ -101,7 +101,7 @@ export function BooksCard({ ctx }: { ctx: InsightCtx }) {
         <WidgetCard
           title={t('insight.books.closeTitle')}
           source={closedToday}
-          detailHref="/dashboard/reports"
+          detailHref={`/dashboard/closing?depot=${depotId}`}
         >
           {(todayView) => (
             <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">

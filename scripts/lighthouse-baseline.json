@@ -4,7 +4,7 @@
     "accessibility": 95,
     "best-practices": 100,
     "seo": 100,
-    "bytes": 449803,
+    "bytes": 464846,
     "requests": 41,
     "domNodes": 220
   },
@@ -13,7 +13,7 @@
     "accessibility": 95,
     "best-practices": 100,
     "seo": 100,
-    "bytes": 422742,
+    "bytes": 439243,
     "requests": 34,
     "domNodes": 218
   },
@@ -22,8 +22,8 @@
     "accessibility": 96,
     "best-practices": 100,
     "seo": 100,
-    "bytes": 409603,
-    "requests": 29,
+    "bytes": 428560,
+    "requests": 31,
     "domNodes": 133
   },
   "/driver": {
@@ -31,8 +31,8 @@
     "accessibility": 95,
     "best-practices": 100,
     "seo": 100,
-    "bytes": 465739,
-    "requests": 37,
+    "bytes": 489624,
+    "requests": 39,
     "domNodes": 43
   }
 }

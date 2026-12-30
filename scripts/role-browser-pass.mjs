@@ -127,7 +127,7 @@ const HQ = R(`
 const OPS = R(`
 /dashboard /dashboard/account /dashboard/approvals /dashboard/approvals/detail
 /dashboard/audit /dashboard/broadcast /dashboard/campaigns /dashboard/cashbook
-/dashboard/churn /dashboard/commission /dashboard/compare /dashboard/crm
+/dashboard/churn /dashboard/closing /dashboard/commission /dashboard/compare /dashboard/crm
 /dashboard/customers /dashboard/customers/detail /dashboard/customers/import
 /dashboard/customers/import-addresses /dashboard/returns/import
 /dashboard/depot-settings /dashboard/depots /dashboard/disputes /dashboard/earning-rules

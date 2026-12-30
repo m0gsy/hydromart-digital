@@ -84,6 +84,7 @@ export const ops = {
     wholesale: 'Wholesale pricing',
     payments: 'Payments & QRIS',
     cashbook: 'Cashbook',
+    closing: 'Closing',
     paymentRecon: 'Payment reconciliation',
     refunds: 'Refunds',
     tax: 'Tax & invoice',

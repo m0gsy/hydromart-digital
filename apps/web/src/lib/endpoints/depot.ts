@@ -118,6 +118,11 @@ export const depot = {
     dailyClose: (depotId: string, businessDate: string) =>
       `/depots/api/v1/depots/${depotId}/daily-close?businessDate=${businessDate}`,
     closeDay: (depotId: string) => `/depots/api/v1/depots/${depotId}/daily-close`,
+    // The nightly closing report of one day, and the same sheet as a PDF.
+    closingReport: (depotId: string, businessDate: string) =>
+      `/depots/api/v1/depots/${depotId}/daily-close/report?businessDate=${businessDate}`,
+    closingReportPdf: (depotId: string, businessDate: string) =>
+      `/depots/api/v1/depots/${depotId}/daily-close/report/pdf?businessDate=${businessDate}`,
     reopenDay: (depotId: string) => `/depots/api/v1/depots/${depotId}/daily-close/reopen`,
     // "Tutup bulan" (#17): a month, sealed once every one of its days is already closed
     // above. Same GET/POST/reopen shape, one size up.

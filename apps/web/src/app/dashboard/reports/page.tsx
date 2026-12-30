@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { ChartBar, Drop, Export, Lock, Truck, Warning } from '@phosphor-icons/react';
 
 import { CashierSales } from '@/components/dashboard/cashier-sales';
@@ -180,12 +181,8 @@ interface DailyCloseView {
 }
 
 /**
- * "Tutup buku" — the depot saying this day is counted.
- *
- * It adds up the two halves of the money that never met: counter cash from the depot
- * cashbook, and the COD the cashier accepted from couriers (delivery-service). The server
- * refuses while a cashier shift is still open, and that refusal is shown here rather than
- * swallowed — it is the most common reason a close is not allowed yet.
+ * Whether the day is closed. Closing itself happens on the closing screen, where the cash and
+ * the stock are typed and the report is read: the web has one way to close a day.
  */
 function CloseBooks({ depotId, date }: { depotId: string; date: string }) {
   const { t } = useT();
@@ -199,15 +196,13 @@ function CloseBooks({ depotId, date }: { depotId: string; date: string }) {
 
   const closed = state.data?.close && !state.data.close.reopenedAt;
 
-  async function run(reopen: boolean) {
+  const closingHref = `/dashboard/closing?depot=${depotId}&day=${date}`;
+
+  async function reopen() {
     setBusy(true);
     setError(null);
     try {
-      await api.post(
-        reopen ? endpoints.depots.reopenDay(depotId) : endpoints.depots.closeDay(depotId),
-        { businessDate: date },
-        true,
-      );
+      await api.post(endpoints.depots.reopenDay(depotId), { businessDate: date }, true);
       state.reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('opsFix.reports.closeError'));
@@ -237,18 +232,24 @@ function CloseBooks({ depotId, date }: { depotId: string; date: string }) {
           <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
             <Lock size={12} weight="bold" className="inline" /> {t('opsFix.reports.booksClosed')}
           </span>
+          <Link href={closingHref} className="text-xs font-semibold text-brand-600 underline">
+            {t('opsFix.reports.seeClosing')}
+          </Link>
           {/* Not the depot's staff — whoever signs a day off must not rewrite it. Head office may,
               and so may the franchise owner, whose books they are. */}
           {canReopenBooks(customer?.role) && (
-            <Button variant="ghost" onClick={() => void run(true)} loading={busy}>
+            <Button variant="ghost" onClick={() => void reopen()} loading={busy}>
               {t('opsFix.reports.reopen')}
             </Button>
           )}
         </div>
       ) : (
-        <Button variant="ghost" onClick={() => void run(false)} loading={busy}>
+        <Link
+          href={closingHref}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold text-brand-600 underline"
+        >
           <Lock size={16} weight="bold" /> {t('opsFix.reports.closeBooks')}
-        </Button>
+        </Link>
       )}
       {/* Money that arrived after the book was shut. Never hidden: the cash exists whether
           or not the day was closed. */}

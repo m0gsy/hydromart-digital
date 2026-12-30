@@ -137,6 +137,7 @@ export const HQ_GROUPS: HqRailGroup[] = [
       { href: '/dashboard/expense-claims', labelKey: 'expenseClaims', cap: 'expenseApprove' },
       { href: '/dashboard/earning-rules', labelKey: 'earningRules', cap: 'earningRules' },
       { href: '/dashboard/cashbook', labelKey: 'cashbook', cap: 'depotFinance' },
+      { href: '/dashboard/closing', labelKey: 'closing', cap: 'dailyClose' },
       // CA-2-59: the network P&L. Same capability as the revenue roll-up it completes —
       // whoever may read what the network SOLD may read what it cost to make.
       { href: '/hq/pnl', labelKey: 'pnl', cap: 'dashboard' },

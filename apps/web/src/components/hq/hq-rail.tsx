@@ -112,6 +112,7 @@ export const HQ_ICONS: Record<string, Icon> = {
   '/dashboard/expense-claims': Receipt,
   '/dashboard/earning-rules': Percent,
   '/dashboard/cashbook': Invoice,
+  '/dashboard/closing': ClipboardText,
   '/hq/reports/export': Export,
   '/hq/tax': Invoice,
   '/hq/inventory': Package,
