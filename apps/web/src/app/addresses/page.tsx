@@ -141,7 +141,7 @@ function AddressesInner() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
         <h1 className="hidden text-[30px] font-extrabold tracking-tight sm:block">
           {t('profile.addresses.list.title')}
         </h1>
@@ -322,7 +322,7 @@ function AddressForm({
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field
           label={t('profile.addresses.form.label')}
           htmlFor="label"
@@ -435,7 +435,7 @@ function AddressForm({
             : t('profile.addresses.pin.showManual')}
         </button>
         {showAdvanced && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Latitude" htmlFor="latitude" hint={t('profile.addresses.form.latHint')}>
               <Input
                 id="latitude"

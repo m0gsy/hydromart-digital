@@ -74,7 +74,7 @@ export default function HqWizardPage() {
         {STEPS.map((step, i) => {
           const isDone = s[step.key];
           return (
-            <Card key={step.key} className="flex items-center gap-3 p-4">
+            <Card key={step.key} className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap">
               <span
                 className={
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ' +
@@ -83,13 +83,13 @@ export default function HqWizardPage() {
               >
                 {isDone ? <Check size={16} weight="bold" /> : i + 1}
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] sm:basis-0">
                 <p className={'font-semibold ' + (isDone ? 'text-muted line-through' : '')}>
                   {t(`hq.wizard.steps.${step.key}`)}
                 </p>
                 <p className="text-xs text-muted">{t(`hq.wizard.stepsBody.${step.key}`)}</p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="ml-auto flex shrink-0 items-center gap-2">
                 {isDone ? (
                   <button
                     type="button"

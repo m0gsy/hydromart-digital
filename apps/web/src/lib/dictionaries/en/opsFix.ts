@@ -113,8 +113,8 @@ export const opsFix = {
   },
   common: {
     depot: 'Depot',
-    depotNamed: 'Depot {name}',
-    depotPrefix: 'Depot {name} · ',
+    depotNamed: '{name}',
+    depotPrefix: '{name} · ',
   },
   inv: {
     title: 'Inventory',
@@ -415,7 +415,7 @@ export const opsFix = {
     pickDepotBody: 'Pick a depot in the switcher to see its operational report.',
     tabDaily: 'daily',
     tabWeekly: 'weekly',
-    depotLabel: 'Depot {name}',
+    depotLabel: '{name}',
   },
   // dashboard/returns — PR-8. Mirrors id/opsFix.returns key for key.
   returns: {

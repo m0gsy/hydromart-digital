@@ -239,7 +239,7 @@ export default function PayrollDetailPage() {
         * the two dates that answer it were in the response and off the page.
         */}
       {(p.approvedAt || p.paidAt) && (
-        <Card className="grid gap-2 p-4 text-sm sm:grid-cols-2">
+        <Card className="grid grid-cols-1 gap-2 p-4 text-sm sm:grid-cols-2">
           {p.approvedAt && (
             <div>
               <p className="text-muted">{t('hrFix.payrollDetail.approvedAt')}</p>

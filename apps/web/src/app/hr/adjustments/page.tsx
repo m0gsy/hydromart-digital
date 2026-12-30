@@ -157,7 +157,7 @@ export default function AdjustmentsPage() {
 
       {loaded && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Card className="p-4">
               <h3 className="mb-2 font-bold text-[color:var(--success)]">{t('hrFix.adjustments.bonus')}</h3>
               {bonuses.length === 0 ? (

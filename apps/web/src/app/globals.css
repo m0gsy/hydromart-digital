@@ -211,6 +211,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* An icon keeps its size beside a long title: a flex row would shrink it first. The view box
+   is the one every Phosphor icon has, so charts and logos are not touched. */
+@layer base {
+  svg[viewBox='0 0 256 256'] {
+    flex-shrink: 0;
+  }
+}
+
 /*
  * Semantic utility shortcuts used across the app.
  *

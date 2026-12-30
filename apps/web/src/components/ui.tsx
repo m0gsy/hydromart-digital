@@ -176,7 +176,7 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
     <input
       {...rest}
       className={cx(
-        'surface-elevated w-full rounded-lg border border-app px-3.5 py-2.5 text-sm',
+        'surface-elevated w-full min-w-0 rounded-lg border border-app px-3.5 py-2.5 text-sm',
         'placeholder:text-[color:var(--text-muted)]',
         'focus:outline focus:outline-2 focus:outline-offset-0 focus:outline-brand-600',
         className,
@@ -276,7 +276,7 @@ export function SectionHeader({
   className?: string;
 }) {
   return (
-    <div className={cx('mb-4 flex items-baseline justify-between gap-4', className)}>
+    <div className={cx('mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-3 sm:flex-nowrap', className)}>
       <div>
         <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">{title}</h2>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}

@@ -88,7 +88,7 @@ function OutboxCard() {
       ) : counts.error ? (
         <ErrorState message={counts.error ?? t('hq.outbox.loadError')} onRetry={counts.reload} />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {/*
             PENDING first and loudest. `dead` matters too — a row the sweep gave up on is
             an effect that will never be delivered unless a person does something.

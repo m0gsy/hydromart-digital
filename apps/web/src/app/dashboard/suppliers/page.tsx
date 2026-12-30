@@ -346,7 +346,7 @@ function Body() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <Storefront size={24} weight="fill" className="text-brand-500" />
           <h1 className="text-2xl font-bold">{t('opsFix.suppliers.title')}</h1>
@@ -396,7 +396,7 @@ function Body() {
           {t('opsFix.suppliers.emptyBody')}
         </CenterState>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {/* Every card's PO count, value and last-order date come from ONE read, and each
               falls back to 0/—. A supplier the depot buys from weekly then reads as dormant. */}
           {orders.error && <LoadError onRetry={orders.reload} className="sm:col-span-2" />}

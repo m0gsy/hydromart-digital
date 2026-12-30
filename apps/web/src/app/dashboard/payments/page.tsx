@@ -264,7 +264,7 @@ function PaymentsBody() {
             />
           </Card>
 
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             {/* One form per depot: after a switch it kept the last depot's account number. */}
             <BankForm key={depot.id} depot={depot} onSaved={setDepot} />
             <QrisPanel depot={depot} onUploaded={setDepot} />

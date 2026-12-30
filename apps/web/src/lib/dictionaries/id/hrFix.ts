@@ -875,7 +875,7 @@ export const hrFix = {
     window: 'Jendela antar',
     assignCourier: 'Tugaskan kurir',
     loadingCouriers: 'Memuat kurir…',
-    noCouriers: 'Belum ada kurir aktif. Undang kurir di menu Staf &amp; peran.',
+    noCouriers: 'Belum ada kurir aktif. Undang kurir di menu Staf & peran.',
     pickCourier: 'Pilih kurir…',
     walkIn: 'Walk-in',
     items: 'Item',
@@ -1082,7 +1082,7 @@ export const hrFix = {
     cancel2: 'Batal',
     breakStart: 'Mulai istirahat',
     breakEnd: 'Selesai istirahat',
-    title: 'Jam buka &amp; hari libur',
+    title: 'Jam buka & hari libur',
     openHours: 'Jam buka',
     break: 'Istirahat',
     closed: 'Tutup',
@@ -2014,7 +2014,7 @@ export const hrFix = {
   checkIn: {
     photoConsent:
       'Dengan mengambil foto ini, kamu setuju foto dicap tanggal, jam, lokasi, dan peta. Koordinat lokasimu dikirim ke OpenStreetMap untuk menggambar peta dan mencari alamat. Foto absen dihapus otomatis setelah masa simpan (standar 90 hari).',
-    todayDepot: 'Hari ini: depot {name}',
+    todayDepot: 'Hari ini: {name}',
     inOk: 'Check-in berhasil',
     outOk: 'Check-out berhasil',
     inAt: 'Masuk {at}',

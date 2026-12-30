@@ -111,7 +111,7 @@ function FileForEmployee({ onFiled }: { onFiled: () => void }) {
   return (
     <Card className="space-y-3 p-4">
       <h3 className="font-bold">{t('hrFix.leave.fileForEmployee')}</h3>
-      <form onSubmit={file} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={file} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <EmployeeSelect
           value={employeeId}
           onChange={setEmployeeId}

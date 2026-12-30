@@ -216,9 +216,9 @@ function RulesBody() {
             <p className="p-5 text-sm text-muted">{t('hrFix.rules.empty')}</p>
           )}
           {(rules.data ?? []).map((r) => (
-            <div key={r.id} className="flex items-center justify-between gap-3 p-4">
+            <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4 sm:flex-nowrap">
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold">{r.name}</span>
                   <Badge tone={r.active ? 'success' : 'neutral'}>
                     {r.active ? t('hrFix.rules.active') : t('hrFix.rules.inactive')}
@@ -259,7 +259,7 @@ function RulesBody() {
 
       {admin && (
         <form onSubmit={submit} id="bonus-rule-form">
-          <Card className="grid gap-4 p-5 sm:grid-cols-2">
+          <Card className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
             <h2 className="col-span-full text-sm font-semibold">
               {editing ? t('hrFix.rules.editRule', { name: form.name }) : t('hrFix.rules.addRule')}
             </h2>

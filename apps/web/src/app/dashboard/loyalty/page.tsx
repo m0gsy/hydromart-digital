@@ -92,7 +92,7 @@ function LoyaltyBody() {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <Sparkle size={24} weight="fill" className="text-brand-500" />
           <div>
@@ -106,7 +106,7 @@ function LoyaltyBody() {
       {/* `idr()` floors a missing number to 0, so an unread summary used to report zero
           members and zero points outstanding — a solvent-looking depot with no liability. */}
       {summary.error && <LoadError onRetry={summary.reload} />}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat
           label={t('dashB.loyalty.members')}
           value={summary.loading ? '…' : summary.error ? '—' : idr(s?.totalMembers)}
@@ -158,7 +158,7 @@ function LoyaltyBody() {
         ) : tiers.error ? (
           <LoadError onRetry={tiers.reload} />
         ) : (
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {cards.map((c) => (
               <Card
                 key={c.label}

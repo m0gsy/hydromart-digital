@@ -150,7 +150,7 @@ function ApplyForm({
           ))}
         </select>
       </Field>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label={t('opsFix.earningRules.baseFare')} htmlFor="er-base">
           <Input
             id="er-base"
@@ -176,7 +176,7 @@ function ApplyForm({
           />
         </Field>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label={t('opsFix.earningRules.monthlyTarget')} htmlFor="er-target">
           <Input
             id="er-target"
@@ -207,7 +207,7 @@ function ApplyForm({
           />
         </Field>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('opsFix.earningRules.effectiveFrom')} htmlFor="er-date">
           <Input
             id="er-date"
@@ -220,7 +220,7 @@ function ApplyForm({
       <p className="text-xs font-semibold">{t('opsFix.earningRules.tiersTitle')}</p>
       <div className="flex flex-col gap-2">
         {tiers.map((tier, i) => (
-          <div key={i} className="grid gap-3 sm:grid-cols-2">
+          <div key={i} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field
               label={t('opsFix.earningRules.tierDeliveries', { n: i + 1 })}
               htmlFor={`er-tier-n-${i}`}

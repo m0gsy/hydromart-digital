@@ -107,7 +107,7 @@ function RegisterResellerForm({ depotId, onDone }: { depotId: string; onDone: ()
   return (
     <Card className="p-4">
       <h2 className="mb-3 font-semibold">{t('hrFix.resellers.add')}</h2>
-      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-3">
+      <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label={t('hrFix.resellers.phone')} hint={t('hrFix.resellers.phoneHint')}>
           <Input
             value={phone}

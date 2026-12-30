@@ -56,7 +56,7 @@ export function Hero({ greetingName }: { greetingName?: string | null }) {
   return (
     <section
       aria-label={t('home.hero.aria')}
-      className="grid items-center gap-8 overflow-hidden rounded-[26px] bg-brand-50 p-8 sm:px-12 sm:py-11 lg:grid-cols-[1fr_460px] lg:gap-12"
+      className="grid grid-cols-1 items-center gap-8 overflow-hidden rounded-[26px] bg-brand-50 p-8 sm:px-12 sm:py-11 lg:grid-cols-[1fr_460px] lg:gap-12"
     >
       <div className="flex flex-col gap-[18px]">
         <h1 className="text-[34px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[color:var(--text)] sm:text-[42px]">

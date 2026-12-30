@@ -56,7 +56,7 @@ function FranchiseBody() {
       </div>
 
       {/* Headline stats */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t('dashboard.franchise.revenue')}
           value={`Rp ${totals.revenue.toLocaleString('id-ID')}`}
@@ -94,7 +94,7 @@ function FranchiseBody() {
 
       {/* HR + CRM owner roll-up (Fase 5) */}
       {(hr || crm) && (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {hr && (
             <Card className="flex flex-col gap-3 p-5">
               <h2 className="flex items-center gap-2 font-semibold">

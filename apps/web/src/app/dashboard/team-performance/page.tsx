@@ -212,7 +212,7 @@ function TeamPerformanceBody() {
             {report.operators.length === 0 ? (
               <p className="text-sm text-muted">{t('mgrFix.teamPerf.noOperators')}</p>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {report.operators.map((operator, index) => {
                   const known = operator.operatorName ?? names.get(operator.operatorId) ?? null;
                   const name = known ?? t('mgrFix.teamPerf.operatorNoName');

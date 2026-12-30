@@ -213,7 +213,7 @@ export default function ProductDetailPage() {
       </nav>
 
       {loading ? (
-        <div className="grid gap-8 sm:grid-cols-2 sm:gap-12">
+        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-12">
           <Skeleton className="aspect-square rounded-[24px]" />
           <div className="flex flex-col gap-4">
             <Skeleton className="h-9 w-2/3" />

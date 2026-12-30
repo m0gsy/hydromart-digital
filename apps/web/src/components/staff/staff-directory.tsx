@@ -221,7 +221,7 @@ export function StaffDirectory({
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-extrabold text-brand-700">
                   {initials(s)}
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] sm:basis-40">
                   <p className="truncate font-semibold">{s.fullName || s.phone}</p>
                   <p className="truncate text-xs text-muted">{s.phone}</p>
                   {/* Salary and join date are NEVER guessed: the link prefills only what

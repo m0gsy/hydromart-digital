@@ -75,7 +75,7 @@ export default function HqRoleDetailPage() {
       {heldCount === 0 ? (
         <p className="text-sm text-muted">{t('hq.roleDetail.empty')}</p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {CAP_SECTIONS.map((section) => {
             const caps = section.caps.filter(held);
             if (caps.length === 0) return null;

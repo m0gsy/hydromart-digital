@@ -279,7 +279,7 @@ function PaymentReconBody() {
         <ErrorState message={error} onRetry={recon.reload} />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <MethodCard label="COD" value={methodTotal(rows, 'CASH')} loading={loading} />
             <MethodCard label="QRIS" value={methodTotal(rows, 'QRIS')} loading={loading} />
             <MethodCard label="Transfer" value={methodTotal(rows, 'TRANSFER')} loading={loading} />

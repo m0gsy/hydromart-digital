@@ -1,5 +1,7 @@
 import { localMinutesOfDay } from '@hydromart/platform';
 
+import { oneDepot } from './notification-event';
+
 /** The two states depot-service's `depot.quality_hold_changed` event carries (domain/quality-hold.ts there). */
 export const QUALITY_HOLD_STATUSES = ['ACTIVE', 'ENDED'] as const;
 export type QualityHoldStatus = (typeof QUALITY_HOLD_STATUSES)[number];
@@ -18,7 +20,9 @@ export function qualityHoldText(status: QualityHoldStatus, name: string, changed
   const depot = name.trim() || 'ini';
   const minutes = localMinutesOfDay(changedAt);
   const time = `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-  return status === 'ACTIVE'
-    ? `Depot ${depot} sedang quality hold sejak ${time} WIB. Pesanan online, pengingat, kampanye, dan penjualan kasir depot ini berhenti sampai HQ Operasional mengakhirinya.`
-    : `Quality hold depot ${depot} sudah selesai (${time} WIB). Depot melayani lagi.`;
+  return oneDepot(
+    status === 'ACTIVE'
+      ? `Depot ${depot} sedang quality hold sejak ${time} WIB. Pesanan online, pengingat, kampanye, dan penjualan kasir depot ini berhenti sampai HQ Operasional mengakhirinya.`
+      : `Quality hold depot ${depot} sudah selesai (${time} WIB). Depot melayani lagi.`,
+  );
 }

@@ -65,7 +65,7 @@ export function DepotOwnersForm({
   return (
     <Card className="flex flex-col gap-4 p-5">
       <h2 className="text-lg font-bold">{t('hq.depotDetail.ownersTitle', { name: depot.name })}</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <RadioCard selected={ownershipType === 'HKP'} onSelect={() => setOwnershipType('HKP')}>
           <Buildings size={22} weight="fill" className="text-brand-600" />
           <span className="text-sm font-semibold">{t('hq.depots.form.central')}</span>

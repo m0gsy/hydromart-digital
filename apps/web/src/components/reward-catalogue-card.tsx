@@ -138,7 +138,7 @@ export function RewardCatalogueCard({ depotId }: { depotId?: string }) {
           <h3 className="text-sm font-bold">{t('hq.loyalty.manage')}</h3>
           <p className="text-xs text-muted">{t(depotId ? 'dashB.loyalty.ownRewardsHint' : 'hq.loyalty.manageHint')}</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label={t('hq.loyalty.itemName')}>
             <Input
               value={draft.name}

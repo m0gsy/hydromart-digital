@@ -78,7 +78,7 @@ export default function HomePage() {
   const settled = feeds.data !== null;
 
   const membershipAndDepot = (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <LoyaltyHighlight />
       <NearbyDepots />
     </div>

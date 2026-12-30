@@ -168,13 +168,13 @@ function PayoutBody() {
       </div>
       <p className="text-sm text-muted">{t('dashB.payout.subtitle')}</p>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat label={t('dashB.payout.ledgerBalance')} value={formatIDR(data.availableBalance)} />
         <Stat label={t('dashB.payout.monthRevenue')} value={formatIDR(data.monthRevenue)} />
         <Stat label={t('dashB.payout.hqCommission')} value={formatIDR(data.monthCommission)} />
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="flex flex-col p-5">
           <h2 className="mb-1 font-semibold">{t('dashB.payout.ledger')}</h2>
           {data.recentEntries.length === 0 ? (

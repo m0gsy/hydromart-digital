@@ -1195,7 +1195,7 @@ function CheckoutInner() {
           : t('profile.addresses.pin.showManual')}
       </button>
       {showManualPin && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Latitude" htmlFor="ck-lat" hint={t('profile.addresses.form.latHint')}>
             <Input
               id="ck-lat"
@@ -1277,7 +1277,7 @@ function CheckoutInner() {
         {/* Manual entry — the "new address" flow (hidden when a saved address is picked) */}
         {!isSavedSelection && (
           <div className="flex flex-col gap-3">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label={t('order.checkout.recipientName')} htmlFor="recipientName">
                 <Input
                   id="recipientName"

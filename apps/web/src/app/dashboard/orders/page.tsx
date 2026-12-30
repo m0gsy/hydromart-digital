@@ -67,8 +67,8 @@ function QueueRow({ order, selected, onSelect, onDetail }: {
       elevated={false}
       className={`flex items-stretch overflow-hidden ${selected ? 'border-brand-600 ring-1 ring-brand-600' : ''}`}
     >
-      <button type="button" onClick={onSelect} className="flex flex-1 flex-col gap-1 p-4 text-left">
-        <div className="flex items-center gap-2">
+      <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 flex-col gap-1 p-4 text-left">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-sm font-semibold tabular-nums">{order.orderNumber}</span>
           <Badge tone={TONE_BADGE[tone(order.status)]}>{statusLabel(order.status)}</Badge>
           {/* The same small marker as the order sheet: this one is collected at the depot, no courier. */}
@@ -425,7 +425,7 @@ function QueueBody() {
         )}
       </p>
 
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
         {/* Left: queue */}
         <div className="flex flex-col gap-3">
           <Input

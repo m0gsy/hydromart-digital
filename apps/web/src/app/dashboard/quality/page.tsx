@@ -109,7 +109,7 @@ function HoldCard({ depotId, tests, onChanged }: { depotId: string; tests: Depot
         <>
           <p className="text-sm text-[color:var(--text-muted)]">{t('dashB.quality.holdOff')}</p>
           {can('depotQualityHoldStart', role) && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={t('dashB.quality.reason')} htmlFor="q-reason">
                 <select id="q-reason" className={SELECT} value={reason} onChange={(e) => setReason(e.target.value as (typeof REASONS)[number])}>
                   {REASONS.map((r) => (
@@ -197,7 +197,7 @@ function LabTests({ depotId, tests, reload }: { depotId: string; tests: DepotLab
           ))}
         </ul>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('dashB.quality.kind')} htmlFor="l-kind">
           <select id="l-kind" className={SELECT} value={kind} onChange={(e) => setKind(e.target.value as (typeof KINDS)[number])}>
             {KINDS.map((k) => (
@@ -283,7 +283,7 @@ function Permits({ depotId }: { depotId: string }) {
           ))}
         </ul>
       )}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label={t('dashB.quality.permitKind')} htmlFor="p-kind">
           <Input id="p-kind" value={kind} onChange={(e) => setKind(e.target.value)} />
         </Field>

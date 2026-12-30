@@ -81,7 +81,7 @@ export default function HqForecastPage() {
       ) : rows.length === 0 ? (
         <p className="py-4 text-center text-sm text-muted">{t('hq.forecast.empty')}</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {rows.map(({ product, forecast }) => {
             const current = Math.round(forecast.avgDaily * HORIZON);
             const confidence = forecast.confidence;

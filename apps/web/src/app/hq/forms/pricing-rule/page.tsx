@@ -127,7 +127,7 @@ export default function HqPricingRuleFormPage() {
 
       <Card className="flex flex-col gap-4 p-5">
         <p className="text-[12.5px] text-muted">{t('hq.forms.pricingRule.promoNote')}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('hq.forms.pricingRule.product')} htmlFor="pr-product">
             <select
               id="pr-product"
@@ -162,7 +162,7 @@ export default function HqPricingRuleFormPage() {
 
         <div>
           <p className="mb-1.5 text-sm font-medium">{t('hq.forms.pricingRule.adjustType')}</p>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {KINDS.map((k) => (
               <RadioCard key={k} selected={kind === k} onSelect={() => setKind(k)}>
                 <span className="font-semibold">{t(`hq.forms.pricingRule.${k}`)}</span>
@@ -171,7 +171,7 @@ export default function HqPricingRuleFormPage() {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('hq.forms.pricingRule.value')} htmlFor="pr-value">
             <Input
               id="pr-value"

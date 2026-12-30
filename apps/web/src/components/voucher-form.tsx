@@ -113,7 +113,7 @@ export function VoucherForm({
           a code anybody else could type as well. */}
       <div>
         <p className="mb-1.5 text-sm font-medium">{T('audience')}</p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {AUDIENCES.map((a) => (
             <RadioCard key={a.value} selected={form.audience === a.value} onSelect={() => set('audience')(a.value)}>
               <span className="block font-semibold">{T(a.key)}</span>
@@ -146,7 +146,7 @@ export function VoucherForm({
 
       <div>
         <p className="mb-1.5 text-sm font-medium">{T('type')}</p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {KINDS.map((k) => (
             <RadioCard key={k.type} selected={form.discountType === k.type} onSelect={() => set('discountType')(k.type)}>
               <span className="font-semibold">{T(k.key)}</span>
@@ -156,7 +156,7 @@ export function VoucherForm({
       </div>
 
       {goods && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field
             label={form.discountType === 'FREE_UNIT' ? T('freeUnitValue') : T('value')}
             htmlFor="vf-value"
@@ -190,7 +190,7 @@ export function VoucherForm({
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={T('minOrder')} htmlFor="vf-min">
           <Input id="vf-min" type="number" value={form.minSpend} onChange={text('minSpend')} placeholder="50000" />
         </Field>

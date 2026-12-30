@@ -114,8 +114,8 @@ const opsFixShared = {
   },
   common: {
     depot: 'Depot',
-    depotNamed: 'Depot {name}',
-    depotPrefix: 'Depot {name} · ',
+    depotNamed: '{name}',
+    depotPrefix: '{name} · ',
   },
   inv: {
     title: 'Inventory',
@@ -420,7 +420,7 @@ const opsFixShared = {
     pickDepotBody: 'Pilih depot di switcher untuk melihat laporan operasional.',
     tabDaily: 'harian',
     tabWeekly: 'mingguan',
-    depotLabel: 'Depot {name}',
+    depotLabel: '{name}',
   },
   // dashboard/returns — PR-8. Layar ini tidak pernah mengimpor useT.
   returns: {

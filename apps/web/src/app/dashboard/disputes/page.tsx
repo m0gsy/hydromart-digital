@@ -280,7 +280,7 @@ function CreateForm({
   return (
     <Card className="flex flex-col gap-3 p-4">
       <p className="font-semibold">{t('dashA.disputes.createTitle')}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('dashA.disputes.orderRef')} htmlFor="d-ref" hint={t('dashA.disputes.orderRefHint')}>
           <Input
             id="d-ref"
@@ -431,7 +431,7 @@ function DisputesBody() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <Scales size={24} weight="fill" className="text-brand-500" />
           <div>

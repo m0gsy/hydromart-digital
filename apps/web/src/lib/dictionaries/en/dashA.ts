@@ -34,7 +34,7 @@ export const dashA = {
   approvals: {
     title: 'Approval queue',
     waiting: 'Awaiting approval · {n} items',
-    depotScope: 'Depot {name} · {code}',
+    depotScope: '{name} · {code}',
     pickDepot: 'Showing the first depot — pick a depot in the switcher.',
     emptyTitle: 'No approvals',
     emptyBody: 'All requests for this depot have been processed.',

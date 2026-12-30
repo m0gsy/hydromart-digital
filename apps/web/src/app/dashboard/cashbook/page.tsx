@@ -365,7 +365,7 @@ function CashbookBody() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <BookOpen size={24} weight="fill" className="text-brand-500" />
           <div>
@@ -604,7 +604,7 @@ function CashbookBody() {
             const corrected = notes.some((x) => x.reversesId === e.id);
             const canCorrect = !e.reversesId && !corrected;
             return (
-              <div key={e.id} className="flex items-center gap-3 p-4">
+              <div key={e.id} className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap">
                 <span
                   className={`flex size-9 shrink-0 items-center justify-center rounded-full ${
                     isIn
@@ -614,7 +614,7 @@ function CashbookBody() {
                 >
                   <ArrowIcon size={16} weight="bold" />
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-32 sm:basis-0">
                   <p className="font-medium">{e.label}</p>
                   <p className="text-xs text-[color:var(--text-muted)]">
                     {timeFmt.format(new Date(e.occurredAt))} · {e.category}
@@ -632,7 +632,7 @@ function CashbookBody() {
                   <button
                     type="button"
                     onClick={() => setCorrecting(e)}
-                    className="shrink-0 rounded-lg border border-app px-2.5 py-1.5 text-xs font-bold text-muted transition-colors hover:border-brand-600 hover:text-brand-700"
+                    className="ml-auto shrink-0 rounded-lg border border-app px-2.5 py-1.5 text-xs font-bold text-muted transition-colors hover:border-brand-600 hover:text-brand-700"
                   >
                     {t('opsFix.cashbook.correct')}
                   </button>

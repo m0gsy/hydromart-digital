@@ -62,6 +62,11 @@ describe('notification event catalogue', () => {
   it('leaves an unknown token intact so a typo is visible', () => {
     expect(renderMessage('Hi {{name}}, {{oops}}', { name: 'Budi' })).toBe('Hi Budi, {{oops}}');
   });
+
+  it('says "depot" once when the depot name already starts with it', () => {
+    expect(renderMessage('Laporan depot {{depot}}: 3 galon', { depot: 'Depot Cikini' })).toBe('Laporan Depot Cikini: 3 galon');
+    expect(renderMessage('Laporan depot {{depot}}: 3 galon', { depot: 'Cikini' })).toBe('Laporan depot Cikini: 3 galon');
+  });
 });
 
 /*

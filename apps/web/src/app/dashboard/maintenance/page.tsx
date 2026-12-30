@@ -162,7 +162,7 @@ function CreateForm({ depotId, onDone }: { depotId: string; onDone: () => void }
   return (
     <Card className="flex flex-col gap-3 p-4">
       <p className="font-semibold">{t('dashB.maintenance.scheduleTitle')}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('dashB.maintenance.nameLabel')} htmlFor="m-name">
           <Input id="m-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('dashB.maintenance.namePlaceholder')} />
         </Field>

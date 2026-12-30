@@ -113,7 +113,7 @@ function ProductForm({
   return (
     <Card className="flex flex-col gap-4 p-5">
       <h2 className="font-semibold">{editing ? t('dashC.productsManage.editTitle') : t('dashC.productsManage.newTitle')}</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t('dashC.productsManage.name')} htmlFor="pf-name">
           <Input id="pf-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
@@ -286,7 +286,7 @@ function ProductItem({
   }
 
   return (
-    <Card className="flex items-center gap-3 p-3">
+    <Card className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap">
       <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-app bg-[color:var(--surface-soft)]">
         {product.imageUrl ? (
           <RemoteImage
@@ -298,8 +298,8 @@ function ProductItem({
           <Package size={22} className="text-muted" />
         )}
       </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold">{product.name}</p>
+      <div className="min-w-0 flex-1 basis-32 sm:basis-0">
+        <p className="font-semibold sm:truncate">{product.name}</p>
         <p className="text-xs text-muted">
           {/* ponytail: per-depot stock lives in depot-service inventory — separate view. */}
           {t('dashC.productsManage.skuStock', { sku: product.sku, unit: product.unit })}
@@ -312,7 +312,7 @@ function ProductItem({
       </div>
       <Money amount={product.basePrice} className="shrink-0 font-semibold" />
       <Badge tone={product.active ? 'success' : 'neutral'}>{product.active ? t('dashC.productsManage.active') : t('dashC.productsManage.inactive')}</Badge>
-      <div className="flex shrink-0 gap-1">
+      <div className="ml-auto flex shrink-0 gap-1">
         <Button variant="ghost" onClick={() => setEditing(true)} disabled={busy}>
           {t('dashC.productsManage.edit')}
         </Button>
@@ -361,7 +361,7 @@ function ProductsManageBody() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <Package size={24} weight="fill" className="text-brand-500" />
           <div>

@@ -111,7 +111,7 @@ export function EmployeeAllowances({ employeeId }: { employeeId: string }) {
             )
           )}
           {(allowances.data ?? []).map((a) => (
-            <div key={a.id} className="flex items-center justify-between gap-3 py-3">
+            <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3 sm:flex-nowrap">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">
@@ -140,7 +140,7 @@ export function EmployeeAllowances({ employeeId }: { employeeId: string }) {
       {isAdmin && (
         <form
           onSubmit={add}
-          className="grid gap-3 border-t border-[color:var(--border)] pt-4 sm:grid-cols-2"
+          className="grid grid-cols-1 gap-3 border-t border-[color:var(--border)] pt-4 sm:grid-cols-2"
         >
           <Field label={t('hrFix.allowances.type')}>
             <select

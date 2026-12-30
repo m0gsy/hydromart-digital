@@ -89,7 +89,7 @@ export function DepotHoursEditor({
         </p>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         {/* Weekly hours */}
         <div className="flex flex-col">
           <p className="mb-2 text-sm font-bold">{t('hrFix.depotHours.openHours')}</p>
@@ -98,11 +98,11 @@ export function DepotHoursEditor({
             return (
               <div
                 key={d.key}
-                className="flex items-center gap-3 border-t border-app py-2.5 first:border-0"
+                className="flex flex-wrap items-center gap-3 border-t border-app py-2.5 first:border-0"
               >
                 <span className="w-16 text-sm font-semibold">{t(d.label)}</span>
                 {dh ? (
-                  <div className="flex flex-1 flex-col gap-1.5">
+                  <div className="order-last flex min-w-0 flex-1 basis-full flex-col gap-1.5 sm:order-none sm:basis-0">
                     <div className="flex items-center gap-2">
                       <Input
                         type="time"
@@ -148,7 +148,7 @@ export function DepotHoursEditor({
                   type="button"
                   onClick={() => toggleDay(d.key)}
                   aria-pressed={!!dh}
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                  className={`relative ml-auto h-6 w-11 shrink-0 rounded-full transition-colors ${
                     dh ? 'bg-brand-600' : 'bg-[color:var(--surface-soft)]'
                   }`}
                 >
@@ -177,7 +177,7 @@ export function DepotHoursEditor({
           ) : (
             <div className="flex flex-col gap-2">
               {holidays.map((h, i) => (
-                <div key={i} className="flex items-center gap-2 rounded-xl border border-app p-2">
+                <div key={i} className="flex flex-wrap items-center gap-2 rounded-xl border border-app p-2 sm:flex-nowrap">
                   <CalendarX
                     size={18}
                     weight="fill"
@@ -187,13 +187,13 @@ export function DepotHoursEditor({
                     type="date"
                     value={h.date}
                     onChange={(e) => setHoliday(i, 'date', e.target.value)}
-                    className="py-1.5"
+                    className="flex-1 py-1.5"
                   />
                   <Input
                     value={h.label ?? ''}
                     onChange={(e) => setHoliday(i, 'label', e.target.value)}
                     placeholder={t('hrFix.depotHours.noteHint')}
-                    className="py-1.5"
+                    className="order-last flex-1 basis-full py-1.5 sm:order-none sm:basis-0"
                   />
                   <button
                     type="button"

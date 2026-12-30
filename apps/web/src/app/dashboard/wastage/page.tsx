@@ -60,7 +60,7 @@ function WastageBody() {
         <ErrorState message={summary.error} onRetry={summary.reload} />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Card className="flex flex-col gap-1 p-5">
               <span className="text-xs text-[color:var(--text-muted)]">{t('hrFix.wastage.value')}</span>
               <span className="text-3xl font-bold tabular-nums text-[color:var(--danger)]">
