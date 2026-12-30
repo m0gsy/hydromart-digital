@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
@@ -344,6 +344,43 @@ describe('useWibDay opens on a named day', () => {
     for (const bad of ['2999-01-01', 'kemarin', '2019-12-31', '', null, undefined]) {
       expect(renderHook(() => useWibDay(true, bad)).result.current.day).toBe(todayWib());
     }
+  });
+
+  /*
+   * On a move inside the app the address changes after the new screen's first render, so the
+   * linked day arrives one render late. Read once, the screen would open on today.
+   */
+  it('follows a linked day that arrives a render late, and one that changes', () => {
+    const hook = renderHook(({ linked }: { linked: string }) => useWibDay(true, linked), {
+      initialProps: { linked: '' },
+    });
+    expect(hook.result.current.day).toBe(todayWib());
+    hook.rerender({ linked: '2026-11-01' });
+    expect(hook.result.current.day).toBe('2026-11-01');
+    hook.rerender({ linked: '2026-11-03' });
+    expect(hook.result.current.day).toBe('2026-11-03');
+    // A link that names today goes back to the rolling today.
+    hook.rerender({ linked: todayWib() });
+    expect(hook.result.current.isToday).toBe(true);
+    // Nonsense in the address leaves the day where it is.
+    hook.rerender({ linked: '2026-11-05' });
+    hook.rerender({ linked: 'kemarin' });
+    expect(hook.result.current.day).toBe('2026-11-05');
+  });
+
+  it('keeps the day the reader picks on the screen, although the link still names another', () => {
+    const hook = renderHook(({ linked }: { linked: string }) => useWibDay(true, linked), {
+      initialProps: { linked: '2026-11-01' },
+    });
+    act(() =>
+      hook.result.current.inputProps.onChange({
+        target: { value: '2026-11-02' },
+      } as React.ChangeEvent<HTMLInputElement>),
+    );
+    expect(hook.result.current.day).toBe('2026-11-02');
+    // Another render with the same link does not pull the screen back to it.
+    hook.rerender({ linked: '2026-11-01' });
+    expect(hook.result.current.day).toBe('2026-11-02');
   });
 });
 
