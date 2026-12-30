@@ -77,3 +77,8 @@ export class ApprovedLoanRequestsQueryDto {
   @IsDateString()
   to!: string;
 }
+
+/** The closing report asking which kasbon requests one depot has not decided yet. */
+export class PendingLoanRequestsQueryDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() depotId!: string;
+}

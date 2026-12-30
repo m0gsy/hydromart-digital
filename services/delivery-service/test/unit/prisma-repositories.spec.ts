@@ -1129,7 +1129,9 @@ describe('SettlementPrismaRepository', () => {
     findUniqueOrThrow: jest.fn(),
     aggregate: jest.fn(),
   };
-  const prisma = { cashSettlement } as unknown as PrismaService;
+  // An interactive transaction hands the callback a client with the same models, as Prisma does.
+  const $transaction = jest.fn(async (fn: (tx: unknown) => unknown, _opts?: unknown) => fn({ cashSettlement }));
+  const prisma = { cashSettlement, $transaction } as unknown as PrismaService;
   const repo = new SettlementPrismaRepository(prisma);
   const settlementRow = (over: Record<string, unknown> = {}) => ({
     id: 'set-1',
@@ -1297,6 +1299,51 @@ describe('SettlementPrismaRepository', () => {
       expectedIdr: 0,
       settlements: 0,
     });
+  });
+
+  // The closing report's "Per kurir": the same settlements as depositedInWindow, per courier,
+  // with each courier's short settlements summed apart so a surplus never hides one.
+  it('depositedByCourier groups the accepted deposits by courier, shortfalls apart', async () => {
+    const from = new Date('2026-12-26T17:00:00.000Z');
+    const to = new Date('2026-12-27T17:00:00.000Z');
+    cashSettlement.groupBy
+      .mockResolvedValueOnce([
+        { driverId: 'drv-1', _sum: { depositedAmount: 90_000, expectedAmount: 100_000 }, _count: { _all: 2 } },
+        { driverId: 'drv-2', _sum: { depositedAmount: null, expectedAmount: null }, _count: { _all: 1 } },
+      ])
+      .mockResolvedValueOnce([{ driverId: 'drv-1', _sum: { variance: -15_000 } }]);
+
+    await expect(repo.depositedByCourier('dep-1', from, to)).resolves.toEqual([
+      { driverId: 'drv-1', expectedIdr: 100_000, depositedIdr: 90_000, shortfallIdr: 15_000, settlements: 2 },
+      { driverId: 'drv-2', expectedIdr: 0, depositedIdr: 0, shortfallIdr: 0, settlements: 1 },
+    ]);
+    const where = { depotId: 'dep-1', status: 'VERIFIED', verifiedAt: { gte: from, lt: to } };
+    expect(cashSettlement.groupBy).toHaveBeenNthCalledWith(1, {
+      by: ['driverId'],
+      where,
+      _sum: { depositedAmount: true, expectedAmount: true },
+      _count: { _all: true },
+    });
+    expect(cashSettlement.groupBy).toHaveBeenNthCalledWith(2, {
+      by: ['driverId'],
+      where: { ...where, variance: { lt: 0 } },
+      _sum: { variance: true },
+    });
+    // Both reads in one snapshot: a settlement verified between them must not split a courier's row.
+    expect($transaction).toHaveBeenLastCalledWith(expect.any(Function), { isolationLevel: 'RepeatableRead' });
+  });
+
+  it('depositedByCourier reads an empty day as no rows, and a null shortfall sum as zero', async () => {
+    cashSettlement.groupBy.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    await expect(repo.depositedByCourier('dep-1', new Date(), new Date())).resolves.toEqual([]);
+    cashSettlement.groupBy
+      .mockResolvedValueOnce([
+        { driverId: 'drv-1', _sum: { depositedAmount: 10_000, expectedAmount: 10_000 }, _count: { _all: 1 } },
+      ])
+      .mockResolvedValueOnce([{ driverId: 'drv-1', _sum: { variance: null } }]);
+    await expect(repo.depositedByCourier('dep-1', new Date(), new Date())).resolves.toEqual([
+      { driverId: 'drv-1', expectedIdr: 10_000, depositedIdr: 10_000, shortfallIdr: 0, settlements: 1 },
+    ]);
   });
 
   it('verifiedByOperatorInWindow counts settlements and sums each absolute variance', async () => {

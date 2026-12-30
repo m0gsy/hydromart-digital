@@ -118,6 +118,8 @@ export interface MoneyOrderRow {
   bucket: number;
   amountIdr: number;
   count: number;
+  /** Collected only: the latest `paidAt` among the row's payments. Null or absent for the other kinds. */
+  lastPaidAt?: Date | null;
 }
 
 export type MoneyKind = 'collected' | 'pending' | 'refunded';

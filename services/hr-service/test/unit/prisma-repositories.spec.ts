@@ -3253,19 +3253,46 @@ describe('LoanRequestPrismaRepository', () => {
     const from = new Date('2026-12-29T17:00:00.000Z');
     const to = new Date('2026-12-30T17:00:00.000Z');
     m(p, 'loanRequest').findMany.mockResolvedValue([
-      { id: 'lr1', amount: '150000.00', decidedAt: from, employee: { fullName: 'Budi' } },
-      { id: 'lr2', amount: 50000, decidedAt: to, employee: null },
+      { id: 'lr1', amount: '150000.00', decidedAt: from, decidedBy: 'mgr', employee: { fullName: 'Budi' } },
+      { id: 'lr2', amount: 50000, decidedAt: to, decidedBy: null, employee: null },
     ]);
     const repo = new LoanRequestPrismaRepository(asService(p));
     await expect(repo.listApprovedIn('d1', from, to)).resolves.toEqual([
-      { id: 'lr1', employeeName: 'Budi', amount: 150000, decidedAt: from },
-      { id: 'lr2', employeeName: null, amount: 50000, decidedAt: to },
+      { id: 'lr1', employeeName: 'Budi', amount: 150000, decidedAt: from, decidedBy: 'mgr' },
+      { id: 'lr2', employeeName: null, amount: 50000, decidedAt: to, decidedBy: null },
     ]);
     expect(m(p, 'loanRequest').findMany).toHaveBeenLastCalledWith({
       where: { depotId: 'd1', status: 'APPROVED', decidedAt: { gte: from, lt: to } },
       orderBy: { decidedAt: 'asc' },
       take: 1000,
-      select: { id: true, amount: true, decidedAt: true, employee: { select: { fullName: true } } },
+      select: {
+        id: true,
+        amount: true,
+        decidedAt: true,
+        decidedBy: true,
+        employee: { select: { fullName: true } },
+      },
+    });
+  });
+
+  // The closing report's "still waiting": one depot, PENDING only, oldest first, capped.
+  it('listPendingFor reads one depot pending kasbon, oldest first', async () => {
+    const p = makePrisma();
+    const createdAt = new Date('2026-12-27T03:00:00.000Z');
+    m(p, 'loanRequest').findMany.mockResolvedValue([
+      { id: 'lr1', amount: '100000.00', createdAt, employee: { fullName: 'Budi' } },
+      { id: 'lr2', amount: 50000, createdAt, employee: null },
+    ]);
+    const repo = new LoanRequestPrismaRepository(asService(p));
+    await expect(repo.listPendingFor('d1', 201)).resolves.toEqual([
+      { id: 'lr1', employeeName: 'Budi', amount: 100000, createdAt },
+      { id: 'lr2', employeeName: null, amount: 50000, createdAt },
+    ]);
+    expect(m(p, 'loanRequest').findMany).toHaveBeenLastCalledWith({
+      where: { depotId: 'd1', status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      take: 201,
+      select: { id: true, amount: true, createdAt: true, employee: { select: { fullName: true } } },
     });
   });
 

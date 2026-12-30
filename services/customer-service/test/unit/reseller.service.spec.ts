@@ -40,6 +40,7 @@ function makeRepo(): jest.Mocked<ResellerRepository> {
   return {
     list: jest.fn(),
     findById: jest.fn(),
+    activeAmong: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
     recordPriceChange: jest.fn(),

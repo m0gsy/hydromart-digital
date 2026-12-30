@@ -8,6 +8,7 @@ import {
   SettlementNotSubmittedError,
 } from '../../domain/errors';
 import {
+  CourierDeposit,
   CourierShortfall,
   CreateSettlementData,
   DepositedCod,
@@ -150,6 +151,38 @@ export class SettlementPrismaRepository implements SettlementRepository {
       expectedIdr: rows._sum.expectedAmount ?? 0,
       settlements: rows._count._all,
     };
+  }
+
+  async depositedByCourier(depotId: string, from: Date, to: Date): Promise<CourierDeposit[]> {
+    // The same three conditions as depositedInWindow above: the rows must add up to its figure.
+    const where = { depotId, status: SettlementStatus.VERIFIED, verifiedAt: { gte: from, lt: to } };
+    // One snapshot for both reads. Read one after the other without it, a settlement a cashier
+    // verifies in between puts a courier's shortfall beside sums that do not include it, and a
+    // closing report freezes whatever it was handed. Two reads only: nothing here can conflict.
+    const { sums, shorts } = await this.prisma.$transaction(
+      async (tx) => ({
+        sums: await tx.cashSettlement.groupBy({
+          by: ['driverId'],
+          where,
+          _sum: { depositedAmount: true, expectedAmount: true },
+          _count: { _all: true },
+        }),
+        shorts: await tx.cashSettlement.groupBy({
+          by: ['driverId'],
+          where: { ...where, variance: { lt: 0 } },
+          _sum: { variance: true },
+        }),
+      }),
+      { isolationLevel: 'RepeatableRead' },
+    );
+    const shortBy = new Map(shorts.map((s) => [s.driverId, Math.abs(s._sum.variance ?? 0)]));
+    return sums.map((s) => ({
+      driverId: s.driverId,
+      expectedIdr: s._sum.expectedAmount ?? 0,
+      depositedIdr: s._sum.depositedAmount ?? 0,
+      shortfallIdr: shortBy.get(s.driverId) ?? 0,
+      settlements: s._count._all,
+    }));
   }
 
   async varianceInWindow(

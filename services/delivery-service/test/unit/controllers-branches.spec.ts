@@ -234,6 +234,9 @@ describe('SettlementController (cashier)', () => {
     verify: jest.fn().mockResolvedValue({ id }),
     dispute: jest.fn().mockResolvedValue({ id }),
     depositedForDepot: jest.fn().mockResolvedValue({ total: 0, count: 0, byOrder: [] }),
+    depositedByCourier: jest.fn().mockResolvedValue([
+      { driverId: 'drv-1', expectedIdr: 100_000, depositedIdr: 90_000, shortfallIdr: 10_000, settlements: 2 },
+    ]),
   };
   const controller = new SettlementController(settlements as never);
 
@@ -259,6 +262,26 @@ describe('SettlementController (cashier)', () => {
       depotId,
       new Date('2026-09-01T00:00:00.000Z'),
       new Date('2026-09-02T00:00:00.000Z'),
+    );
+  });
+
+  // The body depot-service's closing adapter reads: its spec pins the same shape.
+  it('answers the COD accepted per courier under "items", with the window parsed', async () => {
+    await expect(
+      controller.byCourier({
+        depotId,
+        from: '2026-12-26T17:00:00.000Z',
+        to: '2026-12-27T17:00:00.000Z',
+      } as never),
+    ).resolves.toEqual({
+      items: [
+        { driverId: 'drv-1', expectedIdr: 100_000, depositedIdr: 90_000, shortfallIdr: 10_000, settlements: 2 },
+      ],
+    });
+    expect(settlements.depositedByCourier).toHaveBeenCalledWith(
+      depotId,
+      new Date('2026-12-26T17:00:00.000Z'),
+      new Date('2026-12-27T17:00:00.000Z'),
     );
   });
 

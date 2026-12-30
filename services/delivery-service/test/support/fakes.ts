@@ -81,6 +81,7 @@ import {
   DeliveryCompletedEvent,
 } from '../../src/application/ports/courier-payout.port';
 import {
+  CourierDeposit,
   CourierShortfall,
   CreateSettlementData,
   OperatorSettlementStats,
@@ -1002,6 +1003,34 @@ export class InMemorySettlementRepository implements SettlementRepository {
       expectedIdr: rows.reduce((s, r) => s + r.expectedAmount, 0),
       settlements: rows.length,
     };
+  }
+  /** The same accepted deposits, one row per courier. */
+  async depositedByCourier(depotId: string, from: Date, to: Date): Promise<CourierDeposit[]> {
+    const by = new Map<string, CourierDeposit>();
+    for (const r of this.rows) {
+      if (
+        r.depotId !== depotId ||
+        r.status !== 'VERIFIED' ||
+        r.verifiedAt == null ||
+        r.verifiedAt.getTime() < from.getTime() ||
+        r.verifiedAt.getTime() >= to.getTime()
+      ) {
+        continue;
+      }
+      const cur = by.get(r.driverId) ?? {
+        driverId: r.driverId,
+        expectedIdr: 0,
+        depositedIdr: 0,
+        shortfallIdr: 0,
+        settlements: 0,
+      };
+      cur.expectedIdr += r.expectedAmount;
+      cur.depositedIdr += r.depositedAmount;
+      cur.shortfallIdr += Math.max(0, r.expectedAmount - r.depositedAmount);
+      cur.settlements += 1;
+      by.set(r.driverId, cur);
+    }
+    return [...by.values()];
   }
 
   async chargedShortfallByDriver(

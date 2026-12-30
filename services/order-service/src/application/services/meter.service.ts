@@ -287,6 +287,24 @@ export class MeterService {
   }
 
   /**
+   * `reconcile`, with the names of who read the dial in the morning and in the evening: the
+   * closing report prints both. A name that cannot be read is null, never the account id.
+   */
+  async reconcileNamed(
+    depotId: string,
+    date: string,
+  ): Promise<MeterReconciliationWithTank & { openedByName: string | null; closedByName: string | null }> {
+    const result = await this.reconcile(depotId, date);
+    const nameOf = (id: string | null | undefined): Promise<string | null> =>
+      id && this.accountNames ? this.accountNames.nameOf(id) : Promise.resolve(null);
+    const [openedByName, closedByName] = await Promise.all([
+      nameOf(result.reading?.openedBy),
+      nameOf(result.reading?.closedBy),
+    ]);
+    return { ...result, openedByName, closedByName };
+  }
+
+  /**
    * Per-day rows for the history chart. Days with no reading are simply absent.
    *
    * The window is read ONCE and bucketed by day. It used to call `soldTotals` inside the

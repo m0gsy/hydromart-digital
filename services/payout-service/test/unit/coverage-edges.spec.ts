@@ -128,6 +128,9 @@ class Claims implements ExpenseClaimRepository {
   async approvedInWindow(): Promise<ExpenseClaimRecord[]> {
     return [];
   }
+  async pendingForDepot(): Promise<ExpenseClaimRecord[]> {
+    return [];
+  }
   async countAutoApprovedSince(courierId: string, since: Date): Promise<number> {
     return this.rows.filter(
       (r) =>

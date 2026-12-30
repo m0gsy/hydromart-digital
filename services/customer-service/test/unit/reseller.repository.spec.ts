@@ -300,3 +300,23 @@ describe('ResellerPrismaRepository price changes (K4.2)', () => {
     });
   });
 });
+
+// The closing report's "Reseller" kind: ids in, the active agen among them out.
+describe('ResellerPrismaRepository.activeAmong', () => {
+  it('answers the ids that have an active profile, in one query', async () => {
+    const findMany = jest.fn().mockResolvedValue([{ customerId: 'a' }]);
+    const repo = new ResellerPrismaRepository({ resellerProfile: { findMany } } as never);
+    await expect(repo.activeAmong(['a', 'b'])).resolves.toEqual(['a']);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { customerId: { in: ['a', 'b'] }, active: true },
+      select: { customerId: true },
+    });
+  });
+
+  it('asks nothing for an empty list', async () => {
+    const findMany = jest.fn();
+    const repo = new ResellerPrismaRepository({ resellerProfile: { findMany } } as never);
+    await expect(repo.activeAmong([])).resolves.toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+});

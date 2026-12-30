@@ -83,6 +83,7 @@ import {
   PaymentsForOrdersDto,
   PurgeProofsDto,
   DepotMoneyQueryDto,
+  DepotMoneyRowsQueryDto,
   DepotRefundsQueryDto,
   RefundCountsQueryDto,
   PaymentWebhookDto,
@@ -484,6 +485,20 @@ export class PaymentController {
       new Date(query.from),
       new Date(query.to),
     );
+  }
+
+  /**
+   * The closing report's "Uang masuk": what `depot-money?kind=collected` sums for one depot, one
+   * row per order and method, for depot-service. It carries order ids and amounts, no person.
+   */
+  @ApiOkResponse({ description: '`{ rows: [{ orderId, channel, method, amountIdr, count, paidAt }] }`' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/depot-money-rows')
+  @ApiOperation({ summary: "One depot's collected money in a window, by order and method (internal service auth)" })
+  depotMoneyRows(@Query() query: DepotMoneyRowsQueryDto) {
+    return this.payments.moneyRowsForDepot(query.depotId, new Date(query.from), new Date(query.to));
   }
 
   @ApiOkResponse({ type: RefundCountsResponseDto })

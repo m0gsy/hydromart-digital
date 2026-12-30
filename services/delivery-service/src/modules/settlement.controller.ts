@@ -25,7 +25,11 @@ import {
 } from '../application/services/settlement.service';
 import { ReportTable } from '../domain/report-table';
 import { SURPLUS_NOTE_THRESHOLD_IDR } from '../domain/settlement';
-import { DepositedCod, SettlementRecord } from '../application/ports/settlement.repository';
+import {
+  CourierDeposit,
+  DepositedCod,
+  SettlementRecord,
+} from '../application/ports/settlement.repository';
 import {
   DepositedCodQueryDto,
   DisputeSettlementDto,
@@ -69,6 +73,28 @@ export class SettlementController {
       new Date(query.from),
       new Date(query.to),
     );
+  }
+
+  /**
+   * The closing report's "Per kurir": the deposits above, one row per courier, for
+   * depot-service. Internal key and a static segment, for the same two reasons.
+   */
+  @ApiOkResponse({
+    description: '`{ items: [{ driverId, expectedIdr, depositedIdr, shortfallIdr, settlements }] }`',
+  })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/by-courier')
+  @ApiOperation({ summary: 'COD accepted at one depot in [from, to), per courier (internal service auth)' })
+  async byCourier(@Query() query: DepositedCodQueryDto): Promise<{ items: CourierDeposit[] }> {
+    return {
+      items: await this.settlements.depositedByCourier(
+        query.depotId,
+        new Date(query.from),
+        new Date(query.to),
+      ),
+    };
   }
 
   /**
