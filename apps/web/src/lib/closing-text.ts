@@ -25,7 +25,11 @@ export const count = (n: number | null): string => (n === null ? DASH : n.toLoca
  * BEFORE any stripping, so "Rp1.250.000" would arrive cut to "Rp1.250.0" and read as 12.500.
  */
 export function rupiahTyped(raw: string): number | null {
-  const whole = raw.replace(/[^\d.,]/g, '').replace(/[.,]\d{1,2}$/, '');
+  const whole = raw
+    .replace(/[^\d.,]/g, '')
+    // "431.000,-" and a figure copied with the full stop that ended its sentence
+    .replace(/[.,]+$/, '')
+    .replace(/[.,]\d{1,2}$/, '');
   const figure = whole.replace(/\D/g, '');
   return figure === '' ? null : Number(figure);
 }

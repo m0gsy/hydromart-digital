@@ -19,6 +19,11 @@ describe('rupiahTyped: the amount as somebody wrote it', () => {
     ['431.000,00', 431000],
     ['431,000.00', 431000],
     ['431.000,5', 431000],
+    // the dash of "Rp 431.000,-", and punctuation copied along with the figure
+    ['Rp 431.000,-', 431000],
+    ['431.000,00,-', 431000],
+    ['431.000,00.', 431000],
+    ['431.000.', 431000],
     ['0', 0],
     ['Rp 0', 0],
   ])('%s is %d', (raw, value) => {
