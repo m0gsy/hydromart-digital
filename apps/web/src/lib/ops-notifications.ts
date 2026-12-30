@@ -86,6 +86,7 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   AI_AGENT_CAP: 'orders',
   AI_AGENT_STOPPED: 'orders',
   AI_CONTENT_READY: 'orders',
+  AI_AD_READY: 'orders',
   // AI-14: a calon mitra is a sales matter, like the weekly report.
   AI_LEAD_NEW: 'sales',
   AI_LEAD_REMIND: 'sales',

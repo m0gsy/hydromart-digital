@@ -1013,6 +1013,7 @@ export type NotificationEvent =
   | 'AI_AGENT_CAP'
   | 'AI_AGENT_STOPPED'
   | 'AI_CONTENT_READY'
+  | 'AI_AD_READY'
   | 'AI_LEAD_NEW'
   | 'AI_LEAD_REMIND'
   | 'AI_LEAD_ESCALATE'
@@ -1091,6 +1092,7 @@ export const OPS_EVENTS = [
   'AI_AGENT_CAP',
   'AI_AGENT_STOPPED',
   'AI_CONTENT_READY',
+  'AI_AD_READY',
   'AI_LEAD_NEW',
   'AI_LEAD_REMIND',
   'AI_LEAD_ESCALATE',

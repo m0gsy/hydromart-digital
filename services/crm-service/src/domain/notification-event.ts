@@ -101,6 +101,8 @@ export enum NotificationEvent {
   AI_AGENT_STOPPED = 'AI_AGENT_STOPPED',
   // Posts of the Konten agent passed every automatic check and were approved by themselves: ready to post by hand.
   AI_CONTENT_READY = 'AI_CONTENT_READY',
+  // Ad variants the Iklan agent wrote passed every automatic check and wait in the inbox for a person's approval.
+  AI_AD_READY = 'AI_AD_READY',
   // AI-14: a calon mitra came in on the AI web (NEW: form, Lead Ads, WhatsApp), or waited past 2 / 4
   // working hours (REMIND / ESCALATE). One row per recipient, raised by POST
   // notifications/external/ai-lead-notice. Tokens: {{city}}, {{province}}, {{link}}.
@@ -321,6 +323,8 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
   [NotificationEvent.AI_AGENT_STOPPED]: '{{who}} dihentikan. Buka Tim AI untuk detail. {{link}}',
   [NotificationEvent.AI_CONTENT_READY]:
     '{{who}} menyiapkan naskah yang lulus semua pemeriksaan dan siap dipasang. Buka untuk menyalin naskahnya. {{link}}',
+  [NotificationEvent.AI_AD_READY]:
+    '{{who}} menyiapkan variasi iklan yang lulus semua pemeriksaan dan menunggu persetujuan Anda. Memasang dan membayarnya di Meta tetap Anda. {{link}}',
   [NotificationEvent.AI_LEAD_NEW]:
     'Calon mitra baru dari {{city}}. Hubungi dalam 2 jam kerja. {{link}}',
   [NotificationEvent.AI_LEAD_REMIND]: 'Calon mitra dari {{city}} belum dihubungi lewat 2 jam kerja. {{link}}',
@@ -503,6 +507,7 @@ export const OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.AI_AGENT_CAP,
   NotificationEvent.AI_AGENT_STOPPED,
   NotificationEvent.AI_CONTENT_READY,
+  NotificationEvent.AI_AD_READY,
   // AI-14: each recipient's own row.
   NotificationEvent.AI_LEAD_NEW,
   NotificationEvent.AI_LEAD_REMIND,
@@ -624,6 +629,7 @@ export const STAFF_TOGGLE_FOR_EVENT: Partial<Record<NotificationEvent, StaffTogg
   [NotificationEvent.AI_AGENT_CAP]: 'aiAgent',
   [NotificationEvent.AI_AGENT_STOPPED]: 'aiAgent',
   [NotificationEvent.AI_CONTENT_READY]: 'aiAgent',
+  [NotificationEvent.AI_AD_READY]: 'aiAgent',
   // AI-14: one switch for the three calon mitra notices on /hq/profile, push and email, default on.
   [NotificationEvent.AI_LEAD_NEW]: 'aiLead',
   [NotificationEvent.AI_LEAD_REMIND]: 'aiLead',
@@ -748,6 +754,7 @@ export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.AI_AGENT_CAP,
   NotificationEvent.AI_AGENT_STOPPED,
   NotificationEvent.AI_CONTENT_READY,
+  NotificationEvent.AI_AD_READY,
   // AI-14: each recipient's own row.
   NotificationEvent.AI_LEAD_NEW,
   NotificationEvent.AI_LEAD_REMIND,
@@ -812,6 +819,8 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
   [NotificationEvent.AI_AGENT_STOPPED]: '{{who}} was stopped. Open Tim AI for details. {{link}}',
   [NotificationEvent.AI_CONTENT_READY]:
     '{{who}} prepared posts that passed every check and are ready to post. Open to copy the text. {{link}}',
+  [NotificationEvent.AI_AD_READY]:
+    '{{who}} prepared ad variants that passed every check and wait for your approval. Placing and paying for them in Meta stays with you. {{link}}',
   [NotificationEvent.AI_LEAD_NEW]:
     'New calon mitra from {{city}}. Contact them within 2 working hours. {{link}}',
   [NotificationEvent.AI_LEAD_REMIND]: 'The calon mitra from {{city}} has not been contacted after 2 working hours. {{link}}',

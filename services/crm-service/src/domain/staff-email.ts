@@ -61,6 +61,10 @@ export const STAFF_EMAIL_TEMPLATES: Partial<Record<NotificationEvent, StaffEmail
     subject: 'Naskah konten siap dipasang',
     body: '{{who}} menyiapkan naskah yang lulus semua pemeriksaan dan siap dipasang. Buka {{link}} (masuk dulu dengan akun hydromart Anda) untuk menyalin naskahnya.',
   },
+  [NotificationEvent.AI_AD_READY]: {
+    subject: 'Variasi iklan menunggu persetujuan',
+    body: '{{who}} menyiapkan variasi iklan yang lulus semua pemeriksaan dan menunggu persetujuan Anda. Buka {{link}} (masuk dulu dengan akun hydromart Anda) untuk membacanya. Memasang dan membayarnya di Meta tetap Anda.',
+  },
   [NotificationEvent.AI_LEAD_NEW]: {
     subject: 'Calon mitra baru',
     body: 'Calon mitra baru dari {{city}}. Buka {{link}} (masuk dulu dengan akun hydromart Anda), lalu hubungi dalam 2 jam kerja.',
