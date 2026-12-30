@@ -103,9 +103,26 @@ describe('the closing screen', () => {
     expect(within(section('1. Ringkasan')).getByText('Rp475.000')).toBeTruthy();
     // A voided nota is labelled and says why, in the table and in the phone list.
     const notas = within(section('4. Tiap nota'));
-    expect(notas.getAllByText('Void')).toHaveLength(2);
+    expect(notas.getAllByText('Void')).toHaveLength(1);
     expect(notas.getAllByText('Alasan: salah ketik')).toHaveLength(2);
-    expect(notas.getAllByText('4 (1 gratis)')).toHaveLength(2);
+    expect(notas.getAllByText('4 (1 gratis)')).toHaveLength(1);
+    /*
+     * On a phone a nota is two lines, not a card of eight labelled cells: what it is and its
+     * total, then the rest in one quiet line. A day has dozens of them, and the cards made the
+     * page seventeen screens long.
+     */
+    const row = (title: string) => notas.getByText(title).closest('li') as HTMLElement;
+    const sale = row('07:24 · N-001');
+    expect(within(sale).getByText('Rp36.000')).toBeTruthy();
+    expect(within(sale).getByText('Pembeli Satu · Kasir · 4 (1 gratis) galon · Tunai · Kasir Contoh')).toBeTruthy();
+    expect(within(sale).queryAllByRole('term')).toHaveLength(0);
+    const voided = row('08:00 · N-002');
+    // Number and total are struck; the line that says "Void" is not, and the reason follows it.
+    expect(within(voided).getByText('08:00 · N-002').className).toContain('line-through');
+    expect(within(voided).getByText('Rp8.000').className).toContain('line-through');
+    const rest = within(voided).getByText('Pembeli Dua · Void · 1 galon · Belum · Kasir Contoh');
+    expect(rest.className).not.toContain('line-through');
+    expect(within(voided).getByText('Alasan: salah ketik')).toBeTruthy();
     // An opening count from an older night is shown with its day.
     expect(within(section('11. Stok')).getAllByText('Galon kosong (awal 24/12)')).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Isi meter air' }).getAttribute('href')).toBe(
@@ -395,7 +412,7 @@ describe('the closing screen', () => {
     const amount = within(discount).getByText('-Rp12.000').closest('div') as HTMLElement;
     expect(amount.className).toContain('col-start-2');
 
-    const struck = Array.from(document.querySelectorAll('li dd.line-through'));
+    const struck = Array.from(document.querySelectorAll('li .line-through'));
     expect(struck.length).toBeGreaterThan(0);
     expect(document.querySelectorAll('li dt.line-through, li dl.line-through')).toHaveLength(0);
   });

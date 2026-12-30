@@ -670,11 +670,25 @@ function CashbookBody() {
         wrong date — and only the report page has the date picker, the "Buku ditutup"
         state and the late-entry warning that make the action safe to take.
       */}
+      {/*
+        The day is closed on the Closing screen now, for the depot and day this book shows. An
+        account that reads the book and may not close a day (Finance, a supervisor) is still
+        pointed at the daily report, which is where it can see whether the day is closed.
+      */}
       <p className="text-center text-[12.5px] text-[color:var(--text-muted)]">
         {t('opsFix.cashbook.closeBookAt')}{' '}
-        <Link href="/dashboard/reports" className="font-semibold text-brand-600 hover:underline">
-          {t('opsFix.cashbook.dailyReport')}
-        </Link>
+        {can('dailyClose', customer?.role) ? (
+          <Link
+            href={`/dashboard/closing?${new URLSearchParams({ ...(scopedId ? { depot: scopedId } : {}), day }).toString()}`}
+            className="font-semibold text-brand-600 hover:underline"
+          >
+            {t('closing.title')}
+          </Link>
+        ) : (
+          <Link href="/dashboard/reports" className="font-semibold text-brand-600 hover:underline">
+            {t('opsFix.cashbook.dailyReport')}
+          </Link>
+        )}
         .
       </p>
     </div>

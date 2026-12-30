@@ -271,6 +271,28 @@ describe('the doors to the approval screens follow the reader', () => {
     expect(screen.getByText('opsFix.cashbook.seeKasbon').getAttribute('href')).toBe('/hr/loans/requests');
   });
 
+  // The day is closed on the Closing screen. Whoever may close a day is sent there, for the
+  // depot and day this book shows; a reader who may not is still sent to the daily report.
+  it('points whoever may close a day at Closing, for this depot and day', async () => {
+    role.current = 'MANAGER';
+    serve(FULL);
+    render(<CashbookPage />);
+    await screen.findByText('opsFix.cashbook.outDetail');
+    expect(screen.getByText('closing.title').getAttribute('href')).toBe(
+      `/dashboard/closing?depot=d1&day=${todayWib()}`,
+    );
+    expect(screen.queryByText('opsFix.cashbook.dailyReport')).toBeNull();
+  });
+
+  it('points a reader who may not close a day at the daily report, as before', async () => {
+    role.current = 'SUPERVISOR';
+    serve(FULL);
+    render(<CashbookPage />);
+    await screen.findByText('opsFix.cashbook.outDetail');
+    expect(screen.getByText('opsFix.cashbook.dailyReport').getAttribute('href')).toBe('/dashboard/reports');
+    expect(screen.queryByText('closing.title')).toBeNull();
+  });
+
   it('a supervisor, who reads the cash book but decides neither, gets none', async () => {
     role.current = 'SUPERVISOR';
     serve(FULL);

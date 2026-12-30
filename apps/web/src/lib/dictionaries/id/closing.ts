@@ -107,6 +107,7 @@ export const closing = {
     void: 'Void',
     cancelled: 'Batal',
     free: '{n} ({free} gratis)',
+    gallonsOf: '{n} galon',
     unpaid: 'Belum',
     reason: 'Alasan: {reason}',
   },
