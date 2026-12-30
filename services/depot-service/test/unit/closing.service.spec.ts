@@ -133,6 +133,22 @@ describe('ClosingService.compose', () => {
     ]);
   });
 
+  it('asks for no name where a bon or a kasbon carries none', async () => {
+    const { service, cash, accountNames } = make();
+    cash.approvedClaims.mockResolvedValue([
+      { id: 'c-1', category: 'FUEL', amountIdr: 12000, description: 'Bensin', reviewedAt: '2026-12-27T04:51:00.000Z', courierId: '', reviewedBy: null },
+    ]);
+    cash.approvedKasbon.mockResolvedValue([
+      { id: 'k-1', employeeName: null, amountIdr: 50000, decidedAt: '2026-12-27T05:00:00.000Z' },
+    ]);
+    const report = await service.compose(DEPOT, DAY, null);
+    expect(accountNames).toHaveBeenCalledWith([]);
+    expect(report.moneyOut?.items.map((i) => [i.requestedBy, i.approvedBy])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+  });
+
   it('puts the depot name, the gallon ledger, the opening stock and what was typed on the sheet', async () => {
     const { service } = make();
     const report = await service.compose(DEPOT, DAY, {
@@ -152,13 +168,14 @@ describe('ClosingService.compose', () => {
     const { service, sources, cash } = make();
     sources.sales.mockResolvedValue(null);
     sources.money.mockResolvedValue(null);
+    cash.approvedClaims.mockResolvedValue(null);
     cash.approvedKasbon.mockResolvedValue(null);
     const report = await service.compose(DEPOT, DAY, null);
     expect(sources.agenAmong).not.toHaveBeenCalled();
     expect(report.sales).toBeNull();
     expect(report.moneyIn).toBeNull();
     expect(report.moneyOut).toBeNull();
-    expect(report.attention).toContainEqual({ code: 'SOURCE_UNREADABLE', detail: 'sales, payments, kasbon' });
+    expect(report.attention).toContainEqual({ code: 'SOURCE_UNREADABLE', detail: 'sales, payments, claims, kasbon' });
   });
 
   it('says so when the agen list itself could not be read', async () => {

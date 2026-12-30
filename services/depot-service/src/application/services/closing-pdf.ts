@@ -14,6 +14,8 @@ interface PdfDoc {
   font(name: string): PdfDoc;
   fontSize(n: number): PdfDoc;
   text(s: string, x?: number, y?: number, opts?: Record<string, unknown>): PdfDoc;
+  widthOfString(s: string): number;
+  heightOfString(s: string, opts?: Record<string, unknown>): number;
   moveTo(x: number, y: number): PdfDoc;
   lineTo(x: number, y: number): PdfDoc;
   strokeColor(c: string): PdfDoc;
@@ -61,7 +63,6 @@ const rupiah = (n: number): string =>
   `${n < 0 ? '-' : ''}Rp${Math.abs(Math.round(n)).toLocaleString('id-ID')}`;
 const money = (n: number | null): string => (n === null ? DASH : rupiah(n));
 const count = (n: number | null): string => (n === null ? DASH : n.toLocaleString('id-ID'));
-const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 const methodOf = (m: string): string => METHOD_LABEL[m] ?? m;
 
 /** One line of "Perlu dilihat", in the words the depot reads. */
@@ -152,10 +153,21 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
     y = MARGIN;
     repeat?.();
   };
+  /**
+   * A cell cut to its column, measured in the font it is drawn in. pdfkit wraps a text wider than
+   * its `width` onto a second line even with `lineBreak: false`, and in a table that second line
+   * lands on top of the next row.
+   */
+  const fit = (s: string, w: number): string => {
+    if (doc.widthOfString(s) <= w) return s;
+    let cut = s;
+    while (cut.length > 1 && doc.widthOfString(`${cut}…`) > w) cut = cut.slice(0, -1);
+    return `${cut}…`;
+  };
   const rowOf = (cols: Col[], values: string[], bold = false): void => {
     doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
     cols.forEach((c, i) =>
-      doc.text(values[i], c.x, y, { width: c.w, align: c.right ? 'right' : 'left', lineBreak: false }),
+      doc.text(fit(values[i], c.w), c.x, y, { width: c.w, align: c.right ? 'right' : 'left', lineBreak: false }),
     );
     y += LINE;
   };
@@ -254,7 +266,7 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
   } else {
     const s = report.sales;
     const body = s.lines.map((l) => [
-      `${KIND_LABEL[l.kind]} · ${clip(l.productName, 40)}`,
+      `${KIND_LABEL[l.kind]} · ${l.productName}`,
       count(l.quantity),
       rupiah(l.unitPriceIdr),
       rupiah(l.amountIdr),
@@ -284,20 +296,20 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
   } else {
     table(
       [
-        { x: left, w: 32 },
-        { x: left + 36, w: 88 },
-        { x: left + 128, w: 92 },
-        { x: left + 224, w: 62 },
-        { x: left + 290, w: 28, right: true },
-        { x: left + 322, w: 62, right: true },
-        { x: left + 390, w: 50 },
-        { x: left + 444, w: 71 },
+        { x: left, w: 30 },
+        { x: left + 34, w: 82 },
+        { x: left + 120, w: 78 },
+        { x: left + 202, w: 56 },
+        { x: left + 262, w: 68, right: true },
+        { x: left + 334, w: 60, right: true },
+        { x: left + 400, w: 48 },
+        { x: left + 452, w: 63 },
       ],
       ['Jam', 'No. nota', 'Pembeli', 'Jenis', 'Gln', 'Total', 'Bayar', 'Kasir/Kurir'],
       report.notas.map((n) => [
         clock(n.at),
-        clip(n.orderNumber, 18),
-        clip(n.buyer, 19),
+        n.orderNumber,
+        n.buyer,
         n.countsAsSale
           ? n.kind
             ? KIND_LABEL[n.kind]
@@ -308,7 +320,7 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
         n.freeGallons > 0 ? `${n.gallons} (${n.freeGallons} gratis)` : String(n.gallons),
         rupiah(n.totalIdr),
         n.methods === null ? DASH : n.methods.length === 0 ? 'Belum' : n.methods.map(methodOf).join('+'),
-        clip(n.courierName ?? n.cashierName ?? DASH, 15),
+        n.courierName ?? n.cashierName ?? DASH,
       ]),
     );
   }
@@ -321,7 +333,7 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
       columns([175, 50, 55, 85, 75, 75]),
       ['Kasir', 'Nota', 'Galon', 'Omzet', 'Tunai', 'Non-tunai'],
       report.cashiers.map((c) => [
-        clip(c.name, 30),
+        c.name,
         String(c.notas),
         String(c.gallons),
         rupiah(c.revenueIdr),
@@ -339,7 +351,7 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
       columns([125, 42, 42, 45, 62, 66, 66, 67]),
       ['Kurir', 'Antar', 'Gagal', 'Galon', 'Ongkir', 'COD dipegang', 'Disetor', 'Kurang'],
       report.couriers.map((c) => [
-        clip(c.name, 22),
+        c.name,
         String(c.delivered),
         String(c.failed),
         String(c.gallons),
@@ -401,10 +413,10 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
           clock(i.at),
           OUT_LABEL[i.kind],
           i.kind === 'ONGKIR'
-            ? clip(`${i.label} · ${i.notas} nota, ${i.gallons} galon`, 34)
-            : clip(i.label, 34),
-          clip(i.requestedBy ?? DASH, 18),
-          clip(i.approvedBy ?? DASH, 18),
+            ? `${i.label} · ${i.notas} nota, ${i.gallons} galon`
+            : i.label,
+          i.requestedBy ?? DASH,
+          i.approvedBy ?? DASH,
           rupiah(i.amountIdr),
         ]),
       );
@@ -428,9 +440,14 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
     ['Selisih', money(report.deposit.differenceIdr)],
   ]);
   if (report.note) {
-    room(LINE * 2);
-    doc.font('Helvetica').fontSize(8.5).text(`Catatan: ${report.note}`, left, y, { width });
-    y += LINE * Math.ceil(report.note.length / 95 + 0.2);
+    // The one text that wraps on purpose: measured in its own font, so the next section starts
+    // below it however long the note is.
+    const note = `Catatan: ${report.note}`;
+    doc.font('Helvetica').fontSize(8.5);
+    const height = doc.heightOfString(note, { width });
+    room(height + 2);
+    doc.text(note, left, y, { width });
+    y += height + 2;
   }
 
   heading('10. Galon kosong');

@@ -253,7 +253,14 @@ describe('CashbookController', () => {
       depotId: DEPOT,
       date: '2026-12-30',
     });
-    expect(cashDay.day).toHaveBeenCalledWith(DEPOT, '2026-12-30');
+    // No `fees` on the query: courier ongkir is not counted, as the screen that is live expects.
+    expect(cashDay.day).toHaveBeenCalledWith(DEPOT, '2026-12-30', false);
+  });
+
+  // Owner decision 2026-12-30: the screen that knows about ongkir asks for it with `fees=1`.
+  it('counts courier ongkir only when the query asks for it', async () => {
+    await c.day({ depotId: DEPOT, date: '2026-12-30', fees: '1' } as never);
+    expect(cashDay.day).toHaveBeenCalledWith(DEPOT, '2026-12-30', true);
   });
 
   // S2: the cost side of the monthly review, read service-to-service.

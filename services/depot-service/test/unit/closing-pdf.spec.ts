@@ -158,6 +158,103 @@ describe('closingPdf', () => {
     expect(cells).toContain('- Uang yang disetor belum diisi');
   });
 
+  it('prints the rarer shapes of a day as they are', async () => {
+    const LONG = 'Air Galon 19 Liter Isi Ulang Dengan Nama Produk Yang Sangat Panjang Sekali';
+    const line = (quantity: number, unitPriceIdr: number, productName = GALON, isGallon = true) => ({
+      productName,
+      unitPriceIdr,
+      quantity,
+      lineTotalIdr: quantity * unitPriceIdr,
+      isGallon,
+    });
+    const base = sources();
+    const over: Partial<ClosingSources> = {
+      sales: {
+        notas: [
+          // a discount too small to free a gallon, on a product with a long name
+          nota('d', { items: [line(1, 8000, LONG)], subtotalIdr: 8000, discountIdr: 5000, totalIdr: 3000 }),
+          // one paid gallon and one free, paid by a method with no label of its own
+          nota('f', { items: [line(1, 8000), line(1, 0)], subtotalIdr: 8000, totalIdr: 8000 }),
+          // lines that do not add up to the total
+          nota('g', { items: [line(1, 8000)], subtotalIdr: 8000, totalIdr: 8500 }),
+          // an agen who also took goods that are not gallons
+          nota('r', { items: [line(10, 8000), line(4, 500, 'Tutup', false)], subtotalIdr: 82000, discountIdr: 20000, totalIdr: 62000 }),
+          nota('x', { status: 'CANCELLED', countsAsSale: false }),
+        ],
+        meter: { ...base.sales!.meter, openedByName: null },
+      },
+      agenIds: ['cust-r'],
+      money: [{ orderId: 'f', channel: 'counter', method: 'EWALLET', amountIdr: 8000, count: 1, paidAt: '2026-12-27T03:00:00.000Z' }],
+    };
+    const report = composeClosing('depot-1', '2026-12-27', sources(over), inputs);
+    const cells = cellsOf(
+      await closingPdf(
+        { report, close: { closedAt: '2026-12-27T14:05:00.000Z', closedByName: null }, timeZone: 'Asia/Jakarta' },
+        { compress: false },
+      ),
+    );
+    expect(cells).toContain(`Ditutup 21:05 oleh ${DASH}`);
+    expect(cells).toContain(`Pagi (07:05, ${DASH})`);
+    expect(cells.some((c) => c.startsWith(`Kasir ${DOT} Air Galon 19 Liter`) && c.endsWith('\x85'))).toBe(true);
+    expect(cells).toContain('Potongan lain');
+    expect(cells).toContain('-Rp5.000');
+    expect(cells).toContain('Selisih rincian nota');
+    expect(cells).toContain(`Reseller ${DOT} 1 nota + 4 barang lain`);
+    expect(cells).not.toContain('rata-rata Rp6.200');
+    const rowOf = (all: string[], orderNumber: string) => all.slice(all.indexOf(orderNumber), all.indexOf(orderNumber) + 6);
+    expect(rowOf(cells, 'HM-f')).toEqual(['HM-f', 'Pembeli', 'Kasir', '2 (1 gratis)', 'Rp8.000', 'EWALLET']);
+    expect(rowOf(cells, 'HM-x').slice(0, 3)).toEqual(['HM-x', 'Pembeli', 'Batal']);
+
+    // With no agen list and no payments read, a nota shows a dash for its kind and its method.
+    const blind = cellsOf(await render({ ...over, agenIds: null, money: null }));
+    expect(rowOf(blind, 'HM-f')).toEqual(['HM-f', 'Pembeli', DASH, '2 (1 gratis)', 'Rp8.000', DASH]);
+
+    /*
+     * A cell wider than its column is cut, never wrapped: pdfkit wraps onto a second line even with
+     * `lineBreak: false`, and in a table that line lands on the row below. Six cells in, six cells
+     * out, each on its own row.
+     */
+    const wide = cellsOf(
+      await render({
+        ...over,
+        sales: {
+          notas: [
+            nota('w', {
+              orderNumber: 'HM-20261227-000000123456789',
+              recipientName: 'Nama Pembeli Yang Panjang Sekali Dari Ujung Ke Ujung',
+              cashierName: 'Nama Kasir Yang Juga Sangat Panjang Sekali',
+              items: [line(15, 8000), line(10, 0)],
+              subtotalIdr: 120000,
+              totalIdr: 120000,
+            }),
+          ],
+          meter: base.sales!.meter,
+        },
+        agenIds: [],
+        money: [],
+      }),
+    );
+    const start = wide.findIndex((c) => c.startsWith('HM-2026'));
+    const wideRow = wide.slice(start, start + 7);
+    expect(wideRow[0].endsWith('\x85')).toBe(true);
+    expect(wideRow[1]).toMatch(/^Nama Pembeli.*\x85$/);
+    expect(wideRow.slice(2, 5)).toEqual(['Kasir', '25 (10 gratis)', 'Rp120.000']);
+    expect(wideRow[5]).toBe('Belum');
+    expect(wideRow[6]).toMatch(/^Nama Kasir.*\x85$/);
+
+    // A long note wraps on purpose, and the next section still starts on its own line.
+    const noted = composeClosing('depot-1', '2026-12-27', sources(), { ...inputs, note: 'Kasbon belum diajukan. '.repeat(20).trim() });
+    const notedCells = cellsOf(await closingPdf({ report: noted, close: null, timeZone: 'Asia/Jakarta' }, { compress: false }));
+    expect(notedCells.filter((c) => c.includes('Kasbon belum diajukan')).length).toBeGreaterThan(1);
+    expect(notedCells).toContain('10. Galon kosong');
+
+    // A sheet with nothing to look at says so.
+    const calm = cellsOf(
+      await closingPdf({ report: { ...report, attention: [], note: null }, close: null, timeZone: 'Asia/Jakarta' }, { compress: false }),
+    );
+    expect(calm[calm.indexOf('12. Perlu dilihat') + 1]).toBe('Tidak ada.');
+  });
+
   it('says so on a quiet day instead of drawing empty tables', async () => {
     const quiet = sources({ money: [], claims: [], agenIds: [], gallons: { returned: 0, damaged: 0, issued: 0 } });
     quiet.sales = { notas: [], meter: { ...quiet.sales!.meter, reading: null, meterLiters: null, varianceGallons: null, varianceIdr: null, gallonsSold: 0, tank: { levelPct: null } } };
@@ -205,6 +302,11 @@ describe('attentionText', () => {
     [{ code: 'STOCK_DIFFERENCE', detail: 'GALON_KOSONG', count: -1 }, 'Stok Galon kosong selisih -1'],
     [{ code: 'STOCK_NOT_COUNTED', detail: 'TUTUP, SEGEL, TISU' }, 'Stok tidak dihitung: Tutup, Segel, Tisu'],
     [{ code: 'NO_NONCASH_PAYMENTS' }, 'Tidak ada pembayaran transfer atau QRIS tercatat hari ini'],
+    // An item that lost its detail still makes a sentence, never "undefined".
+    [{ code: 'SOURCE_UNREADABLE' }, 'Data belum terbaca: '],
+    [{ code: 'STOCK_NOT_COUNTED' }, 'Stok tidak dihitung: '],
+    [{ code: 'NOTAS_CANCELLED' }, '0 nota batal'],
+    [{ code: 'REFUNDS' }, '0 pembayaran dikembalikan, Rp0'],
   ])('%j', (item, text) => {
     expect(attentionText(item)).toBe(text);
   });
