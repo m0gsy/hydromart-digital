@@ -11,7 +11,7 @@ import { DOWN, GroupCtx, GroupMetricMeta, NO_SCOPE, openGroup } from './group-co
 import { PeriodQuery, parsePeriod } from './period';
 import { ReadScopeService } from './scope.service';
 import { splitByDepot } from './split';
-import { DEPOTS_PER_READ, depotsOn, stretchesOf } from './stretches';
+import { DEPOTS_PER_READ, openDepotsOn, stretchesOf } from './stretches';
 
 /**
  * AI-21: supervisor visits (depot-service Visit and VisitItem) as counts per depot. No metric here counts
@@ -32,7 +32,7 @@ export const VISIT_METRICS = {
 export type VisitMetricId = keyof typeof VISIT_METRICS;
 export const VISIT_METRIC_IDS = Object.keys(VISIT_METRICS) as VisitMetricId[];
 
-const NO_DEPOT_NOW = 'Tidak ada depot yang boleh Anda baca hari ini.';
+const NO_DEPOT_NOW = 'Tidak ada depot buka yang boleh Anda baca hari ini.';
 const PER_DEPOT_ONLY = 'V-02 hanya dijawab per depot (split=depot): satu angka untuk seluruh jaringan tidak berarti apa-apa.';
 
 /** Whole days from `from` to `to` (both `YYYY-MM-DD`). */
@@ -95,9 +95,9 @@ export class VisitMetricsService {
     return c.ok(c.split ? splitByDepot(c.scope.echo.depotIds, rows, pick) : sum(rows, pick), label);
   }
 
-  /** The depots readable today with their counts as of now (the window is irrelevant to these figures). */
+  /** The open depots readable today with their counts as of now (the window is irrelevant to these figures). */
   private async nowRows(c: GroupCtx): Promise<VisitSummaryRow[] | 'none' | null> {
-    const depotIds = depotsOn(c.scope, c.today);
+    const depotIds = openDepotsOn(c.scope, c.today);
     return depotIds.length === 0 ? 'none' : this.pull(depotIds, { from: c.period.fromAt, to: c.period.toAt });
   }
 
@@ -112,7 +112,7 @@ export class VisitMetricsService {
           .map((r) => ({ depotId: r.depotId, days: r.lastCompletedOn === null ? null : Math.max(0, daysBetween(r.lastCompletedOn, c.today)) }))
           .sort((a, b) => a.depotId.localeCompare(b.depotId)),
       },
-      'hari sejak kunjungan supervisor terakhir yang selesai (menurut hari selesainya, sepanjang waktu) sampai hari ini; null = depot belum pernah dikunjungi; keadaan saat ini, periode yang ditanyakan tidak mengubahnya',
+      'hari sejak kunjungan supervisor terakhir yang selesai (menurut hari selesainya, sepanjang waktu) sampai hari ini; null = depot belum pernah dikunjungi; keadaan saat ini, periode yang ditanyakan tidak mengubahnya; depot yang sudah tutup tidak dihitung',
     );
   }
 
@@ -123,7 +123,7 @@ export class VisitMetricsService {
     const total = { open: sum(rows, (r) => r.followUpsOpen), overdue: sum(rows, (r) => r.followUpsOverdue) };
     return c.ok(
       c.split ? { ...total, byDepot: rows.map((r) => ({ depotId: r.depotId, open: r.followUpsOpen, overdue: r.followUpsOverdue })).sort((a, b) => a.depotId.localeCompare(b.depotId)) } : total,
-      'tindak lanjut temuan kunjungan yang masih terbuka sekarang (open, termasuk yang lewat tenggat) dan yang lewat tenggat (overdue: tenggat sebelum hari ini, WIB), dari kunjungan yang sudah selesai; keadaan saat ini, periode yang ditanyakan tidak mengubahnya',
+      'tindak lanjut temuan kunjungan yang masih terbuka sekarang (open, termasuk yang lewat tenggat) dan yang lewat tenggat (overdue: tenggat sebelum hari ini, WIB), dari kunjungan yang sudah selesai; keadaan saat ini, periode yang ditanyakan tidak mengubahnya; depot yang sudah tutup tidak dihitung',
     );
   }
 }

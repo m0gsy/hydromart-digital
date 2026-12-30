@@ -15,7 +15,7 @@ import { AnswerEnvelope, belumAda, ok } from './envelope';
 import { assertNoPersonalData } from './masking';
 import { PeriodQuery, ResolvedPeriod, parsePeriod } from './period';
 import { ReadScope, ReadScopeService } from './scope.service';
-import { DEPOTS_PER_READ, depotsOn, plusDays, stretchesOf } from './stretches';
+import { DEPOTS_PER_READ, depotsOn, openDepotsOn, plusDays, stretchesOf } from './stretches';
 
 /**
  * HD-6 H4, the stock group of the metric dictionary (section 3.7). `now` = about the present
@@ -38,7 +38,7 @@ export type StockMetricId = keyof typeof STOCK_METRICS;
 export const STOCK_METRIC_IDS = Object.keys(STOCK_METRICS) as StockMetricId[];
 
 const DOWN = 'Sumber datanya sedang tidak bisa dibaca; coba lagi nanti.';
-const NO_DEPOT_NOW = 'Tidak ada depot yang boleh Anda baca hari ini.';
+const NO_DEPOT_NOW = 'Tidak ada depot buka yang boleh Anda baca hari ini.';
 /** HD-AK2: the item types S-01 splits and S-07 covers; the others (AIR, PRODUK) have no "cukup untuk" in the ringkasan. */
 export const STOCK_ITEMS = ['TUTUP', 'SEGEL', 'GALON'] as const;
 /** S-07: the daily use is the mean over this many complete WIB days before today. */
@@ -174,9 +174,9 @@ export class StockMetricsService {
     return out;
   }
 
-  /** Depots readable today, for the metrics about now. */
+  /** Open depots readable today, for the metrics about now. */
   private nowDepots(c: Ctx): string[] {
-    return depotsOn(c.scope, c.today);
+    return openDepotsOn(c.scope, c.today);
   }
 
   private async position(c: Ctx): Promise<AnswerEnvelope> {
@@ -188,7 +188,7 @@ export class StockMetricsService {
     const availableByType: Record<string, number> = {};
     for (const r of rows) for (const t of r.byType) availableByType[t.itemType] = (availableByType[t.itemType] ?? 0) + t.availableUnits;
     return ok(
-      { ...c.base, label: 'posisi saat ini, baris tersembunyi tidak dihitung; menipis = tersedia paling banyak stok minimum (hanya bila minimum diisi), habis = tersedia 0 atau kurang' },
+      { ...c.base, label: 'posisi saat ini, baris tersembunyi tidak dihitung; menipis = tersedia paling banyak stok minimum (hanya bila minimum diisi), habis = tersedia 0 atau kurang; depot yang sudah tutup tidak dihitung' },
       {
         depots: depots.length,
         lines: sum(rows, (r) => r.lines),
@@ -234,7 +234,7 @@ export class StockMetricsService {
     return ok(
       {
         ...c.base,
-        label: `cukup untuk = stok di tangan (termasuk yang dipesan) dibagi rata-rata pemakaian harian ${COVER_DAYS_WINDOW} hari WIB penuh terakhir; pemakaian = unit yang diambil pesanan (mutasi berpesanan bernilai minus), bukan transfer, penyesuaian atau hitung stok; GALON deposit tidak berlaku; belum ada pemakaian = null; posisi saat ini`,
+        label: `cukup untuk = stok di tangan (termasuk yang dipesan) dibagi rata-rata pemakaian harian ${COVER_DAYS_WINDOW} hari WIB penuh terakhir; pemakaian = unit yang diambil pesanan (mutasi berpesanan bernilai minus), bukan transfer, penyesuaian atau hitung stok; GALON deposit tidak berlaku; belum ada pemakaian = null; posisi saat ini; depot yang sudah tutup tidak dihitung`,
       },
       {
         windowDays: COVER_DAYS_WINDOW,
@@ -259,7 +259,7 @@ export class StockMetricsService {
     const [rows, codes] = await Promise.all([this.chunked(depots, (ids) => this.sources.labTests(ids)), this.named(c, depots)]);
     if (!rows || !codes) return c.none(DOWN);
     return ok(
-      { ...c.base, label: 'uji lab air terakhir per jenis (hasil LULUS atau GAGAL, nama lab) dan tanggal jatuh tempo berikutnya menurut aturan pengingat depot; LENGKAP berlaku untuk ketiga jenis lain dan tidak punya jatuh tempo sendiri; posisi saat ini' },
+      { ...c.base, label: 'uji lab air terakhir per jenis (hasil LULUS atau GAGAL, nama lab) dan tanggal jatuh tempo berikutnya menurut aturan pengingat depot; LENGKAP berlaku untuk ketiga jenis lain dan tidak punya jatuh tempo sendiri; posisi saat ini; depot yang sudah tutup tidak dihitung' },
       {
         byDepot: depots.map((d) => ({
           depotId: d,
@@ -280,7 +280,7 @@ export class StockMetricsService {
     if (!rows || !codes) return c.none(DOWN);
     const held = new Map(rows.map((r) => [r.depotId, r]));
     return ok(
-      { ...c.base, label: 'hold mutu air yang sedang aktif per depot; catatan adalah teks staf dan dikosongkan bila memuat nomor telepon atau email; posisi saat ini' },
+      { ...c.base, label: 'hold mutu air yang sedang aktif per depot; catatan adalah teks staf dan dikosongkan bila memuat nomor telepon atau email; posisi saat ini; depot yang sudah tutup tidak dihitung' },
       {
         byDepot: depots.map((d) => {
           const h = held.get(d);
@@ -301,7 +301,7 @@ export class StockMetricsService {
     const [rows, codes] = await Promise.all([this.chunked(depots, (ids) => this.sources.permits(ids)), this.named(c, depots)]);
     if (!rows || !codes) return c.none(DOWN);
     return ok(
-      { ...c.base, label: 'izin yang tercatat per depot dan hari terakhir berlakunya; depot tanpa catatan izin punya daftar kosong; jenis izin adalah teks staf dan dikosongkan bila memuat nomor telepon atau email; posisi saat ini' },
+      { ...c.base, label: 'izin yang tercatat per depot dan hari terakhir berlakunya; depot tanpa catatan izin punya daftar kosong; jenis izin adalah teks staf dan dikosongkan bila memuat nomor telepon atau email; posisi saat ini; depot yang sudah tutup tidak dihitung' },
       {
         byDepot: depots.map((d) => ({
           depotId: d,
@@ -366,7 +366,8 @@ export class StockMetricsService {
   }
 
   private async openPurchases(c: Ctx): Promise<AnswerEnvelope> {
-    const depots = this.nowDepots(c);
+    // Closed depots included: goods ordered before the closure are still money owed.
+    const depots = depotsOn(c.scope, c.today);
     if (depots.length === 0) return c.none(NO_DEPOT_NOW);
     const rows = await this.chunked(depots, (ids) => this.sources.openPurchases(ids));
     if (!rows) return c.none(DOWN);
@@ -386,7 +387,7 @@ export class StockMetricsService {
     return ok(
       {
         ...c.base,
-        label: `PERKIRAAN omzet ${FORECAST_HORIZON_DAYS} hari ke depan dari hari ini, dari riwayat ${FORECAST_HISTORY_DAYS} hari; bukan fakta, dan periode yang ditanyakan tidak mengubahnya`,
+        label: `PERKIRAAN omzet ${FORECAST_HORIZON_DAYS} hari ke depan dari hari ini, dari riwayat ${FORECAST_HISTORY_DAYS} hari; bukan fakta, dan periode yang ditanyakan tidak mengubahnya; depot yang sudah tutup tidak dihitung`,
       },
       { horizonDays: FORECAST_HORIZON_DAYS, historyDays: FORECAST_HISTORY_DAYS, predictedRevenueIdr: rp(sum(predictedDaily, (v) => v)), predictedDaily },
     );

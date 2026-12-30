@@ -521,3 +521,31 @@ describe('HD-AK2 Q-01 lab tests and Q-02 hold', () => {
     expect((await build(scopeOf([])).service.answer('Q-02', user, {}, NOW)).status).toBe('belum_ada');
   });
 });
+
+describe('a closed depot in the metrics about now', () => {
+  const CLOSED_D2 = { ...WHOLE, network: NAMES.map((d) => ({ ...d, active: d.id !== D2 })) } as ReadScope;
+
+  it('S-01, S-07, Q-01, Q-02 and Q-03 answer about the open depots only', async () => {
+    for (const id of ['S-01', 'S-07', 'Q-01', 'Q-02', 'Q-03']) {
+      const out = await build(CLOSED_D2).service.answer(id, user, {}, NOW);
+      expect((out.value as { byDepot: { depotId: string }[] }).byDepot.map((r) => r.depotId)).toEqual([D1]);
+    }
+    expect((await build(CLOSED_D2).service.answer('S-01', user, {}, NOW)).value).toMatchObject({ depots: 1, lines: 4, availableByType: { GALON: 40 } });
+  });
+
+  it('S-06 forecasts no sales for it, S-05 still counts what was ordered for it', async () => {
+    const b = build(CLOSED_D2);
+    await b.service.answer('S-06', user, {}, NOW);
+    expect(b.sources.salesForecast.mock.calls).toEqual([[D1]]);
+    expect((await b.service.answer('S-05', user, {}, NOW)).value).toEqual({ orders: 2, valueIdr: 41_000 });
+  });
+
+  it('counts every depot when the list of depots could not be read', async () => {
+    expect((await build(WHOLE).service.answer('S-01', user, {}, NOW)).value).toMatchObject({ depots: 2 });
+  });
+
+  it('is belum_ada when every readable depot is closed', async () => {
+    const shut = { ...WHOLE, network: NAMES.map((d) => ({ ...d, active: false })) } as ReadScope;
+    expect((await build(shut).service.answer('Q-03', user, {}, NOW)).status).toBe('belum_ada');
+  });
+});

@@ -26,7 +26,10 @@ export interface ReadScope {
   spans: GrantedSpan[];
   /** For the envelope's `scope` echo and nothing else. */
   echo: AnswerScope;
-  /** Every depot of the network, when resolving had to list it anyway (a network-wide role): lets a caller name depots without a second read. */
+  /**
+   * Every depot of the network, closed ones included, NOT what the caller may read: it names depots and says which
+   * are closed. Absent when a scoped caller's list could not be read (nothing is refused over it).
+   */
   network?: NetworkDepot[];
 }
 
@@ -65,11 +68,12 @@ export class ReadScopeService {
   ) {}
 
   async resolve(user: AuthenticatedUser, period: ResolvedPeriod): Promise<ReadScope> {
-    const { ids: own, network } = await this.ownDepots(user);
+    const { ids: own, network: listed } = await this.ownDepots(user);
     if (own.length === 0) return { spans: [], echo: { depotIds: [], legalEntityIds: [] } };
-    const [spans, grants] = await Promise.all([
+    const [spans, grants, network] = await Promise.all([
       this.sources.entityTimeline(own, period.from, period.to),
       user.via === 'machine' ? Promise.resolve<AiGrants>({ all: true, legalEntityIds: [] }) : this.sources.aiGrants(user.role),
+      listed ?? this.depots.allDepots(''),
     ]);
     if (!spans || !grants) throw new ServiceUnavailableException(UNAVAILABLE);
     const granted = new Set(grants.legalEntityIds);

@@ -129,6 +129,14 @@ describe('VisitMetricsService', () => {
     });
   });
 
+  it('V-02 and V-03 leave a closed depot out, V-01 still counts the visits made there', async () => {
+    const network = [D1, D2].map((id) => ({ id, code: id, name: id, active: id === D1, ownershipType: 'HKP' }));
+    const b = build({ ...WHOLE, network });
+    expect((await b.ask('V-02', { split: 'depot' })).value).toEqual({ byDepot: [{ depotId: D1, days: 5 }] });
+    expect((await b.ask('V-03')).value).toEqual({ open: 3, overdue: 1 });
+    expect((await b.ask('V-01')).value).toBe(4);
+  });
+
   it('answers belum_ada when no depot is readable today, nothing is in scope, or the source is down', async () => {
     const ended = scopeOf([span(D1, '2026-11-01', '2026-11-15')]);
     expect((await build(ended).ask('V-03')).reason).toContain('hari ini');
