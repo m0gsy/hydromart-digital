@@ -371,6 +371,35 @@ describe('the closing screen', () => {
     expect(screen.queryByText(/ditutup tanpa lembar closing tersimpan/)).toBeNull();
   });
 
+  /*
+   * The phone cards, as they were seen at 360 px: a discount has no quantity and no price, and a
+   * heading over an empty space read as something missing; a struck label on a voided nota read
+   * as a broken screen. The last figure of a card keeps the right column so amounts line up.
+   */
+  it('on a phone card leaves out the label of an empty cell, and strikes the values of a voided nota only', async () => {
+    const base = closingReport();
+    serve(
+      { ...base, sales: { ...base.sales!, otherDiscountIdr: 12_000 } },
+      { closedAt: '2026-12-27T14:14:00.000Z', closedByName: 'Kepala Contoh' },
+    );
+    render(<ClosingPage />);
+    await screen.findByText('Ditutup 21:14 oleh Kepala Contoh');
+
+    const card = (text: string) => {
+      const cell = screen.getAllByText(text).find((el) => el.closest('li'));
+      if (!cell) throw new Error(`no phone card holds ${text}`);
+      return cell.closest('li') as HTMLElement;
+    };
+    const discount = card('Potongan lain');
+    expect(within(discount).getAllByRole('term').map((dt) => dt.textContent)).toEqual(['Jenis', 'Rupiah']);
+    const amount = within(discount).getByText('-Rp12.000').closest('div') as HTMLElement;
+    expect(amount.className).toContain('col-start-2');
+
+    const struck = Array.from(document.querySelectorAll('li dd.line-through'));
+    expect(struck.length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('li dt.line-through, li dl.line-through')).toHaveLength(0);
+  });
+
   it('a closed day has no form and says who closed it', async () => {
     serve(closingReport(), { closedAt: '2026-12-27T14:14:00.000Z', closedByName: null });
     render(<ClosingPage />);

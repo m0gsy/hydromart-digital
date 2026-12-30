@@ -97,13 +97,20 @@ function Rows({ head, rows }: { head: string[]; rows: Row[] }) {
       <ul className="m-0 flex list-none flex-col divide-y divide-[color:var(--border)] p-0 sm:hidden">
         {rows.map((row) => (
           <li key={row.key} className="py-2 text-[12.5px]">
-            <dl className={`m-0 grid grid-cols-2 gap-x-3 gap-y-1 ${row.struck ? 'line-through' : ''}`}>
-              {row.cells.map((cell, i) => (
-                <div key={head[i]} className="min-w-0">
-                  <dt className="text-[10.5px] uppercase text-muted">{head[i]}</dt>
-                  <dd className="m-0 break-words tabular-nums">{cell}</dd>
-                </div>
-              ))}
+            <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-1">
+              {row.cells.map((cell, i) =>
+                // A cell with nothing in it (a discount has no quantity or price) gets no label on
+                // a phone: a heading over an empty space reads as something missing.
+                cell === '' ? null : (
+                  // The last cell of a row is its amount (or its last figure): it keeps the right
+                  // column when cells before it were left out, so the amounts of a list line up.
+                  <div key={head[i]} className={`min-w-0 ${i === row.cells.length - 1 ? 'col-start-2' : ''}`}>
+                    <dt className="text-[11px] uppercase text-muted">{head[i]}</dt>
+                    {/* The strike is on the value alone: a struck label reads as a broken screen. */}
+                    <dd className={`m-0 break-words tabular-nums ${row.struck ? 'line-through' : ''}`}>{cell}</dd>
+                  </div>
+                ),
+              )}
             </dl>
             {row.extra && <p className="text-muted">{row.extra}</p>}
           </li>
@@ -251,13 +258,15 @@ function MoneyOut({ moneyOut: o, t }: { moneyOut: ClosingReport['moneyOut']; t: 
           rows={o.items.map((i) => ({
             key: `${i.kind}-${i.id}`,
             cells: [
-              clock(i.at),
+              // Ongkir is owed for the day: it has no moment, nobody asked for it and nobody
+              // approved it, so those cells are left empty and not dashed as if unknown.
+              i.kind === 'ONGKIR' ? '' : clock(i.at),
               t(`closing.outKind.${i.kind}`),
               i.kind === 'ONGKIR'
                 ? t('closing.moneyOut.ongkirWhat', { label: i.label, n: i.notas ?? DASH, gallons: i.gallons ?? DASH })
                 : i.label,
-              i.requestedBy ?? DASH,
-              i.approvedBy ?? DASH,
+              i.kind === 'ONGKIR' ? '' : (i.requestedBy ?? DASH),
+              i.kind === 'ONGKIR' ? '' : (i.approvedBy ?? DASH),
               rupiah(i.amountIdr),
             ],
           }))}

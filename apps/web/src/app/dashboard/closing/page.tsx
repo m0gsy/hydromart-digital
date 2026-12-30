@@ -171,7 +171,9 @@ function CloseForm({
           />
         </Field>
 
-        <dl className="m-0 grid grid-cols-3 gap-2 text-center" aria-live="polite">
+        {/* One row each on a phone, side by side from the small breakpoint up: in three narrow
+            columns a million-rupiah figure broke in the middle of the number at 360 px. */}
+        <dl className="m-0 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:text-center" aria-live="polite">
           {(
             [
               ['expected', money(expected)],
@@ -179,9 +181,12 @@ function CloseForm({
               ['difference', money(difference)],
             ] as const
           ).map(([key, value]) => (
-            <div key={key} className="rounded-xl bg-[color:var(--surface-soft)] px-1 py-2">
-              <dt className="text-[11px] text-muted">{t(`closing.form.${key}`)}</dt>
-              <dd className="m-0 break-words text-sm font-extrabold tabular-nums">{value}</dd>
+            <div
+              key={key}
+              className="flex items-baseline justify-between gap-3 rounded-xl bg-[color:var(--surface-soft)] px-3 py-2 sm:block sm:px-1"
+            >
+              <dt className="text-xs text-muted">{t(`closing.form.${key}`)}</dt>
+              <dd className="m-0 whitespace-nowrap text-sm font-extrabold tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>
@@ -291,14 +296,15 @@ function Actions({ view, depotId, date }: { view: ClosingView; depotId: string; 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={() => void run('pdf')} loading={busy === 'pdf'}>
+        {/* Equal widths: side by side where two fit, a full row each where they do not. */}
+        <Button className="flex-1 basis-40" variant="secondary" onClick={() => void run('pdf')} loading={busy === 'pdf'}>
           <Export size={16} weight="bold" /> {t('closing.actions.pdf')}
         </Button>
-        <Button variant="secondary" onClick={whatsapp}>
+        <Button className="flex-1 basis-40" variant="secondary" onClick={whatsapp}>
           <WhatsappLogo size={16} weight="bold" /> {t('closing.actions.whatsapp')}
         </Button>
         {canShare && (
-          <Button variant="secondary" onClick={() => void run('share')} loading={busy === 'share'}>
+          <Button className="flex-1 basis-40" variant="secondary" onClick={() => void run('share')} loading={busy === 'share'}>
             <ShareNetwork size={16} weight="bold" /> {t('closing.actions.share')}
           </Button>
         )}
@@ -354,7 +360,7 @@ function ClosingBody() {
           )}
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted">{t('closing.day')}</span>
+          <span className="whitespace-nowrap text-muted">{t('closing.day')}</span>
           <Input className="w-auto" {...wibDay.inputProps} />
         </label>
       </div>
