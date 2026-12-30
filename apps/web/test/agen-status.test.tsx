@@ -67,6 +67,8 @@ describe('K4.1 · the agen can see their own terms', () => {
     // and that is the commonest reason it silently does not appear.
     expect(screen.getByText(/Depot Dago \(BDG-01\)/)).toBeTruthy();
     expect(screen.getByText(/17\.000/)).toBeTruthy();
+    // So a promo banner in the app is not read as something they were denied by mistake.
+    expect(screen.getByText(/tidak digabung dengan promo atau voucher/i)).toBeTruthy();
   });
 
   it('shows a percentage instead when that is what the depot set', async () => {

@@ -533,6 +533,7 @@ export const opsFix = {
     payThisAmount: 'Amount to pay',
     promoStripTitle: 'Promos running now',
     promoStripHint: 'Applied automatically at the till. Nothing to enter.',
+    promoStripAgen: 'This buyer is an agent: they pay the agent price, no promos.',
     promoSpecialPrice: 'Price {price}',
     promoPercentOff: '{pct}% off',
     promoBuyGet: 'Buy {buy} get {get} free',

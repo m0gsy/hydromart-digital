@@ -1258,6 +1258,7 @@ function WalkIn({ depotId }: { depotId: string }) {
             rules={livePromos.data ?? []}
             productName={productNameById}
             appliedIds={appliedRuleIds}
+            agen={buyerId !== null && quote.data?.agen === true}
             basket={
               voucher.trim()
                 ? undefined

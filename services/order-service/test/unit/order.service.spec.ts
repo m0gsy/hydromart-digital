@@ -4607,7 +4607,7 @@ describe('OrderService', () => {
       expect(order.total).toBe(order.deliveryFee); // delivery is still paid
     });
 
-    it('also applies to an agen, on top of the agen price', async () => {
+    it('does not apply to an agen, who pays the agen price alone', async () => {
       await addToCart(20000, 1);
       resellerDiscount.result = {
         active: true,
@@ -4623,7 +4623,8 @@ describe('OrderService', () => {
 
       const order = await service.checkout(customer, { deliveryAddress: address });
 
-      expect(order.discount).toBe(2000 + 3000);
+      expect(order.discount).toBe(2000);
+      expect(promoAutoApply.applyCalls[0].orderDiscountRuleId).toBeNull();
     });
 
     it('does not record an order discount that is zero', async () => {

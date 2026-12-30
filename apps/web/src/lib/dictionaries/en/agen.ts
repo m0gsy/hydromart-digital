@@ -13,7 +13,7 @@ export const agen = {
   depotLabel: 'Home depot',
   depotUnknown: 'No home depot on record',
 
-  depotNote: 'Agent pricing applies only to orders from this depot.',
+  depotNote: 'Agent pricing applies only to orders from this depot, and is not combined with promos or vouchers.',
 
   changesTitle: 'Price changes',
   changesBody: 'Every price or status change is sent to your Notifications.',

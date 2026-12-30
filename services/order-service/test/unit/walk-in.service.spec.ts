@@ -2103,6 +2103,61 @@ describe('OrderService.walkInSale', () => {
       expect(membership.byCustomerCalls).toHaveLength(0);
     });
 
+    /*
+     * Owner decision 2026-12-30: the agen price and nothing on top. On 1 Dec four agen sales here
+     * took free galons at the agen price, 20 of them on one bill.
+     */
+    describe('an agen gets no promo', () => {
+      const BUYER = '22222222-2222-4222-8222-222222222222';
+      const agenAt = (homeDepotId: string) =>
+        (resellerDiscount.result = { active: true, discountPct: 0, flatGallonPriceIdr: 5000, homeDepotId });
+      const basket = () => {
+        const product = catalog.seed({ id: randomUUID(), basePrice: 20000 });
+        const gift = catalog.seed({ id: randomUUID(), basePrice: 3000, isGallon: false });
+        promoAutoApply.quoteResult = {
+          lines: [{ productId: product.id, appliedRuleIds: ['bogo'], unitPriceAfter: 20000, freeQty: 3, lineTotal: 60000 }],
+          shippingAppliedRuleId: 'ship-1',
+          shippingFeeOverride: 0,
+          orderDiscountRuleId: 'ord-1',
+          orderDiscountAmount: 7000,
+          gifts: [{ promoRuleId: 'gift-1', productId: gift.id, quantity: 1, triggerProductId: product.id }],
+          ruleNames: { bogo: 'PB', 'ship-1': 'Ongkir', 'ord-1': 'Hemat', 'gift-1': 'Bonus' },
+        };
+        return [{ productId: product.id, quantity: 3 }];
+      };
+
+      it('on the quote and on the sale: no free galon, no order discount, no gift, full ongkir', async () => {
+        depots.depots = [
+          { id: DEPOT, lat: -6.9, lng: 107.6, serviceRadiusKm: 10, deliveryFee: 5000, minOrderAmount: null },
+        ];
+        agenAt(DEPOT);
+        const lines = basket();
+        const quote = await service.quoteCounterBasket(BUYER, DEPOT, lines, null, '', true);
+        expect(quote).toMatchObject({ agen: true, subtotal: 60000, discount: 45000, shippingFee: 15000, total: 30000 });
+        expect(quote.appliedPromos).toEqual([]);
+        expect(quote.items.map((i) => [i.unitPrice, i.quantity])).toEqual([[20000, 3]]);
+        expect(quote.promoGifts.items).toEqual([]);
+
+        const order = await service.walkInSale(operator, { depotId: DEPOT, lines, customerId: BUYER });
+        expect(order).toMatchObject({ subtotal: 60000, discount: 45000, total: 15000 });
+        expect(order.items.map((i) => [i.unitPrice, i.quantity])).toEqual([[20000, 3]]);
+      });
+
+      it('is never called a new customer, nor one held back by the daily ceiling', async () => {
+        agenAt(DEPOT);
+        jest.spyOn(config, 'counterFirstOrderDailyCap').mockReturnValue(0);
+        const quote = await service.quoteCounterBasket(BUYER, DEPOT, basket(), null, '', false, operator.sub);
+        expect(quote).toMatchObject({ firstOrder: false, firstOrderCapped: false });
+      });
+
+      it('gets the promo like anyone else at a depot that did not register them', async () => {
+        agenAt('33333333-3333-4333-8333-333333333333');
+        const quote = await service.quoteCounterBasket(BUYER, DEPOT, basket(), null);
+        expect(quote).toMatchObject({ agen: false, discount: 0, firstOrder: true });
+        expect(quote.appliedPromos.map((p) => p.ruleId)).toEqual(['bogo']);
+      });
+    });
+
     it('applies the agen percentage when there is no flat price', async () => {
       resellerDiscount.result = {
         active: true,

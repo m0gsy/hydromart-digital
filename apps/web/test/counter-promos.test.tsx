@@ -295,6 +295,23 @@ describe("the identified buyer's own vouchers, one tap", () => {
     expect(chip.getAttribute('aria-pressed')).toBe('false');
   });
 
+  // Owner decision 2026-12-30: an agen pays the agen price and gets no promo, so the cashier must
+  // not offer one, and is told why nothing on the list applies.
+  it('suggests no promo to an agen, and says they pay the agen price instead', async () => {
+    activeRules = [rule({ name: 'Beli 2 Gratis 1', kind: 'BUY_X_GET_Y', buyQty: 2, getQty: 1, productId: 'p-air' })];
+    await openTill();
+    await addOneGalon();
+    const strip = await screen.findByTestId('counter-promo-strip');
+    expect(await within(strip).findByText(/^Tambah 1 Air Galon 19L lagi/)).toBeTruthy();
+    expect(within(strip).queryByText(/pembeli ini agen/i)).toBeNull();
+
+    quoteExtras = { agen: true, discountIdr: 14000, totalIdr: 6000 };
+    await identifyBuyer();
+    expect(await within(strip).findByText('Pembeli ini agen: bayar harga agen, tanpa promo.')).toBeTruthy();
+    expect(within(strip).queryByText(/^Tambah/)).toBeNull();
+    expect(within(strip).queryByText(/berlaku otomatis/i)).toBeNull();
+  });
+
   // One promo per order: a voucher replaces every automatic promo, so suggesting one would have the
   // cashier promise what the sale then does not give.
   it('stops suggesting a promo while a voucher is on the sale', async () => {

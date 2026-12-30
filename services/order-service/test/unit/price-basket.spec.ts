@@ -620,6 +620,66 @@ describe('one promo per order: a voucher or the automatic promos, never both', (
     await expect(h.settle(basket, { voucherInput: 'X' })).rejects.toBeInstanceOf(ResellerVoucherNotAllowedError);
   });
 
+  /*
+   * Owner decision 2026-12-30: an agen pays the agen price and gets no promo of any kind, the way
+   * a voucher is refused to them.
+   */
+  describe('an agen gets no promo', () => {
+    const agen = (over: object = {}) => ({
+      active: true,
+      discountPct: 0,
+      flatGallonPriceIdr: 5000,
+      homeDepotId: depot.id,
+      ...over,
+    });
+    const price = () => h.service.priceBasket(h.customer, depot, two(), false, () => h.reseller.get(AUTH));
+
+    it.each([
+      ['a lower price', () => ({ lines: [line(id, 4000)] })],
+      ['free units', () => ({ lines: [line(id, 8000, 2)] })],
+      ['an order discount', () => ({ orderDiscountRuleId: 'o', orderDiscountAmount: 9000 })],
+      ['a gift', () => ({ gifts: [{ promoRuleId: 'g', productId: h.gallon(3000), quantity: 1, triggerProductId: id }] })],
+      ['a cheaper ongkir', () => ({ shippingAppliedRuleId: 's', shippingFeeOverride: 0 })],
+    ] as [string, () => object][])('not even %s: the bill is the agen price alone', async (_name, offer) => {
+      h.reseller.result = agen();
+      h.promoAutoApply.quoteResult = { ...noPromo, ...offer() };
+      await h.cartService.setItem(h.customer, id, 2, false);
+      const order = await h.service.checkout(h.customer, { deliveryAddress: address }, AUTH);
+      expect(order).toMatchObject({ subtotal: 16000, discount: 6000, deliveryFee: 10000, total: 20000 });
+      expect(order.items.map((i) => [i.productId, i.unitPrice, i.quantity])).toEqual([[id, 8000, 2]]);
+      // No rule is credited with an order it did not price.
+      const audit = h.promoAutoApply.applyCalls[0];
+      expect(audit.lines[0]).toMatchObject({ appliedRuleIds: [], freeQty: 0 });
+      expect([audit.orderDiscountRuleId ?? null, audit.shippingAppliedRuleId, audit.gifts ?? []]).toEqual([null, null, []]);
+    });
+
+    it('is an ordinary customer, promos and all, at a depot that did not register them', async () => {
+      h.reseller.result = agen({ homeDepotId: 'depot-elsewhere' });
+      h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 7000)] };
+      const basket = await price();
+      expect(basket.subtotal).toBe(14000);
+      expect(await h.settle(basket)).toMatchObject({ discount: 0 });
+    });
+
+    it('is an ordinary customer once the agen status is off, or when it cannot be read', async () => {
+      h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 7000)] };
+      h.reseller.result = agen({ active: false });
+      expect((await price()).subtotal).toBe(14000);
+      h.reseller.unavailableOnCheckoutRead = true;
+      expect(await price()).toMatchObject({ subtotal: 14000, resellerUnavailable: true });
+    });
+
+    it.each([
+      ['above the agen price: the agen price', -1000, 10000],
+      ['below it: never marked up to the agen price', -4000, 8000],
+    ])("keeps the depot's own price of the day as the list price, %s", async (_name, cut, goods) => {
+      h.pricing.setRule(depot.id, id, 'FIXED', cut);
+      h.reseller.result = agen();
+      const basket = await price();
+      expect(basket.subtotal - (await h.settle(basket)).discount).toBe(goods);
+    });
+  });
+
   it('checkout: the voucher replaces the promos (two galons, one paid, at the normal price)', async () => {
     h.promoAutoApply.quoteResult = { ...noPromo, lines: [line(id, 7000, 2)] };
     h.promo.quoteDiscount = 8000;
