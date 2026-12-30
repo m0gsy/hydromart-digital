@@ -32,6 +32,15 @@ export class ResellerPrismaRepository implements ResellerRepository {
     return this.prisma.resellerProfile.findUnique({ where: { customerId } });
   }
 
+  async activeAmong(customerIds: readonly string[]): Promise<string[]> {
+    if (customerIds.length === 0) return [];
+    const rows = await this.prisma.resellerProfile.findMany({
+      where: { customerId: { in: [...customerIds] }, active: true },
+      select: { customerId: true },
+    });
+    return rows.map((r) => r.customerId);
+  }
+
   create(data: CreateResellerData): Promise<Reseller> {
     return this.prisma.resellerProfile.create({
       data: {

@@ -206,7 +206,10 @@ describe('InternalController', () => {
   const pdp = { exportFor: jest.fn(), anonymise: jest.fn() };
   const imports = { resolveByPhone: jest.fn() };
   const resellers = { pricingFor: jest.fn(), applyScheduled: jest.fn() };
-  const resellerRows = { findById: jest.fn().mockResolvedValue(null) };
+  const resellerRows = {
+    findById: jest.fn().mockResolvedValue(null),
+    activeAmong: jest.fn().mockResolvedValue(['a']),
+  };
   const storage = { remove: jest.fn().mockResolvedValue(undefined), signedUrl: jest.fn() };
   const photos = { purgeStoppedBefore: jest.fn().mockResolvedValue({ purged: 2 }) };
   const c = new InternalController(
@@ -223,6 +226,12 @@ describe('InternalController', () => {
   it('purges the photos of agen stopped before the cutoff it is given', async () => {
     await expect(c.purgeResellerPhotos({ cutoff: '2026-11-28T00:00:00.000Z' })).resolves.toEqual({ purged: 2 });
     expect(photos.purgeStoppedBefore).toHaveBeenCalledWith(new Date('2026-11-28T00:00:00.000Z'));
+  });
+
+  // The closing report's "Reseller" kind. The body depot-service's adapter reads: `{ customerIds }`.
+  it('answers which of the given customers are active agen, asking for each id once', async () => {
+    await expect(c.resellersAmong({ customerIds: ['a', 'b', 'a'] })).resolves.toEqual({ customerIds: ['a'] });
+    expect(resellerRows.activeAmong).toHaveBeenCalledWith(['a', 'b']);
   });
 
   /*

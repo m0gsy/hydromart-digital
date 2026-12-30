@@ -1,5 +1,25 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsISO8601, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsISO8601,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
+
+/** The closing report (depot-service): which of one day's buyers are agen. One depot-day, so 2,000 is ample. */
+export class ResellersAmongDto {
+  @ApiProperty({ type: [String], maxItems: 2000 })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2000)
+  @IsUUID('all', { each: true })
+  customerIds!: string[];
+}
 
 /** F-018: the retention sweep's call (admin-service). Agen stopped before this instant lose their photo. */
 export class PurgeResellerPhotosDto {
