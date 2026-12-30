@@ -260,6 +260,47 @@ export interface DepotDailyRow {
   isPickup: boolean;
 }
 
+/** One nota of the closing report's sales side, cancelled and voided ones included and marked. */
+export interface ClosingNota {
+  id: string;
+  orderNumber: string;
+  createdAt: string;
+  status: string;
+  /** The daily report's rule: not CANCELLED, not VOIDED. */
+  countsAsSale: boolean;
+  voidReason: string | null;
+  isWalkIn: boolean;
+  isPickup: boolean;
+  customerId: string;
+  recipientName: string;
+  cashierId: string | null;
+  /** The cashier's account name; "Kasir tanpa nama" when it cannot be read; null with no cashier. */
+  cashierName: string | null;
+  driverId: string | null;
+  driverName: string | null;
+  subtotalIdr: number;
+  deliveryFeeIdr: number;
+  discountIdr: number;
+  totalIdr: number;
+  items: {
+    productName: string;
+    unitPriceIdr: number;
+    quantity: number;
+    lineTotalIdr: number;
+    isGallon: boolean;
+  }[];
+}
+
+/** One depot's day of notas, for depot-service's closing report. */
+export interface ClosingSales {
+  depotId: string;
+  /** The reported day, 'YYYY-MM-DD' in the business zone. */
+  date: string;
+  notas: ClosingNota[];
+  /** True past CLOSING_NOTA_CAP notas: the caller treats the read as failed, never as a whole day. */
+  truncated: boolean;
+}
+
 /** Depot Operator "Laporan harian" composite (design cell 2d). */
 export interface DepotDailyReport {
   depotId: string;
@@ -1328,6 +1369,65 @@ export class ReportService {
         isWalkIn: r.isWalkIn === true,
         isPickup: r.isPickup === true,
       }));
+  }
+
+  /** Past this many notas in one depot-day the closing read says so instead of sending part of a day. */
+  static readonly CLOSING_NOTA_CAP = 2000;
+
+  /**
+   * The closing report's sales side: the day's notas with their lines, oldest first.
+   *
+   * Reads the window `depotDaily` reads, from the same method, so the two cannot disagree about
+   * which notas belong to the day. Nothing is summed here: depot-service owns the report's
+   * arithmetic, and a second place that adds notas up is a second answer.
+   */
+  async closingSales(depotId: string, date?: string): Promise<ClosingSales> {
+    const { day, from, to } = this.dayWindow(date);
+    const rows = (await this.orders.ordersForDepot(depotId, { from, to }))
+      .slice()
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const cap = ReportService.CLOSING_NOTA_CAP;
+    const kept = rows.slice(0, cap);
+    const cashierIds = [...new Set(kept.flatMap((r) => (r.cashierId ? [r.cashierId] : [])))];
+    const names = new Map(
+      await Promise.all(
+        cashierIds.map(
+          async (id) => [id, this.accountNames ? await this.accountNames.nameOf(id) : null] as const,
+        ),
+      ),
+    );
+    return {
+      depotId,
+      date: day,
+      truncated: rows.length > cap,
+      notas: kept.map((r) => ({
+        id: r.id,
+        orderNumber: r.orderNumber,
+        createdAt: r.createdAt.toISOString(),
+        status: r.status,
+        countsAsSale: countsAsSale(r.status),
+        voidReason: r.voidReason ?? null,
+        isWalkIn: r.isWalkIn === true,
+        isPickup: r.isPickup === true,
+        customerId: r.customerId,
+        recipientName: r.recipientName,
+        cashierId: r.cashierId ?? null,
+        cashierName: r.cashierId ? (names.get(r.cashierId) ?? 'Kasir tanpa nama') : null,
+        driverId: r.driverId ?? null,
+        driverName: r.driverName ?? null,
+        subtotalIdr: Math.round(r.subtotal),
+        deliveryFeeIdr: Math.round(r.deliveryFee),
+        discountIdr: Math.round(r.discount),
+        totalIdr: Math.round(r.total),
+        items: r.items.map((i) => ({
+          productName: i.productName,
+          unitPriceIdr: Math.round(i.unitPrice),
+          quantity: i.quantity,
+          lineTotalIdr: Math.round(i.lineTotal),
+          isGallon: i.isGallon,
+        })),
+      })),
+    };
   }
 
   /**
