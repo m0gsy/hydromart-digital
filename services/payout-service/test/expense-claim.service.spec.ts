@@ -132,10 +132,11 @@ class FakeClaims implements ExpenseClaimRepository {
       )
       .sort((a, b) => a.reviewedAt!.getTime() - b.reviewedAt!.getTime());
   }
-  async pendingForDepot(depotId: string) {
+  async pendingForDepot(depotId: string, limit: number) {
     return this.rows
       .filter((r) => r.depotId === depotId && r.status === 'PENDING')
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .slice(0, limit);
   }
   async countAutoApprovedSince(courierId: string, since: Date): Promise<number> {
     return this.rows.filter(
@@ -762,20 +763,34 @@ describe('ExpenseClaimService', () => {
       await filed({ status: 'APPROVED', reviewedBy: REVIEWER, reviewedAt: new Date() });
       await filed({ status: 'REJECTED', reviewedBy: REVIEWER, reviewedAt: new Date() });
       await filed({ depotId: 'depot-lain' });
-      expect(await service.pendingForDepot('depot-1')).toEqual([
-        {
-          id: waiting.id,
-          category: 'OTHER',
-          amountIdr: 9000,
-          description: 'Plastik',
-          courierId: COURIER,
-          createdAt: waiting.createdAt.toISOString(),
-        },
-      ]);
+      expect(await service.pendingForDepot('depot-1')).toEqual({
+        items: [
+          {
+            id: waiting.id,
+            category: 'OTHER',
+            amountIdr: 9000,
+            description: 'Plastik',
+            courierId: COURIER,
+            createdAt: waiting.createdAt.toISOString(),
+          },
+        ],
+        truncated: false,
+      });
     });
 
     it('answers nothing for a depot with no open claim', async () => {
-      expect(await service.pendingForDepot('depot-1')).toEqual([]);
+      expect(await service.pendingForDepot('depot-1')).toEqual({ items: [], truncated: false });
+    });
+
+    // A cut list must say so: read as the whole of it, today's request would look approved or absent.
+    it('lists the oldest up to the cap and says when more are waiting', async () => {
+      const cap = ExpenseClaimService.PENDING_CAP;
+      for (let i = 0; i < cap; i += 1) await filed();
+      expect((await service.pendingForDepot('depot-1')).truncated).toBe(false);
+      await filed();
+      const out = await service.pendingForDepot('depot-1');
+      expect(out.truncated).toBe(true);
+      expect(out.items).toHaveLength(cap);
     });
   });
 });

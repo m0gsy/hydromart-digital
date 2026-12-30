@@ -18,16 +18,19 @@ describe('ExpenseApprovalController', () => {
         reviewedAt: '2026-12-30T02:00:00.000Z',
       },
     ]),
-    pendingForDepot: jest.fn().mockResolvedValue([
-      {
-        id: 'c-2',
-        category: 'OTHER',
-        amountIdr: 9000,
-        description: 'Plastik',
-        courierId: 'u-1',
-        createdAt: '2026-12-27T03:00:00.000Z',
-      },
-    ]),
+    pendingForDepot: jest.fn().mockResolvedValue({
+      items: [
+        {
+          id: 'c-2',
+          category: 'OTHER',
+          amountIdr: 9000,
+          description: 'Plastik',
+          courierId: 'u-1',
+          createdAt: '2026-12-27T03:00:00.000Z',
+        },
+      ],
+      truncated: false,
+    }),
   };
   const controller = new ExpenseApprovalController(expenses as unknown as ExpenseClaimService);
   const user = { sub: 'reviewer-1' } as AuthenticatedUser;
@@ -79,7 +82,7 @@ describe('ExpenseApprovalController', () => {
   });
 
   // The body depot-service's closing adapter reads: its spec pins the same shape.
-  it('internalPending answers the depot claims still waiting under "items"', async () => {
+  it('internalPending answers the depot claims still waiting under "items", and whether the list was cut', async () => {
     await expect(controller.internalPending({ depotId: 'd1' } as never)).resolves.toEqual({
       items: [
         {
@@ -91,6 +94,7 @@ describe('ExpenseApprovalController', () => {
           createdAt: '2026-12-27T03:00:00.000Z',
         },
       ],
+      truncated: false,
     });
     expect(expenses.pendingForDepot).toHaveBeenCalledWith('d1');
   });

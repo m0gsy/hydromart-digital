@@ -181,28 +181,37 @@ export class ExpenseClaimService {
     }));
   }
 
-  /** The closing report's "still waiting": one depot's PENDING claims, oldest first. */
-  async pendingForDepot(
-    depotId: string,
-  ): Promise<
-    {
+  /** The most open claims the closing report lists for one depot; past it the answer says it was cut. */
+  static readonly PENDING_CAP = 200;
+
+  /**
+   * The closing report's "still waiting": one depot's PENDING claims, oldest first. `truncated`
+   * says more are waiting than listed, so a cut list is never read as the whole of it.
+   */
+  async pendingForDepot(depotId: string): Promise<{
+    items: {
       id: string;
       category: ExpenseCategory;
       amountIdr: number;
       description: string;
       courierId: string;
       createdAt: string;
-    }[]
-  > {
-    const rows = await this.claims.pendingForDepot(depotId);
-    return rows.map((c) => ({
-      id: c.id,
-      category: c.category,
-      amountIdr: Math.round(c.amount),
-      description: c.description,
-      courierId: c.courierId,
-      createdAt: c.createdAt.toISOString(),
-    }));
+    }[];
+    truncated: boolean;
+  }> {
+    const cap = ExpenseClaimService.PENDING_CAP;
+    const rows = await this.claims.pendingForDepot(depotId, cap + 1);
+    return {
+      items: rows.slice(0, cap).map((c) => ({
+        id: c.id,
+        category: c.category,
+        amountIdr: Math.round(c.amount),
+        description: c.description,
+        courierId: c.courierId,
+        createdAt: c.createdAt.toISOString(),
+      })),
+      truncated: rows.length > cap,
+    };
   }
 
   /** Reviewer approves a pending claim. No money moves here: it is paid in cash at the depot. */

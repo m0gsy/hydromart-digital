@@ -100,17 +100,18 @@ export class ExpenseApprovalController {
    * key, for the same reason as the read above.
    */
   @ApiOkResponse({
-    description: '{ items: [{ id, category, amountIdr, description, courierId, createdAt }] }',
+    description:
+      '{ items: [{ id, category, amountIdr, description, courierId, createdAt }], truncated }; truncated = more than 200 are waiting.',
   })
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
   @Get('internal/pending')
   @ApiOperation({ summary: "One depot's claims still waiting, oldest first (internal)" })
-  async internalPending(@Query() query: PendingClaimsQueryDto): Promise<{
-    items: Awaited<ReturnType<ExpenseClaimService['pendingForDepot']>>;
-  }> {
-    return { items: await this.expenses.pendingForDepot(query.depotId) };
+  internalPending(
+    @Query() query: PendingClaimsQueryDto,
+  ): ReturnType<ExpenseClaimService['pendingForDepot']> {
+    return this.expenses.pendingForDepot(query.depotId);
   }
 
   @ApiOkResponse({ type: PagedExpenseClaimResponseDto })
