@@ -244,8 +244,17 @@ describe('CashierShiftController', () => {
 describe('CashbookController', () => {
   const svc = { list: jest.fn(), record: jest.fn(), reverse: jest.fn(), get: jest.fn() };
   const costs = { costsInRange: jest.fn().mockResolvedValue({ cogsIdr: 0, opexIdr: 0 }) };
-  const c = new CashbookController(svc as never, costs as never);
+  const cashDay = { day: jest.fn().mockResolvedValue({ depotId: DEPOT, date: '2026-12-30' }) };
+  const c = new CashbookController(svc as never, costs as never, cashDay as never);
   beforeEach(() => jest.clearAllMocks());
+
+  it('reads the cash day of the depot and the date that were asked for', async () => {
+    await expect(c.day({ depotId: DEPOT, date: '2026-12-30' } as never)).resolves.toEqual({
+      depotId: DEPOT,
+      date: '2026-12-30',
+    });
+    expect(cashDay.day).toHaveBeenCalledWith(DEPOT, '2026-12-30');
+  });
 
   // S2: the cost side of the monthly review, read service-to-service.
   it('parses both bounds for the internal depot-costs read', async () => {

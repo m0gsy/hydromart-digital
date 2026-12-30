@@ -123,6 +123,13 @@ export class DepotConfigService implements OnModuleInit {
   get hrServiceUrl(): string {
     return this.config.get<string>('HR_SERVICE_URL', '').replace(/\/+$/, '');
   }
+  /**
+   * payout-service: the expense claims a depot approved, for the cash book's "Keluar". Blank =
+   * that figure reads "—" on the screen (fail-soft), never 0.
+   */
+  get payoutServiceUrl(): string {
+    return this.config.get<string>('PAYOUT_SERVICE_URL', '').replace(/\/+$/, '');
+  }
   /** auth-service base URL — where the shared audit trail lives (H-29). */
   get authServiceUrl(): string {
     return this.config.get<string>('AUTH_SERVICE_URL', '').replace(/\/+$/, '');

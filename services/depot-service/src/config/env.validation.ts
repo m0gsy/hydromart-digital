@@ -57,6 +57,9 @@ export const envValidationSchema = Joi.object({
   // hr-service, asked which SOP version a visit checklist item points at. Optional (fail-soft):
   // blank means a checklist shows without its SOP link, never that a visit cannot start.
   HR_SERVICE_URL: Joi.string().uri().allow('').default(''),
+  // payout-service, asked which expense claims a depot approved in a day (the cash book's
+  // "Keluar"). Optional (fail-soft): blank means that figure shows "—", never 0.
+  PAYOUT_SERVICE_URL: Joi.string().uri().allow('').default(''),
   ORDER_SERVICE_URL: Joi.string()
     .uri()
     .allow('')
