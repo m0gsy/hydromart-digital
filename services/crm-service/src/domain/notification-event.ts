@@ -994,7 +994,14 @@ export function templateFor(event: NotificationEvent, locale: MessageLocale = 'i
 /** Pure, side-effect free. Replaces every {{key}} present in `vars`; unknown tokens are
  *  left intact so a typo surfaces visibly rather than silently blanking. */
 export function renderMessage(template: string, vars: Record<string, string>): string {
-  return template.replace(/\{\{(\w+)\}\}/g, (match, key: string) =>
-    Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : match,
+  return oneDepot(
+    template.replace(/\{\{(\w+)\}\}/g, (match, key: string) =>
+      Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : match,
+    ),
   );
+}
+
+/** Depots are named "Depot ...", so a sentence that says "depot" before the name says it twice. */
+export function oneDepot(text: string): string {
+  return text.replace(/\b[Dd]epot (?=Depot )/g, '');
 }

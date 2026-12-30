@@ -85,7 +85,7 @@ export default function HqPnlPage() {
         title={t('hq.pnl.title')}
         subtitle={t('hq.pnl.subtitle', { month: monthLabel })}
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge tone="brand">{t('hq.pnl.operational')}</Badge>
             <Link href="/hq/pnl/legal-entities" className="rounded-lg border border-app px-3 py-2 text-sm font-medium">
               {t('hq.pnl.entities.link')}

@@ -148,7 +148,7 @@ export default function HrSettingsPage() {
             const overrides = scope === 'GLOBAL' ? data.overrides?.[d.key] : undefined;
             return (
             <div key={d.key} className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <div className="min-w-0">
+              <div className="min-w-0 break-words">
                 <p className="font-medium">{d.label ?? d.key}</p>
                 {/* The format, not only the value: "10000,15000,20000" is unguessable from an
                     empty box, and the server rejects anything else outright. */}
