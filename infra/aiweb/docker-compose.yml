@@ -14,7 +14,7 @@
 # applied stays applied, so every AI web migration must be expand/contract (the release before it
 # must still run on the new schema).
 #
-# Pinned now: hydromart-ai dfe9439 (#136 patched libraries: cross-spawn 7.1.2, effect 3.22.6 and mysql2 3.26.1 in the migration image, postcss 8.5.35 in the app's build; #137 the owner's accepted risk also covers a claim an ad cites that no lawyer has looked at, never a money claim or an HQ assumption, and the person who recorded Meta's verification may mark an ad live; one migration, 20261230200000, two SQL functions)
+# Pinned now: hydromart-ai 57bbf38 (#138 the AI team runs without waiting for a person: a weekly target is in force by itself and can still be rejected, an agent post that passes every automatic check is approved by itself and can be taken back, and the Iklan agent writes ad variants every Monday 07.45 WIB and submits the ones that pass, never approving one; three migrations, 20261230180000, 20261230190000 and 20261230210000; 35 workflows, the new one is ai-ads-weekly; no env change; it needs hydromart-digital #1408 live for the notice kinds CONTENT_READY and AD_READY; it also carries #137 and #136)
 # 10 minutes, and the 07.30 maintenance sweep; #17 the league ranks a depot with a monthly target on
 # its pace against it; before them, as of bd6de7e: AI-5 #8, #9/#10: n8n keeps a failed run about 72
 # hours for the editor; #11 the three-channel lint; #12 AI-8's guarded LLM adapter, no key, nothing
@@ -97,7 +97,7 @@ services:
   # One shot, before every app start: `prisma migrate deploy` as ai_owner, the role that owns
   # database ai. A profile keeps it out of `up`; scripts/aiweb-deploy.sh runs it with `run --rm`.
   migrate:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:6cf2d03d10746c67fda4744ee9dc15f73c3367f4512867d6fe84c54c6389140a
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:977403f45adecb74830eb3d237a99aed179cbbf495f3b29b32dede03f97a432b
     profiles: ["migrate"]
     logging: *logging
     mem_limit: 512m
@@ -112,7 +112,7 @@ services:
       db: { condition: service_healthy }
 
   aiweb:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:2ce6e77dce0427e19160fbd4d1bcc46079417c34b1a8d746a762e8c5d3436e45
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:d7fb45769220428ea84427124b1f57771e1182f11cbbe833bc5d6a9fc1db2429
     restart: unless-stopped
     logging: *logging
     mem_limit: 512m
@@ -298,7 +298,7 @@ services:
   # (infra/aiweb/app-role.sql), and holds no n8n, LLM, hydromart or machine secret; of the form's settings it gets only
   # the public WhatsApp number. Back out: revert the go-live PR (DEPLOY.md, step 6).
   site:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:2ce6e77dce0427e19160fbd4d1bcc46079417c34b1a8d746a762e8c5d3436e45
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:d7fb45769220428ea84427124b1f57771e1182f11cbbe833bc5d6a9fc1db2429
     restart: unless-stopped
     logging: *logging
     mem_limit: 256m
@@ -342,7 +342,7 @@ services:
   # tmpfs, which counts against mem_limit; /tmp holds Chromium's profile alone. It starts Chromium and ffmpeg only for a
   # render, one job at a time.
   render:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:f5d9713ee6011fd3a432e1c33ac422a399f55991d03ca797785f806d58e9f549
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:98f142a073c73445e6615e0ca12d00c0695e67e69045605ec16a03c1452b12f9
     restart: unless-stopped
     logging: *logging
     mem_limit: 1536m
@@ -373,7 +373,7 @@ services:
   # only its database, its encryption key and the editor's address. Every hardening setting is
   # the image's: check-aiweb-compose.mjs refuses any other environment key here.
   n8n:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:9124ef65958aa6823a1d597642f3579d1980df6e77d05b02f8c10a4b702cb528
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:5b88079ec2bb5738308b63d1ee35d4c0f86252050f5fbd89995f1fcca20d0611
     restart: unless-stopped
     logging: *logging
     mem_limit: 1g
@@ -422,7 +422,7 @@ services:
   # n8n/bin/setup.mjs puts what git holds into n8n's database, the credentials from the three
   # N8N_SETUP_* values below, then the workflows, published. A profile keeps it out of `up`.
   n8n-setup:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:9124ef65958aa6823a1d597642f3579d1980df6e77d05b02f8c10a4b702cb528
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:5b88079ec2bb5738308b63d1ee35d4c0f86252050f5fbd89995f1fcca20d0611
     profiles: ["n8n-setup"]
     logging: *logging
     mem_limit: 1g
