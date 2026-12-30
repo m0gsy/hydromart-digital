@@ -7,7 +7,7 @@
 # `site` runs the whole app image, so this file is its wall: only the site's own public paths pass, mapped onto the app's
 # /situs routes (the live pages link to them without the prefix): "/" is /situs, "/peluang" is /situs/peluang, and so
 # are the other pages, /depot/<name> (one depot), /skrip/<file>, /font/<file>, /brand/<file>, /_hit, /robots.txt and
-# /sitemap.xml; /api/health passes as it is. Everything else, /situs itself and the app's internal routes included, gets the site's own 404 page
+# /sitemap.xml; the clips (/brand/video-<name>.mp4) and /api/health pass as they are. Everything else, /situs itself and the app's internal routes included, gets the site's own 404 page
 # from a fixed address. Every address sent to the app is fixed or built from the list's match on the cleaned path, never
 # from the request's own path, so a "/../" in a request cannot reach a path the list does not name. No redirect is sent
 # from here (no trailing-slash fix: the pages link without one), and there is no `log` directive, like the other sites:
@@ -41,6 +41,23 @@ depothydromart.id {
 		rewrite * /situs
 		reverse_proxy site:3000 {
 			import visitor
+		}
+	}
+
+	# The clips come from the app's static files (public/brand), not from /situs: Next strips Content-Length from what a
+	# route answers, and without it Cloudflare (docs/RUNBOOK_DDOS.md) answers a request for a part of a clip with the
+	# whole file. Safari plays no video from such a server. Before @public, which would match them too.
+	@clip path_regexp clip ^/brand/(video-[a-z0-9-]+[.]mp4)$
+	handle @clip {
+		rewrite * /brand/{re.clip.1}
+		reverse_proxy site:3000 {
+			import visitor
+			header_down Cache-Control "public, max-age=0" "public, max-age=86400"
+			# A clip that does not exist: not the staff app's own 404 page.
+			@gone status 404
+			handle_response @gone {
+				respond 404
+			}
 		}
 	}
 
