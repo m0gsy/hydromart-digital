@@ -109,6 +109,10 @@ const ADDED: Record<string, string[]> = {
   ASSISTANT_SUPERVISOR: ['visits /dashboard/visits', 'notifications /dashboard/notifications'],
   SUPERVISOR: ['visits /dashboard/visits'],
 };
+// Owner decision 2026-12-30: the nightly closing screen, a row for every holder of dailyClose.
+for (const role of ['KEPALA_DEPOT', 'MANAGER', 'HEAD_OFFICE', 'DIREKTUR', 'FRANCHISE_OWNER', 'SUPER_ADMIN']) {
+  (ADDED[role] ??= []).push('closing /dashboard/closing');
+}
 // PR-3d merged three screens into their twins; their rows went with them (the routes redirect).
 const REMOVED: Record<string, string[]> = {
   MANAGER: ['depotSettings /dashboard/depot-settings', 'profile /dashboard/profile'],

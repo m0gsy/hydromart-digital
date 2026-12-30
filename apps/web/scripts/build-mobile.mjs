@@ -122,6 +122,8 @@ const SURFACES = {
       'dashboard/meter',
       'dashboard/incidents',
       'dashboard/reports',
+      // Where the daily close is done, and where the closing pushes land.
+      'dashboard/closing',
       'dashboard/orders',
       // HD-15B: supervisor visits (the list, a visit and the start screen).
       'dashboard/visits',

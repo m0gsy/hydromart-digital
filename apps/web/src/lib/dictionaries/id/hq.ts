@@ -54,6 +54,7 @@ export const hq = {
     expenseClaims: 'Klaim pengeluaran',
     earningRules: 'Aturan penghasilan kurir',
     cashbook: 'Buku kas',
+    closing: 'Closing',
     pnl: 'Laba rugi jaringan',
     depotCosts: 'Biaya tetap depot',
     reportsExport: 'Ekspor laporan',

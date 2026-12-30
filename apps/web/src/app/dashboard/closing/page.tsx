@@ -1,0 +1,359 @@
+'use client';
+
+import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { Export, Lock, ShareNetwork, WhatsappLogo } from '@phosphor-icons/react';
+
+import { useConfirm } from '@/components/confirm';
+import { ClosingReportSections } from '@/components/dashboard/closing-report';
+import { RequireAuth } from '@/components/require-auth';
+import { Button, Card, CenterState, ErrorState, Field, FormError, Input, Skeleton } from '@/components/ui';
+import { api, ApiError, getBlob } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
+import { DASH, clock, closingText, money, rupiah } from '@/lib/closing-text';
+import { downloadBlob } from '@/lib/csv';
+import { useDepot } from '@/lib/depot-context';
+import { endpoints } from '@/lib/endpoints';
+import { useT } from '@/lib/locale-context';
+import { openExternal } from '@/lib/platform';
+import { can, canViewMeterReading } from '@/lib/roles';
+import type { CloseDayBody, ClosingReport, ClosingView, StockItem } from '@/lib/types';
+import { useAsync } from '@/lib/use-async';
+import { useQueryParam } from '@/lib/use-query-param';
+import { useWibDay } from '@/lib/use-wib-day';
+
+const STOCK: StockItem[] = ['GALON_KOSONG', 'TUTUP', 'SEGEL', 'TISU'];
+/** The shortest reason the server accepts beside a cash difference. */
+const MIN_NOTE = 4;
+/**
+ * Digits only. A number input reads "322.000" as 322, which is how Indonesians write the
+ * amount; dropping everything but digits reads it as 322000.
+ */
+const digits = (v: string) => v.replace(/\D/g, '');
+
+type Counts = Partial<Record<StockItem, { counted?: string; received?: string }>>;
+
+/** A blank field is left out: "not counted" is not the same answer as 0. */
+function stockBody(counts: Counts): CloseDayBody['closing']['stock'] {
+  return STOCK.flatMap((item) => {
+    const { counted, received } = counts[item] ?? {};
+    if (!counted && !received) return [];
+    return [
+      {
+        item,
+        ...(counted ? { counted: Number(counted) } : {}),
+        ...(received ? { received: Number(received) } : {}),
+      },
+    ];
+  });
+}
+
+/** What the person closing types, and the close itself. */
+function CloseForm({
+  report,
+  depotId,
+  date,
+  onClosed,
+}: {
+  report: ClosingReport;
+  depotId: string;
+  date: string;
+  onClosed: () => void;
+}) {
+  const { t } = useT();
+  const { customer } = useAuth();
+  const { confirm } = useConfirm();
+  const [cash, setCash] = useState('');
+  const [counts, setCounts] = useState<Counts>({});
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const expected = report.deposit.expectedIdr;
+  const deposited = cash === '' ? null : Number(cash);
+  const difference = expected === null || deposited === null ? null : deposited - expected;
+  const blocked =
+    expected === null
+      ? t('closing.form.needExpected')
+      : deposited === null
+        ? t('closing.form.needCash')
+        : difference !== 0 && note.trim().length < MIN_NOTE
+          ? t('closing.form.needNote')
+          : null;
+  const meterMissing = report.attention.some(
+    (a) => a.code === 'METER_NOT_CLOSED' || a.code === 'METER_NOT_READ',
+  );
+
+  const type = (item: StockItem, field: 'counted' | 'received', value: string) =>
+    setCounts((c) => ({ ...c, [item]: { ...c[item], [field]: digits(value) } }));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (blocked || deposited === null) return;
+    const [y, m, d] = date.split('-');
+    const ok = await confirm({
+      title: t('closing.form.confirmTitle', { date: `${d}/${m}/${y}` }),
+      message: t('closing.form.confirmBody', { amount: rupiah(deposited) }),
+      confirmLabel: t('closing.form.submit'),
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    const body: CloseDayBody = {
+      businessDate: date,
+      ...(note.trim() ? { note: note.trim() } : {}),
+      closing: { depositedCashIdr: deposited, stock: stockBody(counts) },
+    };
+    try {
+      await api.post(endpoints.depots.closeDay(depotId), body, true);
+      onClosed();
+    } catch (err) {
+      // The server's refusals are Indonesian sentences written for this reader.
+      setError(err instanceof ApiError ? err.message : t('closing.form.error'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="p-4">
+      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" aria-labelledby="closing-form">
+        <h2 id="closing-form" className="text-sm font-extrabold">
+          {t('closing.form.title')}
+        </h2>
+        <Field label={t('closing.form.cash')} htmlFor="closing-cash" hint={t('closing.form.cashHint')}>
+          <Input
+            id="closing-cash"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={13}
+            value={cash}
+            onChange={(e) => setCash(digits(e.target.value))}
+          />
+        </Field>
+
+        <dl className="m-0 grid grid-cols-3 gap-2 text-center" aria-live="polite">
+          {(
+            [
+              ['expected', money(expected)],
+              ['deposited', money(deposited)],
+              ['difference', money(difference)],
+            ] as const
+          ).map(([key, value]) => (
+            <div key={key} className="rounded-xl bg-[color:var(--surface-soft)] px-1 py-2">
+              <dt className="text-[11px] text-muted">{t(`closing.form.${key}`)}</dt>
+              <dd className="m-0 break-words text-sm font-extrabold tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {STOCK.map((item) => (
+          <fieldset key={item} className="m-0 grid grid-cols-2 gap-3 border-0 p-0">
+            <legend className="mb-1 text-sm font-semibold">{t(`closing.stockItem.${item}`)}</legend>
+            {(['counted', 'received'] as const).map((field) => (
+              <label key={field} className="flex min-w-0 flex-col gap-1 text-xs text-muted">
+                {t(`closing.form.${field}`)}
+                <Input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={7}
+                  aria-label={t(
+                    field === 'counted' ? 'closing.form.stockItemCounted' : 'closing.form.stockItemReceived',
+                    { item: t(`closing.stockItem.${item}`) },
+                  )}
+                  value={counts[item]?.[field] ?? ''}
+                  onChange={(e) => type(item, field, e.target.value)}
+                />
+              </label>
+            ))}
+          </fieldset>
+        ))}
+
+        <Field label={t('closing.form.note')} htmlFor="closing-note">
+          <textarea
+            id="closing-note"
+            rows={2}
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            className="surface-elevated w-full rounded-lg border border-app px-3.5 py-2.5 text-sm focus:outline focus:outline-2 focus:outline-brand-600"
+          />
+        </Field>
+
+        {meterMissing && canViewMeterReading(customer?.role) && (
+          <Link
+            href={`/dashboard/meter?depot=${depotId}`}
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-600 underline"
+          >
+            {t('closing.form.meter')}
+          </Link>
+        )}
+
+        {blocked && (
+          <p id="closing-blocked" className="text-sm text-muted">
+            {blocked}
+          </p>
+        )}
+        <FormError message={error} />
+        <Button
+          type="submit"
+          loading={busy}
+          disabled={blocked !== null}
+          aria-describedby={blocked ? 'closing-blocked' : undefined}
+        >
+          <Lock size={16} weight="bold" /> {t('closing.form.submit')}
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+/** PDF download, the WhatsApp summary, and the share sheet where the browser can hand it a file. */
+function Actions({ view, depotId, date }: { view: ClosingView; depotId: string; date: string }) {
+  const { t } = useT();
+  const [busy, setBusy] = useState<'pdf' | 'share' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [canShare, setCanShare] = useState(false);
+  const fileName = `closing-${date}.pdf`;
+
+  // After mount: the server render has no `navigator`.
+  useEffect(() => {
+    const probe = new File([''], 'closing.pdf', { type: 'application/pdf' });
+    setCanShare(navigator.canShare?.({ files: [probe] }) ?? false);
+  }, []);
+
+  async function run(kind: 'pdf' | 'share') {
+    setBusy(kind);
+    setError(null);
+    try {
+      const blob = await getBlob(endpoints.depots.closingReportPdf(depotId, date));
+      if (kind === 'pdf') downloadBlob(fileName, blob);
+      else await navigator.share({ files: [new File([blob], fileName, { type: 'application/pdf' })] });
+    } catch (err) {
+      // Closing the share sheet is not a failure.
+      if ((err as Error).name !== 'AbortError') {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : t(kind === 'pdf' ? 'closing.actions.pdfError' : 'closing.actions.shareError'),
+        );
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function whatsapp() {
+    // No number: WhatsApp asks which chat or group.
+    const url = `https://wa.me/?text=${encodeURIComponent(closingText(view.report, view.close, t))}`;
+    if (!openExternal(url)) window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={() => void run('pdf')} loading={busy === 'pdf'}>
+          <Export size={16} weight="bold" /> {t('closing.actions.pdf')}
+        </Button>
+        <Button variant="secondary" onClick={whatsapp}>
+          <WhatsappLogo size={16} weight="bold" /> {t('closing.actions.whatsapp')}
+        </Button>
+        {canShare && (
+          <Button variant="secondary" onClick={() => void run('share')} loading={busy === 'share'}>
+            <ShareNetwork size={16} weight="bold" /> {t('closing.actions.share')}
+          </Button>
+        )}
+      </div>
+      <FormError message={error} />
+    </div>
+  );
+}
+
+function ClosingBody() {
+  const { t } = useT();
+  const { scopedId, depots } = useDepot();
+  const wibDay = useWibDay(true, useQueryParam('day'));
+  const { day } = wibDay;
+  const state = useAsync<ClosingView | null>(() => {
+    if (!scopedId) return Promise.resolve(null);
+    return api.get(endpoints.depots.closingReport(scopedId, wibDay.current()), true);
+  }, [scopedId, day]);
+
+  if (!scopedId) {
+    return (
+      <CenterState title={t('closing.pickDepot')} icon={<Lock size={40} weight="fill" />}>
+        {t('closing.pickDepotBody')}
+      </CenterState>
+    );
+  }
+
+  // Only the report of the depot and day on screen. It stays up while the same one is read
+  // again (coming back to the app), so what was typed in the form is not thrown away.
+  const view =
+    state.data && state.data.report.depotId === scopedId && state.data.report.date === day
+      ? state.data
+      : null;
+  const depotName = depots.find((d) => d.id === scopedId)?.name;
+
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold">{t('closing.title')}</h1>
+          {depotName && <p className="text-sm text-muted">{depotName}</p>}
+          {view && (
+            <p className="mt-1 text-sm font-semibold" role="status">
+              {view.close
+                ? t('closing.closedBy', {
+                    time: clock(view.close.closedAt),
+                    name: view.close.closedByName ?? DASH,
+                  })
+                : t('closing.notClosed')}
+            </p>
+          )}
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-muted">{t('closing.day')}</span>
+          <Input className="w-auto" {...wibDay.inputProps} />
+        </label>
+      </div>
+
+      {view ? (
+        // Keyed: a figure typed for one depot and day must never be posted to another.
+        <div key={`${scopedId}:${day}`} className="flex flex-col gap-5">
+          {state.error && <FormError message={state.error} />}
+          <Actions view={view} depotId={scopedId} date={day} />
+          {!view.close && (
+            <CloseForm report={view.report} depotId={scopedId} date={day} onClosed={state.reload} />
+          )}
+          <ClosingReportSections report={view.report} />
+        </div>
+      ) : state.loading ? (
+        <Skeleton className="h-72 w-full" testId="closing-loading" />
+      ) : (
+        <ErrorState message={state.error ?? t('closing.loadError')} onRetry={state.reload} />
+      )}
+    </div>
+  );
+}
+
+function Gate() {
+  const { t } = useT();
+  const { customer } = useAuth();
+  if (!can('dailyClose', customer?.role)) {
+    return (
+      <CenterState title={t('closing.gate')} icon={<Lock size={40} weight="fill" />}>
+        {t('closing.gateBody')}
+      </CenterState>
+    );
+  }
+  return <ClosingBody />;
+}
+
+export default function ClosingPage() {
+  return (
+    <RequireAuth>
+      <Gate />
+    </RequireAuth>
+  );
+}
