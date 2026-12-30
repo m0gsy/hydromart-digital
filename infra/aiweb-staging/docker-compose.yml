@@ -19,7 +19,7 @@
 # never pinned here first). Staging has no backup: its data is made up and `staging-reset` (the
 # Deploy workflow's mode) starts it again from nothing.
 #
-# Pinned now: hydromart-ai dfe9439 (#137 the owner's accepted risk also covers a claim an ad cites that no lawyer has looked at, never a money claim or an HQ assumption, and the person who recorded Meta's verification may mark an ad live; one migration, 20261230200000, two SQL functions)
+# Pinned now: hydromart-ai 57bbf38 (#138 the AI team runs without waiting for a person: a weekly target is in force by itself and can still be rejected, an agent post that passes every automatic check is approved by itself and can be taken back, and the Iklan agent writes ad variants every Monday 07.45 WIB and submits the ones that pass, never approving one; three migrations, 20261230180000, 20261230190000 and 20261230210000; 35 workflows, the new one is ai-ads-weekly; no env change; it needs hydromart-digital #1408 live for the notice kinds CONTENT_READY and AD_READY; it also carries #137 and #136)
 #
 # Isolation, held by scripts/check-aiweb-staging-compose.mjs in CI and proved on the box after every
 # deploy by the probe in scripts/aiweb-staging-deploy.sh:
@@ -86,7 +86,7 @@ services:
 
   # One shot, before every app start: `prisma migrate deploy` as ai_owner.
   migrate:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:6cf2d03d10746c67fda4744ee9dc15f73c3367f4512867d6fe84c54c6389140a
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:977403f45adecb74830eb3d237a99aed179cbbf495f3b29b32dede03f97a432b
     profiles: ["migrate"]
     logging: *logging
     mem_limit: 384m
@@ -103,7 +103,7 @@ services:
   # The service is not called `aiweb`: Caddy reaches it by this name over `edge-staging`. Its
   # alias `aiweb` exists on `private` only, where n8n's workflows and the mock name it.
   staging-aiweb:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:2ce6e77dce0427e19160fbd4d1bcc46079417c34b1a8d746a762e8c5d3436e45
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:d7fb45769220428ea84427124b1f57771e1182f11cbbe833bc5d6a9fc1db2429
     restart: unless-stopped
     logging: *logging
     mem_limit: 384m
@@ -243,7 +243,7 @@ services:
   # The fake hydromart (infra/aiweb-staging/mock/server.mjs), on the app image: node is there and
   # nothing else is needed. The file is mounted read-only from this checkout.
   hydromart-mock:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:2ce6e77dce0427e19160fbd4d1bcc46079417c34b1a8d746a762e8c5d3436e45
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:d7fb45769220428ea84427124b1f57771e1182f11cbbe833bc5d6a9fc1db2429
     restart: unless-stopped
     logging: *logging
     mem_limit: 64m
@@ -281,7 +281,7 @@ services:
   # nothing but PAGE_ORIGIN (the app's `aiweb` alias there). Its scratch is on the volume (_work/), not in tmpfs, which
   # counts against mem_limit; /tmp holds Chromium's profile alone.
   staging-render:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:f5d9713ee6011fd3a432e1c33ac422a399f55991d03ca797785f806d58e9f549
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:98f142a073c73445e6615e0ca12d00c0695e67e69045605ec16a03c1452b12f9
     restart: unless-stopped
     logging: *logging
     mem_limit: 1024m
@@ -311,7 +311,7 @@ services:
   # nothing else (infra/aiweb-staging/tts-proxy/proxy.mjs, mounted read-only), on the app image like the mock. It alone
   # sits on `egress-tts`; the app reaches it over `private`. TLS runs end to end between the app and ElevenLabs.
   tts-proxy:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:2ce6e77dce0427e19160fbd4d1bcc46079417c34b1a8d746a762e8c5d3436e45
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:d7fb45769220428ea84427124b1f57771e1182f11cbbe833bc5d6a9fc1db2429
     restart: unless-stopped
     logging: *logging
     mem_limit: 64m
@@ -337,7 +337,7 @@ services:
   # n8n-rewrite.mjs (below) points the copy staging imports at the mock, and the image's
   # N8N_SSRF_ALLOWED_HOSTNAMES is widened by exactly the mock's name.
   n8n:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:9124ef65958aa6823a1d597642f3579d1980df6e77d05b02f8c10a4b702cb528
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:5b88079ec2bb5738308b63d1ee35d4c0f86252050f5fbd89995f1fcca20d0611
     restart: unless-stopped
     logging: *logging
     mem_limit: 700m
@@ -381,7 +381,7 @@ services:
   # One shot, in every deploy while n8n is stopped: n8n-rewrite.mjs makes the copy of the image's
   # n8n/ with hydromart's address replaced by the mock's, then setup.mjs imports THAT.
   n8n-setup:
-    image: ghcr.io/m0gsy/hydromart-ai@sha256:9124ef65958aa6823a1d597642f3579d1980df6e77d05b02f8c10a4b702cb528
+    image: ghcr.io/m0gsy/hydromart-ai@sha256:5b88079ec2bb5738308b63d1ee35d4c0f86252050f5fbd89995f1fcca20d0611
     profiles: ["n8n-setup"]
     logging: *logging
     mem_limit: 700m
