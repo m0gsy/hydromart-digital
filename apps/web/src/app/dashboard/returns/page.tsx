@@ -114,7 +114,7 @@ function RecordForm({ depotId, onSaved }: { depotId: string; onSaved: () => void
   return (
     <Card className="flex flex-col gap-3 p-4">
       <p className="font-semibold">{t('opsFix.returns.recordReturnTitle')}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('opsFix.returns.qty')} htmlFor="ret-qty">
           <Input
             id="ret-qty"
@@ -235,7 +235,7 @@ function IssueForm({ depotId, onSaved }: { depotId: string; onSaved: () => void 
   return (
     <Card className="flex flex-col gap-3 p-4">
       <p className="font-semibold">{t('opsFix.returns.recordIssueTitle')}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('opsFix.returns.qty')} htmlFor="iss-qty">
           <Input
             id="iss-qty"

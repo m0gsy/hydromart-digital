@@ -199,7 +199,7 @@ export default function HqDepotDraftDetailPage() {
         </Badge>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="flex flex-col gap-4 p-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-muted">{t('hq.depotDrafts.detail.proposed')}</p>
@@ -248,7 +248,7 @@ export default function HqDepotDraftDetailPage() {
             </ul>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-muted">{t('hq.depotDrafts.detail.prospectus')}</p>
               <p className="mt-1 text-sm">

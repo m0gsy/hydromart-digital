@@ -363,7 +363,7 @@ function Body() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <ClipboardText size={24} weight="fill" className="text-brand-500" />
           <h1 className="text-2xl font-bold">{t('hrFix.purchaseOrders.title')}</h1>
@@ -435,7 +435,7 @@ function Body() {
           {t('opsFix.poDraft.noOrders')}
         </CenterState>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {orders.data.map((po) => (
             <PoCard key={po.id} po={po} onChanged={orders.reload} />
           ))}

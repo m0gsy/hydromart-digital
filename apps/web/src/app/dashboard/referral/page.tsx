@@ -43,7 +43,7 @@ function ReferralBody() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <ShareNetwork size={24} weight="fill" className="text-brand-500" />
           <div>
@@ -68,7 +68,7 @@ function ReferralBody() {
         <ErrorState message={summary.error} onRetry={summary.reload} />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {stats.map((st) => (
               <Card key={st.label} className="flex flex-col gap-1 p-4">
                 <span className="text-xs text-[color:var(--text-muted)]">{st.label}</span>

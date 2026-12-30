@@ -132,7 +132,7 @@ function CapForm({ row, editable, onSaved }: { row: Row; editable: boolean; onSa
   }
 
   return (
-    <div className="mt-3 grid gap-3 sm:grid-cols-3">
+    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
       <Field label={t('wa.hq.capLabel')} htmlFor={`wa-cap-${row.category}`}>
         <Input
           id={`wa-cap-${row.category}`}

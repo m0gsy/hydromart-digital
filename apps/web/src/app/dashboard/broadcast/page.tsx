@@ -331,7 +331,7 @@ function BroadcastBody() {
           {depot && <p className="text-[12.5px] text-[color:var(--text-muted)]">{t('dashA.broadcast.viaCourierNotif', { name: depot.name })}</p>}
         </div>
       </div>
-      <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px]">
         <div className="flex flex-col gap-5">
           {scopedId && <Composer depotId={scopedId} onSent={feed.reload} />}
           {scopedId && marketing && <WaPromoForm depotId={scopedId} onCreated={() => setVersion((v) => v + 1)} />}

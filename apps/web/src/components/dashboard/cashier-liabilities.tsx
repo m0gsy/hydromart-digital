@@ -57,7 +57,7 @@ export function CashierLiabilities({ depotId }: { depotId: string }) {
       )}
       <ul className="flex flex-col gap-2">
         {items.map((shift) => (
-          <li key={shift.id} className="flex items-center justify-between gap-3 text-sm">
+          <li key={shift.id} className="flex flex-wrap items-center justify-between gap-3 text-sm sm:flex-nowrap">
             <span>
               {shift.cashierName}
               <span className="ml-2 text-muted">

@@ -1277,7 +1277,7 @@ function WalkIn({ depotId }: { depotId: string }) {
 
           {/* Tiles, not rows: a whole tile is a target for "one more", which is most taps at a
           till. The stepper stays for a typed or reduced quantity. */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             {products.map((p, i) => {
               const left = availableById.get(p.id) ?? 0;
               const inBasket = qty[p.id] ?? 0;
@@ -1417,7 +1417,7 @@ function WalkIn({ depotId }: { depotId: string }) {
                     : name.trim() || phone.trim() || t('opsFix.walkIn.buyerAnonymous')}
                 </span>
               </summary>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {/* htmlFor/id on every field: without it the <label> is only nearby text, so a screen
               reader announces an unnamed box and the cashier tabbing in hears nothing. */}
                 <Field label={t('opsFix.walkIn.buyerName')} htmlFor="wi-name">

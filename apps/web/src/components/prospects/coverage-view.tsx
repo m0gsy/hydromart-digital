@@ -67,7 +67,7 @@ export function CoverageView({ depotId }: { depotId?: string }) {
           </tbody>
         </table>
       </Card>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Card className="p-3.5" elevated={false}>
           <h3 className="mb-2 text-sm font-semibold">{t('opsFix.prospects.coverage.byStatus')}</h3>
           <ul className="flex flex-col gap-1 text-xs">

@@ -296,7 +296,7 @@ function Composer({ onSent, onError }: { onSent: () => void; onError: (m: string
             className="surface-elevated w-full rounded-lg border border-app px-3.5 py-2.5 text-sm"
           />
         </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('hrFix.announcements.level')}>
             <select
               value={level}

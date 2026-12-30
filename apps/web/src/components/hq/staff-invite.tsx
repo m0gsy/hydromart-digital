@@ -130,7 +130,7 @@ export function StaffInvite({ onSaved }: { onSaved: () => void }) {
     <Card className="flex w-full flex-col gap-3 p-4">
       <p className="font-semibold">{t('hq.staff.form.title')}</p>
       <p className="text-xs text-muted">{t('hq.staff.form.hint')}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('hq.staff.form.phone')} htmlFor="hq-st-phone">
           <Input
             id="hq-st-phone"
@@ -193,7 +193,7 @@ export function StaffInvite({ onSaved }: { onSaved: () => void }) {
       )}
       {/* Hidden for a franchise owner: they are a business counterpart, not headcount. */}
       {!isOwner && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('hq.staff.form.position')} htmlFor="hq-st-position">
             <Input
               id="hq-st-position"

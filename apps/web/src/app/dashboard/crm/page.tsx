@@ -137,7 +137,7 @@ function CrmBody() {
         <ErrorState message={error} onRetry={reload} />
       ) : !data ? null : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <SegmentStat label={t('dashA.crm.baru')} value={data.counts.baru} hint={t('dashA.crm.baruHint')} tone="text-brand-600" />
             <SegmentStat label={t('dashA.crm.aktif')} value={data.counts.aktif} hint={t('dashA.crm.aktifHint')} tone="text-[color:var(--success)]" />
             <SegmentStat label={t('dashA.crm.inactive')} value={data.counts.inactive} hint={t('dashA.crm.inactiveHint')} tone="text-[color:var(--warning)]" />

@@ -80,7 +80,7 @@ export function DevicePushBanner() {
       className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-app bg-[color:var(--warning-bg)] px-4 py-3"
     >
       <BellSlash size={20} weight="fill" className="shrink-0 text-[color:var(--warning)]" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] sm:basis-0">
         <p className="text-sm font-semibold">
           {t(denied ? 'opsFix.notif.deviceDeniedTitle' : 'opsFix.notif.deviceOffTitle')}
         </p>

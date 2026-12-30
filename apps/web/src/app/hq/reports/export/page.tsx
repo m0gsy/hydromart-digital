@@ -210,7 +210,7 @@ export default function HqReportsExportPage() {
             </button>
           ))}
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             {t('hq.reportsExport.from')}
             <input

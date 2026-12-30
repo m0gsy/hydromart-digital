@@ -171,7 +171,7 @@ export default function KasbonQueuePage() {
           {list.rows.map((r) => (
             <Card key={r.id} className="space-y-3 p-4">
               <div className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-full sm:basis-0">
                   <p className="truncate font-semibold">
                     <EntityLink href={entityHref('employee', r.employeeName ? r.employeeId : null, 'hq', customer?.role)}>
                       {r.employeeName ?? t('hrFix.payroll.unnamedEmployee')}
@@ -199,7 +199,7 @@ export default function KasbonQueuePage() {
 
               {r.status === 'PENDING' && (
                 <div className="space-y-3 border-t border-app pt-3">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label={t('hrFix.kasbonQueue.installment')}>
                       <Input
                         type="number"

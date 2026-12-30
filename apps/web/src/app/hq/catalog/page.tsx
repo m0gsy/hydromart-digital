@@ -173,7 +173,7 @@ function ProductEditor({
       <h2 className="text-lg font-bold">
         {product ? t('hq.catalog.editorEdit') : t('hq.catalog.editorNew')}
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t('hq.catalog.fields.name')}>
           <Input value={form.name} onChange={set('name')} />
         </Field>
@@ -367,7 +367,7 @@ function CategoryManager({ onChange }: { onChange: () => void }) {
         <p className="text-sm text-muted">{t('hq.catalog.categories.subtitle')}</p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <Field label={t('hq.catalog.categories.name')}>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Air Minum" />
         </Field>

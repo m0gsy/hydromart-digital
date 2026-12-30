@@ -177,7 +177,7 @@ function VouchersAdmin() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Ticket size={24} weight="fill" className="text-brand-600" /> {t('hq.vouchers.title')}
@@ -218,8 +218,8 @@ function VouchersAdmin() {
         <div className="flex flex-col divide-y divide-[color:var(--border)]">
           {vouchers.map((v) => (
             <div key={v.id} className="flex flex-col gap-3 py-3">
-              <div className="flex items-start gap-3">
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
+                <div className="min-w-0 flex-1 basis-full sm:basis-0">
                   <VoucherSummary voucher={v} depotName={depotName} />
                 </div>
                 {canWriteVoucher(customer?.role, v) && (

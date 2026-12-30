@@ -307,7 +307,7 @@ function NewTicket({ onCreated }: { onCreated: () => void }) {
   return (
     <Card className="flex flex-col gap-3 p-4">
       <p className="font-semibold">{t('hq.tickets.newTicket')}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Input value={form.subject} onChange={set('subject')} placeholder={t('hq.tickets.subjectPlaceholder')} />
         <Input value={form.customerRef} onChange={set('customerRef')} placeholder={t('hq.tickets.customerPlaceholder')} />
         <Input value={form.customerPhone} onChange={set('customerPhone')} inputMode="tel" placeholder={t('hq.tickets.phonePlaceholder')} />

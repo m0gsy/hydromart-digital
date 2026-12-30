@@ -134,7 +134,7 @@ function Feed() {
 
   return (
     <div className="mx-auto max-w-[430px]">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
         <h1 className="hidden text-[22px] font-extrabold tracking-[-0.02em] sm:block">{t('notifications.title')}</h1>
         {hasUnread && (
           <button

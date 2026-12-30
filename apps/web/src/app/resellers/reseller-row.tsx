@@ -183,7 +183,7 @@ export function ResellerRow({
   if (editing) {
     return (
       <div className="p-4 text-sm">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label={t('hrFix.resellers.monthlyTarget')}>
             <Input type="number" value={target} onChange={(e) => setTarget(e.target.value)} />
           </Field>
@@ -223,9 +223,9 @@ export function ResellerRow({
   }
 
   return (
-    <div className={`flex items-center justify-between gap-4 p-4 text-sm ${r.active ? '' : 'opacity-60'}`}>
+    <div className={`flex flex-wrap items-center justify-between gap-4 p-4 text-sm sm:flex-nowrap ${r.active ? '' : 'opacity-60'}`}>
       <ResellerPhoto reseller={r} onChanged={onChanged} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[calc(100%-6rem)] sm:basis-0">
         <div className="font-semibold">{name ?? r.customerId}</div>
         <div className="text-muted">
           {roll?.volumeQty ?? 0} / {r.monthlyTargetQty} galon
@@ -246,7 +246,7 @@ export function ResellerRow({
           )}
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {!r.active && <Badge tone="neutral">{t('hrFix.resellers.inactive')}</Badge>}
         {r.active && m.pasif && <Badge tone="danger">{t('hrFix.resellers.dormant')}</Badge>}
         <Badge

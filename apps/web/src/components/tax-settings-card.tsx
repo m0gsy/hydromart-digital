@@ -77,7 +77,7 @@ export function TaxSettingsCard({ depotId }: { depotId?: string }) {
           {t('dashC.ownDepot.taxFollowsNetwork')}
         </p>
       )}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t('hq.tax.ppn')} htmlFor="ppn">
           <Input
             id="ppn"
@@ -102,7 +102,7 @@ export function TaxSettingsCard({ depotId }: { depotId?: string }) {
       <Field label={t('hq.tax.company')} htmlFor="co">
         <Input id="co" value={current.companyName} onChange={(e) => set('companyName', e.target.value)} />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t('hq.tax.npwp')} htmlFor="npwp">
           <Input id="npwp" value={current.npwp} onChange={(e) => set('npwp', e.target.value)} />
         </Field>

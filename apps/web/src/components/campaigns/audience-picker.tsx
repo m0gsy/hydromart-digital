@@ -225,7 +225,7 @@ export function AudiencePicker({
 
       {custom && !locked && (
         <div className="flex flex-col gap-3 rounded-xl border border-app p-3">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={t('hq.campaigns.audience.recency')} htmlFor="a-recency">
               <Input
                 id="a-recency"

@@ -141,7 +141,7 @@ export default function HqOrderDetailPage() {
         <Badge tone={TONE_BADGE[tone(o.status)]}>{statusLabel(o.status)}</Badge>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Recipient + items */}
         <Card className="flex flex-col gap-4 p-5">
           <div>

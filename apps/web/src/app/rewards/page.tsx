@@ -81,7 +81,7 @@ function Hero({
    */
 
   return (
-    <div className="mb-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       {/* membership — fixed deep-teal → teal gradient (inline so tokens never flip it) */}
       <div
         className="relative overflow-hidden rounded-3xl text-white"
@@ -200,7 +200,7 @@ function VoucherWallet({ onHistory }: { onHistory: () => void }) {
           {t('profile.rewards.wallet.empty')}
         </div>
       ) : (
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {data.map((v) => {
             const muted = VOUCHER_MUTED[v.status];
             const fixed = v.discountType === 'FIXED';
@@ -322,7 +322,7 @@ function RedeemCatalog({
     <section ref={anchorRef} className="scroll-mt-4">
       <h2 className="mb-3 text-xl font-extrabold tracking-tight">{t('profile.rewards.catalog.title')}</h2>
       {loading ? (
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           <Skeleton className="h-56 rounded-[18px]" />
           <Skeleton className="h-56 rounded-[18px]" />
           <Skeleton className="h-56 rounded-[18px]" />
@@ -334,7 +334,7 @@ function RedeemCatalog({
           {t('profile.rewards.catalog.empty')}
         </div>
       ) : (
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {data.map((item) => {
             const outOfStock = item.stock !== null && item.stock <= 0;
             const affordable = balance >= item.pointsCost;
@@ -847,7 +847,7 @@ function RewardsInner() {
       <div className={tab === 'riwayat' ? 'lg:block' : 'hidden lg:block'}>
         <MyRedemptions reloadKey={redemptionsKey} onCancelled={setBalance} />
 
-        <div id="rewards-ledger" className="mt-6 grid gap-5 scroll-mt-4 md:grid-cols-2">
+        <div id="rewards-ledger" className="mt-6 grid grid-cols-1 gap-5 scroll-mt-4 md:grid-cols-2">
           <LedgerCard open={ledgerOpen} onToggle={() => setLedgerOpen((v) => !v)} />
           <ReferralCard />
         </div>

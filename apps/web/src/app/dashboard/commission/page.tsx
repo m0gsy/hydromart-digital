@@ -124,7 +124,7 @@ function CommissionBody() {
         </CenterState>
       ) : (
         <>
-          <Card elevated className="flex items-center justify-between gap-4 bg-brand-700 p-6 text-on-brand">
+          <Card elevated className="flex flex-col gap-3 bg-brand-700 p-6 text-on-brand sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div>
               <p className="text-sm font-medium text-on-brand/80">{t('hrFix.commission.periodTotal')}</p>
               <Money amount={run.totalIdr ?? 0} className="text-2xl font-bold" />
@@ -141,7 +141,7 @@ function CommissionBody() {
               (`ledger/internal` in payout-service) and the courier withdraws it themselves.
               This screen reports. Saying so is the honest control.
             */}
-            <p className="max-w-[18rem] shrink-0 text-right text-xs text-on-brand/80">
+            <p className="text-xs text-on-brand/80 sm:max-w-[18rem] sm:shrink-0 sm:text-right">
               {t('hrFix.commission.howPaid')}
             </p>
           </Card>

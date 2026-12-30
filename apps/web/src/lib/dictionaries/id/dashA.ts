@@ -35,7 +35,7 @@ export const dashA = {
   approvals: {
     title: 'Antrean approval',
     waiting: 'Menunggu approval · {n} item',
-    depotScope: 'Depot {name} · {code}',
+    depotScope: '{name} · {code}',
     pickDepot: 'Menampilkan depot pertama — pilih depot di switcher.',
     emptyTitle: 'Tidak ada approval',
     emptyBody: 'Semua permintaan sudah diproses untuk depot ini.',

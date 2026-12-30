@@ -196,7 +196,7 @@ function TopListsWidgets({ data }: { data: ExecutiveDashboard }) {
   const topDepots = data.topDepots?.items ?? [];
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       <Card className="flex flex-col p-5">
         <h2 className="mb-3 flex items-center gap-2 font-semibold">
           <UsersThree size={18} weight="fill" className="text-brand-500" />
@@ -292,7 +292,7 @@ function DashboardBody({ view }: { view: 'manager' | 'executive' }) {
       </div>
 
       {/* Headline stats — manager gets the ops KPI set (spec 1a), others the exec set. */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {isManager ? (
           <>
             <Stat
@@ -374,7 +374,7 @@ function DashboardBody({ view }: { view: 'manager' | 'executive' }) {
       {isManager ? (
         <>
           <p className="text-[12.5px] text-muted">{t('dashboard.landing.pickDepotHint')}</p>
-          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
             <ApprovalsWidget />
             <LowStockWidget />
             <ActiveCouriersWidget />

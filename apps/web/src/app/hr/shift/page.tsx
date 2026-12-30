@@ -147,8 +147,8 @@ function Rotations({
           )}
           {rotations.data.map((r) => (
             <li key={r.id} className="space-y-1 py-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
+                <span className="flex flex-wrap items-center gap-2">
                   <b>{r.name}</b>
                   <Badge tone={r.active ? 'success' : 'neutral'}>
                     {r.active ? t('hrFix.shift.active') : t('hrFix.shift.inactive')}
@@ -200,7 +200,7 @@ function Rotations({
               </select>
             </Field>
           </div>
-          <div className="grid gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
             {WEEKDAY_LABEL.map((dayKey, d) => (
               <Field key={d} label={t(dayKey)}>
                 <select
@@ -343,7 +343,7 @@ function Assignments({
           )}
 
           {isAdmin && (
-            <div className="grid gap-3 border-t border-app pt-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 border-t border-app pt-4 sm:grid-cols-2">
               <Field label={t('hrFix.shift.kind')}>
                 <select
                   value={mode}

@@ -123,7 +123,7 @@ function Body() {
         {t('opsFix.prospects.detail.back')}
       </Link>
       <h1 className="text-xl font-bold">{t('opsFix.prospects.map.title')}</h1>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Field label={t('opsFix.prospects.map.focusDepot')} htmlFor="prospect-map-depot">
           <select id="prospect-map-depot" className={SELECT} value={focus} onChange={(e) => setFocus(e.target.value)}>
             <option value="">{t('opsFix.prospects.map.allDepots')}</option>

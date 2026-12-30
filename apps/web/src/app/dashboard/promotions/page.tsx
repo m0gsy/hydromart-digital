@@ -148,7 +148,7 @@ function PromoEditor({
   return (
     <Card className="flex flex-col gap-4 p-5">
       <h2 className="text-lg font-bold">{promo ? t('hrFix.promotions.edit') : t('hrFix.promotions.new')}</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t('hrFix.promotions.headline')}>
           <Input value={form.title} onChange={set('title')} placeholder={t('hrFix.promotions.headlineHint')} />
         </Field>
@@ -292,7 +292,7 @@ function PromoAnalytics({ promo, onBack }: { promo: Promotion; onBack: () => voi
         </Card>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
         <Card className="p-5">
           <p className="mb-4 text-sm font-bold">{t('opsFix.promoAnalytics.usage7d')}</p>
           <div className="flex h-28 items-end justify-between gap-2">
@@ -402,7 +402,7 @@ function PromotionsAdmin() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Megaphone size={24} weight="fill" className="text-brand-600" /> {t('hq.promotions.title')}
@@ -438,9 +438,9 @@ function PromotionsAdmin() {
       ) : (
         <div className="flex flex-col divide-y divide-[color:var(--border)]">
           {data.map((p) => (
-            <div key={p.id} className="flex items-center gap-3 py-3">
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-center gap-2 font-semibold">
+            <div key={p.id} className="flex flex-wrap items-center gap-3 py-3 sm:flex-nowrap">
+              <div className="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
+                <span className="flex flex-wrap items-center gap-2 font-semibold">
                   {p.title}
                   <Badge tone={p.active ? 'success' : 'neutral'}>{p.active ? t('hrFix.promotions.active') : t('hrFix.promotions.inactive')}</Badge>
                   {!own && <DepotOnlyBadge depotId={p.depotId} />}

@@ -203,7 +203,7 @@ function MeterBody() {
       {writable && (
         <Card className="flex flex-col gap-4 p-5">
           <h2 className="font-semibold">{t('hrFix.meter.record')}</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-[color:var(--text-muted)]">{t('hrFix.meter.morning')}</span>
               <Input
@@ -298,7 +298,7 @@ function MeterBody() {
         <ErrorState message={day.error} onRetry={day.reload} />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Stat
               label={t('hrFix.meter.waterOut')}
               value={data?.meterLiters != null ? `${num(data.meterLiters)} L` : '—'}
@@ -358,7 +358,7 @@ function MeterBody() {
           )}
 
           {data?.tank && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Stat
                 label={t('hrFix.meter.tankLevel')}
                 value={data.tank.levelPct != null ? `${num(data.tank.levelPct, 1)}%` : '—'}

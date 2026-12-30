@@ -162,7 +162,7 @@ export function EmployeeForm({ initial, id }: { initial: Form; id?: string }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Card className="grid gap-4 p-5 sm:grid-cols-2">
+      <Card className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
         <Field label={t('hrFix.employeeForm.fullName')}>
           <Input value={form.fullName} onChange={(e) => set('fullName', e.target.value)} />
         </Field>

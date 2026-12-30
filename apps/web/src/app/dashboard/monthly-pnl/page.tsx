@@ -55,7 +55,7 @@ function MonthlyPnlBody() {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <ChartPieSlice size={24} weight="fill" className="text-brand-500" />
           <div>
@@ -65,7 +65,7 @@ function MonthlyPnlBody() {
             </p>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex items-center gap-2 sm:flex-col sm:items-end">
           <Badge tone="brand">{t('mgrFix.pnl.operational')}</Badge>
           <select
             value={monthKey}

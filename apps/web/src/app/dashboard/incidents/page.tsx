@@ -138,12 +138,12 @@ function IncidentCard({ incident, onChanged }: { incident: DepotIncident; onChan
 
   return (
     <Card className={`flex flex-col border-l-4 p-4 ${accentClass(incident)}`}>
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
         <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tileClass(incident)}`}>
           <Ic size={22} weight="fill" />
         </div>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] sm:basis-0">
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-semibold">{incident.title}</p>
             {resolved ? (
@@ -169,7 +169,7 @@ function IncidentCard({ incident, onChanged }: { incident: DepotIncident; onChan
           </p>
         </div>
 
-        <div className="shrink-0">
+        <div className="ml-auto shrink-0">
           <Button variant={resolved ? 'ghost' : 'secondary'} onClick={() => setOpen((v) => !v)}>
             {resolved ? t('dashB.incidents.detail') : t('dashB.incidents.followUp')}
           </Button>
@@ -255,7 +255,7 @@ function ReportForm({ depotId, onDone }: { depotId: string; onDone: () => void }
   return (
     <Card className="flex flex-col gap-3 p-4">
       <p className="font-semibold">{t('dashB.incidents.reportTitle')}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('dashB.incidents.typeLabel')} htmlFor="i-type">
           <select
             id="i-type"
@@ -472,7 +472,7 @@ function IncidentsBody() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <Warning size={24} weight="fill" className="text-brand-500" />
           <div>

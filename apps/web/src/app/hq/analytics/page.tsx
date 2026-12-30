@@ -55,7 +55,7 @@ export default function HqAnalyticsPage() {
         )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Revenue by product — REAL (per-product, not category) */}
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="font-semibold">{t('hq.analytics.byProduct')}</h2>

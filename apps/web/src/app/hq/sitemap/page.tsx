@@ -31,7 +31,7 @@ export default function HqSitemapPage() {
         action={<span className="text-sm font-semibold text-muted">{t('hq.sitemap.count', { n: total })}</span>}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {groups.map((g) => (
           <Card key={g.headKey} className="flex flex-col gap-1 p-4">
             <p className="mb-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-muted">

@@ -275,7 +275,7 @@ export default function HqPaymentsPage() {
         subtitle={t('hq.payments.subtitle')}
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t('hq.payments.kpi.collected')}
           value={`Rp ${collected.toLocaleString('id-ID')}`}
@@ -296,7 +296,7 @@ export default function HqPaymentsPage() {
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Belum settle per metode — REAL (payment-service unsettled aggregate) */}
         <Card className="flex min-w-0 flex-col p-5">
           <h2 className="mb-3 font-semibold">{t('hq.payments.unsettled.title')}</h2>

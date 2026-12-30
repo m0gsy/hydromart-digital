@@ -150,7 +150,7 @@ function RuleEditor({
       <h2 className="font-semibold">
         {rule ? t('dashboard.pricing.editTitle') : t('dashboard.pricing.newTitle')}
       </h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field
           label={t('dashboard.pricing.productLabel')}
           htmlFor="r-product"
@@ -540,7 +540,7 @@ function PricingBody() {
               {t('dashboard.pricing.noRulesBody')}
             </CenterState>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {rules.data.map((r) => (
                 <RuleCard
                   key={r.id}

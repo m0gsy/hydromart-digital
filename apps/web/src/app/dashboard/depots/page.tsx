@@ -232,7 +232,7 @@ function DepotEditor({ depot, onDone, onCancel }: { depot: DepotAdmin | null; on
   return (
     <Card className="flex flex-col gap-4 p-5">
       <h2 className="font-semibold">{depot ? `${t('dashboard.depots.editPrefix')}${depot.name}` : t('dashboard.depots.newTitle')}</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('dashboard.depots.code')} htmlFor="d-code">
           <Input id="d-code" value={form.code} onChange={set('code')} placeholder={t('hrFix.depots.codeHint')} />
         </Field>
@@ -310,7 +310,7 @@ function DepotEditor({ depot, onDone, onCancel }: { depot: DepotAdmin | null; on
         <p className="mb-3 text-xs text-muted">
           Ditampilkan ke pelanggan saat bayar transfer/QRIS. Uang masuk langsung ke depot; staf konfirmasi manual.
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('hrFix.depots.bankName')} htmlFor="d-bank" hint={t('hrFix.depots.bankNameHint')}>
             <Input id="d-bank" value={form.paymentBankName} onChange={set('paymentBankName')} placeholder="BCA" />
           </Field>
@@ -499,7 +499,7 @@ function DepotsBody() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
         <div className="flex items-center gap-2">
           <Buildings size={24} weight="fill" className="text-brand-500" />
           <h1 className="text-2xl font-bold">{t('dashboard.depots.title')}</h1>
@@ -554,7 +554,7 @@ function DepotsBody() {
       ) : view === 'map' ? (
         <DepotMap depots={items} onSelect={setDetail} />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {items.map((d) => (
             <DepotCard
               key={d.id}

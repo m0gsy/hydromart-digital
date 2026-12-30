@@ -92,7 +92,7 @@ export default function HqPricingPage() {
 
       <p className="text-[12.5px] text-muted">{t('hq.pricing.note')}</p>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Harga dasar jaringan — base is real, override counts are STUB */}
         <Card className="flex min-w-0 flex-col p-5">
           <h2 className="mb-3 font-semibold">{t('hq.pricing.base.title')}</h2>

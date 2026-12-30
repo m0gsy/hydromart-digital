@@ -149,7 +149,7 @@ export default function HqOverviewPage() {
       </div>
 
       {/* KPI band — shared across all views */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Stat
           label={t('hq.overview.kpi.revenue')}
           value={`Rp ${totalRevenue.toLocaleString('id-ID')}`}
@@ -202,7 +202,7 @@ export default function HqOverviewPage() {
       )}
 
       {view === 'main' && (
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {/* Depot performance table */}
           <Card className="flex min-w-0 flex-col p-5 lg:col-span-2">
             <h2 className="mb-3 font-semibold">{t('hq.overview.perf.title')}</h2>
@@ -288,7 +288,7 @@ export default function HqOverviewPage() {
 
       {view === 'map' && (
         <div className="flex flex-col gap-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Stat
               label={t('hq.overview.map.active')}
               value={activeDepots != null ? String(activeDepots) : t('hq.common.dash')}
@@ -307,7 +307,7 @@ export default function HqOverviewPage() {
       )}
 
       {view === 'compact' && (
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Card className="flex flex-col gap-2 p-5 lg:col-span-2">
             <p className="text-xs font-medium uppercase tracking-wide text-muted">
               {t('hq.overview.compact.revenue')}

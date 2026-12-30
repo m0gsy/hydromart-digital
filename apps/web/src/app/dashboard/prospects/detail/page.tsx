@@ -199,7 +199,7 @@ function Body() {
       </div>
 
       <Card className="p-4" elevated={false}>
-        <dl className="grid gap-3 sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Row label={t('opsFix.prospects.detail.address')}>{row.address ?? none}</Row>
           <Row label={t('opsFix.prospects.detail.phone')}>
             {row.phoneE164 ? (

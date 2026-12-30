@@ -458,7 +458,7 @@ function OrderDetailInner({ id }: { id: string }) {
         )}
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         {/* LEFT */}
         <div className="flex flex-col gap-4">
           {/* items */}

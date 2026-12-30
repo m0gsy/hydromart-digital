@@ -135,7 +135,7 @@ export default function HqSlaPolicyPage() {
           <p className="mt-1 text-xs text-muted">{t('hq.slaPolicy.thresholdNote')}</p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-app bg-[color:var(--success-bg)] p-4">
             <label htmlFor="healthy" className="text-xs font-bold uppercase tracking-wide text-[color:var(--success)]">
               {t('hq.slaPolicy.healthy')}

@@ -123,7 +123,7 @@ export function DepotForm({
         {depot ? t('hq.depots.form.titleEdit', { name: depot.name }) : t('hq.depots.form.titleNew')}
       </h2>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('hq.depots.form.code')} htmlFor="d-code">
           <Input
             id="d-code"
@@ -144,7 +144,7 @@ export function DepotForm({
 
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">{t('hq.depots.form.ownership')}</span>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <RadioCard selected={form.ownershipType === 'HKP'} onSelect={() => setOwnership('HKP')}>
             <Buildings size={22} weight="fill" className="text-brand-600" />
             <span className="text-sm font-semibold">{t('hq.depots.form.central')}</span>
@@ -172,7 +172,7 @@ export function DepotForm({
         />
       </Field>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('hq.depots.form.city')} htmlFor="d-city">
           <Input
             id="d-city"
@@ -269,7 +269,7 @@ export function DepotForm({
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">{t('hq.depots.form.payment')}</span>
         <p className="text-xs text-muted">{t('hq.depots.form.paymentHint')}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('hq.depots.form.bankName')} htmlFor="d-bank">
             <Input
               id="d-bank"

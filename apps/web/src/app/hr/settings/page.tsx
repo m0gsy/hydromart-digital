@@ -182,7 +182,7 @@ export default function HrSettingsPage() {
                   </p>
                 )}
               </div>
-              <div className="flex items-start gap-2">
+              <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
                 {/* CONTROLLED, and keyed to the scope: an uncontrolled box kept the previous
                     scope's number on screen after the switch, which is half of how a GLOBAL
                     value came to be written as a DEPOT override. */}

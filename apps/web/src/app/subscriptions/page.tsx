@@ -264,7 +264,7 @@ function Panel() {
         {copy.title}
       </h1>
 
-      <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
         {/* setup — `subscriptions.galon` OFF: no new plans, existing ones stay manageable */}
         {!subscriptionsOn ? (
           <div className="surface rounded-[22px] border border-app p-6 text-sm">

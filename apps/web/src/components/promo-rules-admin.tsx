@@ -113,7 +113,7 @@ function RuleEditor({
     <Card className="flex flex-col gap-4 p-5">
       <h2 className="text-lg font-bold">{rule ? T('editorEdit') : T('editorNew')}</h2>
       <p className="text-[12.5px] text-muted">{T('priceNote')}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={T('fields.name')}>
           <Input value={form.name} onChange={set('name')} />
         </Field>
@@ -334,15 +334,15 @@ export function PromoRulesAdmin({
           ) : (
             <Card className="flex flex-col divide-y divide-[color:var(--border)] p-0">
               {visible.map((r) => (
-                <div key={r.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-center gap-2 font-semibold">
-                      <span className="truncate">{r.name}</span>
+                <div key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
+                  <div className="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
+                    <span className="flex flex-wrap items-center gap-2 font-semibold sm:flex-nowrap">
+                      <span className="min-w-0 max-w-full sm:truncate">{r.name}</span>
                       <Badge tone="neutral">{T(`fields.${KIND_KEY[r.kind]}`)}</Badge>
                       <Badge tone={r.active ? 'success' : 'neutral'}>{r.active ? T('active') : T('inactive')}</Badge>
                     </span>
                     {/* Where and on what, by name: these used to be the UUIDs themselves. */}
-                    <span className="truncate text-sm text-muted">
+                    <span className="text-sm text-muted sm:truncate">
                       {where(r)} · {what(r)}
                     </span>
                     <RuleUsageLine usages={usages} ruleId={r.id} />

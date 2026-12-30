@@ -384,7 +384,7 @@ function AssetPanel({
         (editing ? (
           <form
             onSubmit={saveDetails}
-            className="grid gap-3 border-t border-app pt-3 sm:grid-cols-2"
+            className="grid grid-cols-1 gap-3 border-t border-app pt-3 sm:grid-cols-2"
           >
             <Field label={t('hrFix.assets.assetName')}>
               <Input
@@ -432,7 +432,7 @@ function AssetPanel({
             </Button>
           </div>
         ) : (
-          <form onSubmit={submit} className="grid gap-3 border-t border-app pt-3 sm:grid-cols-2">
+          <form onSubmit={submit} className="grid grid-cols-1 gap-3 border-t border-app pt-3 sm:grid-cols-2">
             <Field label={t('hrFix.assets.movement')}>
               <select
                 value={kind}
@@ -537,7 +537,7 @@ function NewAsset({ onCreated }: { onCreated: () => void }) {
   return (
     <Card className="space-y-4 p-5">
       <h2 className="text-sm font-semibold">{t('hrFix.assets.register')}</h2>
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('hrFix.assets.code')}>
           <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="MTR-0001" />
         </Field>

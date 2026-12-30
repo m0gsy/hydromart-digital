@@ -68,7 +68,7 @@ export function EmployeeLoans({ employeeId, isAdmin }: { employeeId: string; isA
             (loans.data ?? []).length === 0 && <p className="text-sm text-muted">{t('hrFix.loans.empty')}</p>
           )}
           {(loans.data ?? []).map((l) => (
-            <div key={l.id} className="flex items-center justify-between gap-3 py-3">
+            <div key={l.id} className="flex flex-wrap items-center justify-between gap-3 py-3 sm:flex-nowrap">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold"><Money amount={Number(l.principal)} /></span>
@@ -103,7 +103,7 @@ export function EmployeeLoans({ employeeId, isAdmin }: { employeeId: string; isA
       )}
 
       {isAdmin && (
-        <form onSubmit={add} className="grid gap-3 border-t border-[color:var(--border)] pt-4 sm:grid-cols-2">
+        <form onSubmit={add} className="grid grid-cols-1 gap-3 border-t border-[color:var(--border)] pt-4 sm:grid-cols-2">
           <Field label={t('hrFix.loans.principal')}><Input type="number" value={principal} onChange={(e) => setPrincipal(e.target.value)} /></Field>
           <Field label={t('hrFix.loans.installment')}><Input type="number" value={installment} onChange={(e) => setInstallment(e.target.value)} /></Field>
           <Field label={t('hrFix.loans.startPeriod')}><Input type="month" value={startPeriod} onChange={(e) => setStartPeriod(e.target.value)} /></Field>

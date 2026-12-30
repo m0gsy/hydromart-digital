@@ -90,7 +90,7 @@ export default function HqChurnPage() {
       ) : customers.length === 0 ? (
         <p className="py-4 text-center text-sm text-muted">{t('hq.churn.emptyAll')}</p>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {grouped.map((c) => (
             <Card key={c.key} className="flex flex-col gap-3 p-5">
               <h2 className="flex items-center gap-2 font-semibold">

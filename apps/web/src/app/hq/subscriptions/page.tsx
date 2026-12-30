@@ -45,7 +45,7 @@ export default function HqSubscriptionsPage() {
         <>
           <p className="text-xs text-muted">{t('hq.subscriptions.twoSystems')}</p>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Card className="flex flex-col gap-1 p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-muted">{t('hq.subscriptions.activeSubs')}</p>
               <p className="text-2xl font-bold tabular-nums">

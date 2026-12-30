@@ -116,7 +116,7 @@ export default function HqReturnsPage() {
         <p className="py-4 text-center text-sm text-muted">{t('hq.returns.empty')}</p>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Card className="flex flex-col gap-1 p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-muted">
                 {t('hq.returns.totalCirculating')}
