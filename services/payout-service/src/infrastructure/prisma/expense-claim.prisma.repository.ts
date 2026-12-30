@@ -102,6 +102,17 @@ export class ExpenseClaimPrismaRepository implements ExpenseClaimRepository {
     return rows.map((row) => this.toClaim(row as unknown as ClaimRow));
   }
 
+  async pendingForDepot(depotId: string): Promise<ExpenseClaimRecord[]> {
+    const rows = await this.prisma.expenseClaim.findMany({
+      where: { depotId, status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      // ponytail: no paging. A depot's open claims are a handful; the cap keeps a depot that
+      // never decides anything from sending the table.
+      take: 200,
+    });
+    return rows.map((row) => this.toClaim(row as unknown as ClaimRow));
+  }
+
   countAutoApprovedSince(courierId: string, since: Date): Promise<number> {
     return this.prisma.expenseClaim.count({
       where: { courierId, status: 'APPROVED', reviewedBy: null, createdAt: { gte: since } },

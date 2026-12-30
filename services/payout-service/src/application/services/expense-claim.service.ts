@@ -157,7 +157,16 @@ export class ExpenseClaimService {
     from: Date,
     to: Date,
   ): Promise<
-    { id: string; category: ExpenseCategory; amountIdr: number; description: string; reviewedAt: string }[]
+    {
+      id: string;
+      category: ExpenseCategory;
+      amountIdr: number;
+      description: string;
+      reviewedAt: string;
+      /** Who asked for the money and who approved it: the closing report names both. */
+      courierId: string;
+      reviewedBy: string | null;
+    }[]
   > {
     const rows = await this.claims.approvedInWindow(depotId, from, to);
     return rows.map((c) => ({
@@ -167,6 +176,32 @@ export class ExpenseClaimService {
       description: c.description,
       // APPROVED is only ever written together with reviewedAt (`markReviewed`).
       reviewedAt: (c.reviewedAt as Date).toISOString(),
+      courierId: c.courierId,
+      reviewedBy: c.reviewedBy,
+    }));
+  }
+
+  /** The closing report's "still waiting": one depot's PENDING claims, oldest first. */
+  async pendingForDepot(
+    depotId: string,
+  ): Promise<
+    {
+      id: string;
+      category: ExpenseCategory;
+      amountIdr: number;
+      description: string;
+      courierId: string;
+      createdAt: string;
+    }[]
+  > {
+    const rows = await this.claims.pendingForDepot(depotId);
+    return rows.map((c) => ({
+      id: c.id,
+      category: c.category,
+      amountIdr: Math.round(c.amount),
+      description: c.description,
+      courierId: c.courierId,
+      createdAt: c.createdAt.toISOString(),
     }));
   }
 

@@ -108,6 +108,13 @@ export class DepotPayoutCostsQueryDto {
   to!: string;
 }
 
+/** The closing report asking what one depot has not decided yet. */
+export class PendingClaimsQueryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  depotId!: string;
+}
+
 /** The depot cash book asking what one depot paid out in claims over a window. */
 export class ApprovedClaimsQueryDto {
   @ApiProperty({ format: 'uuid' })

@@ -949,6 +949,19 @@ describe('ExpenseClaimPrismaRepository', () => {
     });
   });
 
+  // The closing report's "still waiting": one depot, PENDING only, oldest first, capped.
+  it('reads one depot pending claims, oldest first', async () => {
+    model.findMany.mockResolvedValue([{ ...row, status: 'PENDING' }]);
+    const out = await repo.pendingForDepot('dep-1');
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ id: row.id, status: 'PENDING' });
+    expect(model.findMany).toHaveBeenCalledWith({
+      where: { depotId: 'dep-1', status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+    });
+  });
+
   it('counts a receipt', async () => {
     model.count.mockResolvedValue(2);
     await expect(repo.countByReceiptUrl('https://b/pod/x.jpg')).resolves.toBe(2);

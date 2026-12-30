@@ -25,6 +25,7 @@ import {
   ApprovedClaimsQueryDto,
   DepotPayoutCostsQueryDto,
   ExpenseQueryDto,
+  PendingClaimsQueryDto,
   ReviewExpenseDto,
 } from './dto/expense-claim.dto';
 import {
@@ -74,7 +75,9 @@ export class ExpenseApprovalController {
    * window. Internal key: the caller is depot-service, which has already checked that the
    * reader may see this depot's money.
    */
-  @ApiOkResponse({ description: '{ items: [{ id, category, amountIdr, description, reviewedAt }] }' })
+  @ApiOkResponse({
+    description: '{ items: [{ id, category, amountIdr, description, reviewedAt, courierId, reviewedBy }] }',
+  })
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
@@ -90,6 +93,24 @@ export class ExpenseApprovalController {
         new Date(query.to),
       ),
     };
+  }
+
+  /**
+   * The closing report's "still waiting": the claims one depot has not decided yet. Internal
+   * key, for the same reason as the read above.
+   */
+  @ApiOkResponse({
+    description: '{ items: [{ id, category, amountIdr, description, courierId, createdAt }] }',
+  })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/pending')
+  @ApiOperation({ summary: "One depot's claims still waiting, oldest first (internal)" })
+  async internalPending(@Query() query: PendingClaimsQueryDto): Promise<{
+    items: Awaited<ReturnType<ExpenseClaimService['pendingForDepot']>>;
+  }> {
+    return { items: await this.expenses.pendingForDepot(query.depotId) };
   }
 
   @ApiOkResponse({ type: PagedExpenseClaimResponseDto })

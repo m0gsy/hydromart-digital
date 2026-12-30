@@ -51,6 +51,8 @@ export interface ExpenseClaimRepository {
    * depot paid out in cash in that window (the cash book's "Keluar").
    */
   approvedInWindow(depotId: string, from: Date, to: Date): Promise<ExpenseClaimRecord[]>;
+  /** One depot's PENDING claims, oldest first, at most 200: requests nobody has decided yet. */
+  pendingForDepot(depotId: string): Promise<ExpenseClaimRecord[]>;
   /** PPA-11: claims this courier had auto-approved (APPROVED, no reviewer) since `since`. */
   countAutoApprovedSince(courierId: string, since: Date): Promise<number>;
   /** PYO-1: how many claims already carry this receipt. */
