@@ -111,6 +111,9 @@ describe('quality hold copy and wiring', () => {
     expect(qualityHoldText('ENDED', 'Cikini', new Date('2026-11-27T17:05:00.000Z'))).toBe(
       'Quality hold depot Cikini sudah selesai (00:05 WIB). Depot melayani lagi.',
     );
+    expect(qualityHoldText('ENDED', 'Depot Cikini', new Date('2026-11-27T17:05:00.000Z'))).toBe(
+      'Quality hold Depot Cikini sudah selesai (00:05 WIB). Depot melayani lagi.',
+    );
   });
 
   it('is a personal staff event with a switch, a tap to the depot quality card and the same text in both languages', () => {

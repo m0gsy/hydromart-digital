@@ -106,17 +106,17 @@ export function OperatorShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh flex-col">
       {/* Franchise header */}
       <header className="surface border-b border-app">
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-          <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-600">
+        <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-600">
             <Drop size={19} weight="fill" className="text-white" />
           </span>
-          <span className="text-[15px] font-extrabold">{depot?.name ?? 'Hydromart'}</span>
+          <span className="min-w-0 flex-1 text-[15px] font-extrabold leading-tight">{depot?.name ?? 'Hydromart'}</span>
           {/* The literal WARALABA badge is gone. It labelled every depot a franchise,
               including the ones head office owns outright, and there is nothing to source
               it from at this role: ownershipType lives on the depotAdmin listing (MANAGER,
               SUPER_ADMIN), and the public browse view deliberately omits it — that view was
               trimmed precisely because it used to publish depot detail to the open internet. */}
-          <div className="ml-auto flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             {/* The bell was an icon that did nothing under a red dot that was always on —
                 so it reported unread alerts on a depot with none, and could not be opened
                 to find out. Real count, real destination. */}
