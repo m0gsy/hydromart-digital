@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import type { Response } from 'express';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -129,6 +130,29 @@ export class DailyCloseController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<ClosingView> {
     return this.closing.view(user, depotId, query.businessDate);
+  }
+
+  /**
+   * The same report as a printable PDF. Gated exactly like the report above, and for the same
+   * reason: it carries every buyer's name for the day.
+   */
+  @ApiOkResponse({
+    description: 'The closing report as a PDF.',
+    content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
+  })
+  @Get('report/pdf')
+  @Can('dailyClose')
+  @ApiOperation({ summary: "A depot's closing report for one day, as a printable PDF sheet" })
+  async reportPdf(
+    @Param('depotId', ParseUUIDPipe) depotId: string,
+    @Query() query: DayQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    const file = await this.closing.pdf(user, depotId, query.businessDate);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="closing-${query.businessDate}.pdf"`);
+    res.send(file);
   }
 
   @ApiOkResponse({ type: DailyCloseViewResponseDto })

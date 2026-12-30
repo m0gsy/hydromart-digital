@@ -18,6 +18,7 @@ import { DepotRepository } from '../ports/depot.repository';
 import { GallonIssueRepository } from '../ports/gallon-issue.repository';
 import { GallonReturnRepository } from '../ports/gallon-return.repository';
 import { DEPOT_TOKENS } from '../tokens';
+import { closingPdf } from './closing-pdf';
 
 /** What the closing screen reads for one depot-day. */
 export interface ClosingView {
@@ -83,6 +84,12 @@ export class ClosingService {
     // composed afresh. So is a day closed before the report existed, which has none to show.
     if (closed && frozen) return { frozen: true, close, report: frozen.report };
     return { frozen: false, close, report: await this.compose(depotId, date, null) };
+  }
+
+  /** The same view as a printable sheet: nothing on the paper the screen does not show. */
+  async pdf(user: AuthenticatedUser, depotId: string, date: string): Promise<Buffer> {
+    const view = await this.view(user, depotId, date);
+    return closingPdf({ report: view.report, close: view.close, timeZone: this.config.businessTimeZone });
   }
 
   /**
