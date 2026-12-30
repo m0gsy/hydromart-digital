@@ -15,6 +15,21 @@ export const rupiah = (n: number): string =>
 export const money = (n: number | null): string => (n === null ? DASH : rupiah(n));
 export const count = (n: number | null): string => (n === null ? DASH : n.toLocaleString('id-ID'));
 
+/**
+ * The rupiah somebody typed or pasted, read the way it is written here: "322.000",
+ * "Rp 1.250.000", "431.000,00". Dots and commas between groups of three are thousands; a last
+ * group of one or two digits is the cents and is dropped. Null when there is no figure in it.
+ *
+ * The closing form keeps what was typed and this reads it, instead of the field stripping as one types:
+ * a field that strips needs a length limit, and the browser applies that limit to a pasted text
+ * BEFORE any stripping, so "Rp1.250.000" would arrive cut to "Rp1.250.0" and read as 12.500.
+ */
+export function rupiahTyped(raw: string): number | null {
+  const whole = raw.replace(/[^\d.,]/g, '').replace(/[.,]\d{1,2}$/, '');
+  const figure = whole.replace(/\D/g, '');
+  return figure === '' ? null : Number(figure);
+}
+
 const clockFmt = new Intl.DateTimeFormat('en-GB', {
   timeZone: BUSINESS_TZ,
   hour: '2-digit',
@@ -61,7 +76,13 @@ export function attentionText(item: ClosingAttentionItem, t: Translate): string 
  * hand. No buyer names and no nota list: it goes to a group. A block with nothing to say is
  * left out; a figure that could not be read says so.
  */
-export function closingText(report: ClosingReport, close: ClosingView['close'], t: Translate): string {
+export function closingText(
+  report: ClosingReport,
+  close: ClosingView['close'],
+  t: Translate,
+  /** False for a closed day with no stored sheet: its figures are today's reading of that day. */
+  stored = true,
+): string {
   const x = (key: string, vars?: Record<string, string | number>) => t(`closing.text.${key}`, vars);
   const unread = t('closing.unread');
   const rp = (n: number | null) => (n === null ? unread : rupiah(n));
@@ -72,7 +93,7 @@ export function closingText(report: ClosingReport, close: ClosingView['close'], 
     `*${x('title', { depot: report.depotName.replace(/^depot\s+/i, '') })}*`,
     `${d}/${m}/${y} (${
       close
-        ? x('closed', { time: clock(close.closedAt), name: close.closedByName ?? DASH })
+        ? `${x('closed', { time: clock(close.closedAt), name: close.closedByName ?? DASH })}${stored ? '' : `; ${x('recomputed')}`}`
         : x('open')
     })`,
   ];

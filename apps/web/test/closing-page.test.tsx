@@ -198,12 +198,44 @@ describe('the closing screen', () => {
     await waitFor(() => expect(get.mock.calls.length).toBe(before + 2));
   });
 
-  it('reads a pasted amount the Indonesian way: dots are thousands, a comma starts the cents', async () => {
+  /*
+   * The field keeps what was typed and the amount is read from it. It carries no length limit:
+   * a browser cuts a pasted text to the limit before anything can be stripped, and "Rp1.250.000"
+   * cut to nine characters reads as 12.500.
+   */
+  it('reads an amount as it is written here, shows what it read, and sends that', async () => {
     await open();
-    type('Uang yang disetor', '431.000,00');
-    expect((screen.getByLabelText('Uang yang disetor') as HTMLInputElement).value).toBe('431000');
-    type('Uang yang disetor', 'Rp 322.000');
-    expect((screen.getByLabelText('Uang yang disetor') as HTMLInputElement).value).toBe('322000');
+    const cash = screen.getByLabelText('Uang yang disetor') as HTMLInputElement;
+    expect(cash.maxLength).toBe(-1);
+    const read = () => within(screen.getByRole('form')).getByText('Disetor').nextElementSibling?.textContent;
+
+    for (const [typed, shown] of [
+      ['Rp1.250.000', 'Rp1.250.000'],
+      ['431.000,00', 'Rp431.000'],
+      ['431,000', 'Rp431.000'],
+      ['Rp 431.000', 'Rp431.000'],
+    ] as const) {
+      type('Uang yang disetor', typed);
+      expect(cash.value).toBe(typed);
+      expect(read()).toBe(shown);
+    }
+    fireEvent.click(submit());
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post.mock.calls[0]![1].closing.depositedCashIdr).toBe(431000);
+  });
+
+  it('will not send a figure above what the server takes, and says which one', async () => {
+    await open();
+    type('Uang yang disetor', '1.000.000.001');
+    expect(screen.getByText('Uang yang disetor terlalu besar. Periksa lagi angkanya.')).toBeTruthy();
+    expect(submit().disabled).toBe(true);
+    type('Uang yang disetor', '431000');
+    type('Tutup: dihitung', '1000001');
+    expect(screen.getByText('Ada hitungan stok yang terlalu besar. Periksa lagi angkanya.')).toBeTruthy();
+    expect(submit().disabled).toBe(true);
+    type('Tutup: dihitung', '1.000');
+    expect((screen.getByLabelText('Tutup: dihitung') as HTMLInputElement).value).toBe('1000');
+    expect(submit().disabled).toBe(false);
   });
 
   it('closes nothing when the confirmation is refused', async () => {

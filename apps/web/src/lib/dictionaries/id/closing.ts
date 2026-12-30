@@ -17,7 +17,7 @@ export const closing = {
   form: {
     title: 'Tutup hari',
     cash: 'Uang yang disetor',
-    cashHint: 'Rupiah, angka saja',
+    cashHint: 'Rupiah, boleh ditulis 322.000',
     stockItemCounted: '{item}: dihitung',
     stockItemReceived: '{item}: masuk hari ini',
     counted: 'Dihitung',
@@ -31,6 +31,8 @@ export const closing = {
     needExpected: 'Tunai yang harus disetor belum terbaca.',
     needCash: 'Isi uang yang disetor.',
     needNote: 'Ada selisih: tulis alasannya di catatan, minimal 4 huruf.',
+    tooMuch: 'Uang yang disetor terlalu besar. Periksa lagi angkanya.',
+    countTooBig: 'Ada hitungan stok yang terlalu besar. Periksa lagi angkanya.',
     confirmTitle: 'Tutup hari {date}?',
     confirmBody: 'Setelah ditutup, depot tidak bisa membatalkannya. Disetor {amount}, selisih {difference}.',
     changed: 'Tunai yang harus disetor berubah sejak layar ini dibuka. Lihat angka yang baru, lalu tekan Tutup hari lagi.',
@@ -228,6 +230,7 @@ export const closing = {
     meterValue: '{from} -> {to} = {m3} m3 ({gallons} galon), selisih {diff} galon',
     stockLine: 'Stok: {list}',
     notCounted: 'tidak dihitung',
+    recomputed: 'angka dihitung dari data sekarang',
     note: 'Catatan: {note}',
   },
 };

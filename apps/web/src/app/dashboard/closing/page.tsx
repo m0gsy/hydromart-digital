@@ -10,7 +10,7 @@ import { RequireAuth } from '@/components/require-auth';
 import { Button, Card, CenterState, ErrorState, Field, FormError, Input, Skeleton } from '@/components/ui';
 import { api, ApiError, getBlob } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { DASH, clock, closingText, money, rupiah } from '@/lib/closing-text';
+import { DASH, clock, closingText, money, rupiah, rupiahTyped } from '@/lib/closing-text';
 import { downloadBlob } from '@/lib/csv';
 import { useDepot } from '@/lib/depot-context';
 import { endpoints } from '@/lib/endpoints';
@@ -25,12 +25,13 @@ import { useWibDay } from '@/lib/use-wib-day';
 const STOCK: StockItem[] = ['GALON_KOSONG', 'TUTUP', 'SEGEL', 'TISU'];
 /** The shortest reason the server accepts beside a cash difference. */
 const MIN_NOTE = 4;
-/**
- * Digits only. A number input reads "322.000" as 322, which is how Indonesians write the
- * amount; dropping everything but digits reads it as 322000. A comma starts the cents in that
- * way of writing, so what follows one is dropped: a pasted "431.000,00" is 431000, not 43100000.
- */
-const digits = (v: string) => (v.split(',')[0] ?? '').replace(/\D/g, '');
+/** The server's ceilings (CloseInputsDto, StockCountDto). */
+const MAX_CASH = 1_000_000_000;
+const MAX_COUNT = 1_000_000;
+
+/** Digits only, for a count of things: "1.000" tutup is a thousand. */
+const digits = (v: string) => v.replace(/\D/g, '');
+
 
 type Counts = Partial<Record<StockItem, { counted?: string; received?: string }>>;
 
@@ -75,14 +76,21 @@ function CloseForm({
   const [error, setError] = useState<string | null>(null);
 
   const expected = report.deposit.expectedIdr;
-  const deposited = cash === '' ? null : Number(cash);
+  const deposited = rupiahTyped(cash);
+  const countTooBig = STOCK.some((item) =>
+    (['counted', 'received'] as const).some((field) => Number(counts[item]?.[field] ?? 0) > MAX_COUNT),
+  );
   const difference = expected === null || deposited === null ? null : deposited - expected;
   const blocked =
     expected === null
       ? t('closing.form.needExpected')
       : deposited === null
         ? t('closing.form.needCash')
-        : difference !== 0 && note.trim().length < MIN_NOTE
+        : deposited > MAX_CASH
+          ? t('closing.form.tooMuch')
+          : countTooBig
+            ? t('closing.form.countTooBig')
+            : difference !== 0 && note.trim().length < MIN_NOTE
           ? t('closing.form.needNote')
           : null;
   const meterMissing = report.attention.some(
@@ -155,10 +163,8 @@ function CloseForm({
             id="closing-cash"
             inputMode="numeric"
             autoComplete="off"
-            // Nine digits: below the server's ceiling of one billion rupiah.
-            maxLength={9}
             value={cash}
-            onChange={(e) => setCash(digits(e.target.value))}
+            onChange={(e) => setCash(e.target.value)}
           />
         </Field>
 
@@ -186,8 +192,6 @@ function CloseForm({
                 <Input
                   inputMode="numeric"
                   autoComplete="off"
-                  // Six digits: below the server's ceiling of one million.
-                  maxLength={6}
                   aria-label={t(
                     field === 'counted' ? 'closing.form.stockItemCounted' : 'closing.form.stockItemReceived',
                     { item: t(`closing.stockItem.${item}`) },
@@ -277,7 +281,7 @@ function Actions({ view, depotId, date }: { view: ClosingView; depotId: string; 
 
   function whatsapp() {
     // No number: WhatsApp asks which chat or group.
-    const url = `https://wa.me/?text=${encodeURIComponent(closingText(view.report, view.close, t))}`;
+    const url = `https://wa.me/?text=${encodeURIComponent(closingText(view.report, view.close, t, view.frozen))}`;
     if (!openExternal(url)) window.open(url, '_blank', 'noopener,noreferrer');
   }
 

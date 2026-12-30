@@ -16,7 +16,7 @@ export const closing = {
   form: {
     title: 'Close the day',
     cash: 'Cash handed in',
-    cashHint: 'Rupiah, digits only',
+    cashHint: 'Rupiah, written as 322.000 if you like',
     stockItemCounted: '{item}: counted',
     stockItemReceived: '{item}: received today',
     counted: 'Counted',
@@ -30,6 +30,8 @@ export const closing = {
     needExpected: 'The cash to hand in is not readable yet.',
     needCash: 'Enter the cash handed in.',
     needNote: 'There is a difference: give the reason in the note, at least 4 characters.',
+    tooMuch: 'The cash handed in is too large. Check the figure.',
+    countTooBig: 'A stock count is too large. Check the figure.',
     confirmTitle: 'Close {date}?',
     confirmBody: 'Once closed, the depot cannot undo it. Handed in {amount}, difference {difference}.',
     changed: 'The cash to hand in changed since this screen was opened. Check the new figures, then press Close the day again.',
@@ -226,6 +228,7 @@ export const closing = {
     meterValue: '{from} -> {to} = {m3} m3 ({gallons} gallons), difference {diff} gallons',
     stockLine: 'Stock: {list}',
     notCounted: 'not counted',
+    recomputed: 'figures worked out from the data as it is now',
     note: 'Note: {note}',
   },
 };

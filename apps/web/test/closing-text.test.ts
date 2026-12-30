@@ -1,12 +1,34 @@
 import { describe, expect, it } from 'vitest';
 
-import { attentionText, closingText } from '@/lib/closing-text';
+import { attentionText, closingText, rupiahTyped } from '@/lib/closing-text';
 import { translate } from '@/lib/locale-context';
 import type { ClosingAttentionItem } from '@/lib/types';
 
 import { closingReport, openReport, unreadReport } from './fixtures/closing-report';
 
 const CLOSE = { closedAt: '2026-12-27T14:14:00.000Z', closedByName: 'Kepala Contoh' };
+
+describe('rupiahTyped: the amount as somebody wrote it', () => {
+  it.each([
+    ['431000', 431000],
+    ['431.000', 431000],
+    ['Rp 431.000', 431000],
+    ['Rp1.250.000', 1250000],
+    ['1,250,000', 1250000],
+    // a last group of one or two digits is the cents
+    ['431.000,00', 431000],
+    ['431,000.00', 431000],
+    ['431.000,5', 431000],
+    ['0', 0],
+    ['Rp 0', 0],
+  ])('%s is %d', (raw, value) => {
+    expect(rupiahTyped(raw)).toBe(value);
+  });
+
+  it.each(['', '   ', 'Rp', 'tidak ada', ',', '.'])('finds no figure in %j', (raw) => {
+    expect(rupiahTyped(raw)).toBeNull();
+  });
+});
 
 describe('closingText: the WhatsApp summary', () => {
   it('writes a closed day in the order the depots type it', () => {
@@ -104,6 +126,15 @@ describe('closingText: the WhatsApp summary', () => {
     );
     expect(text).toContain('- Kasir: 5 x Rp7.000 = Rp35.000\n- Kasir: 7 x Rp8.000 = Rp56.000\n- Antaran: 2 x Rp7.000 = Rp14.000\n- Kasir Tutup galon: 3 x Rp7.000 = Rp21.000');
     expect(text.match(/- Kasir: /g)).toHaveLength(2);
+  });
+
+  // A day closed by an older app has no sheet frozen with it: the figures are today's reading
+  // of that day, and a text that goes to a group says so.
+  it('says when the figures of a closed day were worked out now', () => {
+    const text = closingText(closingReport(), CLOSE, translate, false);
+    expect(text).toContain('27/12/2026 (ditutup 21:14 oleh Kepala Contoh; angka dihitung dari data sekarang)');
+    expect(closingText(closingReport(), CLOSE, translate)).toContain('27/12/2026 (ditutup 21:14 oleh Kepala Contoh)');
+    expect(closingText(openReport(), null, translate, false)).toContain('27/12/2026 (BELUM DITUTUP)');
   });
 
   it('says an open day is not closed, and that the cash is not entered rather than unreadable', () => {
