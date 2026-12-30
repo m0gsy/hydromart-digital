@@ -376,7 +376,17 @@ them today. That is what closing the day requires, and it is one depot only.
   - `CLOSING_DIGEST` (the same summary line, or the 22:00 list: date, count, names), in
     `OPS_EVENTS` and `PERSONAL_OPS_EVENTS`, addressed to one account at a time: every account
     that turned on the profile switch "Laporan closing semua depot". The switch is offered to
-    network-wide roles that hold `dailyClose`, and it is off until its owner turns it on.
+    HEAD_OFFICE, DIREKTUR and SUPER_ADMIN (the network-wide roles that hold `dailyClose`), by
+    push only, and it is off until its owner turns it on. If the switches cannot be read nobody
+    gets a digest and the sender is told to try again: an opt-in notice fails closed.
+  - `DEPOT_DAY_CLOSED` rides the depot's existing "Ringkasan harian depot" switch;
+    `DEPOT_NOT_CLOSED` has no switch and is always pushed. An account told as the depot's staff
+    or overseer is not sent the digest of that close too, unless it switched the depot summary
+    off, in which case the digest is how it hears.
+  - Every row is keyed (depot, day and the moment of the close; depot and day for the reminder),
+    so a repeat files nothing twice. depot-service sends a close notice crm did not take again
+    after one and five minutes; a 22:00 reminder crm did not take answers 503, which the
+    scheduler sends again.
 - `scripts/scheduler/crontab`: `0 22 * * * sh /scripts/sweep.sh closing/internal/unclosed-reminder depot:3007`,
   with its entry in admin-service's `SWEEP_SCHEDULE`.
 
