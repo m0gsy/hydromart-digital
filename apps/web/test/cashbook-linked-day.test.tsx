@@ -141,6 +141,8 @@ describe('the cash book shows the day depot-service composed', () => {
     await waitFor(() => expect(dayCalls()).toHaveLength(1));
     expect(dayCalls()[0]!.get('depotId')).toBe('d1');
     expect(dayCalls()[0]!.get('date')).toBe(todayWib());
+    // Asks for courier ongkir too: it is cash out of the till like an approved bon.
+    expect(dayCalls()[0]!.get('fees')).toBe('1');
 
     fireEvent.change(screen.getByLabelText('opsFix.cashbook.day'), { target: { value: '2026-11-01' } });
     await waitFor(() => expect(dayCalls()).toHaveLength(2));
@@ -165,6 +167,8 @@ describe('the cash book shows the day depot-service composed', () => {
     expect(card('opsFix.cashbook.outApproved').textContent).toContain(`opsFix.cashbook.fuel ${formatIDR(30_000)}`);
     expect(card('opsFix.cashbook.outApproved').textContent).toContain(`opsFix.cashbook.kasbon ${formatIDR(50_000)}`);
     expect(card('opsFix.cashbook.outApproved').textContent).toContain(`opsFix.cashbook.otherOut ${formatIDR(20_000)}`);
+    // No ongkir figure in the answer (a server from before the flag): no ongkir line either.
+    expect(card('opsFix.cashbook.outApproved').textContent).not.toContain('opsFix.cashbook.courierFee');
 
     // Kas bersih = (453.000 + 72.000) - 100.000; cash to hand in = 453.000 - 100.000.
     expect(card('opsFix.cashbook.net').textContent).toContain(formatIDR(425_000));
@@ -204,6 +208,49 @@ describe('the cash book shows the day depot-service composed', () => {
     expect(rows[0]!.textContent).toContain(`−${formatIDR(30_000)}`);
     expect(rows[1]!.textContent).toContain('opsFix.cashbook.kasbon');
     expect(rows[2]!.textContent).toContain('opsFix.cashbook.otherOut');
+  });
+
+  /*
+   * Owner decision 2026-12-30: courier ongkir is paid in cash from the till every night, so it
+   * lowers the cash to hand in like an approved bon. The server already put it in the totals;
+   * the screen names it and lists one row per courier, with a dash where an approval has a time.
+   */
+  it('shows courier ongkir as its own line and rows, inside the totals the server sent', async () => {
+    serve({
+      ...FULL,
+      out: {
+        ...FULL.out!,
+        totalIdr: 132_000,
+        ongkirIdr: 32_000,
+        items: [
+          ...FULL.out!.items,
+          { kind: 'ONGKIR', id: 'courier-1', label: 'Rudi', amountIdr: 32_000, at: null },
+        ],
+      },
+      netIdr: 393_000,
+      cashToDepositIdr: 321_000,
+    });
+    render(<CashbookPage />);
+    await screen.findByText('opsFix.cashbook.cashIn');
+    expect(card('opsFix.cashbook.outApproved').textContent).toContain(`−${formatIDR(132_000)}`);
+    expect(card('opsFix.cashbook.outApproved').textContent).toContain(
+      `opsFix.cashbook.courierFee ${formatIDR(32_000)}`,
+    );
+    // Shown as sent, never subtracted a second time here.
+    expect(card('opsFix.cashbook.net').textContent).toContain(formatIDR(393_000));
+    expect(screen.getByTestId('cash-to-deposit').textContent).toContain(formatIDR(321_000));
+
+    const detail = screen.getByText('opsFix.cashbook.outDetail').closest('section') as HTMLElement;
+    const row = within(detail).getAllByRole('listitem').at(-1)!;
+    expect(row.querySelector('p')?.textContent).toBe('Rudi');
+    expect(row.textContent).toContain('— · opsFix.cashbook.courierFee');
+    expect(row.textContent).toContain(`−${formatIDR(32_000)}`);
+
+    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    const csv = downloadCsv.mock.calls[0]![1] as string;
+    const line = csv.split(/\r?\n/).find((l) => l.includes('Rudi')) ?? '';
+    expect(line).toContain('opsFix.cashbook.courierFee');
+    expect(line).toContain('32000');
   });
 
   it('says so when nothing was approved on the day', async () => {
