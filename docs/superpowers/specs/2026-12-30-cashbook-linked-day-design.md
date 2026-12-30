@@ -103,9 +103,11 @@ interface CashDay {
 - Approval marks the claim `APPROVED` and stops there. `creditLedger`, the reopen-on-failed-
   credit path, `sweepUnposted`, its internal route and its repository reads are deleted.
   `expense_claims.ledgerEntryId` stays as history.
-- Submission never auto-approves: the claim is `PENDING` and the reviewers are told. The
-  auto-approve rule, its per-day cap and its threshold setting are deleted.
-  `GET courier/expense-limit` stays and answers 0, because app builds already installed call it.
+- Submission no longer auto-approves: the threshold's default drops from Rp 50.000 to 0,
+  and 0 already means "every claim needs a reviewer". The rule and its setting stay, so
+  nothing is deleted and `GET courier/expense-limit` (called by app builds already
+  installed) answers 0. Raising the setting again is a deliberate head-office act; a claim
+  it then approves is still paid in cash and still counted as Keluar.
 - New `GET expenses/internal/approved?depotId&from&to` (internal key): the approved claims
   of one depot with `reviewedAt` in `[from, to)`, oldest first: id, category, amount,
   description, reviewedAt.
@@ -157,14 +159,16 @@ Each merges after 21:00 WIB on the owner's approval of that PR.
 
 - depot-service: `composeCashDay` (grouping, arithmetic, every `null` combination); the
   adapter (each source failing alone); the service's WIB window; the controller's scope.
-- payout-service: approve leaves the ledger untouched; submit is always `PENDING`; the new
-  read's window is half-open and depot-bound; the expense-limit answer.
+- payout-service: approve leaves the ledger untouched; with the default threshold a submit
+  is `PENDING`; the new read's window is half-open and depot-bound.
 - hr-service: the new read's window, status and depot.
 - web: the cards from a `CashDay`, "—" for `null`, the two formulas, manual entries left out
   of the figures, the links, the export rows, the recon `?day=`.
-- Before PR 1 merges: the day route called on a local stack with all four services up.
-- After PR 1 is live: for each depot with sales, seven days recomputed from production
-  with plain SQL and compared with the route's answer, to the rupiah.
+- Each internal response shape is pinned on both sides: the producer's spec and the depot
+  adapter's spec assert the same body.
+- After PR 1 is live and before the screen ships: for each depot with sales, seven days of
+  the three internal reads compared with plain SQL on production, to the rupiah. After
+  PR 2: the screen itself against the same SQL.
 
 ## Not in this change
 
