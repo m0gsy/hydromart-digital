@@ -358,8 +358,9 @@ if (!siteSvc) {
     bad(`${publicSiteFile} must name the public paths as \`@public path_regexp public ${pages}\` and send them on with \`rewrite * /situs/{re.public.1}\``);
   }
   // The clips alone skip /situs: only the app's static files keep the Content-Length that Cloudflare needs to serve a part.
-  if (!pubFlat.includes(' @clip path_regexp clip ^/brand/(video-[a-z0-9-]+[.]mp4)$ handle @clip { rewrite * /brand/{re.clip.1} reverse_proxy site:3000 {') || pubFlat.indexOf(' handle @clip ') > pubFlat.indexOf(' handle @public ')) {
-    bad(`${publicSiteFile} must serve the clips from the static files, before @public (@clip path_regexp clip ^/brand/(video-[a-z0-9-]+[.]mp4)$, handle @clip { rewrite * /brand/{re.clip.1} ... })`);
+  const clip = ' @clip { method GET HEAD path_regexp clip ^/brand/(video-[a-z0-9-]+[.]mp4)$ } handle @clip { rewrite * /brand/{re.clip.1} reverse_proxy site:3000 { import visitor header_down Cache-Control "public, max-age=0" "public, max-age=86400" header_down X-Content-Type-Options nosniff @refused status 4xx handle_response @refused { respond "" {rp.status_code} } } }';
+  if (!pubFlat.includes(clip) || pubFlat.indexOf(' handle @clip ') > pubFlat.indexOf(' handle @public ')) {
+    bad(`${publicSiteFile} must serve the clips from the static files, before @public, with this block:${clip}`);
   }
   if (!pubFlat.includes(' handle / { rewrite * /situs reverse_proxy site:3000 { import visitor } }')) bad(`${publicSiteFile} must send "/" to /situs (handle / { rewrite * /situs reverse_proxy site:3000 { import visitor } })`);
   if (pub.includes('{path}') || (pub.match(/\{uri\}/g) ?? []).length !== 1) {

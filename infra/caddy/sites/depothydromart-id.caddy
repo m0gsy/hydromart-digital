@@ -46,17 +46,22 @@ depothydromart.id {
 
 	# The clips come from the app's static files (public/brand), not from /situs: Next strips Content-Length from what a
 	# route answers, and without it Cloudflare (docs/RUNBOOK_DDOS.md) answers a request for a part of a clip with the
-	# whole file. Safari plays no video from such a server. Before @public, which would match them too.
-	@clip path_regexp clip ^/brand/(video-[a-z0-9-]+[.]mp4)$
+	# whole file. Safari plays no video from such a server. Before @public, which would match them too. So a clip is
+	# taken off the site by deleting its file, not by leaving it out of the page's list.
+	@clip {
+		method GET HEAD
+		path_regexp clip ^/brand/(video-[a-z0-9-]+[.]mp4)$
+	}
 	handle @clip {
 		rewrite * /brand/{re.clip.1}
 		reverse_proxy site:3000 {
 			import visitor
 			header_down Cache-Control "public, max-age=0" "public, max-age=86400"
-			# A clip that does not exist: not the staff app's own 404 page.
-			@gone status 404
-			handle_response @gone {
-				respond 404
+			header_down X-Content-Type-Options nosniff
+			# No such clip, or no such part of it: not the staff app's own error page.
+			@refused status 4xx
+			handle_response @refused {
+				respond "" {rp.status_code}
 			}
 		}
 	}
