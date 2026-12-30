@@ -1,8 +1,10 @@
 import { ServiceUnavailableException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 
 import { CourierCodHttpAdapter } from '../../src/infrastructure/http/courier-cod.http.adapter';
 import { DailyClosePrismaRepository } from '../../src/infrastructure/prisma/daily-close.prisma.repository';
-import { DailyCloseController } from '../../src/modules/daily-close.controller';
+import { CloseDayDto, DailyCloseController } from '../../src/modules/daily-close.controller';
 
 /**
  * The courier half of a depot's takings. Fails CLOSED like the payment adapter beside it:
@@ -135,6 +137,8 @@ describe('DailyClosePrismaRepository', () => {
         reopenedAt: null,
       },
       orderBy: { businessDate: 'asc' },
+      // Named columns: the frozen closing report on the same row is never dragged along.
+      select: expect.not.objectContaining({ closingReport: true }),
     });
   });
 
@@ -151,6 +155,7 @@ describe('DailyClosePrismaRepository', () => {
       codDepositedIdr: 4,
       codExpectedIdr: 5,
       note: 'ok',
+      closing: { expectedDepositIdr: null, depositedCashIdr: null, report: { version: 1 } as never },
     });
 
     const arg = depotDailyClose.upsert.mock.calls[0][0] as {
@@ -177,7 +182,9 @@ describe('DailyCloseController (delegation)', () => {
     close: jest.fn(async () => ({ id: 'close-1' })),
     reopen: jest.fn(async () => ({ id: 'close-1' })),
   };
-  const ctrl = new DailyCloseController(service as never);
+  const view = { frozen: false, close: null, report: { version: 1 } };
+  const closing = { view: jest.fn(async () => view) };
+  const ctrl = new DailyCloseController(service as never, closing as never);
   const user = { sub: 'kd-1', role: 'KEPALA_DEPOT', phone: null, depotId: 'd1' } as never;
 
   beforeEach(() => jest.clearAllMocks());
@@ -187,17 +194,65 @@ describe('DailyCloseController (delegation)', () => {
     expect(service.get).toHaveBeenCalledWith(user, 'd1', '2026-08-04');
 
     await ctrl.close('d1', { businessDate: '2026-08-04', note: 'ok' }, user);
-    expect(service.close).toHaveBeenCalledWith(user, 'd1', '2026-08-04', 'ok');
+    expect(service.close).toHaveBeenCalledWith(user, 'd1', '2026-08-04', 'ok', null);
   });
 
   it('sends a null note when none was typed', async () => {
     await ctrl.close('d1', { businessDate: '2026-08-04' }, user);
-    expect(service.close).toHaveBeenCalledWith(user, 'd1', '2026-08-04', null);
+    expect(service.close).toHaveBeenCalledWith(user, 'd1', '2026-08-04', null, null);
+  });
+
+  // The closing screen's close carries what was typed; an older app build's carries nothing.
+  it('hands the closing inputs to the service as they were typed', async () => {
+    const inputs = { depositedCashIdr: 322_000, stock: [{ item: 'GALON_KOSONG' as const, counted: 23 }] };
+    await ctrl.close('d1', { businessDate: '2026-12-27', note: 'kasbon', closing: inputs }, user);
+    expect(service.close).toHaveBeenCalledWith(user, 'd1', '2026-12-27', 'kasbon', inputs);
+  });
+
+  it('reads the closing report with the caller, so the depot check runs in the service', async () => {
+    await expect(ctrl.report('d1', { businessDate: '2026-12-27' }, user)).resolves.toBe(view);
+    expect(closing.view).toHaveBeenCalledWith(user, 'd1', '2026-12-27');
   });
 
   // Reopening carries the ACTOR, not the caller object: the row records who did it.
   it('reopens with the actor id', async () => {
     await ctrl.reopen('d1', { businessDate: '2026-08-04' }, { sub: 'hq-1', role: 'HEAD_OFFICE' } as never);
     expect(service.reopen).toHaveBeenCalledWith('d1', '2026-08-04', 'hq-1');
+  });
+});
+
+// The body the closing screen posts. Whole rupiah, never negative, one row per stock item.
+describe('CloseDayDto: the closing inputs', () => {
+  const errorsOf = async (body: unknown): Promise<number> =>
+    (await validate(plainToInstance(CloseDayDto, body), { whitelist: true, forbidNonWhitelisted: true })).length;
+  const day = { businessDate: '2026-12-27' };
+  const ok = { depositedCashIdr: 322_000, stock: [{ item: 'GALON_KOSONG', counted: 23, received: 0 }] };
+
+  it('accepts a close with no inputs, as an older app build sends it', async () => {
+    expect(await errorsOf(day)).toBe(0);
+    expect(await errorsOf({ ...day, note: 'ok' })).toBe(0);
+  });
+
+  it('accepts the cash handed in and a count per item, any of them left blank', async () => {
+    expect(await errorsOf({ ...day, closing: ok })).toBe(0);
+    expect(await errorsOf({ ...day, closing: { depositedCashIdr: 0, stock: [] } })).toBe(0);
+    expect(await errorsOf({ ...day, closing: { ...ok, stock: [{ item: 'TISU' }, { item: 'SEGEL', counted: 0 }] } })).toBe(0);
+  });
+
+  it.each([
+    ['no cash figure', { stock: [] }],
+    ['a negative amount', { ...ok, depositedCashIdr: -1 }],
+    ['an amount with cents', { ...ok, depositedCashIdr: 1000.5 }],
+    ['an amount as text', { ...ok, depositedCashIdr: '322000' }],
+    ['an absurd amount', { ...ok, depositedCashIdr: 1_000_000_001 }],
+    ['no stock list', { depositedCashIdr: 1 }],
+    ['an item nobody counts', { ...ok, stock: [{ item: 'BARANG_LAIN', counted: 1 }] }],
+    ['the same item twice', { ...ok, stock: [{ item: 'TUTUP', counted: 1 }, { item: 'TUTUP', counted: 2 }] }],
+    ['a negative count', { ...ok, stock: [{ item: 'TUTUP', counted: -1 }] }],
+    ['a count with a fraction', { ...ok, stock: [{ item: 'TUTUP', received: 1.5 }] }],
+    ['more rows than there are items', { ...ok, stock: ['GALON_KOSONG', 'TUTUP', 'SEGEL', 'TISU', 'TISU'].map((item) => ({ item })) }],
+    ['a field the form does not have', { ...ok, expectedDepositIdr: 1 }],
+  ])('refuses %s', async (_why, closing) => {
+    expect(await errorsOf({ ...day, closing })).toBeGreaterThan(0);
   });
 });

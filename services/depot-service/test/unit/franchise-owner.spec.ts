@@ -94,7 +94,7 @@ describe('the franchise owner at their own depot', () => {
 describe('what the owner is excused from, and only at a depot they own', () => {
   it('reopening asserts the depot in the handler too', async () => {
     const service = { reopen: jest.fn().mockResolvedValue({ id: 'c1' }) };
-    const day = new DailyCloseController(service as never);
+    const day = new DailyCloseController(service as never, {} as never);
     const month = new MonthlyCloseController(service as never);
     await day.reopen(OWN, { businessDate: '2026-12-01' }, owner());
     await month.reopen(OWN, { businessMonth: '2026-12' }, owner());

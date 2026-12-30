@@ -1058,6 +1058,11 @@ export class InMemoryGallonIssueRepository implements GallonIssueRepository {
     const all = this.rows.filter((r) => r.depotId === depotId).reverse();
     return { items: all.slice((page - 1) * limit, page * limit), total: all.length };
   }
+  async issuedInRange(depotId: string, from: Date, to: Date): Promise<number> {
+    return this.rows
+      .filter((r) => r.depotId === depotId && r.createdAt >= from && r.createdAt < to)
+      .reduce((s, r) => s + r.quantity, 0);
+  }
   async summaryForDepot(depotId: string): Promise<GallonIssueSummary> {
     const all = this.rows.filter((r) => r.depotId === depotId);
     return {

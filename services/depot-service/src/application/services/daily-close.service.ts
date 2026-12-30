@@ -1,4 +1,9 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 import {
   AuthenticatedUser,
@@ -11,6 +16,7 @@ import {
 import { DepotConfigService } from '../../config/depot-config.service';
 
 import { CashDirection } from '../../domain/cashbook';
+import { ClosingReport, StockItem } from '../../domain/closing';
 import { DepotNotFoundError } from '../../domain/errors';
 import { CashbookRepository } from '../ports/cashbook.repository';
 import { CashierShiftRepository } from '../ports/cashier-shift.repository';
@@ -26,6 +32,20 @@ import {
 } from '../ports/monthly-close.repository';
 import { DepotRepository } from '../ports/depot.repository';
 import { DEPOT_TOKENS } from '../tokens';
+import { ClosingService } from './closing.service';
+
+/**
+ * What the person closing the day types on the closing screen (owner decision 2026-12-30): the
+ * cash they hand in and the physical stock count. The evening meter reading travels through
+ * order-service's own meter route, and the note is the close's own.
+ */
+export interface CloseInputs {
+  depositedCashIdr: number;
+  stock: { item: StockItem; counted?: number | null; received?: number | null }[];
+}
+
+/** The shortest note that explains a difference: long enough to be a word, not a full stop. */
+const MIN_DIFFERENCE_NOTE = 4;
 
 /** A closed day, plus what has happened to it since. */
 export interface DailyCloseView {
@@ -61,6 +81,7 @@ export class DailyCloseService {
     @Inject(COURIER_COD_PORT) private readonly cod: CourierCodPort,
     @Inject(MONTHLY_CLOSE_REPOSITORY) private readonly monthlyCloses: MonthlyCloseRepository,
     private readonly config: DepotConfigService,
+    private readonly closing: ClosingService,
   ) {}
 
   /** Refuses when `businessDate` falls inside a month this depot has already sealed. */
@@ -125,6 +146,7 @@ export class DailyCloseService {
     depotId: string,
     businessDate: string,
     note: string | null,
+    inputs: CloseInputs | null = null,
   ): Promise<DailyCloseRecord> {
     assertDepotAccess(user, depotId);
     if (!(await this.depots.findById(depotId, false))) {
@@ -143,6 +165,26 @@ export class DailyCloseService {
     }
 
     const { from, to } = this.window(businessDate);
+    const typedNote = note?.trim() || null;
+    /*
+     * The closing report as it stands at this moment, with what was typed. It is stored whole
+     * with the close: a later correction must show as a difference against the sheet somebody
+     * signed off, never rewrite it.
+     *
+     * A close with no inputs comes from an app build from before the report. It is accepted as
+     * it always was, so no depot is locked out of closing; its report says the cash handed in
+     * and the stock were not entered.
+     */
+    const report = await this.closing.compose(depotId, businessDate, {
+      depositedCashIdr: inputs?.depositedCashIdr ?? null,
+      stock: (inputs?.stock ?? []).map((s) => ({
+        item: s.item,
+        counted: s.counted ?? null,
+        received: s.received ?? null,
+      })),
+      note: typedNote,
+    });
+    if (inputs) DailyCloseService.assertClosable(report, typedNote);
     // Fails closed (see CourierCodPort): better no close than a total missing half its money.
     const cod = await this.cod.depositedInWindow(depotId, from, to);
     const entries = await this.cashbook.listForDepot(depotId, { from, to });
@@ -166,8 +208,35 @@ export class DailyCloseService {
       ),
       codDepositedIdr: cod.depositedIdr,
       codExpectedIdr: cod.expectedIdr,
-      note: note?.trim() || null,
+      note: typedNote,
+      closing: {
+        expectedDepositIdr: report.deposit.expectedIdr,
+        depositedCashIdr: report.deposit.depositedIdr,
+        report,
+      },
     });
+  }
+
+  /**
+   * What the closing screen's "Tutup hari" refuses. Only for a close that carries inputs: an
+   * older app build sends none and closes as it always did.
+   */
+  private static assertClosable(report: ClosingReport, note: string | null): void {
+    // No figure to hand in against: a source behind the cash formula could not be read.
+    // Closing now would freeze "unknown" where the depot's cash should be.
+    if (report.deposit.expectedIdr === null) {
+      throw new ServiceUnavailableException(
+        'Tunai yang harus disetor belum bisa dihitung karena ada data yang belum terbaca. Coba tutup lagi sebentar lagi.',
+      );
+    }
+    if (report.meter && report.meter.closingM3 === null) {
+      throw new BadRequestException('Meter pagi sudah diisi tapi meter malam belum. Isi meter malam dulu.');
+    }
+    if (report.deposit.differenceIdr !== 0 && (note ?? '').length < MIN_DIFFERENCE_NOTE) {
+      throw new BadRequestException(
+        'Uang yang disetor berbeda dari yang harus disetor. Isi catatan alasannya dulu.',
+      );
+    }
   }
 
   /**

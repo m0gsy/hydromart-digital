@@ -4,8 +4,10 @@ import { addLocalDays, dayStartUtc } from '@hydromart/platform';
 
 import { DepotConfigService } from '../../config/depot-config.service';
 import { CashDay, composeCashDay } from '../../domain/cash-day';
+import { courierFees } from '../../domain/closing';
 import { DepotNotFoundError } from '../../domain/errors';
 import { CashDaySourcesPort } from '../ports/cash-day-sources.port';
+import { ClosingSourcesPort } from '../ports/closing-sources.port';
 import { DepotRepository } from '../ports/depot.repository';
 import { DEPOT_TOKENS } from '../tokens';
 
@@ -21,9 +23,15 @@ export class CashDayService {
     @Inject(DEPOT_TOKENS.DepotRepository) private readonly depots: DepotRepository,
     @Inject(DEPOT_TOKENS.CashDaySources) private readonly sources: CashDaySourcesPort,
     private readonly config: DepotConfigService,
+    @Inject(DEPOT_TOKENS.ClosingSources) private readonly closing: ClosingSourcesPort,
   ) {}
 
-  async day(requestedDepotId: string, date: string): Promise<CashDay> {
+  /**
+   * `withCourierFees` (owner decision 2026-12-30): count the ongkir paid to couriers in cash as
+   * money out, as the closing report does, from the same notas. Off by default so the cash book
+   * screen that does not ask for it keeps the answer it was built on.
+   */
+  async day(requestedDepotId: string, date: string, withCourierFees = false): Promise<CashDay> {
     // A uuid is accepted in either case, and the database matches it in either case. But
     // payment-service's rows carry the id as stored (lower case) and are matched to the depot as
     // text, so an id typed in capitals would find the depot, match none of its sales, and answer
@@ -33,12 +41,20 @@ export class CashDayService {
       throw new DepotNotFoundError();
     }
     const { from, to } = this.window(date);
-    const [collected, claims, kasbon] = await Promise.all([
+    const [collected, claims, kasbon, sales] = await Promise.all([
       this.sources.collected(depotId, from, to),
       this.sources.approvedClaims(depotId, from, to),
       this.sources.approvedKasbon(depotId, from, to),
+      withCourierFees ? this.closing.sales(depotId, date) : Promise.resolve(null),
     ]);
-    return composeCashDay(depotId, date, { collected, claims, kasbon });
+    if (!withCourierFees) return composeCashDay(depotId, date, { collected, claims, kasbon });
+    // Asked for and the notas could not be read: null, so "Keluar" goes unknown, never "no ongkir".
+    return composeCashDay(depotId, date, {
+      collected,
+      claims,
+      kasbon,
+      courierFees: sales ? courierFees(sales.notas) : null,
+    });
   }
 
   /**

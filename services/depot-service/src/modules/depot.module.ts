@@ -52,6 +52,7 @@ import { DepotGovernanceService } from '../application/services/depot-governance
 import { ReportTableService } from '../application/services/report-table.service';
 import { CashbookService } from '../application/services/cashbook.service';
 import { CashDayService } from '../application/services/cash-day.service';
+import { ClosingService } from '../application/services/closing.service';
 import { CashierShiftService } from '../application/services/cashier-shift.service';
 import { DailyCloseService } from '../application/services/daily-close.service';
 import { DAILY_CLOSE_REPOSITORY } from '../application/ports/daily-close.repository';
@@ -118,6 +119,7 @@ import { UntrackedSaleAlertHttpAdapter } from '../infrastructure/http/untracked-
 import { OrderNumbersHttpAdapter } from '../infrastructure/http/order-numbers.http.adapter';
 import { DepotCashHttpAdapter } from '../infrastructure/http/depot-cash.http.adapter';
 import { CashDaySourcesHttpAdapter } from '../infrastructure/http/cash-day-sources.http.adapter';
+import { ClosingSourcesHttpAdapter } from '../infrastructure/http/closing-sources.http.adapter';
 import { CashierShiftPrismaRepository } from '../infrastructure/prisma/cashier-shift.prisma.repository';
 import { LocalDiskStorageAdapter } from '../infrastructure/storage/local-disk-storage.adapter';
 import { S3StorageAdapter } from '../infrastructure/storage/s3-storage.adapter';
@@ -222,6 +224,7 @@ const providers: Provider[] = [
   DepotFixedCostService,
   CashbookService,
   CashDayService,
+  ClosingService,
   DepotCostsService,
   DepotGovernanceService,
   ReportTableService,
@@ -314,6 +317,7 @@ const providers: Provider[] = [
   { provide: DEPOT_TOKENS.ProductCatalog, useClass: ProductCatalogHttpAdapter },
   { provide: DEPOT_TOKENS.DepotCash, useClass: DepotCashHttpAdapter },
   { provide: DEPOT_TOKENS.CashDaySources, useClass: CashDaySourcesHttpAdapter },
+  { provide: DEPOT_TOKENS.ClosingSources, useClass: ClosingSourcesHttpAdapter },
   {
     provide: DEPOT_TOKENS.Storage,
     useFactory: (config: DepotConfigService) =>

@@ -1,11 +1,34 @@
 import { Injectable } from '@nestjs/common';
 
+import { Prisma } from '../../../prisma/generated/client';
 import {
   CloseDayData,
   DailyCloseRecord,
   DailyCloseRepository,
+  FrozenClosing,
 } from '../../application/ports/daily-close.repository';
+import { ClosingReport, STOCK_ITEMS, StockItem } from '../../domain/closing';
 import { PrismaService } from './prisma.service';
+
+/**
+ * The columns a close record is made of. Named, not `*`: the frozen closing report sits on the
+ * same row and is tens of kilobytes, and a list of a month's closes must not drag thirty along.
+ */
+const RECORD = {
+  id: true,
+  depotId: true,
+  businessDate: true,
+  closedAt: true,
+  closedBy: true,
+  cashInIdr: true,
+  cashOutIdr: true,
+  konterIdr: true,
+  codDepositedIdr: true,
+  codExpectedIdr: true,
+  note: true,
+  reopenedAt: true,
+  reopenedBy: true,
+} as const;
 
 /** DB row -> record. `businessDate` goes back out as the 'YYYY-MM-DD' the caller sent. */
 function toRecord(row: {
@@ -34,8 +57,53 @@ export class DailyClosePrismaRepository implements DailyCloseRepository {
   async find(depotId: string, businessDate: string): Promise<DailyCloseRecord | null> {
     const row = await this.prisma.depotDailyClose.findUnique({
       where: { depotId_businessDate: { depotId, businessDate: new Date(businessDate) } },
+      select: RECORD,
     });
     return row ? toRecord(row) : null;
+  }
+
+  async findClosing(depotId: string, businessDate: string): Promise<FrozenClosing | null> {
+    const row = await this.prisma.depotDailyClose.findUnique({
+      where: { depotId_businessDate: { depotId, businessDate: new Date(businessDate) } },
+      select: { closingReport: true, closedAt: true, closedBy: true, reopenedAt: true },
+    });
+    if (!row || row.closingReport === null) return null;
+    return {
+      // Written by `close` below from a ClosingReport, and by nothing else.
+      report: row.closingReport as unknown as ClosingReport,
+      closedAt: row.closedAt,
+      closedBy: row.closedBy,
+      reopenedAt: row.reopenedAt,
+    };
+  }
+
+  async stockCountsBefore(
+    depotId: string,
+    businessDate: string,
+    limit: number,
+  ): Promise<Partial<Record<StockItem, number>>> {
+    // Only the report's `stock` array is read, not the report: a screen that opens asks for this
+    // every time. Newest close first, so the first count met for an item is its latest one.
+    const rows = await this.prisma.$queryRaw<{ stock: unknown }[]>(Prisma.sql`
+      SELECT "closingReport"->'stock' AS stock
+      FROM "depot_daily_closes"
+      WHERE "depotId" = ${depotId}::uuid
+        AND "businessDate" < ${businessDate}::date
+        AND "closingReport" IS NOT NULL
+      ORDER BY "businessDate" DESC
+      LIMIT ${limit}`);
+    const counts: Partial<Record<StockItem, number>> = {};
+    for (const { stock } of rows) {
+      if (!Array.isArray(stock)) continue;
+      for (const entry of stock as { item?: unknown; countedQty?: unknown }[]) {
+        const item = STOCK_ITEMS.find((known) => known === entry?.item);
+        if (!item || counts[item] !== undefined) continue;
+        if (typeof entry.countedQty === 'number' && Number.isFinite(entry.countedQty)) {
+          counts[item] = entry.countedQty;
+        }
+      }
+    }
+    return counts;
   }
 
   /**
@@ -53,6 +121,10 @@ export class DailyClosePrismaRepository implements DailyCloseRepository {
       codDepositedIdr: data.codDepositedIdr,
       codExpectedIdr: data.codExpectedIdr,
       note: data.note,
+      expectedDepositIdr: data.closing.expectedDepositIdr,
+      depositedCashIdr: data.closing.depositedCashIdr,
+      // Replaced whole on a re-close: the report of a reopened day is the one of its last close.
+      closingReport: data.closing.report as unknown as Prisma.InputJsonValue,
       reopenedAt: null,
       reopenedBy: null,
     };
@@ -60,6 +132,7 @@ export class DailyClosePrismaRepository implements DailyCloseRepository {
       where: { depotId_businessDate: { depotId: data.depotId, businessDate } },
       create: { depotId: data.depotId, businessDate, ...values },
       update: values,
+      select: RECORD,
     });
     return toRecord(row);
   }
@@ -72,6 +145,7 @@ export class DailyClosePrismaRepository implements DailyCloseRepository {
     const row = await this.prisma.depotDailyClose.update({
       where: { depotId_businessDate: { depotId, businessDate: new Date(businessDate) } },
       data: { reopenedAt: new Date(), reopenedBy },
+      select: RECORD,
     });
     return toRecord(row);
   }
@@ -88,6 +162,7 @@ export class DailyClosePrismaRepository implements DailyCloseRepository {
         reopenedAt: null,
       },
       orderBy: { businessDate: 'asc' },
+      select: RECORD,
     });
     return rows.map(toRecord);
   }

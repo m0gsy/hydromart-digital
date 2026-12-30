@@ -1,3 +1,5 @@
+import { ClosingReport, StockItem } from '../../domain/closing';
+
 export const DAILY_CLOSE_REPOSITORY = Symbol('DailyCloseRepository');
 
 /** One depot's day, as recorded when somebody closed it. */
@@ -28,10 +30,42 @@ export interface CloseDayData {
   codDepositedIdr: number;
   codExpectedIdr: number;
   note: string | null;
+  /**
+   * The closing report as it stood at this moment, with the two cash figures kept beside it as
+   * columns so a month of closes can be summed without opening thirty reports.
+   */
+  closing: {
+    expectedDepositIdr: number | null;
+    depositedCashIdr: number | null;
+    report: ClosingReport;
+  };
+}
+
+/** A day's frozen closing report, with who closed it and whether the day has been reopened since. */
+export interface FrozenClosing {
+  report: ClosingReport;
+  closedAt: Date;
+  closedBy: string;
+  reopenedAt: Date | null;
 }
 
 export interface DailyCloseRepository {
   find(depotId: string, businessDate: string): Promise<DailyCloseRecord | null>;
+  /**
+   * The report frozen when the day was last closed. Null when the day was never closed, or was
+   * closed before the report existed. The record `find` answers never carries the report: it is
+   * tens of kilobytes, and the screens that read a close do not show it.
+   */
+  findClosing(depotId: string, businessDate: string): Promise<FrozenClosing | null>;
+  /**
+   * Each stock item's count on the depot's most recent EARLIER close that holds one, looking
+   * back at most `limit` closes: the next night's opening stock.
+   */
+  stockCountsBefore(
+    depotId: string,
+    businessDate: string,
+    limit: number,
+  ): Promise<Partial<Record<StockItem, number>>>;
   /**
    * Record the close. Upserts on (depot, day): closing a day that HQ reopened replaces the
    * snapshot and clears the reopen marks, rather than leaving two rows disagreeing about

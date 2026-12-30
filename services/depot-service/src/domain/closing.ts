@@ -568,11 +568,14 @@ function courierRows(
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name) || a.courierId.localeCompare(b.courierId));
 }
 
-/** The delivery fees of the day's notas, per courier named on them: what is paid out in cash tonight. */
-function courierFees(live: readonly SalesNota[]): CourierFee[] {
+/**
+ * The delivery fees of the day's live notas, per courier named on them: what is paid out in cash
+ * tonight. Exported for the cash book, which counts the same ongkir from the same notas.
+ */
+export function courierFees(notas: readonly SalesNota[]): CourierFee[] {
   const fees = new Map<string, CourierFee>();
-  for (const n of live) {
-    if (!n.driverId || n.deliveryFeeIdr <= 0) continue;
+  for (const n of notas) {
+    if (!n.countsAsSale || !n.driverId || n.deliveryFeeIdr <= 0) continue;
     const fee = fees.get(n.driverId) ?? {
       courierId: n.driverId,
       name: n.driverName,

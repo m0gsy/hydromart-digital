@@ -1,11 +1,27 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 
 import { AuthenticatedUser, Can, CurrentUser, OwnerCan, assertDepotAccess } from '@hydromart/platform';
 
+import { ClosingService, ClosingView } from '../application/services/closing.service';
 import { DailyCloseService, DailyCloseView } from '../application/services/daily-close.service';
 import { DailyCloseRecord } from '../application/ports/daily-close.repository';
+import { STOCK_ITEMS, StockItem } from '../domain/closing';
 import {
   DailyCloseRecordResponseDto,
   DailyCloseViewResponseDto,
@@ -19,6 +35,43 @@ import {
  */
 const BUSINESS_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** One item's physical count at close, and the goods that came in during the day. Blank = not counted. */
+export class StockCountDto {
+  @IsIn(STOCK_ITEMS as unknown as string[])
+  item!: StockItem;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  counted?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000)
+  received?: number;
+}
+
+/**
+ * What the closing screen adds to a close (owner decision 2026-12-30): the cash handed in and
+ * the stock count. Whole rupiah, never negative: a depot that is owed hands in nothing.
+ */
+export class CloseInputsDto {
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000_000)
+  depositedCashIdr!: number;
+
+  @IsArray()
+  @ArrayMaxSize(STOCK_ITEMS.length)
+  // One row per item: two counts of the same thing are two answers.
+  @ArrayUnique((row: StockCountDto) => row.item)
+  @ValidateNested({ each: true })
+  @Type(() => StockCountDto)
+  stock!: StockCountDto[];
+}
+
 export class CloseDayDto {
   @Matches(BUSINESS_DAY, { message: 'businessDate wajib YYYY-MM-DD' })
   businessDate!: string;
@@ -27,6 +80,12 @@ export class CloseDayDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  /** Absent from an app build that predates the closing report: such a close is accepted as it was. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CloseInputsDto)
+  closing?: CloseInputsDto;
 }
 
 export class DayQueryDto {
@@ -46,7 +105,31 @@ export class DayQueryDto {
 @ApiBearerAuth()
 @Controller({ path: 'depots/:depotId/daily-close', version: '1' })
 export class DailyCloseController {
-  constructor(private readonly dailyClose: DailyCloseService) {}
+  constructor(
+    private readonly dailyClose: DailyCloseService,
+    private readonly closing: ClosingService,
+  ) {}
+
+  /**
+   * The nightly closing report (spec 2026-12-30-closing-report-design.md): the sheet frozen when
+   * the day was closed, or the day as it stands while it is open. `dailyClose` holds
+   * KEPALA_DEPOT, who reads their own depot only: the service checks the depot against the
+   * caller, and the scope guard reads `depotId` from the path.
+   */
+  @ApiOkResponse({
+    description:
+      '`{ frozen, close, report }`: report is the ClosingReport; frozen = stored at close, else composed now.',
+  })
+  @Get('report')
+  @Can('dailyClose')
+  @ApiOperation({ summary: "A depot's closing report for one day" })
+  report(
+    @Param('depotId', ParseUUIDPipe) depotId: string,
+    @Query() query: DayQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ClosingView> {
+    return this.closing.view(user, depotId, query.businessDate);
+  }
 
   @ApiOkResponse({ type: DailyCloseViewResponseDto })
   @Get()
@@ -69,7 +152,7 @@ export class DailyCloseController {
     @Body() dto: CloseDayDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<DailyCloseRecord> {
-    return this.dailyClose.close(user, depotId, dto.businessDate, dto.note ?? null);
+    return this.dailyClose.close(user, depotId, dto.businessDate, dto.note ?? null, dto.closing ?? null);
   }
 
   @ApiOkResponse({ type: DailyCloseRecordResponseDto })

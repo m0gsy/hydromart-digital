@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -44,6 +45,15 @@ export class CashDayQueryDto {
   @ApiProperty({ example: '2026-12-30', description: 'Business day (WIB), YYYY-MM-DD.' })
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date!: string;
+
+  /**
+   * `1` = count courier ongkir as money out, as the closing report does. A screen that does not
+   * send it gets the day without ongkir, exactly as before; removed once no client omits it.
+   */
+  @ApiPropertyOptional({ enum: ['1'], description: 'Count courier ongkir as money out.' })
+  @IsOptional()
+  @IsIn(['1'])
+  fees?: '1';
 }
 
 export class CreateCashbookDto {

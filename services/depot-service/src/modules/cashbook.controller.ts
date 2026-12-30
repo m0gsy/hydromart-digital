@@ -92,7 +92,7 @@ export class CashbookController {
   @Get('day')
   @ApiOperation({ summary: "One depot's cash day: sales by method, approved claims and kasbon, cash to hand in" })
   day(@Query() query: CashDayQueryDto): Promise<CashDay> {
-    return this.cashDay.day(query.depotId, query.date);
+    return this.cashDay.day(query.depotId, query.date, query.fees === '1');
   }
 
   @ApiOkResponse({ type: CashbookEntryResponseDto })
