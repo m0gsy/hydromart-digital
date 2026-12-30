@@ -125,6 +125,11 @@ export interface GallonIssueRepository {
     limit: number,
   ): Promise<{ items: GallonIssueRecord[]; total: number }>;
   summaryForDepot(depotId: string): Promise<GallonIssueSummary>;
+  /**
+   * Gallons issued at a depot in `[from, to)`, net of a void's reversal row: the closing
+   * report's "keluar" beside the returns of the same window.
+   */
+  issuedInRange(depotId: string, from: Date, to: Date): Promise<number>;
   /** Per-depot issue totals across the network (SUM quantity, depositHeld). */
   networkSummary(): Promise<GallonIssueDepotRow[]>;
   /**

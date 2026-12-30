@@ -887,6 +887,13 @@ model DepotDailyClose {
   /// What the couriers were expected to hand over — the pair is what makes a gap visible.
   codExpectedIdr  Int
   note            String?
+  /// The closing report (spec 2026-12-30-closing-report-design.md), frozen when the day was
+  /// closed: the cash the depot should have handed in, the cash it did hand in, and the whole
+  /// report as it stood. All three are null on a day closed before the report existed. Kept
+  /// apart from the totals above, which stay the cash-book figures they have always been.
+  expectedDepositIdr Int?
+  depositedCashIdr   Int?
+  closingReport      Json?
   /// Set when HQ reopens the day, cleared when it is closed again.
   reopenedAt      DateTime?
   reopenedBy      String?   @db.Uuid

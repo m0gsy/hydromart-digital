@@ -144,6 +144,79 @@ describe('composeCashDay', () => {
     });
   });
 
+  /*
+   * Owner decision 2026-12-30 (closing report): courier ongkir is paid in cash every night, so it
+   * leaves the till like an approved claim does. It is counted only when the caller asks for it:
+   * a caller that does not gets the day exactly as it was before.
+   */
+  describe('courier ongkir', () => {
+    const base = {
+      collected: [row({ amountIdr: 475_000, count: 26 })],
+      claims: [claim({ id: 'c-1', category: 'FUEL', amountIdr: 12_000 })],
+      kasbon: [],
+    };
+    const fee = { courierId: 'k-2', name: 'Kurir Dua', notas: 3, gallons: 12, amountIdr: 12_000 };
+
+    it('is cash out: its own total, one item per courier, and both formulas subtract it', () => {
+      const day = composeCashDay(DEPOT, DAY, {
+        ...base,
+        courierFees: [fee, { courierId: 'k-1', name: null, notas: 5, gallons: 20, amountIdr: 20_000 }],
+      });
+      expect(day.out).toMatchObject({ totalIdr: 44_000, fuelIdr: 12_000, kasbonIdr: 0, otherIdr: 0, ongkirIdr: 32_000 });
+      // Approvals in the order they were made, then the couriers, biggest first.
+      expect(day.out?.items).toEqual([
+        { kind: 'FUEL', id: 'c-1', label: 'Bensin', amountIdr: 12_000, at: '2026-12-30T02:00:00.000Z' },
+        { kind: 'ONGKIR', id: 'k-1', label: 'Kurir', amountIdr: 20_000, at: null },
+        { kind: 'ONGKIR', id: 'k-2', label: 'Kurir Dua', amountIdr: 12_000, at: null },
+      ]);
+      expect(day.netIdr).toBe(475_000 - 44_000);
+      expect(day.cashToDepositIdr).toBe(431_000);
+    });
+
+    it('lists two couriers owed the same amount in a fixed order', () => {
+      const day = composeCashDay(DEPOT, DAY, {
+        ...base,
+        courierFees: [
+          { ...fee, courierId: 'k-9' },
+          { ...fee, courierId: 'k-3' },
+        ],
+      });
+      expect(day.out?.items.filter((i) => i.kind === 'ONGKIR').map((i) => i.id)).toEqual(['k-3', 'k-9']);
+    });
+
+    it('asked for and none paid: a zero, not an absent figure', () => {
+      const day = composeCashDay(DEPOT, DAY, { ...base, courierFees: [] });
+      expect(day.out).toMatchObject({ totalIdr: 12_000, ongkirIdr: 0 });
+      expect(day.cashToDepositIdr).toBe(463_000);
+    });
+
+    it('a courier with nothing to be paid is not listed', () => {
+      const day = composeCashDay(DEPOT, DAY, { ...base, courierFees: [{ ...fee, amountIdr: 0 }] });
+      expect(day.out?.items.map((i) => i.kind)).toEqual(['FUEL']);
+      expect(day.out?.ongkirIdr).toBe(0);
+    });
+
+    it('asked for and unreadable: what went out and both totals are unknown', () => {
+      const day = composeCashDay(DEPOT, DAY, { ...base, courierFees: null });
+      expect(day.cashIn?.totalIdr).toBe(475_000);
+      expect(day.out).toBeNull();
+      expect(day.netIdr).toBeNull();
+      expect(day.cashToDepositIdr).toBeNull();
+    });
+
+    it('not asked for: the day is the one the cash book has always answered', () => {
+      const day = composeCashDay(DEPOT, DAY, base);
+      expect(day.out).toEqual({
+        totalIdr: 12_000,
+        fuelIdr: 12_000,
+        kasbonIdr: 0,
+        otherIdr: 0,
+        items: [{ kind: 'FUEL', id: 'c-1', label: 'Bensin', amountIdr: 12_000, at: '2026-12-30T02:00:00.000Z' }],
+      });
+      expect(day.cashToDepositIdr).toBe(463_000);
+    });
+  });
+
   describe('a source that could not be read', () => {
     const collected = [row({ amountIdr: 100_000 })];
 

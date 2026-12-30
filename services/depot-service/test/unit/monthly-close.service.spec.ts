@@ -22,7 +22,13 @@ class FakeDailyCloses implements DailyCloseRepository {
   async find(depotId: string, businessDate: string) {
     return this.rows.find((r) => r.depotId === depotId && r.businessDate === businessDate) ?? null;
   }
-  async close(data: CloseDayData) {
+  async findClosing() {
+    return null;
+  }
+  async stockCountsBefore() {
+    return {};
+  }
+  async close({ closing: _report, ...data }: CloseDayData) {
     const row: DailyCloseRecord = {
       id: randomUUID(),
       ...data,

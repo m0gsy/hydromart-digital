@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { AuthenticatedUser } from '@hydromart/platform';
+import { AuditBeforeStore, auditBeforeStorage } from '@hydromart/platform/dist/nest/audit-before';
 
 import { CashbookEntry, CashDirection } from '../../src/domain/cashbook';
+import { ClosingInputs, ClosingReport } from '../../src/domain/closing';
 import {
   CashbookDateRange,
   CashbookRepository,
@@ -54,10 +56,23 @@ class FakeCashbook implements CashbookRepository {
 
 class FakeCloses implements DailyCloseRepository {
   rows: DailyCloseRecord[] = [];
+  /** What each close froze beside the record, by depot and day. */
+  frozen = new Map<string, CloseDayData['closing']>();
   async find(depotId: string, businessDate: string) {
     return this.rows.find((r) => r.depotId === depotId && r.businessDate === businessDate) ?? null;
   }
-  async close(data: CloseDayData) {
+  async findClosing(depotId: string, businessDate: string) {
+    const row = await this.find(depotId, businessDate);
+    const closing = this.frozen.get(`${depotId}#${businessDate}`);
+    return row && closing?.report
+      ? { report: closing.report, closedAt: row.closedAt, closedBy: row.closedBy, reopenedAt: row.reopenedAt }
+      : null;
+  }
+  async stockCountsBefore() {
+    return {};
+  }
+  async close({ closing, ...data }: CloseDayData) {
+    this.frozen.set(`${data.depotId}#${data.businessDate}`, closing);
     const existing = await this.find(data.depotId, data.businessDate);
     const row: DailyCloseRecord = {
       id: existing?.id ?? randomUUID(),
@@ -106,12 +121,43 @@ class FakeMonthlySeal {
   }
 }
 
+/**
+ * The closing report as the closing service would compose it: only the figures a close is judged
+ * on. `state` is what the day's sources say; the inputs are what the person closing typed.
+ */
+function fakeClosing() {
+  const state = {
+    /** Cash to hand in; null = a source behind the formula could not be read. */
+    expectedIdr: 431_000 as number | null,
+    /** 'closed' = both readings in; 'open' = morning only; 'none' = no meter read that day. */
+    meter: 'closed' as 'closed' | 'open' | 'none',
+  };
+  const compose = jest.fn(async (depotId: string, date: string, inputs: ClosingInputs | null) => {
+    const depositedIdr = inputs?.depositedCashIdr ?? null;
+    return {
+      version: 1,
+      depotId,
+      date,
+      meter: state.meter === 'none' ? null : { closingM3: state.meter === 'closed' ? 1356.092 : null },
+      deposit: {
+        expectedIdr: state.expectedIdr,
+        depositedIdr,
+        differenceIdr:
+          depositedIdr !== null && state.expectedIdr !== null ? depositedIdr - state.expectedIdr : null,
+      },
+      note: inputs?.note ?? null,
+    } as unknown as ClosingReport;
+  });
+  return { state, compose };
+}
+
 function make(cod = { depositedIdr: 500_000, expectedIdr: 520_000, settlements: 3 }) {
   const cashbook = new FakeCashbook();
   const closes = new FakeCloses();
   const shifts = new FakeShifts();
   const depots = new InMemoryDepotRepository();
   const monthlySeal = new FakeMonthlySeal();
+  const closing = fakeClosing();
   const service = new DailyCloseService(
     closes,
     cashbook,
@@ -120,8 +166,9 @@ function make(cod = { depositedIdr: 500_000, expectedIdr: 520_000, settlements: 
     { depositedInWindow: async () => cod } as never,
     monthlySeal as never,
     { businessTimeZone: 'Asia/Jakarta' } as never,
+    closing as never,
   );
-  return { cashbook, closes, shifts, depots, monthlySeal, service };
+  return { cashbook, closes, shifts, depots, monthlySeal, closing, service };
 }
 
 async function seedDepot(depots: InMemoryDepotRepository): Promise<string> {
@@ -432,5 +479,193 @@ describe('DailyCloseService guards', () => {
     const first = await service.reopen(depotId, DAY, 'hq-1');
     const second = await service.reopen(depotId, DAY, 'hq-2');
     expect(second.reopenedBy).toBe(first.reopenedBy);
+  });
+});
+
+/*
+ * The closing report rides on the close (spec 2026-12-30-closing-report-design.md). A close from
+ * the closing screen carries what was typed and is held to three rules; a close from an app build
+ * that predates the screen carries nothing and must go through exactly as it always did.
+ */
+describe('DailyCloseService.close and the closing report', () => {
+  const typed = (depositedCashIdr: number) => ({
+    depositedCashIdr,
+    stock: [{ item: 'GALON_KOSONG' as const, counted: 23 }, { item: 'TUTUP' as const, received: 500 }],
+  });
+  const key = (depotId: string) => `${depotId}#${DAY}`;
+
+  it('freezes the report it composed, with what was typed, beside the close', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+
+    await service.close(kepalaDepot(depotId), depotId, DAY, '  Uang pas  ', typed(431_000));
+
+    expect(closing.compose).toHaveBeenCalledWith(depotId, DAY, {
+      depositedCashIdr: 431_000,
+      // A figure left blank on the screen is "not counted", never zero.
+      stock: [
+        { item: 'GALON_KOSONG', counted: 23, received: null },
+        { item: 'TUTUP', counted: null, received: 500 },
+      ],
+      note: 'Uang pas',
+    });
+    const frozen = closes.frozen.get(key(depotId));
+    expect(frozen).toMatchObject({ expectedDepositIdr: 431_000, depositedCashIdr: 431_000 });
+    expect(frozen?.report).toMatchObject({ depotId, date: DAY, note: 'Uang pas' });
+    expect((await closes.find(depotId, DAY))?.note).toBe('Uang pas');
+    // The record the other screens read does not carry the report.
+    expect(await closes.find(depotId, DAY)).not.toHaveProperty('closing');
+  });
+
+  it('refuses a difference with no reason, and takes one that explains it', async () => {
+    const { service, depots, closes } = make();
+    const depotId = await seedDepot(depots);
+    const user = kepalaDepot(depotId);
+
+    for (const note of [null, '', '   ', 'ok']) {
+      await expect(service.close(user, depotId, DAY, note, typed(322_000))).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    }
+    expect(closes.rows).toHaveLength(0);
+    expect(closes.frozen.size).toBe(0);
+
+    await service.close(user, depotId, DAY, 'Kasbon belum diajukan', typed(322_000));
+    expect(closes.frozen.get(key(depotId))).toMatchObject({
+      expectedDepositIdr: 431_000,
+      depositedCashIdr: 322_000,
+    });
+  });
+
+  it('asks for no reason when the cash handed in is exactly the cash owed', async () => {
+    const { service, depots, closes } = make();
+    const depotId = await seedDepot(depots);
+    await service.close(kepalaDepot(depotId), depotId, DAY, null, typed(431_000));
+    expect(closes.rows).toHaveLength(1);
+  });
+
+  // Closing now would freeze "unknown" where the depot's cash should be.
+  it('refuses with 503, writing nothing, when the cash to hand in could not be worked out', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+    closing.state.expectedIdr = null;
+    await expect(
+      service.close(kepalaDepot(depotId), depotId, DAY, 'catatan', typed(431_000)),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(closes.rows).toHaveLength(0);
+  });
+
+  it('refuses while the morning meter was read and the evening one was not, but not a depot with no meter', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+    const user = kepalaDepot(depotId);
+
+    closing.state.meter = 'open';
+    await expect(service.close(user, depotId, DAY, null, typed(431_000))).rejects.toThrow('meter malam');
+    expect(closes.rows).toHaveLength(0);
+
+    closing.state.meter = 'none';
+    await service.close(user, depotId, DAY, null, typed(431_000));
+    expect(closes.rows).toHaveLength(1);
+  });
+
+  /*
+   * An app build from before the closing screen sends { businessDate, note } and nothing else.
+   * None of the three rules applies to it: a depot must never be locked out of closing by a
+   * phone that has not updated. Its report says the inputs were not entered.
+   */
+  it('lets a close with no inputs through whatever the report says, and still freezes the report', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+    closing.state.expectedIdr = null;
+    closing.state.meter = 'open';
+
+    await service.close(kepalaDepot(depotId), depotId, DAY, null);
+
+    expect(closing.compose).toHaveBeenCalledWith(depotId, DAY, { depositedCashIdr: null, stock: [], note: null });
+    expect(closes.rows).toHaveLength(1);
+    expect(closes.frozen.get(key(depotId))).toMatchObject({ expectedDepositIdr: null, depositedCashIdr: null });
+  });
+
+  /*
+   * The report is new; closing a day is not. Whatever goes wrong while the sheet is composed, a
+   * depot on an older app build still closes its day, as it did before the report existed. The
+   * day then has no sheet, and the reason is in the log.
+   */
+  it('closes a day sent without inputs even when the report cannot be composed', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    closing.compose.mockRejectedValueOnce(new Error('relation does not exist'));
+
+    const record = await service.close(kepalaDepot(depotId), depotId, DAY, 'catatan');
+
+    expect(record).toMatchObject({ depotId, businessDate: DAY, note: 'catatan', reopenedAt: null });
+    expect(closes.rows).toHaveLength(1);
+    expect(closes.frozen.get(key(depotId))).toEqual({ expectedDepositIdr: null, depositedCashIdr: null, report: null });
+    expect(await closes.findClosing(depotId, DAY)).toBeNull();
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('relation does not exist'));
+    logged.mockRestore();
+  });
+
+  // With inputs the sheet is what is being signed off: without it there is nothing to sign.
+  it('does not close a day sent with inputs when the report cannot be composed', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+    closing.compose.mockRejectedValueOnce(new Error('relation does not exist'));
+    await expect(
+      service.close(kepalaDepot(depotId), depotId, DAY, null, typed(431_000)),
+    ).rejects.toThrow('relation does not exist');
+    expect(closes.rows).toHaveLength(0);
+    expect(closes.frozen.size).toBe(0);
+  });
+
+  it('replaces the frozen report when a reopened day is closed again', async () => {
+    const { service, depots, closes } = make();
+    const depotId = await seedDepot(depots);
+    const user = kepalaDepot(depotId);
+    await service.close(user, depotId, DAY, 'Kurang karena kasbon', typed(322_000));
+    await service.reopen(depotId, DAY, 'hq-1');
+    await service.close(user, depotId, DAY, null, typed(431_000));
+    expect(closes.rows).toHaveLength(1);
+    expect(closes.frozen.get(key(depotId))).toMatchObject({ depositedCashIdr: 431_000 });
+  });
+
+  // The next close replaces the frozen sheet, so the two cash figures it signed off go into the
+  // audit trail at the moment the day is reopened: afterwards they are nowhere else.
+  it('hands the audit trail the cash figures of the sheet a reopen is about to let go', async () => {
+    const { service, depots } = make();
+    const depotId = await seedDepot(depots);
+    await service.close(kepalaDepot(depotId), depotId, DAY, 'Kurang karena kasbon', typed(322_000));
+
+    const store: AuditBeforeStore = {};
+    await auditBeforeStorage.run(store, () => service.reopen(depotId, DAY, 'hq-1'));
+    expect(store.before).toMatchObject({
+      closedBy: 'kd-1',
+      expectedDepositIdr: 431_000,
+      depositedCashIdr: 322_000,
+    });
+  });
+
+  it('reopens a day closed before the report existed, with no sheet figures to hand over', async () => {
+    const { service, depots, closes } = make();
+    const depotId = await seedDepot(depots);
+    await service.close(kepalaDepot(depotId), depotId, DAY, null);
+    closes.frozen.clear();
+
+    const store: AuditBeforeStore = {};
+    await auditBeforeStorage.run(store, () => service.reopen(depotId, DAY, 'hq-1'));
+    expect(store.before).toMatchObject({ expectedDepositIdr: null, depositedCashIdr: null });
+  });
+
+  // Not reachable from the screen, which cannot send inputs without the cash; a request made by
+  // hand must not close a day as "with inputs" and no cash figure.
+  it('refuses inputs that carry no cash figure', async () => {
+    const { service, depots, closes } = make();
+    const depotId = await seedDepot(depots);
+    await expect(
+      service.close(kepalaDepot(depotId), depotId, DAY, 'catatan alasan', [] as never),
+    ).rejects.toThrow('Uang yang disetor belum diisi');
+    expect(closes.rows).toHaveLength(0);
   });
 });

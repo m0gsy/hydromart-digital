@@ -120,6 +120,16 @@ export class GallonIssuePrismaRepository implements GallonIssueRepository {
     return rows.map((r) => this.toRecord(r));
   }
 
+  async issuedInRange(depotId: string, from: Date, to: Date): Promise<number> {
+    // Half-open, like the returns read beside it, so midnight belongs to one day only. Summed,
+    // not counted: a void's reversal row is negative and takes its gallons back out.
+    const agg = await this.prisma.gallonIssue.aggregate({
+      where: { depotId, createdAt: { gte: from, lt: to } },
+      _sum: { quantity: true },
+    });
+    return agg._sum.quantity ?? 0;
+  }
+
   async summaryForDepot(depotId: string): Promise<GallonIssueSummary> {
     const [agg, issues] = await Promise.all([
       this.prisma.gallonIssue.aggregate({

@@ -21,8 +21,25 @@ function make(over: Partial<CashDaySourcesPort> = {}, depotExists = true) {
   };
   const depots = { exists: jest.fn().mockResolvedValue(depotExists) } as unknown as DepotRepository;
   const config = { businessTimeZone: 'Asia/Jakarta' } as unknown as DepotConfigService;
-  return { sources, depots, svc: new CashDayService(depots, sources as CashDaySourcesPort, config) };
+  // The day's notas, read only when courier ongkir is asked for.
+  const closing = { sales: jest.fn().mockResolvedValue(null) };
+  return {
+    sources,
+    depots,
+    closing,
+    svc: new CashDayService(depots, sources as CashDaySourcesPort, config, closing as never),
+  };
 }
+
+/** A delivered nota naming its courier, as order-service's closing read answers it. */
+const delivered = (id: string, driverId: string | null, deliveryFeeIdr: number, countsAsSale = true) => ({
+  id,
+  countsAsSale,
+  driverId,
+  driverName: driverId ? 'Kurir Satu' : null,
+  deliveryFeeIdr,
+  items: [{ productName: 'Air Galon 19L', unitPriceIdr: 8000, quantity: 2, lineTotalIdr: 16000, isGallon: true }],
+});
 
 describe('CashDayService', () => {
   /*
@@ -85,4 +102,45 @@ describe('CashDayService', () => {
       expect(sources.collected).not.toHaveBeenCalled();
     },
   );
+});
+
+/*
+ * Owner decision 2026-12-30: courier ongkir is paid in cash every night. The closing report
+ * always counts it; the cash book counts it only when its screen asks, so the screen that is
+ * live keeps its answer until the new one ships.
+ */
+describe('CashDayService: courier ongkir', () => {
+  it('is not read and not counted unless asked for', async () => {
+    const { svc, closing } = make();
+    const day = await svc.day(DEPOT, '2026-12-30');
+    expect(closing.sales).not.toHaveBeenCalled();
+    expect(day.out).not.toHaveProperty('ongkirIdr');
+    expect(day.cashToDepositIdr).toBe(70_000);
+  });
+
+  it('asked for: the fees of the live notas that name a courier leave the till', async () => {
+    const { svc, closing } = make();
+    closing.sales.mockResolvedValue({
+      notas: [
+        delivered('n1', 'kurir-1', 2000),
+        delivered('n2', 'kurir-1', 3000),
+        // a cancelled nota and one with no courier pay nobody
+        delivered('n3', 'kurir-1', 9000, false),
+        delivered('n4', null, 4000),
+      ],
+    });
+    const day = await svc.day(DEPOT, '2026-12-30', true);
+    expect(closing.sales).toHaveBeenCalledWith(DEPOT, '2026-12-30');
+    expect(day.out).toMatchObject({ totalIdr: 35_000, fuelIdr: 30_000, ongkirIdr: 5_000 });
+    expect(day.out?.items.at(-1)).toEqual({ kind: 'ONGKIR', id: 'kurir-1', label: 'Kurir Satu', amountIdr: 5_000, at: null });
+    expect(day.cashToDepositIdr).toBe(65_000);
+  });
+
+  it('asked for and the notas could not be read: what went out is unknown, not "no ongkir"', async () => {
+    const { svc } = make();
+    const day = await svc.day(DEPOT, '2026-12-30', true);
+    expect(day.cashIn?.totalIdr).toBe(100_000);
+    expect(day.out).toBeNull();
+    expect(day.cashToDepositIdr).toBeNull();
+  });
 });

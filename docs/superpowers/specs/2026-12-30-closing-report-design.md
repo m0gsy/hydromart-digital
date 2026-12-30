@@ -86,8 +86,11 @@ Every live nota (not CANCELLED, not VOIDED) falls in exactly one kind:
 1. Reseller: the buyer is a registered agen when the day is composed.
 2. Antaran: otherwise, the nota carries a delivery fee, or it is neither a counter sale nor
    "ambil sendiri" (`!isWalkIn && !isPickup`).
-3. Ambil sendiri: otherwise, `isPickup`.
-4. Kasir: everything else, which is a counter sale taken away by the buyer.
+3. Kasir: otherwise, `isWalkIn`: a counter sale the buyer takes away. Production flags such a
+   sale `isWalkIn` AND `isPickup` (364 notas in the 30 days to 30 Dec), so this rule comes
+   before the next one; the other way round every counter sale reads as "ambil sendiri".
+4. Ambil sendiri: everything else, which is an app or WhatsApp order collected at the depot
+   (`isPickup` and not `isWalkIn`).
 
 Within a kind, lines are grouped by product and unit price, so "Air Galon 19L 23 × 8.000"
 and "Air Galon 19L 3 × 7.000" are two lines. A product is named as the nota names it.
@@ -95,16 +98,19 @@ and "Air Galon 19L 3 × 7.000" are two lines. A product is named as the nota nam
 Free and discounted gallons, for a nota that is not a reseller's:
 
 - A line at unit price 0 (a promo's free unit) counts as Gratis/voucher.
-- An order discount pays for whole gallons first: `floor(discount / dearest gallon unit price)`
-  gallons, capped at the nota's paid gallons, move from their kind to Gratis/voucher at 0. What
-  is left of the discount is "Potongan lain", in rupiah.
+- An order discount pays for whole gallons first, dearest line first: from each paid gallon
+  line, as many units as the discount still covers at that line's unit price move to
+  Gratis/voucher at 0. What is left of the discount is "Potongan lain", in rupiah.
 
 A reseller's nota keeps its gallons in Reseller, at the rupiah left after its discount, with
 the average price per gallon shown.
 
 Ongkir is the sum of the notas' delivery fees, with the number of notas and gallons behind it.
-By construction: kinds + Gratis/voucher (0) − Potongan lain + Ongkir = the day's income, and
-that equality is asserted in the code and in the tests.
+By construction: kinds + Gratis/voucher (0) − Potongan lain + Ongkir = the day's income. It
+rests on three facts production held for every nota of the 30 days to 30 Dec: a total is its
+subtotal less its discount plus its delivery fee, a subtotal is the sum of its lines, and a
+line is its unit price times its quantity. A nota that breaks one does not stop a close: the
+section carries the gap as its own line and "Perlu dilihat" names it.
 
 ### Cash to hand in
 
@@ -135,6 +141,11 @@ difference     = counted − should be left
 
 - Opening is the item's count on the depot's most recent earlier close that holds one. With no
   earlier count the item shows the count only; that night is the baseline.
+- Only last night's count is carried. When the most recent count is older, days lie in between
+  that nobody counted: what was used and what came in on them is unknown. The row then shows
+  the old count with its day and tonight's count, with no "should be left" and no difference,
+  "Perlu dilihat" says so, and tonight's count is the baseline for tomorrow. A difference
+  worked out over two days' use against one day's sales would be a wrong number.
 - In is typed at close (goods received today).
 - Used: tutup and segel, the gallons sold in the day. Galon kosong, gallons issued less gallons
   returned in good condition. Tisu has no rule; it shows opening, in, counted and what that
@@ -146,12 +157,17 @@ inventory lines for this depot are seed numbers with no opname behind them.
 ### Perlu dilihat
 
 - Cancelled and voided notas, with the void reason.
-- Payments refunded in the day.
+- Sales still being prepared or on their way when the sheet is read. They are counted, and so
+  is their ongkir; the line tells whoever closes the day that goods or money may still be out.
+- Payments refunded in the day, a delivery order's included.
 - Bon and kasbon still waiting for approval.
 - A delivery fee on a nota with no courier.
 - A cash difference other than 0.
 - A meter difference above the depot's tolerance.
 - A stock difference other than 0.
+- A stock item whose opening count is older than last night.
+- A day with sales and no payment by transfer or QRIS (a transfer rung as cash looks like this).
+- A nota whose lines do not add up to its total.
 - A figure whose source could not be read.
 
 ## Flow
@@ -167,6 +183,8 @@ inventory lines for this depot are seed numbers with no opname behind them.
    A stock item left blank was not counted: it shows "—" and is listed the same way.
 4. At that moment the whole report is frozen onto the closing record. Later corrections never
    change a closed report; head office can reopen a day, as today, and it is then closed again.
+   The second close replaces the frozen report, so the reopen hands the audit trail the cash to
+   hand in and the cash handed in of the sheet it lets go, beside the figures it already kept.
 5. The closed report offers "Kirim ke WhatsApp" (the summary as text) and "Unduh PDF" (all
    twelve sections).
 6. The depot's staff, its overseers and every account that asked for the digest are notified
@@ -189,15 +207,15 @@ edge is added.
 
 ```text
 web /dashboard/closing
-  ├─ GET  depots/api/v1/depots/:depotId/closing?businessDate          (new)
-  ├─ GET  depots/api/v1/depots/:depotId/closing/pdf?businessDate      (new)
+  ├─ GET  depots/api/v1/depots/:depotId/daily-close/report?businessDate      (new)
+  ├─ GET  depots/api/v1/depots/:depotId/daily-close/report/pdf?businessDate  (new)
   ├─ POST depots/api/v1/depots/:depotId/daily-close                   (exists, body grows)
   └─ PUT  orders/api/v1/reports/meter/:depotId/:date                  (exists, the meter form)
 
 depot-service ClosingService
   ├─ order-service    reports/internal/closing-sales?depotId&date             (new)
   ├─ payment-service  payments/internal/depot-money-rows?depotId&from&to      (new)
-  ├─ payment-service  payments/internal/depot-refunds-by-order                (exists)
+  ├─ payment-service  payments/internal/depot-refund-rows?depotId&from&to     (new)
   ├─ payout-service   expenses/internal/approved                              (exists, two fields added)
   ├─ payout-service   expenses/internal/pending?depotId                       (new)
   ├─ hr-service       loan-requests/internal/approved                         (exists, one field added)
@@ -262,6 +280,12 @@ amount (paid less refunded). `paidAt` is the latest payment of the row:
 { rows: { orderId: string; channel: 'counter' | 'delivery'; method: string; amountIdr: number; count: number; paidAt: string }[] }
 ```
 
+`GET payments/internal/depot-refund-rows?depotId&from&to` (internal key): the same for
+`depot-money?kind=refunded`, without `paidAt`. The report lists refunds from it, one figure per
+order. The older `depot-refunds-by-order` is not used: it reads only payments that name a
+depot, which are counter payments, so a delivery or app order's refund would never be listed
+(on production one refund in 77 over 90 days is of that kind).
+
 Refused past the cap `kind=collected` already has. The closing report builds its cash-in
 figures from these rows alone, so its totals and its rows cannot disagree; a payment-service
 test pins that grouping the rows gives exactly what `kind=collected` answers for the same
@@ -301,9 +325,12 @@ shortfalls read in one snapshot:
 - `domain/cash-day.ts`: `CashDaySources` gains optional `courierFees`. When given, `out` gains
   `ongkirIdr` and one item of kind `ONGKIR` per courier, and both formulas subtract it. When
   not given, the result is byte-for-byte today's.
-- The existing cash-day sources port and its HTTP adapter gain the reads above.
-- `ClosingService.day(depotId, date)`: resolves the WIB window with the helpers the daily close
-  uses, reads the sources, resolves names in one batch, composes.
+- `ClosingSourcesPort` and its HTTP adapter hold the reads above, beside the cash-day port, which
+  is left as it is. Every answer is checked field by field, and one that is late, refused or
+  malformed becomes `null`, which the report prints as "tidak terbaca", never as 0.
+- `ClosingService.compose(depotId, date, inputs)`: resolves the WIB window, reads the sources
+  side by side, asks customer-service only about the buyers of the live notas, resolves names
+  in one batch, composes. `view` and `pdf` sit on top of it and assert depot access.
 - `DailyCloseService.close` takes an optional `closing` input
   `{ depositedCashIdr, stock: { item, counted?, received? }[] }` with `item` one of
   `GALON_KOSONG`, `TUTUP`, `SEGEL`, `TISU`. With it, the rules under "Flow" apply and the
@@ -311,16 +338,19 @@ shortfalls read in one snapshot:
   empty inputs. The existing snapshot columns keep their meaning.
 - `depot_daily_closes` gains three nullable columns: `expectedDepositIdr Int`,
   `depositedCashIdr Int`, `closingReport Json`.
-- `GET depots/:depotId/closing?businessDate` (`dailyClose`, depot access asserted): the frozen
-  report when the day is closed and holds one, otherwise the report composed now, with
-  `frozen: boolean` saying which.
-- `GET depots/:depotId/closing/pdf?businessDate` (same gate): the twelve sections on A4, from
-  the same `ClosingReport` the screen draws. `pdfkit` is added to depot-service at the version
-  order-service uses, typed by hand as the other two renderers are.
+- `GET depots/:depotId/daily-close/report?businessDate` (`dailyClose`, depot access asserted):
+  `{ frozen, close, report }`. The frozen report when the day is closed and holds one, otherwise
+  the report composed now; a day head office reopened is open again and is composed afresh. It
+  sits on the daily-close controller, beside the close it belongs to.
+- `GET depots/:depotId/daily-close/report/pdf?businessDate` (same gate): the twelve sections on
+  A4, from the same `ClosingReport` the screen draws. `pdfkit` is added to depot-service at the
+  version order-service uses, typed by hand as the other two renderers are. Every table cell is
+  measured and cut to its column: pdfkit wraps a text wider than its width onto a second line
+  even with `lineBreak: false`, and in a table that line lands on the row below.
 - `GET cashbook/day` takes `fees=1`. With it the cash day includes courier ongkir; without it
   the answer is unchanged, so the Buku kas screen that is live keeps working until the new one
   ships. The parameter is removed once no client calls without it.
-- `POST closing/internal/unclosed-reminder` (internal key): the 22:00 sweep. It asks
+- In PR 3b: `POST closing/internal/unclosed-reminder` (internal key): the 22:00 sweep. It asks
   order-service's existing `reports/internal/depot-sales-summary` which active depots sold
   today, leaving out the demo depot (code `DEMO-…`, as the AI read API does), drops those with
   a close for today that is not reopened, and sends `DEPOT_NOT_CLOSED` for each of the rest and
@@ -365,17 +395,20 @@ them today. That is what closing the day requires, and it is one depot only.
 
 ## Release order
 
-1. PR 1: the migration alone (three nullable columns, with its `rollback.sql`).
+1. PR 1: the migration alone (three nullable columns, with its `rollback.sql`). Merged as #1411.
 2. PR 2: the source reads in order, payment, payout, hr, customer and delivery. Nothing calls
-   them yet.
-3. PR 3: depot-service, the two crm events, the sweep line and its schedule entry.
-4. Production replay, before any screen: Jatiwaringin's 27, 28 and 29 Dec composed by the
+   them yet. Merged as #1413.
+3. PR 3: depot-service: the report composed, read, frozen at close and printed, and the cash
+   book able to count ongkir. It sends no notification.
+4. PR 3b: the notifications: the three crm events, the profile switch for the digest, the
+   depot-service notifier, the 22:00 sweep with its crontab line and schedule entry.
+5. Production replay, before any screen: Jatiwaringin's 27, 28 and 29 Dec composed by the
    deployed code inside the depot container and compared with plain SQL, to the rupiah. For
    27 Dec the report must say 70 gallons, Rp475.000, Kasir 23 × 8.000 and 3 × 7.000, Antaran
    11 × 8.000, Reseller 25 gallons for Rp150.000, Gratis/voucher 8, ongkir Rp32.000 on 8 notas,
    bensin Rp12.000, cash to hand in Rp431.000, meter 1.359 m³.
-5. PR 4: web.
-6. A new app build, because the phone app carries its own copy of the web screens.
+6. PR 4: web.
+7. A new app build, because the phone app carries its own copy of the web screens.
 
 Each merges after 21:00 WIB on the owner's approval of that PR.
 
@@ -383,7 +416,8 @@ Each merges after 21:00 WIB on the owner's approval of that PR.
 
 The day's 26 live notas as production holds them: time, kind, agen, courier named, ongkir,
 discount, total, lines. It carries no name, phone or id, and it is the fixture `composeClosing`
-is tested on.
+is tested on. As production flags them: "konter" with no courier is `isWalkIn` and `isPickup`,
+"konter" with a courier is `isWalkIn` only, and "app" is neither.
 
 ```text
 07:24 konter -    courier  4000      0  36000  4x8000
