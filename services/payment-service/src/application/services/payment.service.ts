@@ -1397,7 +1397,7 @@ export class PaymentService {
         reason: reason ?? null,
       });
       // Flow 6b: whoever was told the smaller sum is told the new one before approving it.
-      if (grown) this.tellDeciders(grown.id, grown.depotId ?? null, refundAmount);
+      if (grown) this.tellDeciders(grown, refundAmount);
       return grown ?? (await this.getAny(id));
     }
     if (forceQueue || refundAmount > this.config.refundApprovalThreshold) {
@@ -1434,7 +1434,7 @@ export class PaymentService {
         { refundApproval: payment.refundApproval },
       );
       if (queued) {
-        this.tellDeciders(queued.id, queued.depotId ?? null, refundAmount);
+        this.tellDeciders(queued, refundAmount);
         return queued;
       }
       const current = await this.getAny(id);
@@ -1447,12 +1447,17 @@ export class PaymentService {
     return this.executeRefund(payment, changedBy, reason ?? null, RefundApproval.NONE, refundAmount);
   }
 
-  /** Flow 6b: a refund waiting in the HQ queue is announced to the accounts that decide it. */
-  private tellDeciders(paymentId: string, depotId: string | null, amount: number): void {
-    if (!this.refundAlert) return;
-    void this.refundAlert
-      .requested({ paymentId, depotId, amount })
-      .catch((e: unknown) => this.logger.warn(`Refund alert for ${paymentId} failed: ${(e as Error).message}`));
+  /**
+   * Flow 6b: a refund waiting in the queue is announced to the accounts that decide it. A delivery payment
+   * names no depot, so the order is asked: a franchise owner decides the refunds of their own depots.
+   */
+  private tellDeciders({ id, orderId, depotId }: PaymentRecord, amount: number): void {
+    const alert = this.refundAlert;
+    if (!alert) return;
+    void (async () => {
+      const at = depotId ?? (await this.orderCoordination.getOrderDepot(orderId));
+      await alert.requested({ paymentId: id, depotId: at, amount });
+    })().catch((e: unknown) => this.logger.warn(`Refund alert for ${id} failed: ${(e as Error).message}`));
   }
 
   /**

@@ -1,4 +1,4 @@
-import type { Capability } from '@hydromart/access';
+import { can, type Capability } from '@hydromart/access';
 
 // Transactional WhatsApp notifications (PRD §19 Notification Matrix, FR-093/FR-094).
 // Unlike broadcast campaigns (staff-authored, bulk), these are event-triggered, single
@@ -299,7 +299,7 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
   [NotificationEvent.EXPENSE_CLAIM_SUBMITTED]:
     'Klaim biaya kurir {{amount}} ({{category}}) menunggu persetujuan. Buka menu Klaim biaya untuk memutuskan.',
   [NotificationEvent.REFUND_REQUESTED]:
-    'Refund {{amount}} menunggu persetujuan pusat. Buka antrean Refund untuk memutuskan.',
+    'Refund {{amount}} menunggu keputusan. Buka antrean Refund untuk memutuskan.',
   // "Lamaran waralaba" is the HQ menu label of that screen (hq.nav.applications).
   [NotificationEvent.FRANCHISE_APPLICATION_SUBMITTED]:
     'Lamaran waralaba baru dari calon mitra di {{city}}, {{province}}. Buka menu Lamaran waralaba untuk meninjau.',
@@ -665,6 +665,24 @@ export const APPROVER_CAP_FOR_EVENT: Partial<Record<NotificationEvent, Capabilit
 };
 
 /**
+ * What a franchise owner decides at their own depot by a capability of their own, as `@OwnerCan` does on
+ * the route: they do not hold the one above.
+ */
+export const OWNER_CAP_FOR_EVENT: Partial<Record<NotificationEvent, Capability>> = {
+  [NotificationEvent.REFUND_REQUESTED]: 'ownerMoney',
+};
+
+/** Whether this role makes the decision the event asks for (or reads it, for an event that asks for none). */
+export function mayDecide(
+  event: NotificationEvent,
+  role: string | null | undefined,
+  depotIds?: readonly string[],
+): boolean {
+  const own = role === 'FRANCHISE_OWNER' ? OWNER_CAP_FOR_EVENT[event] : undefined;
+  return can(own ?? APPROVER_CAP_FOR_EVENT[event] ?? 'opsNotif', role, depotIds);
+}
+
+/**
  * Of the accounts holding the capability, these roles are the ones told; only when none of them
  * has an active account does it fall back to everybody holding it. Stage two of a leave request
  * is HR's step: `hrAdmin` is also held by supervisors and managers, who already signed stage one.
@@ -684,11 +702,13 @@ export const PREFERRED_ROLES_FOR_EVENT: Partial<Record<NotificationEvent, readon
  * LEAVE_SUBMITTED, LOAN_REQUEST_SUBMITTED and APPROVAL_REQUESTED stay here for the rows filed before
  * they became decisions (one per supervisor, addressed to them); a row filed since carries no
  * customerId and is read by whoever holds its capability, at that row's depot (UNADDRESSED_DECISION_EVENTS).
- * LEAVE_WAITING_HR is filed that way from the start. All four name a depot, so a row with no depot (an
- * employee who has none) is read only by an unscoped reader: a manager or an owner of one depot must not read
- * the leave of somebody who belongs to none of theirs, and cannot decide it either.
+ * LEAVE_WAITING_HR and REFUND_REQUESTED are filed that way from the start. All five name a depot, so a row
+ * with no depot (an employee who has none, a refund whose order's depot could not be read) is read only by an
+ * unscoped reader: a manager or an owner of one depot must not read the leave of somebody who belongs to none
+ * of theirs, and cannot decide it either.
  */
 export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
+  NotificationEvent.REFUND_REQUESTED,
   NotificationEvent.LEAVE_SUBMITTED,
   NotificationEvent.LEAVE_WAITING_HR,
   NotificationEvent.LEAVE_APPROVED,
@@ -766,7 +786,7 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
   [NotificationEvent.EXPENSE_CLAIM_SUBMITTED]:
     'A courier expense claim of {{amount}} ({{category}}) waits for approval. Open Expense claims to decide.',
   [NotificationEvent.REFUND_REQUESTED]:
-    'A refund of {{amount}} waits for head office approval. Open the Refund queue to decide.',
+    'A refund of {{amount}} is waiting for a decision. Open the Refund queue to decide.',
   [NotificationEvent.FRANCHISE_APPLICATION_SUBMITTED]:
     'New franchise application from a prospective partner in {{city}}, {{province}}. Open Franchise applications to review it.',
   [NotificationEvent.MORNING_SUMMARY]: 'Approvals waiting for you: {{summary}}.{{oldest}}',

@@ -106,12 +106,13 @@ export function canOpenRoute(href: string, role: Role): boolean {
 
 export type ConsoleSide = 'hq' | 'dashboard';
 
-/** The same figures, once per console: the network view under /hq, one depot's under /dashboard. */
+/** The same screen, once per console: the network view under /hq, one depot's under /dashboard. */
 const TWINS: ReadonlyArray<readonly [hq: string, depot: string]> = [
   ['/hq/churn', '/dashboard/churn'],
   ['/hq/compare', '/dashboard/compare'],
   ['/hq/inventory', '/dashboard/inventory'],
   ['/hq/pnl', '/dashboard/monthly-pnl'],
+  ['/hq/refunds', '/dashboard/refunds'],
 ];
 
 /**

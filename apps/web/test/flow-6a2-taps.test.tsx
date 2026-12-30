@@ -49,6 +49,18 @@ describe('a push tap for a role refused its screen', () => {
   });
 });
 
+describe("a depot's refund waiting for a decision", () => {
+  const refund = '/dashboard/refunds?depot=d-1';
+  it("opens the owner's queue for the owner and head office's for finance, from the tray and the feed", () => {
+    expect(pushTarget(refund, 'FRANCHISE_OWNER', 'n-1')).toBe(refund);
+    expect(feedHref(refund, 'FRANCHISE_OWNER', true)).toBe(refund);
+    expect(pushTarget(refund, 'FINANCE', 'n-1')).toBe('/hq/refunds?depot=d-1');
+    expect(feedHref(refund, 'FINANCE', true)).toBe('/hq/refunds?depot=d-1');
+    // Neither screen is a manager's.
+    expect(feedHref(refund, 'MANAGER', true)).toBeNull();
+  });
+});
+
 describe('a feed row links only where its reader may go', () => {
   it('drops the link for a role refused the screen, and keeps it for one allowed', () => {
     expect(feedHref('/hr/me/leave?id=l-1', 'CUSTOMER')).toBeNull();

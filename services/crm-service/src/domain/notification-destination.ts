@@ -202,11 +202,12 @@ export function destinationFor(
       return forDepot(withId('/dashboard/settlements', vars.settlementId), options.depotId);
     case NotificationEvent.PRICE_OVERRIDE_PROPOSED:
       return '/hq/pricing';
-    // The expense queue is in the Ops APK; the refund queue is head office's (web only).
+    // The expense queue is in the Ops APK. So is a franchise owner's refund queue; the web sends finance on
+    // to its twin, head office's (web only), which is also where a refund with no depot known is decided.
     case NotificationEvent.EXPENSE_CLAIM_SUBMITTED:
       return forDepot(withId('/dashboard/expense-claims', vars.claimId), options.depotId);
     case NotificationEvent.REFUND_REQUESTED:
-      return '/hq/refunds';
+      return options.depotId ? forDepot('/dashboard/refunds', options.depotId) : '/hq/refunds';
     // AI-5: the application itself (head office's, web only like pricing), or the list.
     case NotificationEvent.FRANCHISE_APPLICATION_SUBMITTED:
       return vars.applicationId ? withId('/hq/applications/detail', vars.applicationId) : '/hq/applications';

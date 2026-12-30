@@ -1,7 +1,7 @@
 import { webTwin } from './deep-link';
 import { notificationHref } from './notification-link';
 import { notificationHome } from './roles';
-import { canOpenRoute } from './route-access';
+import { canOpenRoute, twinFor } from './route-access';
 
 /*
  * Flow 6a: where a notification may take THIS reader. Its own module because `canOpenRoute`
@@ -10,9 +10,16 @@ import { canOpenRoute } from './route-access';
  * the customer's pages do not pay for it (the Lighthouse transfer ceiling caught that).
  */
 
+/** The same screen on the other console, for a reader who may open it there: finance decides refunds under /hq. */
+function consoleTwin(path: string, role: string): string | null {
+  const twins = [twinFor(path, 'hq'), twinFor(path, 'dashboard')];
+  return twins.find((twin) => twin !== path && canOpenRoute(twin, role)) ?? null;
+}
+
 /**
  * A feed row's link for this reader. A depot feed carries every alert of the depot, and a row
- * linking to a screen this role is refused is an affordance that lies: it stays plain text.
+ * linking to a screen this role is refused is an affordance that lies: it opens the other console's
+ * twin of that screen, or stays plain text.
  */
 export function feedHref(
   destination: string | null | undefined,
@@ -20,7 +27,7 @@ export function feedHref(
   desk = false,
 ): string | null {
   const href = notificationHref(destination, desk);
-  return href && role && !canOpenRoute(href, role) ? null : href;
+  return href && role && !canOpenRoute(href, role) ? consoleTwin(href, role) : href;
 }
 
 /** `path` with one more query parameter, whatever query it already carries. */
@@ -36,7 +43,7 @@ function withParam(path: string, key: string, value: string): string {
  * 1. the screen the notification names, when this reader may open it here;
  * 2. its twin on the other console (a manager's phone approval opens the depot console's
  *    approvals for a franchise owner or HR, who hold the capability but not the manager's
- *    phone console);
+ *    phone console; a depot's refunds open under /hq for finance);
  * 3. the reader's own notification list, with the notification opened on top (`?n=<id>`): the
  *    full text, the time, and what it is about. Never a bare list the person has to search.
  */
@@ -48,6 +55,8 @@ export function pushTarget(
   if (!role || canOpenRoute(path, role)) return path;
   const twin = webTwin(path);
   if (twin !== path && canOpenRoute(twin, role)) return twin;
+  const other = consoleTwin(path, role);
+  if (other) return other;
   const home = notificationHome(role);
   return notificationId ? withParam(home, 'n', notificationId) : home;
 }
