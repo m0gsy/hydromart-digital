@@ -116,6 +116,11 @@ export class ExpenseClaimService {
     ) {
       auto = false;
     }
+    // Owner decision 2026-12-30: at a franchise depot nothing is approved without its owner, so
+    // the automatic path is for company depots only.
+    if (auto && !(await this.isCompanyDepot(depotId))) {
+      auto = false;
+    }
     if (!auto) {
       this.tellReviewers(claim);
       return claim;
@@ -356,6 +361,21 @@ export class ExpenseClaimService {
     await this.assertOwnerDecides(reviewer, claim.depotId);
     if (claim.status !== 'PENDING') throw new ExpenseClaimNotPendingError();
     return claim;
+  }
+
+  /**
+   * Whether a claim filed at this depot may be approved with no person: only when depot-service
+   * says the depot is the company's. A lookup that fails answers no rather than throwing: the
+   * courier's claim is already filed and must stay so, and "cannot tell" is not "company depot",
+   * so it waits for a person. A claim of no depot has no owner to protect.
+   */
+  private async isCompanyDepot(depotId: string | null): Promise<boolean> {
+    if (!depotId) return true;
+    try {
+      return (await this.ownership.franchiseOwnersOf(depotId)) === null;
+    } catch {
+      return false;
+    }
   }
 
   /**

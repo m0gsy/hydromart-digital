@@ -60,6 +60,10 @@ Both services ask depot-service's existing internal route `GET depots/internal/:
   reviewer (the service itself) skip it, as the scope check does.
 - The port is a required constructor argument, placed before the optional ones: a build that
   forgets to provide it must fail to start rather than run without the rule.
+- The automatic path on submit decides with no person at all, so it is for company depots
+  only: a claim at a franchise depot, or one filed while ownership cannot be read, stays
+  `PENDING` for a person. The submission itself never fails on that lookup. (The threshold is 0
+  by default since #1401, so the path is off today; this holds if head office raises it.)
 
 ### hr-service (kasbon)
 
@@ -77,6 +81,11 @@ Both services ask depot-service's existing internal route `GET depots/internal/:
   claim and will be refused when deciding it; the refusal names the owner.
 - The roles screen and every capability list.
 - The approval queue's contents: a manager still sees a franchise depot's claims.
+- The claims half of "waiting for your decision" (`pending-approvals` in payout, read by
+  dashboard-service by depot set, with no account named): a manager's count still includes a
+  franchise depot's pending claims. The kasbon half is exact.
+- A loan HR enters directly (`POST loans`, the loan import) is not a kasbon request: nobody
+  decides it here, and it is not in the cash book's "Keluar".
 
 ## Tests
 

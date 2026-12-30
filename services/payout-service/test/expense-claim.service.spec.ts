@@ -757,6 +757,36 @@ describe('ExpenseClaimService', () => {
       await expect(
         service.approve(claim.id, OWNER, 'ok', as('FRANCHISE_OWNER', OWNER)),
       ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.reject(claim.id, REVIEWER, 'no', as('MANAGER'))).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect((await claims.findById(claim.id))?.status).toBe('PENDING');
+      await expect(service.reject(claim.id, 'sa', 'no', as('SUPER_ADMIN', 'sa'))).resolves.toMatchObject({
+        status: 'REJECTED',
+        reviewedBy: 'sa',
+      });
+    });
+
+    /*
+     * The automatic path decides with no person at all. Where head office has raised the
+     * threshold above 0, a claim at a franchise depot still waits for its owner, and so does
+     * one filed while depot-service cannot say whose the depot is: the claim is filed either
+     * way, it is only not approved by itself.
+     */
+    it('never auto-approves at a franchise depot, and files the claim for a person instead', async () => {
+      const told = { submitted: jest.fn(async () => undefined) };
+      const withAlert = new ExpenseClaimService(claims, ledger, config, ownership, photos, told);
+      const claim = await withAlert.submit(COURIER, input(25000));
+      expect(claim.status).toBe('PENDING');
+      expect(told.submitted).toHaveBeenCalledWith(expect.objectContaining({ claimId: claim.id }));
+
+      ownership.franchiseOwnersOf.mockRejectedValue(new ServiceUnavailableException('x'));
+      const unsure = await withAlert.submit(COURIER, input(25000));
+      expect(unsure.status).toBe('PENDING');
+
+      // A company depot under the same threshold is approved by itself, as before.
+      ownership.franchiseOwnersOf.mockResolvedValue(null);
+      expect((await withAlert.submit(COURIER, input(25000))).status).toBe('APPROVED');
     });
 
     // A lookup that failed is not "company depot": that reading would hand a franchise owner's
