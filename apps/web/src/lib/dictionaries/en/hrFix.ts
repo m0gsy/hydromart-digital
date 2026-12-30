@@ -859,7 +859,7 @@ export const hrFix = {
     window: 'Delivery window',
     assignCourier: 'Assign a courier',
     loadingCouriers: 'Loading couriers…',
-    noCouriers: 'No active couriers. Invite one from Staff &amp; roles.',
+    noCouriers: 'No active couriers. Invite one from Staff & roles.',
     pickCourier: 'Select a courier…',
     walkIn: 'Walk-in',
     items: 'Items',
@@ -1066,7 +1066,7 @@ export const hrFix = {
     cancel2: 'Cancel',
     breakStart: 'Break starts',
     breakEnd: 'Break ends',
-    title: 'Opening hours &amp; closures',
+    title: 'Opening hours & closures',
     openHours: 'Opening hours',
     break: 'Break',
     closed: 'Closed',
@@ -1994,7 +1994,7 @@ export const hrFix = {
   checkIn: {
     photoConsent:
       'By taking this photo you agree that it is stamped with the date, time, location and a map. Your coordinates are sent to OpenStreetMap to draw the map and find the address. Attendance photos are deleted automatically after the retention period (90 days by default).',
-    todayDepot: 'Today: depot {name}',
+    todayDepot: 'Today: {name}',
     inOk: 'Checked in',
     outOk: 'Checked out',
     inAt: 'In {at}',

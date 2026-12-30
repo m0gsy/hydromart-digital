@@ -176,7 +176,7 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
     <input
       {...rest}
       className={cx(
-        'surface-elevated w-full rounded-lg border border-app px-3.5 py-2.5 text-sm',
+        'surface-elevated w-full min-w-0 rounded-lg border border-app px-3.5 py-2.5 text-sm',
         'placeholder:text-[color:var(--text-muted)]',
         'focus:outline focus:outline-2 focus:outline-offset-0 focus:outline-brand-600',
         className,

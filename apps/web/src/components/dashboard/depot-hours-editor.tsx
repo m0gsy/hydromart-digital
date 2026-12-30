@@ -102,7 +102,7 @@ export function DepotHoursEditor({
               >
                 <span className="w-16 text-sm font-semibold">{t(d.label)}</span>
                 {dh ? (
-                  <div className="order-last flex flex-1 basis-full flex-col gap-1.5 sm:order-none sm:basis-0">
+                  <div className="order-last flex min-w-0 flex-1 basis-full flex-col gap-1.5 sm:order-none sm:basis-0">
                     <div className="flex items-center gap-2">
                       <Input
                         type="time"
