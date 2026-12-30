@@ -229,6 +229,10 @@ export class DailyCloseService {
         'Tunai yang harus disetor belum bisa dihitung karena ada data yang belum terbaca. Coba tutup lagi sebentar lagi.',
       );
     }
+    // Reached only by a request made by hand: the screen cannot send inputs without the cash.
+    if (report.deposit.depositedIdr === null) {
+      throw new BadRequestException('Uang yang disetor belum diisi.');
+    }
     if (report.meter && report.meter.closingM3 === null) {
       throw new BadRequestException('Meter pagi sudah diisi tapi meter malam belum. Isi meter malam dulu.');
     }
@@ -255,7 +259,9 @@ export class DailyCloseService {
       return existing;
     }
     await this.assertMonthOpen(depotId, businessDate);
-    // The figures that were sealed: reopening a day is how a closed book gets changed.
+    // The figures that were sealed: reopening a day is how a closed book gets changed. The two
+    // from the closing report go with them, because the next close replaces that report.
+    const frozen = await this.closes.findClosing(depotId, businessDate);
     parkAuditBefore({
       closedBy: existing.closedBy,
       cashInIdr: existing.cashInIdr,
@@ -263,6 +269,8 @@ export class DailyCloseService {
       konterIdr: existing.konterIdr,
       codDepositedIdr: existing.codDepositedIdr,
       codExpectedIdr: existing.codExpectedIdr,
+      expectedDepositIdr: frozen?.report.deposit.expectedIdr ?? null,
+      depositedCashIdr: frozen?.report.deposit.depositedIdr ?? null,
     });
     return this.closes.reopen(depotId, businessDate, actorId);
   }

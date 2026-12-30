@@ -126,6 +126,10 @@ export class ClosingService {
         [
           ...(claims ?? []).flatMap((c) => [c.courierId, c.reviewedBy]),
           ...(kasbon ?? []).map((k) => k.decidedBy),
+          // A courier who only hands in yesterday's cash today is on no nota, so nothing names
+          // them; and a nota whose courier order-service could not name is asked about again.
+          ...(courierDeposits ?? []).map((d) => d.driverId),
+          ...(sales?.notas ?? []).filter((n) => !n.driverName).map((n) => n.driverId),
         ].filter((id): id is string => typeof id === 'string' && id.length > 0),
       ),
     ]);

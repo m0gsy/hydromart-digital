@@ -134,8 +134,14 @@ export interface ClosingSources {
   gallons: { returned: number; damaged: number; issued: number };
   /** Account id -> name, for whoever could be named. */
   names: Record<string, string>;
-  /** Each item's count on the depot's most recent earlier close that holds one. */
-  openingStock: Partial<Record<StockItem, number>>;
+  /** Each item's count on the depot's most recent earlier close that holds one, and its day. */
+  openingStock: Partial<Record<StockItem, StockCount>>;
+}
+
+/** A stock count and the business day (YYYY-MM-DD) it was made on. */
+export interface StockCount {
+  qty: number;
+  date: string;
 }
 
 /** What the person closing the day types. `null` as a whole = a close that carried no inputs. */
@@ -236,6 +242,7 @@ export type AttentionCode =
   | 'SOURCE_UNREADABLE'
   | 'NOTAS_CANCELLED'
   | 'NOTAS_VOIDED'
+  | 'NOTAS_NOT_FINISHED'
   | 'REFUNDS'
   | 'PENDING_CLAIMS'
   | 'PENDING_KASBON'
@@ -248,6 +255,7 @@ export type AttentionCode =
   | 'METER_OVER_TOLERANCE'
   | 'STOCK_DIFFERENCE'
   | 'STOCK_NOT_COUNTED'
+  | 'STOCK_OPENING_OLD'
   | 'NO_NONCASH_PAYMENTS';
 
 /** One line of "Perlu dilihat". The screen, the PDF and the WhatsApp text word it. */
@@ -261,6 +269,8 @@ export interface AttentionItem {
 export interface StockRow {
   item: StockItem;
   openingQty: number | null;
+  /** The day the opening count was made. Not yesterday = days in between that nobody counted. */
+  openingDate: string | null;
   receivedQty: number | null;
   usedQty: number | null;
   expectedQty: number | null;
@@ -638,15 +648,25 @@ function collectedFrom(depotId: string, money: readonly MoneyRow[]): CollectedRo
   return [...rows.values()];
 }
 
+/** The day before a YYYY-MM-DD day. Calendar arithmetic only: a business day carries no clock. */
+const dayBefore = (date: string): string =>
+  new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
 function stockRows(
+  date: string,
   inputs: ClosingInputs | null,
-  opening: Partial<Record<StockItem, number>>,
+  opening: ClosingSources['openingStock'],
   gallonsSold: number | null,
   gallons: ClosingSources['gallons'],
 ): StockRow[] {
   return STOCK_ITEMS.map((item) => {
     const typed = inputs?.stock.find((s) => s.item === item);
-    const openingQty = opening[item] ?? null;
+    const last = opening[item] ?? null;
+    const openingQty = last?.qty ?? null;
+    // Only yesterday's count carries over. An older one leaves days in between that nobody
+    // counted: what was used and what came in on them is unknown, so nothing can be expected of
+    // tonight's count. It is shown with its day, and tonight's count becomes the new baseline.
+    const carried = last !== null && last.date === dayBefore(date);
     const countedQty = typed?.counted ?? null;
     // Goods in left blank beside a count means none came; with no row at all nobody said.
     const receivedQty = typed ? (typed.received ?? 0) : null;
@@ -655,18 +675,20 @@ function stockRows(
     if (item === 'TISU') {
       // No rule for tisu: what was used is what the counts imply.
       usedQty =
-        openingQty !== null && receivedQty !== null && countedQty !== null
+        carried && openingQty !== null && receivedQty !== null && countedQty !== null
           ? openingQty + receivedQty - countedQty
           : null;
     } else {
       // An empty gallon leaves when one is issued and comes back when a good one is returned;
       // a cap and a seal go on every gallon sold.
       usedQty = item === 'GALON_KOSONG' ? gallons.issued - (gallons.returned - gallons.damaged) : gallonsSold;
-      expectedQty = openingQty !== null && usedQty !== null ? openingQty + (receivedQty ?? 0) - usedQty : null;
+      expectedQty =
+        carried && openingQty !== null && usedQty !== null ? openingQty + (receivedQty ?? 0) - usedQty : null;
     }
     return {
       item,
       openingQty,
+      openingDate: last?.date ?? null,
       receivedQty,
       usedQty,
       expectedQty,
@@ -772,7 +794,7 @@ export function composeClosing(
   const expectedIdr = cashDay.cashToDepositIdr;
   const differenceIdr = depositedIdr !== null && expectedIdr !== null ? depositedIdr - expectedIdr : null;
 
-  const stock = stockRows(inputs, sources.openingStock, gallonsSold, sources.gallons);
+  const stock = stockRows(date, inputs, sources.openingStock, gallonsSold, sources.gallons);
 
   const attention: AttentionItem[] = [];
   const unread = (
@@ -794,6 +816,16 @@ export function composeClosing(
   if (cancelled > 0) attention.push({ code: 'NOTAS_CANCELLED', count: cancelled });
   const voided = notas?.filter((n) => n.status === 'VOIDED').length ?? 0;
   if (voided > 0) attention.push({ code: 'NOTAS_VOIDED', count: voided });
+  // A sale still being prepared or on its way when the sheet is read. It is counted, and so is
+  // its ongkir; whoever closes the day sees that the goods or the money may still be out.
+  const unfinished = live?.filter((n) => n.status !== 'DELIVERED' && n.status !== 'COMPLETED') ?? [];
+  if (unfinished.length > 0) {
+    attention.push({
+      code: 'NOTAS_NOT_FINISHED',
+      count: unfinished.length,
+      amountIdr: sum(unfinished, (n) => n.totalIdr),
+    });
+  }
   if (sources.refunds && sources.refunds.length > 0) {
     attention.push({
       code: 'REFUNDS',
@@ -844,6 +876,10 @@ export function composeClosing(
   }
   const uncounted = stock.filter((row) => row.countedQty === null).map((row) => row.item);
   if (uncounted.length > 0) attention.push({ code: 'STOCK_NOT_COUNTED', detail: uncounted.join(', ') });
+  const oldOpening = stock
+    .filter((row) => row.openingDate !== null && row.openingDate !== dayBefore(date))
+    .map((row) => row.item);
+  if (oldOpening.length > 0) attention.push({ code: 'STOCK_OPENING_OLD', detail: oldOpening.join(', ') });
   // A transfer rung as cash looks exactly like this: sales, and not one payment that is not cash.
   if (live && live.length > 0 && moneyIn && moneyIn.nonCashIdr === 0) {
     attention.push({ code: 'NO_NONCASH_PAYMENTS' });

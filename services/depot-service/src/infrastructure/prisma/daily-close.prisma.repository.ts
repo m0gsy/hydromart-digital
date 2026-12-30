@@ -7,7 +7,7 @@ import {
   DailyCloseRepository,
   FrozenClosing,
 } from '../../application/ports/daily-close.repository';
-import { ClosingReport, STOCK_ITEMS, StockItem } from '../../domain/closing';
+import { ClosingReport, STOCK_ITEMS, StockCount, StockItem } from '../../domain/closing';
 import { PrismaService } from './prisma.service';
 
 /**
@@ -81,25 +81,26 @@ export class DailyClosePrismaRepository implements DailyCloseRepository {
     depotId: string,
     businessDate: string,
     limit: number,
-  ): Promise<Partial<Record<StockItem, number>>> {
+  ): Promise<Partial<Record<StockItem, StockCount>>> {
     // Only the report's `stock` array is read, not the report: a screen that opens asks for this
     // every time. Newest close first, so the first count met for an item is its latest one.
-    const rows = await this.prisma.$queryRaw<{ stock: unknown }[]>(Prisma.sql`
-      SELECT "closingReport"->'stock' AS stock
+    // tz-ok: businessDate is a date column, already the depot's local trading day.
+    const rows = await this.prisma.$queryRaw<{ stock: unknown; day: string }[]>(Prisma.sql`
+      SELECT "closingReport"->'stock' AS stock, to_char("businessDate", 'YYYY-MM-DD') AS day
       FROM "depot_daily_closes"
       WHERE "depotId" = ${depotId}::uuid
         AND "businessDate" < ${businessDate}::date
         AND "closingReport" IS NOT NULL
       ORDER BY "businessDate" DESC
       LIMIT ${limit}`);
-    const counts: Partial<Record<StockItem, number>> = {};
-    for (const { stock } of rows) {
+    const counts: Partial<Record<StockItem, StockCount>> = {};
+    for (const { stock, day } of rows) {
       if (!Array.isArray(stock)) continue;
       for (const entry of stock as { item?: unknown; countedQty?: unknown }[]) {
         const item = STOCK_ITEMS.find((known) => known === entry?.item);
         if (!item || counts[item] !== undefined) continue;
         if (typeof entry.countedQty === 'number' && Number.isFinite(entry.countedQty)) {
-          counts[item] = entry.countedQty;
+          counts[item] = { qty: entry.countedQty, date: day };
         }
       }
     }

@@ -81,7 +81,8 @@ const sources = (over: Partial<ClosingSources> = {}): ClosingSources => ({
   courierDeposits: [],
   gallons: { returned: 9, damaged: 0, issued: 9 },
   names: { 'kurir-1': 'Kurir Satu', 'mgr-1': 'Manajer Satu' },
-  openingStock: { TUTUP: 500 },
+  // counted last night: the sheets below are for 27 Dec
+  openingStock: { TUTUP: { qty: 500, date: '2026-12-26' } },
   ...over,
 });
 
@@ -255,6 +256,26 @@ describe('closingPdf', () => {
     expect(calm[calm.indexOf('12. Perlu dilihat') + 1]).toBe('Tidak ada.');
   });
 
+  // A bon typed on two lines must stay on its row: a second line would print over the row below.
+  it('keeps a description typed on two lines on one row', async () => {
+    const typedOnTwoLines = { id: 'c-2', category: 'OTHER', amountIdr: 5000, description: 'Plastik\n  kresek  besar', reviewedAt: '2026-12-27T05:10:00.000Z', courierId: 'kurir-1', reviewedBy: 'mgr-1' };
+    const cells = cellsOf(await render({ claims: [typedOnTwoLines] }));
+    expect(cells).toContain('Plastik kresek besar');
+    expect(cells.some((c) => /[\r\n]/.test(c))).toBe(false);
+  });
+
+  it('shows the day of an opening count older than last night, and expects nothing against it', async () => {
+    const cells = cellsOf(await render({ openingStock: { TUTUP: { qty: 500, date: '2026-12-24' } } }));
+    const at = cells.indexOf('Tutup (awal 24/12)');
+    expect(at).toBeGreaterThan(-1);
+    // Awal, Masuk, Pakai, then no Seharusnya, the count, and no Selisih
+    expect(cells.slice(at + 1, at + 7)).toEqual(['500', '0', '9', DASH, '490', DASH]);
+    expect(cells).toContain('- Stok awal bukan hitungan kemarin (Tutup): selisih tidak dihitung, hitungan malam ini jadi patokan baru');
+    expect(cells).not.toContain('- Stok Tutup selisih -1');
+    // counted last night, the row carries no date
+    expect(cellsOf(await render())).not.toEqual(expect.arrayContaining([expect.stringContaining('(awal')]));
+  });
+
   it('says so on a quiet day instead of drawing empty tables', async () => {
     const quiet = sources({ money: [], claims: [], agenIds: [], gallons: { returned: 0, damaged: 0, issued: 0 } });
     quiet.sales = { notas: [], meter: { ...quiet.sales!.meter, reading: null, meterLiters: null, varianceGallons: null, varianceIdr: null, gallonsSold: 0, tank: { levelPct: null } } };
@@ -286,6 +307,7 @@ describe('attentionText', () => {
     [{ code: 'SOURCE_UNREADABLE', detail: 'sales, agen, lainnya' }, 'Data belum terbaca: penjualan, daftar agen, lainnya'],
     [{ code: 'NOTAS_CANCELLED', count: 2 }, '2 nota batal'],
     [{ code: 'NOTAS_VOIDED', count: 1 }, '1 nota di-void kasir'],
+    [{ code: 'NOTAS_NOT_FINISHED', count: 2, amountIdr: 26000 }, '2 nota belum selesai (masih diproses atau diantar), Rp26.000'],
     [{ code: 'REFUNDS', count: 1, amountIdr: 9000 }, '1 pembayaran dikembalikan, Rp9.000'],
     [{ code: 'PENDING_CLAIMS', count: 2, amountIdr: 24000 }, '2 bon belum disetujui, Rp24.000'],
     [{ code: 'PENDING_CLAIMS', count: 200, amountIdr: 1, detail: 'more' }, 'Lebih dari 200 bon belum disetujui, Rp1'],
@@ -301,10 +323,12 @@ describe('attentionText', () => {
     [{ code: 'METER_OVER_TOLERANCE' }, 'Selisih meter melewati batas depot'],
     [{ code: 'STOCK_DIFFERENCE', detail: 'GALON_KOSONG', count: -1 }, 'Stok Galon kosong selisih -1'],
     [{ code: 'STOCK_NOT_COUNTED', detail: 'TUTUP, SEGEL, TISU' }, 'Stok tidak dihitung: Tutup, Segel, Tisu'],
+    [{ code: 'STOCK_OPENING_OLD', detail: 'GALON_KOSONG, TISU' }, 'Stok awal bukan hitungan kemarin (Galon kosong, Tisu): selisih tidak dihitung, hitungan malam ini jadi patokan baru'],
     [{ code: 'NO_NONCASH_PAYMENTS' }, 'Tidak ada pembayaran transfer atau QRIS tercatat hari ini'],
     // An item that lost its detail still makes a sentence, never "undefined".
     [{ code: 'SOURCE_UNREADABLE' }, 'Data belum terbaca: '],
     [{ code: 'STOCK_NOT_COUNTED' }, 'Stok tidak dihitung: '],
+    [{ code: 'STOCK_OPENING_OLD' }, 'Stok awal bukan hitungan kemarin (): selisih tidak dihitung, hitungan malam ini jadi patokan baru'],
     [{ code: 'NOTAS_CANCELLED' }, '0 nota batal'],
     [{ code: 'REFUNDS' }, '0 pembayaran dikembalikan, Rp0'],
   ])('%j', (item, text) => {

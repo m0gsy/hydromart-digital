@@ -252,6 +252,10 @@ describe('CloseDayDto: the closing inputs', () => {
     ['a count with a fraction', { ...ok, stock: [{ item: 'TUTUP', received: 1.5 }] }],
     ['more rows than there are items', { ...ok, stock: ['GALON_KOSONG', 'TUTUP', 'SEGEL', 'TISU', 'TISU'].map((item) => ({ item })) }],
     ['a field the form does not have', { ...ok, expectedDepositIdr: 1 }],
+    // A list passes a nested check with nothing in it: it would be inputs with no cash figure.
+    ['a list where the inputs go', []],
+    ['a list of inputs', [ok]],
+    ['text where the inputs go', 'tutup'],
   ])('refuses %s', async (_why, closing) => {
     expect(await errorsOf({ ...day, closing })).toBeGreaterThan(0);
   });

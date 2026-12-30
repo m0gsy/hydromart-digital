@@ -8,6 +8,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -84,6 +85,8 @@ export class CloseDayDto {
 
   /** Absent from an app build that predates the closing report: such a close is accepted as it was. */
   @IsOptional()
+  // An object and nothing else: a list would pass the nested check with no cash figure in it.
+  @IsObject()
   @ValidateNested()
   @Type(() => CloseInputsDto)
   closing?: CloseInputsDto;

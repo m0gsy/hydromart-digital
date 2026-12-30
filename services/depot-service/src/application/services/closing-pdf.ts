@@ -79,6 +79,8 @@ export function attentionText(item: AttentionItem): string {
       return `${n} nota batal`;
     case 'NOTAS_VOIDED':
       return `${n} nota di-void kasir`;
+    case 'NOTAS_NOT_FINISHED':
+      return `${n} nota belum selesai (masih diproses atau diantar), ${amount}`;
     case 'REFUNDS':
       return `${n} pembayaran dikembalikan, ${amount}`;
     case 'PENDING_CLAIMS':
@@ -108,6 +110,11 @@ export function attentionText(item: AttentionItem): string {
         .split(', ')
         .map((s) => STOCK_LABEL[s as StockItem])
         .join(', ')}`;
+    case 'STOCK_OPENING_OLD':
+      return `Stok awal bukan hitungan kemarin (${(item.detail ?? '')
+        .split(', ')
+        .map((s) => STOCK_LABEL[s as StockItem])
+        .join(', ')}): selisih tidak dihitung, hitungan malam ini jadi patokan baru`;
     case 'NO_NONCASH_PAYMENTS':
       return 'Tidak ada pembayaran transfer atau QRIS tercatat hari ini';
   }
@@ -158,7 +165,9 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
    * its `width` onto a second line even with `lineBreak: false`, and in a table that second line
    * lands on top of the next row.
    */
-  const fit = (s: string, w: number): string => {
+  const fit = (raw: string, w: number): string => {
+    // One line per row: a description typed on two lines would print its second on the row below.
+    const s = raw.replace(/\s+/g, ' ').trim();
     if (doc.widthOfString(s) <= w) return s;
     let cut = s;
     while (cut.length > 1 && doc.widthOfString(`${cut}…`) > w) cut = cut.slice(0, -1);
@@ -458,11 +467,17 @@ export function closingPdf(input: ClosingPdfInput, opts: { compress?: boolean } 
   ]);
 
   heading('11. Stok');
+  // An opening count older than yesterday is shown with its day: nothing is expected against it.
+  const oldOpening = new Set(
+    report.attention.find((a) => a.code === 'STOCK_OPENING_OLD')?.detail?.split(', ') ?? [],
+  );
   table(
     columns([145, 60, 60, 60, 75, 60, 55]),
     ['Barang', 'Awal', 'Masuk', 'Pakai', 'Seharusnya', 'Dihitung', 'Selisih'],
     report.stock.map((s) => [
-      STOCK_LABEL[s.item],
+      oldOpening.has(s.item) && s.openingDate
+        ? `${STOCK_LABEL[s.item]} (awal ${s.openingDate.slice(8, 10)}/${s.openingDate.slice(5, 7)})`
+        : STOCK_LABEL[s.item],
       count(s.openingQty),
       count(s.receivedQty),
       count(s.usedQty),

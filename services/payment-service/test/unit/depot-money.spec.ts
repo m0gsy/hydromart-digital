@@ -284,6 +284,86 @@ describe('PaymentService.moneyRowsForDepot', () => {
   });
 });
 
+/*
+ * The closing report's refunds. `refundedByOrder` reads counter payments only; a delivery or app
+ * payment names no depot, so its refund would never reach a depot's report through it.
+ */
+describe('PaymentService.refundRowsForDepot', () => {
+  let repo: InMemoryPaymentRepository;
+  let orders: FakeOrderCoordination;
+  let service: PaymentService;
+
+  beforeEach(() => {
+    repo = new InMemoryPaymentRepository();
+    orders = new FakeOrderCoordination();
+    service = new PaymentService(repo, new FakeGateway(), orders, buildTestConfig());
+  });
+
+  const refunded = (o: Record<string, unknown>) => {
+    const row = {
+      id: randomUUID(),
+      orderId: randomUUID(),
+      customerId: randomUUID(),
+      method: PaymentMethod.QRIS,
+      status: PaymentStatus.REFUNDED,
+      amount: 100_000,
+      refundedAmount: null,
+      depotId: null,
+      paidAt: new Date('2026-11-09T03:00:00.000Z'),
+      createdAt: new Date('2026-11-09T03:00:00.000Z'),
+      refundedAt: new Date('2026-11-10T03:00:00.000Z'),
+      ...o,
+    } as never as (typeof repo.rows)[number];
+    repo.rows.push(row);
+    return row;
+  };
+
+  it("lists a delivery order's refund under the order's depot, beside the counter's", async () => {
+    const delivery = refunded({ amount: 24_000, refundedAmount: 8_000 });
+    orders.orderDepots.set(delivery.orderId, D1);
+    const counter = refunded({ depotId: D1, method: PaymentMethod.CASH, amount: 16_000 });
+    // another depot's (counter and delivery), one refunded after the window, and a payment not refunded stay out
+    refunded({ depotId: D2 });
+    const elsewhere = refunded({});
+    orders.orderDepots.set(elsewhere.orderId, D2);
+    refunded({ depotId: D1, refundedAt: to });
+    refunded({ depotId: D1, status: PaymentStatus.PAID, refundedAt: null });
+
+    const { rows } = await service.refundRowsForDepot(D1, from, to);
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { orderId: delivery.orderId, channel: 'delivery', method: 'QRIS', amountIdr: 8_000, count: 1 },
+        // no stated part = the whole payment went back
+        { orderId: counter.orderId, channel: 'counter', method: 'CASH', amountIdr: 16_000, count: 1 },
+      ]),
+    );
+    // the same money `depot-money?kind=refunded` sums
+    const total = (await service.moneyByDepot('refunded', [D1], from, to)).rows.reduce((s, r) => s + r.amountIdr, 0);
+    expect(rows.reduce((s, r) => s + r.amountIdr, 0)).toBe(total);
+  });
+
+  it('is refused, never cut short, when a delivery refund cannot be placed', async () => {
+    const delivery = refunded({});
+    orders.orderDepots.set(delivery.orderId, D1);
+    orders.strictFails = true;
+    await expect(service.refundRowsForDepot(D1, from, to)).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('answers no rows for a depot with no refund', async () => {
+    expect(await service.refundRowsForDepot(D1, from, to)).toEqual({ rows: [] });
+  });
+
+  it('the route asks for that depot and window, and answers the rows as they are', async () => {
+    const payments = { refundRowsForDepot: jest.fn().mockResolvedValue({ rows: [] }) };
+    const query = { depotId: D1, from: '2026-12-26T17:00:00.000Z', to: '2026-12-27T17:00:00.000Z' };
+    await expect(
+      PaymentController.prototype.depotRefundRows.call({ payments } as never, query as DepotMoneyRowsQueryDto),
+    ).resolves.toEqual({ rows: [] });
+    expect(payments.refundRowsForDepot).toHaveBeenCalledWith(D1, new Date(query.from), new Date(query.to));
+  });
+});
+
 describe('DepotMoneyRowsQueryDto', () => {
   const check = async (o: object) => validate(plainToInstance(DepotMoneyRowsQueryDto, { depotId: D1, ...o }));
 

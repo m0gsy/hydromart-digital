@@ -501,6 +501,21 @@ export class PaymentController {
     return this.payments.moneyRowsForDepot(query.depotId, new Date(query.from), new Date(query.to));
   }
 
+  /**
+   * The closing report's "Perlu dilihat": what `depot-money?kind=refunded` sums for one depot, one
+   * row per order and method, for depot-service. A delivery order's refund is in it, placed by
+   * the order's depot. It carries order ids and amounts, no person.
+   */
+  @ApiOkResponse({ description: '`{ rows: [{ orderId, channel, method, amountIdr, count }] }`' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/depot-refund-rows')
+  @ApiOperation({ summary: "One depot's refunded money in a window, by order and method (internal service auth)" })
+  depotRefundRows(@Query() query: DepotMoneyRowsQueryDto) {
+    return this.payments.refundRowsForDepot(query.depotId, new Date(query.from), new Date(query.to));
+  }
+
   @ApiOkResponse({ type: RefundCountsResponseDto })
   @Public()
   @UseGuards(InternalAuthGuard)

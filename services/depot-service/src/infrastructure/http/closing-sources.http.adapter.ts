@@ -159,9 +159,9 @@ function moneyRow(r: Row): MoneyRow | null {
     : null;
 }
 
-function refund(r: Row): { depotId: string; orderId: string; refundedIdr: number } | null {
-  const { depotId, orderId, refundedIdr } = r;
-  return text(depotId) && text(orderId) && amount(refundedIdr) ? { depotId, orderId, refundedIdr } : null;
+function refundRow(r: Row): { orderId: string; refundedIdr: number } | null {
+  const { orderId, amountIdr } = r;
+  return text(orderId) && amount(amountIdr) ? { orderId, refundedIdr: amountIdr } : null;
 }
 
 function claim(r: Row): PendingClaim | null {
@@ -250,12 +250,18 @@ export class ClosingSourcesHttpAdapter implements ClosingSourcesPort {
   refunds(depotId: string, from: Date, to: Date): Promise<{ orderId: string; refundedIdr: number }[] | null> {
     return this.read(
       this.config.paymentServiceUrl,
-      'payments/internal/depot-refunds-by-order',
-      { query: { depotIds: depotId, from: from.toISOString(), to: to.toISOString() } },
-      (body) =>
-        list(body, refund)
-          ?.filter((r) => r.depotId === depotId)
-          .map(({ orderId, refundedIdr }) => ({ orderId, refundedIdr })) ?? null,
+      // Not `depot-refunds-by-order`: that one reads counter payments only, and a delivery
+      // order's refund (a payment that names no depot) would never be listed.
+      'payments/internal/depot-refund-rows',
+      { query: { depotId, from: from.toISOString(), to: to.toISOString() } },
+      (body) => {
+        const rows = list(record(body)?.rows, refundRow);
+        if (!rows) return null;
+        // One line per order: a refund of a nota paid by two methods is still one nota's refund.
+        const byOrder = new Map<string, number>();
+        for (const r of rows) byOrder.set(r.orderId, (byOrder.get(r.orderId) ?? 0) + r.refundedIdr);
+        return [...byOrder].map(([orderId, refundedIdr]) => ({ orderId, refundedIdr }));
+      },
     );
   }
 

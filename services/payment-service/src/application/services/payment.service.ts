@@ -850,7 +850,37 @@ export class PaymentService {
     };
   }
 
-  /** The window's money rows, each placed in the depot it belongs to. Both readers above use it. */
+  /**
+   * The closing report's refunds: the rows `moneyByDepot('refunded')` sums, for one depot, one
+   * per order and method. A delivery or app payment names no depot and is placed by its order's,
+   * which `refundedByOrder` (counter payments only) cannot do.
+   */
+  async refundRowsForDepot(
+    depotId: string,
+    from: Date,
+    to: Date,
+  ): Promise<{
+    rows: {
+      orderId: string;
+      channel: 'counter' | 'delivery';
+      method: PaymentMethod;
+      amountIdr: number;
+      count: number;
+    }[];
+  }> {
+    const { placed } = await this.placedMoney('refunded', [depotId], from, to);
+    return {
+      rows: placed.map((r) => ({
+        orderId: r.orderId,
+        channel: r.channel,
+        method: r.method,
+        amountIdr: r.amountIdr,
+        count: r.count,
+      })),
+    };
+  }
+
+  /** The window's money rows, each placed in the depot it belongs to. The readers above use it. */
   private async placedMoney(
     kind: MoneyKind,
     depotIds: readonly string[],

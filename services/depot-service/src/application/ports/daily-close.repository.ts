@@ -1,4 +1,4 @@
-import { ClosingReport, StockItem } from '../../domain/closing';
+import { ClosingReport, StockCount, StockItem } from '../../domain/closing';
 
 export const DAILY_CLOSE_REPOSITORY = Symbol('DailyCloseRepository');
 
@@ -58,14 +58,14 @@ export interface DailyCloseRepository {
    */
   findClosing(depotId: string, businessDate: string): Promise<FrozenClosing | null>;
   /**
-   * Each stock item's count on the depot's most recent EARLIER close that holds one, looking
-   * back at most `limit` closes: the next night's opening stock.
+   * Each stock item's count on the depot's most recent EARLIER close that holds one, with the
+   * day of that close, looking back at most `limit` closes: the next night's opening stock.
    */
   stockCountsBefore(
     depotId: string,
     businessDate: string,
     limit: number,
-  ): Promise<Partial<Record<StockItem, number>>>;
+  ): Promise<Partial<Record<StockItem, StockCount>>>;
   /**
    * Record the close. Upserts on (depot, day): closing a day that HQ reopened replaces the
    * snapshot and clears the reopen marks, rather than leaving two rows disagreeing about

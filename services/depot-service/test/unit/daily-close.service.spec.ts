@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import type { AuthenticatedUser } from '@hydromart/platform';
+import { AuditBeforeStore, auditBeforeStorage } from '@hydromart/platform/dist/nest/audit-before';
 
 import { CashbookEntry, CashDirection } from '../../src/domain/cashbook';
 import { ClosingInputs, ClosingReport } from '../../src/domain/closing';
@@ -595,5 +596,43 @@ describe('DailyCloseService.close and the closing report', () => {
     await service.close(user, depotId, DAY, null, typed(431_000));
     expect(closes.rows).toHaveLength(1);
     expect(closes.frozen.get(key(depotId))).toMatchObject({ depositedCashIdr: 431_000 });
+  });
+
+  // The next close replaces the frozen sheet, so the two cash figures it signed off go into the
+  // audit trail at the moment the day is reopened: afterwards they are nowhere else.
+  it('hands the audit trail the cash figures of the sheet a reopen is about to let go', async () => {
+    const { service, depots } = make();
+    const depotId = await seedDepot(depots);
+    await service.close(kepalaDepot(depotId), depotId, DAY, 'Kurang karena kasbon', typed(322_000));
+
+    const store: AuditBeforeStore = {};
+    await auditBeforeStorage.run(store, () => service.reopen(depotId, DAY, 'hq-1'));
+    expect(store.before).toMatchObject({
+      closedBy: 'kd-1',
+      expectedDepositIdr: 431_000,
+      depositedCashIdr: 322_000,
+    });
+  });
+
+  it('reopens a day closed before the report existed, with no sheet figures to hand over', async () => {
+    const { service, depots, closes } = make();
+    const depotId = await seedDepot(depots);
+    await service.close(kepalaDepot(depotId), depotId, DAY, null);
+    closes.frozen.clear();
+
+    const store: AuditBeforeStore = {};
+    await auditBeforeStorage.run(store, () => service.reopen(depotId, DAY, 'hq-1'));
+    expect(store.before).toMatchObject({ expectedDepositIdr: null, depositedCashIdr: null });
+  });
+
+  // Not reachable from the screen, which cannot send inputs without the cash; a request made by
+  // hand must not close a day as "with inputs" and no cash figure.
+  it('refuses inputs that carry no cash figure', async () => {
+    const { service, depots, closes } = make();
+    const depotId = await seedDepot(depots);
+    await expect(
+      service.close(kepalaDepot(depotId), depotId, DAY, 'catatan alasan', [] as never),
+    ).rejects.toThrow('Uang yang disetor belum diisi');
+    expect(closes.rows).toHaveLength(0);
   });
 });

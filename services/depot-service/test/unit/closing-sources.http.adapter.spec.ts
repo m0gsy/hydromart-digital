@@ -9,7 +9,6 @@ import { ClosingSourcesHttpAdapter } from '../../src/infrastructure/http/closing
  */
 
 const DEPOT = '11111111-1111-4111-8111-111111111111';
-const OTHER = '22222222-2222-4222-8222-222222222222';
 const DATE = '2026-12-30';
 const FROM = new Date('2026-12-29T17:00:00.000Z');
 const TO = new Date('2026-12-30T17:00:00.000Z');
@@ -99,7 +98,7 @@ const MONEY = {
   count: 1,
   paidAt: AT,
 };
-const REFUND = { depotId: DEPOT, orderId: 'n1', refundedIdr: 6_000 };
+const REFUND = { orderId: 'n1', channel: 'delivery', method: 'QRIS', amountIdr: 6_000, count: 1 };
 const CLAIM = {
   id: 'c-1',
   category: 'FUEL',
@@ -210,14 +209,25 @@ describe('ClosingSourcesHttpAdapter', () => {
     expect(init).toMatchObject(GET);
   });
 
-  it("refunds: reads the bare array and drops another depot's rows", async () => {
-    answer([REFUND, { depotId: OTHER, orderId: 'n9', refundedIdr: 1 }]);
+  // The rows route places a delivery order's refund by the order's depot. The older
+  // depot-refunds-by-order reads counter payments only and would leave it out.
+  it('refunds: reads { rows } and gives one figure per order, however many methods it was paid by', async () => {
+    answer({
+      rows: [
+        REFUND,
+        { ...REFUND, channel: 'counter', method: 'CASH', amountIdr: 2_000 },
+        { ...REFUND, orderId: 'n2', amountIdr: 500 },
+      ],
+    });
 
-    await expect(refunds(adapter())).resolves.toStrictEqual([{ orderId: 'n1', refundedIdr: 6_000 }]);
+    await expect(refunds(adapter())).resolves.toStrictEqual([
+      { orderId: 'n1', refundedIdr: 8_000 },
+      { orderId: 'n2', refundedIdr: 500 },
+    ]);
 
     const { at, query, init } = called();
-    expect(at).toBe('http://payment:3005/api/v1/payments/internal/depot-refunds-by-order');
-    expect(query).toEqual({ depotIds: DEPOT, ...WINDOW });
+    expect(at).toBe('http://payment:3005/api/v1/payments/internal/depot-refund-rows');
+    expect(query).toEqual({ depotId: DEPOT, ...WINDOW });
     expect(init).toMatchObject(GET);
   });
 
@@ -329,8 +339,9 @@ describe('ClosingSourcesHttpAdapter', () => {
       ['money: negative amount', money, { rows: [{ ...MONEY, amountIdr: -1 }] }],
       ['money: bad paidAt', money, { rows: [{ ...MONEY, paidAt: 'kemarin' }] }],
       ['money: rows not a list', money, { rows: 'none' }],
-      ['refunds: not an array', refunds, { rows: [REFUND] }],
-      ['refunds: a row without orderId', refunds, [{ ...REFUND, orderId: undefined }]],
+      ['refunds: a bare array', refunds, [REFUND]],
+      ['refunds: a row without orderId', refunds, { rows: [{ ...REFUND, orderId: undefined }] }],
+      ['refunds: a negative amount', refunds, { rows: [{ ...REFUND, amountIdr: -1 }] }],
       ['pendingClaims: items missing', pendingClaims, { truncated: false }],
       ['pendingClaims: truncated missing', pendingClaims, { items: [CLAIM] }],
       ['pendingClaims: bad amount', pendingClaims, { items: [{ ...CLAIM, amountIdr: '1' }], truncated: false }],

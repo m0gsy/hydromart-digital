@@ -157,17 +157,19 @@ describe('DailyClosePrismaRepository: the frozen closing report', () => {
     it('takes each item from the latest earlier close that counted it', async () => {
       $queryRaw.mockResolvedValue([
         // newest first: last night nobody counted tutup or tisu
-        { stock: [{ item: 'GALON_KOSONG', countedQty: 17 }, { item: 'TUTUP', countedQty: null }] },
-        { stock: [{ item: 'GALON_KOSONG', countedQty: 23 }, { item: 'TUTUP', countedQty: 500 }, { item: 'SEGEL', countedQty: 0 }] },
+        { day: '2026-12-28', stock: [{ item: 'GALON_KOSONG', countedQty: 17 }, { item: 'TUTUP', countedQty: null }] },
+        { day: '2026-12-26', stock: [{ item: 'GALON_KOSONG', countedQty: 23 }, { item: 'TUTUP', countedQty: 500 }, { item: 'SEGEL', countedQty: 0 }] },
       ]);
+      // each count with the day it was made: only last night's is carried into tonight's sheet
       await expect(repo.stockCountsBefore('d1', '2026-12-29', 31)).resolves.toEqual({
-        GALON_KOSONG: 17,
-        TUTUP: 500,
-        SEGEL: 0,
+        GALON_KOSONG: { qty: 17, date: '2026-12-28' },
+        TUTUP: { qty: 500, date: '2026-12-26' },
+        SEGEL: { qty: 0, date: '2026-12-26' },
       });
       const sql = $queryRaw.mock.calls[0][0] as { sql: string; values: unknown[] };
       // only the stock array leaves the database, only earlier days, newest first, bounded
       expect(sql.sql).toContain(`"closingReport"->'stock'`);
+      expect(sql.sql).toContain(`to_char("businessDate", 'YYYY-MM-DD') AS day`);
       expect(sql.sql).toContain('"businessDate" <');
       expect(sql.sql).toContain('"closingReport" IS NOT NULL');
       expect(sql.sql).toContain('ORDER BY "businessDate" DESC');
@@ -178,9 +180,9 @@ describe('DailyClosePrismaRepository: the frozen closing report', () => {
       $queryRaw.mockResolvedValue([]);
       await expect(repo.stockCountsBefore('d1', '2026-12-27', 31)).resolves.toEqual({});
       $queryRaw.mockResolvedValue([
-        { stock: null },
-        { stock: 'rusak' },
-        { stock: [null, { item: 'BARANG_LAIN', countedQty: 9 }, { item: 'TISU', countedQty: '8' }, { item: 'SEGEL', countedQty: Number.NaN }] },
+        { day: '2026-12-26', stock: null },
+        { day: '2026-12-25', stock: 'rusak' },
+        { day: '2026-12-24', stock: [null, { item: 'BARANG_LAIN', countedQty: 9 }, { item: 'TISU', countedQty: '8' }, { item: 'SEGEL', countedQty: Number.NaN }] },
       ]);
       await expect(repo.stockCountsBefore('d1', '2026-12-27', 31)).resolves.toEqual({});
     });

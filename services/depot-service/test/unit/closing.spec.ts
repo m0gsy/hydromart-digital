@@ -319,10 +319,10 @@ describe('composeClosing: 27 Dec as the depot typed it', () => {
   it('starts stock from the first night: the count is the baseline, nothing to compare yet', () => {
     expect(report.gallons).toEqual({ returned: 70, damaged: 0, issued: 70 });
     expect(report.stock).toEqual([
-      { item: 'GALON_KOSONG', openingQty: null, receivedQty: 0, usedQty: 0, expectedQty: null, countedQty: 23, differenceQty: null },
-      { item: 'TUTUP', openingQty: null, receivedQty: null, usedQty: 70, expectedQty: null, countedQty: null, differenceQty: null },
-      { item: 'SEGEL', openingQty: null, receivedQty: null, usedQty: 70, expectedQty: null, countedQty: null, differenceQty: null },
-      { item: 'TISU', openingQty: null, receivedQty: null, usedQty: null, expectedQty: null, countedQty: null, differenceQty: null },
+      { item: 'GALON_KOSONG', openingQty: null, openingDate: null, receivedQty: 0, usedQty: 0, expectedQty: null, countedQty: 23, differenceQty: null },
+      { item: 'TUTUP', openingQty: null, openingDate: null, receivedQty: null, usedQty: 70, expectedQty: null, countedQty: null, differenceQty: null },
+      { item: 'SEGEL', openingQty: null, openingDate: null, receivedQty: null, usedQty: 70, expectedQty: null, countedQty: null, differenceQty: null },
+      { item: 'TISU', openingQty: null, openingDate: null, receivedQty: null, usedQty: null, expectedQty: null, countedQty: null, differenceQty: null },
     ]);
   });
 
@@ -480,6 +480,20 @@ describe('composeClosing: cash to hand in', () => {
     expect(report.attention).toContainEqual({ code: 'FEE_WITHOUT_COURIER', count: 1, amountIdr: 3000 });
   });
 
+  // The sale and its ongkir are counted the moment the nota exists. Whoever reads the sheet while
+  // one is still being prepared or on its way is told so; a finished day says nothing.
+  it('names the sales still being prepared or on their way, and none once they are done', () => {
+    const onTheWay = nota({ id: 'w1', status: 'ON_DELIVERY', isWalkIn: false, isPickup: false, driverId: KURIR, driverName: 'Kurir Satu', deliveryFeeIdr: 2000, subtotalIdr: 16000, totalIdr: 18000 });
+    const waiting = nota({ id: 'w2', status: 'CONFIRMED', isWalkIn: false, isPickup: true, totalIdr: 8000 });
+    const done = nota({ id: 'w3', status: 'DELIVERED', totalIdr: 8000 });
+    const cancelled = nota({ id: 'w4', status: 'CANCELLED', countsAsSale: false, totalIdr: 8000 });
+    const report = compose({ sales: { notas: [onTheWay, waiting, done, cancelled], meter: meter() }, agenIds: [], money: [] });
+    expect(report.attention).toContainEqual({ code: 'NOTAS_NOT_FINISHED', count: 2, amountIdr: 26000 });
+    // counted all the same: the ongkir of the one on its way is in tonight's cash out
+    expect(report.moneyOut?.ongkirIdr).toBe(2000);
+    expect(compose().attention.map((a) => a.code)).not.toContain('NOTAS_NOT_FINISHED');
+  });
+
   it('pays the ongkir in cash whatever way the nota was paid, and lists each non-cash payment', () => {
     const n = nota({ id: 't1', isPickup: false, driverId: KURIR, driverName: 'Kurir Satu', deliveryFeeIdr: 2000, totalIdr: 18000, subtotalIdr: 16000, items: [{ productName: GALON, unitPriceIdr: 8000, quantity: 2, lineTotalIdr: 16000, isGallon: true }] });
     const report = compose({
@@ -625,10 +639,18 @@ describe('composeClosing: more than one cashier, courier and non-cash payment', 
 describe('composeClosing: stock', () => {
   const stockOf = (over: Partial<ClosingSources>, stock: ClosingInputs['stock']) =>
     compose(over, { stock }).stock;
+  // DAY is 27 Dec: a count made on the 26th is last night's.
+  const counted = (date: string) => ({
+    GALON_KOSONG: { qty: 23, date },
+    TUTUP: { qty: 500, date },
+    SEGEL: { qty: 400, date },
+    TISU: { qty: 10, date },
+  });
+  const YESTERDAY = counted('2026-12-26');
 
   it('from the second night: opening + in - used = should be left, against the count', () => {
     const stock = stockOf(
-      { openingStock: { GALON_KOSONG: 23, TUTUP: 500, SEGEL: 400, TISU: 10 }, gallons: { returned: 66, damaged: 1, issued: 70 } },
+      { openingStock: YESTERDAY, gallons: { returned: 66, damaged: 1, issued: 70 } },
       [
         { item: 'GALON_KOSONG', counted: 17, received: 0 },
         { item: 'TUTUP', counted: 925, received: 500 },
@@ -638,17 +660,17 @@ describe('composeClosing: stock', () => {
     );
     expect(stock).toEqual([
       // 70 went out, 65 came back good: 5 fewer empties than this morning.
-      { item: 'GALON_KOSONG', openingQty: 23, receivedQty: 0, usedQty: 5, expectedQty: 18, countedQty: 17, differenceQty: -1 },
-      { item: 'TUTUP', openingQty: 500, receivedQty: 500, usedQty: 70, expectedQty: 930, countedQty: 925, differenceQty: -5 },
+      { item: 'GALON_KOSONG', openingQty: 23, openingDate: '2026-12-26', receivedQty: 0, usedQty: 5, expectedQty: 18, countedQty: 17, differenceQty: -1 },
+      { item: 'TUTUP', openingQty: 500, openingDate: '2026-12-26', receivedQty: 500, usedQty: 70, expectedQty: 930, countedQty: 925, differenceQty: -5 },
       // Nothing typed for goods in reads as none received.
-      { item: 'SEGEL', openingQty: 400, receivedQty: 0, usedQty: 70, expectedQty: 330, countedQty: 330, differenceQty: 0 },
+      { item: 'SEGEL', openingQty: 400, openingDate: '2026-12-26', receivedQty: 0, usedQty: 70, expectedQty: 330, countedQty: 330, differenceQty: 0 },
       // Tisu has no rule: what was used is what the counts imply.
-      { item: 'TISU', openingQty: 10, receivedQty: 2, usedQty: 4, expectedQty: null, countedQty: 8, differenceQty: null },
+      { item: 'TISU', openingQty: 10, openingDate: '2026-12-26', receivedQty: 2, usedQty: 4, expectedQty: null, countedQty: 8, differenceQty: null },
     ]);
   });
 
   it('flags a difference and an item nobody counted, and says nothing when all agree', () => {
-    const opening = { GALON_KOSONG: 23, TUTUP: 500, SEGEL: 400, TISU: 10 };
+    const opening = YESTERDAY;
     const off = compose({ openingStock: opening }, { stock: [{ item: 'TUTUP', counted: 425, received: 0 }] });
     expect(off.attention).toContainEqual({ code: 'STOCK_DIFFERENCE', detail: 'TUTUP', count: -5 });
     expect(off.attention).toContainEqual({ code: 'STOCK_NOT_COUNTED', detail: 'GALON_KOSONG, SEGEL, TISU' });
@@ -663,7 +685,43 @@ describe('composeClosing: stock', () => {
         ],
       },
     );
-    expect(exact.attention.map((a) => a.code)).toEqual(expect.not.arrayContaining(['STOCK_DIFFERENCE', 'STOCK_NOT_COUNTED']));
+    expect(exact.attention.map((a) => a.code)).toEqual(
+      expect.not.arrayContaining(['STOCK_DIFFERENCE', 'STOCK_NOT_COUNTED', 'STOCK_OPENING_OLD']),
+    );
+  });
+
+  // A day in between that nobody counted: what was used and what came in on it is unknown, so
+  // 500 - 70 would be a figure about two days' use measured against one day's sales.
+  it('expects nothing against a count older than last night, shows its day, and starts again from tonight', () => {
+    const report = compose(
+      { openingStock: { ...counted('2026-12-25'), SEGEL: { qty: 400, date: '2026-12-26' } } },
+      {
+        stock: [
+          { item: 'GALON_KOSONG', counted: 20, received: 0 },
+          { item: 'TUTUP', counted: 380, received: 0 },
+          { item: 'SEGEL', counted: 330, received: 0 },
+          { item: 'TISU', counted: 8, received: 2 },
+        ],
+      },
+    );
+    expect(report.stock).toEqual([
+      { item: 'GALON_KOSONG', openingQty: 23, openingDate: '2026-12-25', receivedQty: 0, usedQty: 0, expectedQty: null, countedQty: 20, differenceQty: null },
+      { item: 'TUTUP', openingQty: 500, openingDate: '2026-12-25', receivedQty: 0, usedQty: 70, expectedQty: null, countedQty: 380, differenceQty: null },
+      // Counted last night: this one still adds up.
+      { item: 'SEGEL', openingQty: 400, openingDate: '2026-12-26', receivedQty: 0, usedQty: 70, expectedQty: 330, countedQty: 330, differenceQty: 0 },
+      // Tisu's use is implied by two counts, so it too needs them a night apart.
+      { item: 'TISU', openingQty: 10, openingDate: '2026-12-25', receivedQty: 2, usedQty: null, expectedQty: null, countedQty: 8, differenceQty: null },
+    ]);
+    expect(report.attention).toContainEqual({ code: 'STOCK_OPENING_OLD', detail: 'GALON_KOSONG, TUTUP, TISU' });
+    expect(report.attention.map((a) => a.code)).not.toContain('STOCK_DIFFERENCE');
+  });
+
+  it('counts the night before across a month and a year end', () => {
+    const tutup = (day: string, counted: string) =>
+      composeClosing(DEPOT, day, sources({ openingStock: { TUTUP: { qty: 500, date: counted } } }), inputs({})).stock[1];
+    expect(tutup('2027-01-01', '2026-12-31').expectedQty).toBe(430);
+    expect(tutup('2027-03-01', '2027-02-28').expectedQty).toBe(430);
+    expect(tutup('2027-03-01', '2027-02-27').expectedQty).toBeNull();
   });
 });
 

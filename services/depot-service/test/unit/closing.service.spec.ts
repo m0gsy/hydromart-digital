@@ -79,7 +79,8 @@ function make() {
   const closes = {
     find: jest.fn().mockResolvedValue(null),
     findClosing: jest.fn().mockResolvedValue(null),
-    stockCountsBefore: jest.fn().mockResolvedValue({ GALON_KOSONG: 23 }),
+    // counted last night (DAY is 27 Dec), so it carries into tonight's sheet
+    stockCountsBefore: jest.fn().mockResolvedValue({ GALON_KOSONG: { qty: 23, date: '2026-12-26' } }),
   };
   const returns = { gallonsInRange: jest.fn().mockResolvedValue({ gallons: 3, damaged: 1 }) };
   const issues = { issuedInRange: jest.fn().mockResolvedValue(3) };
@@ -133,6 +134,25 @@ describe('ClosingService.compose', () => {
     ]);
   });
 
+  // Yesterday's deliveries handed in today: the courier is on none of today's notas, so nothing
+  // else on the sheet names them. And a courier order-service could not name is asked about again.
+  it('names a courier who only handed in cash today, and one a nota came without a name for', async () => {
+    const { service, sources, accountNames } = make();
+    sources.courierDeposits.mockResolvedValue([
+      { driverId: 'kurir-7', expectedIdr: 40000, depositedIdr: 40000, shortfallIdr: 0, settlements: 1 },
+    ]);
+    sources.sales.mockResolvedValue({
+      notas: [{ ...nota('n1', 'cust-a'), isWalkIn: false, isPickup: false, driverId: 'kurir-8', driverName: null }],
+      meter,
+    });
+    const report = await service.compose(DEPOT, DAY, null);
+    expect(accountNames).toHaveBeenCalledWith(['kurir-1', 'mgr-1', 'mgr-2', 'kurir-7', 'kurir-8']);
+    expect(report.couriers?.map((c) => [c.courierId, c.name])).toEqual([
+      ['kurir-7', 'Nama kurir-7'],
+      ['kurir-8', 'Nama kurir-8'],
+    ]);
+  });
+
   it('asks for no name where a bon or a kasbon carries none', async () => {
     const { service, cash, accountNames } = make();
     cash.approvedClaims.mockResolvedValue([
@@ -159,7 +179,7 @@ describe('ClosingService.compose', () => {
     expect(report).toMatchObject({ depotId: DEPOT, depotName: 'Depot Satu', date: DAY, note: 'catatan' });
     expect(report.gallons).toEqual({ returned: 3, damaged: 1, issued: 3 });
     // 23 this morning, 3 out and 2 good ones back: 22 should be left, and 22 were counted.
-    expect(report.stock[0]).toEqual({ item: 'GALON_KOSONG', openingQty: 23, receivedQty: 0, usedQty: 1, expectedQty: 22, countedQty: 22, differenceQty: 0 });
+    expect(report.stock[0]).toEqual({ item: 'GALON_KOSONG', openingQty: 23, openingDate: '2026-12-26', receivedQty: 0, usedQty: 1, expectedQty: 22, countedQty: 22, differenceQty: 0 });
     // Cash in 8.000 less bensin 12.000 and kasbon 50.000.
     expect(report.deposit).toEqual({ cashInIdr: 8000, outIdr: 62000, expectedIdr: -54000, depositedIdr: 5000, differenceIdr: 59000 });
   });
