@@ -37,7 +37,8 @@ export interface CloseDayData {
   closing: {
     expectedDepositIdr: number | null;
     depositedCashIdr: number | null;
-    report: ClosingReport;
+    /** Null only for a close without inputs whose report could not be composed. */
+    report: ClosingReport | null;
   };
 }
 

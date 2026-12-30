@@ -1,3 +1,4 @@
+import { Prisma } from '../../prisma/generated/client';
 import { ClosingReport } from '../../src/domain/closing';
 import { DailyClosePrismaRepository } from '../../src/infrastructure/prisma/daily-close.prisma.repository';
 import { GallonIssuePrismaRepository } from '../../src/infrastructure/prisma/gallon-issue.prisma.repository';
@@ -89,6 +90,28 @@ describe('DailyClosePrismaRepository: the frozen closing report', () => {
     });
     const { update } = depotDailyClose.upsert.mock.calls[0][0] as { update: Record<string, unknown> };
     expect(update).toMatchObject({ expectedDepositIdr: null, depositedCashIdr: null });
+  });
+
+  // A close whose report could not be composed has no sheet. The column is cleared, so the
+  // sheet of an earlier close of the same day cannot be read as this close's.
+  it('clears the report column when the close carries no report', async () => {
+    await repo.close({
+      depotId: 'd1',
+      businessDate: '2026-12-27',
+      closedBy: 'kd-1',
+      cashInIdr: 0,
+      cashOutIdr: 0,
+      konterIdr: 0,
+      codDepositedIdr: 0,
+      codExpectedIdr: 0,
+      note: null,
+      closing: { expectedDepositIdr: null, depositedCashIdr: null, report: null },
+    });
+    const arg = depotDailyClose.upsert.mock.calls[0][0] as {
+      create: Record<string, unknown>;
+      update: Record<string, unknown>;
+    };
+    for (const side of [arg.create, arg.update]) expect(side.closingReport).toBe(Prisma.DbNull);
   });
 
   // The record four screens read never carries the report: named columns on every read and write.

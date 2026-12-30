@@ -125,7 +125,12 @@ export class DailyClosePrismaRepository implements DailyCloseRepository {
       expectedDepositIdr: data.closing.expectedDepositIdr,
       depositedCashIdr: data.closing.depositedCashIdr,
       // Replaced whole on a re-close: the report of a reopened day is the one of its last close.
-      closingReport: data.closing.report as unknown as Prisma.InputJsonValue,
+      // A close that has no report clears the column, so an earlier close's sheet cannot be
+      // read as this one's.
+      closingReport:
+        data.closing.report === null
+          ? Prisma.DbNull
+          : (data.closing.report as unknown as Prisma.InputJsonValue),
       reopenedAt: null,
       reopenedBy: null,
     };

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { AuthenticatedUser } from '@hydromart/platform';
 import { AuditBeforeStore, auditBeforeStorage } from '@hydromart/platform/dist/nest/audit-before';
 
@@ -64,7 +64,7 @@ class FakeCloses implements DailyCloseRepository {
   async findClosing(depotId: string, businessDate: string) {
     const row = await this.find(depotId, businessDate);
     const closing = this.frozen.get(`${depotId}#${businessDate}`);
-    return row && closing
+    return row && closing?.report
       ? { report: closing.report, closedAt: row.closedAt, closedBy: row.closedBy, reopenedAt: row.reopenedAt }
       : null;
   }
@@ -585,6 +585,39 @@ describe('DailyCloseService.close and the closing report', () => {
     expect(closing.compose).toHaveBeenCalledWith(depotId, DAY, { depositedCashIdr: null, stock: [], note: null });
     expect(closes.rows).toHaveLength(1);
     expect(closes.frozen.get(key(depotId))).toMatchObject({ expectedDepositIdr: null, depositedCashIdr: null });
+  });
+
+  /*
+   * The report is new; closing a day is not. Whatever goes wrong while the sheet is composed, a
+   * depot on an older app build still closes its day, as it did before the report existed. The
+   * day then has no sheet, and the reason is in the log.
+   */
+  it('closes a day sent without inputs even when the report cannot be composed', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    closing.compose.mockRejectedValueOnce(new Error('relation does not exist'));
+
+    const record = await service.close(kepalaDepot(depotId), depotId, DAY, 'catatan');
+
+    expect(record).toMatchObject({ depotId, businessDate: DAY, note: 'catatan', reopenedAt: null });
+    expect(closes.rows).toHaveLength(1);
+    expect(closes.frozen.get(key(depotId))).toEqual({ expectedDepositIdr: null, depositedCashIdr: null, report: null });
+    expect(await closes.findClosing(depotId, DAY)).toBeNull();
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('relation does not exist'));
+    logged.mockRestore();
+  });
+
+  // With inputs the sheet is what is being signed off: without it there is nothing to sign.
+  it('does not close a day sent with inputs when the report cannot be composed', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+    closing.compose.mockRejectedValueOnce(new Error('relation does not exist'));
+    await expect(
+      service.close(kepalaDepot(depotId), depotId, DAY, null, typed(431_000)),
+    ).rejects.toThrow('relation does not exist');
+    expect(closes.rows).toHaveLength(0);
+    expect(closes.frozen.size).toBe(0);
   });
 
   it('replaces the frozen report when a reopened day is closed again', async () => {

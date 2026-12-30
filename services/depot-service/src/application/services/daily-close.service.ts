@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 
@@ -73,6 +74,8 @@ export interface DailyCloseView {
  */
 @Injectable()
 export class DailyCloseService {
+  private readonly logger = new Logger(DailyCloseService.name);
+
   constructor(
     @Inject(DAILY_CLOSE_REPOSITORY) private readonly closes: DailyCloseRepository,
     @Inject(DEPOT_TOKENS.CashbookRepository) private readonly cashbook: CashbookRepository,
@@ -175,16 +178,29 @@ export class DailyCloseService {
      * it always was, so no depot is locked out of closing; its report says the cash handed in
      * and the stock were not entered.
      */
-    const report = await this.closing.compose(depotId, businessDate, {
-      depositedCashIdr: inputs?.depositedCashIdr ?? null,
-      stock: (inputs?.stock ?? []).map((s) => ({
-        item: s.item,
-        counted: s.counted ?? null,
-        received: s.received ?? null,
-      })),
-      note: typedNote,
-    });
-    if (inputs) DailyCloseService.assertClosable(report, typedNote);
+    let report: ClosingReport | null;
+    try {
+      report = await this.closing.compose(depotId, businessDate, {
+        depositedCashIdr: inputs?.depositedCashIdr ?? null,
+        stock: (inputs?.stock ?? []).map((s) => ({
+          item: s.item,
+          counted: s.counted ?? null,
+          received: s.received ?? null,
+        })),
+        note: typedNote,
+      });
+    } catch (error) {
+      // With inputs the sheet is what is being signed: no sheet, no close.
+      if (inputs) throw error;
+      // A close without inputs worked before the report existed, and a report that cannot be
+      // composed must not be what stops a depot closing its day. It closes with no sheet; the
+      // screen composes one when somebody reads the day, and the log says what went wrong.
+      this.logger.error(
+        `Closing report for depot ${depotId} ${businessDate} could not be composed; the day is closed without it: ${(error as Error).message}`,
+      );
+      report = null;
+    }
+    if (inputs && report) DailyCloseService.assertClosable(report, typedNote);
     // Fails closed (see CourierCodPort): better no close than a total missing half its money.
     const cod = await this.cod.depositedInWindow(depotId, from, to);
     const entries = await this.cashbook.listForDepot(depotId, { from, to });
@@ -210,8 +226,8 @@ export class DailyCloseService {
       codExpectedIdr: cod.expectedIdr,
       note: typedNote,
       closing: {
-        expectedDepositIdr: report.deposit.expectedIdr,
-        depositedCashIdr: report.deposit.depositedIdr,
+        expectedDepositIdr: report?.deposit.expectedIdr ?? null,
+        depositedCashIdr: report?.deposit.depositedIdr ?? null,
         report,
       },
     });
