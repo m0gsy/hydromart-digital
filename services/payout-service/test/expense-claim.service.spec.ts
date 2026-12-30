@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 
 import { AuthenticatedUser, Role } from '@hydromart/platform';
 
@@ -197,6 +197,8 @@ const config = {
 let receiptSeq = 0;
 const uploaded = () =>
   `${RECEIPT_BASE}/uploads/pod/00000000-0000-4000-8000-${String(++receiptSeq).padStart(12, '0')}.jpg`;
+/** Whose the depot is. A company depot (null) unless a test says it is somebody's franchise. */
+const ownership = { franchiseOwnersOf: jest.fn(async (): Promise<readonly string[] | null> => null) };
 /** PYO-1: storage answers "the object is there" unless a test says otherwise. */
 const photos = { signedUrl: jest.fn(async () => 'https://signed'), exists: jest.fn(async () => true) };
 const input = (amount: number, receiptUrl: string | null = uploaded()) => ({
@@ -216,7 +218,8 @@ describe('ExpenseClaimService', () => {
     ledger = new FakeLedger();
     claims = new FakeClaims();
     photos.exists.mockResolvedValue(true);
-    service = new ExpenseClaimService(claims, ledger, config, photos);
+    ownership.franchiseOwnersOf.mockReset().mockResolvedValue(null);
+    service = new ExpenseClaimService(claims, ledger, config, ownership, photos);
   });
 
   it('rejects a non-positive amount', async () => {
@@ -301,7 +304,7 @@ describe('ExpenseClaimService', () => {
   it('a zero threshold disables auto-approve', async () => {
     const strict = new ExpenseClaimService(claims, ledger, {
       expenseAutoApproveMaxIdr: () => 0,
-    } as unknown as PayoutConfigService);
+    } as unknown as PayoutConfigService, ownership);
     const claim = await strict.submit(COURIER, input(1000));
     expect(claim.status).toBe('PENDING');
     expect(ledger.entries).toHaveLength(0);
@@ -484,7 +487,7 @@ describe('ExpenseClaimService', () => {
       photos.exists.mockResolvedValueOnce(false);
       expect((await service.submit(COURIER, input(25000))).status).toBe('PENDING');
 
-      const blind = new ExpenseClaimService(claims, ledger, config);
+      const blind = new ExpenseClaimService(claims, ledger, config, ownership);
       expect((await blind.submit(COURIER, input(25000))).status).toBe('PENDING');
       // One claim was approved out of the five, and that is the one counted as paid out.
       expect(claims.rows.filter((r) => r.status === 'APPROVED')).toHaveLength(1);
@@ -498,7 +501,7 @@ describe('ExpenseClaimService', () => {
       const capped = new ExpenseClaimService(
         claims,
         ledger,
-        { ...config, expenseManagerApproveMaxIdr: 500_000 } as unknown as PayoutConfigService,
+        { ...config, expenseManagerApproveMaxIdr: 500_000 } as unknown as PayoutConfigService, ownership,
         photos,
       );
       const manager = { sub: 'm-1', role: Role.MANAGER, depotId: 'depot-1' } as AuthenticatedUser;
@@ -528,7 +531,7 @@ describe('ExpenseClaimService', () => {
       const capped = new ExpenseClaimService(
         claims,
         ledger,
-        { ...config, expenseManagerApproveMaxIdr: 500_000 } as unknown as PayoutConfigService,
+        { ...config, expenseManagerApproveMaxIdr: 500_000 } as unknown as PayoutConfigService, ownership,
         photos,
       );
       const owner = {
@@ -584,7 +587,7 @@ describe('ExpenseClaimService', () => {
       const unset = new ExpenseClaimService(claims, ledger, {
         expenseAutoApproveMaxIdr: () => 50000,
         receiptStorageBaseUrl: '',
-      } as unknown as PayoutConfigService);
+      } as unknown as PayoutConfigService, ownership);
       const claim = await unset.submit(COURIER, input(25000));
       expect(claim.status).toBe('PENDING');
       expect(ledger.entries).toHaveLength(0);
@@ -674,6 +677,161 @@ describe('ExpenseClaimService', () => {
       ]);
       expect(ledger.commissionByDepot).toHaveBeenCalledWith(['dep-1', 'dep-2'], from, to);
       expect(claims.approvedTotalByDepot).toHaveBeenCalledWith(['dep-1', 'dep-2'], from, to);
+    });
+  });
+
+  /*
+   * Owner decision 2026-12-30. An approved claim is paid in cash out of the depot's till, and at a
+   * franchise depot that till is the franchise owner's. So there the claim is decided, approved OR
+   * rejected, by the depot's own owner; head office does not decide it. A super admin stays as the
+   * fallback, and a company depot is unchanged.
+   */
+  describe('a franchise depot is decided by its owner', () => {
+    const OWNER = 'owner-of-depot-1';
+    const as = (role: string, sub = REVIEWER) =>
+      ({ sub, role, depotId: 'depot-1', depotIds: ['depot-1'] }) as unknown as AuthenticatedUser;
+    const pending = () => service.submit(COURIER, input(200_000));
+
+    beforeEach(() => ownership.franchiseOwnersOf.mockResolvedValue([OWNER]));
+
+    it.each([['MANAGER'], ['FINANCE'], ['KEPALA_DEPOT'], ['C_custom_approver']])(
+      'refuses %s to approve or to reject, and the claim stays pending',
+      async (role) => {
+        const claim = await pending();
+        await expect(service.approve(claim.id, REVIEWER, 'ok', as(role))).rejects.toThrow(
+          'Klaim di depot waralaba diputuskan oleh pemilik waralabanya.',
+        );
+        await expect(service.reject(claim.id, REVIEWER, 'no', as(role))).rejects.toBeInstanceOf(
+          ForbiddenException,
+        );
+        expect((await claims.findById(claim.id))?.status).toBe('PENDING');
+        expect(ownership.franchiseOwnersOf).toHaveBeenCalledWith('depot-1');
+      },
+    );
+
+    it('lets the owner of that depot approve one claim and reject another', async () => {
+      const owner = as('FRANCHISE_OWNER', OWNER);
+      const first = await pending();
+      await expect(service.approve(first.id, OWNER, 'ok', owner)).resolves.toMatchObject({
+        status: 'APPROVED',
+        reviewedBy: OWNER,
+      });
+      const second = await pending();
+      await expect(service.reject(second.id, OWNER, 'no', owner)).resolves.toMatchObject({
+        status: 'REJECTED',
+      });
+    });
+
+    // Matched against the depot's recorded owners, not against the role: owning another depot
+    // gives no say here, whatever set of depots the token was resolved to.
+    it('refuses a franchise owner who is not an owner of this depot', async () => {
+      const claim = await pending();
+      await expect(
+        service.approve(claim.id, 'other-owner', 'ok', as('FRANCHISE_OWNER', 'other-owner')),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect((await claims.findById(claim.id))?.status).toBe('PENDING');
+    });
+
+    it('lets one of several owners decide', async () => {
+      ownership.franchiseOwnersOf.mockResolvedValue(['somebody-else', OWNER]);
+      const claim = await pending();
+      await expect(
+        service.approve(claim.id, OWNER, 'ok', as('FRANCHISE_OWNER', OWNER)),
+      ).resolves.toMatchObject({ status: 'APPROVED' });
+    });
+
+    it('keeps a super admin as the fallback, without asking whose the depot is', async () => {
+      const claim = await pending();
+      await expect(service.approve(claim.id, 'sa', 'ok', as('SUPER_ADMIN', 'sa'))).resolves.toMatchObject({
+        status: 'APPROVED',
+      });
+      expect(ownership.franchiseOwnersOf).not.toHaveBeenCalled();
+    });
+
+    it('a franchise depot with no owner recorded is decided by nobody but a super admin', async () => {
+      ownership.franchiseOwnersOf.mockResolvedValue([]);
+      const claim = await pending();
+      await expect(service.approve(claim.id, REVIEWER, 'ok', as('MANAGER'))).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(
+        service.approve(claim.id, OWNER, 'ok', as('FRANCHISE_OWNER', OWNER)),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.reject(claim.id, REVIEWER, 'no', as('MANAGER'))).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect((await claims.findById(claim.id))?.status).toBe('PENDING');
+      await expect(service.reject(claim.id, 'sa', 'no', as('SUPER_ADMIN', 'sa'))).resolves.toMatchObject({
+        status: 'REJECTED',
+        reviewedBy: 'sa',
+      });
+    });
+
+    /*
+     * The automatic path decides with no person at all. Where head office has raised the
+     * threshold above 0, a claim at a franchise depot still waits for its owner, and so does
+     * one filed while depot-service cannot say whose the depot is: the claim is filed either
+     * way, it is only not approved by itself.
+     */
+    it('never auto-approves at a franchise depot, and files the claim for a person instead', async () => {
+      const told = { submitted: jest.fn(async () => undefined) };
+      const withAlert = new ExpenseClaimService(claims, ledger, config, ownership, photos, told);
+      const claim = await withAlert.submit(COURIER, input(25000));
+      expect(claim.status).toBe('PENDING');
+      expect(told.submitted).toHaveBeenCalledWith(expect.objectContaining({ claimId: claim.id }));
+
+      ownership.franchiseOwnersOf.mockRejectedValue(new ServiceUnavailableException('x'));
+      const unsure = await withAlert.submit(COURIER, input(25000));
+      expect(unsure.status).toBe('PENDING');
+
+      // A company depot under the same threshold is approved by itself, as before.
+      ownership.franchiseOwnersOf.mockResolvedValue(null);
+      expect((await withAlert.submit(COURIER, input(25000))).status).toBe('APPROVED');
+    });
+
+    // A lookup that failed is not "company depot": that reading would hand a franchise owner's
+    // money to head office exactly when the system cannot tell whose it is.
+    it('refuses everybody but a super admin while depot-service cannot say whose the depot is', async () => {
+      ownership.franchiseOwnersOf.mockRejectedValue(new ServiceUnavailableException('x'));
+      const claim = await pending();
+      for (const reviewer of [as('MANAGER'), as('FINANCE'), as('FRANCHISE_OWNER', OWNER)]) {
+        await expect(service.approve(claim.id, reviewer.sub, 'ok', reviewer)).rejects.toBeInstanceOf(
+          ServiceUnavailableException,
+        );
+        await expect(service.reject(claim.id, reviewer.sub, 'no', reviewer)).rejects.toBeInstanceOf(
+          ServiceUnavailableException,
+        );
+      }
+      expect((await claims.findById(claim.id))?.status).toBe('PENDING');
+    });
+
+    it('leaves a company depot to head office, as before', async () => {
+      ownership.franchiseOwnersOf.mockResolvedValue(null);
+      const claim = await pending();
+      await expect(service.approve(claim.id, REVIEWER, 'ok', as('MANAGER'))).resolves.toMatchObject({
+        status: 'APPROVED',
+      });
+      const other = await pending();
+      await expect(service.reject(other.id, REVIEWER, 'no', as('FINANCE'))).resolves.toMatchObject({
+        status: 'REJECTED',
+      });
+    });
+
+    it('asks nobody for a claim of no depot, nor when the service itself decides', async () => {
+      const noDepot = await claims.create({
+        courierId: COURIER,
+        depotId: null,
+        category: 'FUEL',
+        amount: 10_000,
+        description: 'Bensin',
+        status: 'PENDING',
+      });
+      await expect(service.approve(noDepot.id, REVIEWER, 'ok', as('FINANCE'))).resolves.toMatchObject({
+        status: 'APPROVED',
+      });
+      const claim = await pending();
+      await expect(service.approve(claim.id, REVIEWER)).resolves.toMatchObject({ status: 'APPROVED' });
+      expect(ownership.franchiseOwnersOf).not.toHaveBeenCalled();
     });
   });
 

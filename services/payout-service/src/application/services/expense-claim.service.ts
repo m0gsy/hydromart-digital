@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional, Logger } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Optional, Logger } from '@nestjs/common';
 import { AuthenticatedUser, assertDepotAccess, depotScopeIds, ownerCan } from '@hydromart/platform';
 
 import {
@@ -15,6 +15,7 @@ import {
 } from '../../domain/expense-claim';
 import { PayoutConfigService } from '../../config/payout-config.service';
 import { CourierLedgerRepository } from '../ports/courier-ledger.repository';
+import { DepotOwnershipPort } from '../ports/depot-ownership.port';
 import { ExpenseClaimRecord, ExpenseClaimRepository } from '../ports/expense-claim.repository';
 import { PhotoLinkPort } from '../ports/photo-link.port';
 import { ExpenseClaimAlertPort } from '../ports/expense-claim-alert.port';
@@ -39,6 +40,9 @@ export class ExpenseClaimService {
     @Inject(PAYOUT_TOKENS.CourierLedgerRepository)
     private readonly ledger: CourierLedgerRepository,
     private readonly config: PayoutConfigService,
+    // Required, and before the optional ports on purpose: a build that forgot to provide it must
+    // fail to start, not quietly let head office decide a franchise owner's claims.
+    @Inject(PAYOUT_TOKENS.DepotOwnership) private readonly ownership: DepotOwnershipPort,
     @Optional() @Inject(PAYOUT_TOKENS.PhotoLink) private readonly photos?: PhotoLinkPort,
     // Flow 6b. Optional: without it a claim waits in the queue and nobody is woken, as before.
     @Optional() @Inject(PAYOUT_TOKENS.ExpenseClaimAlert) private readonly alert?: ExpenseClaimAlertPort,
@@ -110,6 +114,11 @@ export class ExpenseClaimService {
       (await this.claims.countAutoApprovedSince(courierId, new Date(Date.now() - 86_400_000))) >=
         AUTO_APPROVE_MAX_PER_DAY
     ) {
+      auto = false;
+    }
+    // Owner decision 2026-12-30: at a franchise depot nothing is approved without its owner, so
+    // the automatic path is for company depots only.
+    if (auto && !(await this.isCompanyDepot(depotId))) {
       auto = false;
     }
     if (!auto) {
@@ -349,8 +358,45 @@ export class ExpenseClaimService {
     // AUTHZ-A5: approving takes cash out of a depot's till. Whose depot the claim came from was
     // never asked, so any holder of `expenseApprove` could move money for any depot.
     assertDepotAccess(reviewer, claim.depotId);
+    await this.assertOwnerDecides(reviewer, claim.depotId);
     if (claim.status !== 'PENDING') throw new ExpenseClaimNotPendingError();
     return claim;
+  }
+
+  /**
+   * Whether a claim filed at this depot may be approved with no person: only when depot-service
+   * says the depot is the company's. A lookup that fails answers no rather than throwing: the
+   * courier's claim is already filed and must stay so, and "cannot tell" is not "company depot",
+   * so it waits for a person. A claim of no depot has no owner to protect.
+   */
+  private async isCompanyDepot(depotId: string | null): Promise<boolean> {
+    if (!depotId) return true;
+    try {
+      return (await this.ownership.franchiseOwnersOf(depotId)) === null;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Owner decision 2026-12-30: at a franchise depot the claim is decided (approved OR rejected)
+   * by that depot's own franchise owner. The cash leaves the owner's till, so a manager or
+   * finance at head office does not decide it; a super admin stays as the fallback. A company
+   * depot is unchanged.
+   *
+   * The reviewer is matched against the depot's RECORDED owners, not against their role, so it
+   * holds whatever a role's reach is set to. A claim of no depot has no owner to ask, and a
+   * call with no reviewer is this service's own (a test, a job), as everywhere else here.
+   */
+  private async assertOwnerDecides(
+    reviewer: AuthenticatedUser | undefined,
+    depotId: string | null,
+  ): Promise<void> {
+    if (!reviewer || !depotId || reviewer.role === 'SUPER_ADMIN') return;
+    const owners = await this.ownership.franchiseOwnersOf(depotId);
+    if (owners && !owners.includes(reviewer.sub)) {
+      throw new ForbiddenException('Klaim di depot waralaba diputuskan oleh pemilik waralabanya.');
+    }
   }
 
   /**

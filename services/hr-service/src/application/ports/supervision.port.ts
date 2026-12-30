@@ -33,4 +33,15 @@ export interface SupervisionPort {
    * when the system is least able to say who holds it. Money fails CLOSED.
    */
   assistantOfDepot(depotId: string): Promise<string | null>;
+
+  /**
+   * The auth-service account ids of a franchise (WARALABA) depot's current owners, or `null`
+   * for a company (HKP) depot.
+   *
+   * Owner decision 2026-12-30: at a franchise depot a kasbon is decided by the depot's own
+   * owner, because the cash leaves that owner's till. Throws like `assistantOfDepot`, and for
+   * the same reason: a failed lookup read as "company depot" would hand the decision to head
+   * office exactly when the system cannot tell whose the depot is. Money fails CLOSED.
+   */
+  franchiseOwnersOf(depotId: string): Promise<readonly string[] | null>;
 }
