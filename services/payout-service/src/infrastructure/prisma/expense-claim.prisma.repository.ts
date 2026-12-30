@@ -91,23 +91,13 @@ export class ExpenseClaimPrismaRepository implements ExpenseClaimRepository {
     return count === 0 ? null : this.findById(id);
   }
 
-  async attachLedgerEntry(id: string, ledgerEntryId: string): Promise<ExpenseClaimRecord> {
-    const row = await this.prisma.expenseClaim.update({ where: { id }, data: { ledgerEntryId } });
-    return this.toClaim(row as unknown as ClaimRow);
-  }
-
-  async reopen(id: string): Promise<void> {
-    await this.prisma.expenseClaim.updateMany({
-      where: { id, status: 'APPROVED', ledgerEntryId: null },
-      data: { status: 'PENDING', reviewedBy: null, reviewNote: null, reviewedAt: null },
-    });
-  }
-
-  async findApprovedWithoutLedger(reviewedBefore: Date, limit: number): Promise<ExpenseClaimRecord[]> {
+  async approvedInWindow(depotId: string, from: Date, to: Date): Promise<ExpenseClaimRecord[]> {
     const rows = await this.prisma.expenseClaim.findMany({
-      where: { status: 'APPROVED', ledgerEntryId: null, reviewedAt: { lt: reviewedBefore } },
+      where: { depotId, status: 'APPROVED', reviewedAt: { gte: from, lt: to } },
       orderBy: { reviewedAt: 'asc' },
-      take: limit,
+      // ponytail: no paging. The caller asks for one depot's day, a handful of rows; the cap only
+      // keeps a mistaken wide window from reading the table. Page it if a caller ever needs months.
+      take: 1000,
     });
     return rows.map((row) => this.toClaim(row as unknown as ClaimRow));
   }

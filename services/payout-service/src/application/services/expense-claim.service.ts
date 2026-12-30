@@ -21,10 +21,6 @@ import { ExpenseClaimAlertPort } from '../ports/expense-claim-alert.port';
 import { PAYOUT_TOKENS } from '../tokens';
 import { Page, buildPage } from '../pagination';
 
-/** PPA-09: how long an APPROVED claim may wait for its credit before the sweep takes it. */
-const UNPOSTED_GRACE_MS = 5 * 60_000;
-const UNPOSTED_SWEEP_BATCH = 200;
-
 export interface SubmitExpenseInput {
   category: ExpenseCategory;
   amount: number;
@@ -49,9 +45,9 @@ export class ExpenseClaimService {
   ) {}
 
   /**
-   * Courier files an expense claim. Auto-approved (and immediately credited) when the
-   * amount is at or under the depot's threshold AND a receipt is attached; otherwise it
-   * waits for a reviewer (M20-15).
+   * Courier files an expense claim. It waits for a reviewer unless the amount is at or under the
+   * depot's auto-approve threshold AND a receipt is attached (M20-15). That threshold is 0 by
+   * default (owner decision 2026-12-30), so out of the box every claim waits for a person.
    */
   async submit(
     courierId: string,
@@ -71,8 +67,8 @@ export class ExpenseClaimService {
      * AUTHZ-B3 — the depot comes from the TOKEN, not the form.
      *
      * `depotId` decides two things: whose books the claim lands on, and — through
-     * `expenseAutoApproveMaxIdr(depotId)` — the threshold under which it credits the
-     * courier's ledger with no human in the loop. Both were read straight off the request
+     * `expenseAutoApproveMaxIdr(depotId)` — the threshold under which it is approved
+     * with no human in the loop. Both were read straight off the request
      * body. A courier could name any depot in the network, pick whichever had the highest
      * auto-approve ceiling, and file against it; the same file already calls
      * `assertDepotAccess` on the review path (AUTHZ-A5, `loadPending`) and on the queue,
@@ -120,13 +116,7 @@ export class ExpenseClaimService {
       this.tellReviewers(claim);
       return claim;
     }
-    try {
-      return await this.approveAndCredit(claim, null, 'Disetujui otomatis (di bawah ambang)');
-    } catch (error) {
-      // The credit failed and the claim is back to PENDING: it waits for a reviewer now.
-      this.tellReviewers(claim);
-      throw error;
-    }
+    return this.approveClaim(claim, null, 'Disetujui otomatis (di bawah ambang)');
   }
 
   /** Flow 6b: the accounts that may decide a waiting claim are told. Fire-and-log. */
@@ -138,15 +128,16 @@ export class ExpenseClaimService {
   }
 
   /**
-   * PYO-4 — decide first, then move money.
+   * Approval is the status change and nothing else (owner decision 2026-12-30).
    *
-   * Approval used to credit the ledger and THEN write APPROVED by id alone. Two reviewers
-   * acting at once could each pass `loadPending`; one approving and one rejecting left a
-   * credited claim that ended REJECTED. The status change now happens first and only if the
-   * claim is still pending; the loser is told so and moves nothing. A credit that then fails
-   * puts the claim back to PENDING rather than leaving it approved and unpaid.
+   * An approved claim is paid in cash out of the depot's till and shows as "Keluar" in the depot
+   * cash book. It used to credit the courier's earnings balance as well, which paid the same
+   * claim a second time when that balance was withdrawn.
+   *
+   * PYO-4 still holds: the change happens only while the claim is PENDING, so of two reviewers
+   * acting at once the loser is told so and changes nothing.
    */
-  private async approveAndCredit(
+  private async approveClaim(
     claim: ExpenseClaimRecord,
     reviewedBy: string | null,
     note: string | null,
@@ -157,44 +148,29 @@ export class ExpenseClaimService {
       reviewNote: note,
     });
     if (!approved) throw new ExpenseClaimNotPendingError();
-    let entryId: string;
-    try {
-      entryId = (await this.creditLedger(claim)).id;
-    } catch (error) {
-      await this.claims.reopen(claim.id);
-      throw error;
-    }
-    return this.claims.attachLedgerEntry(claim.id, entryId);
+    return approved;
   }
 
-  /**
-   * PPA-09 — finish credits that a crash left half-done.
-   *
-   * APPROVED is written before the credit (PYO-4), so a process that dies in between leaves a
-   * claim the reviewer saw approved and the courier never got paid for, and nothing ever
-   * revisited it. This picks those up. The grace window keeps it off a claim whose own request
-   * is still crediting; `creditLedger` is keyed on `expense:<id>`, so a race with that request
-   * (or a second sweep) posts once.
-   */
-  async sweepUnposted(): Promise<{ credited: number; failed: number }> {
-    const stuck = await this.claims.findApprovedWithoutLedger(
-      new Date(Date.now() - UNPOSTED_GRACE_MS),
-      UNPOSTED_SWEEP_BATCH,
-    );
-    let credited = 0;
-    let failed = 0;
-    for (const claim of stuck) {
-      try {
-        await this.claims.attachLedgerEntry(claim.id, (await this.creditLedger(claim)).id);
-        credited += 1;
-      } catch {
-        failed += 1;
-      }
-    }
-    return { credited, failed };
+  /** The depot cash book's "Keluar": one depot's claims approved in `[from, to)`, oldest first. */
+  async approvedForDepot(
+    depotId: string,
+    from: Date,
+    to: Date,
+  ): Promise<
+    { id: string; category: ExpenseCategory; amountIdr: number; description: string; reviewedAt: string }[]
+  > {
+    const rows = await this.claims.approvedInWindow(depotId, from, to);
+    return rows.map((c) => ({
+      id: c.id,
+      category: c.category,
+      amountIdr: Math.round(c.amount),
+      description: c.description,
+      // APPROVED is only ever written together with reviewedAt (`markReviewed`).
+      reviewedAt: (c.reviewedAt as Date).toISOString(),
+    }));
   }
 
-  /** Reviewer approves a pending claim: credit the courier ledger, then mark it approved. */
+  /** Reviewer approves a pending claim. No money moves here: it is paid in cash at the depot. */
   async approve(
     id: string,
     reviewerId: string,
@@ -217,10 +193,10 @@ export class ExpenseClaimService {
       const limit = this.config.expenseManagerApproveMaxIdr;
       if (claim.amount > limit) throw new ExpenseApprovalAboveLimitError(limit);
     }
-    return this.withReceiptLink(await this.approveAndCredit(claim, reviewerId, note ?? null));
+    return this.withReceiptLink(await this.approveClaim(claim, reviewerId, note ?? null));
   }
 
-  /** Reviewer rejects a pending claim: no ledger movement. */
+  /** Reviewer rejects a pending claim. */
   async reject(
     id: string,
     reviewerId: string,
@@ -292,8 +268,8 @@ export class ExpenseClaimService {
   /**
    * Whether this receipt is one THIS platform stored.
    *
-   * `isAutoApproved` treats "a receipt is attached" as proof enough to credit a courier's
-   * ledger with no reviewer in the loop, and the only thing behind that was
+   * `isAutoApproved` treats "a receipt is attached" as proof enough to approve a claim
+   * with no reviewer in the loop, and the only thing behind that was
    * `receiptUrl !== null` — so the literal string `x` bought an auto-approval. A tightening
    * to "any http(s) URL" only raised the bar to typing one.
    *
@@ -310,7 +286,7 @@ export class ExpenseClaimService {
     if (!receiptUrl || !base || !receiptUrl.startsWith(`${base}/`)) return false;
     /*
      * PYO-1 — the prefix alone was still a string a courier could TYPE, and reuse without
-     * limit: `${base}/anything` credited the ledger with no human, as often as asked. Three
+     * limit: `${base}/anything` was approved with no human, as often as asked. Three
      * more things now have to hold, and any doubt sends the claim to a reviewer:
      *   1. the path is the shape an upload produces (`pod/<uuid>.<image ext>`),
      *   2. no other claim already carries it (one receipt, one reimbursement),
@@ -326,26 +302,11 @@ export class ExpenseClaimService {
   private async loadPending(id: string, reviewer?: AuthenticatedUser): Promise<ExpenseClaimRecord> {
     const claim = await this.claims.findById(id);
     if (!claim) throw new ExpenseClaimNotFoundError();
-    // AUTHZ-A5: approving credits a courier's ledger. Whose depot the claim came from was
+    // AUTHZ-A5: approving takes cash out of a depot's till. Whose depot the claim came from was
     // never asked, so any holder of `expenseApprove` could move money for any depot.
     assertDepotAccess(reviewer, claim.depotId);
     if (claim.status !== 'PENDING') throw new ExpenseClaimNotPendingError();
     return claim;
-  }
-
-  /** Idempotent credit: sourceRef "expense:<id>" means a retried approval posts nothing new. */
-  private async creditLedger(claim: ExpenseClaimRecord) {
-    const sourceRef = `expense:${claim.id}`;
-    const existing = await this.ledger.findBySourceRef(sourceRef);
-    if (existing) return existing;
-    return this.ledger.create({
-      courierId: claim.courierId,
-      depotId: claim.depotId,
-      type: 'ADJUSTMENT',
-      amount: claim.amount,
-      description: `Klaim pengeluaran disetujui`,
-      sourceRef,
-    });
   }
 
   /**

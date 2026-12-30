@@ -46,15 +46,11 @@ export interface ExpenseClaimRepository {
    * reviewer got there first. The guard lives in the WHERE clause, not in a read before it.
    */
   markReviewed(id: string, data: ReviewExpenseClaimData): Promise<ExpenseClaimRecord | null>;
-  /** Records the ledger credit on an approved claim. */
-  attachLedgerEntry(id: string, ledgerEntryId: string): Promise<ExpenseClaimRecord>;
-  /** Puts an approval whose credit failed back to PENDING, so it can be decided again. */
-  reopen(id: string): Promise<void>;
   /**
-   * PPA-09: APPROVED claims whose ledger credit never landed (the process died between the
-   * status write and the credit), reviewed before `reviewedBefore`, oldest first.
+   * One depot's APPROVED claims with `reviewedAt` in `[from, to)`, oldest first: what the
+   * depot paid out in cash in that window (the cash book's "Keluar").
    */
-  findApprovedWithoutLedger(reviewedBefore: Date, limit: number): Promise<ExpenseClaimRecord[]>;
+  approvedInWindow(depotId: string, from: Date, to: Date): Promise<ExpenseClaimRecord[]>;
   /** PPA-11: claims this courier had auto-approved (APPROVED, no reviewer) since `since`. */
   countAutoApprovedSince(courierId: string, since: Date): Promise<number>;
   /** PYO-1: how many claims already carry this receipt. */

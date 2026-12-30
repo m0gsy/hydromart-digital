@@ -129,7 +129,8 @@ describe('envValidationSchema', () => {
     const { error, value } = envValidationSchema.validate(base, { allowUnknown: true });
     expect(error).toBeUndefined();
     expect(value.PAYOUT_SERVICE_PORT).toBe(3016);
-    expect(value.EXPENSE_AUTO_APPROVE_MAX_IDR).toBe(50000);
+    // 0 = every claim waits for a person (owner decision 2026-12-30).
+    expect(value.EXPENSE_AUTO_APPROVE_MAX_IDR).toBe(0);
     expect(value.NODE_ENV).toBe('development');
   });
 

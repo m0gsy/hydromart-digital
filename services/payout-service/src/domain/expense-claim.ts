@@ -1,6 +1,7 @@
 /**
- * Courier expense claims (design 6a). Framework-free. The reimbursement rule lives here:
- * a claim at or under the depot's auto-approve threshold clears without a reviewer.
+ * Courier expense claims (design 6a). Framework-free. The approval rule lives here: a claim
+ * at or under the depot's auto-approve threshold clears without a reviewer. The threshold is
+ * 0 by default, which switches that off. An approved claim is paid in cash at the depot.
  */
 
 export type ExpenseCategory = 'FUEL' | 'PARKING_TOLL' | 'VEHICLE_REPAIR' | 'OTHER';

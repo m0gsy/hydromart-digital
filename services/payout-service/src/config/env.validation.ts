@@ -31,7 +31,9 @@ export const envValidationSchema = Joi.object({
   RATE_LIMIT_MAX: Joi.number().integer().positive().default(100),
   // HQ commission rate applied to gross sales settlements (0.05 = 5%). Reporting only.
   // Expense claims at or under this IDR amount auto-approve (0 = every claim needs a reviewer).
-  EXPENSE_AUTO_APPROVE_MAX_IDR: Joi.number().integer().min(0).default(50000),
+  // 0 since 2026-12-30 (owner decision): an approved claim is paid in cash out of the depot's
+  // till, so none is approved without a person.
+  EXPENSE_AUTO_APPROVE_MAX_IDR: Joi.number().integer().min(0).default(0),
   // Owner decision 2026-10-14: the smallest cash-out (franchise owner or courier). Below it the
   // request is refused with the figure in the message; 0 disables the floor.
   MIN_WITHDRAWAL_IDR: Joi.number().integer().min(0).default(50000),

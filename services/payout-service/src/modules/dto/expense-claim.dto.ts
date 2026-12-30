@@ -107,3 +107,18 @@ export class DepotPayoutCostsQueryDto {
   @IsDateString()
   to!: string;
 }
+
+/** The depot cash book asking what one depot paid out in claims over a window. */
+export class ApprovedClaimsQueryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  depotId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  @IsDateString()
+  from!: string;
+
+  @ApiProperty({ format: 'date-time', description: 'Exclusive end of the window.' })
+  @IsDateString()
+  to!: string;
+}

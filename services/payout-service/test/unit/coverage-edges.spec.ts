@@ -125,16 +125,7 @@ class Claims implements ExpenseClaimRepository {
     });
     return row;
   }
-  async attachLedgerEntry(id: string, ledgerEntryId: string): Promise<ExpenseClaimRecord> {
-    const row = this.rows.find((r) => r.id === id)!;
-    row.ledgerEntryId = ledgerEntryId;
-    return row;
-  }
-  async reopen(id: string): Promise<void> {
-    const row = this.rows.find((r) => r.id === id)!;
-    if (row.status === 'APPROVED' && !row.ledgerEntryId) row.status = 'PENDING';
-  }
-  async findApprovedWithoutLedger(): Promise<ExpenseClaimRecord[]> {
+  async approvedInWindow(): Promise<ExpenseClaimRecord[]> {
     return [];
   }
   async countAutoApprovedSince(courierId: string, since: Date): Promise<number> {
@@ -247,25 +238,6 @@ describe('ExpenseClaimService edges', () => {
     ).resolves.toMatchObject({ status: 'PENDING' });
   });
 
-  // Review: an auto-approval whose credit fails puts the claim back to PENDING, where it waits
-  // for a reviewer like any other, so the reviewers are told.
-  it('tells the reviewers about a claim the failed auto-credit put back in the queue', async () => {
-    const told: unknown[] = [];
-    jest.spyOn(ledger, 'create').mockRejectedValueOnce(new Error('db blip'));
-    const svc = new ExpenseClaimService(claims, ledger, config, { signedUrl: async () => null, exists: async () => true }, {
-      submitted: jest.fn(async (a: unknown) => void told.push(a)),
-    });
-    await expect(
-      svc.submit('cou-1', {
-        category: 'FUEL',
-        amount: 10_000,
-        description: 'Bensin',
-        receiptUrl: `${RECEIPT_BASE}/pod/00000000-0000-4000-8000-000000000003.jpg`,
-      }),
-    ).rejects.toThrow('db blip');
-    expect(told).toHaveLength(1);
-  });
-
   it('records no review note when the reviewer left one out', async () => {
     const pending = await service.submit('cou-1', {
       category: 'FUEL',
@@ -279,7 +251,9 @@ describe('ExpenseClaimService edges', () => {
     expect(approved.reviewedBy).toBe('rev-1');
   });
 
-  it('a retried approval reuses the existing ledger entry instead of paying twice', async () => {
+  // Owner decision 2026-12-30: the claim is paid in cash at the depot, so a ledger entry that an
+  // older release left behind is neither reused nor repeated.
+  it('an approval posts nothing to the courier ledger, whatever is already there', async () => {
     const pending = await service.submit('cou-1', {
       category: 'FUEL',
       amount: 90_000,
@@ -287,8 +261,7 @@ describe('ExpenseClaimService edges', () => {
       depotId: 'dep-1',
       receiptUrl: 'https://x/r.jpg',
     });
-    // Simulate the first attempt having credited the courier before it failed to mark the claim.
-    const already = await ledger.create({
+    await ledger.create({
       courierId: 'cou-1',
       depotId: 'dep-1',
       type: 'ADJUSTMENT',
@@ -299,8 +272,9 @@ describe('ExpenseClaimService edges', () => {
 
     const approved = await service.approve(pending.id, 'rev-1', 'ok');
 
+    expect(approved.status).toBe('APPROVED');
+    expect(approved.ledgerEntryId).toBeNull();
     expect(ledger.entries).toHaveLength(1);
-    expect(approved.ledgerEntryId).toBe(already.id);
   });
 });
 
