@@ -103,8 +103,14 @@ on:
 
 # F-014: each button of the flood switch has a queue of its own. Under attack nobody waits for a deploy to
 # finish, and `origin-unlock` stops an `origin-lock` that is still waiting for the clouds.
+#
+# A run that ships nothing stays out of the queue as well: a red or cancelled CI, or the CI of a fork whose
+# branch is called main. The condition is the `deploy` job's own `if`, turned round. GitHub keeps ONE waiting
+# run per group and cancels it when another arrives: on 2026-12-30 the `not-shipped` notice of one commit
+# twice cancelled the waiting deploy of a green one (5977239d8, 26e144e7c), and nothing starts such a deploy
+# again. Both went out only because a later merge carried them.
 concurrency:
-  group: ${{ startsWith(github.event.inputs.mode, 'origin-') && github.event.inputs.mode || 'deploy-prod' }}
+  group: ${{ github.event_name == 'workflow_run' && !(github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository) && format('not-shipped-{0}', github.run_id) || startsWith(github.event.inputs.mode, 'origin-') && github.event.inputs.mode || 'deploy-prod' }}
   cancel-in-progress: false
 
 # AUT-016: read-only by default; a job that needs more declares it on the job.
