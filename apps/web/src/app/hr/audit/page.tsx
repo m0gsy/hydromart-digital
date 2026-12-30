@@ -110,14 +110,14 @@ export default function AuditPage() {
              * declared.
              */
             <div key={l.id} className="flex flex-col gap-1.5 p-3 text-sm">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:flex-nowrap">
                 {/* A route-shaped action ("POST employees/internal/provision") is one long
                     token; unbroken, it pushed the date 33px past a 320px screen. */}
                 <Badge tone={ACTION_TONE[l.action] ?? 'neutral'}>
                   <span className="[overflow-wrap:anywhere]">{actionLabel(l.action, t)}</span>
                 </Badge>
                 {/* What the row is about, in words: the record's own id says nothing to a reader. */}
-                <span className="min-w-0 flex-1 truncate">
+                <span className="min-w-0 flex-1 basis-28 truncate sm:basis-0">
                   <b>{auditEntityLabel(l.entity, t)}</b>
                 </span>
                 <span className="whitespace-nowrap text-xs text-muted">
