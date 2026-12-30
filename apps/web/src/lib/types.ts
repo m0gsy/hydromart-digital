@@ -3558,6 +3558,211 @@ export interface DailyCloseView {
   lateAmountIdr: number;
 }
 
+/*
+ * The nightly closing report, copied from services/depot-service/src/domain/closing.ts in the
+ * same order. A null figure could not be read: it is drawn as a dash, never as 0.
+ */
+export type ClosingKind = 'KASIR' | 'ANTARAN' | 'AMBIL' | 'RESELLER';
+
+export type StockItem = 'GALON_KOSONG' | 'TUTUP' | 'SEGEL' | 'TISU';
+
+export interface ClosingSalesLine {
+  kind: Exclude<ClosingKind, 'RESELLER'>;
+  productName: string;
+  unitPriceIdr: number;
+  quantity: number;
+  amountIdr: number;
+  isGallon: boolean;
+}
+
+export interface ClosingSales {
+  lines: ClosingSalesLine[];
+  reseller: {
+    notas: number;
+    gallons: number;
+    otherUnits: number;
+    amountIdr: number;
+    avgGallonPriceIdr: number | null;
+  } | null;
+  free: { units: number; gallons: number };
+  otherDiscountIdr: number;
+  ongkir: { notas: number; gallons: number; amountIdr: number };
+  adjustmentIdr: number;
+  gallons: number;
+  revenueIdr: number;
+}
+
+export interface ClosingNotaRow {
+  id: string;
+  orderNumber: string;
+  at: string;
+  status: string;
+  countsAsSale: boolean;
+  voidReason: string | null;
+  kind: ClosingKind | null;
+  buyer: string;
+  gallons: number;
+  freeGallons: number;
+  totalIdr: number;
+  methods: string[] | null;
+  cashierName: string | null;
+  courierName: string | null;
+}
+
+export interface ClosingCashierRow {
+  cashierId: string;
+  name: string;
+  notas: number;
+  gallons: number;
+  revenueIdr: number;
+  cashIdr: number | null;
+  nonCashIdr: number | null;
+}
+
+export interface ClosingCourierRow {
+  courierId: string;
+  name: string;
+  delivered: number;
+  failed: number;
+  gallons: number;
+  ongkirIdr: number;
+  cashCollectedIdr: number | null;
+  expectedIdr: number | null;
+  depositedIdr: number | null;
+  shortfallIdr: number | null;
+  settlements: number | null;
+}
+
+export interface ClosingMoneyOutItem {
+  kind: 'FUEL' | 'KASBON' | 'OTHER' | 'ONGKIR';
+  id: string;
+  label: string;
+  amountIdr: number;
+  at: string | null;
+  requestedBy: string | null;
+  approvedBy: string | null;
+  notas: number | null;
+  gallons: number | null;
+}
+
+export type ClosingAttentionCode =
+  | 'SOURCE_UNREADABLE'
+  | 'NOTAS_CANCELLED'
+  | 'NOTAS_VOIDED'
+  | 'NOTAS_NOT_FINISHED'
+  | 'REFUNDS'
+  | 'PENDING_CLAIMS'
+  | 'PENDING_KASBON'
+  | 'FEE_WITHOUT_COURIER'
+  | 'SALES_DO_NOT_ADD_UP'
+  | 'DEPOSIT_NOT_ENTERED'
+  | 'CASH_DIFFERENCE'
+  | 'METER_NOT_READ'
+  | 'METER_NOT_CLOSED'
+  | 'METER_OVER_TOLERANCE'
+  | 'STOCK_DIFFERENCE'
+  | 'STOCK_NOT_COUNTED'
+  | 'STOCK_OPENING_OLD'
+  | 'NO_NONCASH_PAYMENTS';
+
+export interface ClosingAttentionItem {
+  code: ClosingAttentionCode;
+  count?: number;
+  amountIdr?: number;
+  detail?: string;
+}
+
+export interface ClosingStockRow {
+  item: StockItem;
+  openingQty: number | null;
+  openingDate: string | null;
+  receivedQty: number | null;
+  usedQty: number | null;
+  expectedQty: number | null;
+  countedQty: number | null;
+  differenceQty: number | null;
+}
+
+export interface ClosingReport {
+  version: 1;
+  depotId: string;
+  depotName: string;
+  date: string;
+  summary: {
+    gallonsSold: number | null;
+    revenueIdr: number | null;
+    cashToDepositIdr: number | null;
+    depositedCashIdr: number | null;
+    cashDifferenceIdr: number | null;
+    meterVarianceGallons: number | null;
+  };
+  meter: {
+    openingM3: number;
+    closingM3: number | null;
+    openedAt: string;
+    closedAt: string | null;
+    openedByName: string | null;
+    closedByName: string | null;
+    meterLiters: number | null;
+    meterGallons: number | null;
+    gallonsSold: number;
+    varianceGallons: number | null;
+    varianceIdr: number | null;
+    overTolerance: boolean;
+    tankPct: number | null;
+  } | null;
+  sales: ClosingSales | null;
+  notas: ClosingNotaRow[] | null;
+  cashiers: ClosingCashierRow[] | null;
+  couriers: ClosingCourierRow[] | null;
+  moneyIn: {
+    cashCounterIdr: number;
+    cashDeliveryIdr: number;
+    cashIdr: number;
+    qrisIdr: number;
+    transferIdr: number;
+    otherIdr: number;
+    nonCashIdr: number;
+    nonCashRows: { orderId: string; orderNumber: string | null; method: string; amountIdr: number; paidAt: string }[];
+  } | null;
+  moneyOut: {
+    totalIdr: number;
+    fuelIdr: number;
+    kasbonIdr: number;
+    otherIdr: number;
+    ongkirIdr: number;
+    items: ClosingMoneyOutItem[];
+  } | null;
+  deposit: {
+    cashInIdr: number | null;
+    outIdr: number | null;
+    expectedIdr: number | null;
+    depositedIdr: number | null;
+    differenceIdr: number | null;
+  };
+  gallons: { returned: number; damaged: number; issued: number };
+  stock: ClosingStockRow[];
+  attention: ClosingAttentionItem[];
+  note: string | null;
+}
+
+/** `GET daily-close/report`: the sheet frozen at the close, or the day as it stands. */
+export interface ClosingView {
+  frozen: boolean;
+  close: { closedAt: string; closedByName: string | null } | null;
+  report: ClosingReport;
+}
+
+/** `POST daily-close` from the closing screen. A blank stock field is left out, never sent as 0. */
+export interface CloseDayBody {
+  businessDate: string;
+  note?: string;
+  closing: {
+    depositedCashIdr: number;
+    stock: { item: StockItem; counted?: number; received?: number }[];
+  };
+}
+
 /** The same for a month, plus the days of it still open (GET monthly-close). */
 export interface MonthlyCloseView {
   close: { businessMonth: string; closedAt: string; reopenedAt: string | null } | null;

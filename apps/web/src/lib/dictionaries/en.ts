@@ -25,6 +25,7 @@ import { pickupOps } from './en/pickupOps';
 import { courierFix } from './en/courierFix';
 import { hqFix } from './en/hqFix';
 import { opsFix } from './en/opsFix';
+import { closing } from './en/closing';
 import { mgrFix } from './en/mgrFix';
 import { hrFix } from './en/hrFix';
 import { settings } from './en/settings';
@@ -259,6 +260,7 @@ export const en: Dictionary = {
   courierFix,
   hqFix,
   opsFix,
+  closing,
   mgrFix,
   hrFix,
   settings,

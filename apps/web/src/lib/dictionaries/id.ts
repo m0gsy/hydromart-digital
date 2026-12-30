@@ -27,6 +27,7 @@ import { pickupOps } from './id/pickupOps';
 import { courierFix } from './id/courierFix';
 import { hqFix } from './id/hqFix';
 import { opsFix } from './id/opsFix';
+import { closing } from './id/closing';
 import { mgrFix } from './id/mgrFix';
 import { hrFix } from './id/hrFix';
 import { settings } from './id/settings';
@@ -288,6 +289,7 @@ export const id = {
   courierFix,
   hqFix,
   opsFix,
+  closing,
   mgrFix,
   hrFix,
   settings,
