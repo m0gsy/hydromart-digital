@@ -91,6 +91,8 @@ const ROLES: Record<string, string> = {
 function build(
   over: {
     off?: string[] | Error;
+    /** Accounts that turned "Ringkasan harian depot" off: the depot row's own push skips them. */
+    summaryOff?: string[] | Error;
     noPrefs?: boolean;
     existing?: string[];
     fails?: string;
@@ -103,9 +105,10 @@ function build(
       return { record: { id: 'row' }, created: !over.existing?.includes(key) };
     },
   );
-  const pushDisabled = jest.fn(async (_ids: string[], _toggle: string, _strict?: boolean) => {
-    if (over.off instanceof Error) throw over.off;
-    return new Set(over.off ?? ['hq-off']);
+  const pushDisabled = jest.fn(async (_ids: string[], toggle: string, _strict?: boolean) => {
+    const answer = toggle === 'dailySummary' ? (over.summaryOff ?? []) : (over.off ?? ['hq-off']);
+    if (answer instanceof Error) throw answer;
+    return new Set(answer);
   });
   const staffIdsByRoles = jest.fn(async () => [...Object.keys(ROLES), 'gone']);
   const rolesOf = jest.fn(async (ids: readonly string[]) => new Map(ids.map((i) => [i, ROLES[i]])));
@@ -147,6 +150,30 @@ describe('ClosingNoticeService, a closed day', () => {
     expect(staffIdsByRoles).toHaveBeenCalledWith(['HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN']);
     // An account that is suspended, or whose role is no longer network-wide, is not even asked about.
     expect(pushDisabled).toHaveBeenCalledWith(['ho', 'dir', 'root', 'hq-off', 'spv'], 'closingDigest', true);
+  });
+
+  // spv oversees the depot and asked for the digest. The depot row pushes them, unless they turned
+  // "Ringkasan harian depot" off: then the digest is the only way they hear of the close.
+  it('keeps the digest for an overseer whose depot push is switched off', async () => {
+    const base = `${DEPOT}:${DATE}:${AT}`;
+    const { service, rows, pushDisabled } = build({ summaryOff: ['spv'] });
+    await expect(service.run(closed)).resolves.toEqual({ depots: 1, notified: 1, digest: 4 });
+    expect(rows().map((r) => r[1])).toEqual([null, 'ho', 'dir', 'root', 'spv']);
+    expect(rows()[4]).toEqual([NotificationEvent.CLOSING_DIGEST, 'spv', null, `closing-digest:${base}:spv`]);
+    // asked strictly, and only about the accounts that are on both lists
+    expect(pushDisabled).toHaveBeenLastCalledWith(['spv'], 'dailySummary', true);
+  });
+
+  it('asks about no depot switch when no digest reader is on the depot side', async () => {
+    const { service, pushDisabled } = build({ off: ['hq-off', 'spv'] });
+    await expect(service.run(closed)).resolves.toEqual({ depots: 1, notified: 1, digest: 3 });
+    expect(pushDisabled).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers 503 and sends no digest when the depot switch cannot be read', async () => {
+    const { service, rows } = build({ summaryOff: new Error('admin down') });
+    await expect(service.run(closed)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(rows().map((r) => r[0])).toEqual([NotificationEvent.DEPOT_DAY_CLOSED]);
   });
 
   it('files nothing twice on a retry', async () => {

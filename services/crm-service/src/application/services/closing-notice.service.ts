@@ -34,6 +34,9 @@ export interface ClosingNoticeResult {
   digest: number;
 }
 
+/** The switch the depot row's own push rides (STAFF_TOGGLE_FOR_EVENT[DEPOT_DAY_CLOSED]). */
+const DEPOT_DAY_CLOSED_SWITCH = 'dailySummary';
+
 /** The network-wide roles that may turn the digest on. */
 const DIGEST_ROLES: readonly string[] = ['HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'];
 
@@ -70,15 +73,20 @@ export class ClosingNoticeService {
       depotId,
       closingKeys.closed(depotId, date, closedAt),
     );
-    // Whoever was just told as the depot's staff or overseer does not hear the same close twice.
+    // Whoever is pushed as the depot's staff or overseer does not hear the same close twice. That
+    // push rides the "Ringkasan harian depot" switch, so one of them who turned it off is not told
+    // there and keeps the digest they asked for; otherwise they would hear of no close at all.
     const recipients = await this.readable(async () => {
       const [wanted, own, above] = await Promise.all([
         this.digestRecipients(),
         this.staff.staffIdsForDepot(depotId),
         this.overseers.overseersOfDepot(depotId),
       ]);
-      const told = new Set([...own, ...above]);
-      return wanted.filter((id) => !told.has(id));
+      const depotSide = new Set([...own, ...above]);
+      const both = wanted.filter((id) => depotSide.has(id));
+      if (both.length === 0) return wanted;
+      const muted = await this.switches().pushDisabled(both, DEPOT_DAY_CLOSED_SWITCH, true);
+      return wanted.filter((id) => !depotSide.has(id) || muted.has(id));
     });
     const summary = closedDigestLine(depotName, date, notice);
     const digest = await this.fileDigest(recipients, { summary, depotId }, (id) =>
@@ -118,12 +126,17 @@ export class ClosingNoticeService {
    * wrong for a digest nobody asked for, so switches that cannot be read mean nobody, and a retry.
    */
   private async digestRecipients(): Promise<string[]> {
-    if (!this.prefs) throw new Error('staff switches are not configured');
     const ids = await this.directory.staffIdsByRoles(DIGEST_ROLES);
     const roles = await this.directory.rolesOf(ids);
     const active = ids.filter((id) => DIGEST_ROLES.includes(roles.get(id) ?? ''));
-    const off = await this.prefs.pushDisabled(active, 'closingDigest', true);
+    const off = await this.switches().pushDisabled(active, 'closingDigest', true);
     return active.filter((id) => !off.has(id));
+  }
+
+  /** The staff switches, or a throw: without them nobody can be shown to have asked. */
+  private switches(): StaffPrefsPort {
+    if (!this.prefs) throw new Error('staff switches are not configured');
+    return this.prefs;
   }
 
   private async readable(read: () => Promise<string[]>): Promise<string[]> {

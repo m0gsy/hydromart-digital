@@ -48,12 +48,29 @@ describe('the closing digest switch on /hq/profile', () => {
     open('DIREKTUR');
     const push = await screen.findByRole('switch', { name: `${LABEL} · Push` });
     expect(push.getAttribute('aria-checked')).toBe('false');
+    // Nothing is ever sent for it by email or WhatsApp, so no switch is drawn for those.
+    expect(screen.queryByRole('switch', { name: `${LABEL} · Email` })).toBeNull();
+    expect(screen.queryByRole('switch', { name: `${LABEL} · WhatsApp` })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'SLA depot di bawah ambang · WhatsApp' })).toBeTruthy();
 
     fireEvent.click(push);
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
     expect(put.mock.calls[0]?.[1]).toEqual({
       events: [EVENTS[0], { id: 'closingDigest', push: true, email: false, wa: false }],
     });
+  });
+
+  // crm-service sends the digest to three roles. Another role that happens to hold `dailyClose`
+  // (a manager, a custom role) would turn it on and never hear from it.
+  it.each(['MANAGER', 'KEPALA_DEPOT'])('is not offered to %s, to whom it is never sent', async (role) => {
+    open(role);
+    await screen.findByRole('switch', { name: 'SLA depot di bawah ambang · Email' });
+    expect(screen.queryByText(LABEL)).toBeNull();
+  });
+
+  it.each(['HEAD_OFFICE', 'SUPER_ADMIN'])('is offered to %s', async (role) => {
+    open(role);
+    expect(await screen.findByRole('switch', { name: `${LABEL} · Push` })).toBeTruthy();
   });
 
   it('is not offered to an account that cannot open the closing report, and its stored row is still saved', async () => {
