@@ -51,7 +51,8 @@ const UNAVAILABLE = 'Cakupan badan hukum belum bisa dipastikan sekarang; coba la
 
 /**
  * The depot the Play reviewer orders from (deploy mode seed-demo). It stays active for every store review, but it is not
- * a depot of the business: no network-wide figure counts it (owner decision 30 Dec 2026).
+ * a depot of the business: no figure read by depot counts it (owner decision 30 Dec 2026). Figures about people across
+ * the network (points, referrals, subscriptions, prospects) have no depot to skip.
  */
 const DEMO_CODE = /^DEMO-/i;
 
