@@ -75,6 +75,8 @@ export interface ResellerRepository {
   /** Registry rows, newest first. Filter by home depot and/or active flag. */
   list(filter: { homeDepotIds?: readonly string[]; active?: boolean }): Promise<Reseller[]>;
   findById(customerId: string): Promise<Reseller | null>;
+  /** Of these customers, the ones with an ACTIVE reseller profile (the closing report's "Reseller"). */
+  activeAmong(customerIds: readonly string[]): Promise<string[]>;
   create(data: CreateResellerData): Promise<Reseller>;
   update(customerId: string, patch: UpdateResellerData): Promise<Reseller>;
   /** K4.2: append one recorded change. Never updates in place — history is append-only. */

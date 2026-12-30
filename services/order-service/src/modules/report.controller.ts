@@ -458,6 +458,23 @@ export class ReportController {
   }
 
   /**
+   * The closing report's sales side and the day's meter, for depot-service. Internal key only:
+   * it carries every buyer's name for the day, and depot-service has already checked that the
+   * reader may see this depot.
+   */
+  @ApiOkResponse({ description: '`{ depotId, date, notas, truncated, meter }`; `truncated` = more than 2,000 notas.' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/closing-sales')
+  @ApiOperation({ summary: "One depot's notas and meter for one day (internal service auth)" })
+  async internalClosingSales(@Query() q: DepotDailyQueryDto) {
+    const sales = await this.reports.closingSales(q.depotId, q.date);
+    // The meter is read for the day the sales RESOLVED, not for a second "today" of its own.
+    return { ...sales, meter: await this.meter.reconcileNamed(q.depotId, sales.date) };
+  }
+
+  /**
    * HD-6 H2: per-depot sales for the AI read API. Internal key only; the caller (dashboard-service)
    * has already narrowed the depot list to what the asker may read, per day range, so this route
    * answers for exactly the depots and instants it is given. Live orders only: no imported history.

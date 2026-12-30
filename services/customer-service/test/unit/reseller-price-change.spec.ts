@@ -63,6 +63,7 @@ function build(opts: { updateFails?: boolean } = {}) {
   const repo: ResellerRepository = {
     list: async () => [current],
     findById: async () => current,
+    activeAmong: async () => [],
     create: async () => current,
     update: async (_id, patch) => {
       if (opts.updateFails) throw new Error('db down');

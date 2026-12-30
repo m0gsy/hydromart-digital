@@ -65,6 +65,7 @@ import {
   DateRange,
   PaymentRecord,
   MoneyKind,
+  MoneyOrderRow,
   PaymentRepository,
   PaymentStatusPatch,
   UnsettledMethodAggregate,
@@ -794,6 +795,71 @@ export class PaymentService {
     from: Date,
     to: Date,
   ): Promise<{ rows: MoneyDepotRow[]; unplaced: { orders: number; amountIdr: number } }> {
+    const { placed, unplaced } = await this.placedMoney(kind, depotIds, from, to);
+    const rows = new Map<string, MoneyDepotRow>();
+    for (const r of placed) {
+      const age = kind === 'pending' ? AGING_BUCKETS[Math.min(r.bucket, AGING_BUCKETS.length - 1)].label : undefined;
+      const key =
+        kind === 'refunded' ? `${r.depotId}#${r.orderId}` : `${r.depotId}#${r.channel}#${r.method}#${age ?? ''}`;
+      const row = rows.get(key) ?? {
+        depotId: r.depotId,
+        channel: r.channel,
+        method: r.method,
+        ...(age ? { age } : {}),
+        ...(kind === 'refunded' ? { orderId: r.orderId } : {}),
+        amountIdr: 0,
+        count: 0,
+      };
+      row.amountIdr += r.amountIdr;
+      row.count += r.count;
+      rows.set(key, row);
+    }
+    return { rows: [...rows.values()], unplaced };
+  }
+
+  /**
+   * The closing report's "Uang masuk": the rows `moneyByDepot('collected')` sums, for one depot,
+   * one per order and method. Same query, same placement and same refusals, so the report's rows
+   * and the cash book's totals cannot disagree.
+   */
+  async moneyRowsForDepot(
+    depotId: string,
+    from: Date,
+    to: Date,
+  ): Promise<{
+    rows: {
+      orderId: string;
+      channel: 'counter' | 'delivery';
+      method: PaymentMethod;
+      amountIdr: number;
+      count: number;
+      paidAt: string;
+    }[];
+  }> {
+    const { placed } = await this.placedMoney('collected', [depotId], from, to);
+    return {
+      rows: placed.map((r) => ({
+        orderId: r.orderId,
+        channel: r.channel,
+        method: r.method,
+        amountIdr: r.amountIdr,
+        count: r.count,
+        // A collected row always has one: the query keeps only payments with a paidAt.
+        paidAt: (r.lastPaidAt as Date).toISOString(),
+      })),
+    };
+  }
+
+  /** The window's money rows, each placed in the depot it belongs to. Both readers above use it. */
+  private async placedMoney(
+    kind: MoneyKind,
+    depotIds: readonly string[],
+    from: Date,
+    to: Date,
+  ): Promise<{
+    placed: (MoneyOrderRow & { depotId: string; channel: 'counter' | 'delivery' })[];
+    unplaced: { orders: number; amountIdr: number };
+  }> {
     const cap = PaymentService.MONEY_ORDER_CAP;
     const maxDays = AGING_BUCKETS.slice(0, -1).map((b) => b.maxDays);
     const raw = await this.payments.moneyByOrder(
@@ -828,7 +894,7 @@ export class PaymentService {
       this.logger.warn(`Order depots unavailable for the money report: ${(error as Error).message}`);
       throw new ServiceUnavailableException('Depot pesanan belum bisa dipastikan sekarang; coba lagi nanti.');
     }
-    const rows = new Map<string, MoneyDepotRow>();
+    const placed: (MoneyOrderRow & { depotId: string; channel: 'counter' | 'delivery' })[] = [];
     // Paid orders that exist but have no depot: kept out of every depot's number, but counted so the answer can say so.
     const unplacedOrders = new Set<string>();
     let unplacedIdr = 0;
@@ -840,23 +906,9 @@ export class PaymentService {
         unplacedIdr += r.amountIdr;
       }
       if (!depotId || !wanted.has(depotId)) continue;
-      const channel = r.counterDepotId ? 'counter' : 'delivery';
-      const age = kind === 'pending' ? AGING_BUCKETS[Math.min(r.bucket, AGING_BUCKETS.length - 1)].label : undefined;
-      const key = kind === 'refunded' ? `${depotId}#${r.orderId}` : `${depotId}#${channel}#${r.method}#${age ?? ''}`;
-      const row = rows.get(key) ?? {
-        depotId,
-        channel,
-        method: r.method,
-        ...(age ? { age } : {}),
-        ...(kind === 'refunded' ? { orderId: r.orderId } : {}),
-        amountIdr: 0,
-        count: 0,
-      };
-      row.amountIdr += r.amountIdr;
-      row.count += r.count;
-      rows.set(key, row);
+      placed.push({ ...r, depotId, channel: r.counterDepotId ? 'counter' : 'delivery' });
     }
-    return { rows: [...rows.values()], unplaced: { orders: unplacedOrders.size, amountIdr: unplacedIdr } };
+    return { placed, unplaced: { orders: unplacedOrders.size, amountIdr: unplacedIdr } };
   }
 
   /** PLP-13: refunds per order for the P&L. A month holds far fewer than this per network. */

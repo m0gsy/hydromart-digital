@@ -36,6 +36,7 @@ import { CashCollectionPort } from '../ports/cash-collection.port';
 import { CourierPayoutPort } from '../ports/courier-payout.port';
 import { CodBearing, CourierDepositStatus, DeliveryRepository } from '../ports/delivery.repository';
 import {
+  CourierDeposit,
   DepositedCod,
   SettlementRecord,
   SettlementRepository,
@@ -605,6 +606,11 @@ export class SettlementService {
 
   async depositedForDepot(depotId: string, from: Date, to: Date): Promise<DepositedCod> {
     return this.settlements.depositedInWindow(depotId, from, to);
+  }
+
+  /** The closing report's "Per kurir": the same accepted deposits, one row per courier. */
+  depositedByCourier(depotId: string, from: Date, to: Date): Promise<CourierDeposit[]> {
+    return this.settlements.depositedByCourier(depotId, from, to);
   }
 
   private async resolvable(id: string, user: AuthenticatedUser): Promise<SettlementRecord> {

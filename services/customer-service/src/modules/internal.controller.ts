@@ -31,6 +31,7 @@ import {
   PdpCustomerDto,
   PurgeResellerPhotosDto,
   PurgeResellerPhotosResponseDto,
+  ResellersAmongDto,
   ResolveByPhoneDto,
 } from './dto/pdp.dto';
 import {
@@ -173,6 +174,19 @@ export class InternalController {
       flatGallonPriceIdr: r.flatGallonPriceIdr,
       homeDepotId: r.homeDepotId,
     };
+  }
+
+  /**
+   * The closing report asks once per depot-day which of that day's buyers are agen, so their
+   * gallons are listed as "Reseller". Ids in, ids out: no price, no name. POST because the
+   * list is long; it reads and changes nothing.
+   */
+  @ApiOkResponse({ description: '`{ customerIds }`: those with an active reseller profile.' })
+  @Post('internal/reseller/among')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Which of these customers are active agen (internal service auth)' })
+  async resellersAmong(@Body() dto: ResellersAmongDto): Promise<{ customerIds: string[] }> {
+    return { customerIds: await this.resellerRows.activeAmong([...new Set(dto.customerIds)]) };
   }
 
   /**

@@ -54,6 +54,16 @@ export interface DepositedCod {
   settlements: number;
 }
 
+/** What one courier's accepted deposits came to at a depot in a window (the closing report's "Per kurir"). */
+export interface CourierDeposit {
+  driverId: string;
+  expectedIdr: number;
+  depositedIdr: number;
+  /** The sum of the courier's short settlements in the window, as a positive amount. */
+  shortfallIdr: number;
+  settlements: number;
+}
+
 /** One courier's charged COD shortfall total at a depot in a window (design 11c). */
 export interface CourierShortfall {
   driverId: string;
@@ -86,6 +96,12 @@ export interface SettlementRepository {
    * money the depot has not accepted yet is not money the depot can close its books on.
    */
   depositedInWindow(depotId: string, from: Date, to: Date): Promise<DepositedCod>;
+  /**
+   * `depositedInWindow`, per courier: the same VERIFIED settlements keyed on `verifiedAt`, so
+   * the couriers' rows add up to the depot's figure. A short settlement is never cancelled by a
+   * surplus on another one.
+   */
+  depositedByCourier(depotId: string, from: Date, to: Date): Promise<CourierDeposit[]>;
   /**
    * HD-6 H2: the shortfalls and the surpluses of the settlements verified in [from, to), each
    * summed on its own (positive rupiah) so a shortfall never cancels a surplus.

@@ -712,3 +712,21 @@ describe('SettlementService', () => {
     );
   });
 });
+
+// The closing report's "Per kurir": the service adds nothing; the repository owns the rule.
+describe('SettlementService.depositedByCourier', () => {
+  it('asks the repository for the same depot and window', async () => {
+    const rows = [{ driverId: 'drv-1', expectedIdr: 1, depositedIdr: 1, shortfallIdr: 0, settlements: 1 }];
+    const settlements = { depositedByCourier: jest.fn().mockResolvedValue(rows) };
+    const from = new Date('2026-12-26T17:00:00.000Z');
+    const to = new Date('2026-12-27T17:00:00.000Z');
+    const out = await SettlementService.prototype.depositedByCourier.call(
+      { settlements } as never,
+      'dep-1',
+      from,
+      to,
+    );
+    expect(out).toBe(rows);
+    expect(settlements.depositedByCourier).toHaveBeenCalledWith('dep-1', from, to);
+  });
+});

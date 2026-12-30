@@ -157,7 +157,16 @@ export class ExpenseClaimService {
     from: Date,
     to: Date,
   ): Promise<
-    { id: string; category: ExpenseCategory; amountIdr: number; description: string; reviewedAt: string }[]
+    {
+      id: string;
+      category: ExpenseCategory;
+      amountIdr: number;
+      description: string;
+      reviewedAt: string;
+      /** Who asked for the money and who approved it: the closing report names both. */
+      courierId: string;
+      reviewedBy: string | null;
+    }[]
   > {
     const rows = await this.claims.approvedInWindow(depotId, from, to);
     return rows.map((c) => ({
@@ -167,7 +176,42 @@ export class ExpenseClaimService {
       description: c.description,
       // APPROVED is only ever written together with reviewedAt (`markReviewed`).
       reviewedAt: (c.reviewedAt as Date).toISOString(),
+      courierId: c.courierId,
+      reviewedBy: c.reviewedBy,
     }));
+  }
+
+  /** The most open claims the closing report lists for one depot; past it the answer says it was cut. */
+  static readonly PENDING_CAP = 200;
+
+  /**
+   * The closing report's "still waiting": one depot's PENDING claims, oldest first. `truncated`
+   * says more are waiting than listed, so a cut list is never read as the whole of it.
+   */
+  async pendingForDepot(depotId: string): Promise<{
+    items: {
+      id: string;
+      category: ExpenseCategory;
+      amountIdr: number;
+      description: string;
+      courierId: string;
+      createdAt: string;
+    }[];
+    truncated: boolean;
+  }> {
+    const cap = ExpenseClaimService.PENDING_CAP;
+    const rows = await this.claims.pendingForDepot(depotId, cap + 1);
+    return {
+      items: rows.slice(0, cap).map((c) => ({
+        id: c.id,
+        category: c.category,
+        amountIdr: Math.round(c.amount),
+        description: c.description,
+        courierId: c.courierId,
+        createdAt: c.createdAt.toISOString(),
+      })),
+      truncated: rows.length > cap,
+    };
   }
 
   /** Reviewer approves a pending claim. No money moves here: it is paid in cash at the depot. */

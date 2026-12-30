@@ -321,9 +321,10 @@ export class InMemoryPaymentRepository implements PaymentRepository {
       if (!within(at) || (kind === 'collected' && amount <= 0)) continue;
       if (r.depotId && !depotIds.includes(r.depotId)) continue;
       const key = `${r.orderId}#${r.depotId}#${r.method}#${bucket}`;
-      const row = out.get(key) ?? { orderId: r.orderId, counterDepotId: r.depotId, method: r.method, bucket, amountIdr: 0, count: 0 };
+      const row = out.get(key) ?? { orderId: r.orderId, counterDepotId: r.depotId, method: r.method, bucket, amountIdr: 0, count: 0, lastPaidAt: null };
       row.amountIdr += Math.round(amount);
       row.count += 1;
+      if (kind === 'collected' && at && (!row.lastPaidAt || at > row.lastPaidAt)) row.lastPaidAt = at;
       out.set(key, row);
     }
     return [...out.values()].slice(0, limit);
