@@ -75,7 +75,9 @@ sudo iptables -D DOCKER-USER -i eth0 -p tcp -m multiport --dports 80,443 -j ORIG
 
 ## Persiapan (sekali, sebelum dibutuhkan)
 
-Pengaturan ini tidak berpengaruh selama awannya abu-abu. Berlaku untuk kedua zona, kecuali disebut lain.
+Pengaturan ini tidak berpengaruh selama awannya abu-abu. Berlaku untuk kedua zona, kecuali disebut lain. Saat menyimpan
+aturan, Cloudflare memperingatkan bahwa awannya masih abu-abu: pilih *Ignore and deploy rule anyway*, jangan *Create a new
+proxied DNS record*, karena itu menyalakan awannya.
 
 | Tempat | Isi | Kenapa |
 | --- | --- | --- |
@@ -83,11 +85,11 @@ Pengaturan ini tidak berpengaruh selama awannya abu-abu. Berlaku untuk kedua zon
 | Security, Bots | Bot Fight Mode **mati** | menolak aplikasi ponsel, WhatsApp, dan n8n, dan tidak bisa dikecualikan |
 | Speed, Optimization | Rocket Loader **mati** | aturan halaman (CSP) kita menolak script sisipan |
 | Security, Settings | Email Address Obfuscation **mati** | sama |
-| Web Analytics | sisipan otomatis **mati** | sama |
+| Speed, Real user monitoring | **Disable completely** (kalau belum dipilih, Cloudflare menyisipkan skripnya sendiri) | sama |
 | Network | Pseudo IPv4: **Overwrite Headers** | satu jaringan IPv6 bisa memakai alamat tak terbatas; dengan ini tetap dihitung satu |
 | Caching, Cache Rules | `api`, `ai`, `staging-ai`: **Bypass cache** | jawaban berisi data orang |
 | Rules, Configuration Rules | `api`, `ai`, `staging-ai`: Browser Integrity Check **mati** | menolak pemanggil yang bukan peramban |
-| Rules, Configuration Rules | **Under Attack web**: `hydromart-digital.com`, Security Level *I'm Under Attack*, dibuat lalu **dimatikan** | dinyalakan pada langkah 4 |
+| Rules, Configuration Rules | **Under Attack web**: `hydromart-digital.com`, pengaturan *I'm Under Attack*, disimpan sebagai draf (**mati**) | dinyalakan pada langkah 4 |
 | Akun, Authentication | verifikasi dua langkah **menyala** | siapa pun yang masuk ke akun ini bisa memindahkan situs |
 
 Di GitHub, rahasia `VPS_HOST` harus berisi alamat IP. Mode `origin-status` memeriksanya.
@@ -101,8 +103,11 @@ Setelah pukul 21.00 WIB. Nyalakan, periksa, matikan, lalu catat di tabel.
 2. Malam kedua: ketujuh nama, 30 menit.
 3. Setelah itu setiap 6 bulan, langkah 2 saja.
 
-Yang diperiksa: web, aplikasi pelanggan, aplikasi Ops, kasir, absen, pesan WhatsApp masuk, web AI, satu deploy, dan
-alamat IP di log aktivitas (harus alamat pemeriksa, bukan alamat Cloudflare).
+Yang diperiksa: web, aplikasi pelanggan, aplikasi Ops, kasir, absen, pesan WhatsApp masuk, web AI, satu deploy, satu klip di
+`depothydromart.id/galeri` dari iPhone, dan alamat IP di log aktivitas (harus alamat pemeriksa, bukan alamat Cloudflare).
+
+Router rumah atau kantor bisa memegang alamat lama sampai beberapa menit lebih lama dari 5 menit; pakai data seluler untuk
+melihatnya lebih cepat.
 
 | Tanggal | Menyala dalam | Mati dalam | Telkomsel | IndiHome | Biznet | Catatan |
 | --- | --- | --- | --- | --- | --- | --- |
