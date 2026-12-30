@@ -239,7 +239,17 @@ describe('CloseDayDto: the closing inputs', () => {
     expect(await errorsOf({ ...day, closing: { ...ok, stock: [{ item: 'TISU' }, { item: 'SEGEL', counted: 0 }] } })).toBe(0);
   });
 
+  // The figure the screen showed travels with the close; it can be negative, and older clients send none.
+  it('accepts the cash to hand in the screen showed, negative too', async () => {
+    expect(await errorsOf({ ...day, closing: { ...ok, seenExpectedIdr: 431_000 } })).toBe(0);
+    expect(await errorsOf({ ...day, closing: { ...ok, seenExpectedIdr: -54_000 } })).toBe(0);
+    expect(await errorsOf({ ...day, closing: { ...ok, seenExpectedIdr: 0 } })).toBe(0);
+  });
+
   it.each([
+    ['a seen figure as text', { ...ok, seenExpectedIdr: '431000' }],
+    ['a seen figure with cents', { ...ok, seenExpectedIdr: 431_000.5 }],
+    ['an absurd seen figure', { ...ok, seenExpectedIdr: -1_000_000_001 }],
     ['no cash figure', { stock: [] }],
     ['a negative amount', { ...ok, depositedCashIdr: -1 }],
     ['an amount with cents', { ...ok, depositedCashIdr: 1000.5 }],

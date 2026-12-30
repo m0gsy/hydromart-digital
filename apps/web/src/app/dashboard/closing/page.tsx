@@ -102,7 +102,7 @@ function CloseForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (blocked || deposited === null) return;
+    if (blocked || deposited === null || expected === null) return;
     const [y, m, d] = date.split('-');
     const ok = await confirm({
       title: t('closing.form.confirmTitle', { date: `${d}/${m}/${y}` }),
@@ -118,13 +118,16 @@ function CloseForm({
     const body: CloseDayBody = {
       businessDate: date,
       ...(note.trim() ? { note: note.trim() } : {}),
-      closing: { depositedCashIdr: deposited, stock: stockBody(counts) },
+      // The figure on this screen goes with the close: the server composes the sheet afresh and
+      // refuses when its cash to hand in is no longer this one.
+      closing: { depositedCashIdr: deposited, stock: stockBody(counts), seenExpectedIdr: expected },
     };
     try {
       // What is signed is the sheet the server composes at that moment, not the one on this
       // screen. A late sale or a bon approved since it was read moves the cash to hand in, and
       // the person would sign a difference they never saw: read the day again first, and when
-      // the figure moved show the new one instead of closing.
+      // the figure moved show the new one instead of closing. The server makes the same check
+      // on the figure sent below, which covers the moment between this read and the close.
       const fresh = await api.get<ClosingView>(endpoints.depots.closingReport(depotId, date), true);
       if (fresh.report.deposit.expectedIdr !== expected) {
         reload();

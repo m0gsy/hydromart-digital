@@ -155,6 +155,8 @@ describe('the closing screen', () => {
             { item: 'SEGEL', received: 100 },
             { item: 'TISU', counted: 0 },
           ],
+          // the cash to hand in this screen showed, for the server to hold the close against
+          seenExpectedIdr: 431000,
         },
       },
       true,
@@ -185,6 +187,26 @@ describe('the closing screen', () => {
     expect((screen.getByLabelText('Uang yang disetor') as HTMLInputElement).value).toBe('431000');
     expect(within(screen.getByRole('form')).getByText('Selisih').nextElementSibling?.textContent).toBe('Rp30.000');
     expect(submit().disabled).toBe(true);
+  });
+
+  // The server's own check of the figure sent with the close: a 409 is shown like any refusal,
+  // and the day is read again so the new figure stands beside the sentence.
+  it("shows the server's word that the figure moved, and the new figure", async () => {
+    const sentence = 'Tunai yang harus disetor berubah sejak layar ini dibuka. Lihat angka yang baru, lalu tutup lagi.';
+    await open();
+    type('Uang yang disetor', '431000');
+    post.mockImplementation(async () => {
+      // by the time the close arrives the day has moved
+      const moved = openReport();
+      serve({ ...moved, deposit: { ...moved.deposit, expectedIdr: 401_000 } });
+      throw new ApiError(409, sentence);
+    });
+    fireEvent.click(submit());
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(post.mock.calls[0]![1].closing.seenExpectedIdr).toBe(431000);
+    await waitFor(() =>
+      expect(within(screen.getByRole('form')).getByText('Harus disetor').nextElementSibling?.textContent).toBe('Rp401.000'),
+    );
   });
 
   it('reads the day again after a refusal, so the figures beside the sentence are current', async () => {

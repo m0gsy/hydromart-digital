@@ -3760,6 +3760,8 @@ export interface CloseDayBody {
   closing: {
     depositedCashIdr: number;
     stock: { item: StockItem; counted?: number; received?: number }[];
+    /** The cash to hand in this screen showed: the server refuses (409) when it has moved. */
+    seenExpectedIdr: number;
   };
 }
 

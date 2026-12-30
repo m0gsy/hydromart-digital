@@ -72,6 +72,17 @@ export class CloseInputsDto {
   @ValidateNested({ each: true })
   @Type(() => StockCountDto)
   stock!: StockCountDto[];
+
+  /**
+   * The cash to hand in the screen showed. Sent so that a close is refused (409) when the figure
+   * moved between the screen and this request. It can be negative: more left the till than came
+   * in. Optional: a client from before this check sends none.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(-1_000_000_000)
+  @Max(1_000_000_000)
+  seenExpectedIdr?: number;
 }
 
 export class CloseDayDto {

@@ -181,6 +181,10 @@ inventory lines for this depot are seed numbers with no opname behind them.
    empty, or while a figure needed for the cash formula could not be read. A depot that read
    no meter at all that day can close; its meter section is empty and "Perlu dilihat" says so.
    A stock item left blank was not counted: it shows "—" and is listed the same way.
+   What is signed is the sheet composed at that moment, not the one that was on the screen. The
+   screen therefore reads the day again before it sends the close, and sends the cash to hand in
+   it showed (`closing.seenExpectedIdr`); a close against a figure that has since moved is
+   refused (409) and the new figure is shown, so nobody signs a difference they did not see.
 4. At that moment the whole report is frozen onto the closing record. Later corrections never
    change a closed report; head office can reopen a day, as today, and it is then closed again.
    The second close replaces the frozen report, so the reopen hands the audit trail the cash to

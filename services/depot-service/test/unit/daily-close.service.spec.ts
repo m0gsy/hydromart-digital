@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { AuthenticatedUser } from '@hydromart/platform';
 import { AuditBeforeStore, auditBeforeStorage } from '@hydromart/platform/dist/nest/audit-before';
 
@@ -535,6 +535,51 @@ describe('DailyCloseService.close and the closing report', () => {
       expectedDepositIdr: 431_000,
       depositedCashIdr: 322_000,
     });
+  });
+
+  /*
+   * The screen reads the day, the person types, and the close arrives later. What is frozen is
+   * the sheet composed when it arrives: if the cash to hand in moved in between (a late sale, a
+   * bon just approved), the person would sign a difference they never saw. The screen sends the
+   * figure it showed, and a close against another figure is refused.
+   */
+  it('refuses a close made against a cash figure that has since moved, and writes nothing', async () => {
+    const { service, depots, closes } = make();
+    const depotId = await seedDepot(depots);
+    const user = kepalaDepot(depotId);
+    // The screen showed 401.000 to hand in; the sheet composed now says 431.000.
+    await expect(
+      service.close(user, depotId, DAY, 'Sudah dihitung dua kali', { ...typed(401_000), seenExpectedIdr: 401_000 }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.close(user, depotId, DAY, null, { ...typed(431_000), seenExpectedIdr: 0 }),
+    ).rejects.toThrow('berubah sejak layar ini dibuka');
+    expect(closes.rows).toHaveLength(0);
+    expect(closes.frozen.size).toBe(0);
+  });
+
+  it('closes when the figure the screen showed is still the figure, and when a client sends none', async () => {
+    const first = make();
+    const a = await seedDepot(first.depots);
+    await first.service.close(kepalaDepot(a), a, DAY, null, { ...typed(431_000), seenExpectedIdr: 431_000 });
+    expect(first.closes.rows).toHaveLength(1);
+
+    for (const seenExpectedIdr of [undefined, null]) {
+      const { service, depots, closes } = make();
+      const depotId = await seedDepot(depots);
+      await service.close(kepalaDepot(depotId), depotId, DAY, null, { ...typed(431_000), seenExpectedIdr });
+      expect(closes.rows).toHaveLength(1);
+    }
+  });
+
+  // An unreadable figure is its own refusal: nothing the screen saw can be compared with it.
+  it('still answers 503 for an unreadable figure whatever the screen says it saw', async () => {
+    const { service, depots, closing } = make();
+    const depotId = await seedDepot(depots);
+    closing.state.expectedIdr = null;
+    await expect(
+      service.close(kepalaDepot(depotId), depotId, DAY, null, { ...typed(431_000), seenExpectedIdr: 431_000 }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
   it('asks for no reason when the cash handed in is exactly the cash owed', async () => {

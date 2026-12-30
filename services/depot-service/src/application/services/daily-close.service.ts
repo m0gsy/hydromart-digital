@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -43,6 +44,11 @@ import { ClosingService } from './closing.service';
 export interface CloseInputs {
   depositedCashIdr: number;
   stock: { item: StockItem; counted?: number | null; received?: number | null }[];
+  /**
+   * The cash to hand in as the screen showed it when the person pressed close. Absent from a
+   * client that does not send it; then the close is judged on the sheet composed now alone.
+   */
+  seenExpectedIdr?: number | null;
 }
 
 /** The shortest note that explains a difference: long enough to be a word, not a full stop. */
@@ -200,7 +206,7 @@ export class DailyCloseService {
       );
       report = null;
     }
-    if (inputs && report) DailyCloseService.assertClosable(report, typedNote);
+    if (inputs && report) DailyCloseService.assertClosable(report, typedNote, inputs.seenExpectedIdr);
     // Fails closed (see CourierCodPort): better no close than a total missing half its money.
     const cod = await this.cod.depositedInWindow(depotId, from, to);
     const entries = await this.cashbook.listForDepot(depotId, { from, to });
@@ -237,12 +243,24 @@ export class DailyCloseService {
    * What the closing screen's "Tutup hari" refuses. Only for a close that carries inputs: an
    * older app build sends none and closes as it always did.
    */
-  private static assertClosable(report: ClosingReport, note: string | null): void {
+  private static assertClosable(
+    report: ClosingReport,
+    note: string | null,
+    seenExpectedIdr: number | null | undefined,
+  ): void {
     // No figure to hand in against: a source behind the cash formula could not be read.
     // Closing now would freeze "unknown" where the depot's cash should be.
     if (report.deposit.expectedIdr === null) {
       throw new ServiceUnavailableException(
         'Tunai yang harus disetor belum bisa dihitung karena ada data yang belum terbaca. Coba tutup lagi sebentar lagi.',
+      );
+    }
+    // What is signed is this sheet, composed now. When the cash to hand in is no longer the
+    // figure the person had on screen (a sale or an approved bon in the seconds between), they
+    // would sign a difference they never saw: refuse, and the screen shows the new figure.
+    if (seenExpectedIdr !== undefined && seenExpectedIdr !== null && seenExpectedIdr !== report.deposit.expectedIdr) {
+      throw new ConflictException(
+        'Tunai yang harus disetor berubah sejak layar ini dibuka. Lihat angka yang baru, lalu tutup lagi.',
       );
     }
     // Reached only by a request made by hand: the screen cannot send inputs without the cash.
