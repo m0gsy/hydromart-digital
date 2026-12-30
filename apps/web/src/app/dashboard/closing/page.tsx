@@ -296,15 +296,16 @@ function Actions({ view, depotId, date }: { view: ClosingView; depotId: string; 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
-        {/* Equal widths: side by side where two fit, a full row each where they do not. */}
-        <Button className="flex-1 basis-40" variant="secondary" onClick={() => void run('pdf')} loading={busy === 'pdf'}>
+        {/* Each as wide as its words need, never wrapped; they grow to fill the row, so two share a
+            row where both fit (360 px) and each takes a full row where they do not (320 px). */}
+        <Button className="flex-auto whitespace-nowrap" variant="secondary" onClick={() => void run('pdf')} loading={busy === 'pdf'}>
           <Export size={16} weight="bold" /> {t('closing.actions.pdf')}
         </Button>
-        <Button className="flex-1 basis-40" variant="secondary" onClick={whatsapp}>
+        <Button className="flex-auto whitespace-nowrap" variant="secondary" onClick={whatsapp}>
           <WhatsappLogo size={16} weight="bold" /> {t('closing.actions.whatsapp')}
         </Button>
         {canShare && (
-          <Button className="flex-1 basis-40" variant="secondary" onClick={() => void run('share')} loading={busy === 'share'}>
+          <Button className="flex-auto whitespace-nowrap" variant="secondary" onClick={() => void run('share')} loading={busy === 'share'}>
             <ShareNetwork size={16} weight="bold" /> {t('closing.actions.share')}
           </Button>
         )}

@@ -102,9 +102,13 @@ function Rows({ head, rows }: { head: string[]; rows: Row[] }) {
                 // A cell with nothing in it (a discount has no quantity or price) gets no label on
                 // a phone: a heading over an empty space reads as something missing.
                 cell === '' ? null : (
-                  // The last cell of a row is its amount (or its last figure): it keeps the right
-                  // column when cells before it were left out, so the amounts of a list line up.
-                  <div key={head[i]} className={`min-w-0 ${i === row.cells.length - 1 ? 'col-start-2' : ''}`}>
+                  // The last cell of a row is its amount: when cells before it were left out it
+                  // keeps the right column, so the amounts of a list line up. A row that shows
+                  // every cell is left as it falls.
+                  <div
+                    key={head[i]}
+                    className={`min-w-0 ${i === row.cells.length - 1 && row.cells.includes('') ? 'col-start-2' : ''}`}
+                  >
                     <dt className="text-[11px] uppercase text-muted">{head[i]}</dt>
                     {/* The strike is on the value alone: a struck label reads as a broken screen. */}
                     <dd className={`m-0 break-words tabular-nums ${row.struck ? 'line-through' : ''}`}>{cell}</dd>
