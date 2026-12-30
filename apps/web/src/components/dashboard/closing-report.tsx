@@ -114,7 +114,19 @@ function Rows({ head, rows }: { head: string[]; rows: Row[] }) {
                   </span>
                 </div>
                 {/* Not struck: "Void" or "Batal" is among these words and has to stay readable. */}
-                <p className="m-0 break-words text-muted">{row.compact.rest.join(' · ')}</p>
+                {/* Each part wraps as one piece and carries its own separator behind it, so a
+                    line never starts with a dot and "3 galon" is never split across two lines. A
+                    part longer than the line (a very long name) still breaks inside itself. */}
+                <p className="m-0 break-words text-muted">
+                  {row.compact.rest.map((part, i, all) => (
+                    <span key={i}>
+                      <span className="inline-block max-w-full">
+                        {part}
+                        {i < all.length - 1 ? ' ·' : ''}
+                      </span>{' '}
+                    </span>
+                  ))}
+                </p>
               </>
             ) : (
             <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-1">

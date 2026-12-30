@@ -114,14 +114,24 @@ describe('the closing screen', () => {
     const row = (title: string) => notas.getByText(title).closest('li') as HTMLElement;
     const sale = row('07:24 · N-001');
     expect(within(sale).getByText('Rp36.000')).toBeTruthy();
-    expect(within(sale).getByText('Pembeli Satu · Kasir · 4 (1 gratis) galon · Tunai · Kasir Contoh')).toBeTruthy();
+    const words = (li: HTMLElement) => li.querySelector('p')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(words(sale)).toBe('Pembeli Satu · Kasir · 4 (1 gratis) galon · Tunai · Kasir Contoh');
+    // Each part is one piece that wraps whole, with its separator behind it.
+    expect(Array.from(sale.querySelectorAll('p span.inline-block')).map((s) => s.textContent)).toEqual([
+      'Pembeli Satu ·',
+      'Kasir ·',
+      '4 (1 gratis) galon ·',
+      'Tunai ·',
+      'Kasir Contoh',
+    ]);
     expect(within(sale).queryAllByRole('term')).toHaveLength(0);
     const voided = row('08:00 · N-002');
     // Number and total are struck; the line that says "Void" is not, and the reason follows it.
     expect(within(voided).getByText('08:00 · N-002').className).toContain('line-through');
     expect(within(voided).getByText('Rp8.000').className).toContain('line-through');
-    const rest = within(voided).getByText('Pembeli Dua · Void · 1 galon · Belum · Kasir Contoh');
-    expect(rest.className).not.toContain('line-through');
+    expect(words(voided)).toBe('Pembeli Dua · Void · 1 galon · Belum · Kasir Contoh');
+    expect(voided.querySelector('p')?.className).not.toContain('line-through');
+    expect(voided.querySelectorAll('p .line-through')).toHaveLength(0);
     expect(within(voided).getByText('Alasan: salah ketik')).toBeTruthy();
     // An opening count from an older night is shown with its day.
     expect(within(section('11. Stok')).getAllByText('Galon kosong (awal 24/12)')).toHaveLength(2);
