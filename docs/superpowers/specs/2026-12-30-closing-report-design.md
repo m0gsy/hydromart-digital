@@ -28,6 +28,9 @@ the cash actually handed in with the cash that should have been.
 5. Stock: the system computes what should be left, staff count physically every night, and the
    report shows the difference.
 6. The flow, the cash formula, the stock rule and the release order below.
+7. The 22:00 reminder covers every depot that sold that day, in one message.
+8. A depot head reads their own depot's cash figures on the closing screen, approved kasbon
+   with the employee's name included.
 
 Not chosen, and so not built: filing a bon or a kasbon from the closing screen.
 
