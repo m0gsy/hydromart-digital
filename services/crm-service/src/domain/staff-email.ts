@@ -57,6 +57,10 @@ export const STAFF_EMAIL_TEMPLATES: Partial<Record<NotificationEvent, StaffEmail
     subject: 'Agen AI dihentikan',
     body: '{{who}} dihentikan. Buka {{link}} (masuk dulu dengan akun hydromart Anda) untuk detailnya.',
   },
+  [NotificationEvent.AI_CONTENT_READY]: {
+    subject: 'Naskah konten siap dipasang',
+    body: '{{who}} menyiapkan naskah yang lulus semua pemeriksaan dan siap dipasang. Buka {{link}} (masuk dulu dengan akun hydromart Anda) untuk menyalin naskahnya.',
+  },
   [NotificationEvent.AI_LEAD_NEW]: {
     subject: 'Calon mitra baru',
     body: 'Calon mitra baru dari {{city}}. Buka {{link}} (masuk dulu dengan akun hydromart Anda), lalu hubungi dalam 2 jam kerja.',
