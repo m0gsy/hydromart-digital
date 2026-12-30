@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { AuthenticatedUser } from '@hydromart/platform';
 import { AuditBeforeStore, auditBeforeStorage } from '@hydromart/platform/dist/nest/audit-before';
 
@@ -64,7 +64,7 @@ class FakeCloses implements DailyCloseRepository {
   async findClosing(depotId: string, businessDate: string) {
     const row = await this.find(depotId, businessDate);
     const closing = this.frozen.get(`${depotId}#${businessDate}`);
-    return row && closing
+    return row && closing?.report
       ? { report: closing.report, closedAt: row.closedAt, closedBy: row.closedBy, reopenedAt: row.reopenedAt }
       : null;
   }
@@ -588,6 +588,39 @@ describe('DailyCloseService.close and the closing report', () => {
     expect(closes.frozen.get(key(depotId))).toMatchObject({ expectedDepositIdr: null, depositedCashIdr: null });
   });
 
+  /*
+   * The report is new; closing a day is not. Whatever goes wrong while the sheet is composed, a
+   * depot on an older app build still closes its day, as it did before the report existed. The
+   * day then has no sheet, and the reason is in the log.
+   */
+  it('closes a day sent without inputs even when the report cannot be composed', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    closing.compose.mockRejectedValueOnce(new Error('relation does not exist'));
+
+    const record = await service.close(kepalaDepot(depotId), depotId, DAY, 'catatan');
+
+    expect(record).toMatchObject({ depotId, businessDate: DAY, note: 'catatan', reopenedAt: null });
+    expect(closes.rows).toHaveLength(1);
+    expect(closes.frozen.get(key(depotId))).toEqual({ expectedDepositIdr: null, depositedCashIdr: null, report: null });
+    expect(await closes.findClosing(depotId, DAY)).toBeNull();
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('relation does not exist'));
+    logged.mockRestore();
+  });
+
+  // With inputs the sheet is what is being signed off: without it there is nothing to sign.
+  it('does not close a day sent with inputs when the report cannot be composed', async () => {
+    const { service, depots, closes, closing } = make();
+    const depotId = await seedDepot(depots);
+    closing.compose.mockRejectedValueOnce(new Error('relation does not exist'));
+    await expect(
+      service.close(kepalaDepot(depotId), depotId, DAY, null, typed(431_000)),
+    ).rejects.toThrow('relation does not exist');
+    expect(closes.rows).toHaveLength(0);
+    expect(closes.frozen.size).toBe(0);
+  });
+
   it('replaces the frozen report when a reopened day is closed again', async () => {
     const { service, depots, closes } = make();
     const depotId = await seedDepot(depots);
@@ -660,7 +693,7 @@ describe('DailyCloseService.close and its notice', () => {
         depositedCashIdr: 322_000,
         stock: [],
       });
-    return { ...made, depotId, notifier, close };
+    return { ...made, depotId, notifier, close, service };
   }
   const settled = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -695,6 +728,70 @@ describe('DailyCloseService.close and its notice', () => {
     await settled();
     expect(notifier.closed).toHaveBeenCalledTimes(1);
     expect(closes.rows).toHaveLength(1);
+  });
+
+  // Days are closed in the evening, when a deploy may be restarting crm. A notice it did not take
+  // is sent again after a minute and after five more, then given up; one it took is sent once.
+  describe('when crm does not take the notice', () => {
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] }));
+    afterEach(() => jest.useRealTimers());
+    const after = async (ms: number) => {
+      jest.advanceTimersByTime(ms);
+      await settled();
+    };
+
+    it('sends it again after a minute, and stops as soon as it is taken', async () => {
+      const answers = [false, true];
+      const { close, notifier } = await withNotifier(async () => answers.shift());
+      await close();
+      await settled();
+      expect(notifier.closed).toHaveBeenCalledTimes(1);
+      await after(59_000);
+      expect(notifier.closed).toHaveBeenCalledTimes(1);
+      await after(1_000);
+      expect(notifier.closed).toHaveBeenCalledTimes(2);
+      // the same notice, so crm's dedupe key is the same
+      expect(notifier.closed.mock.calls[1]).toEqual(notifier.closed.mock.calls[0]);
+      await after(600_000);
+      expect(notifier.closed).toHaveBeenCalledTimes(2);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('tries twice more and then lets it go', async () => {
+      const { close, notifier } = await withNotifier(async () => false);
+      await close();
+      await settled();
+      await after(60_000);
+      expect(notifier.closed).toHaveBeenCalledTimes(2);
+      await after(299_000);
+      expect(notifier.closed).toHaveBeenCalledTimes(2);
+      await after(1_000);
+      expect(notifier.closed).toHaveBeenCalledTimes(3);
+      await after(3_600_000);
+      expect(notifier.closed).toHaveBeenCalledTimes(3);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+  });
+
+  // An older app's close whose report could not be composed has no sheet; the depot's people are
+  // told all the same, with the figures unknown.
+  it('tells of a day closed without a sheet, with its figures unknown', async () => {
+    const { service, closing, notifier, depotId } = await withNotifier(async () => true);
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    closing.compose.mockRejectedValueOnce(new Error('report unavailable'));
+    const record = await service.close(kepalaDepot(depotId), depotId, DAY, null);
+    await settled();
+    expect(notifier.closed).toHaveBeenCalledWith({
+      depotId,
+      depotName: 'Depot Satu',
+      date: DAY,
+      closedAt: record.closedAt.toISOString(),
+      gallons: null,
+      revenueIdr: null,
+      expectedIdr: null,
+      depositedIdr: null,
+    });
+    logged.mockRestore();
   });
 
   it('tells nobody of a close that was refused', async () => {

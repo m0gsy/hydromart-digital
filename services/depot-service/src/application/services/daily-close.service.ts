@@ -22,7 +22,7 @@ import { ClosingReport, StockItem } from '../../domain/closing';
 import { DepotNotFoundError } from '../../domain/errors';
 import { CashbookRepository } from '../ports/cashbook.repository';
 import { CashierShiftRepository } from '../ports/cashier-shift.repository';
-import { ClosingNotifierPort } from '../ports/closing-notifier.port';
+import { ClosedNotice, ClosingNotifierPort } from '../ports/closing-notifier.port';
 import { COURIER_COD_PORT, CourierCodPort } from '../ports/courier-cod.port';
 import {
   DAILY_CLOSE_REPOSITORY,
@@ -76,6 +76,8 @@ export interface DailyCloseView {
  */
 @Injectable()
 export class DailyCloseService {
+  /** When a closing notice crm did not take is sent again: after a minute, then five more. */
+  private static readonly NOTICE_RETRY_MS: readonly number[] = [60_000, 300_000];
   private readonly logger = new Logger(DailyCloseService.name);
 
   constructor(
@@ -184,16 +186,29 @@ export class DailyCloseService {
      * it always was, so no depot is locked out of closing; its report says the cash handed in
      * and the stock were not entered.
      */
-    const report = await this.closing.compose(depotId, businessDate, {
-      depositedCashIdr: inputs?.depositedCashIdr ?? null,
-      stock: (inputs?.stock ?? []).map((s) => ({
-        item: s.item,
-        counted: s.counted ?? null,
-        received: s.received ?? null,
-      })),
-      note: typedNote,
-    });
-    if (inputs) DailyCloseService.assertClosable(report, typedNote);
+    let report: ClosingReport | null;
+    try {
+      report = await this.closing.compose(depotId, businessDate, {
+        depositedCashIdr: inputs?.depositedCashIdr ?? null,
+        stock: (inputs?.stock ?? []).map((s) => ({
+          item: s.item,
+          counted: s.counted ?? null,
+          received: s.received ?? null,
+        })),
+        note: typedNote,
+      });
+    } catch (error) {
+      // With inputs the sheet is what is being signed: no sheet, no close.
+      if (inputs) throw error;
+      // A close without inputs worked before the report existed, and a report that cannot be
+      // composed must not be what stops a depot closing its day. It closes with no sheet; the
+      // screen composes one when somebody reads the day, and the log says what went wrong.
+      this.logger.error(
+        `Closing report for depot ${depotId} ${businessDate} could not be composed; the day is closed without it: ${(error as Error).message}`,
+      );
+      report = null;
+    }
+    if (inputs && report) DailyCloseService.assertClosable(report, typedNote);
     // Fails closed (see CourierCodPort): better no close than a total missing half its money.
     const cod = await this.cod.depositedInWindow(depotId, from, to);
     const entries = await this.cashbook.listForDepot(depotId, { from, to });
@@ -219,8 +234,8 @@ export class DailyCloseService {
       codExpectedIdr: cod.expectedIdr,
       note: typedNote,
       closing: {
-        expectedDepositIdr: report.deposit.expectedIdr,
-        depositedCashIdr: report.deposit.depositedIdr,
+        expectedDepositIdr: report?.deposit.expectedIdr ?? null,
+        depositedCashIdr: report?.deposit.depositedIdr ?? null,
         report,
       },
     });
@@ -231,22 +246,40 @@ export class DailyCloseService {
   /**
    * Tells crm the day is closed. Deliberately not awaited: the close is written, and a slow or
    * broken notice must neither delay nor fail it.
+   *
+   * A notice crm did not take is sent again after a minute and after five more. Days are closed
+   * in the evening, which is also when a deploy restarts the services; crm keys every row on the
+   * close, so a notice that did arrive is not filed twice. A day closed with no sheet (the report
+   * could not be composed) is still announced, with its figures unknown.
    */
-  private announce(depot: { id: string; name: string }, record: DailyCloseRecord, report: ClosingReport): void {
-    void Promise.resolve()
-      .then(() =>
-        this.notifier?.closed({
-          depotId: depot.id,
-          depotName: depot.name,
-          date: record.businessDate,
-          closedAt: record.closedAt.toISOString(),
-          gallons: report.summary.gallonsSold,
-          revenueIdr: report.summary.revenueIdr,
-          expectedIdr: report.deposit.expectedIdr,
-          depositedIdr: report.deposit.depositedIdr,
-        }),
-      )
-      .catch((e: Error) => this.logger.warn(`closing notice for ${depot.name} not sent: ${e.message}`));
+  private announce(
+    depot: { id: string; name: string },
+    record: DailyCloseRecord,
+    report: ClosingReport | null,
+  ): void {
+    const notifier = this.notifier;
+    if (!notifier) return;
+    const notice: ClosedNotice = {
+      depotId: depot.id,
+      depotName: depot.name,
+      date: record.businessDate,
+      closedAt: record.closedAt.toISOString(),
+      gallons: report?.summary.gallonsSold ?? null,
+      revenueIdr: report?.summary.revenueIdr ?? null,
+      expectedIdr: report?.deposit.expectedIdr ?? null,
+      depositedIdr: report?.deposit.depositedIdr ?? null,
+    };
+    const send = (laterMs: readonly number[]): void => {
+      void Promise.resolve()
+        .then(() => notifier.closed(notice))
+        .then((sent) => {
+          if (sent || laterMs.length === 0) return;
+          // unref: a pending retry must not keep a stopping process alive.
+          setTimeout(() => send(laterMs.slice(1)), laterMs[0]).unref();
+        })
+        .catch((e: Error) => this.logger.warn(`closing notice for ${depot.name} not sent: ${e.message}`));
+    };
+    send(DailyCloseService.NOTICE_RETRY_MS);
   }
 
   /**
