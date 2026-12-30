@@ -41,7 +41,7 @@ class FakeSources implements AiReadSourcesPort {
 
 describe('ReadScopeService (HD-6): depot scope first, then the legal-entity grants', () => {
   let sources: FakeSources;
-  let network: Array<{ id: string }> | null;
+  let network: Array<{ id: string; code?: string }> | null;
   let service: ReadScopeService;
 
   beforeEach(() => {
@@ -72,6 +72,20 @@ describe('ReadScopeService (HD-6): depot scope first, then the legal-entity gran
     const scope = await service.resolve(user('SUPER_ADMIN'), NOVEMBER);
     expect(scope.echo).toEqual({ depotIds: [D1, D2, D3], legalEntityIds: [PT_A, PT_B] });
     expect(covers(scope, D3, '2026-11-15')).toBe(true);
+  });
+
+  it('leaves the demo depot out of what a network-wide caller reads, and still lists it by name', async () => {
+    network = [{ id: D1, code: 'BKS-01' }, { id: D2, code: 'DEMO-01' }, { id: D3, code: 'JKT-DEMO' }];
+    sources.grants.SUPER_ADMIN = { all: true, legalEntityIds: [] };
+    const machine = { sub: 'ai-web', via: 'machine' } as unknown as AuthenticatedUser;
+    for (const caller of [user('SUPER_ADMIN'), machine]) {
+      const scope = await service.resolve(caller, NOVEMBER);
+      expect(scope.echo.depotIds).toEqual([D1, D3]);
+      expect(scope.network).toHaveLength(3);
+    }
+    // Whoever is placed at the demo depot itself still reads it.
+    sources.grants.KEPALA_DEPOT = { all: true, legalEntityIds: [] };
+    expect((await service.resolve(user('KEPALA_DEPOT', D2), NOVEMBER)).echo.depotIds).toEqual([D2]);
   });
 
   it('gives a role with no grants nothing, not everything', async () => {

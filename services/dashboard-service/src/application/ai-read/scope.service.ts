@@ -50,14 +50,21 @@ const dayBefore = (day: string): string => {
 const UNAVAILABLE = 'Cakupan badan hukum belum bisa dipastikan sekarang; coba lagi nanti.';
 
 /**
+ * The depot the Play reviewer orders from (deploy mode seed-demo). It stays active for every store review, but it is not
+ * a depot of the business: no figure read by depot counts it (owner decision 30 Dec 2026). Figures about people across
+ * the network (points, referrals, subscriptions, prospects) have no depot to skip.
+ */
+const DEMO_CODE = /^DEMO-/i;
+
+/**
  * HD-6, owner decisions 22-24 Nov 2026: what the caller may read through the AI read API.
- *  1. Their own depot scope, as every staff screen resolves it (a network-wide role: every depot).
+ *  1. Their own depot scope, as every staff screen resolves it (a network-wide role: every depot but the demo one).
  *  2. Narrowed to the depots whose legal entity at some point of the period is one their ROLE is
  *     granted (HD-5; no row = SUPER_ADMIN only). A grant never widens step 1.
  * Fails closed: when depot-service cannot say, nothing is answered.
  *
  * AI-31: the AI web's own machine account (a token holding aiReadAgent, admitted only on the routes
- * that say so) reads the whole network: every depot, every legal entity, no role to narrow by. What
+ * that say so) reads the whole network: those same depots, every legal entity, no role to narrow by. What
  * it may ask is closed by the route, not here.
  */
 @Injectable()
@@ -110,7 +117,7 @@ export class ReadScopeService {
     if (scope) return { ids: [...new Set(scope)] };
     const all = await this.depots.allDepots('');
     if (!all) throw new ServiceUnavailableException(UNAVAILABLE);
-    return { ids: all.map((d) => d.id), network: all };
+    return { ids: all.filter((d) => !DEMO_CODE.test(d.code)).map((d) => d.id), network: all };
   }
 }
 
