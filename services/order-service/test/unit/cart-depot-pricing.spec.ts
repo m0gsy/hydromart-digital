@@ -93,6 +93,7 @@ describe('cart pricing agrees with checkout (A1/A2/A4)', () => {
       config,
       new FakePromoAutoApply(),
       orders,
+      depots,
     );
     service = new OrderService(
       orders,

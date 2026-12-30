@@ -116,7 +116,7 @@ export const dashboard = {
   pricing: {
     title: 'Harga dinamis',
     promoNote:
-      'Berlaku di app dan kasir walk-in. Kalau barang yang sama juga kena promo, pelanggan bayar yang termurah — tidak digabung. Potongan harga tidak berlaku untuk pesanan yang memakai voucher atau dapat gratis produk.',
+      'Berlaku di app dan kasir walk-in. Kalau barang yang sama juga kena promo, pelanggan bayar yang termurah — tidak digabung. Potongan harga tidak berlaku untuk pesanan yang memakai voucher atau promo jenis lain.',
     previewOpen: 'Preview harga',
     previewClose: 'Tutup preview',
     newRule: 'Aturan baru',

@@ -182,6 +182,36 @@ describe('placing a pick-up order', () => {
     expect((await screen.findAllByText(/Ambil di Depot Satu/)).length).toBeGreaterThan(0);
   });
 
+  // One promo per order: on a delivery the ongkir promo may be the best one, on a pick-up it is worth
+  // nothing, so the server has to be asked again and the next best promo shown.
+  it('asks the cart again as a pick-up, and shows the promo that order gets', async () => {
+    const user = userEvent.setup();
+    const promo = (over: object) => ({
+      subtotal: 20_000,
+      savings: 0,
+      lines: [],
+      shippingFeeOverride: null,
+      orderDiscount: 0,
+      gifts: [],
+      ...over,
+    });
+    serve([depotRow('d-1', 'Depot Satu')], (p) => {
+      if (!p.includes('/orders/api/v1/cart')) return undefined;
+      return p.endsWith('&pickup=1')
+        ? { ...CART, promo: promo({ orderDiscount: 1_500 }) }
+        : { ...CART, promo: promo({ shippingFeeOverride: 1_000 }) };
+    });
+    await draw();
+    expect((await screen.findAllByText(/21\.000/)).length).toBeGreaterThan(0); // 20.000 + ongkir 1.000
+
+    await chooseMode(user, /Ambil sendiri/);
+    expect((await screen.findAllByText(/18\.500/)).length).toBeGreaterThan(0);
+
+    await chooseMode(user, /Diantar/);
+    expect((await screen.findAllByText(/21\.000/)).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/18\.500/)).toHaveLength(0);
+  });
+
   it('sends pickup and no address, window or express, and starts no payment when paying at the counter', async () => {
     const user = userEvent.setup();
     serve([depotRow('d-1', 'Depot Satu')]);

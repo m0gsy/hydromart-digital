@@ -120,11 +120,9 @@ export function counterPromoNudge(
   return t('opsFix.walkIn.nudgeAddMore', { n: need, name, promo: r.name });
 }
 
-/** One promo per order: a lower price and free units never join on one sale. */
-const LOWERS_PRICE = new Set<PromoRule['kind']>(['SPECIAL_PRICE', 'PERCENTAGE_OFF']);
-const cannotJoin = (a: PromoRule, b: PromoRule) =>
-  (LOWERS_PRICE.has(a.kind) && b.kind === 'BUY_X_GET_Y') ||
-  (a.kind === 'BUY_X_GET_Y' && LOWERS_PRICE.has(b.kind));
+/** One promo per order: only lower prices join each other, each on its own product. */
+const family = (r: PromoRule) => (r.kind === 'PERCENTAGE_OFF' ? 'SPECIAL_PRICE' : r.kind);
+const cannotJoin = (a: PromoRule, b: PromoRule) => family(a) !== family(b);
 
 export function CounterPromoStrip({
   rules,

@@ -972,7 +972,7 @@ export const hq = {
     pricingRule: {
       title: 'New pricing rule',
       promoNote:
-        'Applies in the app and at the walk-in counter. If the same item also has a promo, the customer pays whichever is cheaper — the two are never combined. A price cut does not apply to an order with a voucher or free units.',
+        'Applies in the app and at the walk-in counter. If the same item also has a promo, the customer pays whichever is cheaper — the two are never combined. A price cut does not apply to an order with a voucher or another kind of promo.',
       subtitle: 'Adjust a product price for one depot',
       product: 'Product',
       depot: 'Depot',
@@ -1427,6 +1427,7 @@ export const hq = {
     needLines: 'Pick at least one product with a whole quantity of 1 or more.',
     simulateError: 'Could not calculate. Try again.',
     nothingApplied: 'No rule applies to this basket.',
+    onlyOne: 'Several kinds of promo match. One order gets one kind only: the one worth most to the customer.',
     noRule: 'no rule',
     freeUnits: 'free {count}',
     orderDiscount: 'Spend discount',
@@ -1443,7 +1444,7 @@ export const hq = {
     empty: 'No promo rules yet. Create the first one.',
     editorNew: 'New promo rule',
     priceNote:
-      'One promo per order: a promo price, free units of the same product, or a voucher. A dynamic price cut at the depot counts as a promo too.',
+      'One promo per order: a promo price, free units, a gift, a spend discount, a shipping discount, or a voucher. When several match, the one worth most to the customer is used. A voucher the customer uses replaces the automatic promos. A dynamic price cut at the depot counts as a promo too.',
     editorEdit: 'Edit promo rule',
     save: 'Save',
     create: 'Create',
@@ -1468,7 +1469,7 @@ export const hq = {
       percentOff: 'Discount (%)',
       percentOffHint: 'A whole number from 1 to 99.',
       minSubtotal: 'Minimum spend (Rp)',
-      minSubtotalHint: 'Judged on the subtotal after item promos.',
+      minSubtotalHint: 'Judged on the subtotal at normal prices.',
       discountAmount: 'Discount (Rp)',
       orderMode: 'Discount type',
       orderModeAmount: 'Fixed rupiah amount',

@@ -4776,11 +4776,10 @@ describe('OrderService', () => {
   /*
    * Fix 3 + Fix 7 (promo-order-integration review): promo-service has no way to learn a
    * depot's own delivery fee, so nothing stops a SHIPPING_DISCOUNT rule's override from
-   * RAISING it. The audit call still reports the raw override (promo-service's own audit
-   * logic decides what to do with an override above the original fee) — only what the
-   * customer is actually billed gets capped.
+   * RAISING it. Such a rule is worth nothing to the customer, so it is never the promo of
+   * the order: the depot's own fee is billed and no rule is credited.
    */
-  it('Fix 3: a shippingFeeOverride above the depot fee is capped, and the audit call reports it correctly', async () => {
+  it('Fix 3: a shippingFeeOverride above the depot fee is never applied, nor credited in the audit call', async () => {
     await addToCart(20000, 1); // 1 galon at depot-home (deliveryFee 5000)
     promoAutoApply.quoteResult = {
       lines: [],
@@ -4790,12 +4789,12 @@ describe('OrderService', () => {
 
     const order = await service.checkout(customer, { deliveryAddress: address });
 
-    expect(order.deliveryFee).toBe(5000); // capped at the depot's own fee, never 9000
+    expect(order.deliveryFee).toBe(5000); // the depot's own fee, never 9000
     expect(promoAutoApply.applyCalls).toHaveLength(1);
     expect(promoAutoApply.applyCalls[0]).toMatchObject({
       orderId: order.id,
-      shippingAppliedRuleId: 'rule-shipping',
-      shippingFeeOverride: 9000,
+      shippingAppliedRuleId: null,
+      shippingFeeOverride: null,
       originalShippingFee: 5000,
       shippingUnits: 1,
     });

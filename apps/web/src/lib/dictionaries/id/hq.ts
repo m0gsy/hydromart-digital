@@ -977,7 +977,7 @@ export const hq = {
     pricingRule: {
       title: 'Aturan harga baru',
       promoNote:
-        'Berlaku di app dan kasir walk-in. Kalau barang yang sama juga kena promo, pelanggan bayar yang termurah — tidak digabung. Potongan harga tidak berlaku untuk pesanan yang memakai voucher atau dapat gratis produk.',
+        'Berlaku di app dan kasir walk-in. Kalau barang yang sama juga kena promo, pelanggan bayar yang termurah — tidak digabung. Potongan harga tidak berlaku untuk pesanan yang memakai voucher atau promo jenis lain.',
       subtitle: 'Sesuaikan harga produk untuk satu depot',
       product: 'Produk',
       depot: 'Depot',
@@ -1433,6 +1433,7 @@ export const hq = {
     needLines: 'Pilih minimal satu produk dengan jumlah bulat 1 atau lebih.',
     simulateError: 'Gagal menghitung. Coba lagi.',
     nothingApplied: 'Tidak ada rule yang berlaku untuk keranjang ini.',
+    onlyOne: 'Beberapa jenis promo cocok. Satu pesanan hanya dapat satu jenis, yaitu yang paling menguntungkan pelanggan.',
     noRule: 'tanpa rule',
     freeUnits: 'gratis {count}',
     orderDiscount: 'Diskon belanja',
@@ -1449,7 +1450,7 @@ export const hq = {
     empty: 'Belum ada aturan promo. Buat yang pertama.',
     editorNew: 'Aturan promo baru',
     priceNote:
-      'Satu pesanan hanya kena satu promo: harga promo, gratis produk yang sama, atau voucher. Potongan harga dinamis depot dihitung sebagai promo juga.',
+      'Satu pesanan hanya kena satu promo: harga promo, gratis produk, hadiah, diskon belanja, potongan ongkir, atau voucher. Kalau beberapa cocok, yang dipakai adalah yang paling menguntungkan pelanggan. Voucher yang dipakai pelanggan menggantikan promo otomatis. Potongan harga dinamis depot dihitung sebagai promo juga.',
     editorEdit: 'Edit aturan promo',
     save: 'Simpan',
     create: 'Buat',
@@ -1474,7 +1475,7 @@ export const hq = {
       percentOff: 'Diskon (%)',
       percentOffHint: 'Bilangan bulat 1-99.',
       minSubtotal: 'Minimum belanja (Rp)',
-      minSubtotalHint: 'Dihitung dari subtotal setelah promo barang.',
+      minSubtotalHint: 'Dihitung dari subtotal harga normal.',
       discountAmount: 'Potongan (Rp)',
       orderMode: 'Jenis potongan',
       orderModeAmount: 'Nominal rupiah',

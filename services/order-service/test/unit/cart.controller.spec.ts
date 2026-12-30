@@ -48,7 +48,7 @@ describe('CartController', () => {
 
   it('view: returns the caller cart', async () => {
     await expect(controller.view(user)).resolves.toEqual({ items: [] });
-    expect(service.view).toHaveBeenCalledWith('cust-1', null, '');
+    expect(service.view).toHaveBeenCalledWith('cust-1', null, '', false);
   });
 
   it('add: sets the item additively (absolute=false)', async () => {
@@ -75,7 +75,7 @@ describe('CartController', () => {
    */
   it('passes the depot and the bearer through on every priced route', async () => {
     await controller.view(user, 'depot-1', 'Bearer t');
-    expect(service.view).toHaveBeenCalledWith('cust-1', 'depot-1', 'Bearer t');
+    expect(service.view).toHaveBeenCalledWith('cust-1', 'depot-1', 'Bearer t', false);
 
     await controller.add(user, { productId: 'p1', quantity: 2 } as never, 'depot-1', 'Bearer t');
     expect(service.setItem).toHaveBeenCalledWith('cust-1', 'p1', 2, false, 'depot-1', 'Bearer t');

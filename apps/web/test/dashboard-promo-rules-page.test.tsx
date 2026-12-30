@@ -745,6 +745,17 @@ describe('dashboard/promo-rules · admin tools (item 5 D)', () => {
       expect(screen.getByText('6.000', { exact: false })).toBeTruthy();
       expect(screen.getAllByText(P.orderDiscount).length).toBeGreaterThan(0);
       expect(screen.getByText(P.gift)).toBeTruthy();
+      // Three kinds match, one order takes one: the screen has to say so.
+      expect(screen.getByText(P.onlyOne)).toBeTruthy();
+    });
+
+    it('does not add that note when only one kind of promo matches', async () => {
+      const user = userEvent.setup();
+      post.mockResolvedValueOnce({ ...SIM, orderDiscountAmount: 0, orderDiscountRuleId: null, gifts: [] });
+      await openAndFill(user);
+      await user.click(screen.getByRole('button', { name: P.run }));
+      await waitFor(() => expect(screen.getAllByText(RULE.name).length).toBeGreaterThan(1));
+      expect(screen.queryByText(P.onlyOne)).toBeNull();
     });
 
     it('sends the chosen channel, moment and new-customer flag', async () => {

@@ -212,7 +212,7 @@ export interface CounterBasketQuote {
   /** Item 5 (B): the post-promo lines a product/category-scoped voucher is priced on. */
   voucherLines: VoucherLine[];
   /** Item 5 (#11): gift rows (price 0) and their audit values, kept off `items` until reserve. */
-  promoGifts: { items: CreateOrderItemData[]; audit: { promoRuleId: string; productId: string; value: number }[] };
+  promoGifts: PromoGifts;
   /** Item 5 (#11): the order discount already inside `discount`, and the rule that gave it. */
   promoOrderDiscount: number;
   orderDiscountRuleId: string | null;
@@ -242,6 +242,14 @@ const NO_PROMO: AutoApplyQuoteResult = {
   shippingAppliedRuleId: null,
   shippingFeeOverride: null,
 };
+
+/** Free products off a BUNDLE_GIFT rule: rows at price 0, their audit values, and what they are worth. */
+interface PromoGifts {
+  items: CreateOrderItemData[];
+  audit: { promoRuleId: string; productId: string; value: number }[];
+  value: number;
+}
+const NO_GIFTS: PromoGifts = { items: [], audit: [], value: 0 };
 
 /** The timeline note a handover writes; `handedOverBy` recognises a retry of it by this. */
 const HANDOVER_NOTE = 'Diserahkan di depot';
@@ -339,10 +347,8 @@ export interface PricedBasket {
   /** ORDER_DISCOUNT from the auto promo, already capped at `subtotal`. */
   promoOrderDiscount: number;
   /** BUNDLE_GIFT products to reserve with the order, and their audit rows. */
-  promoGifts: {
-    items: CreateOrderItemData[];
-    audit: { promoRuleId: string; productId: string; value: number }[];
-  };
+  promoGifts: PromoGifts;
+  /** The quote with only the promo that won: one per order (`applyOnePromo`). */
   autoPromoQuote: AutoApplyQuoteResult;
   /** A promo, or the depot's price cut of the day, is on this basket, so no voucher may join it. */
   promoApplied: boolean;
@@ -987,7 +993,7 @@ export class OrderService {
     // Item 5 fase 1: auto-apply promo rules (SPECIAL_PRICE/BUY_X_GET_Y), computed BEFORE
     // membership/voucher discounting — see Plan 2's Global Constraints for the stacking
     // decision. Fails open by construction (the port never throws).
-    const autoPromoQuote = opts.withoutPromos
+    const promoQuote = opts.withoutPromos
       ? NO_PROMO
       : await this.promoAutoApply.quote(
           depot.id,
@@ -999,18 +1005,25 @@ export class OrderService {
           ),
           await this.isFirstOrder(customerId),
         );
-    const { base, items, subtotal, appliedLines } = applyOnePromo(
+    // Gifts are free products from BUNDLE_GIFT rules; whether they can be delivered is settled at
+    // reserve time (they are dropped, the order is not, if their stock is short).
+    const offeredGifts = await this.buildPromoGifts(depot.id, promoQuote.gifts ?? []);
+    const {
+      base,
+      items,
+      subtotal,
+      appliedLines,
+      quote: autoPromoQuote,
+    } = applyOnePromo(
       { items: pricedItems, normalUnitPrices, tieredProductIds },
-      autoPromoQuote,
+      promoQuote,
+      { deliveryFee: pickup ? 0 : depot.deliveryFee, giftValue: offeredGifts.value },
       opts.withoutPromos,
     );
     const voucherLines = voucherLinesFor(items, categoryIdByProductId);
-    // Item 5 (#11): an ORDER_DISCOUNT is worked out on the subtotal after item promos; it joins
-    // the goods discount, capped at the subtotal like the rest of the stack. Gifts are
-    // free products from BUNDLE_GIFT rules; whether they can be delivered is settled at
-    // reserve time (they are dropped, the order is not, if their stock is short).
-    const promoOrderDiscount = Math.min(Math.max(0, autoPromoQuote.orderDiscountAmount ?? 0), subtotal);
-    const promoGifts = await this.buildPromoGifts(depot.id, autoPromoQuote.gifts ?? []);
+    // An ORDER_DISCOUNT joins the goods discount, already capped at the subtotal.
+    const promoOrderDiscount = autoPromoQuote.orderDiscountAmount ?? 0;
+    const promoGifts = autoPromoQuote.gifts?.length ? offeredGifts : NO_GIFTS;
 
     // Fix 6: the minimum-order check runs against the PRE-promo subtotal. A promo discount
     // must never cause a cart that looked valid on the cart screen (priced before any
@@ -3420,10 +3433,7 @@ export class OrderService {
   private async buildPromoGifts(
     depotId: string,
     gifts: AutoApplyGift[],
-  ): Promise<{
-    items: CreateOrderItemData[];
-    audit: { promoRuleId: string; productId: string; value: number }[];
-  }> {
+  ): Promise<PromoGifts> {
     const byProduct = new Map<string, number>();
     const byRuleAndProduct = new Map<string, { promoRuleId: string; productId: string; quantity: number }>();
     for (const g of gifts) {
@@ -3452,7 +3462,7 @@ export class OrderService {
         productId: e.productId,
         value: money((unitPriceOf.get(e.productId) as number) * e.quantity),
       }));
-    return { items, audit };
+    return { items, audit, value: audit.reduce((sum, a) => sum + a.value, 0) };
   }
 
   /**
@@ -3799,7 +3809,7 @@ export class OrderService {
     // One promo per order: a voucher the buyer hands over replaces the automatic promos. The till
     // shows this very quote, so it needs no flag from the client the way checkout does.
     const voucherCode = voucherCodeInput?.trim().toUpperCase() || null;
-    const autoPromoQuote = voucherCode
+    const promoQuote = voucherCode
       ? NO_PROMO
       : await this.promoAutoApply.quote(
           depotId,
@@ -3811,24 +3821,34 @@ export class OrderService {
           ),
           firstOrder,
         );
-    const { base, items, subtotal, appliedLines } = applyOnePromo(
+    // Read before the promo is chosen: what an ongkir promo is worth depends on the depot's fee.
+    const depot = wantsDelivery
+      ? (await this.depotDirectory.listActiveDepots())?.find((d) => d.id === depotId)
+      : null;
+    if (depot === undefined) throw new DepotUnavailableError();
+    const offeredGifts = await this.buildPromoGifts(depotId, promoQuote.gifts ?? []);
+    const {
+      base,
+      items,
+      subtotal,
+      appliedLines,
+      quote: autoPromoQuote,
+    } = applyOnePromo(
       { items: pricedItems, normalUnitPrices, tieredProductIds },
-      autoPromoQuote,
+      promoQuote,
+      { deliveryFee: depot?.deliveryFee ?? 0, giftValue: offeredGifts.value },
       voucherCode !== null,
     );
     const voucherLines = voucherLinesFor(items, categoryIdByProductId);
-    const promoOrderDiscount = Math.min(Math.max(0, autoPromoQuote.orderDiscountAmount ?? 0), subtotal);
-    const promoGifts = await this.buildPromoGifts(depotId, autoPromoQuote.gifts ?? []);
+    const promoOrderDiscount = autoPromoQuote.orderDiscountAmount ?? 0;
+    const promoGifts = autoPromoQuote.gifts?.length ? offeredGifts : NO_GIFTS;
 
     let shippingFee = 0;
     let shippingAppliedRuleId: string | null = null;
     let shippingFeeOverride: number | null = null;
     let originalShippingFee = 0;
     let shippingSaved = 0;
-    if (wantsDelivery) {
-      const depots = await this.depotDirectory.listActiveDepots();
-      const depot = depots?.find((d) => d.id === depotId);
-      if (!depot) throw new DepotUnavailableError();
+    if (depot) {
       // W5: the app checkout refuses a cart under the depot's minimum; the counter never did, so
       // a Rp8.000 antar went out on a Rp16.000 ongkir. Same basis as checkout (Fix 6): the
       // PRE-promo subtotal. Pick-up is not a delivery and is never held to it.

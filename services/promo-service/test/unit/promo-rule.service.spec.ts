@@ -946,15 +946,17 @@ describe('PromoRuleService', () => {
         ...over,
       });
 
-    it('judges ORDER_DISCOUNT on the subtotal AFTER item promos', async () => {
+    it('judges ORDER_DISCOUNT on normal prices, because it never joins an item promo', async () => {
       await service.create(baseInput({ kind: 'PERCENTAGE_OFF', specialPrice: null, percentOff: 20, daysOfWeek: [] }), 'actor-1');
       await service.create(
-        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 90000, discountAmount: 5000, daysOfWeek: [] }), 'actor-1');
-      // 2 x 50000 = 100000 before, 2 x 40000 = 80000 after the 20%: below the 90000 minimum.
-      expect((await quote()).orderDiscount).toEqual({ appliedRuleId: null, amount: 0 });
-      // Three units: 120000 after the 20%, which clears it.
-      const three = await quote({ lines: [{ productId: 'p1', categoryId: null, quantity: 3, unitPrice: 50000 }] });
-      expect(three.orderDiscount.amount).toBe(5000);
+        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 90000, percentOff: 10, daysOfWeek: [] }), 'actor-1');
+      // 2 x 50000 = 100000 clears the 90000 minimum, although the 20% offer alone would make it 80000.
+      const two = await quote();
+      expect(two.orderDiscount.amount).toBe(10000);
+      // Both offers are answered; order-service keeps the better one.
+      expect(two.lines[0].unitPriceAfter).toBe(40000);
+      const one = await quote({ lines: [{ productId: 'p1', categoryId: null, quantity: 1, unitPrice: 50000 }] });
+      expect(one.orderDiscount).toEqual({ appliedRuleId: null, amount: 0 });
     });
 
     it('counts a wholesale (skipPromo) line at its own price in the order subtotal, with no promo on it', async () => {
@@ -968,16 +970,16 @@ describe('PromoRuleService', () => {
       expect(r.orderDiscount.amount).toBe(5000); // 100000 reached only because the line was NOT halved
     });
 
-    it('judges ORDER_DISCOUNT on the subtotal at the dynamic price, and a price offer must beat it', async () => {
+    it('judges ORDER_DISCOUNT on the normal price on a day the depot sells below it', async () => {
       await service.create(
         baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 90000, discountAmount: 5000, daysOfWeek: [] }), 'actor-1',
       );
-      // Normal 2 x 50000 would clear 90000, but at the dynamic 40000 the subtotal is 80000.
+      // At the dynamic 40000 the subtotal is 80000, but an order that takes the discount pays 50000 each.
       const r = await quote({
         lines: [{ productId: 'p1', categoryId: null, quantity: 2, unitPrice: 50000, currentPrice: 40000 }],
       });
       expect(r.lines[0]).toMatchObject({ unitPriceAfter: 40000, lineTotal: 80000 });
-      expect(r.orderDiscount.amount).toBe(0);
+      expect(r.orderDiscount.amount).toBe(5000);
     });
 
     it('honours firstOrder for a first-order-only rule', async () => {
@@ -1070,12 +1072,13 @@ describe('PromoRuleService', () => {
       expect(q.lines[0]).toEqual(today.lines[0]);
     });
 
-    it('ORDER_DISCOUNT minSubtotal is judged on currentPrice line totals: just below, then at the threshold', async () => {
+    it('ORDER_DISCOUNT minSubtotal counts a raised price, never a lowered one: just below, then at the threshold', async () => {
       await service.create(
-        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 15000, discountAmount: 1000, daysOfWeek: [] }), 'actor-1',
+        baseInput({ kind: 'ORDER_DISCOUNT', specialPrice: null, minSubtotal: 17000, discountAmount: 1000, daysOfWeek: [] }), 'actor-1',
       );
-      expect((await quoteOne(8000, 7499, 2)).orderDiscount.amount).toBe(0); // 14998
-      expect((await quoteOne(8000, 7500, 2)).orderDiscount.amount).toBe(1000); // 15000
+      expect((await quoteOne(8000, 8499, 2)).orderDiscount.amount).toBe(0); // 16998
+      expect((await quoteOne(8000, 8500, 2)).orderDiscount.amount).toBe(1000); // 17000
+      expect((await quoteOne(8500, 7000, 2)).orderDiscount.amount).toBe(1000); // 17000 at the normal price
     });
   });
 

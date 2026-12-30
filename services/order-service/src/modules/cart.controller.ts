@@ -70,6 +70,11 @@ export class CartController {
 
   @ApiOkResponse({ type: CartResponseDto })
   @ApiQuery(DEPOT_QUERY)
+  @ApiQuery({
+    name: 'pickup',
+    required: false,
+    description: '"1" when the customer collects the order at the depot: an ongkir promo is then never the one chosen.',
+  })
   @SelfScoped()
   @Get()
   @ApiOperation({ summary: "Get the current customer's cart with live pricing" })
@@ -77,8 +82,9 @@ export class CartController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('depotId') depotId?: string,
     @Headers('authorization') authorization?: string,
+    @Query('pickup') pickup?: string,
   ): Promise<CartView> {
-    return this.cart.view(user.sub, depotId ?? null, authorization ?? '');
+    return this.cart.view(user.sub, depotId ?? null, authorization ?? '', pickup === '1');
   }
 
   @ApiOkResponse({ type: CartResponseDto })

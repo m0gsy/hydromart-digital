@@ -128,4 +128,39 @@ describe('CounterPromoStrip', () => {
     );
     expect(screen.queryByText(/^Tambah/)).toBeNull();
   });
+
+  // Owner decision 2026-12-30: the rule covers every kind, so none is promised beside another.
+  it.each(['ORDER_DISCOUNT', 'BUNDLE_GIFT', 'BUY_X_GET_Y'] as const)(
+    'does not nudge towards a %s while another kind of promo is on the basket',
+    (kind) => {
+      const other = rule({ id: 'other', name: 'Lain', kind, buyQty: 3, getQty: 1, minSubtotal: 50000 });
+      const strip = (appliedIds: string[]) => (
+        <CounterPromoStrip
+          rules={[rule({ id: 'price', name: 'Harga Jumat', kind: 'SPECIAL_PRICE' }), other]}
+          productName={name}
+          appliedIds={new Set(appliedIds)}
+          basket={basket(2, 40000)}
+        />
+      );
+      const { rerender } = render(strip([]));
+      expect(screen.getByText(/→ Lain$/)).toBeTruthy();
+      rerender(strip(['price']));
+      expect(screen.queryByText(/→ Lain$/)).toBeNull();
+    },
+  );
+
+  it('still nudges towards a second promo price, which can join the first on another product', () => {
+    render(
+      <CounterPromoStrip
+        rules={[
+          rule({ id: 'a', name: 'Harga Jumat', kind: 'SPECIAL_PRICE' }),
+          rule({ id: 'b', name: 'Hemat 10%', kind: 'PERCENTAGE_OFF', minQty: 3 }),
+        ]}
+        productName={name}
+        appliedIds={new Set(['a'])}
+        basket={basket(2)}
+      />,
+    );
+    expect(screen.getByText(/→ Hemat 10%$/)).toBeTruthy();
+  });
 });

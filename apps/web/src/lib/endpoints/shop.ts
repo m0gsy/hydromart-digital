@@ -99,7 +99,9 @@ export const shop = {
   // the whole cart — a client that only sent it on GET would watch prices flip on every
   // quantity tap.
   cart: {
-    view: (depotId?: string | null) => withDepot('/orders/api/v1/cart', depotId),
+    /** `pickup`: the customer collects the order, so an ongkir promo is never the one it gets. */
+    view: (depotId?: string | null, pickup = false) =>
+      withDepot('/orders/api/v1/cart', depotId) + (depotId && pickup ? '&pickup=1' : ''),
     /**
      * PG-03 — the SHELF price, for the catalogue grid and the product page.
      *
