@@ -18,7 +18,7 @@ export class ClosingInternalController {
   @Post('internal/unclosed-reminder')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Remind the depots that sold today and have not closed their day (internal)' })
-  unclosedReminder(): Promise<{ ok: boolean; date: string; depots: number }> {
+  unclosedReminder(): Promise<{ ok: true; date: string; depots: number }> {
     return this.reminders.remind();
   }
 }

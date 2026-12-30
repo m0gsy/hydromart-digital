@@ -74,9 +74,13 @@ describe('ClosingReminderService', () => {
     expect(notClosed).not.toHaveBeenCalled();
   });
 
-  it('reports a failed round when crm did not take the list', async () => {
-    const { service } = build({ sent: false });
-    await expect(service.remind(NOW)).resolves.toEqual({ ok: false, date: '2026-12-30', depots: 0 });
+  // 503, not a 200 that says "not ok": sweep.sh sends a quickly refused request again, and crm's
+  // keys make the repeat safe. A 200 would be reported and never retried.
+  it('answers 503 when crm did not take the list, so the scheduler sends it again', async () => {
+    const { service, notClosed } = build({ sent: false });
+    await expect(service.remind(NOW)).rejects.toThrow('could not be handed to crm');
+    await expect(service.remind(NOW)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(notClosed).toHaveBeenCalledTimes(2);
   });
 
   it('runs on today when the scheduler calls, behind the internal key', async () => {

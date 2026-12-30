@@ -226,14 +226,17 @@ describe('closing notice events', () => {
     expect(STAFF_TOGGLE_FOR_EVENT[CLOSING_DIGEST]).toBe('closingDigest');
     expect(STAFF_TOGGLE_FOR_EVENT[DEPOT_NOT_CLOSED]).toBeUndefined();
 
-    const vars = { depot: 'Satu', date: '27 Des 2026', summary: 'S' };
+    // A depot's name begins with "Depot" already, so the sentence does not add one.
+    const vars = { depot: 'Depot Satu', date: '27 Des 2026', summary: 'S' };
     expect(renderMessage(templateFor(DEPOT_DAY_CLOSED, 'id'), vars)).toBe('Depot Satu tutup buku 27 Des 2026: S.');
     expect(renderMessage(templateFor(DEPOT_NOT_CLOSED, 'id'), vars)).toBe(
       'Depot Satu belum tutup buku untuk 27 Des 2026. Buka Laporan harian lalu tutup hari ini.',
     );
     expect(renderMessage(templateFor(CLOSING_DIGEST, 'id'), vars)).toBe('Laporan closing: S.');
+    expect(renderMessage(templateFor(DEPOT_DAY_CLOSED, 'en'), vars)).toBe('Depot Satu closed its day 27 Des 2026: S.');
     for (const e of [DEPOT_DAY_CLOSED, DEPOT_NOT_CLOSED, CLOSING_DIGEST]) {
       expect(renderMessage(templateFor(e, 'en'), vars)).not.toContain('{{');
+      expect(renderMessage(templateFor(e, 'id'), vars)).not.toContain('Depot Depot');
     }
 
     for (const e of [DEPOT_DAY_CLOSED, DEPOT_NOT_CLOSED]) {

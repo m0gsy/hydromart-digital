@@ -354,9 +354,10 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
   [NotificationEvent.LAB_TEST_DUE]:
     'Uji lab depot {{depot}} jatuh tempo: {{items}}. Lakukan ujinya dan catat hasilnya di menu Uji lab dan izin.',
   [NotificationEvent.QUALITY_HOLD]: '{{text}}',
-  [NotificationEvent.DEPOT_DAY_CLOSED]: 'Depot {{depot}} tutup buku {{date}}: {{summary}}.',
+  // No "Depot" in front of the name: every depot's name already begins with it.
+  [NotificationEvent.DEPOT_DAY_CLOSED]: '{{depot}} tutup buku {{date}}: {{summary}}.',
   [NotificationEvent.DEPOT_NOT_CLOSED]:
-    'Depot {{depot}} belum tutup buku untuk {{date}}. Buka Laporan harian lalu tutup hari ini.',
+    '{{depot}} belum tutup buku untuk {{date}}. Buka Laporan harian lalu tutup hari ini.',
   [NotificationEvent.CLOSING_DIGEST]: 'Laporan closing: {{summary}}.',
   [NotificationEvent.VISIT_FINDING]:
     'Kunjungan supervisor ke {{depot}} menemukan: {{items}}. Buka kunjungan untuk melihat dan menindaklanjutinya.',
@@ -868,9 +869,9 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
   [NotificationEvent.LAB_TEST_DUE]:
     'Lab tests at {{depot}} are due: {{items}}. Take the test and record the result under Lab tests and permits.',
   [NotificationEvent.QUALITY_HOLD]: '{{text}}',
-  [NotificationEvent.DEPOT_DAY_CLOSED]: 'Depot {{depot}} closed its day {{date}}: {{summary}}.',
+  [NotificationEvent.DEPOT_DAY_CLOSED]: '{{depot}} closed its day {{date}}: {{summary}}.',
   [NotificationEvent.DEPOT_NOT_CLOSED]:
-    'Depot {{depot}} has not closed its day for {{date}}. Open the daily report and close it.',
+    '{{depot}} has not closed its day for {{date}}. Open the daily report and close it.',
   [NotificationEvent.CLOSING_DIGEST]: 'Closing report: {{summary}}.',
   [NotificationEvent.VISIT_FINDING]:
     'A supervisor visit to {{depot}} found: {{items}}. Open the visit to review and follow up.',

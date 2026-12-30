@@ -28,11 +28,12 @@ export class ClosingReminderService {
   ) {}
 
   /**
-   * `depots` is how many were reminded. `ok` false = crm did not take the list, which sweep.sh
-   * reports as a failed round. THROWS 503 when order-service cannot say who sold, so the scheduler
-   * asks again: "could not ask" is never "nobody sold".
+   * `depots` is how many were reminded. THROWS 503 when order-service cannot say who sold
+   * ("could not ask" is never "nobody sold") and when crm did not take the list: sweep.sh sends a
+   * request refused that quickly again, up to three more times, and reports the round failed if
+   * none got through. crm keys every row on depot and day, so a repeat files nothing twice.
    */
-  async remind(now = new Date()): Promise<{ ok: boolean; date: string; depots: number }> {
+  async remind(now = new Date()): Promise<{ ok: true; date: string; depots: number }> {
     const tz = this.config.businessTimeZone;
     const date = localDayKey(now, tz);
     const { from, to } = businessDayWindow(date, tz);
@@ -51,7 +52,9 @@ export class ClosingReminderService {
       if (!close || close.reopenedAt) open.push({ depotId: depot.id, depotName: depot.name });
     }
     if (open.length === 0) return { ok: true, date, depots: 0 };
-    const sent = await this.notifier.notClosed(date, open);
-    return { ok: sent, date, depots: sent ? open.length : 0 };
+    if (!(await this.notifier.notClosed(date, open))) {
+      throw new ServiceUnavailableException('The reminder could not be handed to crm; retry');
+    }
+    return { ok: true, date, depots: open.length };
   }
 }
