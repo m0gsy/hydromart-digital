@@ -50,6 +50,7 @@ export class CashDayService {
    */
   private window(date: string): { from: Date; to: Date } {
     const parsed = new Date(`${date}T00:00:00.000Z`);
+    // tz-ok: a day key parsed as UTC midnight and read back as UTC is a pure calendar round trip
     if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
       throw new BadRequestException('Tanggal tidak valid (pakai YYYY-MM-DD).');
     }
