@@ -19,6 +19,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -763,4 +764,87 @@ export class PartnerBillVoidNoticeDto {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   recipientIds!: string[];
+}
+
+class ClosingNoticeDepotDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  depotId!: string;
+
+  @ApiProperty({ example: 'Depot Satu' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  depotName!: string;
+}
+
+const ofClosed = (o: ClosingNoticeDto): boolean => o.kind === 'CLOSED';
+/** A figure of a close must be sent: a whole number, or null when it is not known. */
+const ofClosedUnlessNull = (o: ClosingNoticeDto, v: unknown): boolean => ofClosed(o) && v !== null;
+
+export class ClosingNoticeDto {
+  @ApiProperty({ enum: ['CLOSED', 'NOT_CLOSED'] })
+  @IsIn(['CLOSED', 'NOT_CLOSED'])
+  kind!: 'CLOSED' | 'NOT_CLOSED';
+
+  @ApiProperty({ example: '2026-12-27', description: 'The business day.' })
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, { message: 'date must be YYYY-MM-DD' })
+  date!: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'CLOSED only.' })
+  @ValidateIf(ofClosed)
+  @IsUUID()
+  depotId?: string;
+
+  @ApiPropertyOptional({ example: 'Depot Satu', description: 'CLOSED only.' })
+  @ValidateIf(ofClosed)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  depotName?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-27T13:05:00.000Z', description: 'CLOSED only.' })
+  @ValidateIf(ofClosed)
+  @IsISO8601({ strict: true })
+  @MaxLength(40)
+  closedAt?: string;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @ValidateIf(ofClosedUnlessNull)
+  @IsInt()
+  gallons?: number | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @ValidateIf(ofClosedUnlessNull)
+  @IsInt()
+  revenueIdr?: number | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @ValidateIf(ofClosedUnlessNull)
+  @IsInt()
+  expectedIdr?: number | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @ValidateIf(ofClosedUnlessNull)
+  @IsInt()
+  depositedIdr?: number | null;
+
+  @ApiPropertyOptional({ type: [ClosingNoticeDepotDto], description: 'NOT_CLOSED only.' })
+  @ValidateIf((o: ClosingNoticeDto) => o.kind === 'NOT_CLOSED')
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => ClosingNoticeDepotDto)
+  depots?: ClosingNoticeDepotDto[];
+}
+
+export class ClosingNoticeResultDto {
+  @ApiProperty({ description: 'Depots this notice is about.' })
+  depots!: number;
+
+  @ApiProperty({ description: 'Depot rows filed by this call (a retry files none twice).' })
+  notified!: number;
+
+  @ApiProperty({ description: 'Digest rows filed by this call.' })
+  digest!: number;
 }

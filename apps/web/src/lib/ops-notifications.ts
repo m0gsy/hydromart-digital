@@ -110,6 +110,10 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   COURIER_INCIDENT: 'courier',
   // The daily figure and the weekly report are routine reports, not alerts: 3,448 daily figures in 90 days.
   DEPOT_SALES_UPDATE: 'reports',
+  DEPOT_DAY_CLOSED: 'reports',
+  CLOSING_DIGEST: 'reports',
+  // A day still open is something to act on, so it stays on "Utama" with the money matters.
+  DEPOT_NOT_CLOSED: 'orders',
   LEAVE_SUBMITTED: 'hr',
   LEAVE_WAITING_HR: 'hr',
   LEAVE_APPROVED: 'hr',

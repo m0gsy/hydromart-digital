@@ -194,6 +194,11 @@ function deposit(r: Row): CourierDeposit | null {
     : null;
 }
 
+function salesCount(r: Row): { depotId: string; orders: number } | null {
+  const { depotId, orders } = r;
+  return text(depotId) && amount(orders) ? { depotId, orders } : null;
+}
+
 function pending<T>(body: unknown, parse: (row: Row) => T | null): { items: T[]; truncated: boolean } | null {
   const items = list(record(body)?.items, parse);
   const truncated = record(body)?.truncated;
@@ -306,6 +311,26 @@ export class ClosingSourcesHttpAdapter implements ClosingSourcesPort {
       { query: { depotId, from: from.toISOString(), to: to.toISOString() } },
       (body) => list(record(body)?.items, deposit),
     );
+  }
+
+  async soldDepots(depotIds: readonly string[], from: Date, to: Date): Promise<string[] | null> {
+    const sold: string[] = [];
+    // order-service takes at most 100 depot ids a call.
+    for (let at = 0; at < depotIds.length; at += 100) {
+      const asked = depotIds.slice(at, at + 100);
+      const found = await this.read(
+        this.config.orderServiceUrl,
+        'reports/internal/depot-sales-summary',
+        { query: { depotIds: asked.join(','), from: from.toISOString(), to: to.toISOString() } },
+        (body) => list(record(body)?.items, salesCount),
+      );
+      // One unread chunk and the answer is not "these sold": the rest would read as closed.
+      if (!found) return null;
+      // A depot with only cancelled orders is listed with none: it sold nothing.
+      const selling = new Set(found.filter((r) => r.orders > 0).map((r) => r.depotId.toLowerCase()));
+      sold.push(...asked.filter((id) => selling.has(id.toLowerCase())));
+    }
+    return sold;
   }
 
   /** A GET with `query`, or a POST with `body`. `parse` answers null for an unusable response. */

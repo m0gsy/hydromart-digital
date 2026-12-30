@@ -31,6 +31,9 @@ export const HQ_EVENT_IDS = [
   'payoutPending',
   'systemIncident',
   'dailyDigest',
+  // One notification for every depot that closes its day, and one for the 22:00 list of depots that
+  // have not. Push only, and OFF until the account turns it on.
+  'closingDigest',
 ] as const;
 
 export const DEPOT_EVENT_IDS = [
@@ -52,7 +55,7 @@ export const NOTIFICATION_EVENT_IDS = [...HQ_EVENT_IDS, ...DEPOT_EVENT_IDS] as c
  * toggle with a push behind it, "Lamaran waralaba baru" (AI-5: n8n raises that notification).
  * The other HQ toggles are kept on /hq/profile but nothing pushes for them yet.
  */
-export const PUSH_TOGGLE_IDS = [...DEPOT_EVENT_IDS, 'newFranchiseApp', 'morningSummary', 'aiAccessRequest', 'salesWeekly', 'aiAgent', 'aiLead', 'aiCs'] as const;
+export const PUSH_TOGGLE_IDS = [...DEPOT_EVENT_IDS, 'newFranchiseApp', 'morningSummary', 'aiAccessRequest', 'salesWeekly', 'aiAgent', 'aiLead', 'aiCs', 'closingDigest'] as const;
 
 /**
  * Which list an account gets. There is no HQ-only scope on purpose: every role holding
@@ -79,6 +82,9 @@ const HQ_DEFAULTS: NotificationChannelPref[] = [
   { id: 'payoutPending', push: true, email: true, wa: true },
   { id: 'systemIncident', push: true, email: true, wa: true },
   { id: 'dailyDigest', push: false, email: true, wa: false },
+  // The first switch that starts OFF (owner decision 30 Dec 2026): twenty depots a night is noise
+  // to anybody who did not ask for it.
+  { id: 'closingDigest', push: false, email: false, wa: false },
 ];
 
 // A depot's day: everything defaults to push-only (an operator is on the floor, not in an

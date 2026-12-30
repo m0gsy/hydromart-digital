@@ -121,6 +121,16 @@ export enum NotificationEvent {
   // {{visitId}} / {{depotId}} (the tap).
   VISIT_FINDING = 'VISIT_FINDING',
   FOLLOW_UP_OVERDUE = 'FOLLOW_UP_OVERDUE',
+  // A depot closed its day (owner decision 30 Dec 2026). One row for the depot, its staff and
+  // overseers. Raised by POST notifications/internal/closing-notice from depot-service.
+  // Tokens: {{depot}}, {{date}}, {{summary}}.
+  DEPOT_DAY_CLOSED = 'DEPOT_DAY_CLOSED',
+  // The 22:00 WIB reminder: the depot sold today and has not closed. Same route and audience.
+  // Tokens: {{depot}}, {{date}}.
+  DEPOT_NOT_CLOSED = 'DEPOT_NOT_CLOSED',
+  // The same two moments for an account that asked to hear of every depot: one row per close, one
+  // for the whole 22:00 list, each the recipient's own. Token: {{summary}}.
+  CLOSING_DIGEST = 'CLOSING_DIGEST',
   // HD-23: the monthly royalty bill, sent to each franchise owner whose depots it covers. Raised by
   // POST notifications/internal/partner-bill from payout-service when Finance approves it. Tokens:
   // {{month}}, {{entity}}, {{total}}, {{bank}}, {{number}}, {{holder}}.
@@ -344,6 +354,11 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
   [NotificationEvent.LAB_TEST_DUE]:
     'Uji lab depot {{depot}} jatuh tempo: {{items}}. Lakukan ujinya dan catat hasilnya di menu Uji lab dan izin.',
   [NotificationEvent.QUALITY_HOLD]: '{{text}}',
+  // No "Depot" in front of the name: every depot's name already begins with it.
+  [NotificationEvent.DEPOT_DAY_CLOSED]: '{{depot}} tutup buku {{date}}: {{summary}}.',
+  [NotificationEvent.DEPOT_NOT_CLOSED]:
+    '{{depot}} belum tutup buku untuk {{date}}. Buka Laporan harian lalu tutup hari ini.',
+  [NotificationEvent.CLOSING_DIGEST]: 'Laporan closing: {{summary}}.',
   [NotificationEvent.VISIT_FINDING]:
     'Kunjungan supervisor ke {{depot}} menemukan: {{items}}. Buka kunjungan untuk melihat dan menindaklanjutinya.',
   [NotificationEvent.FOLLOW_UP_OVERDUE]:
@@ -530,6 +545,10 @@ export const OPS_EVENTS: NotificationEvent[] = [
   // depot's staff and shown in their feed.
   NotificationEvent.DELIVERY_SLA_BREACHED,
   NotificationEvent.DEPOT_SALES_UPDATE,
+  NotificationEvent.DEPOT_DAY_CLOSED,
+  NotificationEvent.DEPOT_NOT_CLOSED,
+  // Addressed to one account, so also in PERSONAL_OPS_EVENTS.
+  NotificationEvent.CLOSING_DIGEST,
   // HR events go to staff, so they belong in the ops feed, not a customer inbox. The
   // employee's own leave decisions included — the recipient is an employee either way.
   NotificationEvent.LEAVE_SUBMITTED,
@@ -565,6 +584,9 @@ export const OVERSEER_EVENTS: readonly NotificationEvent[] = [
   NotificationEvent.METER_VARIANCE,
   NotificationEvent.COURIER_INCIDENT,
   NotificationEvent.DELIVERY_SLA_BREACHED,
+  // The day's cash and a day left open are what the people above a depot answer for.
+  NotificationEvent.DEPOT_DAY_CLOSED,
+  NotificationEvent.DEPOT_NOT_CLOSED,
 ];
 
 /**
@@ -588,7 +610,8 @@ export type StaffToggle =
   | 'aiLead'
   | 'aiCs'
   | 'maintenanceDue'
-  | 'visitFinding';
+  | 'visitFinding'
+  | 'closingDigest';
 
 export const STAFF_TOGGLE_FOR_EVENT: Partial<Record<NotificationEvent, StaffToggle>> = {
   [NotificationEvent.DEPOT_ORDER_INCOMING]: 'newOrder',
@@ -646,6 +669,10 @@ export const STAFF_TOGGLE_FOR_EVENT: Partial<Record<NotificationEvent, StaffTogg
   [NotificationEvent.PARTNER_BILL]: 'approval',
   [NotificationEvent.PARTNER_BILL_VOID]: 'approval',
   [NotificationEvent.DEPOT_SALES_UPDATE]: 'dailySummary',
+  // The closed day is the last of the depot's daily figures, on the same switch. DEPOT_NOT_CLOSED has
+  // none on purpose: a reminder to close is always pushed.
+  [NotificationEvent.DEPOT_DAY_CLOSED]: 'dailySummary',
+  [NotificationEvent.CLOSING_DIGEST]: 'closingDigest',
 };
 
 /**
@@ -769,6 +796,8 @@ export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
   // HD-23: one owner's own row.
   NotificationEvent.PARTNER_BILL,
   NotificationEvent.PARTNER_BILL_VOID,
+  // Each recipient's own row: it carries depots' cash figures.
+  NotificationEvent.CLOSING_DIGEST,
 ];
 
 /**
@@ -840,6 +869,10 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
   [NotificationEvent.LAB_TEST_DUE]:
     'Lab tests at {{depot}} are due: {{items}}. Take the test and record the result under Lab tests and permits.',
   [NotificationEvent.QUALITY_HOLD]: '{{text}}',
+  [NotificationEvent.DEPOT_DAY_CLOSED]: '{{depot}} closed its day {{date}}: {{summary}}.',
+  [NotificationEvent.DEPOT_NOT_CLOSED]:
+    '{{depot}} has not closed its day for {{date}}. Open the daily report and close it.',
+  [NotificationEvent.CLOSING_DIGEST]: 'Closing report: {{summary}}.',
   [NotificationEvent.VISIT_FINDING]:
     'A supervisor visit to {{depot}} found: {{items}}. Open the visit to review and follow up.',
   [NotificationEvent.FOLLOW_UP_OVERDUE]:

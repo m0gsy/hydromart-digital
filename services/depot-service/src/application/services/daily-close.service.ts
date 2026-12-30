@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 
@@ -21,6 +22,7 @@ import { ClosingReport, StockItem } from '../../domain/closing';
 import { DepotNotFoundError } from '../../domain/errors';
 import { CashbookRepository } from '../ports/cashbook.repository';
 import { CashierShiftRepository } from '../ports/cashier-shift.repository';
+import { ClosedNotice, ClosingNotifierPort } from '../ports/closing-notifier.port';
 import { COURIER_COD_PORT, CourierCodPort } from '../ports/courier-cod.port';
 import {
   DAILY_CLOSE_REPOSITORY,
@@ -74,6 +76,8 @@ export interface DailyCloseView {
  */
 @Injectable()
 export class DailyCloseService {
+  /** When a closing notice crm did not take is sent again: after a minute, then five more. */
+  private static readonly NOTICE_RETRY_MS: readonly number[] = [60_000, 300_000];
   private readonly logger = new Logger(DailyCloseService.name);
 
   constructor(
@@ -85,6 +89,9 @@ export class DailyCloseService {
     @Inject(MONTHLY_CLOSE_REPOSITORY) private readonly monthlyCloses: MonthlyCloseRepository,
     private readonly config: DepotConfigService,
     private readonly closing: ClosingService,
+    @Optional()
+    @Inject(DEPOT_TOKENS.ClosingNotifier)
+    private readonly notifier?: ClosingNotifierPort,
   ) {}
 
   /** Refuses when `businessDate` falls inside a month this depot has already sealed. */
@@ -152,7 +159,8 @@ export class DailyCloseService {
     inputs: CloseInputs | null = null,
   ): Promise<DailyCloseRecord> {
     assertDepotAccess(user, depotId);
-    if (!(await this.depots.findById(depotId, false))) {
+    const depot = await this.depots.findById(depotId, false);
+    if (!depot) {
       throw new DepotNotFoundError();
     }
     const existing = await this.closes.find(depotId, businessDate);
@@ -209,7 +217,7 @@ export class DailyCloseService {
     const sum = (predicate: (e: (typeof entries)[number]) => boolean) =>
       entries.filter(predicate).reduce((total, e) => total + e.amountIdr, 0);
 
-    return this.closes.close({
+    const record = await this.closes.close({
       depotId,
       businessDate,
       closedBy: user.sub,
@@ -231,6 +239,47 @@ export class DailyCloseService {
         report,
       },
     });
+    this.announce(depot, record, report);
+    return record;
+  }
+
+  /**
+   * Tells crm the day is closed. Deliberately not awaited: the close is written, and a slow or
+   * broken notice must neither delay nor fail it.
+   *
+   * A notice crm did not take is sent again after a minute and after five more. Days are closed
+   * in the evening, which is also when a deploy restarts the services; crm keys every row on the
+   * close, so a notice that did arrive is not filed twice. A day closed with no sheet (the report
+   * could not be composed) is still announced, with its figures unknown.
+   */
+  private announce(
+    depot: { id: string; name: string },
+    record: DailyCloseRecord,
+    report: ClosingReport | null,
+  ): void {
+    const notifier = this.notifier;
+    if (!notifier) return;
+    const notice: ClosedNotice = {
+      depotId: depot.id,
+      depotName: depot.name,
+      date: record.businessDate,
+      closedAt: record.closedAt.toISOString(),
+      gallons: report?.summary.gallonsSold ?? null,
+      revenueIdr: report?.summary.revenueIdr ?? null,
+      expectedIdr: report?.deposit.expectedIdr ?? null,
+      depositedIdr: report?.deposit.depositedIdr ?? null,
+    };
+    const send = (laterMs: readonly number[]): void => {
+      void Promise.resolve()
+        .then(() => notifier.closed(notice))
+        .then((sent) => {
+          if (sent || laterMs.length === 0) return;
+          // unref: a pending retry must not keep a stopping process alive.
+          setTimeout(() => send(laterMs.slice(1)), laterMs[0]).unref();
+        })
+        .catch((e: Error) => this.logger.warn(`closing notice for ${depot.name} not sent: ${e.message}`));
+    };
+    send(DailyCloseService.NOTICE_RETRY_MS);
   }
 
   /**

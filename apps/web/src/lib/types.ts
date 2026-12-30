@@ -1034,6 +1034,9 @@ export type NotificationEvent =
   | 'METER_VARIANCE'
   | 'COURIER_INCIDENT'
   | 'DEPOT_SALES_UPDATE'
+  | 'DEPOT_DAY_CLOSED'
+  | 'DEPOT_NOT_CLOSED'
+  | 'CLOSING_DIGEST'
   | 'POINTS_EARNED'
   // MEMBERSHIP_TIER_UPGRADED (2026-09): the earn that crosses a tier threshold. Sent right
   // after POINTS_EARNED for the same order, from the same order-service completion.
@@ -1111,6 +1114,9 @@ export const OPS_EVENTS = [
   'METER_VARIANCE',
   'COURIER_INCIDENT',
   'DEPOT_SALES_UPDATE',
+  'DEPOT_DAY_CLOSED',
+  'DEPOT_NOT_CLOSED',
+  'CLOSING_DIGEST',
   'LEAVE_SUBMITTED',
   'LEAVE_WAITING_HR',
   'LEAVE_APPROVED',
@@ -3053,7 +3059,7 @@ export interface SecurityPolicy {
 
 // Per-admin notification prefs (23a). Event ids are canonical; labels are i18n on the web.
 export type NotificationEventId =
-  'criticalSla' | 'newFranchiseApp' | 'morningSummary' | 'aiAccessRequest' | 'salesWeekly' | 'aiAgent' | 'aiLead' | 'aiCs' | 'maintenanceDue' | 'visitFinding' | 'payoutPending' | 'systemIncident' | 'dailyDigest';
+  'criticalSla' | 'newFranchiseApp' | 'morningSummary' | 'aiAccessRequest' | 'salesWeekly' | 'aiAgent' | 'aiLead' | 'aiCs' | 'maintenanceDue' | 'visitFinding' | 'payoutPending' | 'systemIncident' | 'dailyDigest' | 'closingDigest';
 export interface NotificationChannelPref {
   id: NotificationEventId;
   push: boolean;
