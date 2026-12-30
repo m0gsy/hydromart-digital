@@ -1129,7 +1129,9 @@ describe('SettlementPrismaRepository', () => {
     findUniqueOrThrow: jest.fn(),
     aggregate: jest.fn(),
   };
-  const prisma = { cashSettlement } as unknown as PrismaService;
+  // An interactive transaction hands the callback a client with the same models, as Prisma does.
+  const $transaction = jest.fn(async (fn: (tx: unknown) => unknown, _opts?: unknown) => fn({ cashSettlement }));
+  const prisma = { cashSettlement, $transaction } as unknown as PrismaService;
   const repo = new SettlementPrismaRepository(prisma);
   const settlementRow = (over: Record<string, unknown> = {}) => ({
     id: 'set-1',
@@ -1327,6 +1329,8 @@ describe('SettlementPrismaRepository', () => {
       where: { ...where, variance: { lt: 0 } },
       _sum: { variance: true },
     });
+    // Both reads in one snapshot: a settlement verified between them must not split a courier's row.
+    expect($transaction).toHaveBeenLastCalledWith(expect.any(Function), { isolationLevel: 'RepeatableRead' });
   });
 
   it('depositedByCourier reads an empty day as no rows, and a null shortfall sum as zero', async () => {
