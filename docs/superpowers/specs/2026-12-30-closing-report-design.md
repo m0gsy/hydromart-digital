@@ -31,6 +31,10 @@ the cash actually handed in with the cash that should have been.
 7. The 22:00 reminder covers every depot that sold that day, in one message.
 8. A depot head reads their own depot's cash figures on the closing screen, approved kasbon
    with the employee's name included.
+9. Nothing is sent to WhatsApp by the system. The staff member who closes sends the summary
+   with the button, to the chat or group they pick. The depot's staff and its overseers get an
+   app notification, and so does the owner's own account, for every depot that closes and for
+   the 22:00 list, whether or not that account oversees the depot.
 
 Not chosen, and so not built: filing a bon or a kasbon from the closing screen.
 
@@ -165,8 +169,9 @@ inventory lines for this depot are seed numbers with no opname behind them.
    change a closed report; head office can reopen a day, as today, and it is then closed again.
 5. The closed report offers "Kirim ke WhatsApp" (the summary as text) and "Unduh PDF" (all
    twelve sections).
-6. The owner is notified with the summary line. At 22:00 WIB a depot that sold today and has
-   not closed is reported to the owner.
+6. The depot's staff, its overseers and every account that asked for the digest are notified
+   in the app with the summary line. At 22:00 WIB a depot that sold today and has not closed is
+   reported the same way.
 
 A figure whose source could not be read is `null` and draws "—", never 0, on the screen, in
 the PDF and in the WhatsApp text.
@@ -316,8 +321,9 @@ most 2,000), answers `{ customerIds: string[] }`: those with an active reseller 
 - `POST closing/internal/unclosed-reminder` (internal key): the 22:00 sweep. It asks
   order-service's existing `reports/internal/depot-sales-summary` which active depots sold
   today, leaving out the demo depot (code `DEMO-…`, as the AI read API does), drops those with
-  a close for today that is not reopened, and sends one `DEPOTS_NOT_CLOSED` naming the rest.
-  It answers `{ ok, depots }`. With nothing to report it sends nothing.
+  a close for today that is not reopened, and sends `DEPOT_NOT_CLOSED` for each of the rest and
+  one `CLOSING_DIGEST` naming them all to each account that asked for it. It answers
+  `{ ok, depots }`. With nothing to report it sends nothing.
 
 `dailyClose` holds KEPALA_DEPOT. A depot head therefore reads their own depot's cash figures
 and its staff's approved kasbon on this report, which Buku kas (`depotFinance`) does not show
@@ -325,12 +331,19 @@ them today. That is what closing the day requires, and it is one depot only.
 
 ### crm-service, admin-service, scheduler
 
-- Two events in `notification-event.ts`, with both template tables, a tap destination of
-  `/dashboard/closing`, and the web's event types and dictionaries:
-  `DEPOT_DAY_CLOSED` (depot, date, gallons, income, cash to hand in, handed in, difference) in
-  `OPS_EVENTS` and `OVERSEER_EVENTS`, sent with the depot id to the ops alert number, as
-  `STOCK_LOW` and `METER_VARIANCE` are; `DEPOTS_NOT_CLOSED` (date, count, names) in
-  `OPS_EVENTS`, sent once with no depot id.
+- crm-service never sends an ops event to WhatsApp: it files the row (the bell) and pushes to
+  accounts. An event with a depot id and no capability reaches that depot's staff, and its
+  overseers (hierarchy chain and depot owners) when it is in `OVERSEER_EVENTS`; an event with
+  no depot id and no capability pushes to nobody. So, with both template tables, a tap
+  destination of `/dashboard/closing`, and the web's event types and dictionaries:
+  - `DEPOT_DAY_CLOSED` (depot, date, gallons, income, cash to hand in, handed in, difference),
+    in `OPS_EVENTS` and `OVERSEER_EVENTS`, sent with the depot id.
+  - `DEPOT_NOT_CLOSED` (depot, date), in `OPS_EVENTS` and `OVERSEER_EVENTS`, sent with the depot
+    id for each depot the 22:00 sweep finds, so the people who can close it are the ones woken.
+  - `CLOSING_DIGEST` (the same summary line, or the 22:00 list: date, count, names), in
+    `OPS_EVENTS` and `PERSONAL_OPS_EVENTS`, addressed to one account at a time: every account
+    that turned on the profile switch "Laporan closing semua depot". The switch is offered to
+    network-wide roles that hold `dailyClose`, and it is off until its owner turns it on.
 - `scripts/scheduler/crontab`: `0 22 * * * sh /scripts/sweep.sh closing/internal/unclosed-reminder depot:3007`,
   with its entry in admin-service's `SWEEP_SCHEDULE`.
 

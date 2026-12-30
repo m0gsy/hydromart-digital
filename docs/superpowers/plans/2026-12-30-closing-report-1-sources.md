@@ -101,7 +101,7 @@ ALTER TABLE "depot_daily_closes" DROP COLUMN IF EXISTS "expectedDepositIdr";
 - [ ] **Step 4: gates**
 
 ```bash
-node scripts/check-rollbacks.mjs
+bash scripts/check-rollbacks.sh
 node scripts/check-destructive-migrations.mjs
 node scripts/check-index-concurrency.mjs
 ```
