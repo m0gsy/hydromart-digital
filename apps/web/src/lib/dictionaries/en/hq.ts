@@ -54,6 +54,7 @@ export const hq = {
     expenseClaims: 'Expense claims',
     earningRules: 'Courier earning rules',
     cashbook: 'Cashbook',
+    closing: 'Closing',
     reportsExport: 'Report export',
     inventory: 'Network inventory',
     returns: 'Gallon returns',

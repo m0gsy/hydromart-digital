@@ -87,6 +87,7 @@ export const ops = {
     wholesale: 'Harga borongan',
     payments: 'Pembayaran & QRIS',
     cashbook: 'Buku kas',
+    closing: 'Closing',
     paymentRecon: 'Rekonsiliasi bayar',
     refunds: 'Refund',
     tax: 'Pajak & faktur',

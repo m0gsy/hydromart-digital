@@ -225,6 +225,12 @@ export const GROUPS: RailGroup[] = [
         labelKey: 'cashbook',
         show: canViewDepotFinance,
       },
+      // The nightly closing report, and the one place the web closes a day.
+      {
+        href: '/dashboard/closing',
+        labelKey: 'closing',
+        show: canViewMonthlyClose,
+      },
       {
         href: '/dashboard/payment-recon',
         labelKey: 'paymentRecon',
