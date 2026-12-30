@@ -177,7 +177,7 @@ export function DepotHoursEditor({
           ) : (
             <div className="flex flex-col gap-2">
               {holidays.map((h, i) => (
-                <div key={i} className="flex items-center gap-2 rounded-xl border border-app p-2">
+                <div key={i} className="flex flex-wrap items-center gap-2 rounded-xl border border-app p-2 sm:flex-nowrap">
                   <CalendarX
                     size={18}
                     weight="fill"
@@ -187,13 +187,13 @@ export function DepotHoursEditor({
                     type="date"
                     value={h.date}
                     onChange={(e) => setHoliday(i, 'date', e.target.value)}
-                    className="py-1.5"
+                    className="flex-1 py-1.5"
                   />
                   <Input
                     value={h.label ?? ''}
                     onChange={(e) => setHoliday(i, 'label', e.target.value)}
                     placeholder={t('hrFix.depotHours.noteHint')}
-                    className="py-1.5"
+                    className="order-last flex-1 basis-full py-1.5 sm:order-none sm:basis-0"
                   />
                   <button
                     type="button"
