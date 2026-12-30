@@ -50,6 +50,8 @@ describeRace('PaymentPrismaRepository.moneyByOrder on real Postgres', () => {
     const rows = await repo.moneyByOrder('collected', window, 100, aging, [D1]);
     const by = (id: string) => rows.find((r) => r.orderId === id);
     expect(by(edge.orderId)).toMatchObject({ counterDepotId: D1, amountIdr: 100_000, count: 1 });
+    // The closing report prints this instant: a naive UTC column must come back as that same instant.
+    expect(by(edge.orderId)?.lastPaidAt).toEqual(new Date('2026-11-30T16:30:00.000Z'));
     expect(by(delivery.orderId)).toMatchObject({ counterDepotId: null, amountIdr: 50_000 });
     expect(by(part.orderId)?.amountIdr).toBe(25_000);
     expect(rows).toHaveLength(3); // edge, delivery, part: not the late one, not D2, not the fully refunded

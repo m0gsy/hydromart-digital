@@ -423,6 +423,23 @@ export class DepotMoneyQueryDto {
   to!: string;
 }
 
+/** The closing report: one depot's collected money, row by row. A depot-day; a month at most. */
+export class DepotMoneyRowsQueryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  depotId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  @IsDateString()
+  from!: string;
+
+  @ApiProperty({ format: 'date-time', description: 'Exclusive end of the window, after `from`, at most 31 days later.' })
+  @IsDateString()
+  @IsNotBefore('from')
+  @IsWithinDays('from', 31)
+  to!: string;
+}
+
 /**
  * Retention sweep body. admin-service computes the cutoff from the `payment_proof` policy;
  * payment-service owns the rows and never the rule — the same shape as delivery-service's

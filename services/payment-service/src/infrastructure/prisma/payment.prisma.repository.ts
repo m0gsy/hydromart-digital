@@ -37,6 +37,8 @@ interface MoneyRaw {
   bucket: number | bigint;
   amount: Prisma.Decimal | null;
   count: bigint;
+  /** Selected by the collected query only. */
+  lastPaidAt?: Date | null;
 }
 
 interface PaymentRow {
@@ -546,7 +548,8 @@ export class PaymentPrismaRepository implements PaymentRepository {
           ? await this.prisma.$queryRaw<MoneyRaw[]>(Prisma.sql`
               SELECT "orderId"::text AS "orderId", "depotId"::text AS "counterDepotId", "method"::text AS method,
                      0 AS bucket, SUM(${KEPT_AMOUNT}) AS amount,
-                     COUNT(*) FILTER (WHERE ${KEPT_AMOUNT} > 0)::bigint AS count
+                     COUNT(*) FILTER (WHERE ${KEPT_AMOUNT} > 0)::bigint AS count,
+                     MAX("paidAt") AS "lastPaidAt"
               FROM "payments"
               WHERE "status" IN (${PaymentStatus.PAID}::"PaymentStatus", ${PaymentStatus.REFUNDED}::"PaymentStatus")
                 AND "paidAt" IS NOT NULL AND ${between('paidAt')} AND ${scope}
@@ -569,6 +572,8 @@ export class PaymentPrismaRepository implements PaymentRepository {
       bucket: Number(r.bucket),
       amountIdr: r.amount ? Math.round(Number(r.amount)) : 0,
       count: Number(r.count),
+      // The column is a naive timestamp holding UTC, which Prisma already reads as a UTC Date.
+      lastPaidAt: r.lastPaidAt ?? null,
     }));
   }
 

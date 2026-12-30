@@ -6,7 +6,8 @@ import { validate } from 'class-validator';
 
 import { PaymentService } from '../../src/application/services/payment.service';
 import { OrderCoordinationHttpAdapter } from '../../src/infrastructure/http/order-coordination.http.adapter';
-import { DepotMoneyQueryDto } from '../../src/modules/dto/payment.dto';
+import { DepotMoneyQueryDto, DepotMoneyRowsQueryDto } from '../../src/modules/dto/payment.dto';
+import { PaymentController } from '../../src/modules/payment.controller';
 import { PaymentPrismaRepository } from '../../src/infrastructure/prisma/payment.prisma.repository';
 import { PrismaService } from '../../src/infrastructure/prisma/prisma.service';
 import { PaymentMethod, PaymentStatus } from '../../src/domain/payment';
@@ -179,6 +180,132 @@ describe('PaymentService.moneyByDepot', () => {
   });
 });
 
+/*
+ * The closing report's "Uang masuk". The same query and placement as `collected` above, one row
+ * per order and method: the report's rows and the cash book's totals must be the same money.
+ */
+describe('PaymentService.moneyRowsForDepot', () => {
+  let repo: InMemoryPaymentRepository;
+  let orders: FakeOrderCoordination;
+  let service: PaymentService;
+
+  beforeEach(() => {
+    repo = new InMemoryPaymentRepository();
+    orders = new FakeOrderCoordination();
+    service = new PaymentService(repo, new FakeGateway(), orders, buildTestConfig());
+  });
+
+  const add = (o: Record<string, unknown>) => {
+    const row = {
+      id: randomUUID(),
+      orderId: randomUUID(),
+      customerId: randomUUID(),
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.PAID,
+      amount: 100_000,
+      refundedAmount: null,
+      depotId: null,
+      paidAt: new Date('2026-11-10T03:00:00.000Z'),
+      createdAt: new Date('2026-11-10T03:00:00.000Z'),
+      refundedAt: null,
+      ...o,
+    } as never as (typeof repo.rows)[number];
+    repo.rows.push(row);
+    return row;
+  };
+
+  it('lists what collected sums, and grouping the rows gives the same numbers', async () => {
+    const delivery = add({ amount: 50_000, paidAt: new Date('2026-11-10T04:00:00.000Z') });
+    orders.orderDepots.set(delivery.orderId, D1);
+    add({ depotId: D1, amount: 30_000, method: PaymentMethod.QRIS });
+    add({ status: PaymentStatus.REFUNDED, amount: 40_000, refundedAmount: 15_000, depotId: D1 });
+    // another depot, the window's end and a fully refunded payment stay out
+    add({ depotId: D2 });
+    add({ depotId: D1, paidAt: to });
+    add({ depotId: D1, status: PaymentStatus.REFUNDED, amount: 9_000, refundedAmount: null });
+
+    const { rows } = await service.moneyRowsForDepot(D1, from, to);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((r) => r.orderId === delivery.orderId)).toEqual({
+      orderId: delivery.orderId,
+      channel: 'delivery',
+      method: 'CASH',
+      amountIdr: 50_000,
+      count: 1,
+      paidAt: '2026-11-10T04:00:00.000Z',
+    });
+
+    const grouped = new Map<string, number>();
+    for (const r of rows) {
+      const key = `${r.channel}#${r.method}`;
+      grouped.set(key, (grouped.get(key) ?? 0) + r.amountIdr);
+    }
+    const collected = await service.moneyByDepot('collected', [D1], from, to);
+    expect(grouped.size).toBe(collected.rows.length);
+    for (const c of collected.rows) expect(grouped.get(`${c.channel}#${c.method}`)).toBe(c.amountIdr);
+  });
+
+  it('gives one order paid in two parts one row, at its latest payment', async () => {
+    const first = add({ depotId: D1, amount: 10_000, paidAt: new Date('2026-11-10T03:00:00.000Z') });
+    add({ depotId: D1, orderId: first.orderId, amount: 6_000, paidAt: new Date('2026-11-10T05:30:00.000Z') });
+    expect((await service.moneyRowsForDepot(D1, from, to)).rows).toEqual([
+      {
+        orderId: first.orderId,
+        channel: 'counter',
+        method: 'CASH',
+        amountIdr: 16_000,
+        count: 2,
+        paidAt: '2026-11-10T05:30:00.000Z',
+      },
+    ]);
+  });
+
+  it('is refused, never cut short, on what refuses collected', async () => {
+    const delivery = add({});
+    orders.orderDepots.set(delivery.orderId, D1);
+    orders.strictFails = true;
+    await expect(service.moneyRowsForDepot(D1, from, to)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    orders.strictFails = false;
+    jest.spyOn(repo, 'moneyByOrder').mockResolvedValue(
+      Array.from({ length: 20_001 }, (_, i) => ({
+        orderId: `o${i}`,
+        counterDepotId: D1,
+        method: PaymentMethod.CASH,
+        bucket: 0,
+        amountIdr: 1,
+        count: 1,
+      })),
+    );
+    await expect(service.moneyRowsForDepot(D1, from, to)).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+
+  it('answers no rows for a depot that took nothing', async () => {
+    expect(await service.moneyRowsForDepot(D1, from, to)).toEqual({ rows: [] });
+  });
+});
+
+describe('DepotMoneyRowsQueryDto', () => {
+  const check = async (o: object) => validate(plainToInstance(DepotMoneyRowsQueryDto, { depotId: D1, ...o }));
+
+  it('wants a depot id, from before to, and a window of at most 31 days', async () => {
+    const day = { from: '2026-12-26T17:00:00.000Z', to: '2026-12-27T17:00:00.000Z' };
+    expect(await check(day)).toHaveLength(0);
+    expect(await check({ from: day.to, to: day.from })).not.toHaveLength(0);
+    expect(await check({ from: '2026-10-01T00:00:00.000Z', to: '2026-12-27T17:00:00.000Z' })).not.toHaveLength(0);
+    expect(await check({ ...day, depotId: 'bukan-id' })).not.toHaveLength(0);
+  });
+
+  // The body depot-service's closing adapter reads: `{ rows }`, with the window parsed here.
+  it('the route asks for that depot and window, and answers the rows as they are', async () => {
+    const payments = { moneyRowsForDepot: jest.fn().mockResolvedValue({ rows: [] }) };
+    const query = { depotId: D1, from: '2026-12-26T17:00:00.000Z', to: '2026-12-27T17:00:00.000Z' };
+    await expect(
+      PaymentController.prototype.depotMoneyRows.call({ payments } as never, query as DepotMoneyRowsQueryDto),
+    ).resolves.toEqual({ rows: [] });
+    expect(payments.moneyRowsForDepot).toHaveBeenCalledWith(D1, new Date(query.from), new Date(query.to));
+  });
+});
+
 describe('OrderCoordinationHttpAdapter.getOrderDepotsStrict', () => {
   const adapter = (url = 'http://order.test') =>
     new OrderCoordinationHttpAdapter({ orderServiceUrl: url, internalServiceKey: 'k' } as never);
@@ -251,5 +378,15 @@ describe('PaymentPrismaRepository.moneyByOrder', () => {
     expect(sql.values).toEqual(expect.arrayContaining([window.from, window.to]));
     if (kind === 'refunded') expect(sql.sql).toContain('refundSettledAt');
     if (kind === 'pending') expect(sql.values).toEqual(expect.arrayContaining([1, 3, 7]));
+    // only the collected read knows when its money came in
+    expect(sql.sql.includes('MAX("paidAt") AS "lastPaidAt"')).toBe(kind === 'collected');
+    expect(out[1].lastPaidAt).toBeNull();
+  });
+
+  it('collected: carries the latest paidAt of each row', async () => {
+    const at = new Date('2026-11-10T04:00:00.000Z');
+    const q = jest.fn().mockResolvedValue([raw({ amount: '50000', count: BigInt(1), lastPaidAt: at })]);
+    const repo = new PaymentPrismaRepository({ $queryRaw: q } as unknown as PrismaService);
+    expect((await repo.moneyByOrder('collected', window, 5, aging, [D1]))[0].lastPaidAt).toBe(at);
   });
 });
