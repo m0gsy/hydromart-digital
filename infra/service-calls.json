@@ -5,7 +5,7 @@
   "customer": ["auth", "crm", "depot", "forecast", "loyalty", "order", "product"],
   "dashboard": ["admin", "auth", "crm", "customer", "delivery", "depot", "forecast", "hr", "loyalty", "order", "payment", "payout", "referral"],
   "delivery": ["admin", "auth", "crm", "depot", "order", "payment", "payout"],
-  "depot": ["admin", "auth", "crm", "customer", "delivery", "depot", "hr", "order", "payment", "product"],
+  "depot": ["admin", "auth", "crm", "customer", "delivery", "depot", "hr", "order", "payment", "payout", "product"],
   "face": [],
   "forecast": ["auth", "depot", "order"],
   "gateway": ["auth"],
@@ -18,5 +18,5 @@
   "promo": ["auth", "crm", "customer", "depot", "order"],
   "recommendation": ["auth", "depot", "order"],
   "referral": ["auth", "customer", "depot", "loyalty", "order"],
-  "scheduler": ["admin", "auth", "crm", "customer", "delivery", "depot", "hr", "loyalty", "order", "payment", "payout", "promo", "referral"]
+  "scheduler": ["admin", "auth", "crm", "customer", "delivery", "depot", "hr", "loyalty", "order", "payment", "promo", "referral"]
 }

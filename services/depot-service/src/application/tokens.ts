@@ -41,6 +41,8 @@ export const DEPOT_TOKENS = {
   CashbookRepository: Symbol('CashbookRepository'),
   CashierShiftRepository: Symbol('CashierShiftRepository'),
   DepotCash: Symbol('DepotCash'),
+  /** The cash book's day: sales by method, approved claims and approved kasbon. Fails soft. */
+  CashDaySources: Symbol('CashDaySources'),
   DisputeRepository: Symbol('DisputeRepository'),
   /** CA-2-39: queues the refund a dispute resolution asks for. Fails CLOSED. */
   DisputeRefund: Symbol('DisputeRefund'),

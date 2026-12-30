@@ -30,13 +30,15 @@ export const SETTING_DEFS: SettingDef[] = [
     global: true,
   },
   {
+    // 0 = every claim waits for a person (owner decision 2026-12-30: an approved claim is paid
+    // in cash out of the depot's till).
     key: 'expenseAutoApproveMaxIdr',
     label: 'Batas auto-approve klaim biaya',
     type: 'money',
     unit: 'Rp',
     min: 0,
     max: 10000000,
-    envDefault: 50000,
+    envDefault: 0,
   },
   {
     // The platform's own cut of a depot's revenue, shown on the HQ reconciliation

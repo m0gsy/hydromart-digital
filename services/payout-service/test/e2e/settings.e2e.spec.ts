@@ -66,7 +66,7 @@ describe('Settings HTTP flows (e2e)', () => {
               PAYOUT_SERVICE_PORT: 3016,
               PAYOUT_DATABASE_URL: 'postgresql://u:p@localhost:5432/db?schema=public',
               JWT_ACCESS_SECRET: SECRET,
-              EXPENSE_AUTO_APPROVE_MAX_IDR: 50000,
+              EXPENSE_AUTO_APPROVE_MAX_IDR: 0,
               CORS_ALLOWED_ORIGINS: 'http://localhost:3000',
               RATE_LIMIT_TTL_SECONDS: 60,
               RATE_LIMIT_MAX: 100,
@@ -118,7 +118,7 @@ describe('Settings HTTP flows (e2e)', () => {
       .get('/api/v1/settings/schema')
       .set(auth(managerToken))
       .expect(200);
-    expect(res.body.effective.expenseAutoApproveMaxIdr).toBe(50000);
+    expect(res.body.effective.expenseAutoApproveMaxIdr).toBe(0);
   });
 
   it('lets SUPER_ADMIN set a GLOBAL override, then reset it back to the default', async () => {
@@ -144,7 +144,7 @@ describe('Settings HTTP flows (e2e)', () => {
       .get('/api/v1/settings/schema')
       .set(auth(superToken))
       .expect(200);
-    expect(afterReset.body.effective.expenseAutoApproveMaxIdr).toBe(50000);
+    expect(afterReset.body.effective.expenseAutoApproveMaxIdr).toBe(0);
   });
 
   it('forbids a depot manager from writing a GLOBAL override (403)', async () => {

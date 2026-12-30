@@ -9,7 +9,15 @@ describe('ExpenseApprovalController', () => {
     approve: jest.fn().mockResolvedValue({ id: 'x1' }),
     reject: jest.fn().mockResolvedValue({ id: 'x1' }),
     costsByDepot: jest.fn().mockResolvedValue([]),
-    sweepUnposted: jest.fn().mockResolvedValue({ credited: 2, failed: 0 }),
+    approvedForDepot: jest.fn().mockResolvedValue([
+      {
+        id: 'c-1',
+        category: 'FUEL',
+        amountIdr: 30000,
+        description: 'Bensin',
+        reviewedAt: '2026-12-30T02:00:00.000Z',
+      },
+    ]),
   };
   const controller = new ExpenseApprovalController(expenses as unknown as ExpenseClaimService);
   const user = { sub: 'reviewer-1' } as AuthenticatedUser;
@@ -42,9 +50,22 @@ describe('ExpenseApprovalController', () => {
     expect(expenses.costsByDepot).toHaveBeenCalledWith(['d1', 'd2'], new Date(from), new Date(to));
   });
 
-  it('PPA-09: internal sweep runs the unposted-claim sweep and returns its counts', async () => {
-    await expect(controller.internalSweepUnposted()).resolves.toEqual({ credited: 2, failed: 0 });
-    expect(expenses.sweepUnposted).toHaveBeenCalledTimes(1);
+  // The body depot-service's cash-day adapter reads: its spec pins the same shape.
+  it('internalApproved answers the depot claims approved in the window under "items"', async () => {
+    const from = '2026-12-29T17:00:00.000Z';
+    const to = '2026-12-30T17:00:00.000Z';
+    await expect(controller.internalApproved({ depotId: 'd1', from, to } as never)).resolves.toEqual({
+      items: [
+        {
+          id: 'c-1',
+          category: 'FUEL',
+          amountIdr: 30000,
+          description: 'Bensin',
+          reviewedAt: '2026-12-30T02:00:00.000Z',
+        },
+      ],
+    });
+    expect(expenses.approvedForDepot).toHaveBeenCalledWith('d1', new Date(from), new Date(to));
   });
 
   it('approve delegates id + reviewer sub + note', async () => {

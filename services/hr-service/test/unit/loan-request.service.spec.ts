@@ -153,6 +153,19 @@ class FakeRepo implements LoanRequestRepository {
     row.updatedAt = new Date(++this.seq * 1000);
     return { ...row };
   }
+  async listApprovedIn(depotId: string, from: Date, to: Date) {
+    return this.rows
+      .filter(
+        (r) =>
+          r.depotId === depotId &&
+          r.status === 'APPROVED' &&
+          r.decidedAt !== null &&
+          r.decidedAt >= from &&
+          r.decidedAt < to,
+      )
+      .sort((a, b) => a.decidedAt!.getTime() - b.decidedAt!.getTime())
+      .map((r) => ({ id: r.id, employeeName: 'Budi', amount: Number(r.amount), decidedAt: r.decidedAt! }));
+  }
   async listOrphanedApprovals(decidedBefore: Date, limit: number): Promise<string[]> {
     return this.rows
       .filter((r) => r.status === 'APPROVED' && r.loanId === null && r.decidedAt && r.decidedAt < decidedBefore)
@@ -474,6 +487,51 @@ describe('LoanRequestService kasbon limit and decision window', () => {
     expect(rows.find((r) => r.id === fresh.id)?.overdue).toBe(false);
     // Seen by the approver as overdue; the applicant's own list is what closes it.
     expect((await svc.listSelf(staff)).find((r) => r.id === stale.id)?.status).toBe('CANCELLED');
+  });
+});
+
+/*
+ * The depot cash book's kasbon line. A kasbon counts on the day it was APPROVED (that is when the
+ * cash left the till), at the employee's depot, and the window is half-open so one approved on
+ * the stroke of midnight belongs to exactly one day.
+ */
+describe('LoanRequestService.approvedIn (cash book)', () => {
+  const from = new Date('2026-12-29T17:00:00.000Z');
+  const to = new Date('2026-12-30T17:00:00.000Z');
+  const seed = (repo: FakeRepo, over: Record<string, unknown>) => {
+    repo.rows.push({
+      id: `lr-${repo.rows.length + 1}`,
+      employeeId: 'emp-1',
+      depotId: DEPOT_A,
+      amount: 100000,
+      status: 'APPROVED',
+      loanId: 'loan-1',
+      decidedBy: 'mgr',
+      decidedAt: new Date('2026-12-30T03:00:00.000Z'),
+      decisionNote: null,
+      ...over,
+    } as never);
+  };
+
+  it('answers the depot kasbon approved in the window, oldest first, in whole rupiah', async () => {
+    const { svc, repo } = make();
+    seed(repo, { amount: 50000.4 });
+    seed(repo, { decidedAt: from });
+    expect(await svc.approvedIn(DEPOT_A, from, to)).toEqual([
+      { id: 'lr-2', employeeName: 'Budi', amountIdr: 100000, decidedAt: '2026-12-29T17:00:00.000Z' },
+      { id: 'lr-1', employeeName: 'Budi', amountIdr: 50000, decidedAt: '2026-12-30T03:00:00.000Z' },
+    ]);
+  });
+
+  it('leaves out the end of the window, another depot, and anything not approved', async () => {
+    const { svc, repo } = make();
+    seed(repo, { decidedAt: to });
+    seed(repo, { decidedAt: new Date(from.getTime() - 1) });
+    seed(repo, { depotId: DEPOT_B });
+    seed(repo, { status: 'PENDING', decidedAt: null });
+    seed(repo, { status: 'REJECTED' });
+    seed(repo, { status: 'CANCELLED' });
+    expect(await svc.approvedIn(DEPOT_A, from, to)).toEqual([]);
   });
 });
 

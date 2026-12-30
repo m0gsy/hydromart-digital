@@ -41,6 +41,7 @@ import {
   LoanRequestController,
   SelfLoanRequestController,
 } from '../../src/modules/loan-request.controller';
+import { LoanRequestInternalController } from '../../src/modules/loan-request-internal.controller';
 import { SettingsController } from '../../src/modules/settings.controller';
 import { toXlsx } from '../../src/domain/xlsx';
 
@@ -378,6 +379,23 @@ describe('HolidayController / ShiftController', () => {
    * every method resolves the employee from the token, so it can only ever reach that
    * person's own rows. The decision side carries `kasbonApprove`.
    */
+  // The body depot-service's cash-day adapter reads: its spec pins the same shape.
+  it('the internal kasbon controller answers the approved kasbon under "items", and runs the orphan sweep', async () => {
+    const items = [
+      { id: 'lr1', employeeName: 'Budi', amountIdr: 150000, decidedAt: '2026-12-30T03:00:00.000Z' },
+    ];
+    const requests = {
+      approvedIn: jest.fn().mockResolvedValue(items),
+      reopenOrphaned: jest.fn().mockResolvedValue({ reopened: 0 }),
+    };
+    const internal = new LoanRequestInternalController(requests as never);
+    const from = '2026-12-29T17:00:00.000Z';
+    const to = '2026-12-30T17:00:00.000Z';
+    await expect(internal.approved({ depotId: 'd1', from, to })).resolves.toEqual({ items });
+    expect(requests.approvedIn).toHaveBeenCalledWith('d1', new Date(from), new Date(to));
+    await expect(internal.reopenOrphaned()).resolves.toEqual({ reopened: 0 });
+  });
+
   it('kasbon controllers delegate, self and decision sides apart', () => {
     const requests = svcMock(['listSelf', 'submit', 'cancel', 'listAll', 'decide', 'decidableCount']);
     const self = new SelfLoanRequestController(requests as never);

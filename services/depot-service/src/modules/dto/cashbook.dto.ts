@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -32,6 +33,17 @@ export class ListCashbookQueryDto {
   @IsNotBefore('from')
   @IsWithinDays('from')
   to?: string;
+}
+
+/** The cash book's day: one depot, one business (WIB) day. */
+export class CashDayQueryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  depotId!: string;
+
+  @ApiProperty({ example: '2026-12-30', description: 'Business day (WIB), YYYY-MM-DD.' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date!: string;
 }
 
 export class CreateCashbookDto {

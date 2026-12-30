@@ -104,8 +104,8 @@ export class PayoutConfigService {
   /**
    * Expense claims at or under this IDR amount auto-approve (0 = always needs a reviewer).
    *
-   * CA-4-21, owner decision 2026-09-04: Rp 50.000 is the NETWORK ceiling and a depot may
-   * only LOWER it. `effective()` resolves DEPOT over GLOBAL over env, and by itself it
+   * CA-4-21, owner decision 2026-09-04: the network figure is a CEILING and a depot may
+   * only LOWER it. It is 0 by default since 2026-12-30: every claim waits for a person. `effective()` resolves DEPOT over GLOBAL over env, and by itself it
    * would happily serve a depot override of Rp 5.000.000 — a manager holds `depotAdmin`
    * and `expenseApprove` both, so the same person could raise their own depot's bar and
    * then approve nothing. The clamp is what makes "boleh menurunkannya" mean only that.

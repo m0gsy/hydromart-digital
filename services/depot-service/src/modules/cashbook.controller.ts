@@ -19,10 +19,13 @@ import {
   assertDepotAccess,
 } from '@hydromart/platform';
 
+import { CashDayService } from '../application/services/cash-day.service';
 import { CashbookService, CashbookView } from '../application/services/cashbook.service';
 import { DepotCosts, DepotCostsService } from '../application/services/depot-costs.service';
+import { CashDay } from '../domain/cash-day';
 import { CashbookEntry } from '../domain/cashbook';
 import {
+  CashDayQueryDto,
   CreateCashbookDto,
   DepotCostsQueryDto,
   ListCashbookQueryDto,
@@ -43,6 +46,7 @@ export class CashbookController {
   constructor(
     private readonly cashbook: CashbookService,
     private readonly costs: DepotCostsService,
+    private readonly cashDay: CashDayService,
   ) {}
 
   /**
@@ -72,6 +76,23 @@ export class CashbookController {
       from: query.from ? new Date(query.from) : undefined,
       to: query.to ? new Date(query.to) : undefined,
     });
+  }
+
+  /**
+   * The day's money as the owner reads it (2026-12-30): cash sales, non-cash sales, what was
+   * approved out of the till, the net, and the cash to hand in. Read from the services that own
+   * each figure; a figure that could not be read is null, never 0.
+   *
+   * `depotId` is in the query, so the depot scope guard holds a depot-bound reader to their own.
+   */
+  @ApiOkResponse({
+    description:
+      'CashDay: { depotId, date, cashIn, nonCash, out, netIdr, cashToDepositIdr }; a null figure could not be read',
+  })
+  @Get('day')
+  @ApiOperation({ summary: "One depot's cash day: sales by method, approved claims and kasbon, cash to hand in" })
+  day(@Query() query: CashDayQueryDto): Promise<CashDay> {
+    return this.cashDay.day(query.depotId, query.date);
   }
 
   @ApiOkResponse({ type: CashbookEntryResponseDto })

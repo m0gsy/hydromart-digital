@@ -2,6 +2,7 @@
   "orphans": [
     "DELETE hr: /employees/:/face",
     "GET customer: /profile/directory",
+    "GET depot: /cashbook/day",
     "POST hr: /attendance/me/face/enroll",
     "POST payout: /payout/withdrawals"
   ]

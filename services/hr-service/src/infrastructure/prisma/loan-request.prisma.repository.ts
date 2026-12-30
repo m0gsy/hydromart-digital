@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { LoanRequest, Prisma } from '../../../prisma/generated/client';
 import {
+  ApprovedLoanRequestRow,
   loanNoteFor,
   LoanRequestDecision,
   LoanRequestListFilter,
@@ -110,6 +111,29 @@ export class LoanRequestPrismaRepository implements LoanRequestRepository {
 
   attachLoan(id: string, loanId: string): Promise<LoanRequest> {
     return this.prisma.loanRequest.update({ where: { id }, data: { loanId } });
+  }
+
+  async listApprovedIn(depotId: string, from: Date, to: Date): Promise<ApprovedLoanRequestRow[]> {
+    const rows = await this.prisma.loanRequest.findMany({
+      where: { depotId, status: 'APPROVED', decidedAt: { gte: from, lt: to } },
+      orderBy: { decidedAt: 'asc' },
+      // ponytail: no paging. The caller asks for one depot's day, a handful of rows; the cap only
+      // keeps a mistaken wide window from reading the table.
+      take: 1000,
+      select: {
+        id: true,
+        amount: true,
+        decidedAt: true,
+        employee: { select: { fullName: true } },
+      },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      employeeName: r.employee?.fullName ?? null,
+      amount: Number(r.amount),
+      // The filter is on decidedAt, so a row without one cannot be here.
+      decidedAt: r.decidedAt as Date,
+    }));
   }
 
   async listOrphanedApprovals(decidedBefore: Date, limit: number): Promise<string[]> {

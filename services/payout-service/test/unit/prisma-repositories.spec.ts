@@ -934,35 +934,22 @@ describe('ExpenseClaimPrismaRepository', () => {
     );
   });
 
-  it('PPA-09: finds approved claims with no ledger entry, oldest first, older than the cut-off', async () => {
-    const cutoff = new Date('2026-01-02');
-    model.findMany.mockResolvedValue([{ ...row, status: 'APPROVED' }]);
-    const out = await repo.findApprovedWithoutLedger(cutoff, 50);
+  // The cash book's "Keluar": half-open on reviewedAt, so midnight belongs to one day only.
+  it('reads one depot approved claims in a half-open window, oldest first', async () => {
+    const from = new Date('2026-12-29T17:00:00.000Z');
+    const to = new Date('2026-12-30T17:00:00.000Z');
+    model.findMany.mockResolvedValue([{ ...row, status: 'APPROVED', reviewedAt: from }]);
+    const out = await repo.approvedInWindow('dep-1', from, to);
     expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ id: row.id, status: 'APPROVED', reviewedAt: from });
     expect(model.findMany).toHaveBeenCalledWith({
-      where: { status: 'APPROVED', ledgerEntryId: null, reviewedAt: { lt: cutoff } },
+      where: { depotId: 'dep-1', status: 'APPROVED', reviewedAt: { gte: from, lt: to } },
       orderBy: { reviewedAt: 'asc' },
-      take: 50,
+      take: 1000,
     });
   });
 
-  it('attaches the ledger entry, reopens only an uncredited approval, counts a receipt', async () => {
-    model.update.mockResolvedValue({ ...row, ledgerEntryId: 'le-1' });
-    await expect(repo.attachLedgerEntry('ec-1', 'le-1')).resolves.toMatchObject({
-      ledgerEntryId: 'le-1',
-    });
-    expect(model.update).toHaveBeenCalledWith({
-      where: { id: 'ec-1' },
-      data: { ledgerEntryId: 'le-1' },
-    });
-
-    model.updateMany.mockResolvedValue({ count: 1 });
-    await repo.reopen('ec-1');
-    expect(model.updateMany).toHaveBeenLastCalledWith({
-      where: { id: 'ec-1', status: 'APPROVED', ledgerEntryId: null },
-      data: { status: 'PENDING', reviewedBy: null, reviewNote: null, reviewedAt: null },
-    });
-
+  it('counts a receipt', async () => {
     model.count.mockResolvedValue(2);
     await expect(repo.countByReceiptUrl('https://b/pod/x.jpg')).resolves.toBe(2);
     expect(model.count).toHaveBeenLastCalledWith({ where: { receiptUrl: 'https://b/pod/x.jpg' } });

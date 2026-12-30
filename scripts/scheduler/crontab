@@ -98,10 +98,6 @@
 # in delivery-service's outbox; this re-sends it. Every 10 minutes: retries wait 1m, 2m, 4m, 8m, 16m (the 6th failure is DEAD) and
 # admin dedupes on the event key, so an overlap costs one wasted call, never a duplicate.
 */10 * * * * sh /scripts/sweep.sh webhook-outbox/internal/process delivery:3006
-# PPA-09: an approved courier expense claim whose ledger credit never landed (the process died between
-# the decision and the money). Every 15 minutes; idempotent - a claim already credited is skipped, so
-# a double run credits nothing twice.
-*/15 * * * * sh /scripts/sweep.sh expenses/internal/sweep-unposted payout:3016
 # AUT-08: delete OTP challenges and refresh tokens that expired more than 30 days ago. Nightly at
 # 03:50 WIB, after the retention purge, so the two nightly writers never overlap.
 50 3 * * * sh /scripts/sweep.sh auth/internal/tokens/sweep-expired auth:3001

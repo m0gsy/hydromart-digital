@@ -22,6 +22,7 @@ import { ExpenseClaimService } from '../application/services/expense-claim.servi
 import { ExpenseClaimRecord } from '../application/ports/expense-claim.repository';
 import { Page } from '../application/pagination';
 import {
+  ApprovedClaimsQueryDto,
   DepotPayoutCostsQueryDto,
   ExpenseQueryDto,
   ReviewExpenseDto,
@@ -68,15 +69,27 @@ export class ExpenseApprovalController {
     return this.expenses.costsByDepot(ids, new Date(query.from), new Date(query.to));
   }
 
-  /** PPA-09: finish ledger credits a crash left behind. Internal key; idempotent. */
-  @ApiOkResponse({ description: '{ credited, failed }' })
+  /**
+   * The depot cash book's "Keluar": the claims one depot approved (and so paid in cash) in a
+   * window. Internal key: the caller is depot-service, which has already checked that the
+   * reader may see this depot's money.
+   */
+  @ApiOkResponse({ description: '{ items: [{ id, category, amountIdr, description, reviewedAt }] }' })
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
-  @Post('internal/sweep-unposted')
-  @ApiOperation({ summary: 'Credit approved expense claims whose ledger entry is missing (internal)' })
-  internalSweepUnposted(): Promise<{ credited: number; failed: number }> {
-    return this.expenses.sweepUnposted();
+  @Get('internal/approved')
+  @ApiOperation({ summary: "One depot's claims approved in a window, oldest first (internal)" })
+  async internalApproved(@Query() query: ApprovedClaimsQueryDto): Promise<{
+    items: Awaited<ReturnType<ExpenseClaimService['approvedForDepot']>>;
+  }> {
+    return {
+      items: await this.expenses.approvedForDepot(
+        query.depotId,
+        new Date(query.from),
+        new Date(query.to),
+      ),
+    };
   }
 
   @ApiOkResponse({ type: PagedExpenseClaimResponseDto })
@@ -98,7 +111,7 @@ export class ExpenseApprovalController {
 
   @ApiOkResponse({ type: ExpenseClaimResponseDto })
   @Post(':id/approve')
-  @ApiOperation({ summary: 'Approve a pending claim; credits the courier ledger' })
+  @ApiOperation({ summary: 'Approve a pending claim (paid in cash at the depot)' })
   approve(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -109,7 +122,7 @@ export class ExpenseApprovalController {
 
   @ApiOkResponse({ type: ExpenseClaimResponseDto })
   @Post(':id/reject')
-  @ApiOperation({ summary: 'Reject a pending claim (no ledger movement)' })
+  @ApiOperation({ summary: 'Reject a pending claim' })
   reject(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,

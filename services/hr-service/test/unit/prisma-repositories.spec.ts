@@ -3247,6 +3247,28 @@ describe('LoanRequestPrismaRepository', () => {
   });
 
   // S6
+  // The cash book's kasbon line: half-open on decidedAt, so midnight belongs to one day only.
+  it('listApprovedIn reads one depot approved kasbon in a half-open window, oldest first', async () => {
+    const p = makePrisma();
+    const from = new Date('2026-12-29T17:00:00.000Z');
+    const to = new Date('2026-12-30T17:00:00.000Z');
+    m(p, 'loanRequest').findMany.mockResolvedValue([
+      { id: 'lr1', amount: '150000.00', decidedAt: from, employee: { fullName: 'Budi' } },
+      { id: 'lr2', amount: 50000, decidedAt: to, employee: null },
+    ]);
+    const repo = new LoanRequestPrismaRepository(asService(p));
+    await expect(repo.listApprovedIn('d1', from, to)).resolves.toEqual([
+      { id: 'lr1', employeeName: 'Budi', amount: 150000, decidedAt: from },
+      { id: 'lr2', employeeName: null, amount: 50000, decidedAt: to },
+    ]);
+    expect(m(p, 'loanRequest').findMany).toHaveBeenLastCalledWith({
+      where: { depotId: 'd1', status: 'APPROVED', decidedAt: { gte: from, lt: to } },
+      orderBy: { decidedAt: 'asc' },
+      take: 1000,
+      select: { id: true, amount: true, decidedAt: true, employee: { select: { fullName: true } } },
+    });
+  });
+
   describe('findLoanForApproval', () => {
     const decidedAt = new Date('2026-11-10T03:00:00Z');
     const setup = (loans: Array<{ id: string } | null>) => {

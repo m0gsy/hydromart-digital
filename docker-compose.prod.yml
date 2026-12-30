@@ -505,8 +505,12 @@ services:
       # nothing will ever run.
       ORDER_SERVICE_URL: http://order:3004
       # HD-15B: a visit checklist item names an SOP; hr says which version is in force at the depot.
-      # Optional: blank only hides the SOP link, a visit never waits on it.
+      # Optional: blank only hides the SOP link, a visit never waits on it. The cash book's day
+      # also reads the kasbon a depot approved from here.
       HR_SERVICE_URL: http://hr:3018
+      # The cash book's day reads the expense claims a depot approved from here. Fail-soft:
+      # blank shows "—" for "Keluar" and the totals that need it, never 0.
+      PAYOUT_SERVICE_URL: http://payout:3016
       # HD-15B: finding photos of supervisor visits live in a PRIVATE bucket (hydromart-visits, made and
       # proven private by Deploy mode `visit-bucket`). Owner, 27 Nov 2026: NEO keys belong to an
       # account, not a bucket, so it reuses the delivery account's key; a dedicated VISIT_* key wins

@@ -33,6 +33,14 @@ export type LoanRequestListRow = LoanRequest & {
   employeeCode: string | null;
 };
 
+/** One approved kasbon as the depot cash book reads it: who, how much, and when it was decided. */
+export interface ApprovedLoanRequestRow {
+  id: string;
+  employeeName: string | null;
+  amount: number;
+  decidedAt: Date;
+}
+
 /**
  * Kasbon somebody asked for, before it is money.
  *
@@ -87,6 +95,11 @@ export interface LoanRequestRepository {
   reopen(id: string): Promise<void>;
   /** S6: id of a loan the approval created but never got linked to, or null. */
   findLoanForApproval(id: string): Promise<string | null>;
+  /**
+   * One depot's requests APPROVED with `decidedAt` in `[from, to)`, oldest first: the kasbon the
+   * depot handed out in cash in that window (the cash book's "Keluar").
+   */
+  listApprovedIn(depotId: string, from: Date, to: Date): Promise<ApprovedLoanRequestRow[]>;
   /** HR-15: ids of APPROVED requests with no loan, decided before the cutoff (oldest first, bounded). */
   listOrphanedApprovals(decidedBefore: Date, limit: number): Promise<string[]>;
 }

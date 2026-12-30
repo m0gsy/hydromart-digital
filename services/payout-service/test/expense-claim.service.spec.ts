@@ -22,7 +22,7 @@ import type {
   ReviewExpenseClaimData,
 } from '../src/application/ports/expense-claim.repository';
 
-// Minimal ledger fake: the service only credits + checks idempotency here.
+// Minimal ledger fake. Approving a claim must leave it empty: the claim is paid in cash at the depot.
 class FakeLedger implements CourierLedgerRepository {
   entries: CourierLedgerEntryRecord[] = [];
   async create(data: CreateCourierLedgerData): Promise<CourierLedgerEntryRecord> {
@@ -120,25 +120,17 @@ class FakeClaims implements ExpenseClaimRepository {
     });
     return row;
   }
-  async attachLedgerEntry(id: string, ledgerEntryId: string): Promise<ExpenseClaimRecord> {
-    const row = this.rows.find((r) => r.id === id)!;
-    row.ledgerEntryId = ledgerEntryId;
-    return row;
-  }
-  async reopen(id: string): Promise<void> {
-    const row = this.rows.find((r) => r.id === id)!;
-    if (row.status === 'APPROVED' && !row.ledgerEntryId) row.status = 'PENDING';
-  }
-  async findApprovedWithoutLedger(reviewedBefore: Date, limit: number) {
+  async approvedInWindow(depotId: string, from: Date, to: Date) {
     return this.rows
       .filter(
         (r) =>
+          r.depotId === depotId &&
           r.status === 'APPROVED' &&
-          !r.ledgerEntryId &&
           r.reviewedAt !== null &&
-          r.reviewedAt < reviewedBefore,
+          r.reviewedAt >= from &&
+          r.reviewedAt < to,
       )
-      .slice(0, limit);
+      .sort((a, b) => a.reviewedAt!.getTime() - b.reviewedAt!.getTime());
   }
   async countAutoApprovedSince(courierId: string, since: Date): Promise<number> {
     return this.rows.filter(
@@ -227,13 +219,14 @@ describe('ExpenseClaimService', () => {
     );
   });
 
-  it('auto-approves and credits a claim under the threshold', async () => {
+  // The threshold is 0 out of the box (see config.spec); this is the rule when head office raises it.
+  it('auto-approves a claim under a raised threshold, and leaves the courier balance alone', async () => {
     const claim = await service.submit(COURIER, input(25000));
     expect(claim.status).toBe('APPROVED');
     expect(claim.reviewedBy).toBeNull();
-    expect(ledger.entries).toHaveLength(1);
-    expect(ledger.entries[0]).toMatchObject({ type: 'ADJUSTMENT', amount: 25000 });
-    expect(await ledger.balanceFor(COURIER)).toBe(25000);
+    expect(claim.ledgerEntryId).toBeNull();
+    expect(ledger.entries).toHaveLength(0);
+    expect(await ledger.balanceFor(COURIER)).toBe(0);
   });
 
   // PPA-11: the receipt must now be an uploaded object, but once ANY image has been uploaded a
@@ -246,7 +239,7 @@ describe('ExpenseClaimService', () => {
     }
     const over = await service.submit(COURIER, input(10000));
     expect(over.status).toBe('PENDING');
-    expect(ledger.entries).toHaveLength(AUTO_APPROVE_MAX_PER_DAY);
+    expect(claims.rows.filter((r) => r.status === 'APPROVED')).toHaveLength(AUTO_APPROVE_MAX_PER_DAY);
   });
 
   it('PPA-11: the daily limit is per courier', async () => {
@@ -308,13 +301,23 @@ describe('ExpenseClaimService', () => {
     expect(ledger.entries).toHaveLength(0);
   });
 
-  it('approving a pending claim credits the ledger and marks it approved', async () => {
+  /*
+   * Owner decision 2026-12-30: an approved claim is paid in cash out of the depot's till. It used
+   * to credit the courier's earnings balance too, which paid it a second time on withdrawal.
+   */
+  it('approving a pending claim marks it approved and never touches the courier ledger', async () => {
+    const create = jest.spyOn(ledger, 'create');
+    const find = jest.spyOn(ledger, 'findBySourceRef');
     const pending = await service.submit(COURIER, input(80000));
     const approved = await service.approve(pending.id, REVIEWER, 'ok');
     expect(approved.status).toBe('APPROVED');
     expect(approved.reviewedBy).toBe(REVIEWER);
-    expect(approved.ledgerEntryId).toBe(ledger.entries[0].id);
-    expect(await ledger.balanceFor(COURIER)).toBe(80000);
+    expect(approved.reviewNote).toBe('ok');
+    expect(approved.reviewedAt).toBeInstanceOf(Date);
+    expect(approved.ledgerEntryId).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+    expect(find).not.toHaveBeenCalled();
+    expect(await ledger.balanceFor(COURIER)).toBe(0);
   });
 
   it('rejecting a pending claim moves no money', async () => {
@@ -462,7 +465,7 @@ describe('ExpenseClaimService', () => {
 
     /*
      * PYO-1. The prefix was still a string a courier could type, and reuse: `${base}/x`
-     * credited the ledger with no human as often as it was sent.
+     * was approved with no human as often as it was sent.
      */
     it('does not auto-approve a typed path, a reused receipt, or one storage cannot find', async () => {
       const typed = await service.submit(COURIER, input(25000, `${RECEIPT_BASE}/uploads/r.jpg`));
@@ -477,7 +480,8 @@ describe('ExpenseClaimService', () => {
 
       const blind = new ExpenseClaimService(claims, ledger, config);
       expect((await blind.submit(COURIER, input(25000))).status).toBe('PENDING');
-      expect(await ledger.balanceFor(COURIER)).toBe(25000);
+      // One claim was approved out of the five, and that is the one counted as paid out.
+      expect(claims.rows.filter((r) => r.status === 'APPROVED')).toHaveLength(1);
     });
 
     /*
@@ -553,27 +557,19 @@ describe('ExpenseClaimService', () => {
     });
 
     /*
-     * PYO-4. Two reviewers at once: the one who loses changes nothing and moves no money,
-     * and a credit that fails puts the claim back so it can be decided again.
+     * PYO-4. Two reviewers at once: the one who loses is told so and changes nothing.
      */
-    it('lets only one decision win, and reopens an approval whose credit failed', async () => {
+    it('lets only one decision win', async () => {
       const pending = await service.submit(COURIER, input(80000));
       await service.reject(pending.id, REVIEWER, 'no');
       await expect(
-        (service as unknown as { approveAndCredit: (c: unknown, r: string, n: null) => Promise<unknown> })
-          .approveAndCredit(pending, REVIEWER, null),
+        (service as unknown as { approveClaim: (c: unknown, r: string, n: null) => Promise<unknown> })
+          .approveClaim(pending, REVIEWER, null),
       ).rejects.toBeInstanceOf(ExpenseClaimNotPendingError);
-      expect(ledger.entries).toHaveLength(0);
+      expect((await claims.findById(pending.id))?.status).toBe('REJECTED');
       await expect(
         claims.markReviewed(pending.id, { status: 'REJECTED', reviewedBy: 'x', reviewNote: null }),
       ).resolves.toBeNull();
-
-      const second = await service.submit(COURIER, input(80000));
-      const boom = new Error('ledger down');
-      jest.spyOn(ledger, 'create').mockRejectedValueOnce(boom);
-      await expect(service.approve(second.id, REVIEWER)).rejects.toBe(boom);
-      expect((await claims.findById(second.id))?.status).toBe('PENDING');
-      await expect(service.approve(second.id, REVIEWER)).resolves.toMatchObject({ status: 'APPROVED' });
     });
 
     // An unconfigured deployment cannot tell a real receipt from a typed one, and the safe
@@ -622,7 +618,7 @@ describe('ExpenseClaimService', () => {
       await expect(service.approve(claim.id, REVIEWER, 'ok', insider)).resolves.toMatchObject({
         status: 'APPROVED',
       });
-      expect(ledger.entries).toHaveLength(1);
+      expect(ledger.entries).toHaveLength(0);
     });
 
     // An unfiltered queue is how a reviewer learns another depot's claim ids in the first
@@ -676,13 +672,15 @@ describe('ExpenseClaimService', () => {
   });
 
   /*
-   * PPA-09 — APPROVED is written BEFORE the credit (PYO-4), so a crash between the two leaves a
-   * claim the reviewer was told is approved and the courier was never paid. Nothing ever looked
-   * at it again. The sweep finishes the credit; sourceRef makes it safe to run twice.
+   * The depot cash book's "Keluar". A claim counts on the day it was APPROVED (that is when the
+   * cash left the till), at the depot it was filed against, and the window is half-open so a
+   * claim approved on the stroke of midnight belongs to exactly one day.
    */
-  describe('sweepUnposted (PPA-09)', () => {
-    const stranded = async (reviewedAt: Date) => {
-      const claim = await claims.create({
+  describe('approvedForDepot (cash book)', () => {
+    const from = new Date('2026-12-29T17:00:00.000Z');
+    const to = new Date('2026-12-30T17:00:00.000Z');
+    const approvedAt = async (reviewedAt: Date, over: Partial<CreateExpenseClaimData> = {}) =>
+      claims.create({
         courierId: COURIER,
         depotId: 'depot-1',
         category: 'FUEL',
@@ -691,61 +689,49 @@ describe('ExpenseClaimService', () => {
         status: 'APPROVED',
         reviewedBy: REVIEWER,
         reviewedAt,
+        ...over,
       });
-      return claim;
-    };
-    const longAgo = () => new Date(Date.now() - 3_600_000);
 
-    it('credits an approved claim that never got its ledger entry, and links it', async () => {
-      const claim = await stranded(longAgo());
-      const out = await service.sweepUnposted();
-      expect(out).toEqual({ credited: 1, failed: 0 });
-      expect(ledger.entries).toHaveLength(1);
-      expect(ledger.entries[0]).toMatchObject({
-        courierId: COURIER,
-        amount: 40000,
-        sourceRef: `expense:${claim.id}`,
+    it('answers the depot claims approved in the window, oldest first, in whole rupiah', async () => {
+      const late = await approvedAt(new Date('2026-12-30T09:00:00.000Z'), {
+        category: 'OTHER',
+        amount: 20000.4,
+        description: 'Tambal ban',
       });
-      expect(claims.rows[0]!.ledgerEntryId).toBe(ledger.entries[0]!.id);
+      const early = await approvedAt(from);
+      expect(await service.approvedForDepot('depot-1', from, to)).toEqual([
+        {
+          id: early.id,
+          category: 'FUEL',
+          amountIdr: 40000,
+          description: 'Bensin',
+          reviewedAt: '2026-12-29T17:00:00.000Z',
+        },
+        {
+          id: late.id,
+          category: 'OTHER',
+          amountIdr: 20000,
+          description: 'Tambal ban',
+          reviewedAt: '2026-12-30T09:00:00.000Z',
+        },
+      ]);
     });
 
-    it('is idempotent: a second run posts nothing', async () => {
-      await stranded(longAgo());
-      await service.sweepUnposted();
-      expect(await service.sweepUnposted()).toEqual({ credited: 0, failed: 0 });
-      expect(ledger.entries).toHaveLength(1);
+    it('leaves out the end of the window, other depots, and claims that are not approved', async () => {
+      await approvedAt(to);
+      await approvedAt(new Date(from.getTime() - 1));
+      await approvedAt(new Date('2026-12-30T01:00:00.000Z'), { depotId: 'depot-lain' });
+      await approvedAt(new Date('2026-12-30T01:00:00.000Z'), { status: 'REJECTED' });
+      await approvedAt(new Date('2026-12-30T01:00:00.000Z'), { status: 'PENDING' });
+      expect(await service.approvedForDepot('depot-1', from, to)).toEqual([]);
     });
 
-    it('links the existing entry instead of double-posting when only the link was lost', async () => {
-      const claim = await stranded(longAgo());
-      await ledger.create({
-        courierId: COURIER,
-        depotId: 'depot-1',
-        type: 'ADJUSTMENT',
-        amount: 40000,
-        description: 'x',
-        sourceRef: `expense:${claim.id}`,
-      });
-      await service.sweepUnposted();
-      expect(ledger.entries).toHaveLength(1);
-      expect(claims.rows[0]!.ledgerEntryId).toBe('e-0');
-    });
-
-    it('leaves a claim approved a moment ago alone: its own request may still be crediting', async () => {
-      await stranded(new Date());
-      expect(await service.sweepUnposted()).toEqual({ credited: 0, failed: 0 });
-      expect(ledger.entries).toHaveLength(0);
-    });
-
-    it('counts a failure and carries on with the rest', async () => {
-      await stranded(longAgo());
-      await stranded(longAgo());
-      const create = jest
-        .spyOn(ledger, 'create')
-        .mockRejectedValueOnce(new Error('db down'));
-      const out = await service.sweepUnposted();
-      expect(out).toEqual({ credited: 1, failed: 1 });
-      create.mockRestore();
+    it('counts a claim the moment a reviewer approves it', async () => {
+      const pending = await service.submit(COURIER, input(80000));
+      await service.approve(pending.id, REVIEWER);
+      const now = Date.now();
+      const out = await service.approvedForDepot('depot-1', new Date(now - 60_000), new Date(now + 60_000));
+      expect(out).toMatchObject([{ id: pending.id, category: 'FUEL', amountIdr: 80000 }]);
     });
   });
 });

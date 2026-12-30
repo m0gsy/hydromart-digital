@@ -101,6 +101,6 @@ describe('SettingsService', () => {
     const svc = new SettingsService(repo, new SettingsCache(repo));
     await svc.reset('DEPOT', 'd1', 'expenseAutoApproveMaxIdr');
     const out = await svc.schema('d1');
-    expect(out.effective.expenseAutoApproveMaxIdr).toBe(50000); // back to env default
+    expect(out.effective.expenseAutoApproveMaxIdr).toBe(0); // back to env default
   });
 });
