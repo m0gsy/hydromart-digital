@@ -15,7 +15,7 @@ import { AnswerEnvelope, belumAda, ok } from './envelope';
 import { assertNoPersonalData } from './masking';
 import { PeriodQuery, ResolvedPeriod, parsePeriod } from './period';
 import { ReadScope, ReadScopeService } from './scope.service';
-import { DEPOTS_PER_READ, depotsOn, plusDays, stretchesOf } from './stretches';
+import { DEPOTS_PER_READ, depotsOn, openDepotsOn, plusDays, stretchesOf } from './stretches';
 
 /**
  * HD-6 H4, the stock group of the metric dictionary (section 3.7). `now` = about the present
@@ -174,9 +174,9 @@ export class StockMetricsService {
     return out;
   }
 
-  /** Depots readable today, for the metrics about now. */
+  /** Open depots readable today, for the metrics about now. */
   private nowDepots(c: Ctx): string[] {
-    return depotsOn(c.scope, c.today);
+    return openDepotsOn(c.scope, c.today);
   }
 
   private async position(c: Ctx): Promise<AnswerEnvelope> {
@@ -366,7 +366,8 @@ export class StockMetricsService {
   }
 
   private async openPurchases(c: Ctx): Promise<AnswerEnvelope> {
-    const depots = this.nowDepots(c);
+    // Closed depots included: goods ordered before the closure are still money owed.
+    const depots = depotsOn(c.scope, c.today);
     if (depots.length === 0) return c.none(NO_DEPOT_NOW);
     const rows = await this.chunked(depots, (ids) => this.sources.openPurchases(ids));
     if (!rows) return c.none(DOWN);

@@ -11,7 +11,7 @@ import { DOWN, GroupCtx, GroupMetricMeta, NO_SCOPE, openGroup } from './group-co
 import { PeriodQuery, parsePeriod } from './period';
 import { ReadScopeService } from './scope.service';
 import { splitByDepot } from './split';
-import { DEPOTS_PER_READ, depotsOn, stretchesOf } from './stretches';
+import { DEPOTS_PER_READ, openDepotsOn, stretchesOf } from './stretches';
 
 /**
  * AI-21: supervisor visits (depot-service Visit and VisitItem) as counts per depot. No metric here counts
@@ -95,9 +95,9 @@ export class VisitMetricsService {
     return c.ok(c.split ? splitByDepot(c.scope.echo.depotIds, rows, pick) : sum(rows, pick), label);
   }
 
-  /** The depots readable today with their counts as of now (the window is irrelevant to these figures). */
+  /** The open depots readable today with their counts as of now (the window is irrelevant to these figures). */
   private async nowRows(c: GroupCtx): Promise<VisitSummaryRow[] | 'none' | null> {
-    const depotIds = depotsOn(c.scope, c.today);
+    const depotIds = openDepotsOn(c.scope, c.today);
     return depotIds.length === 0 ? 'none' : this.pull(depotIds, { from: c.period.fromAt, to: c.period.toAt });
   }
 

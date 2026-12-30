@@ -45,6 +45,17 @@ export function depotsOn(scope: ReadScope, day: string): string[] {
   return [...new Set(scope.spans.filter((s) => s.from <= day && day <= s.to).map((s) => s.depotId))].sort();
 }
 
+/**
+ * `depotsOn` less the closed depots, for a metric about running a depot now: a closed one owes no water test,
+ * permit or visit, and what its stock lines still say is not stock anyone sells from.
+ * Known limit: the closed ones are known only when the scope listed the network (a network-wide role, a machine
+ * account); an account scoped to its own depots is still answered about a closed one of them.
+ */
+export function openDepotsOn(scope: ReadScope, day: string): string[] {
+  const closed = new Set(scope.network?.filter((d) => !d.active).map((d) => d.id));
+  return depotsOn(scope, day).filter((id) => !closed.has(id));
+}
+
 /** The day `n` days after `day` (calendar arithmetic on `YYYY-MM-DD`). */
 export function plusDays(day: string, n: number): string {
   // tz-ok: calendar days held as UTC midnights; the UTC slice IS the calendar day.
