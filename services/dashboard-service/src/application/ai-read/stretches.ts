@@ -45,14 +45,15 @@ export function depotsOn(scope: ReadScope, day: string): string[] {
   return [...new Set(scope.spans.filter((s) => s.from <= day && day <= s.to).map((s) => s.depotId))].sort();
 }
 
+/** The depots of the network that are closed now; empty when the list of depots could not be read. */
+export const closedDepots = (scope: ReadScope): Set<string> => new Set(scope.network?.filter((d) => !d.active).map((d) => d.id));
+
 /**
  * `depotsOn` less the closed depots, for a metric about running a depot now: a closed one owes no water test,
  * permit or visit, and what its stock lines still say is not stock anyone sells from.
- * Known limit: the closed ones are known only when the scope listed the network (a network-wide role, a machine
- * account); an account scoped to its own depots is still answered about a closed one of them.
  */
 export function openDepotsOn(scope: ReadScope, day: string): string[] {
-  const closed = new Set(scope.network?.filter((d) => !d.active).map((d) => d.id));
+  const closed = closedDepots(scope);
   return depotsOn(scope, day).filter((id) => !closed.has(id));
 }
 

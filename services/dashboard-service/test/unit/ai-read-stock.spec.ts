@@ -540,6 +540,10 @@ describe('a closed depot in the metrics about now', () => {
     expect((await b.service.answer('S-05', user, {}, NOW)).value).toEqual({ orders: 2, valueIdr: 41_000 });
   });
 
+  it('counts every depot when the list of depots could not be read', async () => {
+    expect((await build(WHOLE).service.answer('S-01', user, {}, NOW)).value).toMatchObject({ depots: 2 });
+  });
+
   it('is belum_ada when every readable depot is closed', async () => {
     const shut = { ...WHOLE, network: NAMES.map((d) => ({ ...d, active: false })) } as ReadScope;
     expect((await build(shut).service.answer('Q-03', user, {}, NOW)).status).toBe('belum_ada');

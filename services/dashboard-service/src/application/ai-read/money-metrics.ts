@@ -13,7 +13,7 @@ import { ReadScope, ReadScopeService, covers, grantedRanges } from './scope.serv
 import { assertSeriesOptions, untilInstant } from './series';
 import { splitByDepot, wantsSplit } from './split';
 import { PersonalDataError, assertNoPersonalData } from './masking';
-import { DEPOTS_PER_READ, Stretch, plusDays, stretchesOf } from './stretches';
+import { DEPOTS_PER_READ, Stretch, closedDepots, plusDays, stretchesOf } from './stretches';
 
 /**
  * HD-6 H2, the money metrics of the metric dictionary (sections 3.1, 3.3, 3.4). `month` = only
@@ -523,6 +523,7 @@ export class MoneyMetricsService {
    * last order of the day (counted as P-04 counts), and the usual first-order time: the median WIB clock time of the
    * first order over the 28 days before, using only days that had an order, null under 7 such days
    * (the lower middle on an even count, so it is a time a depot really opened). A day with no data is null or false, never an error.
+   * A depot that is closed now is listed only for a day it has an order or a daily close on: it is not late with either.
    */
   private async depotDay(c: Ctx): Promise<AnswerEnvelope> {
     const day = c.period.from;
@@ -542,7 +543,9 @@ export class MoneyMetricsService {
     const codeOf = await this.codeOf(c);
     // The usual time reads only the days the caller was granted that depot: the scope over the whole 28-day window, not the asked day's.
     const wide = await this.scopes.resolve(c.user, parsePeriod({ from: since, to: day }, new Date()));
-    const byDepot = ids.map((depotId) => {
+    const shut = closedDepots(c.scope);
+    const ran = (id: string): boolean => closed.has(id) || rows.some((r) => r.depotId === id && r.day === day);
+    const byDepot = ids.filter((id) => !shut.has(id) || ran(id)).map((depotId) => {
       const mine = rows.filter((r) => r.depotId === depotId);
       const today = mine.find((r) => r.day === day);
       const usual = mine
@@ -559,7 +562,7 @@ export class MoneyMetricsService {
         usualFirstOrderTime: at === null ? null : `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`,
       };
     });
-    return c.ok({ byDepot }, 'status hari depot: ditutup = ada tutup harian yang belum dibuka kembali; pesanan pertama dan terakhir tanpa batal dan void; jam biasa = median jam WIB pesanan pertama 28 hari sebelumnya, dari hari yang ada pesanan (kosong bila kurang dari 7 hari)');
+    return c.ok({ byDepot }, 'status hari depot: ditutup = ada tutup harian yang belum dibuka kembali; pesanan pertama dan terakhir tanpa batal dan void; jam biasa = median jam WIB pesanan pertama 28 hari sebelumnya, dari hari yang ada pesanan (kosong bila kurang dari 7 hari); depot yang sudah tutup hanya muncul pada hari ia masih berjalan');
   }
 
   private async closedDays(c: Ctx): Promise<AnswerEnvelope> {

@@ -88,6 +88,18 @@ describe('ReadScopeService (HD-6): depot scope first, then the legal-entity gran
     expect(sources.asked[0].depotIds).not.toContain(D1);
   });
 
+  it("carries the list of depots for a scoped role too, without widening its scope; an unreadable list refuses nothing", async () => {
+    sources.grants.KEPALA_DEPOT = { all: true, legalEntityIds: [] };
+    const scope = await service.resolve(user('KEPALA_DEPOT', D1), NOVEMBER);
+    expect(scope.network).toHaveLength(3);
+    expect(scope.echo.depotIds).toEqual([D1]);
+    expect(scope.spans.map((s) => s.depotId)).toEqual([D1]);
+    network = null;
+    const without = await service.resolve(user('KEPALA_DEPOT', D1), NOVEMBER);
+    expect(without.echo.depotIds).toEqual([D1]);
+    expect(without).not.toHaveProperty('network');
+  });
+
   it('holds a depot-locked role to its one depot', async () => {
     sources.grants.KEPALA_DEPOT = { all: false, legalEntityIds: [PT_A, PT_B] };
     expect((await service.resolve(user('KEPALA_DEPOT', D1), NOVEMBER)).echo.depotIds).toEqual([D1]);

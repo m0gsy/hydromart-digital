@@ -431,6 +431,19 @@ describe('A-01, open queues', () => {
     expect(sources.openQueues).toHaveBeenCalledWith([D1]);
   });
 
+  it('counts no overdue maintenance at a closed depot, but keeps what still waits for someone there', async () => {
+    const depots = [D1, D2].map((id) => ({ id, code: id, name: id, active: id === D1, ownershipType: 'HKP' }));
+    const { service } = build({ ...TODAY_SCOPE, network: depots });
+    expect((await service.answer('A-01', network, {}, NOW)).value).toMatchObject({
+      depots: 2,
+      incidents: 4,
+      disputes: 2,
+      approvals: 6,
+      maintenanceOverdue: 1,
+      byDepot: [{ depotId: D1, maintenanceOverdue: 1 }, { depotId: D2, approvals: 3, maintenanceOverdue: 0 }],
+    });
+  });
+
   it('reads 100 depots at a time and is belum_ada if any read fails; nobody readable today is belum_ada', async () => {
     const ids = Array.from({ length: 150 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
     const wide = build(scopeOf(ids.map((id) => span(id, '2026-11-25', '2026-11-25'))));

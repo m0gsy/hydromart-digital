@@ -699,6 +699,20 @@ describe('MoneyMetricsService: D-01, the depot-day status (HD-AK1b)', () => {
     expect(await ask(build(scopeOf([])))).toMatchObject({ status: 'belum_ada', value: null });
   });
 
+  it('leaves out a depot that is closed now, unless it still ran on the asked day (an order, or a daily close)', async () => {
+    const network = [D1, D2].map((id) => ({ id, code: id, name: id, active: id === D1, ownershipType: 'HKP' }));
+    const listed = async (orders: DepotOrderDayRow[], closes: string[] = []): Promise<string[]> => {
+      const b = wideBuild({ ...DAY_SCOPE, network });
+      b.sources.depotOrderDays.mockResolvedValue(orders);
+      (b.sources.daysClosed as jest.Mock).mockImplementation(async (d: string) => (closes.includes(d) ? 1 : 0));
+      return ((await ask(b)).value as { byDepot: { depotId: string }[] }).byDepot.map((d) => d.depotId);
+    };
+    expect(await listed([])).toEqual([D1]);
+    expect(await listed(history(D2, ['07:00', '07:00', '07:00', '07:00', '07:00', '07:00', '07:00']))).toEqual([D1]);
+    expect(await listed([od(D2, '2026-11-10', '09:00')])).toEqual([D1, D2]);
+    expect(await listed([], [D2])).toEqual([D1, D2]);
+  });
+
   it('a reopened close is "not closed": the close count of the day is 0', async () => {
     const b = wideBuild();
     b.sources.daysClosed.mockResolvedValue(0); // depot-service lists only closes that were not reopened

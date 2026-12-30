@@ -11,7 +11,7 @@ import { PeriodQuery, ResolvedPeriod, parsePeriod } from './period';
 import { OPEN_MONTH_REASON, isOpen } from './group-context';
 import { DOWN, ReadEnv, chunks, makeEnv } from './read-env';
 import { ReadScope, ReadScopeService } from './scope.service';
-import { depotsOn } from './stretches';
+import { depotsOn, openDepotsOn } from './stretches';
 
 /**
  * HD-6 H4 part 2, the loyalty, referral, promo, subscription and campaign group of the dictionary
@@ -286,15 +286,19 @@ export class LoyaltyMetricsService {
     );
   }
 
-  /** A-01: what is open at each readable depot right now. Items, not people. */
+  /**
+   * A-01: what is open at each readable depot right now. Items, not people. A closed depot's incidents, disputes and
+   * approvals still wait for someone; its overdue maintenance does not.
+   */
   private async queues(env: ReadEnv): Promise<AnswerEnvelope> {
     const depots = depotsOn(env.scope, env.today);
     if (depots.length === 0) return env.none(NO_DEPOT_NOW);
+    const open = new Set(openDepotsOn(env.scope, env.today));
     const rows: OpenQueueRow[] = [];
     for (const part of chunks(depots, MAX_DEPOTS)) {
       const got = await this.sources.openQueues(part);
       if (!got) return env.none(DOWN);
-      rows.push(...got);
+      rows.push(...got.map((r) => (open.has(r.depotId) ? r : { ...r, maintenanceOverdue: 0 })));
     }
     const sum = (pick: (r: OpenQueueRow) => number): number => rows.reduce((n, r) => n + pick(r), 0);
     return env.ok(
@@ -306,7 +310,7 @@ export class LoyaltyMetricsService {
         maintenanceOverdue: sum((r) => r.maintenanceOverdue),
         byDepot: rows,
       },
-      'item yang masih terbuka sekarang di depot yang boleh Anda baca: insiden belum selesai (baru atau diproses), sengketa pesanan terbuka, persetujuan depot menunggu keputusan (selisih hitung, refund deposit, selisih COD dan galon), perawatan yang tanggal berikutnya sudah lewat; tidak diperiksa mendalam',
+      'item yang masih terbuka sekarang di depot yang boleh Anda baca: insiden belum selesai (baru atau diproses), sengketa pesanan terbuka, persetujuan depot menunggu keputusan (selisih hitung, refund deposit, selisih COD dan galon), perawatan yang tanggal berikutnya sudah lewat (hanya depot yang masih buka); tidak diperiksa mendalam',
     );
   }
 }
