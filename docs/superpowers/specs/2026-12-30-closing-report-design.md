@@ -248,24 +248,26 @@ Cashier names come from the same `namedCashiers` path the daily report uses.
 
 ### payment-service
 
-`GET payments/internal/depot-money-rows?depotId&from&to` (internal key): the payments behind
-`depot-money?kind=collected` for one depot, one row each, with the same placement rule (a
-payment belongs to the depot of its order) and the same kept amount (paid less refunded):
+`GET payments/internal/depot-money-rows?depotId&from&to` (internal key): the money behind
+`depot-money?kind=collected` for one depot, one row per order and method, from the same query,
+with the same placement rule (a payment belongs to the depot of its order) and the same kept
+amount (paid less refunded). `paidAt` is the latest payment of the row:
 
 ```ts
-{ rows: { paymentId: string; orderId: string; channel: 'counter' | 'delivery'; method: string; amountIdr: number; paidAt: string }[] }
+{ rows: { orderId: string; channel: 'counter' | 'delivery'; method: string; amountIdr: number; count: number; paidAt: string }[] }
 ```
 
-422 past 5,000 rows. The closing report builds its cash-in figures from these rows alone, so
-its totals and its rows cannot disagree; a payment-service test pins that grouping the rows
-gives exactly what `kind=collected` answers for the same window. A nota's payment method in
-"Tiap nota" is the method of its row, and a nota with no row reads "Belum dibayar".
+Refused past the cap `kind=collected` already has. The closing report builds its cash-in
+figures from these rows alone, so its totals and its rows cannot disagree; a payment-service
+test pins that grouping the rows gives exactly what `kind=collected` answers for the same
+window. A nota's payment method in "Tiap nota" is the method of its row, and a nota with no
+row reads "Belum dibayar".
 
 ### payout-service and hr-service
 
 - `expenses/internal/approved` items gain `courierId` and `reviewedBy`;
   `loan-requests/internal/approved` items gain `decidedBy`. Additive.
-- `GET expenses/internal/pending?depotId` → `{ items: { id, category, amountIdr, description, createdAt }[] }`.
+- `GET expenses/internal/pending?depotId` → `{ items: { id, category, amountIdr, description, courierId, createdAt }[] }`.
 - `GET loan-requests/internal/pending?depotId` → `{ items: { id, employeeName, amountIdr, createdAt }[] }`.
 
 Both pending reads are plain per-depot reads of `PENDING` rows, oldest first, at most 200.
