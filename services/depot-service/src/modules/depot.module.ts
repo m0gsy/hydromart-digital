@@ -53,6 +53,9 @@ import { ReportTableService } from '../application/services/report-table.service
 import { CashbookService } from '../application/services/cashbook.service';
 import { CashDayService } from '../application/services/cash-day.service';
 import { ClosingService } from '../application/services/closing.service';
+import { ClosingReminderService } from '../application/services/closing-reminder.service';
+import { ClosingNotifierHttpAdapter } from '../infrastructure/http/closing-notifier.http.adapter';
+import { ClosingInternalController } from './closing-internal.controller';
 import { CashierShiftService } from '../application/services/cashier-shift.service';
 import { DailyCloseService } from '../application/services/daily-close.service';
 import { DAILY_CLOSE_REPOSITORY } from '../application/ports/daily-close.repository';
@@ -225,6 +228,7 @@ const providers: Provider[] = [
   CashbookService,
   CashDayService,
   ClosingService,
+  ClosingReminderService,
   DepotCostsService,
   DepotGovernanceService,
   ReportTableService,
@@ -310,6 +314,7 @@ const providers: Provider[] = [
   },
   { provide: DEPOT_TOKENS.LowStockAlert, useClass: LowStockAlertHttpAdapter },
   { provide: DEPOT_TOKENS.VisitNotifier, useClass: VisitNotifierHttpAdapter },
+  { provide: DEPOT_TOKENS.ClosingNotifier, useClass: ClosingNotifierHttpAdapter },
   { provide: DEPOT_TOKENS.PriceOverrideAlert, useClass: PriceOverrideAlertHttpAdapter },
   { provide: DEPOT_TOKENS.HqComplaint, useClass: HqComplaintHttpAdapter },
   { provide: DEPOT_TOKENS.UntrackedSaleAlert, useClass: UntrackedSaleAlertHttpAdapter },
@@ -377,6 +382,7 @@ const providers: Provider[] = [
     CashbookController,
     CashierShiftController,
     DailyCloseController,
+    ClosingInternalController,
     MonthlyCloseController,
     DisputeController,
     MaintenanceController,

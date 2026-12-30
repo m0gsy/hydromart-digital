@@ -15,11 +15,18 @@ import { useTheme } from '@/lib/theme-context';
 import { useAsync } from '@/lib/use-async';
 import type { AdminNotificationPrefs, NotificationChannelPref } from '@/lib/types';
 import { roleLabel } from '@/lib/custom-role';
+import { can } from '@/lib/roles';
 
 // Design 23a — admin profile & notification prefs. The account block is REAL (the signed-in
 // user IS auth.me). Language + theme controls are real. The per-EVENT channel matrix is now
 // REAL admin-service track: GET/PUT /notification-prefs (keyed by the current user).
 type Channel = 'push' | 'email' | 'wa';
+
+// The closing digest is sent by push alone, and only to these roles (crm-service's
+// ClosingNoticeService). A switch for a channel nothing sends on, or for an account nothing is
+// sent to, would be saved and then never heard from.
+const CLOSING_DIGEST = 'closingDigest';
+const CLOSING_DIGEST_ROLES: readonly string[] = ['HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN'];
 
 export default function HqProfilePage() {
   const { t, locale, setLocale } = useT();
@@ -30,6 +37,12 @@ export default function HqProfilePage() {
   const [events, setEvents] = useState<NotificationChannelPref[] | null>(null);
 
   const rows = events ?? query.data?.events ?? [];
+  // The digest opens the day's report, which needs `dailyClose`: an account that cannot open it
+  // (Finance), or that the digest is never sent to, is not offered the switch. The row stays in
+  // what is saved, so hiding it never drops a stored choice.
+  const digestOffered =
+    CLOSING_DIGEST_ROLES.includes(customer?.role ?? '') && can('dailyClose', customer?.role);
+  const shown = rows.filter((e) => e.id !== CLOSING_DIGEST || digestOffered);
 
   async function setChan(id: string, chan: Channel, v: boolean) {
     const next = rows.map((e) => (e.id === id ? { ...e, [chan]: v } : e));
@@ -94,17 +107,23 @@ export default function HqProfilePage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((e) => (
+                {shown.map((e) => (
                   <tr key={e.id} className="border-b border-app last:border-0">
                     <td className="py-2.5 pr-3">{t(`hq.profile.events.${e.id}`)}</td>
                     {channels.map((c) => (
                       <td key={c} className="px-2 py-2.5">
                         <div className="flex justify-center">
-                          <Toggle
-                            on={e[c]}
-                            onChange={(v) => setChan(e.id, c, v)}
-                            label={`${t(`hq.profile.events.${e.id}`)} · ${t(`hq.profile.chan.${c}`)}`}
-                          />
+                          {e.id === CLOSING_DIGEST && c !== 'push' ? (
+                            <span className="text-muted" aria-hidden="true">
+                              —
+                            </span>
+                          ) : (
+                            <Toggle
+                              on={e[c]}
+                              onChange={(v) => setChan(e.id, c, v)}
+                              label={`${t(`hq.profile.events.${e.id}`)} · ${t(`hq.profile.chan.${c}`)}`}
+                            />
+                          )}
                         </div>
                       </td>
                     ))}

@@ -11,7 +11,7 @@ import { CrmConfigService } from '../../config/crm-config.service';
  * THROWS on any failure (misconfiguration, outage, a refusal) instead of answering an empty
  * set, so the caller can tell "nobody opted out" from "could not find out", and say so in
  * the log. Configuration being absent is a plain empty set: that is a deployment that has not
- * wired the switches, which behaves as it always did.
+ * wired the switches, which behaves as it always did. With `strict` it throws there too.
  */
 @Injectable()
 export class StaffPrefsHttpAdapter implements StaffPrefsPort {
@@ -19,10 +19,14 @@ export class StaffPrefsHttpAdapter implements StaffPrefsPort {
 
   constructor(private readonly config: CrmConfigService) {}
 
-  async pushDisabled(accountIds: string[], toggle: string): Promise<Set<string>> {
+  async pushDisabled(accountIds: string[], toggle: string, strict = false): Promise<Set<string>> {
     const base = this.config.adminServiceUrl;
     const key = this.config.internalServiceKey;
-    if (!base || !key || accountIds.length === 0) return new Set();
+    if (accountIds.length === 0) return new Set();
+    if (!base || !key) {
+      if (strict) throw new Error('admin-service URL or internal key missing');
+      return new Set();
+    }
     const res = await fetch(`${base}/api/v1/notification-prefs/internal/push-disabled`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-internal-key': key },
@@ -31,6 +35,7 @@ export class StaffPrefsHttpAdapter implements StaffPrefsPort {
     });
     if (!res.ok) throw new Error(`admin-service responded ${res.status}`);
     const body = (await res.json()) as { disabled?: unknown };
+    if (strict && !Array.isArray(body.disabled)) throw new Error('admin-service answered without the list');
     return new Set(
       Array.isArray(body.disabled)
         ? body.disabled.filter((i): i is string => typeof i === 'string')

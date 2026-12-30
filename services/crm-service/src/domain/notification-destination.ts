@@ -196,6 +196,13 @@ export function destinationFor(
       return forDepot(withId('/dashboard/incidents', vars.incidentId), options.depotId);
     case NotificationEvent.DEPOT_SALES_UPDATE:
       return forDepot('/dashboard/reports', options.depotId);
+    // Where a day is closed in every app build in the field; the closing screen is web only so far.
+    case NotificationEvent.DEPOT_DAY_CLOSED:
+    case NotificationEvent.DEPOT_NOT_CLOSED:
+      return forDepot('/dashboard/reports', options.depotId);
+    // A close names its depot (a uuid, or nothing); the 22:00 list is about several.
+    case NotificationEvent.CLOSING_DIGEST:
+      return forDepot('/dashboard/reports', /^[0-9a-f-]{36}$/i.test(vars.depotId ?? '') ? vars.depotId : null);
     // Flow 6b: the screen that decides it. Settlements is in the Ops APK; pricing is head
     // office's, which no APK carries (a tap there lands home, the web opens it).
     case NotificationEvent.COURIER_SETTLEMENT_SUBMITTED:

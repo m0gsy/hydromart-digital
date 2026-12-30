@@ -171,6 +171,10 @@
 # one notice per recipient per depot per day).
 30 7 * * * sh /scripts/sweep.sh visits/internal/overdue-sweep depot:3007
 
+# Closing report: at 22:00 WIB, name the depots that sold today and have not closed their day. One
+# reminder per depot per day (crm dedupes on depot and day), so a double run sends nothing twice.
+0 22 * * * sh /scripts/sweep.sh closing/internal/unclosed-reminder depot:3007
+
 # A depot-made subscription is listed under the depot that delivers it (owner decision
 # 2026-11-21). The engine routes each plan by its pin on every run, so closing, moving or
 # redrawing a depot — or a customer moving the plan — changes who delivers it; this moves the

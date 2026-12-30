@@ -31,4 +31,6 @@ export interface ClosingSourcesPort {
   agenAmong(customerIds: readonly string[]): Promise<string[] | null>;
   /** delivery-service: each courier's COD settlements in `[from, to)`. Fails soft to `null`. */
   courierDeposits(depotId: string, from: Date, to: Date): Promise<CourierDeposit[] | null>;
+  /** order-service: which of these depots have a live sale in `[from, to)`. Fails soft to `null`. */
+  soldDepots(depotIds: readonly string[], from: Date, to: Date): Promise<string[] | null>;
 }

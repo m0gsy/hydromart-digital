@@ -410,6 +410,7 @@ describe('the staff switch for each depot alert', () => {
       'aiCs',
       'maintenanceDue',
       'visitFinding',
+      'closingDigest',
     ];
     for (const toggle of Object.values(STAFF_TOGGLE_FOR_EVENT)) expect(offered).toContain(toggle);
   });

@@ -9,7 +9,10 @@
  * has the toggle's default (set by admin-service), so "unknown" is never reported as off. A
  * failure THROWS rather than answering "nobody": the caller decides what an unreadable answer
  * means, and for an alert that decision is "send to everyone".
+ *
+ * `strict` is for an opt-in message, where nobody opted out and nobody to ask are not the same: a
+ * missing configuration or an answer without the list THROWS too.
  */
 export interface StaffPrefsPort {
-  pushDisabled(accountIds: string[], toggle: string): Promise<Set<string>>;
+  pushDisabled(accountIds: string[], toggle: string, strict?: boolean): Promise<Set<string>>;
 }

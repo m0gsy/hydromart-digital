@@ -62,7 +62,7 @@ describe('AdminNotificationPrefService', () => {
     await service.save('acc-1', [{ id: 'bogus', push: true, email: true, wa: true }]);
     const prefs = await service.get('acc-1');
     expect(prefs.channels.some((c) => c.id === 'bogus')).toBe(false);
-    expect(prefs.channels).toHaveLength(18);
+    expect(prefs.channels).toHaveLength(19);
   });
 
   it('serves the depot event list in DEPOT scope, with its own defaults', async () => {
@@ -92,7 +92,7 @@ describe('AdminNotificationPrefService', () => {
 
   it('serves both lists in ALL scope', async () => {
     const prefs = await service.get('acc-1', 'ALL');
-    expect(prefs.channels).toHaveLength(18);
+    expect(prefs.channels).toHaveLength(19);
   });
 
   /*
@@ -171,7 +171,7 @@ describe('AdminNotificationPrefService', () => {
     it('answers the HQ "new franchise application" switch, which defaults to push on', async () => {
       await service.save('acc-1', [{ id: 'newFranchiseApp', ...off }]);
       expect(await service.pushDisabledFor(['acc-1', 'acc-2'], 'newFranchiseApp')).toEqual(['acc-1']);
-      expect(PUSH_TOGGLE_IDS).toEqual([...DEPOT_EVENT_IDS, 'newFranchiseApp', 'morningSummary', 'aiAccessRequest', 'salesWeekly', 'aiAgent', 'aiLead', 'aiCs']);
+      expect(PUSH_TOGGLE_IDS).toEqual([...DEPOT_EVENT_IDS, 'newFranchiseApp', 'morningSummary', 'aiAccessRequest', 'salesWeekly', 'aiAgent', 'aiLead', 'aiCs', 'closingDigest']);
     });
 
     // HD-15B: an HQ account (ALL scope) with no saved row resolves the depot-list toggle by its default (push + email on); a saved off wins.
@@ -195,6 +195,24 @@ describe('AdminNotificationPrefService', () => {
       expect(saved.channels.find((c) => c.id === 'maintenanceDue')).toMatchObject({ push: false, email: false });
       expect(await service.pushDisabledFor(['acc-1'], 'maintenanceDue')).toEqual(['acc-1']);
       expect(await service.emailOnFor(['acc-1'], 'maintenanceDue')).toEqual([]);
+    });
+
+    // The first switch that starts off: an account nobody touched must not get twenty depots a night.
+    it('keeps closingDigest off for everybody who has not turned it on', async () => {
+      await service.save('hq-on', [{ id: 'closingDigest', push: true, email: false, wa: false }]);
+      await service.save('hq-other', [{ id: 'criticalSla', push: true, email: true, wa: false }]);
+      expect(await service.pushDisabledFor(['hq-on', 'hq-other', 'hq-none'], 'closingDigest')).toEqual([
+        'hq-other',
+        'hq-none',
+      ]);
+      expect((await service.get('hq-none')).channels.find((c) => c.id === 'closingDigest')).toEqual({
+        id: 'closingDigest',
+        push: false,
+        email: false,
+        wa: false,
+      });
+      // It is head office's switch: a depot console neither lists nor saves it.
+      expect((await service.get('hq-none', 'DEPOT')).channels.map((c) => c.id)).not.toContain('closingDigest');
     });
 
     it('asks for no accounts without touching the store', async () => {

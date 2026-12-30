@@ -68,6 +68,7 @@ export const DEPOT_TOKENS = {
   VisitPhotoStorage: Symbol('VisitPhotoStorage'),
   /** HD-15B PR-6: crm-service's visit notices (findings, overdue follow-ups). */
   VisitNotifier: Symbol('VisitNotifier'),
+  ClosingNotifier: Symbol('ClosingNotifier'),
   HandoverRepository: Symbol('HandoverRepository'),
   OperationalReportRepository: Symbol('OperationalReportRepository'),
   Storage: Symbol('Storage'),
