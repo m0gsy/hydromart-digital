@@ -28,6 +28,7 @@ import { LegalEntityAudienceHttpAdapter } from '../infrastructure/http/legal-ent
 import { MaintenanceDueService } from '../application/services/maintenance-due.service';
 import { DepotAudienceService } from '../application/services/depot-audience.service';
 import { VisitNoticeService } from '../application/services/visit-notice.service';
+import { ClosingNoticeService } from '../application/services/closing-notice.service';
 import { PartnerBillNoticeService } from '../application/services/partner-bill-notice.service';
 import { MaintenanceDueHttpAdapter } from '../infrastructure/http/maintenance-due.http.adapter';
 import { MorningSummaryService } from '../application/services/morning-summary.service';
@@ -67,6 +68,7 @@ import { CampaignController } from './campaign.controller';
 import { SavedSegmentController } from './saved-segment.controller';
 import { NotificationController } from './notification.controller';
 import { VisitNoticeController } from './visit-notice.controller';
+import { ClosingNoticeController } from './closing-notice.controller';
 import { DeviceIntegrityController } from './device-integrity.controller';
 import { PartnerBillNoticeController } from './partner-bill-notice.controller';
 import { AiCsNoticeController } from './ai-cs-notice.controller';
@@ -111,6 +113,7 @@ const providers: Provider[] = [
   { provide: CRM_TOKENS.LegalEntityAudience, useClass: LegalEntityAudienceHttpAdapter },
   DepotAudienceService,
   VisitNoticeService,
+  ClosingNoticeService,
   PartnerBillNoticeService,
   { provide: CRM_TOKENS.MaintenanceDue, useClass: MaintenanceDueHttpAdapter },
   { provide: CRM_TOKENS.ComplianceDue, useClass: ComplianceDueHttpAdapter },
@@ -189,6 +192,7 @@ const providers: Provider[] = [
     SavedSegmentController,
     NotificationController,
     VisitNoticeController,
+    ClosingNoticeController,
     DeviceIntegrityController,
     PartnerBillNoticeController,
     NotificationExternalController,

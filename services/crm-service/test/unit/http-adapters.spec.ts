@@ -402,6 +402,24 @@ describe('DepotStaffHttpAdapter — a body that is not the shape it promised', (
  * caller can tell "nobody opted out" from "could not ask" - and for an alert, send to everyone.
  */
 describe('StaffPrefsHttpAdapter', () => {
+  // An opt-in message asks strictly: "could not ask" must not read as "everybody turned it on".
+  it('throws, asked strictly, where it would otherwise answer that nobody is off', async () => {
+    for (const over of [{ adminServiceUrl: '' }, { internalServiceKey: '' }]) {
+      await expect(new StaffPrefsHttpAdapter(cfg(over)).pushDisabled(['s-1'], 'closingDigest', true)).rejects.toThrow(
+        'missing',
+      );
+    }
+    expect((await new StaffPrefsHttpAdapter(cfg({ adminServiceUrl: '' })).pushDisabled([], 'closingDigest', true)).size).toBe(0);
+    const real = global.fetch;
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({}) })) as never;
+    await expect(new StaffPrefsHttpAdapter(cfg()).pushDisabled(['s-1'], 'closingDigest', true)).rejects.toThrow(
+      'without the list',
+    );
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ disabled: ['s-1'] }) })) as never;
+    expect([...(await new StaffPrefsHttpAdapter(cfg()).pushDisabled(['s-1'], 'closingDigest', true))]).toEqual(['s-1']);
+    global.fetch = real;
+  });
+
   const cfg = (over: Record<string, unknown> = {}) =>
     ({ adminServiceUrl: 'http://admin.test', internalServiceKey: 'k', ...over }) as never;
 

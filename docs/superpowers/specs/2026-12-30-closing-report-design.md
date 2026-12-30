@@ -367,7 +367,8 @@ them today. That is what closing the day requires, and it is one depot only.
   accounts. An event with a depot id and no capability reaches that depot's staff, and its
   overseers (hierarchy chain and depot owners) when it is in `OVERSEER_EVENTS`; an event with
   no depot id and no capability pushes to nobody. So, with both template tables, a tap
-  destination of `/dashboard/closing`, and the web's event types and dictionaries:
+  destination of `/dashboard/reports` (every app build in the field has that screen and not yet the
+  closing one), and the web's event types and dictionaries:
   - `DEPOT_DAY_CLOSED` (depot, date, gallons, income, cash to hand in, handed in, difference),
     in `OPS_EVENTS` and `OVERSEER_EVENTS`, sent with the depot id.
   - `DEPOT_NOT_CLOSED` (depot, date), in `OPS_EVENTS` and `OVERSEER_EVENTS`, sent with the depot
