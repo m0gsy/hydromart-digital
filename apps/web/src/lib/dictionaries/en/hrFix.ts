@@ -983,8 +983,11 @@ export const hrFix = {
     rejectedReason: 'Reason: {reason}',
     receipt: 'Receipt photo',
     receiptHint: 'Required for automatic approval. Without one the claim waits for the depot.',
-    autoApprove: 'Claims up to {amount} are approved automatically; above that a manager decides.',
-    autoApproveUnknown: 'Small claims are approved automatically; the rest wait for a manager.',
+    autoApprove:
+      'Claims up to {amount} are approved automatically; above that a manager decides. An approved claim is paid in cash at the depot.',
+    needsApproval:
+      'Every claim waits for approval. An approved claim is paid in cash at the depot.',
+    receiptHintManual: 'Attach the receipt so the claim can be checked sooner.',
     receiptPicked: 'Receipt ready to upload.',
     submitClaim: 'Submit claim',
     emptyBody2: 'Expense claims you submit will appear here.',
@@ -1130,7 +1133,8 @@ export const hrFix = {
     usedMessage: 'This redemption is marked as collected by the customer and cannot be reverted.',
     usedConfirm: 'Yes, collected',
     claimTitle: 'Approve this claim?',
-    claimMessage: 'The claim is approved and goes to payment. Make sure the proof was checked.',
+    claimMessage:
+      'The claim is approved and paid in cash out of the depot till, then shown as Out in the cash book. Make sure the proof was checked.',
     claimConfirm: 'Yes, approve',
     schemeTitle: 'Apply the new commission scheme?',
     schemeMessage: 'The new scheme takes effect on the chosen date and changes the commission for the depots concerned.',

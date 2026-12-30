@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
@@ -69,6 +69,7 @@ function serveDay() {
 beforeEach(() => {
   get.mockReset();
   post.mockReset();
+  window.history.replaceState(null, '', '/dashboard/payment-recon');
 });
 afterEach(() => vi.useRealTimers());
 
@@ -253,5 +254,49 @@ describe('payment reconciliation filters the list by payment method', () => {
     await waitFor(() => expect(get).toHaveBeenCalled());
     await waitFor(() => expect(names()).toEqual(['2']));
     expect(chip(/^QRIS/).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+/*
+ * The cash book links here with the day it shows (`?day=`), so "Masuk" opens on the orders of
+ * that day and not on today's.
+ */
+describe('payment reconciliation opens on the day a link names', () => {
+  const windowOf = (call: unknown[]) => {
+    const q = new URL(call[0] as string, 'http://x').searchParams;
+    return [q.get('from'), q.get('to')];
+  };
+
+  it('reads the linked day, not today', async () => {
+    window.history.replaceState(null, '', '/dashboard/payment-recon?day=2026-11-18');
+    serveDay();
+    view();
+    await screen.findByText(/HM-20261119-000001/);
+    expect(windowOf(get.mock.calls[0]!)).toEqual(['2026-11-17T17:00:00.000Z', '2026-11-18T17:00:00.000Z']);
+    expect((screen.getByLabelText(/Tanggal|Date/) as HTMLInputElement).value).toBe('2026-11-18');
+  });
+
+  // On a move inside the app the address is updated after this screen's first render.
+  it('follows the linked day when the address catches up a moment later', async () => {
+    serveDay();
+    view();
+    await screen.findByText(/HM-20261119-000001/);
+    get.mockClear();
+    act(() => {
+      window.history.replaceState(null, '', '/dashboard/payment-recon?day=2026-11-18');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    expect(windowOf(get.mock.calls[0]!)).toEqual(['2026-11-17T17:00:00.000Z', '2026-11-18T17:00:00.000Z']);
+  });
+
+  it('ignores a day that is not one, and stays on today', async () => {
+    window.history.replaceState(null, '', '/dashboard/payment-recon?day=besok');
+    serveDay();
+    view();
+    await screen.findByText(/HM-20261119-000001/);
+    const [from, to] = windowOf(get.mock.calls[0]!);
+    expect(Date.parse(to!)).toBeGreaterThan(Date.now());
+    expect(Date.parse(from!)).toBeLessThanOrEqual(Date.now());
   });
 });

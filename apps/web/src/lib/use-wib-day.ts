@@ -28,8 +28,27 @@ export function useWibDay(
    * not to a new day the reader never saw. True (the default) for read screens.
    */
   rollOver = true,
+  /**
+   * The day a link names (`?day=`), for a screen reached from one. Anything that is not a
+   * pickable day is ignored, and today's own date keeps rolling over.
+   *
+   * It is followed whenever it CHANGES, not only read once: on a move inside the app the
+   * address is updated after the new screen's first render (see `useQueryParam`), so the day
+   * arrives one render late, and a value read once would open the screen on today instead.
+   * A day the reader then picks on the screen stays, because the link's day has not changed.
+   */
+  linked?: string | null,
 ) {
-  const [picked, setPicked] = useState<string | null>(() => (rollOver ? null : todayWib()));
+  const fromLink = (v: string | null | undefined): string | null =>
+    v && isPickable(v) && v !== todayWib() ? v : null;
+  const [picked, setPicked] = useState<string | null>(
+    () => fromLink(linked) ?? (rollOver ? null : todayWib()),
+  );
+  const [followed, setFollowed] = useState(linked ?? '');
+  if ((linked ?? '') !== followed) {
+    setFollowed(linked ?? '');
+    if (linked && isPickable(linked)) setPicked(fromLink(linked) ?? (rollOver ? null : todayWib()));
+  }
   // What the field shows while a date is being typed; only a whole, sane date becomes the day.
   const [draft, setDraft] = useState<string | null>(null);
   const today = todayWib();

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowDown, ArrowUp, BookOpen, Export, Lock, Plus, type Icon } from '@phosphor-icons/react';
 
@@ -21,44 +21,115 @@ import {
 import { Sheet } from '@/components/overlay';
 import { api, ApiError } from '@/lib/api';
 import { downloadCsv, toCsv, type CsvCell } from '@/lib/csv';
+import { isServedHere } from '@/lib/deep-link';
 import { downloadXlsx } from '@/lib/xlsx';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/lib/auth-context';
 import { useDepot } from '@/lib/depot-context';
-import { can } from '@/lib/roles';
+import { formatIDR } from '@/lib/format';
+import { can, canApproveExpense } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
 import { useT } from '@/lib/locale-context';
-import type { CashDirection, CashbookEntry, CashbookResponse } from '@/lib/types';
+import type {
+  CashDay,
+  CashDirection,
+  CashOutKind,
+  CashbookEntry,
+  CashbookResponse,
+} from '@/lib/types';
 import { useWibDay } from '@/lib/use-wib-day';
 import { BUSINESS_TZ, dateInDaysWib, dayStartWib } from '@/lib/wib';
 
 const timeFmt = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TZ });
 
+/** A figure the server could not read. Never drawn as 0: a 0 here names an amount to hand in. */
+const DASH = '—';
+// Dictionary KEYS, module scope, so t() runs at the call site.
+const OUT_KIND_LABEL: Record<CashOutKind, string> = {
+  FUEL: 'opsFix.cashbook.fuel',
+  KASBON: 'opsFix.cashbook.kasbon',
+  OTHER: 'opsFix.cashbook.otherOut',
+};
+
+/**
+ * The cash book before a depot is chosen, or while its day has not been read: every figure
+ * unknown. Not zeros, for the reason on DASH.
+ */
+const NO_DAY: Pick<CashDay, 'cashIn' | 'nonCash' | 'out' | 'netIdr' | 'cashToDepositIdr'> = {
+  cashIn: null,
+  nonCash: null,
+  out: null,
+  netIdr: null,
+  cashToDepositIdr: null,
+};
+
+/**
+ * One figure of the day (owner decision 2026-12-30). `amount` null = not read, drawn as a dash.
+ * With `href` the whole card is the way to what the figure is made of.
+ */
 function StatCard({
   label,
   amount,
   variant,
+  lines,
+  href,
+  linkLabel,
 }: {
   label: string;
-  amount: number;
+  amount: number | null;
   variant: 'in' | 'out' | 'balance';
+  /** What the figure is made of, one short line each. */
+  lines: string[];
+  href?: string;
+  linkLabel?: string;
 }) {
-  if (variant === 'balance') {
-    return (
-      <Card className="flex flex-col gap-1 bg-brand-700 p-4 text-on-brand" elevated={false}>
-        <p className="text-xs font-medium opacity-80">{label}</p>
-        <Money amount={amount} className="text-lg font-extrabold" />
-      </Card>
-    );
-  }
-  const color = variant === 'in' ? 'text-[color:var(--success)]' : 'text-[color:var(--danger)]';
-  return (
-    <Card className="flex flex-col gap-1 p-4">
-      <p className="text-xs font-medium text-[color:var(--text-muted)]">{label}</p>
-      <span className={`text-lg font-extrabold tabular-nums ${color}`}>
-        {variant === 'in' ? '+' : '−'}
-        <Money amount={amount} />
+  const tone =
+    variant === 'balance'
+      ? ''
+      : variant === 'in'
+        ? 'text-[color:var(--success)]'
+        : 'text-[color:var(--danger)]';
+  const sign = variant === 'in' ? '+' : variant === 'out' ? '−' : '';
+  const muted = variant === 'balance' ? 'opacity-80' : 'text-[color:var(--text-muted)]';
+  const body: ReactNode = (
+    <>
+      <p className={`text-xs font-medium ${muted}`}>{label}</p>
+      <span className={`break-words text-base font-extrabold leading-tight tabular-nums sm:text-lg ${tone}`}>
+        {amount === null ? (
+          DASH
+        ) : (
+          <>
+            {sign}
+            <Money amount={amount} />
+          </>
+        )}
       </span>
+      {lines.map((line) => (
+        <p key={line} className={`text-[11px] leading-snug ${muted}`}>
+          {line}
+        </p>
+      ))}
+      {href && linkLabel && (
+        <span className="mt-1 text-[11px] font-semibold text-brand-600 underline">{linkLabel}</span>
+      )}
+    </>
+  );
+  const cardClass =
+    variant === 'balance' ? 'h-full bg-brand-700 p-4 text-on-brand' : 'h-full p-4';
+  const inner = 'flex h-full flex-col gap-1';
+  return (
+    <Card className={cardClass} elevated={variant !== 'balance'}>
+      {href?.startsWith('#') ? (
+        <a href={href} className={inner}>
+          {body}
+        </a>
+      ) : href ? (
+        <Link href={href} className={inner}>
+          {body}
+        </Link>
+      ) : (
+        <div className={inner}>{body}</div>
+      )}
     </Card>
   );
 }
@@ -153,6 +224,7 @@ function CreateForm({ depotId, onDone }: { depotId: string; onDone: () => void }
 
 function CashbookBody() {
   const { t } = useT();
+  const { customer } = useAuth();
   const { scopedId } = useDepot();
   const [showForm, setShowForm] = useState(false);
   /*
@@ -201,6 +273,16 @@ function CashbookBody() {
       }),
     [day],
   );
+  /*
+   * Owner decision 2026-12-30: the figures are the day's sales and approvals, read by
+   * depot-service from the services that own them. Not the entries below, which hold only
+   * what a shift close posted and what somebody typed.
+   */
+  const cashDay = useAsync<CashDay | null>(() => {
+    if (!scopedId) return Promise.resolve(null);
+    // At call time: a reload on resume after WIB midnight reads the new day.
+    return api.get(endpoints.cashbook.day({ depotId: scopedId, date: wibDay.current() }), true);
+  }, [scopedId, day]);
   const book = useAsync<CashbookResponse>(() => {
     if (!scopedId) return Promise.resolve({ entries: [], summary: { inIdr: 0, outIdr: 0, netIdr: 0 } });
     // At call time: a reload on resume after WIB midnight reads the new day.
@@ -210,34 +292,75 @@ function CashbookBody() {
     return api.get(endpoints.cashbook.list({ depotId: scopedId, from, to }), true);
   }, [scopedId, day]);
 
-  const summary = book.data?.summary ?? { inIdr: 0, outIdr: 0, netIdr: 0 };
-  // Newest first — server order isn't guaranteed, sort by occurredAt desc.
-  const entries = [...(book.data?.entries ?? [])].sort(
-    (a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
-  );
+  const figures = cashDay.data ?? NO_DAY;
+  const { cashIn, nonCash, out } = figures;
+  // A depot was read and something in it came back unknown: say so, and offer another try.
+  const partlyUnread =
+    cashDay.data != null && (cashIn === null || nonCash === null || out === null);
+
+  /*
+   * "Catatan lain": what somebody typed, newest first (server order isn't guaranteed).
+   *
+   * The rows a cashier shift posts when it closes (`shift:<id>`) are left out: that cash is
+   * the counter's takings, already inside "Masuk (tunai)" above, and listing it here under
+   * "tidak dihitung" would read as money that went missing.
+   */
+  const notes = [...(book.data?.entries ?? [])]
+    .filter((e) => !e.sourceRef?.startsWith('shift:'))
+    .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());
+
+  const role = customer?.role;
+  const mayOpenClaims = canApproveExpense(role);
+  const mayOpenKasbon = can('kasbonApprove', role) && isServedHere('/hr/loans/requests');
 
   /**
-   * The day's ledger as a file. Built from what is already on screen — no export endpoint
-   * involved, same as the daily depot report.
+   * The day as a file: the figures, what went out, then the notes. Built from what is already
+   * on screen — no export endpoint involved, same as the daily depot report.
    *
    * Masuk/Keluar are separate columns rather than one signed column: that is the shape a
-   * bookkeeper's sheet already has, and it makes the two SUMs at the bottom trivial.
+   * bookkeeper's sheet already has. An unread figure is written as words, so a SUM over the
+   * column cannot quietly treat it as 0.
    */
   function exportBook(format: 'csv' | 'xlsx') {
-    const headers = ['Waktu', 'Kategori', 'Keterangan', 'Masuk', 'Keluar'];
-    const rows: CsvCell[][] = entries.map((e) => [
-      timeFmt.format(new Date(e.occurredAt)),
-      e.category,
-      e.label,
-      e.direction === 'IN' ? e.amountIdr : '',
-      e.direction === 'OUT' ? e.amountIdr : '',
-    ]);
+    const headers = [
+      t('opsFix.cashbook.xSection'),
+      t('opsFix.cashbook.xTime'),
+      t('opsFix.cashbook.note'),
+      t('opsFix.cashbook.in'),
+      t('opsFix.cashbook.out'),
+    ];
+    const summary = t('opsFix.cashbook.xSummary');
+    const cell = (v: number | null): CsvCell => (v === null ? t('opsFix.cashbook.xUnread') : v);
+    const rows: CsvCell[][] = [
+      [summary, '', t('opsFix.cashbook.cashIn'), cell(cashIn?.totalIdr ?? null), ''],
+      [summary, '', t('opsFix.cashbook.nonCash'), cell(nonCash?.totalIdr ?? null), ''],
+      [summary, '', t('opsFix.cashbook.outApproved'), '', cell(out?.totalIdr ?? null)],
+      [summary, '', t('opsFix.cashbook.net'), cell(figures.netIdr), ''],
+      [summary, '', t('opsFix.cashbook.toDeposit'), cell(figures.cashToDepositIdr), ''],
+      ...(out?.items ?? []).map((i): CsvCell[] => [
+        t('opsFix.cashbook.out'),
+        timeFmt.format(new Date(i.at)),
+        `${t(OUT_KIND_LABEL[i.kind])} · ${i.label}`,
+        '',
+        i.amountIdr,
+      ]),
+      ...notes.map((e): CsvCell[] => [
+        t('opsFix.cashbook.notes'),
+        timeFmt.format(new Date(e.occurredAt)),
+        `${e.category} · ${e.label}`,
+        e.direction === 'IN' ? e.amountIdr : '',
+        e.direction === 'OUT' ? e.amountIdr : '',
+      ]),
+    ];
     if (format === 'csv') {
       downloadCsv(`buku-kas-${day}.csv`, toCsv(headers, rows));
       return;
     }
-    return downloadXlsx(`buku-kas-${day}.xlsx`, headers, rows, 'Buku kas');
+    return downloadXlsx(`buku-kas-${day}.xlsx`, headers, rows, t('opsFix.cashbook.title'));
   }
+
+  const reconHref = `/dashboard/payment-recon?day=${day}`;
+  const named = (key: string, amount: number) => `${t(key)} ${formatIDR(amount)}`;
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
@@ -258,22 +381,149 @@ function CashbookBody() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <StatCard label={t('opsFix.cashbook.in')} amount={summary.inIdr} variant="in" />
-        <StatCard label={t('opsFix.cashbook.out')} amount={summary.outIdr} variant="out" />
-        {/* ponytail: opening balance not tracked server-side, so this is the day's net (in − out), not a running balance. */}
-        <StatCard label={t('opsFix.cashbook.net')} amount={summary.netIdr} variant="balance" />
-      </div>
+      {cashDay.loading ? (
+        <Skeleton className="h-64 w-full" testId="cash-day-loading" />
+      ) : cashDay.error ? (
+        <ErrorState message={cashDay.error} onRetry={cashDay.reload} />
+      ) : (
+        <>
+          {/* Two across on a phone: four amounts in one row do not fit a 360px screen. */}
+          <div className="grid grid-cols-2 gap-3">
+            <StatCard
+              label={t('opsFix.cashbook.cashIn')}
+              amount={cashIn?.totalIdr ?? null}
+              variant="in"
+              lines={
+                cashIn
+                  ? [
+                      named('opsFix.cashbook.counter', cashIn.counterIdr),
+                      named('opsFix.cashbook.cod', cashIn.deliveryIdr),
+                    ]
+                  : []
+              }
+              href={reconHref}
+              linkLabel={t('opsFix.cashbook.seeRecon')}
+            />
+            <StatCard
+              label={t('opsFix.cashbook.nonCash')}
+              amount={nonCash?.totalIdr ?? null}
+              variant="in"
+              lines={
+                nonCash
+                  ? [
+                      named('opsFix.cashbook.qris', nonCash.qrisIdr),
+                      named('opsFix.cashbook.transfer', nonCash.transferIdr),
+                      // E-wallet and virtual account: shown only when a depot took any.
+                      ...(nonCash.otherIdr > 0
+                        ? [named('opsFix.cashbook.otherMethods', nonCash.otherIdr)]
+                        : []),
+                    ]
+                  : []
+              }
+              href={reconHref}
+              linkLabel={t('opsFix.cashbook.seeRecon')}
+            />
+            <StatCard
+              label={t('opsFix.cashbook.outApproved')}
+              amount={out?.totalIdr ?? null}
+              variant="out"
+              lines={
+                out
+                  ? [
+                      named('opsFix.cashbook.fuel', out.fuelIdr),
+                      named('opsFix.cashbook.kasbon', out.kasbonIdr),
+                      named('opsFix.cashbook.otherOut', out.otherIdr),
+                    ]
+                  : []
+              }
+              href="#rincian-keluar"
+              linkLabel={t('opsFix.cashbook.seeOut')}
+            />
+            <StatCard
+              label={t('opsFix.cashbook.net')}
+              amount={figures.netIdr}
+              variant="balance"
+              lines={[t('opsFix.cashbook.netHint')]}
+            />
+          </div>
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold">
-          {isToday ? t('opsFix.cashbook.todayTx') : t('opsFix.cashbook.dayTx')}
-        </p>
+          {/* What the depot hands in. QRIS and transfers are already in the bank account, so
+              they are in "Kas bersih" and not here. */}
+          <Card className="flex items-center justify-between gap-3 border-2 border-brand-600 p-4" testId="cash-to-deposit">
+            <div className="min-w-0">
+              <p className="font-semibold">{t('opsFix.cashbook.toDeposit')}</p>
+              <p className="text-xs text-[color:var(--text-muted)]">{t('opsFix.cashbook.toDepositHint')}</p>
+            </div>
+            <span className="shrink-0 text-xl font-extrabold tabular-nums">
+              {figures.cashToDepositIdr === null ? DASH : <Money amount={figures.cashToDepositIdr} />}
+            </span>
+          </Card>
+
+          {partlyUnread && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-app px-3 py-2 text-sm"
+              role="status"
+            >
+              <span>{t('opsFix.cashbook.unread')}</span>
+              <Button variant="secondary" onClick={cashDay.reload}>
+                {t('opsFix.cashbook.retry')}
+              </Button>
+            </div>
+          )}
+
+          <section id="rincian-keluar" className="flex scroll-mt-4 flex-col gap-2">
+            <h2 className="text-sm font-semibold">{t('opsFix.cashbook.outDetail')}</h2>
+            {out === null ? (
+              <p className="text-sm text-[color:var(--text-muted)]">{DASH}</p>
+            ) : out.items.length === 0 ? (
+              <p className="text-sm text-[color:var(--text-muted)]">{t('opsFix.cashbook.outEmpty')}</p>
+            ) : (
+              <Card className="p-0">
+                <ul className="m-0 flex list-none flex-col divide-y divide-[color:var(--border)] p-0">
+                  {out.items.map((item) => (
+                    <li key={`${item.kind}-${item.id}`} className="flex items-center gap-3 p-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-medium">{item.label}</p>
+                        <p className="text-xs text-[color:var(--text-muted)]">
+                          {timeFmt.format(new Date(item.at))} · {t(OUT_KIND_LABEL[item.kind])}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums text-[color:var(--danger)]">
+                        −<Money amount={item.amountIdr} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+            {(mayOpenClaims || mayOpenKasbon) && (
+              <p className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px]">
+                {mayOpenClaims && (
+                  <Link href="/dashboard/expense-claims" className="font-semibold text-brand-600 hover:underline">
+                    {t('opsFix.cashbook.seeClaims')}
+                  </Link>
+                )}
+                {mayOpenKasbon && (
+                  <Link href="/hr/loans/requests" className="font-semibold text-brand-600 hover:underline">
+                    {t('opsFix.cashbook.seeKasbon')}
+                  </Link>
+                )}
+              </p>
+            )}
+          </section>
+        </>
+      )}
+
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold">{t('opsFix.cashbook.notes')}</h2>
         <Button variant="secondary" onClick={() => setShowForm((v) => !v)}>
           <Plus size={16} weight="bold" />
           {t('opsFix.cashbook.record')}
         </Button>
       </div>
+      {/* Owner decision 2026-12-30: a typed entry changes none of the figures above. Saying so
+          is the point: somebody who thinks a note lowers what they hand in will write one. */}
+      <p className="-mt-3 text-xs text-[color:var(--text-muted)]">{t('opsFix.cashbook.notesHint')}</p>
 
       {scopedId && <CashierLiabilities depotId={scopedId} />}
 
@@ -327,16 +577,14 @@ function CashbookBody() {
       </Sheet>
 
       {book.loading ? (
-        <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-24 w-full" />
       ) : book.error ? (
         <ErrorState message={book.error} onRetry={book.reload} />
-      ) : entries.length === 0 ? (
-        <CenterState title={t('opsFix.cashbook.empty')} icon={<BookOpen size={40} weight="fill" />}>
-          {t('opsFix.cashbook.emptyBody')}
-        </CenterState>
+      ) : notes.length === 0 ? (
+        <p className="text-sm text-[color:var(--text-muted)]">{t('opsFix.cashbook.notesEmpty')}</p>
       ) : (
         <Card className="flex flex-col divide-y divide-[color:var(--border)] p-0">
-          {entries.map((e) => {
+          {notes.map((e) => {
             const isIn = e.direction === 'IN';
             const ArrowIcon: Icon = isIn ? ArrowDown : ArrowUp;
             /*
@@ -346,7 +594,7 @@ function CashbookBody() {
              * again — and an entry that has already been corrected is done. Both are refused
              * by the server too; hiding the button is the courtesy on top of the rule.
              */
-            const corrected = entries.some((x) => x.reversesId === e.id);
+            const corrected = notes.some((x) => x.reversesId === e.id);
             const canCorrect = !e.reversesId && !corrected;
             return (
               <div key={e.id} className="flex items-center gap-3 p-4">
@@ -393,7 +641,7 @@ function CashbookBody() {
           variant="secondary"
           className="flex-1"
           onClick={() => void exportBook('xlsx')}
-          disabled={entries.length === 0}
+          disabled={cashDay.data == null}
         >
           <Export size={16} weight="bold" />
           {t('opsFix.cashbook.exportExcel')}
@@ -402,7 +650,7 @@ function CashbookBody() {
           variant="secondary"
           className="flex-1"
           onClick={() => exportBook('csv')}
-          disabled={entries.length === 0}
+          disabled={cashDay.data == null}
         >
           <Export size={16} weight="bold" />
           CSV

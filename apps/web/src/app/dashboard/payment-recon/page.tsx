@@ -14,6 +14,7 @@ import { useDepot } from '@/lib/depot-context';
 import { useT } from '@/lib/locale-context';
 import { canConfirmPayment, canViewDepotFinance } from '@/lib/roles';
 import { useAsync } from '@/lib/use-async';
+import { useQueryParam } from '@/lib/use-query-param';
 import { useWibDay } from '@/lib/use-wib-day';
 import { BUSINESS_TZ, dateInDaysWib, dayStartWib } from '@/lib/wib';
 import type { Order, Page, Payment, PaymentMethod, PaymentStatus } from '@/lib/types';
@@ -199,7 +200,8 @@ function PaymentReconBody() {
   const { customer } = useAuth();
   const canSettle = canConfirmPayment(customer?.role);
   const { scopedId, ready, depots } = useDepot();
-  const wibDay = useWibDay();
+  // The cash book links here with the day it is showing (`?day=`).
+  const wibDay = useWibDay(true, useQueryParam('day'));
   const { day } = wibDay;
   const [method, setMethod] = useState<MethodFilter>('ALL');
   // Rows drawn, per day and method: another list starts again at twenty.

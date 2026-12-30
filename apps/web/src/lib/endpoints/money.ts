@@ -266,6 +266,9 @@ export const money = {
       if (q.to) p.set('to', q.to);
       return `/depots/api/v1/cashbook?${p}`;
     },
+    // The day's money: cash and non-cash sales, approved claims and kasbon, cash to hand in.
+    // eslint-disable-next-line max-len -- one line on purpose: the endpoint scanners read a builder on a SINGLE line.
+    day: (q: { depotId: string; date: string }) => `/depots/api/v1/cashbook/day?depotId=${encodeURIComponent(q.depotId)}&date=${q.date}`,
     create: '/depots/api/v1/cashbook',
     // CA-2-22: a correction POSTS the opposite leg — it does not edit the original. A ledger
     // you can edit is a ledger nobody can audit.
