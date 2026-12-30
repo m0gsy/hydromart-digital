@@ -185,17 +185,24 @@ describe('ClosingService.compose', () => {
   });
 
   it('keeps an unreadable source unreadable: nothing is asked about agen when there are no notas to ask about', async () => {
-    const { service, sources, cash } = make();
+    const { service, sources, cash, accountNames } = make();
     sources.sales.mockResolvedValue(null);
     sources.money.mockResolvedValue(null);
+    sources.courierDeposits.mockResolvedValue(null);
     cash.approvedClaims.mockResolvedValue(null);
     cash.approvedKasbon.mockResolvedValue(null);
     const report = await service.compose(DEPOT, DAY, null);
     expect(sources.agenAmong).not.toHaveBeenCalled();
+    // nobody to name: every list a name would come from is unread
+    expect(accountNames).toHaveBeenCalledWith([]);
+    expect(report.couriers).toBeNull();
     expect(report.sales).toBeNull();
     expect(report.moneyIn).toBeNull();
     expect(report.moneyOut).toBeNull();
-    expect(report.attention).toContainEqual({ code: 'SOURCE_UNREADABLE', detail: 'sales, payments, claims, kasbon' });
+    expect(report.attention).toContainEqual({
+      code: 'SOURCE_UNREADABLE',
+      detail: 'sales, payments, claims, kasbon, courierDeposits',
+    });
   });
 
   it('says so when the agen list itself could not be read', async () => {

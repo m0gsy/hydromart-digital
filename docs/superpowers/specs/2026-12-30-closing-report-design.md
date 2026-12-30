@@ -141,6 +141,11 @@ difference     = counted − should be left
 
 - Opening is the item's count on the depot's most recent earlier close that holds one. With no
   earlier count the item shows the count only; that night is the baseline.
+- Only last night's count is carried. When the most recent count is older, days lie in between
+  that nobody counted: what was used and what came in on them is unknown. The row then shows
+  the old count with its day and tonight's count, with no "should be left" and no difference,
+  "Perlu dilihat" says so, and tonight's count is the baseline for tomorrow. A difference
+  worked out over two days' use against one day's sales would be a wrong number.
 - In is typed at close (goods received today).
 - Used: tutup and segel, the gallons sold in the day. Galon kosong, gallons issued less gallons
   returned in good condition. Tisu has no rule; it shows opening, in, counted and what that
@@ -152,12 +157,15 @@ inventory lines for this depot are seed numbers with no opname behind them.
 ### Perlu dilihat
 
 - Cancelled and voided notas, with the void reason.
-- Payments refunded in the day.
+- Sales still being prepared or on their way when the sheet is read. They are counted, and so
+  is their ongkir; the line tells whoever closes the day that goods or money may still be out.
+- Payments refunded in the day, a delivery order's included.
 - Bon and kasbon still waiting for approval.
 - A delivery fee on a nota with no courier.
 - A cash difference other than 0.
 - A meter difference above the depot's tolerance.
 - A stock difference other than 0.
+- A stock item whose opening count is older than last night.
 - A day with sales and no payment by transfer or QRIS (a transfer rung as cash looks like this).
 - A nota whose lines do not add up to its total.
 - A figure whose source could not be read.
@@ -175,6 +183,8 @@ inventory lines for this depot are seed numbers with no opname behind them.
    A stock item left blank was not counted: it shows "—" and is listed the same way.
 4. At that moment the whole report is frozen onto the closing record. Later corrections never
    change a closed report; head office can reopen a day, as today, and it is then closed again.
+   The second close replaces the frozen report, so the reopen hands the audit trail the cash to
+   hand in and the cash handed in of the sheet it lets go, beside the figures it already kept.
 5. The closed report offers "Kirim ke WhatsApp" (the summary as text) and "Unduh PDF" (all
    twelve sections).
 6. The depot's staff, its overseers and every account that asked for the digest are notified
@@ -205,7 +215,7 @@ web /dashboard/closing
 depot-service ClosingService
   ├─ order-service    reports/internal/closing-sales?depotId&date             (new)
   ├─ payment-service  payments/internal/depot-money-rows?depotId&from&to      (new)
-  ├─ payment-service  payments/internal/depot-refunds-by-order                (exists)
+  ├─ payment-service  payments/internal/depot-refund-rows?depotId&from&to     (new)
   ├─ payout-service   expenses/internal/approved                              (exists, two fields added)
   ├─ payout-service   expenses/internal/pending?depotId                       (new)
   ├─ hr-service       loan-requests/internal/approved                         (exists, one field added)
@@ -269,6 +279,12 @@ amount (paid less refunded). `paidAt` is the latest payment of the row:
 ```ts
 { rows: { orderId: string; channel: 'counter' | 'delivery'; method: string; amountIdr: number; count: number; paidAt: string }[] }
 ```
+
+`GET payments/internal/depot-refund-rows?depotId&from&to` (internal key): the same for
+`depot-money?kind=refunded`, without `paidAt`. The report lists refunds from it, one figure per
+order. The older `depot-refunds-by-order` is not used: it reads only payments that name a
+depot, which are counter payments, so a delivery or app order's refund would never be listed
+(on production one refund in 77 over 90 days is of that kind).
 
 Refused past the cap `kind=collected` already has. The closing report builds its cash-in
 figures from these rows alone, so its totals and its rows cannot disagree; a payment-service
