@@ -485,6 +485,24 @@ export class LoanRequestService {
    * create, takes well under a second). A request that cannot be reopened is logged and skipped:
    * the next round tries it again.
    */
+  /**
+   * The depot cash book's kasbon line: what one depot handed out in a window, in whole rupiah.
+   * A kasbon counts on the day it was approved, which is the day the cash left the till.
+   */
+  async approvedIn(
+    depotId: string,
+    from: Date,
+    to: Date,
+  ): Promise<{ id: string; employeeName: string | null; amountIdr: number; decidedAt: string }[]> {
+    const rows = await this.repo.listApprovedIn(depotId, from, to);
+    return rows.map((r) => ({
+      id: r.id,
+      employeeName: r.employeeName,
+      amountIdr: Math.round(r.amount),
+      decidedAt: r.decidedAt.toISOString(),
+    }));
+  }
+
   async reopenOrphaned(now: Date = new Date()): Promise<{ reopened: number }> {
     const cutoff = new Date(now.getTime() - 10 * 60_000);
     const ids = await this.repo.listOrphanedApprovals(cutoff, 100);

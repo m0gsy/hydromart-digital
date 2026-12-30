@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   Min,
@@ -66,4 +67,13 @@ export class ListLoanRequestDto {
 export class DecidableCountResponseDto {
   @ApiProperty()
   total!: number;
+}
+
+/** The depot cash book asking what one depot handed out in kasbon over a window. */
+export class ApprovedLoanRequestsQueryDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() depotId!: string;
+  @ApiProperty({ format: 'date-time' }) @IsDateString() from!: string;
+  @ApiProperty({ format: 'date-time', description: 'Exclusive end of the window.' })
+  @IsDateString()
+  to!: string;
 }
