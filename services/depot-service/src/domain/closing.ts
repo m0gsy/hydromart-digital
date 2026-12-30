@@ -649,6 +649,7 @@ function collectedFrom(depotId: string, money: readonly MoneyRow[]): CollectedRo
 }
 
 /** The day before a YYYY-MM-DD day. Calendar arithmetic only: a business day carries no clock. */
+// tz-ok: the input is already a local business day; it is parsed and printed at UTC midnight, so no zone is crossed.
 const dayBefore = (date: string): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
