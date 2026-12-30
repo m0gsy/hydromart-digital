@@ -40,6 +40,14 @@ need(
   '.github/workflows/deploy.yml',
   'DEPLOY_SHA is not listed in the ssh-action `envs:` — it would never reach the box',
 );
+// A run that ships nothing must not take the queue's one waiting place: GitHub cancels the green deploy
+// already waiting there, and nothing starts it again (2026-12-30, twice).
+need(
+  workflow,
+  /^concurrency:\n {2}group: \$\{\{ github\.event_name == 'workflow_run' && github\.event\.workflow_run\.conclusion != 'success' && format\('not-shipped-\{0\}', github\.run_id\) \|\| /m,
+  '.github/workflows/deploy.yml',
+  'the run of a red CI shares the deploy queue — it would cancel a green commit waiting its turn, and that commit would not ship',
+);
 need(
   script,
   /NEW_SHA="\$\{DEPLOY_SHA:-\$TIP_SHA\}"/,
