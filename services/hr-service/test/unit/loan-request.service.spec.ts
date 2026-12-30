@@ -164,7 +164,19 @@ class FakeRepo implements LoanRequestRepository {
           r.decidedAt < to,
       )
       .sort((a, b) => a.decidedAt!.getTime() - b.decidedAt!.getTime())
-      .map((r) => ({ id: r.id, employeeName: 'Budi', amount: Number(r.amount), decidedAt: r.decidedAt! }));
+      .map((r) => ({
+        id: r.id,
+        employeeName: 'Budi',
+        amount: Number(r.amount),
+        decidedAt: r.decidedAt!,
+        decidedBy: r.decidedBy,
+      }));
+  }
+  async listPendingFor(depotId: string) {
+    return this.rows
+      .filter((r) => r.depotId === depotId && r.status === 'PENDING')
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .map((r) => ({ id: r.id, employeeName: 'Budi', amount: Number(r.amount), createdAt: r.createdAt }));
   }
   async listOrphanedApprovals(decidedBefore: Date, limit: number): Promise<string[]> {
     return this.rows
@@ -518,9 +530,23 @@ describe('LoanRequestService.approvedIn (cash book)', () => {
     seed(repo, { amount: 50000.4 });
     seed(repo, { decidedAt: from });
     expect(await svc.approvedIn(DEPOT_A, from, to)).toEqual([
-      { id: 'lr-2', employeeName: 'Budi', amountIdr: 100000, decidedAt: '2026-12-29T17:00:00.000Z' },
-      { id: 'lr-1', employeeName: 'Budi', amountIdr: 50000, decidedAt: '2026-12-30T03:00:00.000Z' },
+      { id: 'lr-2', employeeName: 'Budi', amountIdr: 100000, decidedAt: '2026-12-29T17:00:00.000Z', decidedBy: 'mgr' },
+      { id: 'lr-1', employeeName: 'Budi', amountIdr: 50000, decidedAt: '2026-12-30T03:00:00.000Z', decidedBy: 'mgr' },
     ]);
+  });
+
+  // The closing report's "still waiting": a request nobody decided is not money out yet.
+  it('pendingFor answers the depot requests still waiting, oldest first, in whole rupiah', async () => {
+    const { svc, repo } = make();
+    const createdAt = new Date('2026-12-27T03:00:00.000Z');
+    seed(repo, { status: 'PENDING', decidedBy: null, decidedAt: null, amount: 100000.4, createdAt });
+    seed(repo, { createdAt });
+    seed(repo, { status: 'PENDING', decidedBy: null, decidedAt: null, depotId: DEPOT_B, createdAt });
+    seed(repo, { status: 'REJECTED', createdAt });
+    expect(await svc.pendingFor(DEPOT_A)).toEqual([
+      { id: 'lr-1', employeeName: 'Budi', amountIdr: 100000, createdAt: '2026-12-27T03:00:00.000Z' },
+    ]);
+    expect(await svc.pendingFor('33333333-3333-3333-3333-333333333333')).toEqual([]);
   });
 
   it('leaves out the end of the window, another depot, and anything not approved', async () => {

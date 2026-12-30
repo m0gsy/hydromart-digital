@@ -9,6 +9,7 @@ import {
   LoanRequestListRow,
   LoanRequestRepository,
   LoanRequestWrite,
+  PendingLoanRequestRow,
 } from '../../application/ports/loan-request.repository';
 import { PrismaService } from './prisma.service';
 
@@ -124,6 +125,7 @@ export class LoanRequestPrismaRepository implements LoanRequestRepository {
         id: true,
         amount: true,
         decidedAt: true,
+        decidedBy: true,
         employee: { select: { fullName: true } },
       },
     });
@@ -133,6 +135,24 @@ export class LoanRequestPrismaRepository implements LoanRequestRepository {
       amount: Number(r.amount),
       // The filter is on decidedAt, so a row without one cannot be here.
       decidedAt: r.decidedAt as Date,
+      decidedBy: r.decidedBy ?? null,
+    }));
+  }
+
+  async listPendingFor(depotId: string): Promise<PendingLoanRequestRow[]> {
+    const rows = await this.prisma.loanRequest.findMany({
+      where: { depotId, status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      // ponytail: no paging. One open request per person, so a depot has a handful; the cap
+      // only keeps a mistake from reading the table.
+      take: 200,
+      select: { id: true, amount: true, createdAt: true, employee: { select: { fullName: true } } },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      employeeName: r.employee?.fullName ?? null,
+      amount: Number(r.amount),
+      createdAt: r.createdAt,
     }));
   }
 

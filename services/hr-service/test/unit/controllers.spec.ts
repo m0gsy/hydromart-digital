@@ -396,6 +396,17 @@ describe('HolidayController / ShiftController', () => {
     await expect(internal.reopenOrphaned()).resolves.toEqual({ reopened: 0 });
   });
 
+  // The body depot-service's closing adapter reads: its spec pins the same shape.
+  it('the internal kasbon controller answers the requests still waiting under "items"', async () => {
+    const items = [
+      { id: 'lr2', employeeName: 'Budi', amountIdr: 100000, createdAt: '2026-12-27T03:00:00.000Z' },
+    ];
+    const requests = { pendingFor: jest.fn().mockResolvedValue(items) };
+    const internal = new LoanRequestInternalController(requests as never);
+    await expect(internal.pending({ depotId: 'd1' })).resolves.toEqual({ items });
+    expect(requests.pendingFor).toHaveBeenCalledWith('d1');
+  });
+
   it('kasbon controllers delegate, self and decision sides apart', () => {
     const requests = svcMock(['listSelf', 'submit', 'cancel', 'listAll', 'decide', 'decidableCount']);
     const self = new SelfLoanRequestController(requests as never);

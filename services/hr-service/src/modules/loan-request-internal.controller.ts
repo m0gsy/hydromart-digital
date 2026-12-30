@@ -4,7 +4,7 @@ import { ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagg
 import { InternalAuthGuard, Public } from '@hydromart/platform';
 
 import { LoanRequestService } from '../application/services/loan-request.service';
-import { ApprovedLoanRequestsQueryDto } from './dto/loan-request.dto';
+import { ApprovedLoanRequestsQueryDto, PendingLoanRequestsQueryDto } from './dto/loan-request.dto';
 
 /**
  * HR-15: the scheduler's half of the kasbon requests. Its own file (and class) so the route reads as
@@ -30,7 +30,7 @@ export class LoanRequestInternalController {
    * The depot cash book's kasbon line. Internal key: the caller is depot-service, which has
    * already checked that the reader may see this depot's money.
    */
-  @ApiOkResponse({ description: '{ items: [{ id, employeeName, amountIdr, decidedAt }] }' })
+  @ApiOkResponse({ description: '{ items: [{ id, employeeName, amountIdr, decidedAt, decidedBy }] }' })
   @Public()
   @UseGuards(InternalAuthGuard)
   @ApiSecurity('internal-key')
@@ -40,5 +40,21 @@ export class LoanRequestInternalController {
     items: Awaited<ReturnType<LoanRequestService['approvedIn']>>;
   }> {
     return { items: await this.requests.approvedIn(q.depotId, new Date(q.from), new Date(q.to)) };
+  }
+
+  /**
+   * The closing report's "still waiting": the kasbon requests one depot has not decided yet.
+   * Internal key, for the same reason as the read above.
+   */
+  @ApiOkResponse({ description: '{ items: [{ id, employeeName, amountIdr, createdAt }] }' })
+  @Public()
+  @UseGuards(InternalAuthGuard)
+  @ApiSecurity('internal-key')
+  @Get('internal/pending')
+  @ApiOperation({ summary: "One depot's kasbon requests still waiting, oldest first (internal service auth)" })
+  async pending(@Query() q: PendingLoanRequestsQueryDto): Promise<{
+    items: Awaited<ReturnType<LoanRequestService['pendingFor']>>;
+  }> {
+    return { items: await this.requests.pendingFor(q.depotId) };
   }
 }

@@ -493,13 +493,29 @@ export class LoanRequestService {
     depotId: string,
     from: Date,
     to: Date,
-  ): Promise<{ id: string; employeeName: string | null; amountIdr: number; decidedAt: string }[]> {
+  ): Promise<
+    { id: string; employeeName: string | null; amountIdr: number; decidedAt: string; decidedBy: string | null }[]
+  > {
     const rows = await this.repo.listApprovedIn(depotId, from, to);
     return rows.map((r) => ({
       id: r.id,
       employeeName: r.employeeName,
       amountIdr: Math.round(r.amount),
       decidedAt: r.decidedAt.toISOString(),
+      decidedBy: r.decidedBy,
+    }));
+  }
+
+  /** The closing report's "still waiting": one depot's PENDING kasbon requests, oldest first. */
+  async pendingFor(
+    depotId: string,
+  ): Promise<{ id: string; employeeName: string | null; amountIdr: number; createdAt: string }[]> {
+    const rows = await this.repo.listPendingFor(depotId);
+    return rows.map((r) => ({
+      id: r.id,
+      employeeName: r.employeeName,
+      amountIdr: Math.round(r.amount),
+      createdAt: r.createdAt.toISOString(),
     }));
   }
 
