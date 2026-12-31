@@ -1,4 +1,4 @@
-import { internalServiceKey, optionalSecret, requiredSecret } from '@hydromart/platform';
+import { internalServiceKey, optionalSecret, loginTokenSecret } from '@hydromart/platform';
 import * as Joi from 'joi';
 
 export const envValidationSchema = Joi.object({
@@ -7,7 +7,7 @@ export const envValidationSchema = Joi.object({
   FORECAST_DATABASE_URL: Joi.string()
     .uri({ scheme: ['postgres', 'postgresql'] })
     .required(),
-  JWT_ACCESS_SECRET: requiredSecret(32),
+  JWT_ACCESS_SECRET: loginTokenSecret(),
   INTERNAL_SERVICE_KEY: internalServiceKey(),
   // PLAT-5: accepted alongside INTERNAL_SERVICE_KEY during a rotation, so moving to a new
   // key is a two-step roll instead of a flag day across all seventeen services. Blank

@@ -42,9 +42,8 @@ Aturannya sama untuk semuanya, dan urutannya yang membedakan rotasi dari pemadam
 - **`JWT_REFRESH_SECRET`** — tidak ada rotasi mulus: semua sesi yang beredar langsung tidak valid.
   Lakukan di jam sepi, dan beri tahu depot lebih dulu, karena setiap kasir dan kurir akan diminta
   masuk lagi di tengah shift kalau tidak.
-- **`JWT_ACCESS_SECRET`** — di server tidak lagi menandatangani maupun memeriksa token masuk (temuan audit
-  F-033), jadi menggantinya tidak mengeluarkan siapa pun dan tidak perlu jadwal. Kunci yang dipakai
-  diturunkan dari `INTERNAL_SERVICE_KEY` di bawah.
+- **`JWT_ACCESS_SECRET`** — tidak dipakai di server, dan tidak ada container yang menerimanya (temuan audit
+  F-033). Tidak ada yang perlu dirotasi: kunci token masuk diturunkan dari `INTERNAL_SERVICE_KEY` di bawah.
 - **`INTERNAL_SERVICE_KEY`** — kunci ini tinggal di server. Tiap service memegang kunci turunannya sendiri
   (`scripts/service-keys.cjs`, temuan audit F-010), dan deploy yang menulisnya. Jadi rotasi selalu lewat deploy,
   bukan `up -d` satu service:

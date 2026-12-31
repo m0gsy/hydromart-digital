@@ -29,6 +29,18 @@ export function requiredSecret(minLength: number): Joi.StringSchema {
 }
 
 /**
+ * JWT_ACCESS_SECRET, needed only by a service that was not given auth-service's public key (F-033).
+ * With that key a token signed with the secret is refused, so a server does not have to hold one.
+ */
+export function loginTokenSecret(): Joi.StringSchema {
+  return Joi.string().when('ACCESS_TOKEN_PUBLIC_KEYS', {
+    is: Joi.string().min(1).required(),
+    then: Joi.string().allow(''),
+    otherwise: requiredSecret(32),
+  });
+}
+
+/**
  * CORE-4 — the shared service-to-service key, which is NOT optional in production.
  *
  * It was declared with `optionalSecret` in fifteen services and with a bare

@@ -177,7 +177,7 @@ fi
 # Proof it is really encrypted, not a plaintext file with a .enc name. Cheap, and the failure
 # it catches — an operator swapping the openssl line for a cp during a hurried fix — would
 # otherwise publish every credential this system has.
-if grep -qa 'JWT_ACCESS_SECRET=' "$TMP/$KEY"; then
+if grep -qa 'INTERNAL_SERVICE_KEY=' "$TMP/$KEY"; then
   echo "!! the object read back contains PLAINTEXT keys. Refusing to call this a backup." >&2
   exit 1
 fi

@@ -1,4 +1,4 @@
-import { optionalSecret, requiredSecret } from '@hydromart/platform';
+import { optionalSecret, loginTokenSecret, requiredSecret } from '@hydromart/platform';
 import * as Joi from 'joi';
 
 export const envValidationSchema = Joi.object({
@@ -7,7 +7,7 @@ export const envValidationSchema = Joi.object({
   PAYMENT_DATABASE_URL: Joi.string()
     .uri({ scheme: ['postgres', 'postgresql'] })
     .required(),
-  JWT_ACCESS_SECRET: requiredSecret(32),
+  JWT_ACCESS_SECRET: loginTokenSecret(),
   // admin-service base URL for the payments.cash_on_delivery flag read. Fail-open: blank
   // or unreachable = COD stays enabled.
   ADMIN_SERVICE_URL: Joi.string().uri().allow('').default(''),

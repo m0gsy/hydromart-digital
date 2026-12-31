@@ -37,8 +37,8 @@ function staffToken() {
 }
 
 /**
- * F-033: every service holds JWT_ACCESS_SECRET, so a token signed with it must open nothing. Asked of
- * auth-service, which has a guard of its own, and of two services on the shared one. The same claims
+ * F-033: login tokens were once signed with a secret every service held. One like that must open
+ * nothing. Asked of auth-service, which has a guard of its own, and of two services on the shared one. The same claims
  * signed with auth-service's key get past the guard on the same route, so a 401 here is about the
  * signature and nothing else.
  */

@@ -1,4 +1,4 @@
-import { internalServiceKey, optionalSecret, requiredSecret } from '@hydromart/platform';
+import { internalServiceKey, optionalSecret, loginTokenSecret } from '@hydromart/platform';
 import * as Joi from 'joi';
 
 export const envValidationSchema = Joi.object({
@@ -7,7 +7,7 @@ export const envValidationSchema = Joi.object({
   PRODUCT_DATABASE_URL: Joi.string()
     .uri({ scheme: ['postgres', 'postgresql'] })
     .required(),
-  JWT_ACCESS_SECRET: requiredSecret(32),
+  JWT_ACCESS_SECRET: loginTokenSecret(),
   // Root dir the local-disk storage adapter writes product images under (dev).
   STORAGE_LOCAL_DIR: Joi.string().default('./var/uploads'),
   // Public base URL uploaded images are reachable at. Local: returned URLs are

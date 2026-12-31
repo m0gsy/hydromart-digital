@@ -1,4 +1,4 @@
-import { internalServiceKey, optionalSecret, requiredSecret } from '@hydromart/platform';
+import { internalServiceKey, optionalSecret, loginTokenSecret } from '@hydromart/platform';
 import * as Joi from 'joi';
 
 export const envValidationSchema = Joi.object({
@@ -9,7 +9,7 @@ export const envValidationSchema = Joi.object({
   DELIVERY_DATABASE_URL: Joi.string()
     .uri({ scheme: ['postgres', 'postgresql'] })
     .required(),
-  JWT_ACCESS_SECRET: requiredSecret(32),
+  JWT_ACCESS_SECRET: loginTokenSecret(),
   // Shared service-to-service secret. The platform JwtAuthGuard treats a caller
   // presenting this (x-internal-key) as a trusted system principal — the dashboard BFF
   // uses it to read the global SLA report. Blank = internal-key auth stays fail-closed.

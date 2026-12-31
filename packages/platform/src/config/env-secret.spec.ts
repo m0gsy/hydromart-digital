@@ -1,6 +1,6 @@
 import * as Joi from 'joi';
 
-import { internalServiceKey, optionalSecret, requiredSecret } from './env-secret';
+import { internalServiceKey, loginTokenSecret, optionalSecret, requiredSecret } from './env-secret';
 
 const schema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'test', 'production').default('development'),
@@ -38,6 +38,38 @@ describe('requiredSecret', () => {
   it('still fails when missing', () => {
     const { error } = schema.validate({ NODE_ENV: 'development' });
     expect(error?.message).toMatch(/JWT_ACCESS_SECRET/);
+  });
+});
+
+/*
+ * F-033: a service given auth-service's public key has no use for the shared secret, and one that is
+ * not there cannot leak. Without that key it is what a login is checked with, so it stays required.
+ */
+describe('loginTokenSecret', () => {
+  const login = Joi.object({
+    NODE_ENV: Joi.string().default('development'),
+    JWT_ACCESS_SECRET: loginTokenSecret(),
+  }).unknown();
+  const keyed = { NODE_ENV: 'production', ACCESS_TOKEN_PUBLIC_KEYS: 'a-public-key' };
+
+  it('is not needed where the public key is, and does no harm there', () => {
+    for (const secret of [{}, { JWT_ACCESS_SECRET: '' }, { JWT_ACCESS_SECRET: GOOD }]) {
+      expect(login.validate({ ...keyed, ...secret }).error).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['production', {}],
+    ['production', { ACCESS_TOKEN_PUBLIC_KEYS: '' }],
+    ['development', {}],
+  ])('is required without one, held to the same rules as before (%s, %j)', (NODE_ENV, keys) => {
+    const check = (secret?: string) =>
+      login.validate({ NODE_ENV, ...keys, ...(secret === undefined ? {} : { JWT_ACCESS_SECRET: secret }) }).error;
+    expect(check()?.message).toMatch(/JWT_ACCESS_SECRET/);
+    expect(check('')?.message).toMatch(/JWT_ACCESS_SECRET/);
+    expect(check('short')?.message).toMatch(/JWT_ACCESS_SECRET/);
+    expect(check(GOOD)).toBeUndefined();
+    expect(check(PLACEHOLDER) === undefined).toBe(NODE_ENV === 'development');
   });
 });
 

@@ -33,6 +33,10 @@ export class AccessTokenSigner implements AccessTokenSignerPort {
   ) {
     const signingKey = config.accessTokenSigningKey;
     if (!signingKey) {
+      // Services that hold a public key refuse everything else, so this would refuse every sign-in.
+      if (config.accessTokenPublicKeys) {
+        throw new Error('ACCESS_TOKEN_PUBLIC_KEYS is set without ACCESS_TOKEN_SIGNING_KEY');
+      }
       this.signWith = { secret: config.tokenPolicy.accessSecret, algorithm: TOKEN_ALGORITHM };
       return;
     }
