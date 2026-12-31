@@ -94,7 +94,9 @@ Worth knowing before reporting, and worth keeping true:
   caller's name on the request, and a change made through a route meant for people is in the
   audit trail under that name. Such a key opens every internal route of the service it is for,
   so auth-service's internal routes, which make accounts and change roles, also name their
-  callers one by one (`@InternalCallers`). See
+  callers one by one (`@InternalCallers`). A route meant for people names the services that use it
+  the same way (F-033): the test stack refuses any other, production reports it (`ServiceDegraded`,
+  `unnamed-service-call`) until a month of its own calls has shown that none is missing. See
   [`packages/platform/src/http/service-identity.ts`](packages/platform/src/http/service-identity.ts).
 - **Login tokens (F-033).** auth-service signs them with a key pair only it holds the private half
   of; the other services check them with the public half, both worked out from the server key at

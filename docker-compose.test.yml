@@ -13,6 +13,9 @@ x-shared: &shared
   JWT_ACCESS_SECRET: itest-shared-access-secret-0123456789abcdef
   # No INTERNAL_SERVICE_KEY: each service has its own keys (env_file below), made with the roles above by
   # db-roles.mjs. A service started before that has no key and does not boot; `up -d` again gives it one.
+  # F-033: production still only reports a service on a route that does not name it (@InternalCallers).
+  # Here it is refused, so a call nobody listed fails a test before it reaches a depot.
+  UNNAMED_SERVICE_CALLS: refuse
   # RBAC override polling (see the prod compose note).
   AUTH_SERVICE_URL: http://auth:3001
   # Multi-depot scope resolution (supervision chain + franchise owners).

@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 
-import { Can, InternalAuthGuard, Public } from '@hydromart/platform';
+import { Can, InternalAuthGuard, Public, InternalCallers } from '@hydromart/platform';
 
 import {
   OperationalCostReport,
@@ -70,6 +70,7 @@ export class OperationalReportController {
   }
 
   @ApiOkResponse({ type: OperationalCostReportResponseDto })
+  @InternalCallers('dashboard')
   @Get('operational-costs')
   @ApiOperation({
     summary: 'Depot operational COGS/opex report with explicit source coverage (non-statutory)',
