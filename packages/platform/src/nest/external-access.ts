@@ -70,15 +70,14 @@ export function tokenAlgorithm(token: string): string | null {
 }
 
 /**
- * Verifies an ES256 token against the published keys: the signature under the key its `kid`
- * names, then issuer, exactly one external audience, expiry and not-before. Synchronous, so a
- * rate limiter can ask it too. Null for anything this deployment cannot prove it issued.
+ * What every ES256 token of ours must pass, whoever it is for: the signature under the key its
+ * `kid` names, our issuer, expiry and not-before. The audience is the caller's to check.
  */
-export function verifyExternalToken(
+export function verifiedPayload(
   token: string,
   keys: ReadonlyMap<string, KeyObject>,
-  nowMs: number = Date.now(),
-): ExternalClaims | null {
+  nowMs: number,
+): Json | null {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [head, body, sig] = parts as [string, string, string];
@@ -98,13 +97,28 @@ export function verifyExternalToken(
   }
 
   const now = nowMs / 1000;
-  // One audience, as a string: a token for two audiences is a token for neither.
-  const via = typeof payload.aud === 'string' ? AUDIENCES.get(payload.aud) : undefined;
-  if (payload.iss !== TOKEN_ISSUER || !via) return null;
+  if (payload.iss !== TOKEN_ISSUER) return null;
   if (typeof payload.exp !== 'number' || payload.exp <= now) return null;
   if (payload.nbf !== undefined && (typeof payload.nbf !== 'number' || payload.nbf > now)) {
     return null;
   }
+  return payload;
+}
+
+/**
+ * Verifies an AI-web or machine token against the published keys, for exactly one external
+ * audience. Synchronous, so a rate limiter can ask it too. Null for anything this deployment
+ * cannot prove it issued.
+ */
+export function verifyExternalToken(
+  token: string,
+  keys: ReadonlyMap<string, KeyObject>,
+  nowMs: number = Date.now(),
+): ExternalClaims | null {
+  const payload = verifiedPayload(token, keys, nowMs);
+  // One audience, as a string: a token for two audiences is a token for neither.
+  const via = typeof payload?.aud === 'string' ? AUDIENCES.get(payload.aud) : undefined;
+  if (!payload || !via) return null;
   if (typeof payload.sub !== 'string' || payload.sub.length === 0) return null;
   if (via === 'ai' && typeof payload.role !== 'string') return null;
 

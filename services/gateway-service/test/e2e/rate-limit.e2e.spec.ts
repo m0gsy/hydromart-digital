@@ -11,6 +11,7 @@ import request from 'supertest';
 import { envValidationSchema } from '../../src/config/env.validation';
 import { GatewayConfigService } from '../../src/config/gateway-config.service';
 import { configureGateway } from '../../src/gateway.setup';
+import { loginKeyPair } from '../login-key-pair';
 
 // B-2: express-rate-limit keys on `req.ip`. Without `trust proxy`, `req.ip` is the socket
 // peer — which behind Caddy is Caddy, for every client. So the whole platform shared ONE
@@ -31,6 +32,8 @@ import { configureGateway } from '../../src/gateway.setup';
 // signs its own tokens with it, so "an issued token" and "an invented string" are two
 // genuinely different inputs here rather than two spellings of the same thing.
 const JWT_ACCESS_SECRET = 'e2e-gateway-access-secret-long-enough-0123456789';
+
+const { publicKeys, login } = loginKeyPair();
 
 const LIMIT = 3;
 // Deliberately BELOW the general limit: the OTP tier has to bite first, or it is not a
@@ -59,6 +62,7 @@ describe('Gateway rate limit is per client, not per deployment (e2e)', () => {
     const testEnv: Record<string, string> = {
       NODE_ENV: 'test',
       JWT_ACCESS_SECRET,
+      ACCESS_TOKEN_PUBLIC_KEYS: publicKeys,
       GATEWAY_PORT: '8080',
       // This suite asserts the behaviour of a gateway BEHIND a proxy, so it has to say so
       // now: trusting an X-Forwarded-For hop is conditional on one actually existing.
@@ -178,16 +182,18 @@ describe('Gateway rate limit is per client, not per deployment (e2e)', () => {
     return `${head}.${body}.${sig}`;
   };
 
-  it('gives two verified bearer clients behind ONE address their own budgets', async () => {
-    const nat = '192.0.2.50';
-    const asUser = (sub: string) => get(nat).set('authorization', `Bearer ${signed(sub)}`);
+  it.each([
+    ['the shared secret', '192.0.2.50', signed],
+    ['a key pair (F-033)', '192.0.2.52', (sub: string) => login({ sub })],
+  ])('gives two bearer clients signed by %s behind ONE address their own budgets', async (_by, nat, tokenOf) => {
+    const asUser = (sub: string) => get(nat).set('authorization', `Bearer ${tokenOf(sub)}`);
 
     for (let i = 0; i < LIMIT; i += 1) {
-      await asUser('courier-a').expect(200);
+      await asUser(`a-${nat}`).expect(200);
     }
-    await asUser('courier-a').expect(429);
+    await asUser(`a-${nat}`).expect(429);
 
-    await asUser('courier-b').expect(200);
+    await asUser(`b-${nat}`).expect(200);
   });
 
   it('reads the session cookie as an identity too, not just the header', async () => {

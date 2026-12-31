@@ -118,6 +118,11 @@ export class AuthConfigService {
     };
   }
 
+  /** F-033: the public keys a login token may be signed with (platform `userTokenKeys`). */
+  get accessTokenPublicKeys(): string {
+    return this.config.get<string>('ACCESS_TOKEN_PUBLIC_KEYS', '');
+  }
+
   /**
    * HD-3: the ES256 key that signs AI-web and machine tokens, and the one it replaced. A
    * blank signing key is the kill switch (see config/external-access.ts); the previous key

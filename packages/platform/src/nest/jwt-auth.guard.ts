@@ -20,6 +20,7 @@ import { Request } from 'express';
 import { Role } from '../domain/role.enum';
 import { AuthenticatedUser } from '../http/authenticated-user';
 import { serviceCaller } from '../http/service-identity';
+import { userTokenKeys, verifyUserToken } from './access-token';
 import { IS_PUBLIC_KEY } from './decorators';
 import {
   EXTERNAL_ACCESS_KEY,
@@ -34,7 +35,7 @@ import {
  * Global guard: verifies the Bearer access token (signed by auth-service) and
  * attaches the identity to the request. @Public() routes are skipped. Reads the
  * shared secret from the `JWT_ACCESS_SECRET` config key (convention across
- * services).
+ * services), and auth-service's public keys from `ACCESS_TOKEN_PUBLIC_KEYS` (F-033).
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -72,6 +73,14 @@ export class JwtAuthGuard implements CanActivate {
     // HD-2: the claimed `alg` only picks which verifier runs; each pins its own algorithm,
     // so a token cannot talk the HS256 path into accepting it, or the reverse.
     if (tokenAlgorithm(token) === EXTERNAL_TOKEN_ALGORITHM) {
+      const person = verifyUserToken(
+        token,
+        userTokenKeys(this.config.get<string>('ACCESS_TOKEN_PUBLIC_KEYS')),
+      );
+      if (person) {
+        request.user = { ...person, role: person.role as Role };
+        return true;
+      }
       return this.admitExternal(context, request, token);
     }
 

@@ -11,11 +11,13 @@ import { envValidationSchema } from '../../src/config/env.validation';
 import { GatewayConfigService } from '../../src/config/gateway-config.service';
 import { configureGateway } from '../../src/gateway.setup';
 import { atCookieName } from '../../src/routing/session-bff';
+import { loginKeyPair } from '../login-key-pair';
 
 // enableMetrics' process guard would turn an uncaught error into an exit; this suite does not install it.
 const SECRET = 'e2e-access-secret-that-is-long-enough-0123456789';
 const KEY = 'e2e-internal-key';
 const USER = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
+const { publicKeys, login } = loginKeyPair();
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function token(sub: string, secret = SECRET): string {
@@ -71,6 +73,7 @@ describe('The gateway records who opened what (e2e)', () => {
       RATE_LIMIT_MAX: '1000',
       MOBILE_MIN_VERSION_CODE: '7',
       JWT_ACCESS_SECRET: SECRET,
+      ACCESS_TOKEN_PUBLIC_KEYS: publicKeys,
       INTERNAL_SERVICE_KEY: KEY,
       AUTH_SERVICE_URL: urlOf(auth),
       ORDER_SERVICE_URL: urlOf(upstream),
@@ -126,6 +129,15 @@ describe('The gateway records who opened what (e2e)', () => {
       metadata: { via: 'orders', depotId: 'd-1', status: 200 },
     });
     expect(JSON.stringify(ingested[0]!.body)).not.toContain('budi');
+  });
+
+  it('names the person whose login token was signed by key pair (F-033)', async () => {
+    await request(app.getHttpServer())
+      .get(`/orders/api/v1/orders/manage/${USER}`)
+      .set('Authorization', `Bearer ${login({ sub: USER })}`)
+      .expect(200);
+    await received(1);
+    expect(ingested[0]?.body).toMatchObject({ action: 'orders.manage.viewed', actorId: USER });
   });
 
   it('knows the person from the session cookie, and says so when a signed-in browser is refused', async () => {

@@ -179,6 +179,8 @@ export const envValidationSchema = Joi.object({
   // key is a two-step roll instead of a flag day across all seventeen services. Blank
   // (the default) means no rotation in progress.
   INTERNAL_SERVICE_KEY_PREVIOUS: optionalSecret(16),
+  // F-033: public keys a login token may be signed with; scripts/service-keys.cjs writes them.
+  ACCESS_TOKEN_PUBLIC_KEYS: Joi.string().allow('').default(''),
   // CA-2-06: where the idle-session limit lives. Blank = no idle limit (fail-open).
   ADMIN_SERVICE_URL: Joi.string().allow('').default(''),
 

@@ -87,6 +87,12 @@ export {
   TOKEN_ISSUER,
 } from './nest/token-claims';
 export {
+  keyThumbprint,
+  userTokenKeys,
+  verifyUserToken,
+  type UserClaims,
+} from './nest/access-token';
+export {
   EXTERNAL_ACCESS_KEY,
   ExternalAccess,
   ExternalKeyStore,
