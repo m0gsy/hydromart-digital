@@ -110,7 +110,8 @@ const opsFixShared = {
     perGallonHint: 'galon selisih x harga jual rata-rata per galon hari ini, setelah diskon pesanan',
   },
   commission: {
-    periodReady: 'periode {month} · siap dibayar',
+    // Not "siap dibayar": nothing on this screen waits to be paid, the daily fee is cash at closing.
+    periodReady: 'periode {month}',
   },
   common: {
     depot: 'Depot',

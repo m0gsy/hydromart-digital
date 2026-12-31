@@ -109,7 +109,7 @@ export const opsFix = {
     perGallonHint: 'variance gallons x today’s average selling price per gallon, after order discounts',
   },
   commission: {
-    periodReady: 'period {month} · ready to pay',
+    periodReady: 'period {month}',
   },
   common: {
     depot: 'Depot',

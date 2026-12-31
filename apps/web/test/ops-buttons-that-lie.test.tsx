@@ -88,6 +88,8 @@ describe('OPS-03 · the commission screen never claims to have paid anyone', () 
     // that and must not send couriers to withdraw a ledger balance.
     expect(screen.getByText(/dibayar tunai.*saat closing|paid.*in cash.*at closing/i)).toBeTruthy();
     expect(screen.queryByText(/menariknya sendiri|withdraw it themselves/i)).toBeNull();
+    // The subtitle used to end in "siap dibayar", as if a payment were still waiting here.
+    expect(screen.queryByText(/siap dibayar|ready to pay/i)).toBeNull();
   });
 });
 
