@@ -1,4 +1,4 @@
-import { internalServiceKey, optionalSecret, requiredSecret } from '@hydromart/platform';
+import { internalServiceKey, optionalSecret, loginTokenSecret } from '@hydromart/platform';
 import * as Joi from 'joi';
 
 export const envValidationSchema = Joi.object({
@@ -6,7 +6,7 @@ export const envValidationSchema = Joi.object({
   PRICING_TZ: Joi.string().default('Asia/Jakarta'),
   NODE_ENV: Joi.string().valid('development', 'test', 'production').default('development'),
   DASHBOARD_SERVICE_PORT: Joi.number().port().default(3008),
-  JWT_ACCESS_SECRET: requiredSecret(32),
+  JWT_ACCESS_SECRET: loginTokenSecret(),
   // Shared service-to-service secret. This BFF fetches the global order/delivery/depot
   // reports as a trusted system principal (x-internal-key) rather than forwarding the
   // franchise owner's user JWT — required so those fan-out calls authenticate.

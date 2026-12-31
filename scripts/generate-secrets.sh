@@ -14,7 +14,6 @@ gen() { node -e "console.log(require('crypto').randomBytes($1).toString('base64u
 
 cat <<EOF
 # ---- Generated $(date -u +%Y-%m-%dT%H:%M:%SZ) — copy into the prod .env ----
-JWT_ACCESS_SECRET=$(gen 48)
 JWT_REFRESH_SECRET=$(gen 48)
 OTP_PEPPER=$(gen 32)
 PAYMENT_WEBHOOK_SECRET=$(gen 32)

@@ -117,7 +117,7 @@ fi
 # 5. The plaintext guard in the script itself must exist. It is the one assertion that
 #    catches an operator swapping the openssl line for a `cp` during a hurried fix — which
 #    would publish every credential this system has, to a bucket, forever.
-if grep -q "grep -qa 'JWT_ACCESS_SECRET='" scripts/backup-env.sh; then
+if grep -q "grep -qa 'INTERNAL_SERVICE_KEY='" scripts/backup-env.sh; then
   ok "the script refuses to call a plaintext object a backup"
 else
   bad "the plaintext tripwire is gone from backup-env.sh"

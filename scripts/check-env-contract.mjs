@@ -222,6 +222,8 @@ for (const svc of services) {
   const allowed = new Set(MISSING_BASELINE[svc] ?? []);
   for (const key of declared) {
     if (compose.keys.has(key) || AMBIENT.has(key) || allowed.has(key)) continue;
+    // loginTokenSecret(): needed only by a service that was not given auth-service's public key.
+    if (key === 'JWT_ACCESS_SECRET' && compose.keys.has('ACCESS_TOKEN_PUBLIC_KEYS')) continue;
     newlyMissing.push(`${svc}: ${key} is required by the schema and never supplied`);
   }
 }

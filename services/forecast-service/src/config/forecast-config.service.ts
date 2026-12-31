@@ -26,9 +26,6 @@ export class ForecastConfigService {
   get databaseUrl(): string {
     return this.config.getOrThrow<string>('FORECAST_DATABASE_URL');
   }
-  get jwtAccessSecret(): string {
-    return this.config.getOrThrow<string>('JWT_ACCESS_SECRET');
-  }
   get internalServiceKey(): string {
     return this.config.get<string>('INTERNAL_SERVICE_KEY', '');
   }

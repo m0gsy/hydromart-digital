@@ -37,7 +37,6 @@ describe('ForecastConfigService', () => {
       NODE_ENV: 'production',
       FORECAST_SERVICE_PORT: '3011',
       FORECAST_DATABASE_URL: 'postgres://db',
-      JWT_ACCESS_SECRET: 'secret',
       INTERNAL_SERVICE_KEY: 'ikey',
       RATE_LIMIT_TTL_SECONDS: '60',
       RATE_LIMIT_MAX: '100',
@@ -48,7 +47,6 @@ describe('ForecastConfigService', () => {
     expect(cfg.isProduction).toBe(true);
     expect(cfg.port).toBe(3011);
     expect(cfg.databaseUrl).toBe('postgres://db');
-    expect(cfg.jwtAccessSecret).toBe('secret');
     expect(cfg.internalServiceKey).toBe('ikey');
     expect(cfg.rateLimit).toEqual({ ttlSeconds: 60, limit: 100 });
     expect(cfg.churnWindowDays).toBe(30);

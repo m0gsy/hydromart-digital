@@ -32,7 +32,6 @@ describe('RecommendationConfigService', () => {
       NODE_ENV: 'production',
       RECOMMENDATION_SERVICE_PORT: '3010',
       RECOMMENDATION_DATABASE_URL: 'postgres://db',
-      JWT_ACCESS_SECRET: 'secret',
       INTERNAL_SERVICE_KEY: 'key-1',
       ORDER_SERVICE_URL: 'http://order:3006///',
       CORS_ALLOWED_ORIGINS: 'http://a.com, http://b.com , ,',
@@ -43,7 +42,6 @@ describe('RecommendationConfigService', () => {
     expect(svc.isProduction).toBe(true);
     expect(svc.port).toBe(3010);
     expect(svc.databaseUrl).toBe('postgres://db');
-    expect(svc.jwtAccessSecret).toBe('secret');
     expect(svc.internalServiceKey).toBe('key-1');
     expect(svc.orderServiceUrl).toBe('http://order:3006');
     expect(svc.corsOrigins).toEqual(['http://a.com', 'http://b.com']);

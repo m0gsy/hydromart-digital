@@ -11,7 +11,6 @@
 
 x-shared: &shared
   NODE_ENV: production
-  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET (min 32 chars)}
   # F-010: no INTERNAL_SERVICE_KEY here, and none in any service below. The server's key stays on the
   # server; each container gets keys of its own from its env_file, which scripts/service-keys.cjs writes at
   # every deploy. A service without its file refuses to start; the gateway alone serves on without one,

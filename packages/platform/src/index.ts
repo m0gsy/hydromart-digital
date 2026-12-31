@@ -218,7 +218,7 @@ export {
   type QueryBoundsParams,
 } from './nest/query-bounds';
 export { protectDocs } from './nest/docs-guard';
-export { requiredSecret, optionalSecret, internalServiceKey } from './config/env-secret';
+export { requiredSecret, loginTokenSecret, optionalSecret, internalServiceKey } from './config/env-secret';
 export { UPLOAD_LIMITS } from './upload/upload-limits';
 export { sniffFileType, SNIFFED_MIME, type SniffedType } from './upload/file-type';
 export {

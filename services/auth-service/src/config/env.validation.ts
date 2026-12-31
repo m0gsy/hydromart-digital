@@ -1,4 +1,4 @@
-import { internalServiceKey, optionalSecret, requiredSecret } from '@hydromart/platform';
+import { internalServiceKey, optionalSecret, loginTokenSecret, requiredSecret } from '@hydromart/platform';
 import * as Joi from 'joi';
 
 import { parseMachineAccounts, parseSigningKey } from './external-access';
@@ -64,7 +64,7 @@ export const envValidationSchema = Joi.object({
     .uri({ scheme: ['postgres', 'postgresql'] })
     .required(),
 
-  JWT_ACCESS_SECRET: requiredSecret(32),
+  JWT_ACCESS_SECRET: loginTokenSecret(),
   JWT_REFRESH_SECRET: requiredSecret(32),
   JWT_ACCESS_TTL: Joi.number().integer().positive().default(900),
   JWT_REFRESH_TTL: Joi.number().integer().positive().default(2592000),

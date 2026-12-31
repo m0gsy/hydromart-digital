@@ -59,4 +59,8 @@ describe('AccessTokenSigner', () => {
       signer({ ACCESS_TOKEN_SIGNING_KEY: signing(OURS.privateKey), ACCESS_TOKEN_PUBLIC_KEYS: keys }),
     ).toThrow('ACCESS_TOKEN_PUBLIC_KEYS');
   });
+
+  it('does not start when the services check with a key and it was given none to sign with', () => {
+    expect(() => signer({ ACCESS_TOKEN_PUBLIC_KEYS: shared(OURS.publicKey) })).toThrow('ACCESS_TOKEN_SIGNING_KEY');
+  });
 });

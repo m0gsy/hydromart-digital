@@ -111,7 +111,8 @@ export class AuthConfigService {
 
   get tokenPolicy(): TokenPolicy {
     return {
-      accessSecret: this.str('JWT_ACCESS_SECRET'),
+      // Blank where the login tokens have a key pair (F-033).
+      accessSecret: this.config.get<string>('JWT_ACCESS_SECRET', ''),
       refreshSecret: this.str('JWT_REFRESH_SECRET'),
       accessTtlSeconds: this.num('JWT_ACCESS_TTL'),
       refreshTtlSeconds: this.num('JWT_REFRESH_TTL'),

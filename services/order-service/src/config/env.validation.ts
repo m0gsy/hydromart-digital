@@ -1,4 +1,4 @@
-import { internalServiceKey, optionalSecret, requiredSecret } from '@hydromart/platform';
+import { internalServiceKey, optionalSecret, loginTokenSecret } from '@hydromart/platform';
 import * as Joi from 'joi';
 
 export const envValidationSchema = Joi.object({
@@ -7,7 +7,7 @@ export const envValidationSchema = Joi.object({
   ORDER_DATABASE_URL: Joi.string()
     .uri({ scheme: ['postgres', 'postgresql'] })
     .required(),
-  JWT_ACCESS_SECRET: requiredSecret(32),
+  JWT_ACCESS_SECRET: loginTokenSecret(),
   PRODUCT_SERVICE_URL: Joi.string().uri().required(),
   DEPOT_SERVICE_URL: Joi.string().uri().required(),
   LOYALTY_SERVICE_URL: Joi.string().uri().required(),
