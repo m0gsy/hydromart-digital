@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { AuthenticatedUser } from '@hydromart/platform';
+import { Reflector } from '@nestjs/core';
+
+import { AuthenticatedUser, RolesGuard } from '@hydromart/platform';
 
 import { DeliveryService } from '../../src/application/services/delivery.service';
 import { DeliveryController } from '../../src/modules/delivery.controller';
 import { ShiftService } from '../../src/application/services/shift.service';
 import { DeliveryStatus } from '../../src/domain/delivery-status';
-import { DeliveryAlreadyExistsError } from '../../src/domain/errors';
+import { DeliveryAlreadyExistsError, DeliveryNotFoundError } from '../../src/domain/errors';
 import {
   FakeCourierPayout,
   FakeDepotLocation,
@@ -221,8 +223,11 @@ describe('DeliveryController staff escape hatches (B2)', () => {
    * response is minted whether or not anyone opens the photo, and then rides into every
    * cache and log that response touches.
    */
+  // Holds `tracking` and is locked to no depot. HEAD_OFFICE does not hold it, so the route refuses `user`.
+  const admin = { sub: 'admin-1', role: 'SUPER_ADMIN' } as AuthenticatedUser;
+
   it('mints a link per proof image, and only for the depot the caller may read', async () => {
-    await expect(controller.proofLinks(user, id)).resolves.toEqual({
+    await expect(controller.proofLinks(admin, id)).resolves.toEqual({
       photoUrl: 'signed:https://cdn/pod/x.jpg',
       signatureUrl: 'signed:https://cdn/pod/sig.png',
     });
@@ -231,9 +236,63 @@ describe('DeliveryController staff escape hatches (B2)', () => {
 
   it('answers null rather than a broken image when there is no proof', async () => {
     deliveries.getAny.mockResolvedValueOnce({ id, depotId: null, proof: null });
-    await expect(controller.proofLinks(user, id)).resolves.toEqual({
+    await expect(controller.proofLinks(admin, id)).resolves.toEqual({
       photoUrl: null,
       signatureUrl: null,
+    });
+  });
+
+  /*
+   * The courier's own detail screen asks for these links too, and `tracking` refused every one of them
+   * (116 refusals in ten days, December 2026), so couriers never saw the photo they had taken.
+   */
+  describe('the courier who made the delivery', () => {
+    const courier = { sub: 'courier-1', role: 'STAFF_DEPOT', depotId: 'd-1' } as AuthenticatedUser;
+    const delivered = (driverId: string) =>
+      deliveries.getAny.mockResolvedValueOnce({
+        id,
+        driverId,
+        depotId: 'd-1',
+        proof: { photoUrl: 'https://cdn/pod/x.jpg', signatureUrl: null },
+      });
+
+    it('gets the links to their own proof', async () => {
+      delivered('courier-1');
+      await expect(controller.proofLinks(courier, id)).resolves.toEqual({
+        photoUrl: 'signed:https://cdn/pod/x.jpg',
+        signatureUrl: null,
+      });
+    });
+
+    it("is told another courier's delivery does not exist, at the same depot too", async () => {
+      delivered('courier-2');
+      await expect(controller.proofLinks(courier, id)).rejects.toBeInstanceOf(DeliveryNotFoundError);
+    });
+
+    it('is let through by the guard on this route alone; a role with neither claim is not told anything', async () => {
+      const guard = new RolesGuard(new Reflector());
+      const reaches = (handler: 'proofLinks' | 'get', caller: AuthenticatedUser) =>
+        guard.canActivate({
+          getHandler: () => DeliveryController.prototype[handler],
+          getClass: () => DeliveryController,
+          switchToHttp: () => ({ getRequest: () => ({ user: caller, query: {}, body: {}, params: { id } }) }),
+        } as never);
+      expect(reaches('proofLinks', courier)).toBe(true);
+      expect(() => reaches('get', courier)).toThrow('permission');
+
+      delivered('courier-1');
+      const customer = { sub: 'customer-1', role: 'CUSTOMER' } as AuthenticatedUser;
+      await expect(controller.proofLinks(customer, id)).rejects.toBeInstanceOf(DeliveryNotFoundError);
+    });
+
+    it('leaves a depot head at their own depot', async () => {
+      const head = { sub: 'kd-1', role: 'KEPALA_DEPOT', depotId: 'd-2' } as AuthenticatedUser;
+      delivered('courier-1');
+      await expect(controller.proofLinks(head, id)).rejects.toThrow();
+      delivered('courier-1');
+      await expect(controller.proofLinks({ ...head, depotId: 'd-1' }, id)).resolves.toMatchObject({
+        photoUrl: 'signed:https://cdn/pod/x.jpg',
+      });
     });
   });
 });

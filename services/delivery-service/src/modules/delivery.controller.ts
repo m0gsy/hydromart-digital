@@ -1,10 +1,12 @@
 import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { can } from '@hydromart/access';
 import {
   Can,
   AuthenticatedUser,
   CurrentUser,
+  SelfScoped,
   assertDepotAccess,
   depotScopeIds,
 } from '@hydromart/platform';
@@ -12,6 +14,7 @@ import {
 import { DeliveryService } from '../application/services/delivery.service';
 import { DeliveryRecord } from '../application/ports/delivery.repository';
 import { Page } from '../application/pagination';
+import { DeliveryNotFoundError } from '../domain/errors';
 import { AssignDeliveryDto, ListDeliveriesQueryDto, StaffReasonDto } from './dto/delivery.dto';
 import {
   DeliveryResponseDto,
@@ -146,8 +149,14 @@ export class DeliveryController {
    * simply 401. Fetched through the app's own authenticated client, none of that applies —
    * and the signature on the returned URL is what authorises the object store, so the
    * image request itself needs no credentials at all.
+   *
+   * `@SelfScoped` instead of the class's `tracking`: the courier's own detail screen calls this
+   * route too, and a courier does not hold `tracking`. So the rule is applied here, where the
+   * delivery is known: the courier who carried it, or staff with `tracking` at its depot. Anyone
+   * else is told it does not exist, as on the courier's own by-id route.
    */
   @ApiOkResponse({ type: ProofLinksResponseDto })
+  @SelfScoped()
   @Get(':id/proof-links')
   @ApiOperation({ summary: 'Time-limited links to the proof photo and signature' })
   async proofLinks(
@@ -155,9 +164,14 @@ export class DeliveryController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<{ photoUrl: string | null; signatureUrl: string | null }> {
     const delivery = await this.deliveries.getAny(id);
-    // The same by-id vector the detail route closes: a depot-locked operator may only read
-    // their own depot's delivery, and therefore only its photos.
-    assertDepotAccess(user, delivery.depotId);
+    if (delivery.driverId !== user.sub) {
+      if (!can('tracking', user.role, delivery.depotId ? [delivery.depotId] : undefined)) {
+        throw new DeliveryNotFoundError();
+      }
+      // The same by-id vector the detail route closes: a depot-locked operator may only read
+      // their own depot's delivery, and therefore only its photos.
+      assertDepotAccess(user, delivery.depotId);
+    }
     const [photoUrl, signatureUrl] = await Promise.all([
       this.deliveries.signedPhotoUrl(delivery.proof?.photoUrl ?? null),
       this.deliveries.signedPhotoUrl(delivery.proof?.signatureUrl ?? null),

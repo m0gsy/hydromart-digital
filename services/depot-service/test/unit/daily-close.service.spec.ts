@@ -189,6 +189,34 @@ const kepalaDepot = (depotId: string): AuthenticatedUser =>
 
 describe('DailyCloseService', () => {
   /*
+   * Audit F-034. A day closed before it happened froze an empty report, and the Closing screen then
+   * served that sheet on the real day, so its sales were on no screen until head office reopened it.
+   */
+  describe('a day that has not started in WIB', () => {
+    const at = (iso: string) => jest.useFakeTimers({ now: new Date(iso), doNotFake: ['nextTick', 'setImmediate'] });
+    afterEach(() => jest.useRealTimers());
+
+    it('is refused, and nothing is frozen', async () => {
+      at('2026-12-31T16:30:00.000Z'); // 23:30 WIB on the 31st
+      const { service, depots, closes } = make();
+      const depotId = await seedDepot(depots);
+      await expect(
+        service.close(kepalaDepot(depotId), depotId, '2027-01-01', null),
+      ).rejects.toThrow('Hari 2027-01-01 belum terjadi');
+      expect(await closes.find(depotId, '2027-01-01')).toBeNull();
+    });
+
+    it('can be closed once WIB has reached it, though UTC has not', async () => {
+      at('2026-12-31T17:30:00.000Z'); // 00:30 WIB on the 1st
+      const { service, depots } = make();
+      const depotId = await seedDepot(depots);
+      await expect(
+        service.close(kepalaDepot(depotId), depotId, '2027-01-01', null),
+      ).resolves.toMatchObject({ businessDate: '2027-01-01' });
+    });
+  });
+
+  /*
    * K-1. This is the THIRD time two "same day" windows have drifted apart in this repo, so
    * the lock matters more than the fix: the window a close freezes must be the window
    * order-service's `depotDaily` reports, and both are `dayStartUtc(day, tz)` to
