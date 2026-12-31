@@ -21,7 +21,7 @@ const inbound = (master, callee) => hmac(master, `inbound:${callee}`);
 /**
  * F-033: the P-256 key pair login tokens are signed with, worked out from the server key like the rest,
  * so it needs no backup of its own. The services get the public half, which can check a token and not
- * make one. The private half is for auth-service alone and is in no file yet.
+ * make one. Only auth-service gets the private half.
  */
 function accessTokenKey(master) {
   const ecdh = createECDH('prime256v1');
@@ -43,8 +43,10 @@ function accessTokenKey(master) {
         d: d.toString('base64url'),
       },
     });
-    const publicKey = createPublicKey(privateKey).export({ type: 'spki', format: 'der' }).toString('base64');
-    return { privateKey, publicKey };
+    return {
+      privateKey,
+      publicKey: createPublicKey(privateKey).export({ type: 'spki', format: 'der' }).toString('base64'),
+    };
   }
 }
 
@@ -68,6 +70,11 @@ function serviceKeys(calls, master, previous = '') {
           INTERNAL_SERVICE_KEY: hmac(master, `own:${name}`),
           INTERNAL_SERVICE_KEY_PREVIOUS: '',
           ACCESS_TOKEN_PUBLIC_KEYS: publicKeys,
+          ...(name === 'auth' && {
+            ACCESS_TOKEN_SIGNING_KEY: accessTokenKey(master)
+              .privateKey.export({ type: 'pkcs8', format: 'der' })
+              .toString('base64'),
+          }),
         },
       ];
     }),

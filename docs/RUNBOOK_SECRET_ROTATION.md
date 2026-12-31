@@ -53,8 +53,14 @@ Aturannya sama untuk semuanya, dan urutannya yang membedakan rotasi dari pemadam
      sudah baru ke service yang belum dibuat ulang mendapat 401. Satu `up -d` membuat ulang semuanya sekaligus,
      jadi jendelanya hitungan detik. Sweep dan outbox mengulang sendiri, tetapi panggilan langsung (misalnya
      cek harga saat memesan) tidak. Karena itu rotasi dilakukan setelah pukul 21.00 WIB, saat depot tutup;
-  3. setelah **semua** service sehat, kosongkan `INTERNAL_SERVICE_KEY_PREVIOUS` dan deploy lagi — kunci lama
-     berhenti berlaku. Kosong berarti tidak ada rotasi yang berjalan.
+  3. setelah **semua** service sehat, tunggu 15 menit (umur satu token masuk), lalu kosongkan
+     `INTERNAL_SERVICE_KEY_PREVIOUS` dan deploy lagi — kunci lama berhenti berlaku. Kosong berarti tidak ada
+     rotasi yang berjalan.
+
+  Kunci penanda tangan token masuk (temuan audit F-033) ikut diturunkan dari kunci ini: auth-service memegang
+  bagian privatnya, service lain hanya bagian publik. Jadi ia ikut berganti di sini. Tidak ada yang perlu
+  masuk lagi: token lama tetap sah lewat kunci publik lama selama langkah 2, dan aplikasi mengambil token baru
+  sendiri dengan refresh token, yang tidak memakai kunci ini.
 - **Kunci S3** — berkas yang sudah diunggah tidak terpengaruh; yang berubah hanya kemampuan
   menulis yang baru. Cabut kunci lama SETELAH satu unggahan berhasil dengan yang baru.
 - **Zenziva** — kanal OTP adalah pemblokir rilis (L2.1). Jangan merotasi ini pada hari yang

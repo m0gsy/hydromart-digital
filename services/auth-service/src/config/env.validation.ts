@@ -181,6 +181,8 @@ export const envValidationSchema = Joi.object({
   INTERNAL_SERVICE_KEY_PREVIOUS: optionalSecret(16),
   // F-033: public keys a login token may be signed with; scripts/service-keys.cjs writes them.
   ACCESS_TOKEN_PUBLIC_KEYS: Joi.string().allow('').default(''),
+  // The private half, for this service alone. Blank = sign with JWT_ACCESS_SECRET (a developer machine).
+  ACCESS_TOKEN_SIGNING_KEY: Joi.string().allow('').default('').custom(signingKey),
   // CA-2-06: where the idle-session limit lives. Blank = no idle limit (fail-open).
   ADMIN_SERVICE_URL: Joi.string().allow('').default(''),
 
