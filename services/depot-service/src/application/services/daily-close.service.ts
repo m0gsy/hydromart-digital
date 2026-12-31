@@ -169,6 +169,11 @@ export class DailyCloseService {
     if (!depot) {
       throw new DepotNotFoundError();
     }
+    const { from, to } = this.window(businessDate);
+    // The totals are frozen here, so a day closed before it begins would freeze zeros.
+    if (from.getTime() > Date.now()) {
+      throw new BadRequestException(`Hari ${businessDate} belum terjadi, jadi belum bisa ditutup.`);
+    }
     const existing = await this.closes.find(depotId, businessDate);
     if (existing && !existing.reopenedAt) {
       throw new BadRequestException('Hari ini sudah ditutup.');
@@ -181,7 +186,6 @@ export class DailyCloseService {
       );
     }
 
-    const { from, to } = this.window(businessDate);
     const typedNote = note?.trim() || null;
     /*
      * The closing report as it stands at this moment, with what was typed. It is stored whole
