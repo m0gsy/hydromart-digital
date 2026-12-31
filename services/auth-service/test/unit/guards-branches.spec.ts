@@ -103,13 +103,13 @@ describe('JwtAuthGuard', () => {
     const make = () => generateKeyPairSync('ec', { namedCurve: 'P-256' });
     const ours = make();
     const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-    const login = (by: { privateKey: KeyObject }) => {
+    const login = (by: { privateKey: KeyObject }, phone: string | null = '+62811') => {
       const data = `${b64({ alg: 'ES256', kid: keyThumbprint(ours.publicKey) })}.${b64({
         iss: 'hydromart-auth',
         aud: 'hydromart-api',
         sub: 'c1',
         role: Role.STAFF_DEPOT,
-        phone: '+62811',
+        phone,
         depotId: 'depot-9',
         exp: Math.floor(Date.now() / 1000) + 60,
       })}`;
@@ -133,6 +133,12 @@ describe('JwtAuthGuard', () => {
       phone: '+62811',
       depotId: 'depot-9',
     });
+    // This service's own type has no null phone: an account without one reads as empty, as it does
+    // for an AI or machine caller.
+    const noPhone: Partial<Request> = { headers: { authorization: `Bearer ${login(ours, null)}` } };
+    await guard.canActivate(contextFor(noPhone));
+    expect((noPhone as { user?: { phone?: string } }).user?.phone).toBe('');
+
     await expect(
       guard.canActivate(contextFor({ headers: { authorization: `Bearer ${login(make())}` } })),
     ).rejects.toBeInstanceOf(UnauthorizedException);
