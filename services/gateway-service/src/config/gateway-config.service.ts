@@ -176,6 +176,11 @@ export class GatewayConfigService {
     return this.config.get<string>('JWT_ACCESS_SECRET', '');
   }
 
+  /** F-033: the public half of the keys auth-service may sign login tokens with. */
+  get accessTokenPublicKeys(): string {
+    return this.config.get<string>('ACCESS_TOKEN_PUBLIC_KEYS', '');
+  }
+
   get rateLimit(): {
     ttlSeconds: number;
     limit: number;

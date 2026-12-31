@@ -8,6 +8,7 @@ import {
 } from '@hydromart/platform/dist/nest/external-access';
 
 import { rateLimitKey, verifiedClaims } from '../../src/gateway.setup';
+import { loginKeyPair } from '../login-key-pair';
 
 /*
  * L3-SEC-1. The bucket key decides WHO shares a rate-limit counter, and before this it was
@@ -194,5 +195,38 @@ describe('verifiedClaims', () => {
     expect(verifiedClaims(sign({ sub: '', exp: future }), SECRET)).toBeNull();
     expect(verifiedClaims(sign({ sub: 'u-1', role: 'DIREKTUR', exp: future }, 'another-secret-another-secret-12345'), SECRET)).toBeNull();
     expect(verifiedClaims(sign({ sub: 'u-1', exp: 1 }), SECRET)).toBeNull();
+  });
+});
+
+/*
+ * F-033. A login token may be signed by auth-service's key pair. The gateway holds the public half
+ * only, so it can still name the person (for their bucket and for the audit trail) and cannot make
+ * a token of its own.
+ */
+describe('a login token signed by key pair (F-033)', () => {
+  const { publicKeys, login } = loginKeyPair();
+  const stranger = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
+  const bucket = (token: string, keys?: string) =>
+    rateLimitKey(req({ headers: { authorization: `Bearer ${token}` }, ip: '203.0.113.9' }), SECRET, false, undefined, keys);
+
+  it('names the person for the audit trail and charges their own bucket', () => {
+    expect(verifiedClaims(login(), SECRET, publicKeys)).toEqual({ sub: 'cust-1', role: 'CUSTOMER' });
+    expect(bucket(login(), publicKeys)).toBe('u:cust-1');
+  });
+
+  it('needs no shared secret for it', () => {
+    expect(verifiedClaims(login(), '', publicKeys)).toEqual({ sub: 'cust-1', role: 'CUSTOMER' });
+  });
+
+  it('names nobody for a forged one, an expired one, an AI token, or with no public key set', () => {
+    for (const bad of [login({}, stranger), login({ exp: 1 }), login({ aud: 'hydromart-ai' })]) {
+      expect(verifiedClaims(bad, SECRET, publicKeys)).toBeNull();
+      expect(bucket(bad, publicKeys)).toBe('i:203.0.113.9');
+    }
+    expect(verifiedClaims(login(), SECRET)).toBeNull();
+  });
+
+  it('never checks the old kind of token against an empty secret', () => {
+    expect(verifiedClaims(sign({ sub: 'cust-1', exp: future }, ''), '', publicKeys)).toBeNull();
   });
 });

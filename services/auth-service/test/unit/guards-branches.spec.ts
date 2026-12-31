@@ -1,7 +1,11 @@
+import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
+
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
+
+import { keyThumbprint } from '@hydromart/platform';
 
 import { JwtAuthGuard } from '../../src/common/guards/jwt-auth.guard';
 import { Role } from '../../src/domain/customer/role.enum';
@@ -89,6 +93,50 @@ describe('JwtAuthGuard', () => {
 
     await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
     expect((request as { user?: { depotId?: string | null } }).user?.depotId).toBe('depot-9');
+  });
+
+  /*
+   * F-033: this guard is a copy of the shared one, so it must take the same second kind of login
+   * token. A copy that lags is a sign-out in the one service every sign-in goes through.
+   */
+  it('accepts a login token signed by key pair, and only by the key it was given', async () => {
+    const make = () => generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const ours = make();
+    const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const login = (by: { privateKey: KeyObject }) => {
+      const data = `${b64({ alg: 'ES256', kid: keyThumbprint(ours.publicKey) })}.${b64({
+        iss: 'hydromart-auth',
+        aud: 'hydromart-api',
+        sub: 'c1',
+        role: Role.STAFF_DEPOT,
+        phone: '+62811',
+        depotId: 'depot-9',
+        exp: Math.floor(Date.now() / 1000) + 60,
+      })}`;
+      const sig = sign('sha256', Buffer.from(data), { key: by.privateKey, dsaEncoding: 'ieee-p1363' });
+      return `${data}.${sig.toString('base64url')}`;
+    };
+    const verifyAsync = jest.fn();
+    const guard = new JwtAuthGuard(
+      { getAllAndOverride: () => undefined } as unknown as Reflector,
+      { verifyAsync } as unknown as JwtService,
+      buildTestConfig({
+        ACCESS_TOKEN_PUBLIC_KEYS: ours.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+      }),
+    );
+    const request: Partial<Request> = { headers: { authorization: `Bearer ${login(ours)}` } };
+
+    await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
+    expect((request as { user?: unknown }).user).toEqual({
+      sub: 'c1',
+      role: Role.STAFF_DEPOT,
+      phone: '+62811',
+      depotId: 'depot-9',
+    });
+    await expect(
+      guard.canActivate(contextFor({ headers: { authorization: `Bearer ${login(make())}` } })),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(verifyAsync).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid/expired token', async () => {

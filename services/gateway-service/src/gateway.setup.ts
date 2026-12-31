@@ -6,6 +6,7 @@ import { INestApplication, Logger } from '@nestjs/common';
 import { REQUEST_ID_HEADER, requestId } from '@hydromart/platform/dist/http/request-id';
 import { HttpAuditSink } from '@hydromart/platform/dist/nest/audit-recorder';
 import { reportDegraded } from '@hydromart/platform/dist/nest/metrics';
+import { userTokenKeys, verifyUserToken } from '@hydromart/platform/dist/nest/access-token';
 import { verifiedExternalCaller } from '@hydromart/platform/dist/nest/external-access';
 import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
 import helmet from 'helmet';
@@ -46,15 +47,15 @@ const INTERNAL_KEY_HEADER = 'x-internal-key';
  * throughout, because it asserted this behaviour on purpose with the literal identities
  * `courier-a` and `courier-b` — the defect was written down as the specification.
  *
- * Now the identity has to be one we can PROVE we issued: HS256 verified against
- * `JWT_ACCESS_SECRET`, then keyed on the `sub` claim. Three consequences worth naming:
+ * Now the identity has to be one we can PROVE we issued: a login token `verifiedClaims` accepts,
+ * then keyed on the `sub` claim. Three consequences worth naming:
  *
  *  - An unverifiable credential is treated exactly like no credential — the IP bucket.
  *    That is the pre-J5 answer, and it is the safe direction to be wrong in.
  *  - `sub` rather than the token bytes also fixes the note the old comment left behind:
  *    the access token rotates on refresh, so keying on it handed out a fresh budget every
  *    ~15 minutes. One person is now one bucket across refreshes.
- *  - No secret configured means no credential is verifiable, so every caller falls back to
+ *  - No key configured means no credential is verifiable, so every caller falls back to
  *    their address. The gateway still boots and still limits, just coarsely; it never
  *    degrades to bypassable.
  *
@@ -70,11 +71,12 @@ export function rateLimitKey(
   secret = '',
   secure = false,
   authServiceUrl?: string,
+  publicKeys = '',
 ): string {
   // GW-4: the session cookie is prefixed wherever TLS allows it, so read the name in use.
   const credential = req.headers.authorization ?? readCookie(req, atCookieName(secure));
-  if (credential && secret) {
-    const sub = verifiedSubject(credential, secret);
+  if (credential) {
+    const sub = verifiedClaims(credential, secret, publicKeys)?.sub;
     if (sub) return `u:${sub}`;
   }
   // HD-2: an AI-web or machine token, verified against the keys auth-service publishes, is
@@ -183,15 +185,18 @@ async function publicHealth(target: string, res: Response): Promise<void> {
  *
  * Not a full authorisation check and not a substitute for one — each service still
  * verifies for itself. This answers one question: may this caller be trusted to NAME its
- * own rate-limit bucket? Only a signature we can recompute can answer yes.
+ * own rate-limit bucket? Only a signature we can check can answer yes.
  *
- * `alg` is required to be HS256 rather than read from the token. Trusting the token's own
- * `alg` is the classic JWT forgery: `none` makes every signature valid, and naming an
- * asymmetric algorithm invites the verifier to check a public key as if it were a secret.
+ * Two kinds of login token (F-033): HS256 under the shared secret, and ES256 under auth-service's
+ * key pair, of which only the public half is here. The token's `alg` picks the check and never
+ * how it is done: each check pins its own algorithm and its own key. Trusting `alg` further is
+ * the classic JWT forgery: `none` makes every signature valid, and naming an asymmetric
+ * algorithm invites the verifier to check a public key as if it were a secret.
  */
 export function verifiedClaims(
   credential: string,
   secret: string,
+  publicKeys = '',
 ): { sub: string; role?: string } | null {
   const token = credential.startsWith('Bearer ') ? credential.slice(7).trim() : credential.trim();
   const parts = token.split('.');
@@ -206,7 +211,12 @@ export function verifiedClaims(
   } catch {
     return null;
   }
-  if (header?.alg !== 'HS256') return null;
+  if (header?.alg === 'ES256') {
+    const person = verifyUserToken(token, userTokenKeys(publicKeys));
+    return person && { sub: person.sub, role: person.role };
+  }
+  // With no secret set, anybody can sign with the empty one.
+  if (header?.alg !== 'HS256' || !secret) return null;
 
   const expected = createHmac('sha256', secret).update(`${head}.${body}`).digest();
   const given = Buffer.from(sig, 'base64url');
@@ -222,10 +232,6 @@ export function verifiedClaims(
 
   if (typeof payload?.sub !== 'string' || payload.sub.length === 0) return null;
   return typeof payload.role === 'string' ? { sub: payload.sub, role: payload.role } : { sub: payload.sub };
-}
-
-export function verifiedSubject(credential: string, secret: string): string | null {
-  return verifiedClaims(credential, secret)?.sub ?? null;
 }
 
 /**
@@ -470,7 +476,13 @@ export function configureGateway(app: INestApplication, config: GatewayConfigSer
       capacity: config.rateLimit.burstLimit,
       refillPerSecond: config.rateLimit.limit / config.rateLimit.ttlSeconds,
       keyGenerator: (req) =>
-        rateLimitKey(req, config.accessTokenSecret, secureCookies, config.upstreams().auth),
+        rateLimitKey(
+          req,
+          config.accessTokenSecret,
+          secureCookies,
+          config.upstreams().auth,
+          config.accessTokenPublicKeys,
+        ),
       skip: (req) => req.path === '/health' || req.path === '/mobile-config',
     }),
   );
@@ -499,10 +511,9 @@ export function configureGateway(app: INestApplication, config: GatewayConfigSer
       subjectOf: (req) => {
         const credential =
           req.headers.authorization ?? readCookie(req, atCookieName(secureCookies));
-        const claims =
-          credential && config.accessTokenSecret
-            ? verifiedClaims(credential, config.accessTokenSecret)
-            : null;
+        const claims = credential
+          ? verifiedClaims(credential, config.accessTokenSecret, config.accessTokenPublicKeys)
+          : null;
         return claims && { id: claims.sub, role: claims.role };
       },
       sink: auditSink,

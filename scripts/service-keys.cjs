@@ -11,16 +11,48 @@
  *
  * Prints service names, never a value.
  */
-const { createHmac } = require('node:crypto');
+const { createECDH, createHmac, createPrivateKey, createPublicKey } = require('node:crypto');
 const { mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 
 const hmac = (key, text) => createHmac('sha256', key).update(text).digest('hex');
 const inbound = (master, callee) => hmac(master, `inbound:${callee}`);
 
+/**
+ * F-033: the P-256 key pair login tokens are signed with, worked out from the server key like the rest,
+ * so it needs no backup of its own. The services get the public half, which can check a token and not
+ * make one. The private half is for auth-service alone and is in no file yet.
+ */
+function accessTokenKey(master) {
+  const ecdh = createECDH('prime256v1');
+  for (let n = 0; ; n += 1) {
+    const d = createHmac('sha256', master).update(`access-token:${n}`).digest();
+    try {
+      ecdh.setPrivateKey(d);
+    } catch {
+      continue; // not a number this curve takes (about 1 in 4 billion): the next one is
+    }
+    const point = ecdh.getPublicKey();
+    const privateKey = createPrivateKey({
+      format: 'jwk',
+      key: {
+        kty: 'EC',
+        crv: 'P-256',
+        x: point.subarray(1, 33).toString('base64url'),
+        y: point.subarray(33).toString('base64url'),
+        d: d.toString('base64url'),
+      },
+    });
+    const publicKey = createPublicKey(privateKey).export({ type: 'spki', format: 'der' }).toString('base64');
+    return { privateKey, publicKey };
+  }
+}
+
 /** { service: { NAME: value } } for every service in `calls` ({ caller: [callee, …] }). */
 function serviceKeys(calls, master, previous = '') {
   if (!master) throw new Error('INTERNAL_SERVICE_KEY is empty');
+  // The old one too during a rotation: a token signed with it stays valid until it expires.
+  const publicKeys = [master, previous].filter(Boolean).map((m) => accessTokenKey(m).publicKey).join(',');
   return Object.fromEntries(
     Object.entries(calls).map(([name, callees]) => {
       for (const callee of callees) {
@@ -35,6 +67,7 @@ function serviceKeys(calls, master, previous = '') {
           // What a script inside the container calls its own service with. No other service knows it.
           INTERNAL_SERVICE_KEY: hmac(master, `own:${name}`),
           INTERNAL_SERVICE_KEY_PREVIOUS: '',
+          ACCESS_TOKEN_PUBLIC_KEYS: publicKeys,
         },
       ];
     }),
@@ -73,7 +106,7 @@ function writeServiceKeys(master, previous = '', out = join(ROOT, '.deploy/servi
   return keys;
 }
 
-module.exports = { serviceKeys, writeServiceKeys };
+module.exports = { accessTokenKey, serviceKeys, writeServiceKeys };
 
 if (require.main === module) {
   const arg = (name) => process.argv[process.argv.indexOf(name) + 1];

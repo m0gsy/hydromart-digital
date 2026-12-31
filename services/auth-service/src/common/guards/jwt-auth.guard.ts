@@ -17,7 +17,9 @@ import {
   TOKEN_AUDIENCE,
   TOKEN_ISSUER,
   tokenAlgorithm,
+  userTokenKeys,
   verifyExternalToken,
+  verifyUserToken,
   type ExternalCaller,
 } from '@hydromart/platform';
 
@@ -59,6 +61,11 @@ export class JwtAuthGuard implements CanActivate {
     // `@ExternalAccess`, verified against this service's own signing keys. The claimed `alg` only
     // picks which verifier runs; each pins its own algorithm.
     if (tokenAlgorithm(token) === EXTERNAL_TOKEN_ALGORITHM) {
+      const person = verifyUserToken(token, userTokenKeys(this.config.accessTokenPublicKeys));
+      if (person) {
+        request.user = { ...person, phone: person.phone ?? '' } as AuthenticatedUser;
+        return true;
+      }
       return this.admitExternal(context, request, token);
     }
 
