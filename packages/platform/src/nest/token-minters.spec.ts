@@ -1,46 +1,82 @@
+import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import { TOKEN_AUDIENCE, TOKEN_ISSUER } from './token-claims';
+import { JwtService } from '@nestjs/jwt';
+
+import { userTokenKeys, verifyUserToken } from './access-token';
+import { TOKEN_ALGORITHM, TOKEN_AUDIENCE, TOKEN_ISSUER } from './token-claims';
 
 /*
- * Every script that signs its own access token must sign the claims the guard checks.
+ * The scripts that need a login of their own (the seeders, the load harness, the UAT harness) get it
+ * from scripts/lib/login-token.mjs, and that one has to sign what the guard checks.
  *
- * AUTH-5 made the guard verify `iss` and `aud`. The scripts that mint tokens by hand — the
- * seeders, the load harness, the UAT harness — are not imported by anything, so no compile
- * error and no unit test noticed that some of them still signed the old shape. The UAT
- * harness only runs monthly and report-only: it kept its old tokens for weeks, and the next
- * run died on its first call with "Invalid or expired access token", which reads like an
- * auth regression in the product and cost an afternoon.
- *
- * A file that writes a JWT header is a minter. Each one has to carry both values.
+ * Nothing imports those scripts, so no compile error and no unit test notices when the guard asks for
+ * more. Each used to sign its own: when AUTH-5 added `iss` and `aud`, the UAT harness, which only runs
+ * monthly, kept the old shape for weeks and then died on its first call with "Invalid or expired
+ * access token", which reads like a fault in the product and cost an afternoon.
  */
 const ROOT = resolve(__dirname, '../../../..');
-const DIRS = ['scripts', '.uat', 'test/integration'];
+const HELPER = 'scripts/lib/login-token.mjs';
 
 function scripts(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const path = join(dir, e.name);
+  return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
+    const path = `${dir}/${e.name}`;
     if (e.isDirectory()) return e.name === 'node_modules' || e.name.startsWith('_prev') ? [] : scripts(path);
     return /\.(mjs|cjs|js)$/.test(e.name) ? [path] : [];
   });
 }
 
-const minters = DIRS.flatMap((d) => scripts(join(ROOT, d))).filter((f) =>
-  /alg: 'HS256'/.test(readFileSync(f, 'utf8')),
-);
+const source = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+const files = ['scripts', '.uat', 'test/integration'].flatMap(scripts);
 
-describe('scripts that mint access tokens', () => {
-  it('finds them (a wrong path must not turn this into a test of nothing)', () => {
-    expect(minters.length).toBeGreaterThanOrEqual(10);
+/** What the helper hands a script that runs with `env`. */
+function minted(env: Record<string, string>) {
+  const code = `import(${JSON.stringify(pathToFileURL(join(ROOT, HELPER)).href)}).then((m) =>
+    process.stdout.write(m.loginToken({ sub: 'script-1', role: 'SUPER_ADMIN', depotId: 'depot-1' })))`;
+  return spawnSync(process.execPath, ['-e', code], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, ...env },
+  });
+}
+
+describe('scripts that need a login token', () => {
+  it('all take it from the one helper (a wrong path must not turn this into a test of nothing)', () => {
+    expect(files.filter((f) => /\bloginToken\(/.test(source(f))).length).toBeGreaterThanOrEqual(16);
+    expect(files.filter((f) => /alg: '(HS|ES)256'/.test(source(f)))).toEqual([HELPER]);
   });
 
-  it.each(minters.map((f) => [f.slice(ROOT.length + 1).replace(/\\/g, '/'), f]))(
-    '%s signs the issuer and audience the guard checks',
-    (_name, file) => {
-      const src = readFileSync(file, 'utf8');
-      expect(src).toContain(TOKEN_ISSUER);
-      expect(src).toContain(TOKEN_AUDIENCE);
-    },
-  );
+  it('get one signed by the key pair, as auth-service signs a person’s', () => {
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const { stdout } = minted({
+      ACCESS_TOKEN_SIGNING_KEY: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
+      JWT_ACCESS_SECRET: 'not-used-when-there-is-a-key-pair',
+    });
+    const keys = userTokenKeys(publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));
+    expect(verifyUserToken(stdout, keys)).toEqual({
+      sub: 'script-1',
+      role: 'SUPER_ADMIN',
+      phone: '+620000000000',
+      depotId: 'depot-1',
+    });
+  });
+
+  it('get one signed with the shared secret on a machine without key files, and none with neither', async () => {
+    const none = 'no-such-folder';
+    const { stdout } = minted({ SERVICE_KEYS_DIR: none, JWT_ACCESS_SECRET: 'shared' });
+    await expect(
+      new JwtService({}).verifyAsync(stdout, {
+        secret: 'shared',
+        issuer: TOKEN_ISSUER,
+        audience: TOKEN_AUDIENCE,
+        algorithms: [TOKEN_ALGORITHM],
+      }),
+    ).resolves.toMatchObject({ sub: 'script-1', role: 'SUPER_ADMIN' });
+
+    const refused = minted({ SERVICE_KEYS_DIR: none });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('service-keys.cjs');
+  });
 });

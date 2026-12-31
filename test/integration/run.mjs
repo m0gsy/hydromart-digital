@@ -165,14 +165,9 @@ async function main() {
    * "somebody ran it in July" was the only thing holding them. They run here, on the stack
    * that is already booted and healthy, and their exit code is this job's exit code.
    */
-  // They refuse to run without JWT_ACCESS_SECRET rather than sign a token the stack will
-  // reject — correct for a human at a terminal, and the stack this one boots is the one
-  // whose secret flow.mjs already defaults to.
   const harnessEnv = {
     ...process.env,
     PSQL_CONTAINER: process.env.PSQL_CONTAINER ?? services.postgres?.container_name,
-    JWT_ACCESS_SECRET:
-      process.env.JWT_ACCESS_SECRET ?? 'itest-shared-access-secret-0123456789abcdef',
   };
   /*
    * flow.mjs builds every fixture it needs, so this job never seeded anything. The payroll

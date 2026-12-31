@@ -17,29 +17,16 @@
 //
 // Env:
 //   GATEWAY_URL         default http://localhost:8080
-//   JWT_ACCESS_SECRET   MUST equal the stack's shared JWT secret
+//   JWT_ACCESS_SECRET   only for a stack started without key files (see scripts/lib/login-token.mjs)
 import crypto from 'node:crypto';
 import { fetchThrottled, listAllPages } from './lib/http.mjs';
+import { loginToken } from './lib/login-token.mjs';
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://localhost:8080';
-const JWT_SECRET = process.env.JWT_ACCESS_SECRET;
-if (!JWT_SECRET) {
-  console.error('JWT_ACCESS_SECRET is required (must match the running stack).');
-  process.exit(1);
-}
-
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
 /** Mint a token for any role, optionally bound to a depot (locked roles need one). */
 function tokenFor(role, sub, depotId = null) {
-  const now = Math.floor(Date.now() / 1000);
-  const head = { alg: 'HS256', typ: 'JWT' };
-  const body = { sub, role, phone: '+620000000000', depotId, iat: now, exp: now + 900 };
-  // AUTH-5: the guards check `iss`/`aud` now, so a hand-minted token carries them.
-  Object.assign(body, { iss: 'hydromart-auth', aud: 'hydromart-api' });
-  const data = `${b64(head)}.${b64(body)}`;
-  const sig = crypto.createHmac('sha256', JWT_SECRET).update(data).digest('base64url');
-  return `${data}.${sig}`;
+  return loginToken({ sub, role, depotId });
 }
 
 async function call(path, token) {

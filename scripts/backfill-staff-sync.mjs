@@ -27,13 +27,12 @@
 //
 // Env:
 //   GATEWAY_URL         default http://localhost:8080
-//   JWT_ACCESS_SECRET   MUST equal the stack's shared JWT secret
-import crypto from 'node:crypto';
+//   JWT_ACCESS_SECRET   only for a stack started without key files (see scripts/lib/login-token.mjs)
 
 import { fetchThrottled, listAllPages } from './lib/http.mjs';
+import { loginToken } from './lib/login-token.mjs';
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://localhost:8080';
-const JWT_SECRET = process.env.JWT_ACCESS_SECRET;
 const DRY_RUN = process.argv.includes('--dry-run');
 
 // A mistyped flag (--dryrun, --dry_run) used to be ignored, and the script then WROTE.
@@ -44,29 +43,9 @@ for (const a of process.argv.slice(2)) {
   }
 }
 
-if (!JWT_SECRET) {
-  console.error('JWT_ACCESS_SECRET is required (must match the running stack).');
-  process.exit(1);
-}
-
 /** A SUPER_ADMIN token: this touches the staff directory, HR and the hierarchy. */
 function token() {
-  const header = { alg: 'HS256', typ: 'JWT' };
-  const now = Math.floor(Date.now() / 1000);
-  const payload = {
-    sub: '00000000-0000-4000-8000-00000000dead',
-    role: 'SUPER_ADMIN',
-    phone: null,
-    depotId: null,
-    iat: now,
-    exp: now + 3600,
-  };
-  // AUTH-5: the guards check `iss`/`aud` now, so a hand-minted token carries them.
-  Object.assign(payload, { iss: 'hydromart-auth', aud: 'hydromart-api' });
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const body = `${b64(header)}.${b64(payload)}`;
-  const sig = crypto.createHmac('sha256', JWT_SECRET).update(body).digest('base64url');
-  return `${body}.${sig}`;
+  return loginToken({ sub: '00000000-0000-4000-8000-00000000dead', role: 'SUPER_ADMIN', phone: null });
 }
 
 const AUTH = { Authorization: `Bearer ${token()}`, 'content-type': 'application/json' };

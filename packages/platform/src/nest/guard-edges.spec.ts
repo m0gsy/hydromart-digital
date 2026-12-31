@@ -43,7 +43,8 @@ const reflectorReturning = (values: Record<string, unknown>): Reflector =>
 describe('JwtAuthGuard edges', () => {
   const jwt = { verifyAsync: jest.fn() } as unknown as JwtService;
   const config = {
-    get: () => KEY,
+    // No key pair here: these edges are the same for either kind of login token.
+    get: (name: string) => (name === 'ACCESS_TOKEN_PUBLIC_KEYS' ? undefined : KEY),
     getOrThrow: () => 'secret-long-enough-for-a-test-000000',
   } as unknown as ConfigService;
 

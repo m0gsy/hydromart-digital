@@ -20,7 +20,8 @@ const USER = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
 const { publicKeys, login } = loginKeyPair();
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
-function token(sub: string, secret = SECRET): string {
+/** Signed with a secret, as login tokens were before F-033. */
+function signedWithSecret(sub: string, secret: string): string {
   const head = b64({ alg: 'HS256', typ: 'JWT' });
   const body = b64({ sub, exp: Math.floor(Date.now() / 1000) + 600 });
   const sig = createHmac('sha256', secret).update(`${head}.${body}`).digest('base64url');
@@ -115,7 +116,7 @@ describe('The gateway records who opened what (e2e)', () => {
   it('records a signed-in read with the shared key, who did it and from where', async () => {
     await request(app.getHttpServer())
       .get(`/orders/api/v1/orders/manage/${USER}?depotId=d-1&q=budi`)
-      .set('Authorization', `Bearer ${token(USER)}`)
+      .set('Authorization', `Bearer ${login({ sub: USER })}`)
       .set('User-Agent', 'Hydromart/1.23')
       .expect(200);
     await received(1);
@@ -131,21 +132,12 @@ describe('The gateway records who opened what (e2e)', () => {
     expect(JSON.stringify(ingested[0]!.body)).not.toContain('budi');
   });
 
-  it('names the person whose login token was signed by key pair (F-033)', async () => {
-    await request(app.getHttpServer())
-      .get(`/orders/api/v1/orders/manage/${USER}`)
-      .set('Authorization', `Bearer ${login({ sub: USER })}`)
-      .expect(200);
-    await received(1);
-    expect(ingested[0]?.body).toMatchObject({ action: 'orders.manage.viewed', actorId: USER });
-  });
-
   it('knows the person from the session cookie, and says so when a signed-in browser is refused', async () => {
     // A write from a page that is not ours is refused before the cookie is turned into a bearer: the
     // refusal is still the signed-in person's, read from the cookie itself.
     await request(app.getHttpServer())
       .post('/orders/api/v1/orders')
-      .set('Cookie', `${atCookieName(false)}=${token(USER)}`)
+      .set('Cookie', `${atCookieName(false)}=${login({ sub: USER })}`)
       .set('Origin', 'https://evil.example')
       .send({})
       .expect(403);
@@ -154,10 +146,13 @@ describe('The gateway records who opened what (e2e)', () => {
   });
 
   it('names nobody for a token it cannot prove it signed', async () => {
-    await request(app.getHttpServer())
-      .get(`/orders/api/v1/orders/manage/${USER}`)
-      .set('Authorization', `Bearer ${token(USER, 'another-secret-another-secret-12345')}`)
-      .expect(200);
+    // The secret every service holds counts as little as one nobody holds, once a key is set (F-033).
+    for (const secret of [SECRET, 'another-secret-another-secret-12345']) {
+      await request(app.getHttpServer())
+        .get(`/orders/api/v1/orders/manage/${USER}`)
+        .set('Authorization', `Bearer ${signedWithSecret(USER, secret)}`)
+        .expect(200);
+    }
     await request(app.getHttpServer()).get(`/orders/api/v1/orders/manage/${USER}`).expect(200);
     await new Promise((r) => setTimeout(r, 150));
     expect(ingested).toEqual([]);

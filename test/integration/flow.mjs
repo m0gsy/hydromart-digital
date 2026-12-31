@@ -11,6 +11,7 @@
 //                        courier earning credited
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { loginToken, sharedSecretToken } from '../../scripts/lib/login-token.mjs';
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://localhost:8080';
 // Must equal x-shared JWT_ACCESS_SECRET in docker-compose.test.yml.
@@ -20,12 +21,7 @@ const WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET ?? 'itest-webhook-secr
 const COMPOSE = ['-f', 'docker-compose.yml', '-f', 'docker-compose.test.yml'];
 const win = process.platform === 'win32';
 
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-
-// Auth mints { sub, role, phone } HS256; the platform guard reads user.role (singular).
 function staffToken() {
-  const now = Math.floor(Date.now() / 1000);
-  const head = { alg: 'HS256', typ: 'JWT' };
   /*
    * Two hours, not fifteen minutes.
    *
@@ -37,18 +33,25 @@ function staffToken() {
    * This is a local test stack, so the TTL protects nothing here; it only has to outlive
    * the flow, with room for the flow to keep growing.
    */
-  const body = {
-    sub: crypto.randomUUID(),
-    role: 'SUPER_ADMIN',
-    phone: '+620000000000',
-    iat: now,
-    exp: now + 7200,
-  };
-  // AUTH-5: the guards check `iss`/`aud` now, so a hand-minted token carries them.
-  Object.assign(body, { iss: 'hydromart-auth', aud: 'hydromart-api' });
-  const data = `${b64(head)}.${b64(body)}`;
-  const sig = crypto.createHmac('sha256', JWT_SECRET).update(data).digest('base64url');
-  return `${data}.${sig}`;
+  return loginToken({ sub: crypto.randomUUID(), role: 'SUPER_ADMIN', exp: Math.floor(Date.now() / 1000) + 7200 });
+}
+
+/**
+ * F-033: every service holds JWT_ACCESS_SECRET, so a token signed with it must open nothing. Asked of
+ * auth-service, which has a guard of its own, and of two services on the shared one. The same claims
+ * signed with auth-service's key get past the guard on the same route, so a 401 here is about the
+ * signature and nothing else.
+ */
+async function sharedSecretOpensNothing(staff) {
+  const claims = JSON.parse(Buffer.from(staff.split('.')[1], 'base64url').toString());
+  const old = sharedSecretToken(claims, JWT_SECRET);
+  for (const path of ['/auth/api/v1/auth/staff', '/orders/api/v1/orders', '/depots/api/v1/depots/manage']) {
+    const refused = await api('GET', path, { token: old });
+    assert(refused.status === 401, `${path} took a token of the shared secret: HTTP ${refused.status}`);
+    const admitted = await api('GET', path, { token: staff });
+    assert(admitted.status === 200, `${path} refused auth-service's own key: HTTP ${admitted.status}`);
+  }
+  console.log('  a token of the shared secret opens nothing');
 }
 
 // Provider webhook signature: HMAC-SHA256 hex over `${reference}.${event}`.
@@ -656,13 +659,7 @@ async function eventually(read, done, message, tries = 20) {
  * the guard's fallback path instead of the delivery flow.
  */
 function roleToken(sub, role, phone, depotId) {
-  const now = Math.floor(Date.now() / 1000);
-  const head = { alg: 'HS256', typ: 'JWT' };
-  const body = { sub, role, phone, depotId: depotId ?? null, iat: now, exp: now + 7200 };
-  // AUTH-5: the guards check `iss`/`aud` now, so a hand-minted token carries them.
-  Object.assign(body, { iss: 'hydromart-auth', aud: 'hydromart-api' });
-  const data = `${b64(head)}.${b64(body)}`;
-  return `${data}.${crypto.createHmac('sha256', JWT_SECRET).update(data).digest('base64url')}`;
+  return loginToken({ sub, role, phone, depotId: depotId ?? null, exp: Math.floor(Date.now() / 1000) + 7200 });
 }
 
 /*
@@ -1050,6 +1047,7 @@ async function stampedEdits(staff) {
 async function main() {
   const staff = staffToken();
   try {
+    await sharedSecretOpensNothing(staff);
     await coreLoop(staff);
     await stampedEdits(staff);
     await depotRoutedLoop(staff);

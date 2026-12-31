@@ -1,7 +1,7 @@
 // Butir 16 — an order placed at 00:30 WIB belongs to THAT day's report, not the previous
 // one. Driven over real HTTP against a running stack.
 //
-//   JWT_ACCESS_SECRET=<the stack's secret> node scripts/tz-day-boundary-check.mjs
+//   node scripts/tz-day-boundary-check.mjs
 //
 // This is the one check a unit test cannot stand in for. The C2 fix is a SQL day boundary
 // (`dayStartUtc(day, tz)` / `AT TIME ZONE 'UTC' AT TIME ZONE tz`), so it is only true when
@@ -14,24 +14,17 @@
 //
 // Env:
 //   GATEWAY_URL         default http://localhost:8080
-//   JWT_ACCESS_SECRET   MUST equal the stack's shared JWT secret
+//   JWT_ACCESS_SECRET   only for a stack started without key files (see scripts/lib/login-token.mjs)
 //   PSQL_CONTAINER      default hydromart-postgres
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { loginToken } from './lib/login-token.mjs';
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://localhost:8080';
 const PG = process.env.PSQL_CONTAINER ?? 'hydromart-postgres';
-const JWT_SECRET = process.env.JWT_ACCESS_SECRET;
-if (!JWT_SECRET) {
-  console.error('JWT_ACCESS_SECRET is required (must match the running stack).');
-  process.exit(1);
-}
 
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function tokenFor(role, depotId = null) {
-  const now = Math.floor(Date.now() / 1000);
-  const data = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: crypto.randomUUID(), role, phone: '+620000000000', depotId, iss: 'hydromart-auth', aud: 'hydromart-api', iat: now, exp: now + 3600 })}`;
-  return `${data}.${crypto.createHmac('sha256', JWT_SECRET).update(data).digest('base64url')}`;
+  return loginToken({ sub: crypto.randomUUID(), role, depotId });
 }
 
 const sql = (db, statement) =>

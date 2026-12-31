@@ -43,7 +43,8 @@ exception filter, validation pipe, request-context, the settings slice, the erro
 alerter) are shared via the `@hydromart/platform` package (`packages/platform`),
 and the RBAC capability map via `@hydromart/access`. Both are consumed by every
 service, auth-service included. Each service verifies auth-service's JWT access
-tokens using the shared `JWT_ACCESS_SECRET`. Each service owns its own Prisma
+tokens with the public half of auth-service's key pair (`ACCESS_TOKEN_PUBLIC_KEYS`,
+F-033). Each service owns its own Prisma
 client (custom generator `output`) so the hoisted `node_modules/@prisma/client` is
 never shared across schemas.
 

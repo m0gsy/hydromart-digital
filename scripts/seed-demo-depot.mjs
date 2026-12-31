@@ -13,8 +13,10 @@
  * a customer account is made by registering one from the app, which is the flow the
  * reviewer is going to walk anyway.
  *
+ * Run it on the server, from the deployed folder: the key it signs its login with is there
+ * (.deploy/service-keys/auth.env) and belongs nowhere else.
+ *
  *   GATEWAY_URL=https://api.hydromart.id \
- *   JWT_ACCESS_SECRET=<prod secret> \
  *   DEMO_PHONE=+62811DEMO0001 \
  *   node scripts/seed-demo-depot.mjs
  *
@@ -26,31 +28,18 @@
  * list, so Aziz can be removed in the same edit) and recreate auth.
  */
 import crypto from 'node:crypto';
+import { loginToken } from './lib/login-token.mjs';
 
 const GATEWAY = (process.env.GATEWAY_URL ?? 'http://localhost:8080').replace(/\/$/, '');
-const JWT_SECRET = process.env.JWT_ACCESS_SECRET;
 const DEMO_PHONE = process.env.DEMO_PHONE ?? '+6281199900001';
 const DEMO_CUSTOMER_PHONE = process.env.DEMO_CUSTOMER_PHONE ?? '+6281199900002';
 const DEPOT_CODE = process.env.DEMO_DEPOT_CODE ?? 'DEMO-01';
 
-if (!JWT_SECRET) {
-  console.error('JWT_ACCESS_SECRET is required (must match the running stack).');
-  process.exit(1);
-}
-
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function adminToken() {
-  const now = Math.floor(Date.now() / 1000);
-  const data = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({
+  return loginToken({
     sub: crypto.randomUUID(),
     role: 'SUPER_ADMIN',
-    phone: '+620000000000',
-    iss: 'hydromart-auth',
-    aud: 'hydromart-api',
-    iat: now,
-    exp: now + 900,
-  })}`;
-  return `${data}.${crypto.createHmac('sha256', JWT_SECRET).update(data).digest('base64url')}`;
+  });
 }
 const TOKEN = adminToken();
 

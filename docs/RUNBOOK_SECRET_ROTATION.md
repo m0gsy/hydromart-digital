@@ -13,7 +13,7 @@ produksi, dan tidak satu pun bisa dikerjakan dari repo.
 
 | Rahasia                                    | Ritme                                                   | Kenapa segitu                                                                                                         |
 | ------------------------------------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | 90 hari, dan **segera** bila dicurigai bocor            | Memutus semua sesi. Biaya rotasi = semua orang login ulang                                                            |
+| `JWT_REFRESH_SECRET`                       | 90 hari, dan **segera** bila dicurigai bocor            | Memutus semua sesi. Biaya rotasi = semua orang login ulang                                                            |
 | `INTERNAL_SERVICE_KEY`                     | 90 hari                                                 | Hanya antar-service; tidak ada pengguna yang merasakannya. **Mulus** lewat `INTERNAL_SERVICE_KEY_PREVIOUS` (di bawah) |
 | Kunci S3 / object storage                  | 90 hari, dan **segera** bila dicurigai bocor            | Kunci yang pernah bocor tetap sah sampai dicabut                                                                      |
 | `GRAFANA_ADMIN_PASSWORD`                   | 180 hari                                                | Loopback + tunnel; risikonya rendah tapi bukan nol                                                                    |
@@ -39,10 +39,12 @@ Aturannya sama untuk semuanya, dan urutannya yang membedakan rotasi dari pemadam
 
 ### Yang khusus per rahasia
 
-- **`JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET`** — tidak ada rotasi mulus: semua token yang beredar
-  langsung tidak valid. Lakukan di jam sepi, dan beri tahu depot lebih dulu, karena setiap
-  kasir dan kurir akan diminta masuk lagi di tengah shift kalau tidak. (Nama variabelnya persis
-  itu — dokumen ini dulu menulis `JWT_SECRET` / `REFRESH_SECRET`, yang tidak dibaca service mana pun.)
+- **`JWT_REFRESH_SECRET`** — tidak ada rotasi mulus: semua sesi yang beredar langsung tidak valid.
+  Lakukan di jam sepi, dan beri tahu depot lebih dulu, karena setiap kasir dan kurir akan diminta
+  masuk lagi di tengah shift kalau tidak.
+- **`JWT_ACCESS_SECRET`** — di server tidak lagi menandatangani maupun memeriksa token masuk (temuan audit
+  F-033), jadi menggantinya tidak mengeluarkan siapa pun dan tidak perlu jadwal. Kunci yang dipakai
+  diturunkan dari `INTERNAL_SERVICE_KEY` di bawah.
 - **`INTERNAL_SERVICE_KEY`** — kunci ini tinggal di server. Tiap service memegang kunci turunannya sendiri
   (`scripts/service-keys.cjs`, temuan audit F-010), dan deploy yang menulisnya. Jadi rotasi selalu lewat deploy,
   bukan `up -d` satu service:

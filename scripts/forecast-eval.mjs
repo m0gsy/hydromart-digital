@@ -4,7 +4,7 @@
  * walk-forward against the moving-average baseline, on real series pulled from a running
  * stack (or on a JSON file of series, for a machine with no stack).
  *
- *   GATEWAY_URL=http://localhost:8080 JWT_ACCESS_SECRET=<secret> node scripts/forecast-eval.mjs
+ *   GATEWAY_URL=http://localhost:8080 node scripts/forecast-eval.mjs
  *   node scripts/forecast-eval.mjs --file series.json      # [{ "label": "...", "series": [..] }]
  *
  * Read-only. It fetches history and computes; it never writes a forecast, a setting or a
@@ -19,6 +19,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
+import { loginToken } from './lib/login-token.mjs';
 
 const GATEWAY = (process.env.GATEWAY_URL ?? 'http://localhost:8080').replace(/\/$/, '');
 const FILE = process.argv.includes('--file')
@@ -50,20 +51,10 @@ try {
 }
 
 function staffToken() {
-  const secret = process.env.JWT_ACCESS_SECRET;
-  if (!secret) throw new Error('JWT_ACCESS_SECRET is required (or use --file)');
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  const data = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({
+  return loginToken({
     sub: crypto.randomUUID(),
     role: 'SUPER_ADMIN',
-    phone: '+620000000000',
-    iss: 'hydromart-auth',
-    aud: 'hydromart-api',
-    iat: now,
-    exp: now + 900,
-  })}`;
-  return `${data}.${crypto.createHmac('sha256', secret).update(data).digest('base64url')}`;
+  });
 }
 
 /** Every depot's revenue history — one series per depot, which is what a depot's model sees. */
