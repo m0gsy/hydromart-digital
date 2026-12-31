@@ -565,6 +565,7 @@ async function seedDepotMasterData(depotByCode, productBySku) {
     const res = await api('POST', `/depots/api/v1/depots/${depotId}/daily-close`, {
       businessDate,
       note: 'Tutup buku contoh (seed)',
+      closing: { depositedCashIdr: 0, stock: [] },
     });
     if (res.status >= 200 && res.status < 300) console.log(`+ daily close ${businessDate}`);
     else console.log(`- daily close skipped: HTTP ${res.status} ${JSON.stringify(res.body).slice(0, 120)}`);

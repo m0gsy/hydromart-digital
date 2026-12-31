@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import type { Response } from 'express';
@@ -94,7 +105,7 @@ export class CloseDayDto {
   @MaxLength(500)
   note?: string;
 
-  /** Absent from an app build that predates the closing report: such a close is accepted as it was. */
+  /** Absent from an app build that predates the closing screen: only such a build may leave it out. */
   @IsOptional()
   // An object and nothing else: a list would pass the nested check with no cash figure in it.
   @IsObject()
@@ -102,6 +113,9 @@ export class CloseDayDto {
   @Type(() => CloseInputsDto)
   closing?: CloseInputsDto;
 }
+
+/** App 1.29.1, the first build with the closing screen. */
+const FIRST_BUILD_WITH_CLOSING_SCREEN = 16601;
 
 export class DayQueryDto {
   @Matches(BUSINESS_DAY, { message: 'businessDate wajib YYYY-MM-DD' })
@@ -189,7 +203,14 @@ export class DailyCloseController {
     @Param('depotId', ParseUUIDPipe) depotId: string,
     @Body() dto: CloseDayDto,
     @CurrentUser() user: AuthenticatedUser,
+    @Headers('x-app-version') appVersion?: string,
   ): Promise<DailyCloseRecord> {
+    // A phone keeps the screens it was installed with, so an older app has nowhere to type the
+    // figure and closes as it always did. The website and every newer app must send it.
+    const olderApp = /^\d+$/.test(appVersion ?? '') && Number(appVersion) < FIRST_BUILD_WITH_CLOSING_SCREEN;
+    if (!dto.closing && !olderApp) {
+      throw new BadRequestException('Uang yang disetor belum diisi. Tutup hari dari layar Closing.');
+    }
     return this.dailyClose.close(user, depotId, dto.businessDate, dto.note ?? null, dto.closing ?? null);
   }
 
