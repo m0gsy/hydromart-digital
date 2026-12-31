@@ -136,10 +136,11 @@ function CommissionBody() {
               recorded anywhere, no courier was paid — and after a reload it read "Bayar
               semua" again, so the same manager could not tell whether they had paid or not.
 
-              It is not a missing call, it is a screen that never had the power: commission
-              is credited to each courier's ledger as their deliveries complete
-              (`ledger/internal` in payout-service) and the courier withdraws it themselves.
-              This screen reports. Saying so is the honest control.
+              It is not a missing call, it is a screen that never had the power: it reports
+              what payout-service recorded in each courier's ledger (`ledger/internal`). The
+              daily delivery fee itself is cash from the till each night and is itemised in the
+              Closing report (owner decision 2026-12-30), so the note says that and no longer
+              sends couriers to withdraw a balance. Saying so is the honest control.
             */}
             <p className="text-xs text-on-brand/80 sm:max-w-[18rem] sm:shrink-0 sm:text-right">
               {t('hrFix.commission.howPaid')}

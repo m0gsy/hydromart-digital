@@ -1667,7 +1667,7 @@ export const hrFix = {
     settlementDiff: '· settlement difference',
     // OPS-03 — see the note on the Indonesian side. The button paid nobody.
     howPaid:
-      "This commission is already in each courier's payment ledger, credited as their deliveries completed. Couriers withdraw it themselves from Earnings in their app; there is nothing to press here.",
+      "These are the figures recorded in each courier's payment ledger. The daily delivery fee is paid to couriers in cash each night at closing and appears in the Closing report; there is nothing to press here.",
   },
   expenseClaims: {
     note: 'Note: {note}',

@@ -1685,8 +1685,11 @@ export const hrFix = {
     // tidak ada satu pun panggilan API di halaman itu — jadi label berubah, tidak ada yang
     // tercatat, kurir tidak dibayar, dan setelah halaman dimuat ulang tombolnya kembali
     // seperti semula. Komisi memang tidak dibayar dari layar ini.
+    // Owner decision 2026-12-30: the daily delivery fee is cash from the till each night and is
+    // itemised in the Closing report. The old sentence sent couriers to withdraw it from
+    // Pendapatan instead.
     howPaid:
-      'Komisi ini sudah masuk ke buku pembayaran tiap kurir begitu antarannya selesai. Kurir menariknya sendiri lewat menu Pendapatan di aplikasi mereka; tidak ada yang perlu ditekan di sini.',
+      'Angka ini yang tercatat di buku pembayaran kurir. Ongkir harian dibayar tunai ke kurir tiap malam saat closing dan tercatat di laporan Closing; tidak ada yang perlu ditekan di sini.',
   },
   expenseClaims: {
     note: 'Catatan: {note}',

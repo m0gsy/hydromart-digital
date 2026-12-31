@@ -84,7 +84,10 @@ describe('OPS-03 · the commission screen never claims to have paid anyone', () 
 
     expect(screen.queryByRole('button', { name: /bayar semua|pay all/i })).toBeNull();
     expect(screen.queryByText(/^Terbayar$|^Paid$/)).toBeNull();
-    expect(screen.getByText(/buku pembayaran|payment ledger/i)).toBeTruthy();
+    // Owner decision 2026-12-30: the daily delivery fee is cash at closing, so the note must say
+    // that and must not send couriers to withdraw a ledger balance.
+    expect(screen.getByText(/dibayar tunai.*saat closing|paid.*in cash.*at closing/i)).toBeTruthy();
+    expect(screen.queryByText(/menariknya sendiri|withdraw it themselves/i)).toBeNull();
   });
 });
 
