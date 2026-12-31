@@ -225,8 +225,10 @@ memicunya. Ping ini berarti service itu tidak menjawab selama semenit penuh, ata
 
 ## ExporterDown
 
-`node-exporter`, `postgres-exporter`, atau `cadvisor` mati; **alert host dan Postgres buta selama itu.** `$DC up -d
-<exporter>`. Perlakukan sebagai insiden kecil, bukan noise: tanpa ini, `DiskSpaceLow` tidak akan menyala.
+`node-exporter`, `postgres-exporter`, atau `cadvisor` mati, atau gagal dibaca lebih dari 10% dalam 15 menit;
+**alert yang bergantung padanya buta selama itu.** Lihat `docker stats` dulu: exporter yang mentok di `mem_limit`
+menjawab terlalu lambat (batas Prometheus 10 detik). `$DC up -d <exporter>`. Perlakukan sebagai insiden kecil,
+bukan noise: tanpa ini, `DiskSpaceLow` tidak akan menyala.
 
 ## Container `running` tapi UNHEALTHY (dari watchdog)
 

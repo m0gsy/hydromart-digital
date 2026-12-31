@@ -102,12 +102,15 @@ groups:
       - alert: ExporterDown
         # The infra job's own liveness. Without this, losing an exporter silently
         # disables every alert below it and looks exactly like "nothing is wrong".
-        expr: up{job="infra"} == 0
+        # An average, not `up == 0`: cadvisor missed one scrape in three for a day, and each good
+        # one in between reset the five minutes, so nobody was told. One missed scrape, or the
+        # minute a deploy takes to recreate an exporter, stays above 0.9.
+        expr: avg_over_time(up{job="infra"}[15m]) < 0.9
         for: 5m
         labels: { severity: warning }
         annotations:
-          summary: '{{ $labels.service }} exporter is down'
-          description: 'Prometheus cannot scrape the {{ $labels.service }} exporter — the alerts that depend on it are blind.'
+          summary: '{{ $labels.service }} exporter is down or keeps failing'
+          description: 'Prometheus reached the {{ $labels.service }} exporter in only {{ $value | humanizePercentage }} of the last 15m — the alerts that depend on it are blind meanwhile.'
 
       - alert: ServiceDegraded
         # A service that is up but runs without something it needs reports it itself

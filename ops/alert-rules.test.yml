@@ -547,8 +547,36 @@ tests:
               service: node-exporter
               instance: node-exporter:9100
             exp_annotations:
-              summary: 'node-exporter exporter is down'
-              description: 'Prometheus cannot scrape the node-exporter exporter — the alerts that depend on it are blind.'
+              summary: 'node-exporter exporter is down or keeps failing'
+              description: 'Prometheus reached the node-exporter exporter in only 20% of the last 15m — the alerts that depend on it are blind meanwhile.'
+
+  - interval: 1m
+    name: an exporter that answers two scrapes in three is reported too
+    input_series:
+      - series: 'up{job="infra", service="containers", instance="cadvisor:8080"}'
+        values: '1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0'
+    alert_rule_test:
+      - eval_time: 26m
+        alertname: ExporterDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: infra
+              service: containers
+              instance: cadvisor:8080
+            exp_annotations:
+              summary: 'containers exporter is down or keeps failing'
+              description: 'Prometheus reached the containers exporter in only 66.67% of the last 15m — the alerts that depend on it are blind meanwhile.'
+
+  - interval: 1m
+    name: one missed scrape is not an outage
+    input_series:
+      - series: 'up{job="infra", service="containers", instance="cadvisor:8080"}'
+        values: '1x14 0 1x14'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: ExporterDown
+        exp_alerts: []
 
   # --- EventLoopLagHigh -------------------------------------------------------------------
   - interval: 1m
