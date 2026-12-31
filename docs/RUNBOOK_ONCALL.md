@@ -185,7 +185,8 @@ selisih yang tidak bisa dijanjikan siapa pun karena sudah dibakar di konfigurasi
 | `DiskSpaceLow`                                                   | critical | 10m                 | ~10m45s                          | `scripts/docker-gc.sh` sebelum rebuild berikutnya        |
 | `NoOrdersCreated`                                                | critical | 10m (jendela 5 jam) | ~5j 11m                          | konfirmasi ke bisnis: depot tutup, atau app tidak sampai |
 | `HighLatencyP95`, `HostMemoryLow`                                | warning  | 10m                 | ~10m45s                          | dibaca jam kerja berikutnya                              |
-| `ExporterDown`, `EventLoopLagHigh`, `PostgresConnectionsNearMax` | warning  | 5m                  | ~5m45s                           | dibaca jam kerja berikutnya                              |
+| `EventLoopLagHigh`, `PostgresConnectionsNearMax`                 | warning  | 5m                  | ~5m45s                           | dibaca jam kerja berikutnya                              |
+| `ExporterDown`                                                   | warning  | 5m (rata-rata 15m)  | ~7m15s                           | dibaca jam kerja berikutnya                              |
 | `SchedulerSweepsSilent`                                          | warning  | 30m                 | ~30m45s                          | dibaca jam kerja berikutnya                              |
 
 Tiga hal yang tabel ini membuat jujur, dan ketiganya adalah keputusan yang sudah diambil di

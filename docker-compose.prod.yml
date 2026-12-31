@@ -1215,6 +1215,14 @@ services:
     logging: *logging
     image: gcr.io/cadvisor/cadvisor:v0.55.1@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57
     restart: unless-stopped
+    # Only what ops/ reads: memory, cpu and OOM kills. The defaults copied every image and compose label
+    # onto every series (8 MB a scrape), sampled as often as every second and walked every container's disk,
+    # until the container sat at its memory limit and one scrape in three timed out. `name` and `image`
+    # stay on the series, and so do the host's own services: an OOM kill outside Docker still alerts.
+    command:
+      - --enable_metrics=cpu,memory,oom_event
+      - --store_container_labels=false
+      - --housekeeping_interval=10s
     mem_limit: 256m
     cpus: 0.5
     # F-013: was `privileged: true`, every capability over the host with its whole disk mounted. It
