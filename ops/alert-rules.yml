@@ -121,6 +121,8 @@ groups:
         # when it goes down, one when it is back). Raised and cleared by NeoFaceProvider, so this one
         # RESOLVES by itself; it replaces the per-enrolment pages and HighErrorRate for that outage.
         # pdp-deadline: auth-service, a data-subject request open for 48 of its 72 hours (F-019).
+        # unnamed-service-call: a service called a route meant for people that does not name it in
+        # @InternalCallers (F-033). The call still worked. The log line says which service and route.
         expr: max by (service, reason) (hydromart_degraded{job="hydromart"}) > 0
         for: 5m
         labels: { severity: warning }
@@ -138,6 +140,10 @@ groups:
             {{- else if eq $labels.reason "pdp-deadline" }} A request about somebody's personal data has
             waited more than 48 hours, and the law gives 72. Decide it in HQ, Data pribadi (PDP). This
             resolves by itself within the hour after that.
+            {{- else if eq $labels.reason "unnamed-service-call" }} Nothing is broken: another service
+            called a route meant for people that does not name it. The service's log says which one and
+            where ("does not name it in @InternalCallers"). Add the name there before such calls are
+            refused. This clears when the service restarts.
             {{- end }}
 
       - alert: EventLoopLagHigh

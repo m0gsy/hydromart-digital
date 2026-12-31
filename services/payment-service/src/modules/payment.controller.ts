@@ -36,6 +36,7 @@ import {
   CurrentUser,
   DomainError,
   InternalAuthGuard,
+  InternalCallers,
   OwnerCan,
   Public,
   SelfScoped,
@@ -408,6 +409,7 @@ export class PaymentController {
    * set in the body, like `internal/cash-collected` above. Declared before ':id'.
    */
   @ApiOkResponse({ type: PaymentResponseDto, isArray: true })
+  @InternalCallers('order')
   @Post('for-orders')
   @HttpCode(HttpStatus.OK)
   @Can('depotFinance')

@@ -18,6 +18,7 @@ import {
   Can,
   CurrentUser,
   InternalAuthGuard,
+  InternalCallers,
   Public,
 } from '@hydromart/platform';
 
@@ -131,6 +132,7 @@ export class HierarchyController {
 
   @ApiOkResponse({ description: 'No content.' })
   @Can('hierarchyAdmin')
+  @InternalCallers('hr')
   @Put(':staffId/superior')
   @HttpCode(204)
   @ApiOperation({ summary: 'Point an account at its superior (replaces any existing link)' })

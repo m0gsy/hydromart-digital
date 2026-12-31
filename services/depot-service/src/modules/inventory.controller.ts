@@ -21,6 +21,7 @@ import {
   CurrentUser,
   AuthenticatedUser,
   InternalAuthGuard,
+  InternalCallers,
   Public,
   ImportSummary,
   reportScopeIds,
@@ -283,6 +284,7 @@ export class InventoryController {
   // Declared before ':itemId' so the static segment wins the route match.
   @ApiOkResponse({ type: ItemResponseDto, isArray: true })
   @Can('inventoryRead')
+  @InternalCallers('dashboard')
   @Get('low-stock')
   @ApiOperation({ summary: 'List low-stock lines, optionally for one depot (FR-074)' })
   lowStock(

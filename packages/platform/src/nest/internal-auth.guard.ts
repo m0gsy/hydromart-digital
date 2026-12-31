@@ -7,12 +7,15 @@ import { INTERNAL_KEY_HEADER, UNNAMED_SERVICE, serviceCaller } from '../http/ser
 
 export { INTERNAL_KEY_HEADER };
 
-const INTERNAL_CALLERS = 'internalCallers';
+export const INTERNAL_CALLERS = 'internalCallers';
 
 /**
  * The services that may call this route. A key opens every internal route of the service it is for, so
  * a route that hands out power or personal data names who has business there; without this, any service
  * with a key may. `@InternalCallers()` leaves only a script inside the service's own container.
+ *
+ * On a route meant for people (`JwtAuthGuard`) it is the other way round: a service has no business
+ * there unless this names it.
  */
 export const InternalCallers = (...names: string[]) => SetMetadata(INTERNAL_CALLERS, names);
 

@@ -31,6 +31,7 @@ import {
   CurrentUser,
   depotScopeIds,
   InternalAuthGuard,
+  InternalCallers,
   OwnerCan,
   Public,
   recordAuditEvent,
@@ -328,6 +329,7 @@ export class DepotController {
   @ApiOkResponse({ type: PagedDepotResponseDto })
   @ApiBearerAuth()
   @Can('depotDirectoryFinance')
+  @InternalCallers('dashboard')
   @Get('manage')
   @ApiOperation({ summary: 'List depots incl. inactive, within the caller scope (admin)' })
   manage(

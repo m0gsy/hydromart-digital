@@ -20,6 +20,7 @@ import {
   Can,
   CurrentUser,
   InternalAuthGuard,
+  InternalCallers,
   Public,
   OwnerCan,
   assertDepotAccess,
@@ -154,6 +155,7 @@ export class ReportController {
   }
 
   @ApiOkResponse({ type: SalesReportResponseDto })
+  @InternalCallers('dashboard')
   @Get('sales')
   @ApiOperation({ summary: 'Daily/monthly sales series (FR-095/096)' })
   sales(
@@ -208,6 +210,7 @@ export class ReportController {
   }
 
   @ApiOkResponse({ type: TopCustomersResponseDto })
+  @InternalCallers('dashboard')
   @Get('top-customers')
   @ApiOperation({ summary: 'Highest-spending customers (FR-097)' })
   topCustomers(
@@ -222,6 +225,7 @@ export class ReportController {
   }
 
   @ApiOkResponse({ type: TopDepotsResponseDto })
+  @InternalCallers('dashboard')
   @Get('top-depots')
   @ApiOperation({ summary: 'Highest-revenue depots (FR-098)' })
   topDepots(
@@ -262,6 +266,7 @@ export class ReportController {
   @ApiOkResponse({ type: RatingByDepotResponseDto })
   @Can('orderReports')
   @OwnerCan('orderReportsDepot')
+  @InternalCallers('dashboard')
   @Get('rating-by-depot')
   @ApiOperation({ summary: 'Average customer rating per depot (compare 14d)' })
   ratingByDepot(
@@ -419,6 +424,7 @@ export class ReportController {
   // that to the scope guard, and a widened read should not rest on one layer.
   @ApiOkResponse({ type: DepotMonthlyReportResponseDto })
   @Can('orderReportsDepot')
+  @InternalCallers('dashboard')
   @Get('depot-monthly')
   @ApiOperation({ summary: "One depot's monthly ops review (orders/revenue/active customers)" })
   depotMonthly(

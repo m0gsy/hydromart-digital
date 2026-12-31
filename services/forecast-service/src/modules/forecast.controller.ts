@@ -25,6 +25,7 @@ import {
   AuthenticatedUser,
   depotScopeIds,
   InternalAuthGuard,
+  InternalCallers,
   Public,
   Role,
   Roles,
@@ -135,6 +136,7 @@ export class ForecastController {
   }
 
   @ApiOkResponse({ type: SalesForecastResponseDto })
+  @InternalCallers('dashboard')
   @Get('sales')
   @ApiOperation({ summary: 'Daily revenue forecast (omit depotId for a global forecast)' })
   async sales(

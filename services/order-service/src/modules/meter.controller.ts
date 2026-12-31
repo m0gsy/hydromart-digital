@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
-import { AuthenticatedUser, Can, CurrentUser } from '@hydromart/platform';
+import { AuthenticatedUser, Can, CurrentUser, InternalCallers } from '@hydromart/platform';
 
 import { MeterService } from '../application/services/meter.service';
 import { MeterHistoryRow, MeterReconciliationWithTank } from '../domain/meter-reading';
@@ -79,6 +79,7 @@ export class MeterController {
 
   @ApiOkResponse({ type: MeterHistoryRowResponseDto, isArray: true })
   @Can('meterRead')
+  @InternalCallers('dashboard')
   @Get(':depotId')
   @ApiOperation({ summary: 'Daily water-meter history for the variance chart' })
   history(

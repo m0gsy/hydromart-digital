@@ -6,6 +6,7 @@ import {
   Can,
   CurrentUser,
   InternalAuthGuard,
+  InternalCallers,
   Public,
   reportScopeIds,
   addLocalMonths,
@@ -49,6 +50,7 @@ export class ReportController {
   ) {}
 
   @ApiOkResponse({ type: SlaReportResponseDto })
+  @InternalCallers('dashboard')
   @Get('sla')
   @ApiOperation({ summary: 'Delivery SLA: on-time vs breached deliveries and failures (M6)' })
   sla(@Query() q: SlaReportQueryDto, @CurrentUser() user: AuthenticatedUser): Promise<SlaReport> {
@@ -78,6 +80,7 @@ export class ReportController {
   }
 
   @ApiOkResponse({ type: DepotSlaReportResponseDto })
+  @InternalCallers('dashboard')
   @Get('sla-by-depot')
   @ApiOperation({ summary: 'On-time SLA grouped per depot (HQ network roll-up)' })
   slaByDepot(

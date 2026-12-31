@@ -10,6 +10,7 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -19,7 +20,7 @@ import { Request } from 'express';
 
 import { Role } from '../domain/role.enum';
 import { AuthenticatedUser } from '../http/authenticated-user';
-import { serviceCaller } from '../http/service-identity';
+import { UNNAMED_SERVICE, serviceCaller } from '../http/service-identity';
 import { userTokenKeys, verifyUserToken } from './access-token';
 import { IS_PUBLIC_KEY } from './decorators';
 import {
@@ -30,6 +31,8 @@ import {
   verifyExternalToken,
   type ExternalCaller,
 } from './external-access';
+import { INTERNAL_CALLERS } from './internal-auth.guard';
+import { reportDegraded } from './metrics';
 
 /**
  * Global guard: verifies the Bearer access token (signed by auth-service) and
@@ -39,6 +42,8 @@ import {
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  private readonly logger = new Logger(JwtAuthGuard.name);
+
   constructor(
     private readonly reflector: Reflector,
     private readonly jwt: JwtService,
@@ -61,6 +66,7 @@ export class JwtAuthGuard implements CanActivate {
     const caller = serviceCaller(request, (name) => this.config.get<string>(name));
     if (caller) {
       request.internalCaller = caller;
+      this.checkNamed(context, request, caller);
       request.user = { sub: 'system', role: Role.SUPER_ADMIN, phone: null, depotId: null };
       return true;
     }
@@ -103,6 +109,26 @@ export class JwtAuthGuard implements CanActivate {
       return true;
     } catch {
       throw new UnauthorizedException('Invalid or expired access token.');
+    }
+  }
+
+  /**
+   * F-033: a service belongs on a route meant for people only where `@InternalCallers` names it.
+   *
+   * Reported and not yet refused in production: a call that happens once a month and that nobody
+   * listed would fail on the day it is due. The test stack refuses (UNNAMED_SERVICE_CALLS), so a
+   * missing name fails there first.
+   */
+  private checkNamed(context: ExecutionContext, request: Request, caller: string): void {
+    // The service's own container calling itself has no name to list.
+    if (caller === UNNAMED_SERVICE) return;
+    const named = this.reflector.get<string[] | undefined>(INTERNAL_CALLERS, context.getHandler());
+    if (named?.includes(caller)) return;
+    const call = `${caller} called ${request.method} ${(request.originalUrl ?? '').split('?')[0]}`;
+    this.logger.warn(`${call}, which does not name it in @InternalCallers.`);
+    reportDegraded('unnamed-service-call');
+    if (this.config.get<string>('UNNAMED_SERVICE_CALLS') === 'refuse') {
+      throw new ForbiddenException(`Service ${caller} may not call this route.`);
     }
   }
 

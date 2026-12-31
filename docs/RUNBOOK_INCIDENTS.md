@@ -102,6 +102,10 @@ Service hidup, tapi berjalan tanpa sesuatu yang dibutuhkannya; label `reason` me
   RESOLVED sendiri begitu NEO menjawab lagi. Setelah itu minta karyawan yang tadi gagal daftar wajah (atau
   menghapus data wajahnya) mendaftar lagi. Pesan per percobaan sengaja tidak dikirim (27 Nov 2026).
 - **`region-asset`** (customer-service): `regions.json` tidak terbaca; langkahnya ada di deskripsi alert.
+- **`unnamed-service-call`** (semua service): tidak ada yang rusak. Sebuah service memakai rute untuk orang yang
+  tidak menyebut namanya di `@InternalCallers` (temuan audit F-033). Panggilannya tetap dilayani. Cari barisnya di log
+  service itu (`docker logs --since 1h hydromart-<service>-1 | grep "does not name it"`), lalu tambahkan nama pemanggil
+  di atas rutenya. Alert hilang saat service mulai ulang.
 - **`audit-trail`** (semua service): sebuah service tidak bisa menyimpan catatan aktivitas ke auth-service
   (auth mati, kunci internal salah/kosong, atau lambat). Gejalanya dua: baris yang gagal ditulis ke log service
   (`Audit entry "..." was NOT recorded`, dicoba lagi 2 dan 10 detik), dan tindakan UANG (refund, pencairan, harga,
