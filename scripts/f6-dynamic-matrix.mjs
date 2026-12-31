@@ -17,15 +17,15 @@
 //
 // Env:
 //   GATEWAY_URL         default http://localhost:8080
-//   JWT_ACCESS_SECRET   MUST equal the stack's shared JWT secret
+//   JWT_ACCESS_SECRET   only for a stack started without key files (see scripts/lib/login-token.mjs)
 //   MATRIX_TTL_SECONDS  default 30 — the refresher's poll interval
 //   COMPOSE             docker compose invocation, default reads COMPOSE_FILES below
 import crypto from 'node:crypto';
 import { fetchThrottled } from './lib/http.mjs';
 import { execSync } from 'node:child_process';
+import { loginToken } from './lib/login-token.mjs';
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://localhost:8080';
-const JWT_SECRET = process.env.JWT_ACCESS_SECRET;
 const TTL = Number(process.env.MATRIX_TTL_SECONDS ?? 30);
 // S2A-21: this STOPS the containers named hydromart-auth / hydromart-depot. Those are the
 // production names too, and a SIGKILL between stop and restart leaves the site down.
@@ -33,16 +33,9 @@ if (process.env.STACK_IS_TEST !== '1') {
   console.error('refusing: this stops auth/depot containers. Set STACK_IS_TEST=1 on a stack you may break.');
   process.exit(1);
 }
-if (!JWT_SECRET) {
-  console.error('JWT_ACCESS_SECRET is required (must match the running stack).');
-  process.exit(1);
-}
 
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function tokenFor(role, sub = crypto.randomUUID(), depotId = null) {
-  const now = Math.floor(Date.now() / 1000);
-  const data = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role, phone: '+620000000000', depotId, iss: 'hydromart-auth', aud: 'hydromart-api', iat: now, exp: now + 3600 })}`;
-  return `${data}.${crypto.createHmac('sha256', JWT_SECRET).update(data).digest('base64url')}`;
+  return loginToken({ sub, role, depotId });
 }
 
 async function call(path, token, init = {}) {

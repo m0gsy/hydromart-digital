@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loginToken } from '../scripts/lib/login-token.mjs';
 
 /*
  * The repo root, derived from where this file actually is.
@@ -22,12 +23,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const GATEWAY = process.env.GATEWAY_URL ?? 'http://localhost:8080';
 export const WEB = process.env.WEB_URL ?? 'http://localhost:3000';
-const JWT_SECRET =
-  process.env.JWT_ACCESS_SECRET ?? 'hydromart-shared-dev-access-secret-please-change-01';
 
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-
-/** Mint an HS256 token exactly like auth-service signs it. */
+/** Mint a token exactly like auth-service signs it. */
 /*
  * Four hours, not one.
  *
@@ -67,9 +64,7 @@ export function mintToken(role, claims = {}, ttl = 14400) {
     exp: now + ttl,
     ...given,
   };
-  const data = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(body)}`;
-  const sig = crypto.createHmac('sha256', JWT_SECRET).update(data).digest('base64url');
-  return `${data}.${sig}`;
+  return loginToken(body);
 }
 
 /**

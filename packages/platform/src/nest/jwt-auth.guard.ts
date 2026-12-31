@@ -72,17 +72,18 @@ export class JwtAuthGuard implements CanActivate {
 
     // HD-2: the claimed `alg` only picks which verifier runs; each pins its own algorithm,
     // so a token cannot talk the HS256 path into accepting it, or the reverse.
+    const publicKeys = this.config.get<string>('ACCESS_TOKEN_PUBLIC_KEYS');
     if (tokenAlgorithm(token) === EXTERNAL_TOKEN_ALGORITHM) {
-      const person = verifyUserToken(
-        token,
-        userTokenKeys(this.config.get<string>('ACCESS_TOKEN_PUBLIC_KEYS')),
-      );
+      const person = verifyUserToken(token, userTokenKeys(publicKeys));
       if (person) {
         request.user = { ...person, role: person.role as Role };
         return true;
       }
       return this.admitExternal(context, request, token);
     }
+    // F-033: every service holds the shared secret, so where auth-service has its own key a token
+    // signed with the secret proves nothing. Only a stack without key files still takes one.
+    if (publicKeys) throw new UnauthorizedException('Invalid or expired access token.');
 
     try {
       // AUTH-5: the secret alone said only "somebody with the key signed this". These three

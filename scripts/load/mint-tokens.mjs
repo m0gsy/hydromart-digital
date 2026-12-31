@@ -13,7 +13,8 @@
  * workflow boots. It is deliberately incapable of running against production.
  */
 import { spawnSync } from 'node:child_process';
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { loginToken } from '../lib/login-token.mjs';
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://localhost:8080';
 const COUNT = Number(process.argv[2] ?? 10);
@@ -82,32 +83,12 @@ const cookieValue = (cookies, name) =>
 
 /*
  * The dashboard script needs a STAFF token, and there is no staff registration flow —
- * staff are invited. It is signed here from the stack's own secret, exactly the way
+ * staff are invited. It is signed here with the stack's own key, exactly the way
  * flow.mjs and the f6 harnesses do, rather than inventing a back door in auth-service.
  */
-const signToken = ({ sub, role }) => {
-  const secret = process.env.JWT_ACCESS_SECRET ?? 'itest-shared-access-secret-0123456789abcdef';
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  const data = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({
-    sub,
-    phone: '+620000000000',
-    role,
-    // AUTH-5: every guard checks issuer and audience now, so a hand-signed token carries them
-    // (scripts/seed.mjs does the same). Without these BOTH tokens minted here answer 401 — the
-    // staff token used by the performance dashboard included, which is how this workflow was
-    // silently broken from the day AUTH-5 shipped, until the franchise token was added and the
-    // failure finally had a name.
-    iss: 'hydromart-auth',
-    aud: 'hydromart-api',
-    iat: now,
-    exp: now + 3600,
-  })}`;
-  return `${data}.${createHmac('sha256', secret).update(data).digest('base64url')}`;
-};
 
 if (process.argv.includes('--staff')) {
-  process.stdout.write(signToken({ sub: randomUUID(), role: 'SUPER_ADMIN' }));
+  process.stdout.write(loginToken({ sub: randomUUID(), role: 'SUPER_ADMIN' }));
   process.exit(0);
 }
 
@@ -154,7 +135,7 @@ if (process.argv.includes('--owner')) {
     );
   }
   console.error(`owner ${ownerId} owns ${depots} depot(s)`);
-  process.stdout.write(signToken({ sub: ownerId, role: 'FRANCHISE_OWNER' }));
+  process.stdout.write(loginToken({ sub: ownerId, role: 'FRANCHISE_OWNER' }));
   process.exit(0);
 }
 

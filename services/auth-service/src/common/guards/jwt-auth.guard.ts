@@ -68,6 +68,8 @@ export class JwtAuthGuard implements CanActivate {
       }
       return this.admitExternal(context, request, token);
     }
+    // F-033: as in the shared guard, the secret every service holds signs nobody in where a key is set.
+    if (this.config.accessTokenPublicKeys) throw new UnauthorizedException('Invalid or expired access token.');
 
     try {
       // AUTH-5: the fork of the shared guard checks the same three facts. A fork that drifts

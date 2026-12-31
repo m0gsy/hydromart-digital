@@ -29,22 +29,19 @@
 //
 // Env:
 //   GATEWAY_URL         default http://localhost:18080
-//   JWT_ACCESS_SECRET   MUST equal the stack's shared JWT secret
+//   JWT_ACCESS_SECRET   only for a stack started without key files (see scripts/lib/login-token.mjs)
 //   PG_CONTAINER        default dapr-postgres      HR_CONTAINER   default dapr-hr-1
 //   FLAG_OFF=1          run only the "switch off" section (stack booted with the flag off)
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { loginToken } from './lib/login-token.mjs';
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://localhost:18080';
-const SECRET = process.env.JWT_ACCESS_SECRET ?? 'itest-shared-access-secret-0123456789abcdef';
 const PG = process.env.PG_CONTAINER ?? 'dapr-postgres';
 const HR = process.env.HR_CONTAINER ?? 'dapr-hr-1';
 
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function tokenFor(role, depotId = null, sub = crypto.randomUUID()) {
-  const now = Math.floor(Date.now() / 1000);
-  const data = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role, phone: '+620000000000', depotId, iss: 'hydromart-auth', aud: 'hydromart-api', iat: now, exp: now + 3600 })}`;
-  return `${data}.${crypto.createHmac('sha256', SECRET).update(data).digest('base64url')}`;
+  return loginToken({ sub, role, depotId });
 }
 
 async function api(method, path, body, token) {

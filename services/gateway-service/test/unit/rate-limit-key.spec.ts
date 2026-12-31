@@ -226,7 +226,13 @@ describe('a login token signed by key pair (F-033)', () => {
     expect(verifiedClaims(login(), SECRET)).toBeNull();
   });
 
-  it('never checks the old kind of token against an empty secret', () => {
-    expect(verifiedClaims(sign({ sub: 'cust-1', exp: future }, ''), '', publicKeys)).toBeNull();
+  it('names nobody for a token signed with the shared secret, which every service holds', () => {
+    const old = sign({ sub: 'cust-1', role: 'DIREKTUR', exp: future });
+    expect(verifiedClaims(old, SECRET, publicKeys)).toBeNull();
+    expect(bucket(old, publicKeys)).toBe('i:203.0.113.9');
+  });
+
+  it('never checks that kind of token against an empty secret', () => {
+    expect(verifiedClaims(sign({ sub: 'cust-1', exp: future }, ''), '')).toBeNull();
   });
 });

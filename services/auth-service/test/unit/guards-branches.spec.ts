@@ -142,6 +142,11 @@ describe('JwtAuthGuard', () => {
     await expect(
       guard.canActivate(contextFor({ headers: { authorization: `Bearer ${login(make())}` } })),
     ).rejects.toBeInstanceOf(UnauthorizedException);
+    // And with a key set, the shared secret signs nobody in: every service holds that one.
+    verifyAsync.mockResolvedValue({ sub: 'c1', role: Role.SUPER_ADMIN, phone: '+62811', exp: 1 });
+    await expect(
+      guard.canActivate(contextFor({ headers: { authorization: 'Bearer signed-the-old-way' } })),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(verifyAsync).not.toHaveBeenCalled();
   });
 

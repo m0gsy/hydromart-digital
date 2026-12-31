@@ -28,9 +28,10 @@ import { loginKeyPair } from '../login-key-pair';
 // only safe because the gateway port is bound to loopback (H-19, same PR). If the port were
 // reachable directly, a client could spoof this header and mint itself a fresh bucket.
 
-// L3-SEC-1: the identity the gateway will accept is one signed with THIS secret. The suite
+// L3-SEC-1: the identity the gateway will accept is one signed by the key pair below. The suite
 // signs its own tokens with it, so "an issued token" and "an invented string" are two
-// genuinely different inputs here rather than two spellings of the same thing.
+// genuinely different inputs here rather than two spellings of the same thing. The secret is
+// set as well, and signs nobody in (F-033).
 const JWT_ACCESS_SECRET = 'e2e-gateway-access-secret-long-enough-0123456789';
 
 const { publicKeys, login } = loginKeyPair();
@@ -169,10 +170,13 @@ describe('Gateway rate limit is per client, not per deployment (e2e)', () => {
    * fix: 0 of 60 requests passed with no header, 28 of 60 with a junk bearer rotated per
    * request, same address.
    *
-   * So the identity is now a token signed with the same secret the app boots with, and the
-   * third test below is the regression: invented ones must NOT escape the address bucket.
+   * So the identity is now a token signed by the key the app checks with, and the third
+   * test below is the regression: invented ones must NOT escape the address bucket.
    */
-  const signed = (sub: string) => {
+  const signed = (sub: string) => login({ sub });
+
+  /** Signed with the secret every service holds, which signs nobody in once a key is set (F-033). */
+  const signedWithSecret = (sub: string) => {
     const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
     const head = b64({ alg: 'HS256', typ: 'JWT' });
     const body = b64({ sub, exp: Math.floor(Date.now() / 1000) + 3600 });
@@ -182,18 +186,15 @@ describe('Gateway rate limit is per client, not per deployment (e2e)', () => {
     return `${head}.${body}.${sig}`;
   };
 
-  it.each([
-    ['the shared secret', '192.0.2.50', signed],
-    ['a key pair (F-033)', '192.0.2.52', (sub: string) => login({ sub })],
-  ])('gives two bearer clients signed by %s behind ONE address their own budgets', async (_by, nat, tokenOf) => {
-    const asUser = (sub: string) => get(nat).set('authorization', `Bearer ${tokenOf(sub)}`);
+  it('gives two bearer clients behind ONE address their own budgets', async () => {
+    const asUser = (sub: string) => get('192.0.2.50').set('authorization', `Bearer ${signed(sub)}`);
 
     for (let i = 0; i < LIMIT; i += 1) {
-      await asUser(`a-${nat}`).expect(200);
+      await asUser('courier-a').expect(200);
     }
-    await asUser(`a-${nat}`).expect(429);
+    await asUser('courier-a').expect(429);
 
-    await asUser(`b-${nat}`).expect(200);
+    await asUser('courier-b').expect(200);
   });
 
   it('reads the session cookie as an identity too, not just the header', async () => {
@@ -206,6 +207,15 @@ describe('Gateway rate limit is per client, not per deployment (e2e)', () => {
     await asUser('staff-a').expect(429);
 
     await asUser('staff-b').expect(200);
+  });
+
+  it('does NOT let a token of the shared secret escape the address bucket (F-033)', async () => {
+    const asUser = (sub: string) => get('192.0.2.52').set('authorization', `Bearer ${signedWithSecret(sub)}`);
+
+    for (let i = 0; i < LIMIT; i += 1) {
+      await asUser(`old-${i}`).expect(200);
+    }
+    await asUser('old-final').expect(429);
   });
 
   it('does NOT let an invented bearer escape the address bucket (L3-SEC-1)', async () => {

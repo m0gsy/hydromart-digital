@@ -1352,8 +1352,6 @@ jobs:
     needs: [verify, changes]
     if: needs.changes.outputs.docker == 'true'
     env:
-      # Must match docker-compose.test.yml so seed.mjs can mint an admin token the stack trusts.
-      JWT_ACCESS_SECRET: itest-shared-access-secret-0123456789abcdef
       GATEWAY_URL: http://localhost:8080
       NEXT_PUBLIC_API_URL: http://localhost:8080
       # authed.spec reads the OTP back from the auth-service log (console channel).

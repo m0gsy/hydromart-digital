@@ -129,8 +129,18 @@ describe('JwtAuthGuard with a login token signed by key pair (F-033)', () => {
     });
   });
 
-  it('still admits a token signed the old way, so nobody is signed out by the change', async () => {
-    await expect(run(hs256(claims(), SECRET), both)).resolves.toMatchObject({ sub: 'user-1' });
+  it('refuses a token signed with the shared secret, which every service holds, once a public key is set', async () => {
+    await expect(run(hs256(claims(), SECRET), both)).rejects.toBeInstanceOf(UnauthorizedException);
+    // Set but not readable is still set: it must not bring the shared secret back.
+    await expect(
+      run(hs256(claims(), SECRET), { ...both, ACCESS_TOKEN_PUBLIC_KEYS: 'not-a-key' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('takes the shared secret where no public key is set, as on a developer machine', async () => {
+    for (const env of [{ JWT_ACCESS_SECRET: SECRET }, { ...both, ACCESS_TOKEN_PUBLIC_KEYS: '' }]) {
+      await expect(run(hs256(claims(), SECRET), env)).resolves.toMatchObject({ sub: 'user-1' });
+    }
   });
 
   it('refuses the public key used as the shared secret', async () => {

@@ -187,9 +187,10 @@ async function publicHealth(target: string, res: Response): Promise<void> {
  * verifies for itself. This answers one question: may this caller be trusted to NAME its
  * own rate-limit bucket? Only a signature we can check can answer yes.
  *
- * Two kinds of login token (F-033): HS256 under the shared secret, and ES256 under auth-service's
- * key pair, of which only the public half is here. The token's `alg` picks the check and never
- * how it is done: each check pins its own algorithm and its own key. Trusting `alg` further is
+ * A login token is ES256 under auth-service's key pair, of which only the public half is here (F-033).
+ * HS256 under the shared secret counts only where no public key is set, as on a developer machine.
+ * The token's `alg` picks the check and never how it is done: each check pins its own algorithm and
+ * its own key. Trusting `alg` further is
  * the classic JWT forgery: `none` makes every signature valid, and naming an asymmetric
  * algorithm invites the verifier to check a public key as if it were a secret.
  */
@@ -216,7 +217,7 @@ export function verifiedClaims(
     return person && { sub: person.sub, role: person.role };
   }
   // With no secret set, anybody can sign with the empty one.
-  if (header?.alg !== 'HS256' || !secret) return null;
+  if (header?.alg !== 'HS256' || !secret || publicKeys) return null;
 
   const expected = createHmac('sha256', secret).update(`${head}.${body}`).digest();
   const given = Buffer.from(sig, 'base64url');
