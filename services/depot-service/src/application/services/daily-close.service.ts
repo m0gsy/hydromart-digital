@@ -192,8 +192,8 @@ export class DailyCloseService {
      * with the close: a later correction must show as a difference against the sheet somebody
      * signed off, never rewrite it.
      *
-     * A close with no inputs comes from an app build from before the report. It is accepted as
-     * it always was, so no depot is locked out of closing; its report says the cash handed in
+     * A close with no inputs comes from an app build from before the report (the controller lets
+     * no other caller leave them out). It is accepted as it always was, so no depot is locked out; its report says the cash handed in
      * and the stock were not entered.
      */
     let report: ClosingReport | null;

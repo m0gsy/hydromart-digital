@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
@@ -193,13 +193,30 @@ describe('DailyCloseController (delegation)', () => {
     await ctrl.get('d1', { businessDate: '2026-08-04' }, user);
     expect(service.get).toHaveBeenCalledWith(user, 'd1', '2026-08-04');
 
-    await ctrl.close('d1', { businessDate: '2026-08-04', note: 'ok' }, user);
+    await ctrl.close('d1', { businessDate: '2026-08-04', note: 'ok' }, user, '13701');
     expect(service.close).toHaveBeenCalledWith(user, 'd1', '2026-08-04', 'ok', null);
   });
 
   it('sends a null note when none was typed', async () => {
-    await ctrl.close('d1', { businessDate: '2026-08-04' }, user);
+    await ctrl.close('d1', { businessDate: '2026-08-04' }, user, '13701');
     expect(service.close).toHaveBeenCalledWith(user, 'd1', '2026-08-04', null, null);
+  });
+
+  // 1.29.1 (build 16601) is the first app with the closing screen. The website always has it.
+  it.each([
+    ['the website', undefined],
+    ['the first build with the closing screen', '16601'],
+    ['a later build', '17001'],
+    ['a version nobody can read', 'latest'],
+    ['an empty version', ''],
+  ])('refuses a close with no cash figure from %s', (_who, version) => {
+    expect(() => ctrl.close('d1', { businessDate: '2026-08-04' }, user, version)).toThrow(BadRequestException);
+    expect(service.close).not.toHaveBeenCalled();
+  });
+
+  it('still takes one from a build made before that screen, so no depot is locked out of closing', async () => {
+    await ctrl.close('d1', { businessDate: '2026-08-04' }, user, '16501');
+    expect(service.close).toHaveBeenCalledTimes(1);
   });
 
   // The closing screen's close carries what was typed; an older app build's carries nothing.
