@@ -90,6 +90,19 @@ export const en: Dictionary = {
       empty: 'No decision recorded yet.',
       loadError: 'Could not load your consent history.',
     },
+    // F-035: recorded as said when "Agree" is pressed (auth-service recordScreenAcceptance).
+    // Changing what it states changes what the consent ledger claims.
+    consentPrompt: {
+      title: 'Your consent',
+      why: 'Your account has no consent on record, so we need to ask you once.',
+      statement:
+        'By pressing Agree, you state that you are 18 or older, or have permission from a parent or guardian, and you agree to the ',
+      laterNote:
+        'No time to read it now? Choose Not now. Your account and orders keep working, and we ask again the next time the app opens.',
+      agree: 'Agree',
+      later: 'Not now',
+      saveError: 'Your consent was not saved. Please try again.',
+    },
     consentPending: {
       title: 'The terms and privacy text have changed',
       body: 'Your consent is on file against the older wording. Version {v} is the one in force — read it, then re-confirm if you agree.',

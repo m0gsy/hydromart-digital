@@ -19,6 +19,12 @@ const OnboardingTour = dynamic(
   { ssr: false },
 );
 
+// F-035: only a customer with no consent on record ever sees it.
+const ConsentPrompt = dynamic(
+  () => import('@/components/consent-prompt').then((m) => m.ConsentPrompt),
+  { ssr: false },
+);
+
 /**
  * Splits the shop chrome from the staff consoles. A console route renders nothing but
  * its own layout — no top nav, no cart, no footer, no mobile tab bar — and, because
@@ -65,6 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
       <Footer />
       {kind === 'root' && <BottomNav />}
+      <ConsentPrompt />
       <OnboardingTour />
     </CartProvider>
   );

@@ -117,6 +117,7 @@ const EXEMPT = new Map([
   ['auth-service:account.controller.ts:updateProfile', 'a customer editing their own profile'],
   ['auth-service:avatar.controller.ts:upload', 'a customer changing their own photo'],
   ['auth-service:consent.controller.ts:set', 'recorded in the PDP consent ledger with its legal basis'],
+  ['auth-service:consent.controller.ts:accept', 'the customer\'s own answer on the consent screen; the PDP consent ledger rows (source consent-screen, version, time) are the record'],
   ['auth-service:data-subject.controller.ts:create', 'recorded in the PDP request ledger'],
   ['auth-service:data-subject.controller.ts:liftRestriction', 'writes pdp.restriction.lifted itself, and the consent ledger keeps the row'],
   ['auth-service:data-subject.controller.ts:approve', 'the PDP ledger records the decider and the basis'],
