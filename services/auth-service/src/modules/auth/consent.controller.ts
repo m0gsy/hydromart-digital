@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import {
@@ -67,6 +67,25 @@ export class ConsentController {
       CONSENT_DOCUMENT_VERSION,
       await this.consents.pendingAcceptance(user.sub),
     );
+  }
+
+  /**
+   * F-035: "Setuju" on the app's consent screen. No body: what was said is what that screen states,
+   * and the account is the caller's own.
+   */
+  @ApiOkResponse({ type: ConsentPendingDto })
+  @Roles(Role.CUSTOMER)
+  @Post('accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Accept the current Terms and Privacy, with the age statement',
+    description:
+      'Records only what is still owed; a second call writes nothing. Answers what is still ' +
+      'owed afterwards, in the shape of `pending`.',
+  })
+  async accept(@CurrentUser() user: AuthenticatedUser): Promise<ConsentPendingDto> {
+    await this.consents.recordScreenAcceptance(user.sub);
+    return this.pending(user);
   }
 
   /**

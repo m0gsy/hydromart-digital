@@ -216,6 +216,8 @@ pdp: {
   approve: (id: string) => `/auth/api/v1/account/data-requests/${id}/approve`,
   // UU PDP tahap 2 — the consent ledger.
   consents: '/auth/api/v1/account/consents',
+  // F-035: "Setuju" on the consent screen; records everything that screen states in one call.
+  consentAccept: '/auth/api/v1/account/consents/accept',
   /*
    * Every consent decision the person has made, oldest first — built for UU PDP and
    * reachable from no screen, so the one thing the law is about ("what did I agree to, and

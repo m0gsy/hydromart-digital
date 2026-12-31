@@ -91,6 +91,19 @@ export const id = {
       empty: 'Belum ada keputusan tercatat.',
       loadError: 'Gagal memuat riwayat persetujuan.',
     },
+    // F-035: recorded as said when "Setuju" is pressed (auth-service recordScreenAcceptance).
+    // Changing what it states changes what the consent ledger claims.
+    consentPrompt: {
+      title: 'Persetujuan kamu',
+      why: 'Akunmu belum punya catatan persetujuan, jadi kami perlu menanyakannya sekali.',
+      statement:
+        'Dengan menekan Setuju, kamu menyatakan berusia 18 tahun atau lebih, atau sudah mendapat izin orang tua atau wali, dan menyetujui ',
+      laterNote:
+        'Belum sempat membaca? Pilih Nanti saja. Akun dan pesananmu tetap berjalan, dan kami tanya lagi saat aplikasi dibuka berikutnya.',
+      agree: 'Setuju',
+      later: 'Nanti saja',
+      saveError: 'Persetujuanmu belum tersimpan. Coba lagi.',
+    },
     consentPending: {
       title: 'Syarat & kebijakan sudah diperbarui',
       body: 'Persetujuanmu tercatat pada teks versi lama. Yang berlaku sekarang versi {v} — silakan baca, lalu setujui ulang kalau kamu setuju.',

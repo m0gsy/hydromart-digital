@@ -362,6 +362,45 @@ describe('the document version in force', () => {
     });
   });
 
+  describe('recordScreenAcceptance (the consent screen in the app)', () => {
+    it('records the documents and the age statement the screen shows, as source consent-screen', async () => {
+      await service.recordScreenAcceptance(CUSTOMER);
+      expect(repo.rows.map((r) => [r.purpose, r.granted, r.documentVersion, r.source])).toEqual([
+        ['TERMS', true, CONSENT_DOCUMENT_VERSION, 'consent-screen'],
+        ['PRIVACY', true, CONSENT_DOCUMENT_VERSION, 'consent-screen'],
+        ['AGE_OR_GUARDIAN', true, CONSENT_DOCUMENT_VERSION, 'consent-screen'],
+      ]);
+      await expect(service.pendingAcceptance(CUSTOMER)).resolves.toEqual([]);
+    });
+
+    it('writes nothing the second time, and nothing for a customer who said it all at signup', async () => {
+      await service.recordScreenAcceptance(CUSTOMER);
+      await service.recordScreenAcceptance(CUSTOMER);
+      expect(repo.rows).toHaveLength(3);
+
+      await service.recordRegistrationConsent('cust-2', { ...SAID, ageStatement: true });
+      const before = repo.rows.length;
+      await service.recordScreenAcceptance('cust-2');
+      expect(repo.rows).toHaveLength(before);
+    });
+
+    it('never records MARKETING: the screen does not ask about it', async () => {
+      await service.recordScreenAcceptance(CUSTOMER);
+      expect(repo.rows.some((r) => r.purpose === 'MARKETING')).toBe(false);
+    });
+
+    it('is open to the signed-in customer alone, and answers what is still owed', async () => {
+      const controller = new ConsentController(service);
+      expect(Reflect.getMetadata(ROLES_KEY, ConsentController.prototype.accept)).toEqual([Role.CUSTOMER]);
+      await expect(controller.accept({ sub: CUSTOMER } as never)).resolves.toMatchObject({
+        documentVersion: CONSENT_DOCUMENT_VERSION,
+        purposes: [],
+        mustAccept: false,
+      });
+      expect(new Set(repo.rows.map((r) => r.customerId))).toEqual(new Set([CUSTOMER]));
+    });
+  });
+
   it('never drags MARKETING into re-acceptance, so an opt-in survives a reword', async () => {
     await repo.recordMany([retired('TERMS'), retired('PRIVACY'), retired('MARKETING')]);
 

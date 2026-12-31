@@ -207,19 +207,40 @@ export class ConsentService {
    * Two calls racing may both write: the ledger records decisions, so a second row is harmless.
    */
   async recordWhatsAppAcceptance(customerId: string): Promise<ConsentPurpose[]> {
+    return this.recordSaid(customerId, await this.pendingAcceptance(customerId), 'whatsapp');
+  }
+
+  /**
+   * F-035: the customer pressed "Setuju" on the app's consent screen, shown to an account with no
+   * consent on record. That screen states the same three things as signup, so the age statement is
+   * recorded with the two documents, unless the ledger already holds it. A change to what the
+   * screen says (`account.consentPrompt` in the web dictionaries) changes what this may record.
+   */
+  async recordScreenAcceptance(customerId: string): Promise<ConsentPurpose[]> {
     const pending = await this.pendingAcceptance(customerId);
-    if (pending.length > 0) {
+    const age: ConsentPurpose = 'AGE_OR_GUARDIAN';
+    const said = currentConsents(await this.consents.listForCustomer(customerId));
+    const purposes = said.get(age)?.granted ? pending : [...pending, age];
+    return this.recordSaid(customerId, purposes, 'consent-screen');
+  }
+
+  private async recordSaid(
+    customerId: string,
+    purposes: ConsentPurpose[],
+    source: string,
+  ): Promise<ConsentPurpose[]> {
+    if (purposes.length > 0) {
       await this.consents.recordMany(
-        pending.map((purpose) => ({
+        purposes.map((purpose) => ({
           customerId,
           purpose,
           granted: true,
           documentVersion: CONSENT_DOCUMENT_VERSION,
-          source: 'whatsapp',
+          source,
         })),
       );
     }
-    return pending;
+    return purposes;
   }
 
   /** Every purpose with its current answer — including ones never asked. */
