@@ -27,7 +27,7 @@ if [ "$(uname -o 2>/dev/null)" != Msys ]; then
   [ "$(stat -c %a "$W/a") $(stat -c %a "$W/a/auth.env")" = '700 600' ] && ok 'only the deploy user can read them' || bad 'the files can be read by others'
 fi
 
-# F-033: the public half of the login-token key, for every service; the private half in no file.
+# F-033: the public half of the login-token key, for every service; the private half for auth-service alone.
 PUB="$(of a/order ACCESS_TOKEN_PUBLIC_KEYS)"
 [ "$(sed -n 's/^ACCESS_TOKEN_PUBLIC_KEYS=//p' "$W"/a/*.env | sort -u | wc -l)" = 1 ] && [ -n "$PUB" ] &&
   ok 'every service gets the same public key for login tokens' || bad 'the public key differs between services, or is missing'
@@ -36,11 +36,12 @@ PUB="$PUB" node -e 'const k = require("node:crypto").createPublicKey({ key: Buff
 MASTER="$MASTER" DIR="$W/a" node -e '
   const { accessTokenKey } = require("./scripts/service-keys.cjs"); const fs = require("node:fs");
   const { privateKey } = accessTokenKey(process.env.MASTER);
-  const all = fs.readdirSync(process.env.DIR).map((f) => fs.readFileSync(process.env.DIR + "/" + f, "utf8")).join("\n");
+  const read = (f) => fs.readFileSync(process.env.DIR + "/" + f, "utf8");
+  const others = fs.readdirSync(process.env.DIR).filter((f) => f !== "auth.env").map(read).join("\n");
   const { d } = privateKey.export({ format: "jwk" });
   const forms = [d, Buffer.from(d, "base64url").toString("base64"), Buffer.from(d, "base64url").toString("hex"), privateKey.export({ type: "pkcs8", format: "der" }).toString("base64")];
-  process.exit(forms.some((f) => all.includes(f)) ? 1 : 0)' &&
-  ok 'the key that signs login tokens is in no file' || bad 'a file holds the signing key'
+  process.exit(read("auth.env").includes("\nACCESS_TOKEN_SIGNING_KEY=" + forms[3] + "\n") && !forms.some((f) => others.includes(f)) ? 0 : 1)' &&
+  ok 'only auth-service gets the key that signs login tokens' || bad 'auth-service has no signing key, or another service has it'
 
 make b && diff -r "$W/a" "$W/b" >/dev/null && ok 'a second run writes the same files' || bad 'a second run changed the keys'
 printf 'INTERNAL_SERVICE_KEY=the-next-key-after-a-rotation\nINTERNAL_SERVICE_KEY_PREVIOUS=%s\n' "$MASTER" >"$W/env"

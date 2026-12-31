@@ -238,6 +238,10 @@ async function registerCustomer() {
   // Extract it and use it as the bearer for downstream calls (services still accept it).
   const token = cookieValue(verify.cookies, 'hm_at');
   assert(token, `no hm_at cookie: ${JSON.stringify(verify.body)}`);
+  // F-033: auth-service signs with the key only it holds, and every call below shows that the other
+  // services can check it.
+  const { alg } = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString());
+  assert(alg === 'ES256', `a real sign-in was signed with ${alg}, not with auth-service's own key`);
   return { phone, token };
 }
 

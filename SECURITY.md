@@ -96,6 +96,10 @@ Worth knowing before reporting, and worth keeping true:
   so auth-service's internal routes, which make accounts and change roles, also name their
   callers one by one (`@InternalCallers`). See
   [`packages/platform/src/http/service-identity.ts`](packages/platform/src/http/service-identity.ts).
+- **Login tokens (F-033).** auth-service signs them with a key pair only it holds the private half
+  of; the other services check them with the public half, both worked out from the server key at
+  every deploy by the same script. Tokens signed with `JWT_ACCESS_SECRET` are still accepted while
+  the change-over runs.
 - **Callers outside the platform (HD-2).** The AI web and machine accounts (n8n) use
   ES256 tokens that only auth-service can sign; they never hold `JWT_ACCESS_SECRET` or
   `INTERNAL_SERVICE_KEY`. Such a token reaches only routes marked `@ExternalAccess`

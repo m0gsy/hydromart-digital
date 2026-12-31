@@ -123,6 +123,11 @@ export class AuthConfigService {
     return this.config.get<string>('ACCESS_TOKEN_PUBLIC_KEYS', '');
   }
 
+  /** F-033: the private key this service signs login tokens with; blank = the shared secret. */
+  get accessTokenSigningKey(): string {
+    return this.config.get<string>('ACCESS_TOKEN_SIGNING_KEY', '');
+  }
+
   /**
    * HD-3: the ES256 key that signs AI-web and machine tokens, and the one it replaced. A
    * blank signing key is the kill switch (see config/external-access.ts); the previous key
