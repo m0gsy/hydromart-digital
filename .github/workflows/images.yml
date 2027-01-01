@@ -116,10 +116,15 @@ jobs:
             echo "::warning title=Base reuse failed::could not tag $IMAGE:inputs-$INPUTS as $SHA; building instead"
           fi
 
+      # A second try, because the registry sometimes refuses an upload that is fine ("blob unknown to
+      # registry", twice on 2026-12-31). One refused image out of twenty stopped the whole release, and
+      # a release that stops waits for somebody to notice. The builder still has the layers, so the
+      # second try only uploads. A build that is really broken fails both times.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         id: build
         if: steps.reuse.outputs.reused != 'true'
-        with:
+        continue-on-error: true
+        with: &base-image
           context: .
           file: docker/node-base.Dockerfile
           push: true
@@ -129,10 +134,15 @@ jobs:
           cache-from: type=gha,scope=hydromart-node-base
           cache-to: type=gha,scope=hydromart-node-base,mode=max
 
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        id: retry
+        if: steps.build.outcome == 'failure'
+        with: *base-image
+
       - name: Sign what was just built
         if: steps.reuse.outputs.reused != 'true'
         env:
-          REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+          REF: ${{ steps.meta.outputs.image }}@${{ steps.retry.outputs.digest || steps.build.outputs.digest }}
         run: |
           bash scripts/image-signature.sh sign "$REF"
           bash scripts/image-signature.sh verify "$REF"
@@ -144,7 +154,7 @@ jobs:
         id: ref
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
-          DIGEST: ${{ steps.reuse.outputs.digest || steps.build.outputs.digest }}
+          DIGEST: ${{ steps.reuse.outputs.digest || steps.retry.outputs.digest || steps.build.outputs.digest }}
         run: |
           case "$DIGEST" in
             sha256:*) ;;
@@ -308,10 +318,12 @@ jobs:
             echo "::warning title=Image reuse failed::could not tag $IMAGE:inputs-$INPUTS as $SHA; building instead"
           fi
 
+      # Tried twice, for the reason given at the base image above.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         id: build
         if: steps.reuse.outputs.reused != 'true'
-        with:
+        continue-on-error: true
+        with: &service-image
           context: .
           file: ${{ matrix.dockerfile }}
           push: true
@@ -339,10 +351,15 @@ jobs:
           # (debian) and web have no such stage and pass nothing.
           build-contexts: ${{ matrix.base == 'node' && format('node-base=docker-image://{0}', needs.node-base.outputs.ref) || '' }}
 
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        id: retry
+        if: steps.build.outcome == 'failure'
+        with: *service-image
+
       - name: Sign what was just built
         if: steps.reuse.outputs.reused != 'true'
         env:
-          REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+          REF: ${{ steps.meta.outputs.image }}@${{ steps.retry.outputs.digest || steps.build.outputs.digest }}
         run: |
           bash scripts/image-signature.sh sign "$REF"
           bash scripts/image-signature.sh verify "$REF"
