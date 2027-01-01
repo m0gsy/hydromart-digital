@@ -44,6 +44,12 @@ const nextConfig = {
   experimental: {
     optimizePackageImports: ['@phosphor-icons/react'],
   },
+  // exceljs brings unzipper, whose S3 helper has a require() of the AWS SDK. Nothing here calls it and
+  // the SDK is not installed, but webpack resolves every require it sees, so it gets an empty module.
+  webpack: (config) => {
+    config.resolve.alias['@aws-sdk/client-s3'] = false;
+    return config;
+  },
   // Baseline security headers. The Content-Security-Policy is not here because it names each page's inline
   // scripts by hash, and those exist only once the build is done: scripts/csp.mjs adds it afterwards (F-025).
   // HSTS is the TLS proxy's (DEPLOY.md §6).
