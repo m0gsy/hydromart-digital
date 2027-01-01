@@ -1474,7 +1474,7 @@ export const hrFix = {
   depotRequests: {
     gateBody: 'Only a depot manager can ask to borrow an employee. HR plans it directly from the employee card.',
     title: 'Borrow an employee',
-    hint: 'Ask to borrow an employee from another depot for your depot. The assistant supervisor of the employee's own depot decides, or HR if that depot has none. Nobody moves until it is approved.',
+    hint: 'Ask to borrow an employee from another depot for your depot. The assistant supervisor of the depot the employee belongs to decides, or HR if that depot has none. Nobody moves until it is approved.',
     code: 'Employee code',
     codeHint: 'e.g. EMP-0012',
     sent: 'Request sent',
