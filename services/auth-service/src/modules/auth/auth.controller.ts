@@ -42,13 +42,11 @@ export class AuthController {
   async register(@Body() dto: RegisterDto, @Req() req: Request): Promise<OtpChallengeResponseDto> {
     /*
      * F-021. An installed app is a frozen copy of the web app: one from before 1.26.0 shows no such
-     * question, and refusing it would close signup on every phone that has not updated. 1.26.0 cannot
-     * submit without the answer, so an app that sends none is an old one, and its account stays
-     * "never asked" in the ledger. The exception goes when the oldest supported build is 1.26.0
-     * (MOBILE_MIN_VERSION_CODE_BY_ID).
+     * question, so its answer names the update. It was let through until 1.29.1 was in the Play Store
+     * (31 December 2026): whoever installs the app now gets the question.
      */
-    if (dto.ageStatement !== true && !header(req, 'x-app-id', /^id\.hydromart\.app$/)) {
-      throw new AgeStatementRequiredError();
+    if (dto.ageStatement !== true) {
+      throw new AgeStatementRequiredError(Boolean(header(req, 'x-app-id', /^id\.hydromart\.app$/)));
     }
     const result = await this.registration.register({
       phone: dto.phone,
