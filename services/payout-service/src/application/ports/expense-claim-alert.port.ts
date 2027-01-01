@@ -3,8 +3,6 @@ export interface ExpenseClaimAlert {
   depotId: string | null;
   amount: number;
   category: string;
-  /** More than an assistant supervisor may approve: a super admin has to hear of it too. */
-  aboveAssistant: boolean;
 }
 
 /** What a reviewer decided, for the courier who filed the claim. */

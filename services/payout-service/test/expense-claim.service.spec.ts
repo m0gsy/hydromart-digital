@@ -266,38 +266,42 @@ describe('ExpenseClaimService', () => {
 
   // The create, approve and reject responses carry the receipt as an expiring link or null, never the stored key.
   describe('receipt link in the responses', () => {
-    it('create: a signed link for a receipt, null without one; the stored key is never returned', async () => {
+    it('create: a signed link, never the stored key', async () => {
       const receipt = uploaded();
       const withReceipt = await service.submit(COURIER, input(25000, receipt));
       expect(withReceipt.receiptUrl).toBe('https://signed');
       expect(photos.signedUrl).toHaveBeenCalledWith(receipt);
-      expect((await service.submit(COURIER, input(25000, null))).receiptUrl).toBeNull();
     });
 
-    it('approve and reject: a signed link with a receipt, null without one', async () => {
+    it('approve and reject: a signed link with a receipt, null on a claim filed before one was required', async () => {
+      const withoutReceipt = async () => {
+        const claim = await service.submit(COURIER, input(200_000));
+        claims.rows.find((r) => r.id === claim.id)!.receiptUrl = null;
+        return claim;
+      };
       const queued = await service.submit(COURIER, input(200_000));
       expect((await service.approve(queued.id, REVIEWER)).receiptUrl).toBe('https://signed');
-      const noReceipt = await service.submit(COURIER, input(200_000, null));
+      const noReceipt = await withoutReceipt();
       expect((await service.approve(noReceipt.id, REVIEWER)).receiptUrl).toBeNull();
 
       const rejectWith = await service.submit(COURIER, input(200_000));
       expect((await service.reject(rejectWith.id, REVIEWER)).receiptUrl).toBe('https://signed');
-      const rejectWithout = await service.submit(COURIER, input(200_000, null));
+      const rejectWithout = await withoutReceipt();
       expect((await service.reject(rejectWithout.id, REVIEWER)).receiptUrl).toBeNull();
     });
   });
 
-  it('queues a claim with no receipt even when it is under the threshold (M20-15)', async () => {
-    const claim = await service.submit(COURIER, input(25000, null));
-    expect(claim.status).toBe('PENDING');
-    expect(ledger.entries).toHaveLength(0);
+  // Owner decision 2027-01-02: no claim without a photo of the receipt, whatever the amount.
+  it.each([[null], ['   ']])('refuses a claim with no receipt (%p), and files nothing', async (receiptUrl) => {
+    await expect(service.submit(COURIER, input(25000, receiptUrl))).rejects.toThrow('Foto struk wajib');
+    await expect(service.submit(COURIER, input(900_000, receiptUrl))).rejects.toThrow('Foto struk wajib');
+    expect(claims.rows).toHaveLength(0);
   });
 
-  it('treats a blank receipt url as no receipt (M20-15)', async () => {
-    const claim = await service.submit(COURIER, input(25000, '   '));
-    expect(claim.status).toBe('PENDING');
-    expect(claim.receiptUrl).toBeNull();
-    expect(ledger.entries).toHaveLength(0);
+  it('takes any receipt url where no storage base is configured, and leaves it to a person', async () => {
+    const dev = new ExpenseClaimService(claims, ledger, { ...config, receiptStorageBaseUrl: '' } as unknown as PayoutConfigService, ownership, photos);
+    await expect(dev.submit(COURIER, input(25000, null))).rejects.toThrow('Foto struk wajib');
+    expect((await dev.submit(COURIER, input(25000, 'http://minio/pod/r.jpg'))).status).toBe('PENDING');
   });
 
   it('leaves a claim over the threshold pending with no ledger movement', async () => {
@@ -464,10 +468,11 @@ describe('ExpenseClaimService', () => {
       ['https://evil.example.com/r.jpg'],
       // Starts with the base but is a DIFFERENT bucket — the separator is load-bearing.
       [`${RECEIPT_BASE}-evil/r.jpg`],
-    ])('does not auto-approve on %p', async (receiptUrl) => {
-      const claim = await service.submit(COURIER, input(25000, receiptUrl));
-      expect(claim.status).toBe('PENDING');
-      expect(ledger.entries).toHaveLength(0);
+      // The right bucket, but not the path an upload produces (PYO-1).
+      [`${RECEIPT_BASE}/uploads/r.jpg`],
+    ])('refuses a claim whose receipt is %p', async (receiptUrl) => {
+      await expect(service.submit(COURIER, input(25000, receiptUrl))).rejects.toThrow('Foto struk wajib');
+      expect(claims.rows).toHaveLength(0);
     });
 
     it('auto-approves a receipt this platform stored', async () => {
@@ -481,10 +486,7 @@ describe('ExpenseClaimService', () => {
      * PYO-1. The prefix was still a string a courier could type, and reuse: `${base}/x`
      * was approved with no human as often as it was sent.
      */
-    it('does not auto-approve a typed path, a reused receipt, or one storage cannot find', async () => {
-      const typed = await service.submit(COURIER, input(25000, `${RECEIPT_BASE}/uploads/r.jpg`));
-      expect(typed.status).toBe('PENDING');
-
+    it('does not auto-approve a reused receipt, or one storage cannot find', async () => {
       const receipt = uploaded();
       expect((await service.submit(COURIER, input(25000, receipt))).status).toBe('APPROVED');
       expect((await service.submit(COURIER, input(25000, receipt))).status).toBe('PENDING');
@@ -494,7 +496,7 @@ describe('ExpenseClaimService', () => {
 
       const blind = new ExpenseClaimService(claims, ledger, config, ownership);
       expect((await blind.submit(COURIER, input(25000))).status).toBe('PENDING');
-      // One claim was approved out of the five, and that is the one counted as paid out.
+      // One claim was approved out of the four, and that is the one counted as paid out.
       expect(claims.rows.filter((r) => r.status === 'APPROVED')).toHaveLength(1);
     });
 
@@ -842,7 +844,7 @@ describe('ExpenseClaimService', () => {
 
   /*
    * Owner decision 2027-01-01. At a company depot the claim is decided by the depot's assistant
-   * supervisor alone, up to a small ceiling. Above it, and while they are away, a super admin.
+   * supervisor alone, whatever the amount (2027-01-02). While they are away, a super admin.
    */
   describe('a company depot is decided by its assistant supervisor', () => {
     const ASV = 'asv-of-depot-1';
@@ -860,45 +862,25 @@ describe('ExpenseClaimService', () => {
           expenseAutoApproveMaxIdr: () => 0,
           receiptStorageBaseUrl: RECEIPT_BASE,
           expenseManagerApproveMaxIdr: 500_000,
-          expenseAssistantApproveMaxIdr: 50_000,
         } as unknown as PayoutConfigService,
         ownership,
         photos,
       );
     });
 
-    it('approves up to the ceiling and not a rupiah above it', async () => {
-      const fits = await capped.submit(COURIER, input(50_000));
-      await expect(capped.approve(fits.id, ASV, 'ok', asv)).resolves.toMatchObject({ status: 'APPROVED', reviewedBy: ASV });
-      const over = await capped.submit(COURIER, input(50_001));
-      await expect(capped.approve(over.id, ASV, 'ok', asv)).rejects.toThrow('super admin');
-      expect((await claims.findById(over.id))?.status).toBe('PENDING');
-      await expect(capped.approve(over.id, 'sa', 'ok', as('SUPER_ADMIN', 'sa'))).resolves.toMatchObject({ status: 'APPROVED' });
-    });
-
     // The record names a person, and their role can change under it.
-    it.each([['MANAGER'], ['FINANCE']])('holds the recorded assistant to that ceiling as %s too', async (role) => {
-      const over = await capped.submit(COURIER, input(50_001));
-      await expect(capped.approve(over.id, ASV, 'ok', as(role, ASV))).rejects.toThrow('super admin');
-      const fits = await capped.submit(COURIER, input(50_000));
-      await expect(capped.approve(fits.id, ASV, 'ok', as(role, ASV))).resolves.toMatchObject({ status: 'APPROVED' });
+    it.each([['ASSISTANT_SUPERVISOR'], ['MANAGER']])('approves any amount, past the manager ceiling too, as %s', async (role) => {
+      for (const amount of [50_000, 500_001, 90_000_000]) {
+        const claim = await capped.submit(COURIER, input(amount));
+        await expect(capped.approve(claim.id, ASV, 'ok', as(role, ASV))).resolves.toMatchObject({ status: 'APPROVED', reviewedBy: ASV });
+      }
       expect(ownership.assistantOf).toHaveBeenCalledWith('depot-1');
     });
 
-    it('says in the notice whether the amount is above what the assistant may approve', async () => {
-      const told = { submitted: jest.fn(async () => undefined), decided: jest.fn(async () => undefined) };
-      const withAlert = new ExpenseClaimService(
-        claims,
-        ledger,
-        { expenseAutoApproveMaxIdr: () => 0, expenseAssistantApproveMaxIdr: 50_000, receiptStorageBaseUrl: RECEIPT_BASE } as unknown as PayoutConfigService,
-        ownership,
-        photos,
-        told,
-      );
-      await withAlert.submit(COURIER, input(50_000));
-      expect(told.submitted).toHaveBeenLastCalledWith(expect.objectContaining({ aboveAssistant: false }));
-      await withAlert.submit(COURIER, input(50_001));
-      expect(told.submitted).toHaveBeenLastCalledWith(expect.objectContaining({ aboveAssistant: true }));
+    it('holds an assistant supervisor to the manager ceiling where none is recorded', async () => {
+      ownership.assistantOf.mockResolvedValue(null);
+      const claim = await capped.submit(COURIER, input(500_001));
+      await expect(capped.approve(claim.id, ASV, 'ok', asv)).rejects.toThrow('FINANCE');
     });
 
     it('tells the courier what was decided, and nobody twice when the claim was already decided', async () => {
@@ -906,7 +888,7 @@ describe('ExpenseClaimService', () => {
       const withAlert = new ExpenseClaimService(
         claims,
         ledger,
-        { expenseAutoApproveMaxIdr: () => 0, expenseAssistantApproveMaxIdr: 50_000, receiptStorageBaseUrl: RECEIPT_BASE } as unknown as PayoutConfigService,
+        { expenseAutoApproveMaxIdr: () => 0, receiptStorageBaseUrl: RECEIPT_BASE } as unknown as PayoutConfigService,
         ownership,
         photos,
         told,

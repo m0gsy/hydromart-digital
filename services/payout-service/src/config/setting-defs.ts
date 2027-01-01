@@ -30,18 +30,6 @@ export const SETTING_DEFS: SettingDef[] = [
     global: true,
   },
   {
-    // Owner decision 2027-01-01: the assistant supervisor decides the claims of their company depots
-    // up to this amount; anything larger waits for a super admin. GLOBAL only, as above.
-    key: 'expenseAssistantApproveMaxIdr',
-    label: 'Batas persetujuan klaim biaya oleh asisten SPV',
-    type: 'money',
-    unit: 'Rp',
-    min: 0,
-    max: 100000000,
-    envDefault: 50000,
-    global: true,
-  },
-  {
     // 0 = every claim waits for a person (owner decision 2026-12-30: an approved claim is paid
     // in cash out of the depot's till).
     key: 'expenseAutoApproveMaxIdr',

@@ -172,17 +172,9 @@ describe('a decision event goes to the accounts that may decide it', () => {
     }
   });
 
-  it('also tells the super admins about a claim above what the assistant supervisor may approve', async () => {
-    const { service, pushed } = build(undefined, async () => ['as-1', 'mg-1']);
-    const vars = { claimId: 'cl-1', amount: 'Rp 80.000', category: 'FUEL', aboveAssistant: 'true' };
-    await service.notify(NotificationEvent.EXPENSE_CLAIM_SUBMITTED, '+62800', vars, null, 'dep-1');
-    await drain();
-    expect(pushed.map((p) => p.id).sort()).toEqual(['as-1', 'sa-1']);
-  });
-
   it('leaves a franchise depot as it was: its owner is told, and an assistant recorded there is not', async () => {
     const { service, pushed } = build(undefined, async () => ['as-1', 'mg-1', 'ow-1']);
-    const vars = { claimId: 'cl-1', amount: 'Rp 80.000', category: 'FUEL', aboveAssistant: 'true' };
+    const vars = { claimId: 'cl-1', amount: 'Rp 80.000', category: 'FUEL' };
     await service.notify(NotificationEvent.EXPENSE_CLAIM_SUBMITTED, '+62800', vars, null, 'dep-1');
     await drain();
     expect(pushed.map((p) => p.id).sort()).toEqual(['fi-1', 'mg-1', 'ow-1']);

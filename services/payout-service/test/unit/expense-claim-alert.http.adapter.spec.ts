@@ -11,7 +11,7 @@ describe('ExpenseClaimAlertHttpAdapter', () => {
   });
   const config = (phone = '628111') =>
     ({ crmServiceUrl: 'http://crm', internalServiceKey: 'k', opsAlertPhone: phone }) as unknown as PayoutConfigService;
-  const alert = { claimId: 'cl-1', depotId: 'dep-1', amount: 90000, category: 'FUEL', aboveAssistant: false };
+  const alert = { claimId: 'cl-1', depotId: 'dep-1', amount: 90000, category: 'FUEL' };
 
   it('posts EXPENSE_CLAIM_SUBMITTED with the depot and the amount as copy', async () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true });
@@ -30,9 +30,6 @@ describe('ExpenseClaimAlertHttpAdapter', () => {
     const second = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(second).not.toHaveProperty('depotId');
     expect(second.vars.category).toBe('new_kind');
-    // crm also wakes the super admins when the assistant supervisor may not approve this much.
-    await new ExpenseClaimAlertHttpAdapter(config()).submitted({ ...alert, aboveAssistant: true });
-    expect(JSON.parse(fetchMock.mock.calls[2][1].body).vars.aboveAssistant).toBe('true');
   });
 
   it('posts the decision to the courier who filed the claim, with the reason of a rejection', async () => {

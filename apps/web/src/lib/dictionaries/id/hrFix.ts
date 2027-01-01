@@ -997,12 +997,11 @@ export const hrFix = {
   expenses: {
     rejectedReason: 'Alasan: {reason}',
     receipt: 'Foto struk',
-    receiptHint: 'Wajib untuk persetujuan otomatis. Tanpa struk, klaim menunggu persetujuan depot.',
+    receiptHint: 'Wajib. Tanpa foto struk, klaim tidak bisa dikirim.',
     autoApprove:
       'Klaim sampai {amount} disetujui otomatis; di atasnya menunggu persetujuan. Klaim yang disetujui dibayar tunai di kas depot.',
     needsApproval:
       'Semua klaim menunggu persetujuan. Klaim yang disetujui dibayar tunai di kas depot.',
-    receiptHintManual: 'Lampirkan struk supaya klaim lebih cepat diperiksa.',
     receiptPicked: 'Struk siap diunggah.',
     submitClaim: 'Kirim klaim',
     emptyBody2: 'Klaim pengeluaran yang kamu kirim akan muncul di sini.',

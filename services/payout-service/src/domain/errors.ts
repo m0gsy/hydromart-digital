@@ -138,6 +138,15 @@ export class InvalidExpenseAmountError extends DomainError {
   }
 }
 
+/** Shown as it is by the courier app, including builds whose form still lets a claim go without one. */
+export class ExpenseReceiptRequiredError extends DomainError {
+  readonly code = 'EXPENSE_RECEIPT_REQUIRED';
+  readonly status = HTTP_STATUS.BAD_REQUEST;
+  constructor() {
+    super('Foto struk wajib dilampirkan. Klaim tanpa struk tidak bisa diajukan.');
+  }
+}
+
 export class ExpenseClaimNotFoundError extends DomainError {
   readonly code = 'EXPENSE_NOT_FOUND';
   readonly status = HTTP_STATUS.NOT_FOUND;
@@ -150,8 +159,8 @@ export class ExpenseClaimNotFoundError extends DomainError {
 export class ExpenseApprovalAboveLimitError extends DomainError {
   readonly code = 'EXPENSE_APPROVAL_ABOVE_LIMIT';
   readonly status = HTTP_STATUS.FORBIDDEN;
-  constructor(limit: number, decider: 'FINANCE' | 'super admin' = 'FINANCE') {
-    super(`Klaim di atas Rp${limit.toLocaleString('id-ID')} harus disetujui ${decider}.`);
+  constructor(limit: number) {
+    super(`Klaim di atas Rp${limit.toLocaleString('id-ID')} harus disetujui FINANCE.`);
   }
 }
 
