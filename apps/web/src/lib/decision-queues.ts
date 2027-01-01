@@ -34,9 +34,16 @@ export interface DecisionQueue {
   count?: (role: Role, depotId: string | null) => Promise<number>;
 }
 
-/** The stages of leave this role signs: a franchise owner both, HR the last, a manager the first. */
+/**
+ * Who gives both signatures of a leave in one answer: a franchise owner at their own depot, an
+ * assistant supervisor at their company depots (owner decision 2027-01-01).
+ */
+export const signsBothLeaveStages = (role: Role | null | undefined): boolean =>
+  ownerCan('ownerStaff', role) || role === 'ASSISTANT_SUPERVISOR';
+
+/** The stages of leave this role signs: those two both, HR the last, a manager the first. */
 const leaveStages = (role: Role) =>
-  ownerCan('ownerStaff', role)
+  signsBothLeaveStages(role)
     ? (['PENDING_MANAGER', 'PENDING_HR'] as const)
     : canManageHr(role)
       ? (['PENDING_HR'] as const)

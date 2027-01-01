@@ -173,7 +173,8 @@ describe('stage two of a leave request goes to HR', () => {
 });
 
 describe('a kasbon request and a depot approval', () => {
-  it('send a kasbon to the managers, the owner, HR and the assistant above the depot', async () => {
+  // This fake depot has an owner, so it is a franchise: the assistant recorded above it decides nothing.
+  it('send a kasbon at a franchise depot to the managers, the owner and HR', async () => {
     const { service, pushed } = build();
     await service.notify(
       NotificationEvent.LOAN_REQUEST_SUBMITTED,
@@ -183,7 +184,7 @@ describe('a kasbon request and a depot approval', () => {
       'dep-1',
     );
     await drain();
-    expect(pushed.map((p) => p.id).sort()).toEqual(['as-1', 'hr-1', 'mg-1', 'ow-1']);
+    expect(pushed.map((p) => p.id).sort()).toEqual(['hr-1', 'mg-1', 'ow-1']);
     expect(pushed[0]!.payload.url).toBe('/hr/loans/requests');
   });
 

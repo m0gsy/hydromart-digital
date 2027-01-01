@@ -64,6 +64,8 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   PRICE_OVERRIDE_PROPOSED: 'sales',
   // A courier's claim is a courier matter; a refund is about an order.
   EXPENSE_CLAIM_SUBMITTED: 'courier',
+  EXPENSE_CLAIM_APPROVED: 'courier',
+  EXPENSE_CLAIM_REJECTED: 'courier',
   REFUND_REQUESTED: 'orders',
   // AI-5: a prospective franchise partner is a sales lead, and "Sales" is who it is for.
   FRANCHISE_APPLICATION_SUBMITTED: 'sales',
@@ -122,6 +124,9 @@ export const OPS_EVENT_GROUP: Record<string, OpsNotifGroup> = {
   LOAN_REQUEST_SUBMITTED: 'hr',
   LOAN_REQUEST_APPROVED: 'hr',
   LOAN_REQUEST_REJECTED: 'hr',
+  STAFF_BORROW_REQUESTED: 'hr',
+  STAFF_BORROW_APPROVED: 'hr',
+  STAFF_BORROW_REJECTED: 'hr',
   SHIFT_REMINDER: 'hr',
   PAYSLIP_READY: 'hr',
   ATTENDANCE_LATE: 'hr',

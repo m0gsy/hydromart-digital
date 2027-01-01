@@ -30,7 +30,8 @@ import {
   type LeaveStatus,
   type LeaveType,
 } from '@/lib/hr';
-import { can, canManageHr, ownerCan } from '@/lib/roles';
+import { signsBothLeaveStages } from '@/lib/decision-queues';
+import { can, canManageHr } from '@/lib/roles';
 import { usePagedList } from '@/lib/use-paged-list';
 import { FOCUS_RING, focusRowId, useFocusRow } from '@/lib/use-focus-row';
 
@@ -180,8 +181,8 @@ export default function LeaveQueuePage() {
   const focusId = useFocusRow();
   // …and a request a push names is shown whatever its stage: a new one waits on the manager,
   // and HR's default filter (their own stage) would hide it.
-  // A franchise owner gives both, so what waits for them is both stages.
-  const bothStages = ownerCan('ownerStaff', customer?.role);
+  // Whoever gives both is waited for at both.
+  const bothStages = signsBothLeaveStages(customer?.role);
   const [status, setStatus] = useState<LeaveStatus | 'WAITING' | ''>(
     focusId ? '' : bothStages ? 'WAITING' : isHr ? 'PENDING_HR' : 'PENDING_MANAGER',
   );

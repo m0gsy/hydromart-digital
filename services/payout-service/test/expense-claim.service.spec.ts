@@ -198,7 +198,11 @@ let receiptSeq = 0;
 const uploaded = () =>
   `${RECEIPT_BASE}/uploads/pod/00000000-0000-4000-8000-${String(++receiptSeq).padStart(12, '0')}.jpg`;
 /** Whose the depot is. A company depot (null) unless a test says it is somebody's franchise. */
-const ownership = { franchiseOwnersOf: jest.fn(async (): Promise<readonly string[] | null> => null) };
+const ownership = {
+  franchiseOwnersOf: jest.fn(async (): Promise<readonly string[] | null> => null),
+  /** No assistant supervisor recorded, unless a test says so. */
+  assistantOf: jest.fn(async (): Promise<string | null> => null),
+};
 /** PYO-1: storage answers "the object is there" unless a test says otherwise. */
 const photos = { signedUrl: jest.fn(async () => 'https://signed'), exists: jest.fn(async () => true) };
 const input = (amount: number, receiptUrl: string | null = uploaded()) => ({
@@ -219,6 +223,7 @@ describe('ExpenseClaimService', () => {
     claims = new FakeClaims();
     photos.exists.mockResolvedValue(true);
     ownership.franchiseOwnersOf.mockReset().mockResolvedValue(null);
+    ownership.assistantOf.mockReset().mockResolvedValue(null);
     service = new ExpenseClaimService(claims, ledger, config, ownership, photos);
   });
 
@@ -774,7 +779,7 @@ describe('ExpenseClaimService', () => {
      * way, it is only not approved by itself.
      */
     it('never auto-approves at a franchise depot, and files the claim for a person instead', async () => {
-      const told = { submitted: jest.fn(async () => undefined) };
+      const told = { submitted: jest.fn(async () => undefined), decided: jest.fn(async () => undefined) };
       const withAlert = new ExpenseClaimService(claims, ledger, config, ownership, photos, told);
       const claim = await withAlert.submit(COURIER, input(25000));
       expect(claim.status).toBe('PENDING');
@@ -832,6 +837,126 @@ describe('ExpenseClaimService', () => {
       const claim = await pending();
       await expect(service.approve(claim.id, REVIEWER)).resolves.toMatchObject({ status: 'APPROVED' });
       expect(ownership.franchiseOwnersOf).not.toHaveBeenCalled();
+    });
+  });
+
+  /*
+   * Owner decision 2027-01-01. At a company depot the claim is decided by the depot's assistant
+   * supervisor alone, up to a small ceiling. Above it, and while they are away, a super admin.
+   */
+  describe('a company depot is decided by its assistant supervisor', () => {
+    const ASV = 'asv-of-depot-1';
+    const as = (role: string, sub = REVIEWER) =>
+      ({ sub, role, depotId: null, depotIds: ['depot-1'] }) as unknown as AuthenticatedUser;
+    const asv = as('ASSISTANT_SUPERVISOR', ASV);
+    let capped: ExpenseClaimService;
+
+    beforeEach(() => {
+      ownership.assistantOf.mockResolvedValue(ASV);
+      capped = new ExpenseClaimService(
+        claims,
+        ledger,
+        {
+          expenseAutoApproveMaxIdr: () => 0,
+          receiptStorageBaseUrl: RECEIPT_BASE,
+          expenseManagerApproveMaxIdr: 500_000,
+          expenseAssistantApproveMaxIdr: 50_000,
+        } as unknown as PayoutConfigService,
+        ownership,
+        photos,
+      );
+    });
+
+    it('approves up to the ceiling and not a rupiah above it', async () => {
+      const fits = await capped.submit(COURIER, input(50_000));
+      await expect(capped.approve(fits.id, ASV, 'ok', asv)).resolves.toMatchObject({ status: 'APPROVED', reviewedBy: ASV });
+      const over = await capped.submit(COURIER, input(50_001));
+      await expect(capped.approve(over.id, ASV, 'ok', asv)).rejects.toThrow('super admin');
+      expect((await claims.findById(over.id))?.status).toBe('PENDING');
+      await expect(capped.approve(over.id, 'sa', 'ok', as('SUPER_ADMIN', 'sa'))).resolves.toMatchObject({ status: 'APPROVED' });
+    });
+
+    // The record names a person, and their role can change under it.
+    it.each([['MANAGER'], ['FINANCE']])('holds the recorded assistant to that ceiling as %s too', async (role) => {
+      const over = await capped.submit(COURIER, input(50_001));
+      await expect(capped.approve(over.id, ASV, 'ok', as(role, ASV))).rejects.toThrow('super admin');
+      const fits = await capped.submit(COURIER, input(50_000));
+      await expect(capped.approve(fits.id, ASV, 'ok', as(role, ASV))).resolves.toMatchObject({ status: 'APPROVED' });
+      expect(ownership.assistantOf).toHaveBeenCalledWith('depot-1');
+    });
+
+    it('says in the notice whether the amount is above what the assistant may approve', async () => {
+      const told = { submitted: jest.fn(async () => undefined), decided: jest.fn(async () => undefined) };
+      const withAlert = new ExpenseClaimService(
+        claims,
+        ledger,
+        { expenseAutoApproveMaxIdr: () => 0, expenseAssistantApproveMaxIdr: 50_000, receiptStorageBaseUrl: RECEIPT_BASE } as unknown as PayoutConfigService,
+        ownership,
+        photos,
+        told,
+      );
+      await withAlert.submit(COURIER, input(50_000));
+      expect(told.submitted).toHaveBeenLastCalledWith(expect.objectContaining({ aboveAssistant: false }));
+      await withAlert.submit(COURIER, input(50_001));
+      expect(told.submitted).toHaveBeenLastCalledWith(expect.objectContaining({ aboveAssistant: true }));
+    });
+
+    it('tells the courier what was decided, and nobody twice when the claim was already decided', async () => {
+      const told = { submitted: jest.fn(async () => undefined), decided: jest.fn(async () => undefined) };
+      const withAlert = new ExpenseClaimService(
+        claims,
+        ledger,
+        { expenseAutoApproveMaxIdr: () => 0, expenseAssistantApproveMaxIdr: 50_000, receiptStorageBaseUrl: RECEIPT_BASE } as unknown as PayoutConfigService,
+        ownership,
+        photos,
+        told,
+      );
+      const yes = await withAlert.submit(COURIER, input(20_000));
+      await withAlert.approve(yes.id, ASV, undefined, asv);
+      expect(told.decided).toHaveBeenLastCalledWith(
+        expect.objectContaining({ claimId: yes.id, courierId: COURIER, amount: 20_000, approved: true }),
+      );
+      const no = await withAlert.submit(COURIER, input(30_000));
+      await withAlert.reject(no.id, ASV, 'struk buram', asv);
+      expect(told.decided).toHaveBeenLastCalledWith(
+        expect.objectContaining({ claimId: no.id, approved: false, reason: 'struk buram' }),
+      );
+      await expect(withAlert.reject(no.id, ASV, 'lagi', asv)).rejects.toThrow();
+      expect(told.decided).toHaveBeenCalledTimes(2);
+    });
+
+    it('may reject at any amount', async () => {
+      const claim = await capped.submit(COURIER, input(200_000));
+      await expect(capped.reject(claim.id, ASV, 'bon tidak jelas', asv)).resolves.toMatchObject({ status: 'REJECTED' });
+    });
+
+    it.each([['MANAGER'], ['FINANCE'], ['ASSISTANT_SUPERVISOR'], ['C_custom_approver']])(
+      'refuses %s who is not that assistant, at any amount, to approve or to reject',
+      async (role) => {
+        for (const amount of [10_000, 200_000]) {
+          const claim = await capped.submit(COURIER, input(amount));
+          await expect(capped.approve(claim.id, REVIEWER, 'ok', as(role))).rejects.toThrow(
+            'Klaim ini diputuskan oleh asisten supervisor depotnya.',
+          );
+          await expect(capped.reject(claim.id, REVIEWER, 'no', as(role))).rejects.toBeInstanceOf(ForbiddenException);
+          expect((await claims.findById(claim.id))?.status).toBe('PENDING');
+        }
+      },
+    );
+
+    it('gives no say at a franchise depot, whoever is recorded as its assistant', async () => {
+      ownership.franchiseOwnersOf.mockResolvedValue(['owner-1']);
+      const claim = await capped.submit(COURIER, input(10_000));
+      await expect(capped.approve(claim.id, ASV, 'ok', asv)).rejects.toThrow('pemilik waralabanya');
+    });
+
+    it('decides nothing while depot-service cannot name the assistant', async () => {
+      ownership.assistantOf.mockRejectedValue(new ServiceUnavailableException('x'));
+      const claim = await capped.submit(COURIER, input(10_000));
+      for (const who of [asv, as('MANAGER')]) {
+        await expect(capped.approve(claim.id, who.sub, 'ok', who)).rejects.toBeInstanceOf(ServiceUnavailableException);
+      }
+      expect((await claims.findById(claim.id))?.status).toBe('PENDING');
     });
   });
 

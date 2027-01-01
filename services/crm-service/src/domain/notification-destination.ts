@@ -156,6 +156,15 @@ export function destinationFor(
     case NotificationEvent.LOAN_REQUEST_APPROVED:
     case NotificationEvent.LOAN_REQUEST_REJECTED:
       return '/hr/me/kasbon';
+    // One screen for both ends: what waits for the decider, and what the asker asked for. Web only.
+    case NotificationEvent.STAFF_BORROW_REQUESTED:
+    case NotificationEvent.STAFF_BORROW_APPROVED:
+    case NotificationEvent.STAFF_BORROW_REJECTED:
+      return '/hr/depot-requests';
+    // The courier's own claims, with the reviewer's reason.
+    case NotificationEvent.EXPENSE_CLAIM_APPROVED:
+    case NotificationEvent.EXPENSE_CLAIM_REJECTED:
+      return '/driver/expenses';
     // The courier's own delivery; `/driver/deliveries/detail` is in the ops binary (asserted
     // by build-mobile.mjs). Falls back to the list when an emitter sent no delivery id.
     case NotificationEvent.COURIER_DELIVERY_ASSIGNED:

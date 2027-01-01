@@ -106,7 +106,13 @@ const ADDED: Record<string, string[]> = {
   // HD-14: quality hold, lab tests and permits; the orders a hold holds back.
   KEPALA_DEPOT: ['operations /dashboard', 'visits /dashboard/visits', 'quality /dashboard/quality', 'held /dashboard/held', 'prospects /dashboard/prospects'],
   // HD-15B PR-5: supervisor visits, a door for every holder of visitRead.
-  ASSISTANT_SUPERVISOR: ['visits /dashboard/visits', 'notifications /dashboard/notifications'],
+  // Owner decision 2027-01-01: they decide the leave and the expense claims of their company depots.
+  ASSISTANT_SUPERVISOR: [
+    'visits /dashboard/visits',
+    'notifications /dashboard/notifications',
+    'hrLeave /hr/leave',
+    'expenseClaims /dashboard/expense-claims',
+  ],
   SUPERVISOR: ['visits /dashboard/visits'],
 };
 // Owner decision 2026-12-30: the nightly closing screen, a row for every holder of dailyClose.

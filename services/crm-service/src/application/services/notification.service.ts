@@ -18,6 +18,7 @@ import {
   OWNER_CAP_FOR_EVENT,
   OVERSEER_EVENTS,
   PERSONAL_OPS_EVENTS,
+  ASSISTANT_DECIDES_EVENTS,
   PREFERRED_ROLES_FOR_EVENT,
   PROMOTIONAL_EVENTS,
   PromotionalEvent,
@@ -109,7 +110,8 @@ export class NotificationService {
    *
    * `notFor`: accounts never woken by this one (the person the request is about, or whoever already
    * signed the stage before). `prefer`: when any of these roles holds an account that may decide it,
-   * only those are told.
+   * only those are told. `aboveAssistant`: more than an assistant supervisor may approve, so it is a
+   * super admin's to decide.
    */
   private async approversFor(
     event: NotificationEvent,
@@ -117,6 +119,7 @@ export class NotificationService {
     depotId: string | null,
     prefer: readonly string[] = [],
     notFor: ReadonlySet<string> = new Set(),
+    aboveAssistant = false,
   ): Promise<string[]> {
     if (!this.approvers) return [];
     // A capability only network roles hold (a price change) has nobody to find on a roster.
@@ -142,6 +145,16 @@ export class NotificationService {
       const role = roles.get(id);
       return role !== undefined && mayDecide(event, role, depotId ? [depotId] : undefined);
     });
+    if (ASSISTANT_DECIDES_EVENTS.includes(event)) {
+      const are = (role: string) => holders.filter((id) => roles.get(id) === role);
+      // An owner among them makes it a franchise depot, where an assistant supervisor decides nothing.
+      if (are('FRANCHISE_OWNER').length > 0) {
+        return holders.filter((id) => roles.get(id) !== 'ASSISTANT_SUPERVISOR');
+      }
+      const assistants = are('ASSISTANT_SUPERVISOR');
+      const superAdmins = aboveAssistant ? await this.approvers.staffIdsByRoles(['SUPER_ADMIN']) : [];
+      return [...new Set([...(assistants.length > 0 ? assistants : holders), ...superAdmins])];
+    }
     const preferred = holders.filter((id) => prefer.includes(roles.get(id) ?? ''));
     return preferred.length > 0 ? preferred : holders;
   }
@@ -284,7 +297,7 @@ export class NotificationService {
     // Flow 6b: a decision goes to the accounts that may make it; any other depot alert to the
     // depot's staff (and its overseers for the alerts that say something is wrong).
     const recipients = cap
-      ? this.approversFor(event, cap, depotId, PREFERRED_ROLES_FOR_EVENT[event], notFor)
+      ? this.approversFor(event, cap, depotId, PREFERRED_ROLES_FOR_EVENT[event], notFor, vars.aboveAssistant === 'true')
       : depotId && this.depotStaff
         ? this.recipientsForDepot(event, depotId)
         : null;

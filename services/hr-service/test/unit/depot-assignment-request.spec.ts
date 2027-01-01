@@ -11,6 +11,8 @@ const P = '22222222-2222-2222-2222-222222222222'; // the manager depot
 const day = (k: string) => new Date(`${k}T00:00:00.000Z`);
 const emp = {
   id: 'emp-1',
+  fullName: 'Sari',
+  phone: '628111',
   role: 'STAFF_DEPOT',
   authSubjectId: 'a',
   status: 'ACTIVE',
@@ -24,13 +26,19 @@ const manager = { sub: MANAGER_SUB, role: 'MANAGER', depotIds: [P] } as never;
 const hr = { sub: '44444444-4444-4444-4444-444444444444', role: 'HR' } as never;
 const req = { employeeCode: 'EMP-001', depotId: P, startDate: '2026-10-20', endDate: '2026-10-25' };
 
+/** Nobody's franchise and no assistant recorded, unless a test says so. */
+const supervision = {
+  franchiseOwnersOf: jest.fn(async (): Promise<string[] | null> => null),
+  assistantOfDepot: jest.fn(async (): Promise<string | null> => null),
+};
+
 function build(row?: Record<string, unknown> | null) {
   const created: Record<string, unknown>[] = [];
   const repo = {
     createChecked: jest.fn(async (data: Record<string, unknown>, check: (o: unknown[]) => void) => {
       check([]);
       created.push(data);
-      return { id: 'as-1', ...data };
+      return { id: 'as-1', ...data, startDate: day(data.startDate as string), endDate: day(data.endDate as string) };
     }),
     findById: jest.fn(async () => row ?? null),
     decideRequested: jest.fn(async (id: string, to: string, check: ((o: unknown[]) => void) | null) => {
@@ -42,14 +50,21 @@ function build(row?: Record<string, unknown> | null) {
   const employees = {
     getById: jest.fn(async () => emp),
     findByCodeInternal: jest.fn(async (code: string) => (code === 'EMP-001' ? emp : null)),
+    findByAuthSubjectId: jest.fn(async (sub: string) => (sub === MANAGER_SUB ? { phone: '628222' } : null)),
   };
+  const notify = jest.fn(async (..._: unknown[]) => undefined);
   const svc = new DepotAssignmentService(
     repo as never,
     employees as never,
     { depotAssignmentEnabled: true, timeZone: 'Asia/Jakarta' } as never,
     {} as never,
+    supervision as never,
+    undefined,
+    undefined,
+    undefined,
+    { notify },
   );
-  return { svc, repo, employees, created };
+  return { svc, repo, employees, created, notify };
 }
 const requested = {
   id: 'as-1',
@@ -59,6 +74,7 @@ const requested = {
   startDate: day('2026-10-20'),
   endDate: day('2026-10-25'),
   status: 'REQUESTED',
+  createdBy: MANAGER_SUB,
 };
 const msg = (e: { getResponse(): unknown }) => {
   const m = (e.getResponse() as { message: string | string[] }).message;
@@ -97,6 +113,93 @@ describe('manager requests to borrow', () => {
     await expect(svc.approveRequest(hr, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
     expect(repo.decideRequested).toHaveBeenCalledWith('as-1', 'PLANNED', expect.any(Function), {
       failReason: null,
+    });
+  });
+
+  /*
+   * Owner decision 2027-01-01: the answer is the assistant supervisor's of the depot the person
+   * belongs to (the lender, G), not HR's or a manager's. A super admin stays as the fallback.
+   */
+  describe('from a company depot with an assistant supervisor', () => {
+    const asv = { sub: 'asv-g', role: 'ASSISTANT_SUPERVISOR', depotIds: [G] } as never;
+    const superAdmin = { sub: 'sa', role: 'SUPER_ADMIN' } as never;
+    beforeEach(() => supervision.assistantOfDepot.mockResolvedValue('asv-g'));
+    afterEach(() => {
+      supervision.assistantOfDepot.mockReset().mockResolvedValue(null);
+      supervision.franchiseOwnersOf.mockReset().mockResolvedValue(null);
+    });
+
+    it('refuses HR, a manager and another assistant, to approve or to reject', async () => {
+      for (const who of [hr, manager, { sub: 'asv-p', role: 'ASSISTANT_SUPERVISOR' } as never]) {
+        const { svc, repo } = build(requested);
+        await expect(svc.approveRequest(who, 'as-1')).rejects.toThrow('asisten supervisor depot asal');
+        await expect(svc.rejectRequest(who, 'as-1', 'tidak bisa')).rejects.toBeInstanceOf(ForbiddenException);
+        expect(repo.decideRequested).not.toHaveBeenCalled();
+      }
+    });
+
+    it('lets that assistant and a super admin answer, asking about the lender, not the borrower', async () => {
+      for (const who of [asv, superAdmin]) {
+        await expect(build(requested).svc.approveRequest(who, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
+        await expect(build(requested).svc.rejectRequest(who, 'as-1', 'kurang orang')).resolves.toMatchObject({
+          status: 'CANCELLED',
+        });
+      }
+      expect(supervision.assistantOfDepot).toHaveBeenCalledWith(G);
+      expect(supervision.assistantOfDepot).not.toHaveBeenCalledWith(P);
+    });
+
+    it('leaves a request for the assistant themselves to the others', async () => {
+      supervision.assistantOfDepot.mockResolvedValue('a'); // the employee's own account
+      await expect(build(requested).svc.approveRequest({ sub: 'a', role: 'ASSISTANT_SUPERVISOR' } as never, 'as-1')).rejects.toThrow('diri sendiri');
+      await expect(build(requested).svc.approveRequest(hr, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
+    });
+
+    it('leaves somebody who belongs to a franchise depot to HR', async () => {
+      supervision.franchiseOwnersOf.mockResolvedValue(['owner-1']);
+      await expect(build(requested).svc.approveRequest(hr, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
+    });
+  });
+
+  describe('who is told', () => {
+    const words = { name: 'Sari', from: '20 Oktober 2026', to: '25 Oktober 2026' };
+
+    it('a request goes to whoever answers for the depot the person belongs to, never to that person', async () => {
+      const { svc, notify } = build();
+      await svc.request(manager, req);
+      expect(notify.mock.calls).toEqual([
+        ['STAFF_BORROW_REQUESTED', '628111', { ...words, notFor: 'a' }, null, G],
+      ]);
+    });
+
+    it('the answer goes to whoever asked, with the reason of a refusal', async () => {
+      const yes = build(requested);
+      await yes.svc.approveRequest(hr, 'as-1');
+      expect(yes.notify.mock.calls).toEqual([
+        ['STAFF_BORROW_APPROVED', '628222', { ...words, reason: '-' }, MANAGER_SUB],
+      ]);
+      const no = build(requested);
+      await no.svc.rejectRequest(hr, 'as-1', 'kurang orang');
+      expect(no.notify.mock.calls).toEqual([
+        ['STAFF_BORROW_REJECTED', '628222', { ...words, reason: 'kurang orang' }, MANAGER_SUB],
+      ]);
+    });
+
+    it('a decision stands when the requester cannot be looked up, or has no HR record', async () => {
+      const down = build(requested);
+      down.employees.findByAuthSubjectId.mockRejectedValueOnce(new Error('db down'));
+      await expect(down.svc.approveRequest(hr, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
+      const owner = build({ ...requested, createdBy: '55555555-5555-5555-5555-555555555555' });
+      await expect(owner.svc.approveRequest(hr, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
+      expect(down.notify).not.toHaveBeenCalled();
+      expect(owner.notify).not.toHaveBeenCalled();
+    });
+
+    it('a decision that lost the race tells nobody', async () => {
+      const lost = build(requested);
+      lost.repo.decideRequested.mockResolvedValueOnce(null as never);
+      await expect(lost.svc.approveRequest(hr, 'as-1')).rejects.toBeInstanceOf(ConflictException);
+      expect(lost.notify).not.toHaveBeenCalled();
     });
   });
 

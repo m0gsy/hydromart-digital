@@ -576,8 +576,8 @@ export class LoanRequestService {
    * a kasbon is never refused because crm-service blinked — the opposite rule to the money
    * path above, which is exactly why the two are written apart rather than shared.
    *
-   * One row with the depot and no recipient: crm-service finds everybody who may decide a
-   * kasbon there (the depot's assistant supervisor and the managers above, its owners, HR). This used
+   * One row with the depot and no recipient: crm-service finds who decides a kasbon
+   * there (the depot's assistant supervisor; at a depot without one, everybody who may). This used
    * to look up the one assistant supervisor and file a row for them, so a depot with no assistant
    * had nobody told, and a manager or owner who may decide it never was. The applicant is not woken.
    */

@@ -39,6 +39,8 @@ export const envValidationSchema = Joi.object({
   MIN_WITHDRAWAL_IDR: Joi.number().integer().min(0).default(50000),
   // PYO-5: the most a MANAGER may approve on one expense claim; above it, FINANCE/SUPER_ADMIN.
   EXPENSE_MANAGER_APPROVE_MAX_IDR: Joi.number().integer().min(0).default(500000),
+  // Owner decision 2027-01-01: the most an assistant supervisor may approve on one claim; above it, SUPER_ADMIN.
+  EXPENSE_ASSISTANT_APPROVE_MAX_IDR: Joi.number().integer().min(0).default(50000),
   // Q-6: also from x-shared. The depot-scope resolver fails CLOSED on it, so an
   // unset value does not degrade tenant isolation — it refuses every scoped request.
   /*

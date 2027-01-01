@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { AuthenticatedUser, assertDepotAccess } from '@hydromart/platform';
 
@@ -19,6 +20,7 @@ import {
 } from '../../src/application/ports/attendance.repository';
 import { NotificationPort } from '../../src/application/ports/notification.port';
 import { PayrollRepository } from '../../src/application/ports/payroll.repository';
+import { SupervisionPort } from '../../src/application/ports/supervision.port';
 import { LeaveService, SubmitLeaveInput } from '../../src/application/services/leave.service';
 import { EmployeeService } from '../../src/application/services/employee.service';
 import { HrConfigService } from '../../src/config/hr-config.service';
@@ -215,6 +217,9 @@ function make(
     joinDate?: Date;
     /** HR-8: the status of the employee's slip per period ("2026-07"); absent = no slip yet. */
     slips?: Record<string, 'DRAFT' | 'APPROVED' | 'PAID'>;
+    /** The assistant supervisor recorded for the depot, and its franchise owners; absent = neither. */
+    assistant?: string;
+    owners?: string[];
   } = {},
 ) {
   const repo = new FakeLeaveRepo();
@@ -277,6 +282,12 @@ function make(
       sent.push({ event, phone, vars, subjectId, depotId });
     },
   };
+  const supervision = {
+    franchiseOwnersOf: async (depotId: string) => (depotId === DEPOT_A ? (opts.owners ?? null) : null),
+    // Another depot has another assistant, so a rule that asks about the wrong depot is caught.
+    assistantOfDepot: async (depotId: string) =>
+      depotId === DEPOT_A ? (opts.assistant ?? null) : 'asv-of-another-depot',
+  } as unknown as SupervisionPort;
   return {
     repo,
     attendanceWrites,
@@ -287,7 +298,7 @@ function make(
     slips,
     sent,
     employees,
-    svc: new LeaveService(repo, attendance, employees, config, holidays, notifications, payrolls),
+    svc: new LeaveService(repo, attendance, employees, config, supervision, holidays, notifications, payrolls),
   };
 }
 
@@ -907,6 +918,7 @@ describe('LeaveService without optional collaborators', () => {
       attendance,
       employees,
       config,
+      { franchiseOwnersOf: async () => null, assistantOfDepot: async () => null } as never,
       { listDates: async () => [] } as never,
       notifications,
     );
@@ -930,7 +942,7 @@ describe('LeaveService without optional collaborators', () => {
       weeklyOffDays: () => '',
       annualLeaveQuotaDays: () => 12,
     } as unknown as HrConfigService;
-    const svc = new LeaveService(repo, attendance, employees, config);
+    const svc = new LeaveService(repo, attendance, employees, config, { franchiseOwnersOf: async () => null, assistantOfDepot: async () => null } as never);
 
     const req = await svc.submit(staff, APPLY);
     await svc.decideManager(manager(DEPOT_A), req.id, true);
@@ -1039,6 +1051,87 @@ describe('LeaveService · CA-1-40 nobody signs both stages, nobody signs their o
       });
       await expect(ctx.svc.decideManager(owner(DEPOT_A), req.id, true)).resolves.toMatchObject({ status: 'PENDING_HR' });
       await expect(ctx.svc.decideHr(owner(DEPOT_A), req.id, true)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  // Owner decision 2027-01-01: at a company depot the assistant supervisor alone decides.
+  describe('an assistant supervisor at their company depot', () => {
+    const as = (role: string, sub: string, ...depotIds: string[]): AuthenticatedUser =>
+      ({ sub, role, phone: null, depotId: null, depotIds: depotIds.length ? depotIds : undefined }) as never;
+    const asv = as('ASSISTANT_SUPERVISOR', 'asv-1', DEPOT_A);
+    const superAdmin = as('SUPER_ADMIN', 'sa-1');
+
+    it('approves in one go, and only the employee is told', async () => {
+      const ctx = make({ assistant: 'asv-1' });
+      const req = await ctx.svc.submit(staff, APPLY);
+      const done = await ctx.svc.decideManager(asv, req.id, true, 'silakan');
+      expect(done).toMatchObject({ status: 'APPROVED', managerDecidedBy: 'asv-1', hrDecidedBy: 'asv-1' });
+      expect(ctx.batches).toHaveLength(1);
+      expect(ctx.sent.map((s) => s.event)).toEqual(['LEAVE_SUBMITTED', 'LEAVE_APPROVED']);
+    });
+
+    it('rejects in one go, with the reason', async () => {
+      const ctx = make({ assistant: 'asv-1' });
+      const req = await ctx.svc.submit(staff, APPLY);
+      await expect(ctx.svc.decideManager(asv, req.id, false, 'depot ramai')).resolves.toMatchObject({ status: 'REJECTED' });
+    });
+
+    it('refuses a manager, HR and another assistant, at either stage, and nothing moves', async () => {
+      const ctx = make({ assistant: 'asv-1' });
+      const req = await ctx.svc.submit(staff, APPLY);
+      for (const who of [manager(DEPOT_A), hr, as('ASSISTANT_SUPERVISOR', 'asv-2', DEPOT_A)]) {
+        await expect(ctx.svc.decideManager(who, req.id, true)).rejects.toThrow('asisten supervisor depotnya');
+        await expect(ctx.svc.decideManager(who, req.id, false, 'tidak')).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(ctx.svc.decideHr(who, req.id, true)).rejects.toBeInstanceOf(ForbiddenException);
+      }
+      expect(ctx.repo.rows[0]!.status).toBe('PENDING_MANAGER');
+    });
+
+    it('keeps a super admin as the fallback, whose one answer is enough too', async () => {
+      const ctx = make({ assistant: 'asv-1' });
+      const req = await ctx.svc.submit(staff, APPLY);
+      await expect(ctx.svc.decideManager(superAdmin, req.id, true)).resolves.toMatchObject({ status: 'APPROVED' });
+    });
+
+    it('can finish a request the quota refused halfway', async () => {
+      const ctx = make({ assistant: 'asv-1', quota: 1 });
+      const req = await ctx.svc.submit(staff, { ...APPLY, type: 'SICK' });
+      Object.assign(ctx.repo.rows[0]!, { type: 'ANNUAL' });
+      await expect(ctx.svc.decideManager(asv, req.id, true)).rejects.toThrow();
+      expect(ctx.repo.rows[0]!.status).toBe('PENDING_HR');
+      await expect(ctx.svc.decideHr(asv, req.id, false, 'kuota habis')).resolves.toMatchObject({ status: 'REJECTED' });
+    });
+
+    it('never decides their own leave: that takes a manager and HR, as before', async () => {
+      const ctx = make({ assistant: 'auth-emp' });
+      const req = await ctx.svc.submit(staff, APPLY);
+      await expect(
+        ctx.svc.decideManager(as('ASSISTANT_SUPERVISOR', 'auth-emp', DEPOT_A), req.id, true),
+      ).rejects.toThrow(/sendiri/i);
+      await expect(ctx.svc.decideManager(manager(DEPOT_A), req.id, true)).resolves.toMatchObject({ status: 'PENDING_HR' });
+      await expect(ctx.svc.decideHr(hr, req.id, true)).resolves.toMatchObject({ status: 'APPROVED' });
+    });
+
+    it('has no say at a franchise depot, which stays its owner’s and the two signatures’', async () => {
+      const ctx = make({ assistant: 'asv-1', owners: ['fo-1'] });
+      const req = await ctx.svc.submit(staff, APPLY);
+      await expect(ctx.svc.decideManager(asv, req.id, true)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(ctx.repo.rows[0]!.status).toBe('PENDING_MANAGER');
+      await expect(ctx.svc.decideManager(manager(DEPOT_A), req.id, true)).resolves.toMatchObject({ status: 'PENDING_HR' });
+    });
+
+    it('decides nothing while depot-service cannot say who the assistant is', async () => {
+      const ctx = make({ assistant: 'asv-1' });
+      const req = await ctx.svc.submit(staff, APPLY);
+      Object.assign((ctx.svc as unknown as { supervision: object }).supervision, {
+        assistantOfDepot: async () => {
+          throw new ServiceUnavailableException('x');
+        },
+      });
+      for (const who of [asv, manager(DEPOT_A), superAdmin]) {
+        await expect(ctx.svc.decideManager(who, req.id, true)).rejects.toBeInstanceOf(ServiceUnavailableException);
+      }
+      expect(ctx.repo.rows[0]!.status).toBe('PENDING_MANAGER');
     });
   });
 

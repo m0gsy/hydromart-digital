@@ -126,6 +126,7 @@ describe('planning towards a closed or unknown depot', () => {
       employees as never,
       { depotAssignmentEnabled: true, timeZone: 'Asia/Jakarta' } as never,
       {} as never,
+      {} as never,
       directory as never,
     );
     return { svc, repo };

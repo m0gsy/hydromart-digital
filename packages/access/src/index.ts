@@ -46,9 +46,10 @@ export type RoleKey = Role | `C_${string}`;
 // `depotDisputes`, `depotTargets`, `depotFinance`). Widening or narrowing them is a runtime
 // matrix edit, not a redeploy — these are only the seeded defaults.
 //
-// ONE EXCEPTION, added knowingly: `kasbonApprove`. An ASSISTANT_SUPERVISOR decides the
-// kasbon raised at their own depots, which is both a money decision and an approval. The
-// reason is written where the capability is.
+// THE EXCEPTION, added knowingly: an ASSISTANT_SUPERVISOR decides what the people of their own
+// company depots ask for: kasbon (`kasbonApprove`), and since 2027-01-01 (owner decision) leave
+// (`leaveApprove`) and courier expense claims (`expenseApprove`). The services hold each decision
+// to the depot's RECORDED assistant, so the capability alone opens no other depot.
 export const CAPABILITIES = {
   // dashboard-service — executive dashboard.
   dashboard: [
@@ -393,8 +394,10 @@ export const CAPABILITIES = {
    * to deposit on behalf of a courier who has gone home is now a row, not a release.
    */
   courierDeposit: ['STAFF_DEPOT'],
-  // payout-service — decide a courier expense claim above the auto-approve threshold.
-  expenseApprove: ['MANAGER', 'FINANCE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  // payout-service — decide a courier expense claim above the auto-approve threshold. Which holder
+  // decides depends on the depot (ExpenseClaimService.assertDecidesHere): a franchise depot's owner,
+  // a company depot's assistant supervisor, and head office only where a depot has neither.
+  expenseApprove: ['ASSISTANT_SUPERVISOR', 'MANAGER', 'FINANCE', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // crm-service — depot -> courier in-app announcements (not customer campaigns).
   depotBroadcast: ['KEPALA_DEPOT', 'MANAGER', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   // Reading that list is a wider circle than posting to it. The route is the courier's
@@ -530,8 +533,9 @@ export const CAPABILITIES = {
   payrollRead: ['HR', 'FINANCE', 'SUPER_ADMIN', 'HEAD_OFFICE', 'DIREKTUR', 'MANAGER', 'FRANCHISE_OWNER'],
   // hr-service — stage 1 of a leave application. The depot manager decides for their own
   // depot (DepotScopeGuard enforces that); HR holds it too so a depot without a manager is
-  // not stuck, and stage 2 stays hrAdmin either way.
-  leaveApprove: ['MANAGER', 'HR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
+  // not stuck, and stage 2 stays hrAdmin either way. At a company depot with an assistant
+  // supervisor recorded, that assistant's one answer is the whole decision (owner, 2027-01-01).
+  leaveApprove: ['ASSISTANT_SUPERVISOR', 'MANAGER', 'HR', 'FRANCHISE_OWNER', 'SUPER_ADMIN'],
   /*
    * hr-service — decide a kasbon somebody raised for themselves (K1/K2).
    *

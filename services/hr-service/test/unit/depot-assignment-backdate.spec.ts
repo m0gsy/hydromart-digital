@@ -37,6 +37,7 @@ function build(opts: {
     employees as never,
     { depotAssignmentEnabled: true, timeZone: 'Asia/Jakarta' } as never,
     {} as never,
+    {} as never,
     undefined,
     withReaders ? (payrolls as never) : undefined,
     withReaders ? (attendance as never) : undefined,

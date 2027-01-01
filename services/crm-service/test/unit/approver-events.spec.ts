@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { loadDepotOverrides } from '@hydromart/access';
+import { loadDepotOverrides, loadOverrides } from '@hydromart/access';
 
 import { NotificationService } from '../../src/application/services/notification.service';
 import { PushService } from '../../src/application/services/push.service';
@@ -24,6 +24,7 @@ const ROLES: Record<string, string> = {
   'op-1': 'STAFF_DEPOT',
   'cr-1': 'STAFF_DEPOT',
   'mg-1': 'MANAGER',
+  'as-1': 'ASSISTANT_SUPERVISOR',
   'fi-1': 'FINANCE',
   'ho-1': 'HEAD_OFFICE',
   'sa-1': 'SUPER_ADMIN',
@@ -137,6 +138,54 @@ describe('a decision event goes to the accounts that may decide it', () => {
     await drain();
     expect(pushed.map((p) => p.id).sort()).toEqual(['fi-1', 'mg-1']);
     expect(pushed[0]!.payload.url).toBe('/dashboard/expense-claims?id=cl-1&depot=dep-1');
+  });
+
+  // Owner decision 2027-01-01: at a company depot these are the assistant supervisor's alone to decide.
+  it.each([
+    [NotificationEvent.EXPENSE_CLAIM_SUBMITTED, { claimId: 'cl-1', amount: 'Rp 40.000', category: 'FUEL' }],
+    [NotificationEvent.LEAVE_SUBMITTED, { name: 'Budi', type: 'cuti tahunan', from: '4 Januari 2027', to: '5 Januari 2027', leaveId: 'l-1' }],
+  ])('sends %s to the assistant supervisor of a depot that has one, and nobody else', async (event, vars) => {
+    const { service, pushed } = build(undefined, async () => ['as-1', 'mg-1']);
+    await service.notify(event, '+62800', vars as unknown as Record<string, string>, null, 'dep-1');
+    await drain();
+    expect(pushed.map((p) => p.id)).toEqual(['as-1']);
+  });
+
+  it('sends a kasbon and a borrow request at a company depot to its assistant supervisor alone', async () => {
+    // As on production: the matrix gives the assistant supervisor and the managers employeeAssign too.
+    loadOverrides({ employeeAssign: ['ASSISTANT_SUPERVISOR', 'MANAGER', 'HR', 'SUPER_ADMIN'] });
+    try {
+      for (const event of [NotificationEvent.LOAN_REQUEST_SUBMITTED, NotificationEvent.STAFF_BORROW_REQUESTED]) {
+        const { service, pushed } = build(undefined, async () => ['as-1', 'mg-1']);
+        await service.notify(event, '+62800', { name: 'Sari' }, null, 'dep-1');
+        await drain();
+        expect(pushed.map((p) => p.id)).toEqual(['as-1']);
+      }
+      // No assistant above the depot: everybody who may answer hears of it.
+      const { service, pushed } = build(undefined, async () => ['mg-1']);
+      await service.notify(NotificationEvent.STAFF_BORROW_REQUESTED, '+62800', { name: 'Sari' }, null, 'dep-1');
+      await drain();
+      expect(pushed.map((p) => p.id)).toContain('mg-1');
+      expect(pushed.map((p) => p.id)).not.toContain('as-1');
+    } finally {
+      loadOverrides({});
+    }
+  });
+
+  it('also tells the super admins about a claim above what the assistant supervisor may approve', async () => {
+    const { service, pushed } = build(undefined, async () => ['as-1', 'mg-1']);
+    const vars = { claimId: 'cl-1', amount: 'Rp 80.000', category: 'FUEL', aboveAssistant: 'true' };
+    await service.notify(NotificationEvent.EXPENSE_CLAIM_SUBMITTED, '+62800', vars, null, 'dep-1');
+    await drain();
+    expect(pushed.map((p) => p.id).sort()).toEqual(['as-1', 'sa-1']);
+  });
+
+  it('leaves a franchise depot as it was: its owner is told, and an assistant recorded there is not', async () => {
+    const { service, pushed } = build(undefined, async () => ['as-1', 'mg-1', 'ow-1']);
+    const vars = { claimId: 'cl-1', amount: 'Rp 80.000', category: 'FUEL', aboveAssistant: 'true' };
+    await service.notify(NotificationEvent.EXPENSE_CLAIM_SUBMITTED, '+62800', vars, null, 'dep-1');
+    await drain();
+    expect(pushed.map((p) => p.id).sort()).toEqual(['fi-1', 'mg-1', 'ow-1']);
   });
 
   it('sends a refund waiting in the HQ queue to finance', async () => {

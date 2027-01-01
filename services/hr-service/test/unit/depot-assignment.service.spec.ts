@@ -108,7 +108,7 @@ function make(opts: { enabled?: boolean; emp?: Employee | null; today?: string }
     repo,
     employees,
     applier,
-    svc: new DepotAssignmentService(repo, employees, config, applier as never),
+    svc: new DepotAssignmentService(repo, employees, config, applier as never, {} as never),
   };
 }
 
