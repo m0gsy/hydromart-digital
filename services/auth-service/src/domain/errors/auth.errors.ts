@@ -389,14 +389,17 @@ export class ConsentNotWithdrawableError extends DomainError {
 
 /**
  * F-021 (UU PDP Pasal 25): a signup without the age statement. In Indonesian and complete, because a
- * page loaded before the question existed shows this text as it is.
+ * page loaded before the question existed shows this text as it is. So does an app from before it, which
+ * has nothing to tick and cannot be reloaded.
  */
 export class AgeStatementRequiredError extends DomainError {
   readonly code = 'AUTH_AGE_STATEMENT_REQUIRED';
   readonly status = HTTP.UNPROCESSABLE;
-  constructor() {
+  constructor(fromApp: boolean) {
     super(
-      'Centang dulu pernyataan usia atau izin orang tua. Muat ulang halaman ini kalau pernyataannya belum terlihat.',
+      fromApp
+        ? 'Versi aplikasi ini sudah lama. Perbarui Hydromart di Play Store, lalu daftar lagi.'
+        : 'Centang dulu pernyataan usia atau izin orang tua. Muat ulang halaman ini kalau pernyataannya belum terlihat.',
     );
   }
 }

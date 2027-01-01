@@ -47,12 +47,12 @@ export class RegisterDto {
   marketingConsent?: boolean;
 
   /*
-   * F-021. Optional HERE only: an app installed before the question existed does not send it. The
-   * controller refuses everybody else without it.
+   * F-021. Optional HERE only: an app installed before the question existed does not send it, and the
+   * controller answers it with "update the app" where a validation error would say nothing useful.
    */
   @ApiPropertyOptional({
     description:
-      'True: "I am 18 or older, or a parent or guardian allows it" (UU PDP Pasal 25). Required, except from an installed app that predates the question.',
+      'True: "I am 18 or older, or a parent or guardian allows it" (UU PDP Pasal 25). Required.',
   })
   @IsOptional()
   @IsBoolean()
