@@ -1,4 +1,4 @@
-import { INestApplication, VersioningType } from '@nestjs/common';
+import { INestApplication, ServiceUnavailableException, VersioningType } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -12,6 +12,7 @@ import {
   PENDING_APPROVALS_READER,
   PendingSummary,
 } from '../../src/application/ports/pending-approvals.reader';
+import { SUPERVISION_PORT } from '../../src/application/ports/supervision.port';
 import { EmployeeService } from '../../src/application/services/employee.service';
 import { LoanRequestService } from '../../src/application/services/loan-request.service';
 import { PendingApprovalsPrismaReader } from '../../src/infrastructure/prisma/pending-approvals.prisma.reader';
@@ -42,6 +43,11 @@ describe('Pending approvals, internal (HTTP)', () => {
     oldestAt: OLDEST,
   }));
   let employee: { id: string } | null = { id: 'emp-me' };
+  const leaveDepots = jest.fn<Promise<string[]>, [readonly string[] | undefined]>(async () => []);
+  const supervision = {
+    franchiseOwnersOf: jest.fn(async (_depotId: string): Promise<string[] | null> => null),
+    assistantOfDepot: jest.fn(async (_depotId: string): Promise<string | null> => null),
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -54,7 +60,8 @@ describe('Pending approvals, internal (HTTP)', () => {
       ],
       controllers: [PendingApprovalsController],
       providers: [
-        { provide: PENDING_APPROVALS_READER, useValue: { leave, heldPunches } },
+        { provide: PENDING_APPROVALS_READER, useValue: { leave, heldPunches, leaveDepots } },
+        { provide: SUPERVISION_PORT, useValue: supervision },
         { provide: EmployeeService, useValue: { findByAuthSubjectId: async () => employee } },
         { provide: LoanRequestService, useValue: { decidableSummary } },
       ],
@@ -83,10 +90,31 @@ describe('Pending approvals, internal (HTTP)', () => {
     expect(leave).toHaveBeenLastCalledWith({
       status: 'PENDING_MANAGER',
       depotIds: [D1],
+      notDepotIds: [],
       notEmployeeId: 'emp-me',
       notManagerDecidedBy: null,
       items: undefined,
     });
+  });
+
+  // Owner decision 2027-01-01: a company depot's leave is its assistant supervisor's alone.
+  it('leaves out the depots whose assistant supervisor decides, except for that assistant', async () => {
+    const D3 = '55555555-5555-4555-8555-555555555555';
+    leaveDepots.mockResolvedValue([D1, D2, D3]);
+    // D1 has the person asking as its assistant, D2 somebody else, D3 is a franchise.
+    supervision.assistantOfDepot.mockImplementation(async (d) => (d === D1 ? ACTOR : 'asv-other'));
+    supervision.franchiseOwnersOf.mockImplementation(async (d) => (d === D3 ? ['owner-1'] : null));
+    try {
+      await get(`leave?actorId=${ACTOR}&role=HR`).expect(200);
+      expect(leave).toHaveBeenLastCalledWith(expect.objectContaining({ notDepotIds: [D2] }));
+      expect(leaveDepots).toHaveBeenLastCalledWith(undefined);
+      supervision.assistantOfDepot.mockRejectedValue(new ServiceUnavailableException('x'));
+      await get(`leave?actorId=${ACTOR}&role=HR`).expect(503);
+    } finally {
+      leaveDepots.mockResolvedValue([]);
+      supervision.assistantOfDepot.mockReset().mockResolvedValue(null);
+      supervision.franchiseOwnersOf.mockReset().mockResolvedValue(null);
+    }
   });
 
   it('counts only stage 2 for head office (hrAdmin without leaveApprove), never one they signed at stage 1', async () => {
@@ -98,6 +126,7 @@ describe('Pending approvals, internal (HTTP)', () => {
     expect(leave).toHaveBeenLastCalledWith({
       status: 'PENDING_HR',
       depotIds: undefined,
+      notDepotIds: [],
       notEmployeeId: null,
       notManagerDecidedBy: ACTOR,
       items: undefined,
@@ -246,6 +275,38 @@ describe('PendingApprovalsPrismaReader', () => {
       _count: { _all: true },
       _min: { createdAt: true },
     });
+  });
+});
+
+describe('PendingApprovalsPrismaReader depots somebody else decides', () => {
+  const aggregate = jest.fn(async () => ({ _count: { _all: 1 }, _min: { createdAt: OLDEST } }));
+  const findMany = jest.fn(async () => [{ depotId: D1 }, { depotId: null }, { depotId: D2 }]);
+  const reader = new PendingApprovalsPrismaReader({ leaveRequest: { aggregate, findMany } } as unknown as PrismaService);
+
+  it('leaves those depots out, and keeps an application of no depot', async () => {
+    await reader.leave({ status: 'PENDING_HR', depotIds: undefined, notDepotIds: [D2], notEmployeeId: null, notManagerDecidedBy: ACTOR });
+    expect(aggregate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          status: 'PENDING_HR',
+          AND: [{ OR: [{ depotId: null }, { depotId: { notIn: [D2] } }] }],
+          OR: [{ managerDecidedBy: null }, { managerDecidedBy: { not: ACTOR } }],
+        },
+      }),
+    );
+  });
+
+  it('names each depot with leave waiting once, and no null', async () => {
+    await expect(reader.leaveDepots([D1, D2])).resolves.toEqual([D1, D2]);
+    expect(findMany).toHaveBeenLastCalledWith({
+      where: { status: { in: ['PENDING_MANAGER', 'PENDING_HR'] }, depotId: { in: [D1, D2] } },
+      distinct: ['depotId'],
+      select: { depotId: true },
+    });
+    await reader.leaveDepots(undefined);
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { status: { in: ['PENDING_MANAGER', 'PENDING_HR'] } } }),
+    );
   });
 });
 

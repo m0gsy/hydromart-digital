@@ -49,6 +49,8 @@ import { HOLIDAY_REPOSITORY, HolidayRepository } from '../ports/holiday.reposito
 import { LEAVE_REPOSITORY, LeaveRepository } from '../ports/leave.repository';
 import { NOTIFICATION_PORT, NotificationPort } from '../ports/notification.port';
 import { PAYROLL_REPOSITORY, PayrollRepository } from '../ports/payroll.repository';
+import { SUPERVISION_PORT, SupervisionPort } from '../ports/supervision.port';
+import { assertAssistantDecides, decidingAssistant } from './assistant-decides';
 import { EmployeeService } from './employee.service';
 import { assertOwnersPerson, isOwnersPerson } from './assert-row-depot';
 
@@ -81,6 +83,9 @@ export class LeaveService {
     @Inject(ATTENDANCE_REPOSITORY) private readonly attendance: AttendanceRepository,
     private readonly employees: EmployeeService,
     private readonly config: HrConfigService,
+    // Required, and before the optional ports on purpose: a build that forgot to provide it must fail
+    // to start, not quietly let the wrong person decide.
+    @Inject(SUPERVISION_PORT) private readonly supervision: SupervisionPort,
     @Optional() @Inject(HOLIDAY_REPOSITORY) private readonly holidays?: HolidayRepository,
     @Optional() @Inject(NOTIFICATION_PORT) private readonly notifications?: NotificationPort,
     // Last again (HR-8): absent (specs), no slip is asked about when leave is approved or revoked.
@@ -310,11 +315,13 @@ export class LeaveService {
   ): Promise<LeaveRequest> {
     const request = await this.get(id);
     assertDepotAccess(user, request.depotId);
-    await this.assertMayDecide(user, request);
+    const alone = await this.decidesAlone(user, request);
+    await this.assertMayDecide(user, request, alone);
     // A franchise owner is both signatures over their own people, so their one approval is the whole
     // decision. Should the second refuse (quota, a closed month), the request waits signed once.
     // Not so for somebody lent in or a manager: there they sign the first stage, as they always have.
-    let both = false;
+    // A company depot's assistant supervisor is both signatures too (owner, 2027-01-01).
+    let both = approve && alone;
     if (approve && ownerCan(user, 'ownerStaff', request.depotId)) {
       const person = await this.employees.findByIdInternal(request.employeeId);
       both = !!person && isOwnersPerson(user, person);
@@ -336,7 +343,7 @@ export class LeaveService {
     const request = await this.get(id);
     assertDepotAccess(user, request.depotId);
     await this.assertOwnPerson(user, request);
-    await this.assertMayDecide(user, request);
+    await this.assertMayDecide(user, request, await this.decidesAlone(user, request));
     return this.applyDecision(request, approve ? 'HR_APPROVE' : 'HR_REJECT', {
       actor: user.sub,
       note,
@@ -359,13 +366,18 @@ export class LeaveService {
    * 2. Stage 2 is not signed by whoever signed stage 1. Two signatures from one account are
    *    one signature written twice, which is exactly what "dua tahap sekaligus" describes.
    *    A franchise owner is excused at their own depot (owner, 2026-12-29): nobody there stands
-   *    above them to sign the second.
+   *    above them to sign the second. So is whoever decides alone (`decidesAlone`).
    *
    * `findByAuthSubjectId` rather than `getSelf`: an approver with no employee record of
    * their own is normal (head office, the superuser) and must not 404 here.
    */
-  private async assertMayDecide(user: AuthenticatedUser, request: LeaveRequest): Promise<void> {
+  private async assertMayDecide(
+    user: AuthenticatedUser,
+    request: LeaveRequest,
+    alone: boolean,
+  ): Promise<void> {
     if (
+      !alone &&
       request.managerDecidedBy &&
       request.managerDecidedBy === user.sub &&
       !ownerCan(user, 'ownerStaff', request.depotId)
@@ -378,6 +390,22 @@ export class LeaveService {
     if (self && self.id === request.employeeId) {
       throw new ForbiddenException('Tidak bisa memutuskan pengajuan cuti Anda sendiri');
     }
+  }
+
+  /**
+   * Owner decision 2027-01-01: at a company depot leave is decided by the depot's assistant
+   * supervisor alone. One answer is the whole decision, and a manager or HR is refused; a super admin
+   * stays as the fallback. False: the two signatures, as before.
+   *
+   * The assistant's own leave takes the two signatures too, because nobody decides their own.
+   */
+  private async decidesAlone(user: AuthenticatedUser, request: LeaveRequest): Promise<boolean> {
+    const assistant = await decidingAssistant(this.supervision, request.depotId);
+    if (!assistant) return false;
+    const applicant = await this.employees.findByIdInternal(request.employeeId);
+    if (applicant?.authSubjectId === assistant) return false;
+    assertAssistantDecides(user, assistant, 'Cuti ini diputuskan oleh asisten supervisor depotnya.');
+    return true;
   }
 
   // ── internals ───────────────────────────────────────────────────────

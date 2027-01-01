@@ -169,6 +169,7 @@ describe('leave rules follow the home depot', () => {
       {} as never,
       { getSelf: async () => employee() } as never,
       config as never,
+      {} as never,
       { listDates } as never,
       { notify: async () => undefined } as never,
     );

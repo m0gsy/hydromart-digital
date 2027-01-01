@@ -128,6 +128,15 @@ export class PayoutConfigService {
     );
   }
 
+  /** The largest claim an assistant supervisor may approve at their company depots (network-wide setting). */
+  get expenseAssistantApproveMaxIdr(): number {
+    return this.tunable(
+      'expenseAssistantApproveMaxIdr',
+      this.num('EXPENSE_ASSISTANT_APPROVE_MAX_IDR'),
+      null,
+    );
+  }
+
   expenseAutoApproveMaxIdr(depotId: string | null = null): number {
     const envValue = this.num('EXPENSE_AUTO_APPROVE_MAX_IDR');
     const network = this.tunable('expenseAutoApproveMaxIdr', envValue, null);

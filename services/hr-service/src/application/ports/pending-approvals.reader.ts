@@ -16,6 +16,8 @@ export interface LeavePendingFilter {
   status: 'PENDING_MANAGER' | 'PENDING_HR';
   /** Undefined: every depot. A list holds the count to those depots. */
   depotIds: readonly string[] | undefined;
+  /** Depots somebody else alone decides; an application of no depot still counts. */
+  notDepotIds?: readonly string[];
   /** The asker's own employee record, if they have one: nobody decides their own leave. */
   notEmployeeId: string | null;
   /** Stage 2: not the applications the asker signed at stage 1 (CA-1-40). */
@@ -34,6 +36,8 @@ export interface HeldPunchFilter {
 /** HD-11: leave applications as the AI web's Command Center counts them for one person. */
 export interface PendingApprovalsReader {
   leave(filter: LeavePendingFilter): Promise<PendingSummary>;
+  /** The depots with leave waiting at either stage, among these (undefined: every depot). */
+  leaveDepots(depotIds: readonly string[] | undefined): Promise<string[]>;
   /**
    * Punches held PENDING for HR to decide (a late offline sync, or a face the engine could not judge).
    * Only the morning summary asks: the AI web's queue contract names eight queues and this is not one.

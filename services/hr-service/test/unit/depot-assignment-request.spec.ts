@@ -24,6 +24,12 @@ const manager = { sub: MANAGER_SUB, role: 'MANAGER', depotIds: [P] } as never;
 const hr = { sub: '44444444-4444-4444-4444-444444444444', role: 'HR' } as never;
 const req = { employeeCode: 'EMP-001', depotId: P, startDate: '2026-10-20', endDate: '2026-10-25' };
 
+/** Nobody's franchise and no assistant recorded, unless a test says so. */
+const supervision = {
+  franchiseOwnersOf: jest.fn(async (): Promise<string[] | null> => null),
+  assistantOfDepot: jest.fn(async (): Promise<string | null> => null),
+};
+
 function build(row?: Record<string, unknown> | null) {
   const created: Record<string, unknown>[] = [];
   const repo = {
@@ -48,6 +54,7 @@ function build(row?: Record<string, unknown> | null) {
     employees as never,
     { depotAssignmentEnabled: true, timeZone: 'Asia/Jakarta' } as never,
     {} as never,
+    supervision as never,
   );
   return { svc, repo, employees, created };
 }
@@ -97,6 +104,45 @@ describe('manager requests to borrow', () => {
     await expect(svc.approveRequest(hr, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
     expect(repo.decideRequested).toHaveBeenCalledWith('as-1', 'PLANNED', expect.any(Function), {
       failReason: null,
+    });
+  });
+
+  /*
+   * Owner decision 2027-01-01: the answer is the assistant supervisor's of the depot the person
+   * belongs to (the lender, G), not HR's or a manager's. A super admin stays as the fallback.
+   */
+  describe('from a company depot with an assistant supervisor', () => {
+    const asv = { sub: 'asv-g', role: 'ASSISTANT_SUPERVISOR', depotIds: [G] } as never;
+    const superAdmin = { sub: 'sa', role: 'SUPER_ADMIN' } as never;
+    beforeEach(() => supervision.assistantOfDepot.mockResolvedValue('asv-g'));
+    afterEach(() => {
+      supervision.assistantOfDepot.mockReset().mockResolvedValue(null);
+      supervision.franchiseOwnersOf.mockReset().mockResolvedValue(null);
+    });
+
+    it('refuses HR, a manager and another assistant, to approve or to reject', async () => {
+      for (const who of [hr, manager, { sub: 'asv-p', role: 'ASSISTANT_SUPERVISOR' } as never]) {
+        const { svc, repo } = build(requested);
+        await expect(svc.approveRequest(who, 'as-1')).rejects.toThrow('asisten supervisor depot asal');
+        await expect(svc.rejectRequest(who, 'as-1', 'tidak bisa')).rejects.toBeInstanceOf(ForbiddenException);
+        expect(repo.decideRequested).not.toHaveBeenCalled();
+      }
+    });
+
+    it('lets that assistant and a super admin answer, asking about the lender, not the borrower', async () => {
+      for (const who of [asv, superAdmin]) {
+        await expect(build(requested).svc.approveRequest(who, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
+        await expect(build(requested).svc.rejectRequest(who, 'as-1', 'kurang orang')).resolves.toMatchObject({
+          status: 'CANCELLED',
+        });
+      }
+      expect(supervision.assistantOfDepot).toHaveBeenCalledWith(G);
+      expect(supervision.assistantOfDepot).not.toHaveBeenCalledWith(P);
+    });
+
+    it('leaves somebody who belongs to a franchise depot to HR', async () => {
+      supervision.franchiseOwnersOf.mockResolvedValue(['owner-1']);
+      await expect(build(requested).svc.approveRequest(hr, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
     });
   });
 

@@ -153,6 +153,18 @@ describe('each adapter reads its own answer', () => {
     expect(asked).toContain('/leave/api/v1/leave?status=PENDING_HR&pageSize=1');
   });
 
+  it('an assistant supervisor is waited for at both stages of leave (owner decision 2027-01-01)', async () => {
+    serveQueues();
+    get.mockClear();
+    const { DECISION_QUEUES } = await import('@/lib/decision-queues');
+    const leave = DECISION_QUEUES.find((q) => q.key === 'leave')!;
+    expect(leave.decides('ASSISTANT_SUPERVISOR')).toBe(true);
+    await leave.count!('ASSISTANT_SUPERVISOR', null);
+    const asked = get.mock.calls.map(([u]) => String(u));
+    expect(asked).toContain('/leave/api/v1/leave?status=PENDING_MANAGER&pageSize=1');
+    expect(asked).toContain('/leave/api/v1/leave?status=PENDING_HR&pageSize=1');
+  });
+
   it('a list with no total offers no count', async () => {
     const { DECISION_QUEUES } = await import('@/lib/decision-queues');
     for (const key of ['payouts', 'dataRequests'])

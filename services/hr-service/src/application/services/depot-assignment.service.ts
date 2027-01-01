@@ -16,7 +16,7 @@ import {
 import { Employee, EmployeeDepotAssignment } from '../../../prisma/generated/client';
 import { HrConfigService } from '../../config/hr-config.service';
 import { BackdateFacts, OpenAssignment, planProblems } from '../../domain/depot-assignment';
-import { addDays, isLocalDay } from '../../domain/depot-on';
+import { addDays, homeDepotOf, isLocalDay } from '../../domain/depot-on';
 import {
   DEPOT_ASSIGNMENT_REPOSITORY,
   DepotAssignmentRepository,
@@ -24,6 +24,8 @@ import {
 import { ATTENDANCE_REPOSITORY, AttendanceRepository } from '../ports/attendance.repository';
 import { DEPOT_DIRECTORY_PORT, DepotDirectoryPort } from '../ports/depot-directory.port';
 import { PAYROLL_REPOSITORY, PayrollRepository } from '../ports/payroll.repository';
+import { SUPERVISION_PORT, SupervisionPort } from '../ports/supervision.port';
+import { assertAssistantDecides, decidingAssistant } from './assistant-decides';
 import { DepotAssignmentApplier } from './depot-assignment-applier.service';
 import { EmployeeService } from './employee.service';
 
@@ -60,6 +62,8 @@ export class DepotAssignmentService {
     private readonly employees: EmployeeService,
     private readonly config: HrConfigService,
     private readonly applier: DepotAssignmentApplier,
+    // Required: see LeaveService.
+    @Inject(SUPERVISION_PORT) private readonly supervision: SupervisionPort,
     // Optional so a stack without depot-service wired (specs, a bare dev box) still plans.
     @Optional() @Inject(DEPOT_DIRECTORY_PORT) private readonly directory?: DepotDirectoryPort,
     // Needed only to start a plan in the past; absent, the past stays closed.
@@ -115,7 +119,20 @@ export class DepotAssignmentService {
     return this.create(user, employee, { ...input, employeeId: employee.id }, 'REQUESTED');
   }
 
-  /** HR turns a request into a plan - re-checked now, because the world moved since it was asked. */
+  /**
+   * Owner decision 2027-01-01: a request to borrow somebody from a company depot is answered by the
+   * assistant supervisor of the depot the person BELONGS to, who is the one left short. Only the
+   * answer to a request: planning a move directly stays with every `employeeAssign` holder.
+   */
+  private async assertAnswersFor(user: AuthenticatedUser, employee: Employee): Promise<void> {
+    assertAssistantDecides(
+      user,
+      await decidingAssistant(this.supervision, homeDepotOf(employee)),
+      'Permintaan ini diputuskan oleh asisten supervisor depot asal karyawan.',
+    );
+  }
+
+  /** The request becomes a plan - re-checked now, because the world moved since it was asked. */
   async approveRequest(user: AuthenticatedUser, id: string): Promise<EmployeeDepotAssignment> {
     this.assertEnabled();
     const found = await this.repo.findById(id);
@@ -123,6 +140,7 @@ export class DepotAssignmentService {
       throw new NotFoundException('Permintaan tidak ditemukan atau sudah diputuskan');
     }
     const employee = await this.employees.getById(user, found.employeeId);
+    await this.assertAnswersFor(user, employee);
     const input: PlanAssignmentInput = {
       employeeId: found.employeeId,
       kind: found.kind,
@@ -148,7 +166,7 @@ export class DepotAssignmentService {
     if (!found || found.status !== 'REQUESTED') {
       throw new NotFoundException('Permintaan tidak ditemukan atau sudah diputuskan');
     }
-    await this.employees.getById(user, found.employeeId);
+    await this.assertAnswersFor(user, await this.employees.getById(user, found.employeeId));
     const decided = await this.decide(id, 'CANCELLED', null, why);
     if (!decided) throw new ConflictException('Permintaan sudah diputuskan; muat ulang.');
     return decided;

@@ -150,8 +150,8 @@ export class ExpenseClaimNotFoundError extends DomainError {
 export class ExpenseApprovalAboveLimitError extends DomainError {
   readonly code = 'EXPENSE_APPROVAL_ABOVE_LIMIT';
   readonly status = HTTP_STATUS.FORBIDDEN;
-  constructor(limit: number) {
-    super(`Klaim di atas Rp${limit.toLocaleString('id-ID')} harus disetujui FINANCE.`);
+  constructor(limit: number, decider: 'FINANCE' | 'super admin' = 'FINANCE') {
+    super(`Klaim di atas Rp${limit.toLocaleString('id-ID')} harus disetujui ${decider}.`);
   }
 }
 

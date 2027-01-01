@@ -32,9 +32,25 @@ export class PendingApprovalsPrismaReader implements PendingApprovalsReader {
     return { count: agg._count._all, oldestAt: agg._min.updatedAt };
   }
 
+  async leaveDepots(depotIds: readonly string[] | undefined): Promise<string[]> {
+    const rows = await this.prisma.leaveRequest.findMany({
+      where: {
+        status: { in: ['PENDING_MANAGER', 'PENDING_HR'] },
+        ...(depotIds ? { depotId: depotWhere(depotIds) } : {}),
+      },
+      distinct: ['depotId'],
+      select: { depotId: true },
+    });
+    return rows.flatMap((r) => (r.depotId ? [r.depotId] : []));
+  }
+
   async leave(filter: LeavePendingFilter): Promise<PendingSummary> {
     const where = {
       status: filter.status,
+      // Spelled with the null: NOT IN alone drops the applications of no depot.
+      ...(filter.notDepotIds?.length
+        ? { AND: [{ OR: [{ depotId: null }, { depotId: { notIn: [...filter.notDepotIds] } }] }] }
+        : {}),
       ...(filter.depotIds ? { depotId: depotWhere(filter.depotIds) } : {}),
       ...(filter.notEmployeeId ? { employeeId: { not: filter.notEmployeeId } } : {}),
       // `not` alone would drop rows with no stage-1 decider (SQL NULL <> x is NULL).

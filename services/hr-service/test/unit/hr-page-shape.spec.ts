@@ -45,18 +45,18 @@ const isPage = (out: unknown, page: number, pageSize: number): void => {
 
 describe('CA-1-26 every HR list endpoint answers the shape its screen reads', () => {
   it('leave.listSelf carries the page it was asked for', async () => {
-    const svc = new LeaveService(twoFieldRepo as never, {} as never, employees, {} as never);
+    const svc = new LeaveService(twoFieldRepo as never, {} as never, employees, {} as never, {} as never);
     isPage(await svc.listSelf(user, 3, 25), 3, 25);
   });
 
   it('leave.listSelf carries its own defaults when the caller names none', async () => {
     // The defaults live in the signature, so they are a fact only the service holds.
-    const svc = new LeaveService(twoFieldRepo as never, {} as never, employees, {} as never);
+    const svc = new LeaveService(twoFieldRepo as never, {} as never, employees, {} as never, {} as never);
     isPage(await svc.listSelf(user), 1, 20);
   });
 
   it('leave.listForApproval carries the page it resolved', async () => {
-    const svc = new LeaveService(twoFieldRepo as never, {} as never, employees, {} as never);
+    const svc = new LeaveService(twoFieldRepo as never, {} as never, employees, {} as never, {} as never);
     isPage(await svc.listForApproval(user, { page: 2, pageSize: 50 }), 2, 50);
     isPage(await svc.listForApproval(user), 1, 20);
   });

@@ -186,7 +186,7 @@ const config = {
 } as unknown as PayoutConfigService;
 
 /** Every depot here is a company depot: nobody's franchise. */
-const companyDepot = { franchiseOwnersOf: async () => null };
+const companyDepot = { franchiseOwnersOf: async () => null, assistantOf: async () => null };
 
 describe('ExpenseClaimService edges', () => {
   let ledger: Ledger;

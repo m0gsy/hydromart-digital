@@ -358,6 +358,9 @@ describe('whose pay, days and papers the owner may write', () => {
     }) as never;
   const config = new Proxy({}, { get: (_t, name) => (name === 'timeZone' ? 'Asia/Jakarta' : false) }) as never;
 
+  /** These depots are the owner's franchise: no assistant supervisor decides there. */
+  const ownDepot = { franchiseOwnersOf: async () => ['fo-1'], assistantOfDepot: async () => 'asv-1' } as never;
+
   type Write = (row: object, employees: EmployeeService) => Promise<unknown>;
   const writes: [string, Write][] = [
     ['a bonus', (_r, e) => new AdjustmentService(past, past, e, past).addBonus(owner, { employeeId: 'e1', type: 'MANUAL' as never, amount: 1000, periodMonth: '2026-12' })],
@@ -371,8 +374,8 @@ describe('whose pay, days and papers the owner may write', () => {
     ['a payslip draft', (_r, e) => new PayrollService(past, past, past, past, e, config).generate(owner, 'e1', '2026-01')],
     ['a face', (_r, e) => new FaceService(past, past, e, config).enroll(owner, 'e1', [], null, true)],
     ['a withdrawn face', async (_r, e) => { await new FaceService(past, past, e, config).employeeFor(owner, 'e1'); throw REACHED; }],
-    ['leave on their behalf', (_r, e) => new LeaveService(past, past, e, config).submitFor(owner, 'e1', { type: 'ANNUAL' as never, startDate: '2027-01-04', endDate: '2027-01-04' } as never)],
-    ['the final word on leave', (_r, e) => new LeaveService(holding('findById'), past, e, config).decideHr(owner, 'r1', true)],
+    ['leave on their behalf', (_r, e) => new LeaveService(past, past, e, config, ownDepot).submitFor(owner, 'e1', { type: 'ANNUAL' as never, startDate: '2027-01-04', endDate: '2027-01-04' } as never)],
+    ['the final word on leave', (_r, e) => new LeaveService(holding('findById'), past, e, config, ownDepot).decideHr(owner, 'r1', true)],
     ['a decided late punch', (r) => new AttendanceService(holding('findById'), past, past, { findById: async () => r } as never, config).decide(owner, 'r1', 'APPROVE')],
     ['a corrected day', (r) => new AttendanceService(holding('findById'), past, past, { findById: async () => r } as never, config).adjust(owner, 'r1', { reason: 'lupa' } as never)],
     ['a day typed in', (r) => new AttendanceService(past, past, past, { findById: async () => r } as never, config).createManual(owner, { employeeId: 'e1', workDate: '2026-12-28', status: 'PRESENT' as never, reason: 'lupa' })],
@@ -398,7 +401,7 @@ describe('whose pay, days and papers the owner may write', () => {
     const decide = async (over: object) => {
       const moves: string[] = [];
       const [, employees] = of(over);
-      const service = new LeaveService(holding('findById'), past, employees, config);
+      const service = new LeaveService(holding('findById'), past, employees, config, ownDepot);
       jest.spyOn(service as never as { applyDecision: () => Promise<unknown> }, 'applyDecision').mockImplementation((async (row: object, move: string) => {
         moves.push(move);
         return row;

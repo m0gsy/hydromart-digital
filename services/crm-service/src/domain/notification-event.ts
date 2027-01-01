@@ -727,6 +727,11 @@ export function mayDecide(
  * is HR's step: `hrAdmin` is also held by supervisors and managers, who already signed stage one.
  */
 export const PREFERRED_ROLES_FOR_EVENT: Partial<Record<NotificationEvent, readonly string[]>> = {
+  // Owner decision 2027-01-01: a company depot's leave and expense claims are its assistant
+  // supervisor's to decide, so nobody else is woken. A depot with no assistant (a franchise) has none
+  // among its overseers and falls back to everybody who may decide.
+  [NotificationEvent.LEAVE_SUBMITTED]: ['ASSISTANT_SUPERVISOR'],
+  [NotificationEvent.EXPENSE_CLAIM_SUBMITTED]: ['ASSISTANT_SUPERVISOR'],
   [NotificationEvent.LEAVE_WAITING_HR]: ['HR'],
 };
 

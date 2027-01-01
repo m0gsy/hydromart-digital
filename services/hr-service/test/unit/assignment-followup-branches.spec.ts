@@ -62,7 +62,7 @@ describe('approving a request with no end date still reads the row', () => {
       }),
     };
     jest.useFakeTimers({ now: new Date('2026-10-10T03:00:00.000Z') });
-    const svc = new DepotAssignmentService(repo as never, employees as never, config, {} as never);
+    const svc = new DepotAssignmentService(repo as never, employees as never, config, {} as never, { franchiseOwnersOf: async () => null, assistantOfDepot: async () => null } as never);
     await expect(svc.approveRequest(hr, 'as-1')).resolves.toMatchObject({ status: 'PLANNED' });
     jest.useRealTimers();
   });

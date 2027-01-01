@@ -75,6 +75,33 @@ describe('DepotOwnershipHttpAdapter', () => {
     await expect(new DepotOwnershipHttpAdapter(config()).franchiseOwnersOf(DEPOT)).resolves.toBeNull();
   });
 
+  // Owner decision 2027-01-01: a company depot's claims are its assistant supervisor's to decide.
+  describe('the assistant supervisor', () => {
+    const ask = (over = {}) => new DepotOwnershipHttpAdapter(config(over)).assistantOf(DEPOT);
+
+    it('is the account recorded for the depot, or null when there is none', async () => {
+      fetchMock.mockResolvedValueOnce(res({ body: { assistantSupervisorId: 'asv-1' } }));
+      await expect(ask()).resolves.toBe('asv-1');
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe(`http://depot:3007/api/v1/depots/internal/${DEPOT}/assistant`);
+      expect(init).toMatchObject({ method: 'GET', headers: { 'x-internal-key': 'internal-key-01' } });
+      fetchMock.mockResolvedValueOnce(res({ body: { assistantSupervisorId: null } }));
+      await expect(ask()).resolves.toBeNull();
+    });
+
+    it('is a 503 on every doubt, never "nobody"', async () => {
+      await expect(ask({ depotServiceUrl: '' })).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(ask({ internalServiceKey: '' })).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(fetchMock).not.toHaveBeenCalled();
+      for (const bad of [res({ status: 404, body: {} }), res({ throwJson: true }), res({ body: null }), res({ body: {} })]) {
+        fetchMock.mockResolvedValueOnce(bad);
+        await expect(ask()).rejects.toBeInstanceOf(ServiceUnavailableException);
+      }
+      fetchMock.mockRejectedValueOnce(new Error('aborted'));
+      await expect(ask()).rejects.toBeInstanceOf(ServiceUnavailableException);
+    });
+  });
+
   describe('fails closed with a 503', () => {
     it.each([
       ['the depot URL is blank', { depotServiceUrl: '' }],

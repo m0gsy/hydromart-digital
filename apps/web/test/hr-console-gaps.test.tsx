@@ -227,6 +227,19 @@ describe('stage-one leave approval is offered to the roles that hold it (CA-1-28
     expect(await screen.findByRole('button', { name: /setujui/i })).toBeTruthy();
   });
 
+  // Owner decision 2027-01-01: their one answer is the whole decision at a company depot, so the
+  // queue opens on what is waiting for them, not on HR's stage.
+  it('opens on both stages for an assistant supervisor, with Approve on a new request', async () => {
+    role.current = 'ASSISTANT_SUPERVISOR';
+    get.mockClear();
+    get.mockImplementation(async (url: string) => page(String(url).includes('PENDING_MANAGER') ? [leave] : []));
+    render(<LeaveQueuePage />, { wrapper: Wrap });
+    expect(await screen.findByRole('button', { name: /setujui/i })).toBeTruthy();
+    const asked = get.mock.calls.map(([u]) => String(u));
+    expect(asked.some((u) => u.includes('status=PENDING_MANAGER'))).toBe(true);
+    expect(asked.some((u) => u.includes('status=PENDING_HR'))).toBe(true);
+  });
+
   it('offers nothing to a role without leaveApprove', async () => {
     // FINANCE can read the HR queues; deciding somebody's leave is not theirs.
     role.current = 'FINANCE';

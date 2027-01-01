@@ -199,6 +199,16 @@ describe('CAPABILITIES', () => {
   });
 
   // HD-15B: head office writes visit templates; supervisors conduct visits, a manager does not.
+  // Owner decision 2027-01-01: an assistant supervisor decides what the people of their company depots
+  // ask for. Which depot is the services' to check; the supervisor and the head of depot hold none of it.
+  it('lets an assistant supervisor decide kasbon, leave and expense claims, and no supervisor or head of depot', () => {
+    for (const cap of ['kasbonApprove', 'leaveApprove', 'expenseApprove'] as const) {
+      expect({ cap, held: can(cap, 'ASSISTANT_SUPERVISOR') }).toEqual({ cap, held: true });
+      expect({ cap, held: can(cap, 'SUPERVISOR') }).toEqual({ cap, held: false });
+      expect({ cap, held: can(cap, 'KEPALA_DEPOT') }).toEqual({ cap, held: false });
+    }
+  });
+
   it('lets head office write visit templates and supervisors conduct visits', () => {
     expect(CAPABILITIES.visitTemplateManage).toEqual(['HEAD_OFFICE', 'DIREKTUR', 'SUPER_ADMIN']);
     expect(CAPABILITIES.visitConduct).toEqual(['ASSISTANT_SUPERVISOR', 'SUPERVISOR', 'SUPER_ADMIN']);
