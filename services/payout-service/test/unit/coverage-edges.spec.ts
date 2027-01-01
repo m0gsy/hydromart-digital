@@ -217,7 +217,7 @@ describe('ExpenseClaimService edges', () => {
   // approved itself does not; a failing alert never fails the claim.
   it('tells the reviewers about a claim that waits, and only that one', async () => {
     const told: unknown[] = [];
-    const alert = { submitted: jest.fn(async (a: unknown) => void told.push(a)) };
+    const alert = { submitted: jest.fn(async (a: unknown) => void told.push(a)), decided: jest.fn() };
     const svc = new ExpenseClaimService(claims, ledger, config, companyDepot, { signedUrl: async () => null, exists: async () => true }, alert);
     const pending = await svc.submit('cou-1', {
       category: 'FUEL',
@@ -232,16 +232,19 @@ describe('ExpenseClaimService edges', () => {
       description: 'Bensin',
       receiptUrl: `${RECEIPT_BASE}/pod/00000000-0000-4000-8000-000000000002.jpg`,
     });
-    expect(told).toEqual([{ claimId: pending.id, depotId: 'dep-1', amount: 90_000, category: 'FUEL' }]);
+    expect(told).toEqual([expect.objectContaining({ claimId: pending.id, depotId: 'dep-1', amount: 90_000, category: 'FUEL' })]);
 
     const failing = new ExpenseClaimService(claims, ledger, config, companyDepot, undefined, {
       submitted: jest.fn(async () => {
         throw new Error('crm down');
       }),
+      decided: jest.fn(async () => {
+        throw new Error('crm down');
+      }),
     });
-    await expect(
-      failing.submit('cou-1', { category: 'FUEL', amount: 90_000, description: 'x', depotId: 'dep-1', receiptUrl: 'https://x/r.jpg' }),
-    ).resolves.toMatchObject({ status: 'PENDING' });
+    const waiting = await failing.submit('cou-1', { category: 'FUEL', amount: 90_000, description: 'x', depotId: 'dep-1', receiptUrl: 'https://x/r.jpg' });
+    expect(waiting.status).toBe('PENDING');
+    await expect(failing.approve(waiting.id, 'rev-1')).resolves.toMatchObject({ status: 'APPROVED' });
   });
 
   it('records no review note when the reviewer left one out', async () => {

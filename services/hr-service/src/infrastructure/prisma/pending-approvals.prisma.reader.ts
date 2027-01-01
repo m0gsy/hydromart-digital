@@ -49,7 +49,17 @@ export class PendingApprovalsPrismaReader implements PendingApprovalsReader {
       status: filter.status,
       // Spelled with the null: NOT IN alone drops the applications of no depot.
       ...(filter.notDepotIds?.length
-        ? { AND: [{ OR: [{ depotId: null }, { depotId: { notIn: [...filter.notDepotIds] } }] }] }
+        ? {
+            AND: [
+              {
+                OR: [
+                  { depotId: null },
+                  { depotId: { notIn: [...filter.notDepotIds] } },
+                  { employee: { authSubjectId: { in: [...(filter.unlessApplicants ?? [])] } } },
+                ],
+              },
+            ],
+          }
         : {}),
       ...(filter.depotIds ? { depotId: depotWhere(filter.depotIds) } : {}),
       ...(filter.notEmployeeId ? { employeeId: { not: filter.notEmployeeId } } : {}),

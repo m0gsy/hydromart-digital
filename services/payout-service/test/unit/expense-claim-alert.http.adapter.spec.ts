@@ -11,7 +11,7 @@ describe('ExpenseClaimAlertHttpAdapter', () => {
   });
   const config = (phone = '628111') =>
     ({ crmServiceUrl: 'http://crm', internalServiceKey: 'k', opsAlertPhone: phone }) as unknown as PayoutConfigService;
-  const alert = { claimId: 'cl-1', depotId: 'dep-1', amount: 90000, category: 'FUEL' };
+  const alert = { claimId: 'cl-1', depotId: 'dep-1', amount: 90000, category: 'FUEL', aboveAssistant: false };
 
   it('posts EXPENSE_CLAIM_SUBMITTED with the depot and the amount as copy', async () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true });
@@ -30,6 +30,21 @@ describe('ExpenseClaimAlertHttpAdapter', () => {
     const second = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(second).not.toHaveProperty('depotId');
     expect(second.vars.category).toBe('new_kind');
+    // crm also wakes the super admins when the assistant supervisor may not approve this much.
+    await new ExpenseClaimAlertHttpAdapter(config()).submitted({ ...alert, aboveAssistant: true });
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body).vars.aboveAssistant).toBe('true');
+  });
+
+  it('posts the decision to the courier who filed the claim, with the reason of a rejection', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+    global.fetch = fetchMock as never;
+    const decision = { claimId: 'cl-1', courierId: 'cr-1', amount: 90000, category: 'FUEL', approved: true, reason: null };
+    await new ExpenseClaimAlertHttpAdapter(config()).decided(decision);
+    await new ExpenseClaimAlertHttpAdapter(config()).decided({ ...decision, approved: false, reason: 'struk buram' });
+    const [yes, no] = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(yes).toMatchObject({ event: 'EXPENSE_CLAIM_APPROVED', customerId: 'cr-1', vars: { amount: 'Rp 90.000', category: 'BBM' } });
+    expect(yes).not.toHaveProperty('depotId');
+    expect(no).toMatchObject({ event: 'EXPENSE_CLAIM_REJECTED', customerId: 'cr-1', vars: { reason: 'struk buram' } });
   });
 
   it('skips when alerting is off, and never throws on a refusal or an outage', async () => {

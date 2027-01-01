@@ -79,6 +79,13 @@ describe('a notification tap never ends on a screen its reader is refused', () =
     });
   }
 
+  it('opens the notification itself when this app build does not carry the screen', () => {
+    for (const role of ['ASSISTANT_SUPERVISOR', 'MANAGER', 'STAFF_DEPOT']) {
+      expect(pushTarget('/', role, 'n-1')).toBe(`${notificationHome(role)}?n=n-1`);
+    }
+    expect(pushTarget('/', 'MANAGER')).toBe('/'); // an ordinary link home stays one
+  });
+
   it('leaves a tap with no reader (signed out) on the screen it named', () => {
     expect(pushTarget('/hq/refunds', null, 'n-1')).toBe('/hq/refunds');
   });

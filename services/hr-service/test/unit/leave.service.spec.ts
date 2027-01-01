@@ -283,8 +283,10 @@ function make(
     },
   };
   const supervision = {
-    franchiseOwnersOf: async () => opts.owners ?? null,
-    assistantOfDepot: async () => opts.assistant ?? null,
+    franchiseOwnersOf: async (depotId: string) => (depotId === DEPOT_A ? (opts.owners ?? null) : null),
+    // Another depot has another assistant, so a rule that asks about the wrong depot is caught.
+    assistantOfDepot: async (depotId: string) =>
+      depotId === DEPOT_A ? (opts.assistant ?? null) : 'asv-of-another-depot',
   } as unknown as SupervisionPort;
   return {
     repo,
@@ -1113,6 +1115,8 @@ describe('LeaveService · CA-1-40 nobody signs both stages, nobody signs their o
     it('has no say at a franchise depot, which stays its owner’s and the two signatures’', async () => {
       const ctx = make({ assistant: 'asv-1', owners: ['fo-1'] });
       const req = await ctx.svc.submit(staff, APPLY);
+      await expect(ctx.svc.decideManager(asv, req.id, true)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(ctx.repo.rows[0]!.status).toBe('PENDING_MANAGER');
       await expect(ctx.svc.decideManager(manager(DEPOT_A), req.id, true)).resolves.toMatchObject({ status: 'PENDING_HR' });
     });
 

@@ -132,8 +132,29 @@ export class ExpenseClaimService {
   private tellReviewers(claim: ExpenseClaimRecord): void {
     if (!this.alert) return;
     void this.alert
-      .submitted({ claimId: claim.id, depotId: claim.depotId ?? null, amount: claim.amount, category: claim.category })
+      .submitted({
+        claimId: claim.id,
+        depotId: claim.depotId ?? null,
+        amount: claim.amount,
+        category: claim.category,
+        aboveAssistant: claim.amount > this.config.expenseAssistantApproveMaxIdr,
+      })
       .catch((e: unknown) => this.logger.warn(`Claim ${claim.id} alert failed: ${(e as Error).message}`));
+  }
+
+  /** The courier hears what a reviewer decided about their claim. Fire-and-log, like `tellReviewers`. */
+  private tellCourier(claim: ExpenseClaimRecord): void {
+    if (!this.alert) return;
+    void this.alert
+      .decided({
+        claimId: claim.id,
+        courierId: claim.courierId,
+        amount: claim.amount,
+        category: claim.category,
+        approved: claim.status === 'APPROVED',
+        reason: claim.reviewNote,
+      })
+      .catch((e: unknown) => this.logger.warn(`Claim ${claim.id} outcome not told: ${(e as Error).message}`));
   }
 
   /**
@@ -230,7 +251,7 @@ export class ExpenseClaimService {
     note?: string,
     reviewer?: AuthenticatedUser,
   ): Promise<ExpenseClaimRecord> {
-    const claim = await this.loadPending(id, reviewer);
+    const { claim, asAssistant } = await this.loadPending(id, reviewer);
     // PYO-5: one depot manager approved any amount. Above the network ceiling the claim is
     // FINANCE's (or a super admin's) to decide; rejecting stays open to the depot-level reviewer.
     //
@@ -238,23 +259,24 @@ export class ExpenseClaimService {
     // the capability would otherwise be uncapped by omission. A franchise owner is excused at a depot
     // they own (owner, 2026-12-29): the claim is paid out of their own depot (`loadPending` checked it).
     //
-    // An assistant supervisor has a smaller ceiling of their own (owner, 2027-01-01). Above it the
-    // claim is a super admin's: `assertDecidesHere` refuses everybody else at their depots.
-    if (
+    // The depot's assistant supervisor has a smaller ceiling of their own (owner, 2027-01-01), whatever
+    // role their account holds. Above it the claim is a super admin's: `assertDecidesHere` refuses
+    // everybody else at their depots.
+    if (asAssistant) {
+      const limit = this.config.expenseAssistantApproveMaxIdr;
+      if (claim.amount > limit) throw new ExpenseApprovalAboveLimitError(limit, 'super admin');
+    } else if (
       reviewer &&
       reviewer.role !== 'FINANCE' &&
       reviewer.role !== 'SUPER_ADMIN' &&
       !ownerCan(reviewer, 'ownerMoney', claim.depotId)
     ) {
-      const assistant = reviewer.role === Role.ASSISTANT_SUPERVISOR;
-      const limit = assistant
-        ? this.config.expenseAssistantApproveMaxIdr
-        : this.config.expenseManagerApproveMaxIdr;
-      if (claim.amount > limit) {
-        throw new ExpenseApprovalAboveLimitError(limit, assistant ? 'super admin' : 'FINANCE');
-      }
+      const limit = this.config.expenseManagerApproveMaxIdr;
+      if (claim.amount > limit) throw new ExpenseApprovalAboveLimitError(limit);
     }
-    return this.withReceiptLink(await this.approveClaim(claim, reviewerId, note ?? null));
+    const approved = await this.approveClaim(claim, reviewerId, note ?? null);
+    this.tellCourier(approved);
+    return this.withReceiptLink(approved);
   }
 
   /** Reviewer rejects a pending claim. */
@@ -271,6 +293,7 @@ export class ExpenseClaimService {
       reviewNote: note ?? null,
     });
     if (!rejected) throw new ExpenseClaimNotPendingError();
+    this.tellCourier(rejected);
     return this.withReceiptLink(rejected);
   }
 
@@ -360,15 +383,19 @@ export class ExpenseClaimService {
     return (await this.photos?.exists(receiptUrl)) === true;
   }
 
-  private async loadPending(id: string, reviewer?: AuthenticatedUser): Promise<ExpenseClaimRecord> {
+  /** The claim, if it is this reviewer's to decide, and whether they decide it as the depot's assistant. */
+  private async loadPending(
+    id: string,
+    reviewer?: AuthenticatedUser,
+  ): Promise<{ claim: ExpenseClaimRecord; asAssistant: boolean }> {
     const claim = await this.claims.findById(id);
     if (!claim) throw new ExpenseClaimNotFoundError();
     // AUTHZ-A5: approving takes cash out of a depot's till. Whose depot the claim came from was
     // never asked, so any holder of `expenseApprove` could move money for any depot.
     assertDepotAccess(reviewer, claim.depotId);
-    await this.assertDecidesHere(reviewer, claim.depotId);
+    const asAssistant = await this.assertDecidesHere(reviewer, claim.depotId);
     if (claim.status !== 'PENDING') throw new ExpenseClaimNotPendingError();
-    return claim;
+    return { claim, asAssistant };
   }
 
   /**
@@ -397,21 +424,25 @@ export class ExpenseClaimService {
    * The reviewer is matched against the depot's RECORDED owners or assistant, not against their
    * role, so it holds whatever a role's reach is set to. A claim of no depot has no owner to ask, and a
    * call with no reviewer is this service's own (a test, a job), as everywhere else here.
+   *
+   * Answers whether the reviewer decides as an assistant supervisor, and so under that ceiling.
    */
   private async assertDecidesHere(
     reviewer: AuthenticatedUser | undefined,
     depotId: string | null,
-  ): Promise<void> {
-    if (!reviewer || !depotId || reviewer.role === 'SUPER_ADMIN') return;
+  ): Promise<boolean> {
+    const byRole = reviewer?.role === Role.ASSISTANT_SUPERVISOR;
+    if (!reviewer || !depotId || reviewer.role === 'SUPER_ADMIN') return byRole;
     const owners = await this.ownership.franchiseOwnersOf(depotId);
     if (owners) {
-      if (owners.includes(reviewer.sub)) return;
+      if (owners.includes(reviewer.sub)) return false;
       throw new ForbiddenException('Klaim di depot waralaba diputuskan oleh pemilik waralabanya.');
     }
     const assistant = await this.ownership.assistantOf(depotId);
     if (assistant && assistant !== reviewer.sub) {
       throw new ForbiddenException('Klaim ini diputuskan oleh asisten supervisor depotnya.');
     }
+    return assistant !== null || byRole;
   }
 
   /**

@@ -779,7 +779,7 @@ describe('ExpenseClaimService', () => {
      * way, it is only not approved by itself.
      */
     it('never auto-approves at a franchise depot, and files the claim for a person instead', async () => {
-      const told = { submitted: jest.fn(async () => undefined) };
+      const told = { submitted: jest.fn(async () => undefined), decided: jest.fn(async () => undefined) };
       const withAlert = new ExpenseClaimService(claims, ledger, config, ownership, photos, told);
       const claim = await withAlert.submit(COURIER, input(25000));
       expect(claim.status).toBe('PENDING');
@@ -874,6 +874,55 @@ describe('ExpenseClaimService', () => {
       await expect(capped.approve(over.id, ASV, 'ok', asv)).rejects.toThrow('super admin');
       expect((await claims.findById(over.id))?.status).toBe('PENDING');
       await expect(capped.approve(over.id, 'sa', 'ok', as('SUPER_ADMIN', 'sa'))).resolves.toMatchObject({ status: 'APPROVED' });
+    });
+
+    // The record names a person, and their role can change under it.
+    it.each([['MANAGER'], ['FINANCE']])('holds the recorded assistant to that ceiling as %s too', async (role) => {
+      const over = await capped.submit(COURIER, input(50_001));
+      await expect(capped.approve(over.id, ASV, 'ok', as(role, ASV))).rejects.toThrow('super admin');
+      const fits = await capped.submit(COURIER, input(50_000));
+      await expect(capped.approve(fits.id, ASV, 'ok', as(role, ASV))).resolves.toMatchObject({ status: 'APPROVED' });
+      expect(ownership.assistantOf).toHaveBeenCalledWith('depot-1');
+    });
+
+    it('says in the notice whether the amount is above what the assistant may approve', async () => {
+      const told = { submitted: jest.fn(async () => undefined), decided: jest.fn(async () => undefined) };
+      const withAlert = new ExpenseClaimService(
+        claims,
+        ledger,
+        { expenseAutoApproveMaxIdr: () => 0, expenseAssistantApproveMaxIdr: 50_000, receiptStorageBaseUrl: RECEIPT_BASE } as unknown as PayoutConfigService,
+        ownership,
+        photos,
+        told,
+      );
+      await withAlert.submit(COURIER, input(50_000));
+      expect(told.submitted).toHaveBeenLastCalledWith(expect.objectContaining({ aboveAssistant: false }));
+      await withAlert.submit(COURIER, input(50_001));
+      expect(told.submitted).toHaveBeenLastCalledWith(expect.objectContaining({ aboveAssistant: true }));
+    });
+
+    it('tells the courier what was decided, and nobody twice when the claim was already decided', async () => {
+      const told = { submitted: jest.fn(async () => undefined), decided: jest.fn(async () => undefined) };
+      const withAlert = new ExpenseClaimService(
+        claims,
+        ledger,
+        { expenseAutoApproveMaxIdr: () => 0, expenseAssistantApproveMaxIdr: 50_000, receiptStorageBaseUrl: RECEIPT_BASE } as unknown as PayoutConfigService,
+        ownership,
+        photos,
+        told,
+      );
+      const yes = await withAlert.submit(COURIER, input(20_000));
+      await withAlert.approve(yes.id, ASV, undefined, asv);
+      expect(told.decided).toHaveBeenLastCalledWith(
+        expect.objectContaining({ claimId: yes.id, courierId: COURIER, amount: 20_000, approved: true }),
+      );
+      const no = await withAlert.submit(COURIER, input(30_000));
+      await withAlert.reject(no.id, ASV, 'struk buram', asv);
+      expect(told.decided).toHaveBeenLastCalledWith(
+        expect.objectContaining({ claimId: no.id, approved: false, reason: 'struk buram' }),
+      );
+      await expect(withAlert.reject(no.id, ASV, 'lagi', asv)).rejects.toThrow();
+      expect(told.decided).toHaveBeenCalledTimes(2);
     });
 
     it('may reject at any amount', async () => {

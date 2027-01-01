@@ -5,6 +5,7 @@ import { can } from '@hydromart/access';
 import { InternalAuthGuard, Public } from '@hydromart/platform';
 
 import {
+  LeavePendingFilter,
   PENDING_APPROVALS_READER,
   PendingApprovalsReader,
   PendingSummary,
@@ -32,13 +33,21 @@ export class PendingApprovalsController {
 
   /**
    * The depots whose waiting leave somebody else alone decides (owner decision 2027-01-01), so
-   * counting it here would send this person to a request that answers 403. Fails like `kasbon`: an
-   * unreachable depot-service is an error, not "nobody decides".
+   * counting it here would send this person to a request that answers 403. The exception is that
+   * somebody's own leave, which they cannot decide. Fails like `kasbon`: an unreachable depot-service
+   * is an error, not "nobody decides".
    */
-  private async decidedByAnother(actorId: string, depotIds?: readonly string[]): Promise<string[]> {
+  private async decidedByAnother(
+    actorId: string,
+    depotIds?: readonly string[],
+  ): Promise<Pick<LeavePendingFilter, 'notDepotIds' | 'unlessApplicants'>> {
     const waiting = await this.reader.leaveDepots(depotIds);
     const deciders = await Promise.all(waiting.map((d) => decidingAssistant(this.supervision, d)));
-    return waiting.filter((_, i) => deciders[i] && deciders[i] !== actorId);
+    const others = deciders.flatMap((who, i) => (who && who !== actorId ? [{ who, depotId: waiting[i]! }] : []));
+    return {
+      notDepotIds: others.map((o) => o.depotId),
+      unlessApplicants: [...new Set(others.map((o) => o.who))],
+    };
   }
 
   @ApiOkResponse({ description: '{ count, oldestAt }: leave applications at each stage this person decides' })
@@ -51,7 +60,7 @@ export class PendingApprovalsController {
     // Both stages, as far as the person may decide them: stage 1 is the manager-decision route
     // (leaveApprove), stage 2 the hr-decision route (hrAdmin). HR holds both, so both count for
     // HR; a depot-level GRANT or DENY is read per depot, as RolesGuard reads it.
-    const [me, notDepotIds] = await Promise.all([
+    const [me, except] = await Promise.all([
       this.employees.findByAuthSubjectId(query.actorId),
       this.decidedByAnother(query.actorId, query.depotIds),
     ]);
@@ -69,7 +78,7 @@ export class PendingApprovalsController {
         return this.reader.leave({
           status: stage.status,
           depotIds,
-          notDepotIds,
+          ...except,
           notEmployeeId: me?.id ?? null,
           notManagerDecidedBy: stage.stageOneSigner,
           items: query.items,

@@ -54,6 +54,9 @@ export enum NotificationEvent {
   PRICE_OVERRIDE_PROPOSED = 'PRICE_OVERRIDE_PROPOSED',
   // A courier's expense claim waits for a reviewer. Tokens: {{amount}}, {{category}}, {{claimId}}.
   EXPENSE_CLAIM_SUBMITTED = 'EXPENSE_CLAIM_SUBMITTED',
+  // To the courier who filed it. Tokens: {{amount}}, {{category}}; a rejection adds {{reason}}.
+  EXPENSE_CLAIM_APPROVED = 'EXPENSE_CLAIM_APPROVED',
+  EXPENSE_CLAIM_REJECTED = 'EXPENSE_CLAIM_REJECTED',
   // A refund above the HQ threshold waits in the refund queue. Tokens: {{amount}}, {{paymentId}}.
   REFUND_REQUESTED = 'REFUND_REQUESTED',
   // AI-5: a calon mitra applied on /waralaba. Raised by n8n (machine token) through
@@ -258,6 +261,12 @@ export enum NotificationEvent {
   LOAN_REQUEST_SUBMITTED = 'LOAN_REQUEST_SUBMITTED',
   LOAN_REQUEST_APPROVED = 'LOAN_REQUEST_APPROVED',
   LOAN_REQUEST_REJECTED = 'LOAN_REQUEST_REJECTED',
+  // One depot asks to borrow somebody of another's: to whoever answers for the depot that person
+  // belongs to, then the outcome to whoever asked. Tokens: {{name}} (who is borrowed), {{from}},
+  // {{to}}; a rejection adds {{reason}}.
+  STAFF_BORROW_REQUESTED = 'STAFF_BORROW_REQUESTED',
+  STAFF_BORROW_APPROVED = 'STAFF_BORROW_APPROVED',
+  STAFF_BORROW_REJECTED = 'STAFF_BORROW_REJECTED',
   HR_ANNOUNCEMENT = 'HR_ANNOUNCEMENT',
   // To the employee only: their payslip for a month is available. Tokens: {{name}}, {{period}}.
   // To the employee only: their rota shift starts soon. Tokens: {{name}}, {{time}}.
@@ -312,6 +321,10 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
     '{{depot}} mengusulkan {{count}} perubahan harga ({{product}}). Buka menu Harga untuk memutuskan.',
   [NotificationEvent.EXPENSE_CLAIM_SUBMITTED]:
     'Klaim biaya kurir {{amount}} ({{category}}) menunggu persetujuan. Buka menu Klaim biaya untuk memutuskan.',
+  [NotificationEvent.EXPENSE_CLAIM_APPROVED]:
+    'Klaim biaya Anda {{amount}} ({{category}}) DISETUJUI. Uangnya diambil tunai di depot.',
+  [NotificationEvent.EXPENSE_CLAIM_REJECTED]:
+    'Klaim biaya Anda {{amount}} ({{category}}) DITOLAK. Alasan: {{reason}}.',
   [NotificationEvent.REFUND_REQUESTED]:
     'Refund {{amount}} menunggu keputusan. Buka antrean Refund untuk memutuskan.',
   // "Lamaran waralaba" is the HQ menu label of that screen (hq.nav.applications).
@@ -462,6 +475,13 @@ const TEMPLATES_ID: Record<NotificationEvent, string> = {
     'Halo {{name}}, kasbon Rp{{amount}} DISETUJUI. Cicilannya dipotong otomatis dari gaji — lihat rinciannya di menu Kasbon.',
   [NotificationEvent.LOAN_REQUEST_REJECTED]:
     'Halo {{name}}, kasbon Rp{{amount}} DITOLAK. Alasan: {{reason}}. Silakan hubungi atasan Anda bila perlu.',
+  // The screen that decides it is not in the Ops app, so the text says where it is.
+  [NotificationEvent.STAFF_BORROW_REQUESTED]:
+    'Permintaan pinjam karyawan {{name}} ({{from}} s/d {{to}}) menunggu keputusan Anda. Putuskan di web, menu Pinjam karyawan.',
+  [NotificationEvent.STAFF_BORROW_APPROVED]:
+    'Permintaan Anda meminjam {{name}} ({{from}} s/d {{to}}) DISETUJUI.',
+  [NotificationEvent.STAFF_BORROW_REJECTED]:
+    'Permintaan Anda meminjam {{name}} ({{from}} s/d {{to}}) DITOLAK. Alasan: {{reason}}.',
   [NotificationEvent.HR_ANNOUNCEMENT]: '📢 {{title}}\n{{body}}',
   [NotificationEvent.BROADCAST]: '{{message}}',
 };
@@ -500,6 +520,9 @@ export const OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.COURIER_SETTLEMENT_SUBMITTED,
   NotificationEvent.PRICE_OVERRIDE_PROPOSED,
   NotificationEvent.EXPENSE_CLAIM_SUBMITTED,
+  // Addressed to the courier who filed it, so also in PERSONAL_OPS_EVENTS.
+  NotificationEvent.EXPENSE_CLAIM_APPROVED,
+  NotificationEvent.EXPENSE_CLAIM_REJECTED,
   NotificationEvent.REFUND_REQUESTED,
   // AI-5: no depot. The row is for those who review applications, the push likewise.
   NotificationEvent.FRANCHISE_APPLICATION_SUBMITTED,
@@ -562,6 +585,9 @@ export const OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.LOAN_REQUEST_SUBMITTED,
   NotificationEvent.LOAN_REQUEST_APPROVED,
   NotificationEvent.LOAN_REQUEST_REJECTED,
+  NotificationEvent.STAFF_BORROW_REQUESTED,
+  NotificationEvent.STAFF_BORROW_APPROVED,
+  NotificationEvent.STAFF_BORROW_REJECTED,
   NotificationEvent.HR_ANNOUNCEMENT,
   // Personal to the employee (salary period, their own lateness, their salary account): see
   // PERSONAL_OPS_EVENTS.
@@ -700,6 +726,7 @@ export const APPROVER_CAP_FOR_EVENT: Partial<Record<NotificationEvent, Capabilit
   [NotificationEvent.LEAVE_SUBMITTED]: 'leaveApprove',
   [NotificationEvent.LEAVE_WAITING_HR]: 'hrAdmin',
   [NotificationEvent.LOAN_REQUEST_SUBMITTED]: 'kasbonApprove',
+  [NotificationEvent.STAFF_BORROW_REQUESTED]: 'employeeAssign',
   [NotificationEvent.APPROVAL_REQUESTED]: 'approvals',
 };
 
@@ -722,16 +749,22 @@ export function mayDecide(
 }
 
 /**
+ * Owner decision 2027-01-01: what a company depot's assistant supervisor alone decides, so nobody else
+ * is woken there. See `approversFor` for a franchise depot and a depot with no assistant.
+ */
+export const ASSISTANT_DECIDES_EVENTS: readonly NotificationEvent[] = [
+  NotificationEvent.LEAVE_SUBMITTED,
+  NotificationEvent.LOAN_REQUEST_SUBMITTED,
+  NotificationEvent.STAFF_BORROW_REQUESTED,
+  NotificationEvent.EXPENSE_CLAIM_SUBMITTED,
+];
+
+/**
  * Of the accounts holding the capability, these roles are the ones told; only when none of them
  * has an active account does it fall back to everybody holding it. Stage two of a leave request
  * is HR's step: `hrAdmin` is also held by supervisors and managers, who already signed stage one.
  */
 export const PREFERRED_ROLES_FOR_EVENT: Partial<Record<NotificationEvent, readonly string[]>> = {
-  // Owner decision 2027-01-01: a company depot's leave and expense claims are its assistant
-  // supervisor's to decide, so nobody else is woken. A depot with no assistant (a franchise) has none
-  // among its overseers and falls back to everybody who may decide.
-  [NotificationEvent.LEAVE_SUBMITTED]: ['ASSISTANT_SUPERVISOR'],
-  [NotificationEvent.EXPENSE_CLAIM_SUBMITTED]: ['ASSISTANT_SUPERVISOR'],
   [NotificationEvent.LEAVE_WAITING_HR]: ['HR'],
 };
 
@@ -746,7 +779,7 @@ export const PREFERRED_ROLES_FOR_EVENT: Partial<Record<NotificationEvent, readon
  * LEAVE_SUBMITTED, LOAN_REQUEST_SUBMITTED and APPROVAL_REQUESTED stay here for the rows filed before
  * they became decisions (one per supervisor, addressed to them); a row filed since carries no
  * customerId and is read by whoever holds its capability, at that row's depot (UNADDRESSED_DECISION_EVENTS).
- * LEAVE_WAITING_HR and REFUND_REQUESTED are filed that way from the start. All five name a depot, so a row
+ * LEAVE_WAITING_HR, REFUND_REQUESTED and STAFF_BORROW_REQUESTED are filed that way from the start. All six name a depot, so a row
  * with no depot (an employee who has none, a refund whose order's depot could not be read) is read only by an
  * unscoped reader: a manager or an owner of one depot must not read the leave of somebody who belongs to none
  * of theirs, and cannot decide it either.
@@ -760,6 +793,11 @@ export const PERSONAL_OPS_EVENTS: NotificationEvent[] = [
   NotificationEvent.LOAN_REQUEST_SUBMITTED,
   NotificationEvent.LOAN_REQUEST_APPROVED,
   NotificationEvent.LOAN_REQUEST_REJECTED,
+  NotificationEvent.STAFF_BORROW_REQUESTED,
+  NotificationEvent.STAFF_BORROW_APPROVED,
+  NotificationEvent.STAFF_BORROW_REJECTED,
+  NotificationEvent.EXPENSE_CLAIM_APPROVED,
+  NotificationEvent.EXPENSE_CLAIM_REJECTED,
   NotificationEvent.COURIER_DELIVERY_ASSIGNED,
   NotificationEvent.COURIER_SHIFT_AUTO_CLOSED,
   NotificationEvent.APPROVAL_REQUESTED,
@@ -833,6 +871,10 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
     '{{depot}} proposed {{count}} price change(s) ({{product}}). Open Pricing to decide.',
   [NotificationEvent.EXPENSE_CLAIM_SUBMITTED]:
     'A courier expense claim of {{amount}} ({{category}}) waits for approval. Open Expense claims to decide.',
+  [NotificationEvent.EXPENSE_CLAIM_APPROVED]:
+    'Your expense claim of {{amount}} ({{category}}) was APPROVED. Collect the cash at the depot.',
+  [NotificationEvent.EXPENSE_CLAIM_REJECTED]:
+    'Your expense claim of {{amount}} ({{category}}) was DECLINED. Reason: {{reason}}.',
   [NotificationEvent.REFUND_REQUESTED]:
     'A refund of {{amount}} is waiting for a decision. Open the Refund queue to decide.',
   [NotificationEvent.FRANCHISE_APPLICATION_SUBMITTED]:
@@ -976,6 +1018,12 @@ const TEMPLATES_EN: Record<NotificationEvent, string> = {
     'Hi {{name}}, your Rp{{amount}} cash advance was APPROVED. Instalments come off your pay automatically — see the details under Kasbon.',
   [NotificationEvent.LOAN_REQUEST_REJECTED]:
     'Hi {{name}}, your Rp{{amount}} cash advance was DECLINED. Reason: {{reason}}. Please talk to your supervisor if you need to.',
+  [NotificationEvent.STAFF_BORROW_REQUESTED]:
+    'A request to borrow {{name}} ({{from}} to {{to}}) is waiting for your decision. Decide it on the web, under Borrow an employee.',
+  [NotificationEvent.STAFF_BORROW_APPROVED]:
+    'Your request to borrow {{name}} ({{from}} to {{to}}) was APPROVED.',
+  [NotificationEvent.STAFF_BORROW_REJECTED]:
+    'Your request to borrow {{name}} ({{from}} to {{to}}) was DECLINED. Reason: {{reason}}.',
   [NotificationEvent.HR_ANNOUNCEMENT]: '📢 {{title}}\n{{body}}',
   [NotificationEvent.BROADCAST]: '{{message}}',
 };

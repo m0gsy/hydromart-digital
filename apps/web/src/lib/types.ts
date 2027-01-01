@@ -973,6 +973,9 @@ export type NotificationEvent =
   | 'LOAN_REQUEST_SUBMITTED'
   | 'LOAN_REQUEST_APPROVED'
   | 'LOAN_REQUEST_REJECTED'
+  | 'STAFF_BORROW_REQUESTED'
+  | 'STAFF_BORROW_APPROVED'
+  | 'STAFF_BORROW_REJECTED'
   // Customer-facing events crm has always sent. They were missing here, so their inbox title
   // rendered as the raw dictionary key. test/notification-event-parity guards the list now.
   | 'PHONE_CHANGED'
@@ -987,6 +990,8 @@ export type NotificationEvent =
   | 'COURIER_SETTLEMENT_SUBMITTED'
   | 'PRICE_OVERRIDE_PROPOSED'
   | 'EXPENSE_CLAIM_SUBMITTED'
+  | 'EXPENSE_CLAIM_APPROVED'
+  | 'EXPENSE_CLAIM_REJECTED'
   | 'REFUND_REQUESTED'
   // AI-5: raised by n8n, to the accounts that may review franchise applications.
   | 'FRANCHISE_APPLICATION_SUBMITTED'
@@ -1080,6 +1085,8 @@ export const OPS_EVENTS = [
   'COURIER_SETTLEMENT_SUBMITTED',
   'PRICE_OVERRIDE_PROPOSED',
   'EXPENSE_CLAIM_SUBMITTED',
+  'EXPENSE_CLAIM_APPROVED',
+  'EXPENSE_CLAIM_REJECTED',
   'REFUND_REQUESTED',
   'FRANCHISE_APPLICATION_SUBMITTED',
   'WA_CAP_WARNING',
@@ -1125,6 +1132,9 @@ export const OPS_EVENTS = [
   'LOAN_REQUEST_SUBMITTED',
   'LOAN_REQUEST_APPROVED',
   'LOAN_REQUEST_REJECTED',
+  'STAFF_BORROW_REQUESTED',
+  'STAFF_BORROW_APPROVED',
+  'STAFF_BORROW_REJECTED',
   'SHIFT_REMINDER',
   'PAYSLIP_READY',
   'ATTENDANCE_LATE',

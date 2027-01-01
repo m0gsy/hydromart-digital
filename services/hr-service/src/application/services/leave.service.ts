@@ -317,6 +317,11 @@ export class LeaveService {
     assertDepotAccess(user, request.depotId);
     const alone = await this.decidesAlone(user, request);
     await this.assertMayDecide(user, request, alone);
+    // They sign for the company depots they are recorded at and nowhere else: a franchise depot's first
+    // signature stays its owner's or a manager's.
+    if (!alone && user.role === Role.ASSISTANT_SUPERVISOR) {
+      throw new ForbiddenException('Cuti di depot ini tidak diputuskan oleh asisten supervisor.');
+    }
     // A franchise owner is both signatures over their own people, so their one approval is the whole
     // decision. Should the second refuse (quota, a closed month), the request waits signed once.
     // Not so for somebody lent in or a manager: there they sign the first stage, as they always have.

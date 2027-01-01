@@ -44,6 +44,8 @@ function withParam(path: string, key: string, value: string): string {
  * 2. its twin on the other console (a manager's phone approval opens the depot console's
  *    approvals for a franchise owner or HR, who hold the capability but not the manager's
  *    phone console; a depot's refunds open under /hq for finance);
+ *    A path of '/' is a screen this app build does not carry (`resolveDeepLink`): no notification
+ *    points at the home screen, so it goes straight to step 3;
  * 3. the reader's own notification list, with the notification opened on top (`?n=<id>`): the
  *    full text, the time, and what it is about. Never a bare list the person has to search.
  */
@@ -52,7 +54,8 @@ export function pushTarget(
   role: string | null | undefined,
   notificationId?: string | null,
 ): string {
-  if (!role || canOpenRoute(path, role)) return path;
+  const missingHere = path === '/' && !!notificationId;
+  if (!role || (!missingHere && canOpenRoute(path, role))) return path;
   const twin = webTwin(path);
   if (twin !== path && canOpenRoute(twin, role)) return twin;
   const other = consoleTwin(path, role);

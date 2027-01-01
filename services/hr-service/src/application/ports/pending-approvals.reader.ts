@@ -18,6 +18,8 @@ export interface LeavePendingFilter {
   depotIds: readonly string[] | undefined;
   /** Depots somebody else alone decides; an application of no depot still counts. */
   notDepotIds?: readonly string[];
+  /** Account ids whose own applications count even there: nobody decides their own leave. */
+  unlessApplicants?: readonly string[];
   /** The asker's own employee record, if they have one: nobody decides their own leave. */
   notEmployeeId: string | null;
   /** Stage 2: not the applications the asker signed at stage 1 (CA-1-40). */

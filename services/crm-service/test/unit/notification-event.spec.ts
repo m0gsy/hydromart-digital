@@ -29,6 +29,7 @@ describe('decisions that reach everybody who may make them', () => {
         NotificationEvent.LEAVE_WAITING_HR,
         NotificationEvent.LOAN_REQUEST_SUBMITTED,
         NotificationEvent.REFUND_REQUESTED,
+        NotificationEvent.STAFF_BORROW_REQUESTED,
       ].sort(),
     );
     for (const event of UNADDRESSED_DECISION_EVENTS) {
@@ -180,8 +181,25 @@ describe('HR events (A2)', () => {
     NotificationEvent.LOAN_REQUEST_SUBMITTED,
     NotificationEvent.LOAN_REQUEST_APPROVED,
     NotificationEvent.LOAN_REQUEST_REJECTED,
+    NotificationEvent.STAFF_BORROW_REQUESTED,
+    NotificationEvent.STAFF_BORROW_APPROVED,
+    NotificationEvent.STAFF_BORROW_REJECTED,
+    NotificationEvent.EXPENSE_CLAIM_APPROVED,
+    NotificationEvent.EXPENSE_CLAIM_REJECTED,
     NotificationEvent.HR_ANNOUNCEMENT,
   ];
+
+  it('keeps an outcome for the one person it is addressed to', () => {
+    for (const event of [
+      NotificationEvent.STAFF_BORROW_APPROVED,
+      NotificationEvent.STAFF_BORROW_REJECTED,
+      NotificationEvent.EXPENSE_CLAIM_APPROVED,
+      NotificationEvent.EXPENSE_CLAIM_REJECTED,
+    ]) {
+      expect(PERSONAL_OPS_EVENTS).toContain(event);
+      expect(UNADDRESSED_DECISION_EVENTS).not.toContain(event);
+    }
+  });
 
   it('are staff-facing, so they sit in the ops feed', () => {
     for (const event of HR_EVENTS) expect(OPS_EVENTS).toContain(event);

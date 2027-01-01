@@ -91,6 +91,7 @@ describe('Pending approvals, internal (HTTP)', () => {
       status: 'PENDING_MANAGER',
       depotIds: [D1],
       notDepotIds: [],
+      unlessApplicants: [],
       notEmployeeId: 'emp-me',
       notManagerDecidedBy: null,
       items: undefined,
@@ -106,7 +107,7 @@ describe('Pending approvals, internal (HTTP)', () => {
     supervision.franchiseOwnersOf.mockImplementation(async (d) => (d === D3 ? ['owner-1'] : null));
     try {
       await get(`leave?actorId=${ACTOR}&role=HR`).expect(200);
-      expect(leave).toHaveBeenLastCalledWith(expect.objectContaining({ notDepotIds: [D2] }));
+      expect(leave).toHaveBeenLastCalledWith(expect.objectContaining({ notDepotIds: [D2], unlessApplicants: ['asv-other'] }));
       expect(leaveDepots).toHaveBeenLastCalledWith(undefined);
       supervision.assistantOfDepot.mockRejectedValue(new ServiceUnavailableException('x'));
       await get(`leave?actorId=${ACTOR}&role=HR`).expect(503);
@@ -127,6 +128,7 @@ describe('Pending approvals, internal (HTTP)', () => {
       status: 'PENDING_HR',
       depotIds: undefined,
       notDepotIds: [],
+      unlessApplicants: [],
       notEmployeeId: null,
       notManagerDecidedBy: ACTOR,
       items: undefined,
@@ -283,13 +285,13 @@ describe('PendingApprovalsPrismaReader depots somebody else decides', () => {
   const findMany = jest.fn(async () => [{ depotId: D1 }, { depotId: null }, { depotId: D2 }]);
   const reader = new PendingApprovalsPrismaReader({ leaveRequest: { aggregate, findMany } } as unknown as PrismaService);
 
-  it('leaves those depots out, and keeps an application of no depot', async () => {
-    await reader.leave({ status: 'PENDING_HR', depotIds: undefined, notDepotIds: [D2], notEmployeeId: null, notManagerDecidedBy: ACTOR });
+  it('leaves those depots out, but keeps an application of no depot and the assistants’ own', async () => {
+    await reader.leave({ status: 'PENDING_HR', depotIds: undefined, notDepotIds: [D2], unlessApplicants: ['asv-2'], notEmployeeId: null, notManagerDecidedBy: ACTOR });
     expect(aggregate).toHaveBeenLastCalledWith(
       expect.objectContaining({
         where: {
           status: 'PENDING_HR',
-          AND: [{ OR: [{ depotId: null }, { depotId: { notIn: [D2] } }] }],
+          AND: [{ OR: [{ depotId: null }, { depotId: { notIn: [D2] } }, { employee: { authSubjectId: { in: ['asv-2'] } } }] }],
           OR: [{ managerDecidedBy: null }, { managerDecidedBy: { not: ACTOR } }],
         },
       }),
