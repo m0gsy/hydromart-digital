@@ -461,7 +461,7 @@ describe('the courier is told how a claim is paid', () => {
     serve(FULL);
     render(<DriverExpensesPage />);
     expect(await screen.findByText('hrFix.expenses.needsApproval')).toBeTruthy();
-    expect(screen.getByText('hrFix.expenses.receiptHintManual')).toBeTruthy();
+    expect(screen.getByText('hrFix.expenses.receiptHint')).toBeTruthy();
     expect(screen.queryByText('hrFix.expenses.autoApprove')).toBeNull();
   });
 
@@ -471,7 +471,19 @@ describe('the courier is told how a claim is paid', () => {
     );
     render(<DriverExpensesPage />);
     expect(await screen.findByText('hrFix.expenses.autoApprove')).toBeTruthy();
-    expect(screen.getByText('hrFix.expenses.receiptHint')).toBeTruthy();
     expect(screen.queryByText('hrFix.expenses.needsApproval')).toBeNull();
+  });
+
+  // Owner decision 2027-01-02.
+  it('cannot be sent until a photo of the receipt is attached', async () => {
+    serve(FULL);
+    render(<DriverExpensesPage />);
+    const send = (await screen.findByText('hrFix.expenses.submitClaim')).closest('button')!;
+    fireEvent.change(document.getElementById('amount')!, { target: { value: '25000' } });
+    fireEvent.change(document.getElementById('desc')!, { target: { value: 'Bensin' } });
+    expect(send.disabled).toBe(true);
+    const photo = new File(['x'], 'struk.jpg', { type: 'image/jpeg' });
+    fireEvent.change(document.getElementById('receipt')!, { target: { files: [photo] } });
+    expect(send.disabled).toBe(false);
   });
 });

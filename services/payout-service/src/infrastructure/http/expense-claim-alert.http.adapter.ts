@@ -34,7 +34,7 @@ export class ExpenseClaimAlertHttpAdapter implements ExpenseClaimAlertPort {
     return this.post(alert.claimId, {
       event: 'EXPENSE_CLAIM_SUBMITTED',
       ...(alert.depotId ? { depotId: alert.depotId } : {}),
-      vars: { ...words(alert), ...(alert.aboveAssistant ? { aboveAssistant: 'true' } : {}) },
+      vars: words(alert),
     });
   }
 

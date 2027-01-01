@@ -46,7 +46,7 @@ export class SubmitExpenseDto {
   @IsUUID()
   depotId?: string;
 
-  @ApiPropertyOptional({ description: 'Receipt photo URL, if attached.' })
+  @ApiPropertyOptional({ description: 'Uploaded receipt photo URL. Required: a claim without one is refused with EXPENSE_RECEIPT_REQUIRED.' })
   @IsOptional()
   @IsString()
   @MaxLength(500)

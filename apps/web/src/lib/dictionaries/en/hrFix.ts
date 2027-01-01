@@ -982,12 +982,11 @@ export const hrFix = {
   expenses: {
     rejectedReason: 'Reason: {reason}',
     receipt: 'Receipt photo',
-    receiptHint: 'Required for automatic approval. Without one the claim waits for the depot.',
+    receiptHint: 'Required. A claim cannot be sent without a photo of the receipt.',
     autoApprove:
       'Claims up to {amount} are approved automatically; above that a person decides. An approved claim is paid in cash at the depot.',
     needsApproval:
       'Every claim waits for approval. An approved claim is paid in cash at the depot.',
-    receiptHintManual: 'Attach the receipt so the claim can be checked sooner.',
     receiptPicked: 'Receipt ready to upload.',
     submitClaim: 'Submit claim',
     emptyBody2: 'Expense claims you submit will appear here.',

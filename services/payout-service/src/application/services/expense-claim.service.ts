@@ -1,10 +1,11 @@
 import { ForbiddenException, Inject, Injectable, Optional, Logger } from '@nestjs/common';
-import { AuthenticatedUser, Role, assertDepotAccess, depotScopeIds, ownerCan } from '@hydromart/platform';
+import { AuthenticatedUser, assertDepotAccess, depotScopeIds, ownerCan } from '@hydromart/platform';
 
 import {
   ExpenseApprovalAboveLimitError,
   ExpenseClaimNotFoundError,
   ExpenseClaimNotPendingError,
+  ExpenseReceiptRequiredError,
   InvalidExpenseAmountError,
 } from '../../domain/errors';
 import {
@@ -86,9 +87,14 @@ export class ExpenseClaimService {
     if (courier && claimed) assertDepotAccess(courier, claimed);
     const depotId = claimed ?? courier?.depotId ?? null;
     const receiptUrl = input.receiptUrl?.trim() || null;
-    // The storage/shape checks run first (one of them is an HTTP call, which must not sit
-    // inside the claim's transaction); "has this receipt already been used" is decided
-    // atomically with the insert.
+    // Owner decision 2027-01-02: no claim without a photo of the receipt, at any depot. Judged on the
+    // URL alone: storage that cannot be reached must not refuse a courier who did attach one. Where no
+    // base is configured (a dev box) the two cannot be told apart, so any URL passes.
+    if (!receiptUrl || (this.config.receiptStorageBaseUrl && !this.isUploadUrl(receiptUrl))) {
+      throw new ExpenseReceiptRequiredError();
+    }
+    // The storage check runs first (it is an HTTP call, which must not sit inside the claim's
+    // transaction); "has this receipt already been used" is decided atomically with the insert.
     const looksUploaded = await this.receiptLooksUploaded(receiptUrl);
     const { claim, receiptAlreadyUsed } = await this.claims.createCheckingReceipt(
       {
@@ -137,7 +143,6 @@ export class ExpenseClaimService {
         depotId: claim.depotId ?? null,
         amount: claim.amount,
         category: claim.category,
-        aboveAssistant: claim.amount > this.config.expenseAssistantApproveMaxIdr,
       })
       .catch((e: unknown) => this.logger.warn(`Claim ${claim.id} alert failed: ${(e as Error).message}`));
   }
@@ -259,14 +264,10 @@ export class ExpenseClaimService {
     // the capability would otherwise be uncapped by omission. A franchise owner is excused at a depot
     // they own (owner, 2026-12-29): the claim is paid out of their own depot (`loadPending` checked it).
     //
-    // The depot's assistant supervisor has a smaller ceiling of their own (owner, 2027-01-01), whatever
-    // role their account holds. Above it the claim is a super admin's: `assertDecidesHere` refuses
-    // everybody else at their depots.
-    if (asAssistant) {
-      const limit = this.config.expenseAssistantApproveMaxIdr;
-      if (claim.amount > limit) throw new ExpenseApprovalAboveLimitError(limit, 'super admin');
-    } else if (
+    // So is the assistant supervisor recorded for the depot (owner, 2027-01-02: "mau berapapun").
+    if (
       reviewer &&
+      !asAssistant &&
       reviewer.role !== 'FINANCE' &&
       reviewer.role !== 'SUPER_ADMIN' &&
       !ownerCan(reviewer, 'ownerMoney', claim.depotId)
@@ -365,25 +366,29 @@ export class ExpenseClaimService {
    * live cannot tell a real one from a typed one, and the safe reading of "I cannot tell" is
    * a claim that waits for a human.
    */
-  private async receiptLooksUploaded(receiptUrl: string | null): Promise<boolean> {
-    const base = this.config.receiptStorageBaseUrl;
-    if (!receiptUrl || !base || !receiptUrl.startsWith(`${base}/`)) return false;
+  private async receiptLooksUploaded(receiptUrl: string): Promise<boolean> {
     /*
      * PYO-1 — the prefix alone was still a string a courier could TYPE, and reuse without
      * limit: `${base}/anything` was approved with no human, as often as asked. Three
      * more things now have to hold, and any doubt sends the claim to a reviewer:
-     *   1. the path is the shape an upload produces (`pod/<uuid>.<image ext>`),
+     *   1. the path is the shape an upload produces (`isUploadUrl`),
      *   2. no other claim already carries it (one receipt, one reimbursement),
      *   3. the object is really there — asked of storage through delivery-service, which
      *      holds the bucket. Unreachable or unconfigured reads as "not proven".
      */
-    const rest = receiptUrl.slice(base.length + 1);
-    if (!/^(uploads\/)?pod\/[0-9a-f-]{36}\.(jpe?g|png|webp)$/i.test(rest)) return false;
+    if (!this.isUploadUrl(receiptUrl)) return false;
     // (2) "no other claim carries it" is decided with the insert, in `createCheckingReceipt`.
     return (await this.photos?.exists(receiptUrl)) === true;
   }
 
-  /** The claim, if it is this reviewer's to decide, and whether they decide it as the depot's assistant. */
+  /** The URL an upload produces: `pod/<uuid>.<image ext>` in the configured bucket. */
+  private isUploadUrl(receiptUrl: string): boolean {
+    const base = this.config.receiptStorageBaseUrl;
+    if (!base || !receiptUrl.startsWith(`${base}/`)) return false;
+    return /^(uploads\/)?pod\/[0-9a-f-]{36}\.(jpe?g|png|webp)$/i.test(receiptUrl.slice(base.length + 1));
+  }
+
+  /** The claim, if it is this reviewer's to decide, and whether they are the depot's recorded assistant. */
   private async loadPending(
     id: string,
     reviewer?: AuthenticatedUser,
@@ -425,14 +430,13 @@ export class ExpenseClaimService {
    * role, so it holds whatever a role's reach is set to. A claim of no depot has no owner to ask, and a
    * call with no reviewer is this service's own (a test, a job), as everywhere else here.
    *
-   * Answers whether the reviewer decides as an assistant supervisor, and so under that ceiling.
+   * Answers whether the reviewer is that recorded assistant, who has no ceiling.
    */
   private async assertDecidesHere(
     reviewer: AuthenticatedUser | undefined,
     depotId: string | null,
   ): Promise<boolean> {
-    const byRole = reviewer?.role === Role.ASSISTANT_SUPERVISOR;
-    if (!reviewer || !depotId || reviewer.role === 'SUPER_ADMIN') return byRole;
+    if (!reviewer || !depotId || reviewer.role === 'SUPER_ADMIN') return false;
     const owners = await this.ownership.franchiseOwnersOf(depotId);
     if (owners) {
       if (owners.includes(reviewer.sub)) return false;
@@ -442,7 +446,7 @@ export class ExpenseClaimService {
     if (assistant && assistant !== reviewer.sub) {
       throw new ForbiddenException('Klaim ini diputuskan oleh asisten supervisor depotnya.');
     }
-    return assistant !== null || byRole;
+    return assistant !== null;
   }
 
   /**

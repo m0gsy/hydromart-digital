@@ -224,7 +224,7 @@ describe('ExpenseClaimService edges', () => {
       amount: 90_000,
       description: 'Bensin',
       depotId: 'dep-1',
-      receiptUrl: 'https://x/r.jpg',
+      receiptUrl: `${RECEIPT_BASE}/pod/00000000-0000-4000-8000-000000000003.jpg`,
     });
     await svc.submit('cou-1', {
       category: 'FUEL',
@@ -242,7 +242,7 @@ describe('ExpenseClaimService edges', () => {
         throw new Error('crm down');
       }),
     });
-    const waiting = await failing.submit('cou-1', { category: 'FUEL', amount: 90_000, description: 'x', depotId: 'dep-1', receiptUrl: 'https://x/r.jpg' });
+    const waiting = await failing.submit('cou-1', { category: 'FUEL', amount: 90_000, description: 'x', depotId: 'dep-1', receiptUrl: `${RECEIPT_BASE}/pod/00000000-0000-4000-8000-000000000003.jpg` });
     expect(waiting.status).toBe('PENDING');
     await expect(failing.approve(waiting.id, 'rev-1')).resolves.toMatchObject({ status: 'APPROVED' });
   });
@@ -253,7 +253,7 @@ describe('ExpenseClaimService edges', () => {
       amount: 90_000, // over the threshold, so it waits for a reviewer
       description: 'Bensin',
       depotId: 'dep-1',
-      receiptUrl: 'https://x/r.jpg',
+      receiptUrl: `${RECEIPT_BASE}/pod/00000000-0000-4000-8000-000000000003.jpg`,
     });
     const approved = await service.approve(pending.id, 'rev-1');
     expect(approved.reviewNote).toBeNull();
@@ -268,7 +268,7 @@ describe('ExpenseClaimService edges', () => {
       amount: 90_000,
       description: 'Bensin',
       depotId: 'dep-1',
-      receiptUrl: 'https://x/r.jpg',
+      receiptUrl: `${RECEIPT_BASE}/pod/00000000-0000-4000-8000-000000000003.jpg`,
     });
     await ledger.create({
       courierId: 'cou-1',

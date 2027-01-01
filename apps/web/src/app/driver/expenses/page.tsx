@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useT } from '@/lib/locale-context';
 import { useBack } from '@/lib/use-back';
 import { ArrowLeft, Receipt } from '@phosphor-icons/react';
@@ -56,12 +56,15 @@ function Expenses() {
   const [amount, setAmount] = useState('');
   const [desc, setDesc] = useState('');
   const [receipt, setReceipt] = useState<File | null>(null);
+  const receiptInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const want = Number(amount) || 0;
 
   const submit = async () => {
+    // Owner decision 2027-01-02: no claim without a receipt. The server refuses one too.
+    if (!receipt) return;
     setBusy(true);
     setError(null);
     try {
@@ -75,15 +78,11 @@ function Expenses() {
        * Same upload the incident and proof screens use — one storage path, one place where a
        * receipt can come from.
        */
-      let receiptUrl: string | undefined;
-      if (receipt) {
-        const blob = await compressImage(receipt);
-        const res = await uploadFile(
-          endpoints.deliveries.driver.upload,
-          new File([blob], 'receipt.jpg', { type: blob.type || 'image/jpeg' }),
-        );
-        receiptUrl = res.url;
-      }
+      const blob = await compressImage(receipt);
+      const { url: receiptUrl } = await uploadFile(
+        endpoints.deliveries.driver.upload,
+        new File([blob], 'receipt.jpg', { type: blob.type || 'image/jpeg' }),
+      );
       await api.post(
         endpoints.courierPayout.expenses,
         { category, amount: want, description: desc.trim(), depotId: depotId ?? undefined, receiptUrl },
@@ -92,6 +91,8 @@ function Expenses() {
       setAmount('');
       setDesc('');
       setReceipt(null);
+      // The field keeps the old file's name otherwise, beside a button that waits for a new one.
+      if (receiptInput.current) receiptInput.current.value = '';
       await load.reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('hrFix.expenses.submitFailed'));
@@ -150,6 +151,7 @@ function Expenses() {
         </Field>
         <Field label={t('hrFix.expenses.receipt')} htmlFor="receipt">
           <input
+            ref={receiptInput}
             id="receipt"
             type="file"
             accept="image/*"
@@ -158,15 +160,11 @@ function Expenses() {
             className="block w-full text-sm"
           />
           <p className="mt-1 text-[11px] text-[color:var(--text-muted)]">
-            {receipt
-              ? t('hrFix.expenses.receiptPicked')
-              : limit !== null && limit > 0
-                ? t('hrFix.expenses.receiptHint')
-                : t('hrFix.expenses.receiptHintManual')}
+            {receipt ? t('hrFix.expenses.receiptPicked') : t('hrFix.expenses.receiptHint')}
           </p>
         </Field>
         <FormError message={error} />
-        <Button loading={busy} disabled={want <= 0 || desc.trim() === ''} className="w-full" onClick={submit}>
+        <Button loading={busy} disabled={want <= 0 || desc.trim() === '' || !receipt} className="w-full" onClick={submit}>
           {t('hrFix.expenses.submitClaim')}
         </Button>
         <p className="text-center text-[11px] text-[color:var(--text-muted)]">
