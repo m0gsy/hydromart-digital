@@ -395,7 +395,7 @@ export class ConsentNotWithdrawableError extends DomainError {
 export class AgeStatementRequiredError extends DomainError {
   readonly code = 'AUTH_AGE_STATEMENT_REQUIRED';
   readonly status = HTTP.UNPROCESSABLE;
-  constructor(fromApp = false) {
+  constructor(fromApp: boolean) {
     super(
       fromApp
         ? 'Versi aplikasi ini sudah lama. Perbarui Hydromart di Play Store, lalu daftar lagi.'
